@@ -234,13 +234,13 @@
 #axx-notch-root svg { flex-shrink: 0; }
 #axx-notch-root :disabled { opacity: 0.48; cursor: not-allowed; }
 
-/* Approach Magnetic Pill */
+/* Quiet magnetic receiver: same selected identity, no instructional label. */
 #axx-notch-approach {
   position: fixed;
   top: 0;
   left: 50%;
-  width: 260px;
-  height: 44px;
+  width: calc(112px + var(--approach-pull, 0) * 44px);
+  height: calc(32px + var(--approach-pull, 0) * 10px);
   transform: translate(-50%, -10px) scale(0.96);
   border-radius: 0 0 22px 22px;
   background: var(--notch-bg);
@@ -249,7 +249,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
   color: var(--notch-text);
   font-size: 12px;
   font-weight: 500;
@@ -262,7 +261,11 @@
   opacity: 1;
   transform: translate(-50%, 0) scale(1);
 }
-#axx-notch-approach .notch-avatar-portrait { width: 34px; height: 34px; }
+#axx-notch-approach .notch-avatar-portrait { width: 28px; height: 28px; opacity: calc(.35 + var(--approach-pull, 0) * .65); transition: opacity 120ms ease; }
+#axx-notch-approach[data-phase="retracting"] { width:184px; box-shadow:0 8px 28px #0005,0 0 0 1px var(--notch-accent-ring); }
+body.axx-notch-approaching #stage { transition:scale 100ms ease-out,translate 100ms ease-out; }
+body.axx-notch-morphing #stage { pointer-events:none!important; will-change:translate,scale; }
+body:is(.axx-notch-approaching,.axx-notch-morphing) :is(.avatar-caption,#numeric-label,#task-chip,#flow-pill,#flow-fan,#a11-action-caption,#organic-hint) { visibility:hidden!important; }
 
 /* Primary Docked Notch Shell + Auto-Fade Idle Wake */
 #axx-notch-shell {
@@ -295,6 +298,17 @@
   transition: opacity 380ms var(--notch-ease), box-shadow 260ms var(--notch-ease), border-color 180ms var(--notch-ease), top 200ms var(--notch-ease);
 }
 #axx-notch-shell::after { content: none; }
+#axx-notch-root[data-follow-identity="true"] #axx-notch-shell::after {
+  content:''; position:absolute; left:-18px; top:-40px; width:140px; height:140px;
+  background-image:var(--notch-identity-image); background-repeat:no-repeat;
+  background-position:center; background-size:contain; opacity:.12;
+  pointer-events:none; z-index:0;
+}
+#axx-notch-root[data-follow-identity="true"][data-identity-finish="prism"] #axx-notch-shell { border-bottom-color:color-mix(in srgb,var(--notch-accent-2) 32%,transparent); }
+#axx-notch-root[data-follow-identity="true"][data-identity-finish="smoke"] #axx-notch-shell::after { opacity:.08; }
+#axx-notch-root[data-follow-identity="true"][data-identity-finish="opticalglass"] #axx-notch-shell::after { opacity:.18; }
+#axx-notch-root[data-motion="reduced"] #axx-notch-approach { transition:none; }
+@media(prefers-reduced-motion:reduce) { #axx-notch-approach,body.axx-notch-approaching #stage { transition:none; } }
 #axx-notch-shell > :not(.notch-appearance-sheet):not(.notch-progress-track) { position: relative; z-index: 1; }
 #axx-notch-shell > .notch-progress-track { position: absolute; z-index: 2; }
 #axx-notch-shell > .notch-appearance-sheet { position: absolute; z-index: 5; }
@@ -990,7 +1004,22 @@
 
 /* Direct Chat Surface — Zero Vertical Clipping */
 .notch-chat-surface { position: relative; min-height: 0; flex: 1; display: flex; flex-direction: column; }
-.notch-chat-main { display: flex; flex-direction: column; gap: 10px; min-height: 100%; flex: 1; }
+.notch-chat-main { display: flex; flex-direction: column; gap: 10px; min-height: 0; flex: 1; }
+.notch-chat-connection-row { display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap; }
+.notch-chat-connection-panel { padding:14px;display:grid;gap:12px;background:var(--notch-bg-panel);border:1px solid var(--notch-border);border-radius:14px; }
+.notch-chat-connection-panel[hidden] { display:none; }
+.notch-chat-connection-panel pre { white-space:pre-wrap;overflow-wrap:anywhere; }
+.notch-chat-approvals { border:1px solid var(--notch-warning);border-radius:12px;padding:12px;max-height:220px;overflow:auto;flex-shrink:0; }
+.notch-chat-approvals[hidden] { display:none; }
+.notch-chat-approval pre { white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.5 var(--notch-font);max-height:130px;overflow:auto; }
+.notch-chat-preferences { font-size:11px;color:var(--notch-text-muted);padding:6px 0; }
+.notch-chat-preferences summary { cursor:pointer;min-height:28px; }
+.notch-chat-composer { position:sticky;bottom:0;z-index:2;background:var(--notch-bg-flat); }
+.notch-chat-preferences input[type="checkbox"] { width:18px;height:18px; }
+#axx-notch-shell[data-content="chat"] .notch-view-heading { display:none; }
+#axx-notch-shell[data-size="expanded"] #notch-back-btn { flex-shrink:0; }
+#notch-spine-btn { touch-action:none;cursor:grab; }
+#notch-spine-btn:active { cursor:grabbing; }
 .notch-chat-hero {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 10px 14px; border-radius: 18px;

@@ -66,7 +66,7 @@ def render_readme(root: Path, current: str) -> str:
 <!-- release:download:start -->
 **[Download Windows x64 test installer · v{published}]({BASE}/download/v{published}/Axx_{published}_x64-setup.exe)** · [Release files]({BASE}/tag/v{published}) · [SHA-256]({BASE}/download/v{published}/SHA256SUMS.txt)
 
-Run the installer and open Axx. Python and Node are not required. Start with **Automático gratis · Sin claves**; Axx checks available free routes, whose availability can change. Personal API keys are optional in Settings. Credentials and conversation history are not included in the installer. Windows may need Internet to install WebView2. The installer is unsigned.
+Run the installer and open Axx. Python and Node are not required. Choose an AI connection in Settings, or try **Automatic free · No keys** when a suitable free route is available. Personal API keys are optional. Credentials and conversation history are not included in the installer. Windows may need Internet to install WebView2. The installer is unsigned.
 
 Backend dependencies are installed with the app and do not require extraction on every launch. Windows may still scan them during startup. The native host allows up to 90 seconds for backend readiness and reports a startup error if that limit is exceeded.
 
@@ -77,16 +77,16 @@ Backend dependencies are installed with the app and do not require extraction on
     text = replace_once(r"(?s)## Download Axx for Windows\n.*?(?=---)", lambda _: block, text)
     text = replace_once(r'Source%20Version-v[^" ]+-informational', f"Source%20Version-v{current}-informational", text)
     text = replace_once(r'alt="Source version [^"]+"', f'alt="Source version {current}"', text)
-    text = replace_once(r'<a href="docs/releases/[0-9.]+\.md">Notas de la versión</a>',
-                        f'<a href="docs/releases/{current}.md">Notas de la versión</a>', text)
+    text = replace_once(r'<a href="docs/releases/[0-9.]+\.md">(?:Notas de la versión|Release notes)</a>',
+                        f'<a href="docs/releases/{current}.md">Release notes</a>', text)
     notes = sorted((p for p in (root / 'docs/releases').glob('*.md')
                     if re.fullmatch(r'\d+\.\d+\.\d+', p.stem)
                     and tuple(map(int, p.stem.split('.'))) <= tuple(map(int, current.split('.')))),
                    key=lambda p: tuple(map(int, p.stem.split('.'))), reverse=True)
-    history = ['<!-- release:history:start -->', '| Versión | Estado | Cambios y validación |', '| --- | --- | --- |']
+    history = ['<!-- release:history:start -->', '| Version | Delivery status | Changes and validation |', '| --- | --- | --- |']
     for note in notes[:8]:
-        state = 'Publicada · Windows x64' if note.stem == published else 'Fuente candidata' if note.stem == current else 'Notas archivadas'
-        history.append(f'| **{note.stem}** | {state} | [Notas detalladas](docs/releases/{note.name}) |')
+        state = 'Published · Windows x64' if note.stem == published else 'Source candidate' if note.stem == current else 'Archived notes'
+        history.append(f'| **{note.stem}** | {state} | [Release details](docs/releases/{note.name}) |')
     history.append('<!-- release:history:end -->')
     text = replace_once(r'(?s)<!-- release:history:start -->.*?<!-- release:history:end -->', '\n'.join(history), text)
     text = replace_once(r"^> \*\*Axx is under active development\.\*\*.*$",
@@ -155,7 +155,7 @@ def source_inventory(root: Path) -> set[Path]:
                                 "src-tauri/Cargo.toml", "src-tauri/windows/backend-bundle.nsh", "src-tauri/resources/ai-memory.exe", "requirements-telegram.txt",
                                 "requirements-speech.txt", "backend/telegram/webapp.html", "backend/telegram/webapp.css", "backend/telegram/webapp.js",
                                 "mobile/www/js/desktop-avatar.js", "mobile/js/avatar-renderer.js",
-                                "requirements-cad.txt", "scripts/prepare-monaco.cjs", "package-lock.json")}
+                                "requirements-cad.txt", "requirements-coding-agents.txt", "scripts/prepare-monaco.cjs", "package-lock.json")}
     # Must match the 1.AXX inputs hashed by scripts/build-windows.ps1 (Monaco vendor adds .mjs/.ttf/.txt and LICENSE files).
     paths.update(p for p in (root / "1.AXX").rglob("*") if p.is_file() and
                  (p.suffix in (".html", ".js", ".mjs", ".css", ".json", ".png", ".ico", ".svg", ".woff", ".woff2", ".ttf", ".txt")

@@ -193,7 +193,7 @@ def _runtime_environment():
 
 
 class CodexProvider:
-    """Two global turns, one turn per conversation; all effectful work stays in Axx.
+    """Two global turns, one per conversation; explicit project turns review client tools.
 
     Public methods return JSON-safe dictionaries. ``start`` is asynchronous;
     ``get(request_id, after)`` returns ordered events after a sequence cursor.
@@ -377,7 +377,7 @@ class CodexProvider:
             self._assert_memory(run)
         except ProviderError as exc:
             return dict(run, state='cancelled', response='', response_retained=False, inference_verified=False,
-                        memory_forgotten=True, tool_results=[], events=[], pending_approvals=[],
+                        memory_forgotten=True, tool_results=[], events=[], pending_approvals=[], approval_details=[],
                         error={'code':exc.code, 'message':str(exc)})
         return run
 
@@ -511,7 +511,7 @@ class CodexProvider:
             if not self.closed:
                 affected = []
                 for run in list(self.live.values()):
-                    if (run.get('external_target') or {}).get('provider') == 'claude':
+                    if (run.get('external_target') or {}).get('provider') in {'claude','antigravity'}:
                         continue
                     if run['state'] not in TERMINAL:
                         run.update(state='unknown', inference_verified=False, error=error)
@@ -656,7 +656,7 @@ class CodexProvider:
                         except queue.Full:
                             pass
                     for run in list(self.live.values()):
-                        if (run.get('external_target') or {}).get('provider') == 'claude':
+                        if (run.get('external_target') or {}).get('provider') in {'claude','antigravity'}:
                             continue
                         if run['state'] not in TERMINAL:
                             run.update(state='unknown', error=self.runtime_error)
@@ -699,6 +699,13 @@ class CodexProvider:
                     return
                 if event_turn != run['turn_id']:
                     return
+            if method in {'item/started','item/completed'}:
+                item=params.get('item') or {}
+                if item.get('type') in {'commandExecution','fileChange'} and isinstance(item.get('id'),str):
+                    details={key:item[key] for key in ('id','type','command','cwd','changes','status') if key in item}
+                    if len(json.dumps(details))<=64000:
+                        items=run.setdefault('_project_items',{})
+                        if len(items)<128 or item['id'] in items:items[item['id']]=details
             if method == 'turn/started':
                 run['turn_id'] = params.get('turn', {}).get('id')
                 run['state'] = 'processing'
@@ -877,7 +884,7 @@ class CodexProvider:
                 run['state'] = 'waiting_intervention'
                 self._event(run, 'approval/required', {'approval_id': approval_id, 'method': method,
                     'reason': _safe_error(params.get('reason', params.get('message', 'Intervención solicitada por Codex'))),
-                    'command': _safe_error(params.get('command', '')), 'available_decisions': ['decline', 'cancel']})
+                    'command': _safe_error(params.get('command', '')), 'available_decisions': (['accept','decline','cancel'] if (run.get('external_target') or {}).get('mode')=='project' and method in {'item/commandExecution/requestApproval','item/fileChange/requestApproval'} else ['decline','cancel'])})
 
     def status(self):
         with self.lock:
@@ -1122,6 +1129,15 @@ class CodexProvider:
                                   quota_source=report['source'], quota_checked_at=report['checked_at'])
             else:
                 result = read_statusline(self.subscription_directory, provider) or result
+                if result['connection'] == 'unknown':
+                    try:
+                        metadata = self.desktop_sessions(provider)
+                        result.update(connection='reachable' if metadata.get('available') else 'disconnected',
+                                      checked_at=time.time(), source='Antigravity ACP session/list',
+                                      verification='official_client', transport_available=bool(metadata.get('available')),
+                                      reason='CLI disponible. Sincroniza su estado para recibir el plan y las cuotas.' if metadata.get('available') else metadata.get('reason', 'No se pudo conectar con la CLI.'))
+                    except (OSError, ValueError, RuntimeError):
+                        result['reason'] = 'No se pudo consultar la CLI de Antigravity.'
             self.subscription_cache[provider] = {'cached_at': time.time(), 'value': result, 'epoch': self.account_epoch}
             return dict(result)
 
@@ -1174,8 +1190,13 @@ class CodexProvider:
 
     def start_desktop_session(self, body):
         from .session_transport import SESSION_ID, claude_sessions
-        if not isinstance(body, dict) or set(body) != {'provider', 'session_id', 'request_id', 'message'}:
+        if not isinstance(body, dict) or set(body)-{'provider','session_id','request_id','message','mode','deadline_seconds'} or not {'provider','session_id','request_id','message'}<=set(body):
             raise ProviderError('INVALID_INPUT', 'Selecciona proveedor, conversación y un mensaje con ID único.')
+        mode=body.get('mode','chat')
+        if mode not in ('chat','project'):raise ProviderError('INVALID_INPUT','Modo de conversación desconocido.')
+        timeout=body.get('deadline_seconds',300 if mode=='project' else TURN_TIMEOUT)
+        if type(timeout) is not int or not 10<=timeout<=(600 if mode=='project' else TURN_TIMEOUT):
+            raise ProviderError('INVALID_INPUT','Plazo de conversación no válido.')
         provider, session_id = body['provider'], body['session_id']
         if not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id):
             raise ProviderError('INVALID_INPUT', 'Identificador de conversación inválido.')
@@ -1204,8 +1225,9 @@ class CodexProvider:
             model='antigravity-session-default'
         else:
             raise ProviderError('PROVIDER_UNAVAILABLE', 'Este proveedor aún no tiene una conexión de sesiones validada.')
+        if mode=='project':target['mode']='project'
         return self.start({'request_id': body['request_id'], 'conversation_id': f'notch-{provider}:{session_id}',
-                           'model': model, 'message': body['message'], 'origin': 'axx-ui'}, external_target=target)
+                           'model': model, 'message': body['message'], 'origin': 'axx-ui'}, external_target=target,turn_timeout=timeout)
 
     def start(self, body, *, cancel_event=None, images=None, turn_input=None, turn_effort=None, turn_schema=None, turn_timeout=None, external_target=None):
         if cancel_event is not None and not isinstance(cancel_event, threading.Event):
@@ -1218,7 +1240,8 @@ class CodexProvider:
         if not isinstance(purpose, str) or purpose not in {'chat', 'voice', 'translation', 'capability', 'planning', 'act_inference'}:
             raise ProviderError('INVALID_INPUT', 'Propósito de inferencia no permitido.')
         turn_timeout = TURN_TIMEOUT if turn_timeout is None else turn_timeout
-        if type(turn_timeout) not in (int, float) or not 0 < turn_timeout <= (SPATIAL_TIMEOUT if purpose == 'planning' else TURN_TIMEOUT):
+        maximum=600 if external_target and external_target.get('mode')=='project' else SPATIAL_TIMEOUT if purpose=='planning' else TURN_TIMEOUT
+        if type(turn_timeout) not in (int, float) or not 0 < turn_timeout <= maximum:
             raise ProviderError('INVALID_INPUT', 'Plazo interno de inferencia inválido.')
         images = self._planning_images(images, purpose)
         message = body.get('message', body.get('text'))
@@ -1354,7 +1377,8 @@ class CodexProvider:
                 def agy_emit(delta):
                     with self.lock:
                         self._assert_memory(run);run['response']+=delta;self._event(run,'item/agentMessage/delta',{'delta':delta})
-                response=run_antigravity(target,message,run['_cancel'],run['_deadline'],agy_emit)
+                response=run_antigravity(target,message,run['_cancel'],run['_deadline'],agy_emit,
+                    **({'request_permission':lambda name,args:self._external_permission(run,name,args)} if target.get('mode')=='project' else {}))
                 with self.lock:
                     self._assert_memory(run);run.update(state='completed',response=response,inference_verified=True,thread_id=target['session_id']);self._event(run,'turn/completed',{'provider':'antigravity'});run['_done'].set()
                 return
@@ -1372,7 +1396,11 @@ class CodexProvider:
                 def save_usage(snapshot):
                     with self.lock, self.db:
                         self.db.execute("INSERT OR REPLACE INTO connect_settings VALUES ('claude_session_usage',?)", (json.dumps(snapshot),))
-                response = run_claude_session(target, message, run['_cancel'], run['_deadline'], emit, save_usage)
+                if target.get('mode')=='project':
+                    from .claude_project import run as project_turn
+                    response=project_turn(target,message,run['_cancel'],run['_deadline'],emit,lambda name,args:self._external_permission(run,name,args))
+                else:
+                    response = run_claude_session(target, message, run['_cancel'], run['_deadline'], emit, save_usage)
                 with self.lock:
                     self._assert_memory(run)
                     run.update(state='completed', response=response, inference_verified=True, thread_id=target['session_id'])
@@ -1394,6 +1422,34 @@ class CodexProvider:
             self._assert_binding(run)
             with self.lock:
                 run['usage_permission'] = usage_permission
+            if target and target['provider']=='codex' and target.get('mode')=='project':
+                from .codex_project import run as project_turn
+                with self.lock:
+                    owned_id=self.thread_runs.get(target['session_id'])
+                    owned_run=self.live.get(owned_id)
+                    if owned_run and owned_run['state'] not in TERMINAL:
+                        raise ProviderError('BUSY','Axx todavía está usando esta conversación.')
+                if owned_id:
+                    # An idle app-server can retain an exclusive rollout writer
+                    # after unsubscribe. Release only our own idle process; never
+                    # stop another application's runtime or an unrelated live turn.
+                    with self.start_lock:
+                        with self.lock:
+                            if any(other is not run and other['state'] not in TERMINAL and
+                                   (other.get('external_target') or {}).get('provider') not in {'claude','antigravity'}
+                                   for other in self.live.values()):
+                                raise ProviderError('BUSY','Espera a que termine el otro turno de Codex antes de cambiar al trabajo de proyecto.')
+                            process=self.process;self.process=None
+                            self.thread_runs.pop(target['session_id'],None)
+                        self._stop_process(process)
+                response=project_turn(dict(target,expected_model=run['model']),message,run['_cancel'],run['_deadline'],
+                    lambda delta:self._project_delta(run,delta),lambda name,args:self._external_permission(run,name,args),
+                    self.disabled_mcp,self.disabled_plugins)
+                with self.lock:
+                    self._assert_binding(run)
+                    run.update(state='completed',response=response,inference_verified=True,thread_id=target['session_id'],runtime_model=run['model'],runtime_provider='openai')
+                    self._event(run,'turn/completed',{'provider':'codex','project_tools':True});run['_done'].set()
+                return
             with self.lock:
                 # Legacy threads retain their old tool schema; preserve them under their original key.
                 saved = None if run['purpose'] in {'capability','planning','act_inference'} else self.db.execute(
@@ -1460,6 +1516,8 @@ class CodexProvider:
             self._remaining()
             turn = {'threadId': thread_id, 'input': run.get('_turn_input') or [
                 {'type': 'text', 'text': message}, *run.pop('_source_images', [])], 'environments': []}
+            if target and target['provider']=='codex':
+                turn.update(approvalPolicy='on-request' if target.get('mode')=='project' else 'never',sandboxPolicy={'type':'readOnly'})
             if run.get('_turn_effort'):
                 turn['effort'] = run['_turn_effort']
             elif run.get('purpose') in {'voice', 'translation'} or run.get('conversation_id') == 'axx-connect-health' or (
@@ -1701,6 +1759,40 @@ class CodexProvider:
         return {'ok': True, 'message': {'content': text},
                 'route': {'model': run['runtime_model'], 'provider_name': '@codex'}}
 
+    def _project_delta(self,run,delta):
+        with self.lock:
+            self._assert_binding(run)
+            run['response']+=delta;self._event(run,'item/agentMessage/delta',{'delta':delta})
+
+    def _external_permission(self, run, name, arguments):
+        """One exact request, one decision; cancellation/forgetting never grants a tool."""
+        preview={'tool':str(name)[:160],'input':arguments}
+        if len(json.dumps(preview,ensure_ascii=False))>8000:return False
+        event=threading.Event();key='external-'+uuid.uuid4().hex
+        message={'method':'axx/externalPermission','params':preview,'_done':event,'_decision':None}
+        with self.lock:
+            self._assert_memory(run)
+            if (run.get('external_target') or {}).get('provider')=='codex':self._assert_binding(run)
+            if self.closed or run['_cancel'].is_set() or run['state'] in TERMINAL:return False
+            self.approvals[key]=(run['request_id'],message);run['state']='waiting_intervention'
+            self._event(run,'approval/required',{'approval_id':key,'method':'axx/externalPermission','available_decisions':['accept','decline','cancel']})
+        try:
+            while time.monotonic()<run['_deadline'] and not self.closed and not run['_cancel'].is_set():
+                if event.wait(.1):
+                    with self.lock:self._assert_memory(run)
+                    if (run.get('external_target') or {}).get('provider')=='codex':self._assert_binding(run)
+                    return message['_decision']=='accept' and not run['_cancel'].is_set()
+            return False
+        finally:
+            with self.lock:self.approvals.pop(key,None)
+
+    def _approval_preview(self, run, message):
+        params=message.get('params') or {};item=(run.get('_project_items') or {}).get(params.get('itemId'))
+        preview=json.dumps({'request':params,'tool':item} if item else params,ensure_ascii=False)
+        method=message.get('method');project=(run.get('external_target') or {}).get('mode')=='project'
+        reviewable=method=='axx/externalPermission' or method=='item/commandExecution/requestApproval' and bool(params.get('command') or (item or {}).get('command')) or method=='item/fileChange/requestApproval' and bool((item or {}).get('changes'))
+        return preview, bool(project and reviewable and len(preview)<=8000)
+
     def get(self, request_id, after=0):
         if type(after) is not int or after < 0:
             raise ProviderError('INVALID_INPUT', 'Cursor de eventos inválido.')
@@ -1710,6 +1802,12 @@ class CodexProvider:
                                    (request_id, after)).fetchall()
             run['events'] = [json.loads(row[0]) for row in rows]
             run['pending_approvals'] = [key for key, (rid, _) in self.approvals.items() if rid == request_id]
+            run['approval_details'] = []
+            for key in run['pending_approvals']:
+                message=self.approvals[key][1]
+                preview,allow=self._approval_preview(self.live.get(request_id) or run,message)
+                run['approval_details'].append({'approval_id':key,'description':preview if len(preview)<=8000 else 'Solicitud demasiado grande para aprobar aquí. Recházala.',
+                                                'can_accept':allow})
             run['effects_reverted'] = False
             return self._memory_projection(run)
 
@@ -1750,10 +1848,25 @@ class CodexProvider:
                 raise ProviderError('NOT_FOUND', 'La aprobación ya no está pendiente.')
             message = entry[1]
             method = message['method']
+            live=self.live.get(request_id)
+            if not live or live['_cancel'].is_set() or live['state'] in TERMINAL or time.monotonic()>=live['_deadline']:
+                raise ProviderError('CANCELLED','La solicitud ya no admite decisiones.')
+            self._assert_memory(live)
+            project=(live.get('external_target') or {}).get('mode')=='project'
+            if method=='axx/externalPermission':
+                if not project:raise ProviderError('OUTSIDE_AXX_REGISTRY','Este turno no habilitó herramientas del proyecto.')
+                message['_decision']=decision
+                if decision=='cancel':live['_cancel'].set()
+                message['_done'].set()
+                self.approvals.pop(str(approval_id),None)
+                live['state']='processing'
+                self._event(live,'approval/resolved',{'approval_id':str(approval_id),'decision':decision})
+                return self.get(request_id)
             # Native shell/file/permission tools are outside this provider's authority.
             # Axx effectful capabilities use the existing Axx approval path instead.
-            if decision == 'accept':
+            if decision == 'accept' and not self._approval_preview(live,message)[1]:
                 raise ProviderError('OUTSIDE_AXX_REGISTRY', 'Esta solicitud del runtime está fuera de las herramientas Axx. Cancélala y usa una capacidad registrada.')
+            if project:self._assert_binding(live)
             if method in {'item/commandExecution/requestApproval', 'item/fileChange/requestApproval'}:
                 result = {'decision': decision}
             elif method == 'item/permissions/requestApproval':

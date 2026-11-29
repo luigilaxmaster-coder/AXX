@@ -1,75 +1,61 @@
-# Procedencia de los medios del README
+# README media provenance
 
-Este registro describe los archivos presentes. Una imagen de interfaz no acredita por sí sola una acción nativa, conectividad ni aceptación física.
+This registry identifies media files and their scope. A UI image alone does not establish native execution, connectivity or physical acceptance.
 
-## Presentación actual · cinco imágenes de 0.22.23
+## Current presentation — Axx 0.23.9
 
-El README principal utiliza cinco composiciones nuevas del 29 de octubre de 2026:
-avatar, catálogo de herramientas, conexión API, Magic Pen y apariencia. Los
-componentes proceden del frontend del proyecto en Chromium aislado, con títulos
-y encuadre editorial. No muestran sesiones nativas ni datos personales.
-[Archivos, método, alcance y hashes](v0.22.23/README.md).
+The main README uses ten English scenes covering the original character, full tool catalog, Code Studio/Acts, Magic Pen, AI connections, appearance, notch, direct chat, music and sizing. They use existing components in isolated Chromium and explicitly identified example data.
 
-## Nuevas capturas del candidato Windows 0.22.12
+[Current gallery, capture method and SHA-256 manifest](v0.23.9/README.md).
 
-Capturadas el 27 de octubre de 2026 desde el WebView del EXE instalado, durante
-la aceptación de Magic Pen. Se copiaron sin retoques y conservando sus hashes.
-No son capturas de escritorio completo: la transparencia del WebView se representa
-en negro. No son imágenes de 0.22.23. La aceptación posterior de Magic Pen en
-0.22.14 se describe en sus [notas de versión](../../releases/0.22.14.md);
-el estado de la distribución actual se recoge en [0.22.23](../../releases/0.22.23.md).
+## Earlier presentation — Axx 0.22.23
 
-| Archivo | Alcance |
+Five compositions captured on October 29, 2026 cover the character, tools, API connections, Magic Pen and appearance. They use the frontend in isolated Chromium with editorial framing. They do not show native sessions or personal data.
+
+[Files, method, scope and hashes](v0.22.23/README.md).
+
+## Native Windows candidate captures — 0.22.12
+
+Captured on October 27, 2026 from the installed executable's WebView during Magic Pen acceptance, then copied without retouching and with hashes preserved. These are WebView captures, not full desktop captures; transparency appears black. Later Magic Pen acceptance for 0.22.14 is recorded in its [release notes](../../releases/0.22.14.md).
+
+| File | Scope |
 | --- | --- |
-| [magic-pen-native-response-0.22.12.png](magic-pen-native-response-0.22.12.png) | Resumen del proveedor real sobre la selección de una ventana descartable con el texto público MAGIC PEN 4279 y una forma azul. La imagen muestra sólo el WebView. |
-| [magic-pen-native-toolbar-0.22.12.png](magic-pen-native-toolbar-0.22.12.png) | Barra compacta instalada, con seis controles. |
-| [magic-pen-native-tools-0.22.12.png](magic-pen-native-tools-0.22.12.png) | Menú secundario del mismo candidato. |
+| [magic-pen-native-response-0.22.12.png](magic-pen-native-response-0.22.12.png) | Real provider summary of a disposable window containing public text MAGIC PEN 4279 and a blue shape; WebView only. |
+| [magic-pen-native-toolbar-0.22.12.png](magic-pen-native-toolbar-0.22.12.png) | Installed compact toolbar with six controls. |
+| [magic-pen-native-tools-0.22.12.png](magic-pen-native-tools-0.22.12.png) | Secondary menu from the same candidate. |
 
-No se publica la vista del historial: contiene una captura del entorno personal.
-Las imágenes seleccionadas no incluyen conversaciones, rutas, credenciales ni
-voces personales. No acreditan reproducción acústica ni el nuevo alcance de PC.
+The capture-history view is not published because it contains a personal desktop capture. Selected files contain no personal conversations, paths, credentials or voice samples. They do not prove acoustic output or broader desktop control.
 
-## Galería de presentación en Chromium
+## Earlier Chromium presentation gallery
 
-Capturada el 22 de octubre de 2026 desde la revisión `9a9d05d`.
+Captured on October 22, 2026 from revision `9a9d05d`.
 
-| Archivo | Fuente | Método y alcance |
+| File | Source | Method / scope |
 | --- | --- | --- |
-| [desktop-orbit.png](desktop-orbit.png) | `1.AXX/Axx.html` | Avatar y menú circular existentes; 500 × 500 píxeles CSS a resolución 2×. Geometría del host suministrada por fixture. |
-| [mobile-pairing.png](mobile-pairing.png) | `mobile/client.html` y scripts operativos | Diálogo antes de introducir un enlace; fixture nativo que declara el dispositivo no emparejado. |
-| [mobile-trackpad.png](mobile-trackpad.png) | `mobile/js/remote-control.js` | Superficie de control antes de la autorización del PC. |
-| [mobile-keyboard.png](mobile-keyboard.png) | `mobile/js/remote-control.js` | Texto y atajos antes de la autorización del PC. |
+| [desktop-orbit.png](desktop-orbit.png) | `1.AXX/Axx.html` | Existing character and circular menu; 500 × 500 CSS pixels at 2× scale, with fixture-supplied host geometry. |
+| [mobile-pairing.png](mobile-pairing.png) | `mobile/client.html` and operational scripts | Dialog before a link is entered; native fixture reports an unpaired device. |
+| [mobile-trackpad.png](mobile-trackpad.png) | `mobile/js/remote-control.js` | Remote-control surface before PC authorization. |
+| [mobile-keyboard.png](mobile-keyboard.png) | `mobile/js/remote-control.js` | Text/shortcut controls before PC authorization. |
 
-Las vistas móviles usan el bundle operativo `mobile/www`, con viewport de 412 × 780 píxeles CSS a resolución 2×. No proceden del prototipo histórico.
+Mobile views use the operational `mobile/www` bundle at 412 × 780 CSS pixels and 2× scale, rather than the historical prototype. No active pairing codes, personal conversations or credentials are included, and no real PC input was injected. Character/interface pixels come from existing components without generation or retouching.
 
-Son capturas de presentación en Chromium aislado. No incluyen códigos de emparejamiento activos, conversaciones personales ni credenciales. No se inyectó entrada real al PC. Los píxeles del personaje y de la interfaz proceden del renderer y componentes existentes; no fueron generados ni retocados.
+## Reused historical images
 
-## Imágenes históricas reutilizadas
-
-| Archivo | Registro en Git | Alcance disponible |
+| File | Git record | Available scope |
 | --- | --- | --- |
-| [axx-dock.png](../axx-dock.png) | `a97ce1f`, 21 de octubre de 2026 | Imagen histórica de conversación. El método de captura no está documentado aquí; no se presenta como evidencia del ejecutable instalado actual. |
-| [axx-settings.png](../axx-settings.png) | `a97ce1f`, 21 de octubre de 2026 | Imagen histórica de herramientas y conexiones. No demuestra autenticación, inferencia ni operaciones ejecutadas. |
+| [axx-dock.png](../axx-dock.png) | `a97ce1f`, October 21, 2026 | Historical conversation image. Capture method is undocumented here; it is not evidence of the current installed executable. |
+| [axx-settings.png](../axx-settings.png) | `a97ce1f`, October 21, 2026 | Historical tools/connections image. It does not prove authentication, inference or completed operations. |
 
-## Video actual de presentación
+## Existing presentation video
 
-[axx-presentation.mp4](../../media/axx-presentation.mp4) y su [portada](../axx-video-preview.jpg)
-se renovaron el 27 de octubre de 2026. El video se compone de las tres capturas
-nativas de 0.22.12 descritas arriba: títulos, encuadres y fundidos creados fuera
-de la aplicación, sin nuevas interacciones ni capturas de escritorio. La portada
-es el frame del segundo 2. Los PNG originales permanecen sin retocar.
+[axx-presentation.mp4](../../media/axx-presentation.mp4) and its [poster](../axx-video-preview.jpg) were refreshed on October 27, 2026. The video combines the three native 0.22.12 captures above, with external titles, framing and fades. No new interactions or desktop captures were added. The poster is the frame at second 2; original PNGs remain untouched.
 
-Se comprobaron los 450 frames decodificados, resolución 1280 × 720, duración
-de 15 segundos y ausencia de audio. SHA-256 del MP4:
-`2169646f59d9b3e55dd34e7f222c14fcc02e03d485aae2ab04346cbbd72f0589`.
-Los títulos indican la versión y el alcance de presentación. No demuestra
-gestos nuevos, latencia de una tarea, reproducción de voz ni aceptación de 0.22.14.
+All 450 decoded frames were checked: 1280 × 720 resolution, 15-second duration, no audio. MP4 SHA-256: `2169646f59d9b3e55dd34e7f222c14fcc02e03d485aae2ab04346cbbd72f0589`.
 
-Sustituye al video conceptual de 10 segundos con audio incorporado en `d81e595`
-el 21 de octubre; ese registro histórico no describe el archivo actual.
+Titles identify version and presentation scope. This video does not establish new gestures, task latency, speech playback or 0.22.14 acceptance. It replaced the ten-second conceptual video with audio introduced by `d81e595` on October 21.
 
-## Renovación y validación
+## Updating media
 
-Al sustituir un medio, actualizar su revisión, método de captura y alcance en este registro. Distinguir una captura del navegador de una del escritorio Windows instalado, y conservar las limitaciones de la escena probada. No publicar datos personales, voces de referencia, claves, tokens ni estado de ejecución privado.
+Record source revision, capture method and scope when replacing media. Distinguish browser scenes from installed Windows captures and retain acceptance limitations. Never publish personal data, reference voices, keys, tokens or private runtime state.
 
-Estas imágenes no certifican permisos Android, control remoto ni voz. Los resultados ejecutados y pendientes se describen en [verificación móvil](../../mobile/PAIRING-VERIFICATION.md), [Magic Pen](../../MAGIC-PEN-DESKTOP.md) y [voz MOSS](../../voice/xxx-default.md).
+These images do not certify Android permissions, remote control or voice. Executed and pending checks are described in [mobile verification](../../mobile/PAIRING-VERIFICATION.md), [Magic Pen](../../MAGIC-PEN-DESKTOP.md) and [MOSS voice](../../voice/xxx-default.md).

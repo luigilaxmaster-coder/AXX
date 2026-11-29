@@ -21,6 +21,12 @@ for package in ('telethon', 'py-tgcalls', 'ntgcalls'):
         raise RuntimeError('Missing NTgCalls third-party notices')
     telegram_licenses += [(str(dist.locate_file(item)), f'licenses/telegram/{package}') for item in files]
 
+agent_dist = distribution('claude-agent-sdk')
+agent_licenses = [(str(agent_dist.locate_file(item)), 'licenses/coding-agents/claude-agent-sdk')
+                  for item in agent_dist.files or () if Path(str(item)).name.upper() == 'LICENSE']
+if not agent_licenses:
+    raise RuntimeError('Missing official Claude Agent SDK license')
+
 a = Analysis(
     ['backend/server.py'],
     pathex=[SPECPATH, str(Path(SPECPATH) / 'vendor' / 'cli_anything_blender')],
@@ -56,10 +62,10 @@ a = Analysis(
            + collect_data_files('rapidocr_onnxruntime', excludes=['models/*'])
            + collect_data_files('telethon') + collect_data_files('pytgcalls')
            + sum((copy_metadata(package) for package in ('telethon', 'py-tgcalls', 'ntgcalls')), [])
-           + telegram_licenses + cad_licenses + copy_metadata('cadquery'),
+           + telegram_licenses + cad_licenses + agent_licenses + copy_metadata('cadquery') + copy_metadata('claude-agent-sdk'),
     hiddenimports=collect_submodules('backend', filter=lambda name: '.tests' not in name and '.test_' not in name)
         + collect_submodules('mcp', filter=lambda name: not name.startswith('mcp.cli')) + collect_submodules('uvicorn')
-        + collect_submodules('telethon') + collect_submodules('pytgcalls') + [
+        + collect_submodules('telethon') + collect_submodules('pytgcalls') + collect_submodules('claude_agent_sdk') + [
         'cadquery', 'OCP',
         'cli_anything.blender.core.scene', 'cli_anything.blender.core.objects',
         'cli_anything.blender.core.lighting', 'cli_anything.blender.core.render',

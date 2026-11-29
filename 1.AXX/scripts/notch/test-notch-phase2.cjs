@@ -299,7 +299,9 @@ function resolveAsset(reqUrl) {
     const failureRes = await run3.page.evaluate(async () => {
       Axx.notch.setPreferences({ enabled: true, preferredMonitor: '\\\\.\\DISPLAY2' });
       Axx.notch.dockNow();
-      await new Promise(r => setTimeout(r, 110));
+      const dockDeadline=performance.now()+2200;
+      while(Axx.notch.getState().physical!=='docked'&&performance.now()<dockDeadline)await new Promise(r=>setTimeout(r,25));
+      if(Axx.notch.getState().physical!=='docked')throw Error('Docking did not reach a stable state before failure injection');
       // 1) Simulate backend disconnect -> Safe Offline Queue (no auto-replay)
       Axx.desktop.ready = false;
       Axx.isNative = () => true;

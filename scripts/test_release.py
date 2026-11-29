@@ -25,7 +25,7 @@ class ReleaseTests(unittest.TestCase):
         self.current = release.check(self.root)
 
     def receipt(self):
-        for name in ("axx-backend.spec", "scripts/backend_bundle.py", "scripts/build-windows.ps1", "scripts/setup-freellmapi.ps1", "scripts/configure-native-gateway.py", "scripts/anythingmcp-local.py", "src-tauri/windows/backend-bundle.nsh", "src-tauri/resources/ai-memory.exe", "requirements-telegram.txt", "requirements-speech.txt", "backend/telegram/webapp.html", "backend/telegram/webapp.css", "backend/telegram/webapp.js", "mobile/www/js/desktop-avatar.js", "mobile/js/avatar-renderer.js", "requirements-cad.txt", "scripts/prepare-monaco.cjs"):
+        for name in ("axx-backend.spec", "scripts/backend_bundle.py", "scripts/build-windows.ps1", "scripts/setup-freellmapi.ps1", "scripts/configure-native-gateway.py", "scripts/anythingmcp-local.py", "src-tauri/windows/backend-bundle.nsh", "src-tauri/resources/ai-memory.exe", "requirements-telegram.txt", "requirements-speech.txt", "backend/telegram/webapp.html", "backend/telegram/webapp.css", "backend/telegram/webapp.js", "mobile/www/js/desktop-avatar.js", "mobile/js/avatar-renderer.js", "requirements-cad.txt", "requirements-coding-agents.txt", "scripts/prepare-monaco.cjs"):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"unit test source fixture")
@@ -168,9 +168,9 @@ class ReleaseTests(unittest.TestCase):
             (notes / (value + '.md')).write_text('# Axx ' + value, encoding='utf-8')
         release.sync(self.root, next_version)
         text = (self.root / 'README.md').read_text(encoding='utf-8')
-        self.assertIn(f'| **{next_version}** | Fuente candidata |', text)
-        self.assertIn(f'| **{published}** | Publicada · Windows x64 |', text)
-        self.assertIn(f'href="docs/releases/{next_version}.md">Notas de la versión', text)
+        self.assertIn(f'| **{next_version}** | Source candidate |', text)
+        self.assertIn(f'| **{published}** | Published · Windows x64 |', text)
+        self.assertIn(f'href="docs/releases/{next_version}.md">Release notes', text)
         self.assertIn(f'/download/v{published}/Axx_{published}_x64-setup.exe', text)
         self.assertNotIn('| **99.0.0** |', text)
         release.sync(self.root, next_version)

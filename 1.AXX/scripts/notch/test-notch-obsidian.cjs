@@ -106,7 +106,7 @@ const server = http.createServer((req, res) => {
     });
     await page.evaluate(() => { window.__simulateBackendStarting = true; });
     await page.click('#notch-direct-chat-btn');
-    await page.waitForFunction(() => document.querySelector('.notch-chat-surface [role="status"]').textContent.includes('Backend starting'));
+    await page.waitForFunction(() => document.querySelector('.notch-chat-status').textContent.includes('Backend starting'));
     await page.evaluate(() => { window.__simulateBackendStarting = false; for (const callback of window.__nativeListeners['axx-backend-ready'] || []) callback({ payload: {} }); });
     await page.waitForSelector('#notch-chat-input:not(:disabled)'); await page.waitForTimeout(700);
     await page.locator('#axx-notch-shell').screenshot({ path: path.join(output, '03-direct-chat-fixture.png') }); await layoutAudit('chat');
@@ -134,7 +134,7 @@ const server = http.createServer((req, res) => {
     assert.equal(await page.evaluate(() => window.__directSends.length), 1);
     await page.evaluate(() => { window.__simulateReject = false; window.__simulateDisconnect = true; });
     await page.press('#notch-chat-input', 'Enter');
-    await page.waitForFunction(() => document.querySelector('.notch-chat-surface [role="status"]').textContent.includes('Connection lost'));
+    await page.waitForFunction(() => document.querySelector('.notch-chat-status').textContent.includes('Connection lost'));
     assert.equal(await page.evaluate(() => window.__directSends.length), 2);
     assert.equal(await page.locator('#notch-chat-input').isDisabled(), true, 'Uncertain admission must not permit a duplicate send');
     await page.getByRole('button', { name: 'Actualizar conversaciones y saldo' }).click();
@@ -146,7 +146,7 @@ const server = http.createServer((req, res) => {
     await page.evaluate(() => Axx.notch.setPreferences({ privacyCurtain: false }));
     await page.locator('#axx-notch-shell').screenshot({ path: path.join(output, '04-response-fixture.png') });
     await page.click('[data-provider="antigravity"]');
-    await page.waitForFunction(() => document.querySelector('.notch-chat-surface [role="status"]').textContent.includes('CLI no conectada'));
+    await page.waitForFunction(() => document.querySelector('.notch-chat-status').textContent.includes('CLI no conectada'));
     assert.equal(await page.locator('#notch-chat-input').isDisabled(), false, 'A disconnected client must still preserve a writable draft');
     // Actual UI paths with controlled system/recall services; no external sends.
     await page.click('#notch-more-btn');

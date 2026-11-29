@@ -28,6 +28,13 @@ packaging include the project license and their receipts cover its source bytes.
 Run the relevant tests and native visual/function checks for the changed features.
 Close the installed Axx before running the installation step.
 
+Project-agent work also requires `python -m pip install -r requirements-coding-agents.txt`.
+The build verifies the pinned official Claude Agent SDK and packages its license.
+It uses the owner's separately installed Claude Code CLI; the SDK's bundled CLI
+is not included in the Windows artifact. Run `python -m unittest
+backend.connect.tests.test_project_permissions -v` and verify live tool review
+in an owned project before claiming project-agent acceptance.
+
 Every desktop release also follows the [permanent companion protocol](mobile/COMPATIBILITY-PROTOCOL.md), even when the Android version is unchanged. On the final integrated source, install the test requirements and Chromium once, then run the paired gate:
 
 ```powershell

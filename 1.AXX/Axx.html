@@ -1810,7 +1810,7 @@ body.axx-resident :is(.panel-head,.flow-library-head,.organic-satellite-head,.v1
 <script>"use strict";
 var Axx;
 (function (Axx) {
-    Axx.VERSION = '0.23.8';
+    Axx.VERSION = '0.23.9';
     function newId() {
         if (typeof crypto.randomUUID === 'function')
             return crypto.randomUUID();
@@ -19759,7 +19759,12 @@ var Axx;
                 if (drag.target.hasPointerCapture?.(drag.id)) drag.target.releasePointerCapture(drag.id);
                 Axx.app.renderer.setPressed(false); Axx.app.renderer.releaseDrag();
                 if (!wasDrag) this.tap(); else {
-                    const pointerMonitor = await Axx.app.bridge.command('notch_pointer_monitor', {}).catch(() => null);
+                    let pointerTimeout;
+                    const pointerMonitor = await Promise.race([
+                        Axx.app.bridge.command('notch_pointer_monitor', {}).catch(() => null),
+                        new Promise(resolve => { pointerTimeout = setTimeout(() => resolve(null), 900); })
+                    ]);
+                    clearTimeout(pointerTimeout);
                     Axx.notch?.onAvatarDragEnd?.(pointerMonitor);
                     if (Axx.notch?.isDockingOrDocked?.() || Axx.notch?.isDocked?.()) {
                         this.bodyMovePending = false;
@@ -19777,7 +19782,7 @@ var Axx;
             const clear = () => {
                 finishPanel();
                 if (this.drag?.moved) { this.anchor = this.drag.anchor; this.paintBody(); }
-                this.drag = null; Axx.app.renderer.setPressed(false); Axx.app.renderer.releaseDrag();
+                this.drag = null; Axx.notch?.cancelAvatarDrag?.(); Axx.app.renderer.setPressed(false); Axx.app.renderer.releaseDrag();
             };
             window.addEventListener('blur', clear);
             document.addEventListener('pointercancel', clear, true);

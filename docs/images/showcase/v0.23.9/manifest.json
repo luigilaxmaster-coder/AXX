@@ -1,0 +1,60 @@
+{
+  "kind": "browser_documentation_preview",
+  "version": "0.23.9",
+  "source": "1.AXX/Axx.html",
+  "personal_profile": false,
+  "external_requests": false,
+  "translated_labels": true,
+  "files": [
+    {
+      "file": "01-hero.png",
+      "bytes": 386892,
+      "sha256": "13f3b156b748c1e7062d45a5fb6cd492ca0f4a0e3195a9f21f12556fd2a099db"
+    },
+    {
+      "file": "02-notch.png",
+      "bytes": 315105,
+      "sha256": "36be0ed183a297aae37bda83b1b7295cdbe54c67ec701976c0b0c843b51319e8"
+    },
+    {
+      "file": "03-agents.png",
+      "bytes": 324817,
+      "sha256": "9be35df49626e0a6f075d371f0492043bb860a00ed479eb8e9f292c09691fb43"
+    },
+    {
+      "file": "04-music.png",
+      "bytes": 296437,
+      "sha256": "eb0fad51a6e35aad203728fee2d585302b950788a48b95b817fd71c930d1e974"
+    },
+    {
+      "file": "05-personalization.png",
+      "bytes": 257262,
+      "sha256": "5234ea79c91f11b86f3b15c87cce4bbeeb147d08c5560d051899b9d4a9f72eeb"
+    },
+    {
+      "file": "06-tools.png",
+      "bytes": 201646,
+      "sha256": "e0bc39e353b3a9119c89b90f9fcbf15d3c952d62e830e343bb8b57aad2aed87a"
+    },
+    {
+      "file": "07-code-studio.png",
+      "bytes": 149170,
+      "sha256": "68fe52ed56dca0dc284e3bef0fb3b4d93a38ca71b8a68869107be7b531cea5d4"
+    },
+    {
+      "file": "08-magic-pen.png",
+      "bytes": 190519,
+      "sha256": "10438bc0c762bcef74162951ebe5088a8b382a73430a5de0ae25e93c0c117bc0"
+    },
+    {
+      "file": "09-connections.png",
+      "bytes": 203856,
+      "sha256": "66ce8ef53bde14929a28a7d6c4d7992cbd430675f7980d95e90cd0221c595783"
+    },
+    {
+      "file": "10-character.png",
+      "bytes": 209077,
+      "sha256": "78c885af3becab3234022c89f72029e201660e68c981bc751d0b18fdfc6cd3c4"
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+# Official transport SDK; use the owner's installed Claude Code CLI, never its bundled executable.
+claude-agent-sdk==0.2.189

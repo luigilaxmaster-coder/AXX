@@ -13,7 +13,6 @@
   'use strict';
 
   const MAX_PORTAL_ITEMS = 8;
-  const RETRACT_DURATION_MS = 70;
 
   function createCoordinator() {
     const NS = root.Axx?.notchState;
@@ -57,6 +56,41 @@
     let idleTimer = null;
     let pointerInsideNotch = false;
     let pendingMusicOpen = false;
+    let transitionTimer = null;
+    let identityFlight = null;
+
+    function resetIdentityMotion() {
+      identityFlight?.cancel(); identityFlight = null;
+      const stage = document.getElementById('stage');
+      stage?.style.removeProperty('scale'); stage?.style.removeProperty('translate');
+      document.body?.classList.remove('axx-notch-approaching', 'axx-notch-morphing');
+    }
+
+    function animateIdentityIntoDock(epoch) {
+      const stage = document.getElementById('stage');
+      const complete = () => {
+        if (state.physical !== 'retracting' || state.dockEpoch !== epoch) return;
+        silenceTendrils();
+        dispatch({ type: 'RETRACT_COMPLETE', epoch, tentacleLinks: 0 });
+        resetIdentityMotion();
+      };
+      if (!stage?.animate || prefersReducedMotion()) { queueMicrotask(complete); return; }
+      // Animate the real renderer's element: never replace the user's selected form.
+      const box = stage.getBoundingClientRect();
+      const work = getWorkArea();
+      const x = prefs.horizontalAlign === 'left' ? 128 : prefs.horizontalAlign === 'right' ? work.width - 128 : work.width / 2;
+      const dx = x - box.x - box.width / 2;
+      const dy = 20 + (Number(prefs.topOffsetPx) || 0) - box.y - box.height / 2;
+      document.body?.classList.add('axx-notch-morphing');
+      identityFlight = stage.animate([
+        { translate: getComputedStyle(stage).translate, scale: getComputedStyle(stage).scale, opacity: 1 },
+        { translate: `${dx * .76}px ${dy * .78}px`, scale: '.55 .43', opacity: 1, offset: .68 },
+        { translate: `${dx}px ${dy}px`, scale: '.3 .2', opacity: 0 }
+      ], { duration: prefs.motionIntensity === 'crisp' ? 280 : 440, easing: 'cubic-bezier(.22,.8,.24,1)', fill: 'forwards' });
+      identityFlight.finished.then(complete, () => {});
+      // Background/throttled WebViews must not leave a transition waiting on RAF.
+      retractTimer = setTimeout(complete, 650);
+    }
 
     function shouldPauseIdleFade() {
       if (!prefs.enabled || !prefs.idleFadeEnabled) return true;
@@ -239,7 +273,7 @@
       return layout;
     }
 
-    function buildLiveSnapshot() {
+    function buildLiveSnapshot(position = {}) {
       if (!NK) return null;
       const Axx = root.Axx || {};
       const r = Axx.app?.renderer;
@@ -257,7 +291,8 @@
           screenY: g.screenY,
           anchorX: res?.anchor?.x,
           anchorY: res?.anchor?.y,
-          size: res?.size
+          size: res?.size,
+          ...position
         }
       });
       NK.persistSnapshot(snap);
@@ -305,21 +340,8 @@
       for (const eff of effects) {
         if (eff.type === 'RETRACT_TENDRILS') {
           clearTimeout(retractTimer);
-          const hadTendrils = Boolean(
-            (root.Axx?.organic?.tendrils?.visibleCount || 0) > 0 ||
-            root.Axx?.app?.renderer?.reaching
-          );
           silenceTendrils();
-          const completeRetract = () => {
-            if (state.physical !== 'retracting' || state.dockEpoch !== eff.epoch) return;
-            silenceTendrils();
-            dispatch({ type: 'RETRACT_COMPLETE', epoch: eff.epoch, tentacleLinks: 0 });
-          };
-          if (!hadTendrils || prefersReducedMotion()) {
-            queueMicrotask(completeRetract);
-          } else {
-            retractTimer = setTimeout(completeRetract, RETRACT_DURATION_MS);
-          }
+          animateIdentityIntoDock(eff.epoch);
         } else if (eff.type === 'DISABLE_TENDRILS') {
           silenceTendrils();
         } else if (eff.type === 'SUSPEND_3D_RENDERER') {
@@ -437,11 +459,7 @@
       const anchorY = eff.mode === 'free' ? Math.round(winH / 2) : 0;
       const sig = `${eff.mode}|${eff.epoch}|${eff.revision}|${winW}|${winH}|${state.size}|${state.stageOpen}|${targetDisplay}`;
       if (sig === lastNativeSig) {
-        if (eff.mode === 'docking') {
-          queueMicrotask(() => dispatch({ type: 'NATIVE_GEOMETRY_ACK', epoch: eff.epoch, revision: eff.revision, tentacleLinks: 0 }));
-        } else if (eff.mode === 'undocking') {
-          queueMicrotask(() => dispatch({ type: 'UNDOCK_COMPLETE', epoch: eff.epoch, avatarValid: true }));
-        }
+        // A duplicate request is not a native acknowledgement.
         return;
       }
       lastNativeSig = sig;
@@ -461,6 +479,16 @@
         geometryRevision: eff.revision ?? state.geometryRevision,
         displayId: targetDisplay
       }).then((ack) => {
+        const nativeHost = Boolean(root.Axx?.desktop?.ready || root.__TAURI__ || root.__TAURI_INTERNALS__);
+        if (!ack && nativeHost) {
+          if (state.dockEpoch === eff.epoch && ['docking', 'undocking'].includes(state.physical)) dispatch({ type: 'TRANSITION_CANCEL' });
+          return;
+        }
+        if(nativeHost&&['docking','undocking'].includes(eff.mode)&&
+           (ack?.ready!==true||ack.dockEpoch!==eff.epoch||!Number.isFinite(ack.geometryRevision)||ack.geometryRevision<eff.revision)){
+          if(state.dockEpoch===eff.epoch&&state.physical===eff.mode)dispatch({type:'TRANSITION_CANCEL'});
+          return;
+        }
         if (ack && typeof ack.dockEpoch === 'number' && ack.dockEpoch < state.dockEpoch) {
           perfStats.droppedAcks++;
           return;
@@ -584,8 +612,25 @@
         dispatch({type:'CLOSE_STAGE',nextSize:'compact'});
       }
       const hadStage = state.stageOpen;
+      const previousPhysical = state.physical;
       const result = NS.reduce(state, event);
       state = result.next;
+      if (previousPhysical !== state.physical) {
+        clearTimeout(transitionTimer);
+        transitionTimer = null;
+        if (['retracting', 'docking', 'undocking'].includes(state.physical)) {
+          const epoch = state.dockEpoch;
+          transitionTimer = setTimeout(() => {
+            if (state.dockEpoch === epoch && ['retracting', 'docking', 'undocking'].includes(state.physical)) {
+              lastNativeSig = '';
+              dispatch({ type: 'TRANSITION_CANCEL' });
+              root.Axx?.app?.toast?.('No se pudo cambiar la presentación. Tu espacio se ha restaurado; vuelve a intentarlo.');
+            }
+          }, 2400);
+        }
+        if (state.physical === 'free' || state.physical === 'docked') resetIdentityMotion();
+        if (previousPhysical === 'retracting' && state.physical === 'docking') motion?.snap({width:112,height:20,radius:14});
+      }
       if (pendingMusicOpen && state.physical === 'docked') {
         pendingMusicOpen = false;
         queueMicrotask(() => dispatch({type:'SET_CONTENT_MODE',content:'media',size:'expanded',activate:true}));
@@ -605,6 +650,11 @@
       applySideEffects(result.effects);
       if (hadStage && !state.stageOpen && !result.effects.some(effect => effect.type === 'CLOSE_STAGE_SURFACE')) syncStagePanel(false);
       renderNow(layout, ctx);
+      if (previousPhysical === 'undocking' && state.physical === 'free' && !prefersReducedMotion()) {
+        document.getElementById('stage')?.animate?.([
+          {scale:'.3 .2',opacity:0}, {scale:'1.025 .98',opacity:1,offset:.75}, {scale:'1 1',opacity:1}
+        ], {duration:280,easing:'cubic-bezier(.22,.8,.24,1)'});
+      }
       if (['DOCK_COMMIT', 'DOCK_COMMAND', 'NATIVE_GEOMETRY_ACK', 'SET_SURFACE_SIZE', 'SET_CONTENT_MODE', 'OPEN_STAGE', 'CLOSE_STAGE'].includes(event.type)) {
         wakeFromIdleFade(true);
       } else {
@@ -1039,6 +1089,23 @@
         clearApproachTimer();
         dispatch({ type: 'UNDOCK_REQUEST' });
       },
+      async onFinishPull() {
+        const target = await invokeNative('notch_pointer_monitor', {});
+        if (!target?.id || !Number.isFinite(target.screenX) || !Number.isFinite(target.screenY)) return;
+        if (state.physical === 'undocking' && state.snapshot) {
+          dispatch({type:'RELOCATE_SNAPSHOT_POSITION',position:{displayId:target.id,screenX:target.screenX,screenY:target.screenY}});
+          return;
+        }
+        if (state.physical !== 'free') return;
+        const ack = await invokeNative('desktop_move_body',{x:target.screenX,y:target.screenY});
+        if (ack && root.Axx?.resident) { root.Axx.resident.geometry=ack;root.Axx.resident.schedule?.(); }
+      },
+      onPullAvatarMove(point) {
+        const resident=root.Axx?.resident;
+        if(state.physical!=='free'||!resident||!Number.isFinite(point.x)||!Number.isFinite(point.y))return;
+        resident.anchor={x:Math.max(12,Math.min((root.innerWidth||1536)-12,point.x)),y:Math.max(12,Math.min((root.innerHeight||816)-12,point.y))};
+        resident.paintBody?.();
+      },
       onPointerEnter() {
         pointerInsideNotch = true;
         wakeFromIdleFade(false);
@@ -1149,6 +1216,9 @@
 
     function togglePresentation(trigger = 'toggle') {
       if (!prefs.enabled) setPreferences({ enabled: true });
+      if (state.physical === 'retracting' || state.physical === 'docking' || state.physical === 'undocking') {
+        dispatch({ type: 'TRANSITION_CANCEL' }); return state;
+      }
       if (idleFaded && prefs.idleFadeAction === 'hide' && NS?.isDockedPresentation(state)) { wakeFromIdleFade(true); return state; }
       if (NS?.isDockedPresentation(state) && state.visibility === 'userHidden') {
         dispatch({ type: 'SET_VISIBILITY', visibility: 'normal' });
@@ -1186,6 +1256,7 @@
 
     function onAvatarDragMove(info = {}) {
       if (!prefs.enabled || !prefs.autoDockOnTopDrag) return;
+      if (!['free', 'approach'].includes(state.physical)) return;
       const work = getWorkArea();
       const rawPointerY = Number(info.pointerClientY);
       const rawLocalY = Number(info.localY);
@@ -1220,6 +1291,12 @@
             dwellMs: 80
           };
       approachPull = evalRes.magneticPull || 0;
+      const stage = document.getElementById('stage');
+      document.body?.classList.toggle('axx-notch-approaching', evalRes.inBand);
+      if (stage && !prefersReducedMotion()) {
+        stage.style.scale = evalRes.inBand ? `${1 + approachPull * .06} ${1 - approachPull * .1}` : '';
+        stage.style.translate = evalRes.inBand ? `0 ${-approachPull * 6}px` : '';
+      }
 
       if (evalRes.inBand && state.physical === 'free') {
         dispatch({ type: 'DRAG_APPROACH_ENTER', displayId: resolvedDisplayId() });
@@ -1236,18 +1313,18 @@
 
     function onAvatarDragEnd(target) {
       prevDragSample = null;
+      if (!prefs.enabled || !prefs.autoDockOnTopDrag) { cancelAvatarDrag(); return; }
       if(target?.id&&Number.isFinite(target.localY)) {
         prefs=NK?NK.savePreferences({...prefs,preferredMonitor:target.id}):{...prefs,preferredMonitor:target.id};
         dispatch({type:'DISPLAY_RESOLVED',displayId:target.id});
-        if(prefs.autoDockOnTopDrag&&target.localY<=32&&['free','approach'].includes(state.physical)) {
-          const snapshot=buildLiveSnapshot();
-          snapshot.freePosition={...snapshot.freePosition,displayId:target.id,screenX:target.screenX,screenY:target.screenY};
-          NK?.persistSnapshot(snapshot);
+        const band = NL?.evaluateApproach({localY:target.localY,sensitivity:prefs.dockSensitivity,alreadyInApproach:state.physical==='approach'});
+        if((band ? band.inBand : target.localY<=64)&&['free','approach'].includes(state.physical)) {
+          const snapshot=buildLiveSnapshot({displayId:target.id,screenX:target.screenX,screenY:target.screenY});
           clearApproachTimer();
           dispatch({type:'DOCK_COMMIT',snapshot,displayId:target.id});
           return;
         }
-        if(state.physical==='approach'){clearApproachTimer();dispatch({type:'DRAG_APPROACH_LEAVE'});return;}
+        if(state.physical==='approach'){cancelAvatarDrag();return;}
       }
       if (state.physical === 'approach') {
         const shouldCommit = approachDwellSatisfied || approachPull >= 0.25;
@@ -1260,7 +1337,15 @@
         }
       } else {
         clearApproachTimer();
+        resetIdentityMotion();
       }
+    }
+
+    function cancelAvatarDrag() {
+      prevDragSample = null;
+      clearApproachTimer();
+      if (state.physical === 'approach') dispatch({ type: 'DRAG_APPROACH_LEAVE' });
+      if (state.physical === 'free') resetIdentityMotion();
     }
 
     function interactiveRegions() {
@@ -1406,6 +1491,7 @@
       togglePresentation,
       onAvatarDragMove,
       onAvatarDragEnd,
+      cancelAvatarDrag,
       stepProjections,
       submitIntent,
       handlePortalDrop,

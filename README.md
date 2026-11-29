@@ -1,364 +1,296 @@
 <h1 align="center">Axx</h1>
-<p align="center"><strong>Asistente residente · Windows y compañero Android</strong></p>
+<p align="center"><strong>Your workspace, within reach.</strong><br />A resident Windows companion, with an Android companion.</p>
+
+<p align="center"><img src="docs/images/showcase/v0.23.9/01-hero.png" alt="The original Axx character and current notch, presented on a dark editorial canvas" width="100%" /></p>
 
 <p align="center">
-  <img src="docs/images/showcase/v0.22.23/01-axx-desktop.png" alt="Axx: avatar 3D del proyecto, con presentación editorial sobre fondo oscuro" width="100%" />
-</p>
-
-<p align="center">
-  <strong>Una presencia 3D para conversar, trabajar con contenido y ejecutar acciones revisadas.</strong><br />
-  Windows x64 · Texto y voz · Magic Pen · Modelos locales, ChatGPT y APIs · Compañero Android
-</p>
-
-<p align="center">
-  <img src="https://img.shields.io/badge/Source%20Version-v0.23.8-informational?style=flat-square" alt="Source version 0.23.8" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-36b8a5?style=flat-square" alt="Licencia MIT del código original de Axx" /></a>
+  <img src="https://img.shields.io/badge/Source%20Version-v0.23.9-informational?style=flat-square" alt="Source version 0.23.9" />
   <img src="https://img.shields.io/badge/Windows-x64-242b38?style=flat-square" alt="Windows x64" />
-  <a href="https://github.com/luigilaxmaster-coder/AXX/actions/workflows/version-consistency.yml">Integración continua</a> ·
-  <a href="docs/releases/0.23.8.md">Notas de la versión</a> ·
-  <a href="docs/COMMAND-TRAINING.md">Práctica y aceptación</a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-36b8a5?style=flat-square" alt="MIT license for original Axx source" /></a><br />
+  <a href="docs/releases/0.23.9.md">Release notes</a> Â· <a href="https://github.com/luigilaxmaster-coder/AXX/actions/workflows/version-consistency.yml">Build checks</a> Â· <a href="docs/COMMAND-TRAINING.md">Hands-on scenarios</a>
 </p>
 
-<p align="center">
-  <a href="#download-axx-for-windows"><strong>Descargar</strong></a> ·
-  <a href="#empezar">Empezar</a> · <a href="#funciones">Funciones</a> ·
-  <a href="#perfiles">Perfiles</a> · <a href="#actualizaciones">Actualizaciones</a> ·
-  <a href="#pruebas-y-estado">Verificación</a> · <a href="#desarrollo">Desarrollo</a> ·
-  <a href="LICENSE">MIT</a>
-</p>
+<p align="center"><a href="#download-axx-for-windows">Download</a> Â· <a href="#get-started">Get started</a> Â· <a href="#one-companion-two-presentations">The notch</a> Â· <a href="#continue-your-coding-conversations">Coding agents</a> Â· <a href="#the-complete-feature-map">All features</a> Â· <a href="#make-it-yours">Personalization</a> Â· <a href="#android-companion">Android</a> Â· <a href="#development">Development</a></p>
 
-> **Axx is under active development.** Source is **v0.23.8**; the published Windows installer is **v0.23.7**. Delivery of the newer source is pending publication. Validation is recorded per feature; a working UI or build does not by itself certify every hardware-dependent behavior.
+Talk, write, capture context and review actions through a 3D character or a compact notch. Axx brings together conversations, desktop tools, system media and coding projects while keeping the selected provider and execution permissions explicit.
+
+> **Axx is under active development.** Source is **v0.23.9**; the published Windows installer is **v0.23.7**. Delivery of the newer source is pending publication. Validation is recorded per feature; a working UI or build does not by itself certify every hardware-dependent behavior.
 
 ## Download Axx for Windows
 
 <!-- release:download:start -->
 **[Download Windows x64 test installer · v0.23.7](https://github.com/luigilaxmaster-coder/AXX/releases/download/v0.23.7/Axx_0.23.7_x64-setup.exe)** · [Release files](https://github.com/luigilaxmaster-coder/AXX/releases/tag/v0.23.7) · [SHA-256](https://github.com/luigilaxmaster-coder/AXX/releases/download/v0.23.7/SHA256SUMS.txt)
 
-Run the installer and open Axx. Python and Node are not required. Start with **Automático gratis · Sin claves**; Axx checks available free routes, whose availability can change. Personal API keys are optional in Settings. Credentials and conversation history are not included in the installer. Windows may need Internet to install WebView2. The installer is unsigned.
+Run the installer and open Axx. Python and Node are not required. Choose an AI connection in Settings, or try **Automatic free · No keys** when a suitable free route is available. Personal API keys are optional. Credentials and conversation history are not included in the installer. Windows may need Internet to install WebView2. The installer is unsigned.
 
 Backend dependencies are installed with the app and do not require extraction on every launch. Windows may still scan them during startup. The native host allows up to 90 seconds for backend readiness and reports a startup error if that limit is exceeded.
 
-Source is **v0.23.8**; the published Windows installer is **v0.23.7**. Delivery of the newer source is pending publication. Android APKs remain local test artifacts until separately published. See [mobile setup and validation](docs/mobile/README.md) and the [version and release procedure](docs/RELEASING.md).
+Source is **v0.23.9**; the published Windows installer is **v0.23.7**. Delivery of the newer source is pending publication. Android APKs remain local test artifacts until separately published. See [mobile setup and validation](docs/mobile/README.md) and the [version and release procedure](docs/RELEASING.md).
 <!-- release:download:end -->
 
 ---
 
-## Empezar
+## Get started
 
-| Conversar | Trabajar | Conectar |
-| :--- | :--- | :--- |
-| Texto, dictado y conversación con el modelo elegido. | Comandos y planes con parámetros visibles, aprobación y recibos. | Android y Telegram con identidad y permisos propios. |
-| [Chats y voz](docs/VOICE-CONVERSATION.md) | [Comandos](docs/COMANDOS-DESDE-CHAT.md) | [Android](docs/mobile/README.md) · [Telegram](docs/TELEGRAM.md) |
+1. **Install and open Axx.** Wait for the local backend to finish starting; its dependencies are included in the installer.
+2. **Choose your AI connection.** Select a connection and model in Settings, then test a real response. Local models, ChatGPT/Codex and personal APIs have separate setup requirements.
+3. **Choose your presentation.** Keep the original 3D character, or enable the notch for a compact surface at the screen edge.
+4. **Write, dictate or open a tool.** Dictation prepares text for review; live voice is a separate conversation mode. Select a project and conversation before writing to an external agent.
+5. **Review actions and results.** Check the destination and inputs before approval. Inspect the operation receipt and the observed result.
 
-1. **Instala y abre Axx.** Espera a que el servicio local termine de arrancar. El instalador incluye el backend; no necesitas preparar un entorno de desarrollo.
-2. **Elige cómo conversar.** En **Conectar IA**, selecciona una conexión, elige su modelo y comprueba una respuesta. Los comandos directos del equipo tienen su propia ruta tipada.
-3. **Usa la presencia residente.** Al pasar por el avatar aparecen **Escribir, Magic Pen y micrófono**. Escribir abre la barra pequeña; una respuesta rápida se muestra en su widget. Tocar el avatar da acceso a las herramientas.
-4. **Revisa la acción.** Una petición puede resolverse como comando o prepararse como plan. Comprueba pasos, parámetros y destinos antes de aprobar los efectos que lo requieran.
-5. **Comprueba el resultado.** Consulta el recibo y el efecto observado. Cancelar detiene trabajo pendiente; no deshace automáticamente lo que ya ocurrió.
+`Ctrl + Alt + Space` brings Axx back. `Alt + Shift + N` switches the character/notch presentation or reveals an auto-hidden notch. Shortcut availability depends on Windows and other applications.
 
-La barra admite **Intro** y **Enviar**. Si otra acción requiere atención, explica el bloqueo y conserva el borrador. El dictado del chat prepara un texto; **Voz en vivo** inicia una conversación. [Guía de chats](docs/CHAT-WORKSPACE.md) · [Voz y conversación](docs/VOICE-CONVERSATION.md).
+[Chat guide](docs/CHAT-WORKSPACE.md) Â· [Voice guide](docs/VOICE-CONVERSATION.md) Â· [Complete controls](1.AXX/MANUAL-COMPLETO.md)
 
-## Funciones
+## Explore the complete Axx workspace
 
-<p align="center">
-  <a href="docs/images/showcase/v0.22.23/02-herramientas.png"><img src="docs/images/showcase/v0.22.23/02-herramientas.png" alt="Catálogo de herramientas de Axx: accesos a contenido, conversación, voz y organización" width="100%" /></a>
-</p>
+<p align="center"><img src="docs/images/showcase/v0.23.9/06-tools.png" alt="The real Axx tool catalog, with creation, productivity and assistance categories" width="100%" /></p>
 
-| Área | Qué ofrece | Guía |
+Axx brings its functions into a searchable tool catalog: create, work, connect, personalize and inspect the result. The free character, panels, quick replies, workspace surfaces and optional notch use the same services. The complete reference below documents every registered interface entry and the additional integrated workflows.
+
+## Code Studio, Acts and teams
+
+<p align="center"><a href="docs/images/showcase/v0.23.9/07-code-studio.png"><img src="docs/images/showcase/v0.23.9/07-code-studio.png" alt="Axx Code Studio with its real Monaco editor, an example Python file, project explorer and Act workflow controls" width="100%" /></a></p>
+
+Code Studio combines Git projects, file navigation, Monaco editing, diffs, recoverable drafts, tests and project tools. Acts can have their own model, identity, voice and permissions. Team workflows retain task graphs, handoffs, resource limits, worktrees and review/integration steps. Language servers and debuggers require their corresponding installed services; a displayed control does not prove that external service is configured.
+
+[Code Studio](docs/evolution-3/docs/07_CODE_STUDIO.md) Â· [Acts and teams](docs/evolution-3-1-acts/ACTS-INTEGRATION.md)
+
+## Magic Pen and visual work
+
+<p align="center"><img src="docs/images/showcase/v0.23.9/08-magic-pen.png" alt="The actual Magic Pen selection and ink controls above an explicitly labeled documentation example" width="100%" /></p>
+
+Select a region, point or lasso, add ink and review the context before asking a vision-capable model. Capture history, original images, annotations and exports retain separate state. The spatial surfaces add scene objects, asset browsing, diagrams, CAD and motion/timeline tools, with per-tool verification and export requirements.
+
+[Magic Pen](docs/MAGIC-PEN-DESKTOP.md) Â· [Spatial editors and assets](docs/evolution-3/docs/08_MAGIC_PEN_Y_ASSETS.md)
+
+## Conversations, voice and memory
+
+Keep conversations, groups, drafts and attachments organized. Share selected context explicitly, search/export chats and use the quick composer when a full panel is unnecessary. Dictation prepares text without auto-sending; live voice, reading, transcription and translation have their own controls and engine requirements.
+
+Reusable procedures, reviewed demonstrations, skills and goal contracts build on the existing execution and memory system. Observation, retained context, model submission and execution remain separate permissions.
+
+[Chat workspace](docs/CHAT-WORKSPACE.md) Â· [Voice](docs/VOICE-CONVERSATION.md) Â· [Reasoning and procedures](docs/REASONING-EVALUATION.md)
+
+## Your character and interface
+
+<p align="center"><img src="docs/images/showcase/v0.23.9/10-character.png" alt="Axx's real form library and interface personalization controls" width="100%" /></p>
+
+Explore 24 forms, nine palettes, materials, lighting, size and motion. Preview and save appearance changes; temporary activity states preserve the selected identity. Interface themes, typography, contrast, sound categories, silence, accessibility and widget dimensions complement the character controls.
+
+## The complete feature map
+
+**[Open the full function reference â†’](docs/FEATURES.md)** for every registered interface entry, additional workspaces, prerequisites and implementation boundaries. The overview below covers the product's functional areas.
+
+| Area | Functions | Guide |
 | --- | --- | --- |
-| Presencia y acceso rápido | Avatar 3D, barra pequeña, widget de respuesta, menú de herramientas y accesos favoritos. | [Controles completos](1.AXX/MANUAL-COMPLETO.md) |
-| Chats y contexto | Conversaciones, grupos, borradores, adjuntos, búsqueda, exportación y contexto compartido explícito. | [Chats y grupos](docs/CHAT-WORKSPACE.md) |
-| Comandos y secuencias | Catálogo tipado, planificación con el modelo elegido, revisión, ejecución ordenada, cancelación y recibos. | [Comandos desde el chat](docs/COMANDOS-DESDE-CHAT.md) |
-| Voz | Dictado, conversación, lectura, selección de voces y modelos de voz según la configuración disponible. | [Conversación por voz](docs/VOICE-CONVERSATION.md) · [MOSS](docs/voice/xxx-default.md) · [Piper](docs/voice/piper.md) |
-| Contexto visual | Magic Pen: seleccionar, anotar, preguntar y conservar captura e historial. | [Magic Pen](docs/MAGIC-PEN-DESKTOP.md) |
-| Control del PC | Sesión con alcance de escritorio o ventana, observaciones frescas, entrada controlada y comprobación posterior. | [Computer Use](docs/COMPUTER-USE.md) |
-| Aplicaciones | Inventario de Windows, operaciones registradas, observación UIA y perfiles documentales por aplicación. | [Catálogo de aplicaciones](docs/APPLICATION-COMMANDS.md) · [Control extensible](docs/CONTROL-DE-APLICACIONES.md) |
-| Contenido y utilidades | Notas, tareas, calculadora, unidades, texto, imágenes, temporizador, concentración y cronómetro. | [Manual](1.AXX/MANUAL-COMPLETO.md) |
-| Archivos y PDF | Biblioteca, preparación de contenido y conversiones habilitadas con salida y manifiesto verificados. | [Convertidor y PDF](docs/CONVERTIDOR-Y-PDF.md) |
-| Pantalla y medios | Controles de captura/grabación y rutas multimedia disponibles; cada integración conserva sus límites. | [Manual](1.AXX/MANUAL-COMPLETO.md) |
-| Conexiones y capacidades | MCP, procedimientos y propuestas de flujos o transformaciones revisadas. | [MCP local](docs/MCP-LOCAL.md) · [Capacidades generadas](docs/GENERATED-COMMANDS.md) |
-| Android | Emparejamiento, texto, apariencia compartida y superficies remotas sujetas a autorización del PC. | [Axx Mobile](docs/mobile/README.md) |
-| Telegram | Configuración de cuenta, permisos, teléfono y comprobación desde la PC. Llamadas, notas de voz y archivos siguen pendientes de aceptación o implementación. | [Telegram en Axx](docs/TELEGRAM.md) |
+| **Conversations** | Chats, groups, drafts, attachments, search, export and explicit shared context. | [Chat workspace](docs/CHAT-WORKSPACE.md) |
+| **Quick interaction** | Character access, compact writing, quick replies, favorites, recent activity and workspace surfaces. | [Manual](1.AXX/MANUAL-COMPLETO.md) |
+| **Actions** | Typed command catalog, parameters, ordered sequences, approvals, cancellation and receipts. | [Commands](docs/COMANDOS-DESDE-CHAT.md) |
+| **Magic Pen** | Region/point/lasso selection, annotations, selected-context questions, capture history and export. | [Magic Pen](docs/MAGIC-PEN-DESKTOP.md) |
+| **Spatial content** | Visual canvas, scene objects, asset browser, diagrams, CAD and timeline editing surfaces with per-tool boundaries. | [Assets and editors](docs/evolution-3/docs/08_MAGIC_PEN_Y_ASSETS.md) |
+| **Code Studio** | Git projects, Monaco editing, diffs, tests, recovery journals and Act worktrees; external language/debug servers require setup. | [Code Studio](docs/evolution-3/docs/07_CODE_STUDIO.md) |
+| **Acts and teams** | Personal agent profiles, models, voices, permissions, chat bindings, routines, task graphs and handoffs. | [Acts integration](docs/evolution-3-1-acts/ACTS-INTEGRATION.md) |
+| **Voice** | Dictation without auto-send, live conversation, reading, voice selection, audio transcription and translation routes. | [Voice](docs/VOICE-CONVERSATION.md) |
+| **Files and conversion** | File/library views, local hashing, image resizing/formats and enabled PDF/conversion operations with output verification. | [Conversion and PDF](docs/CONVERTIDOR-Y-PDF.md) |
+| **Desktop control** | Authorized desktop/window sessions, fresh observations, controlled input, stop and result checks. | [Computer Use](docs/COMPUTER-USE.md) |
+| **Application tools** | Windows application inventory, UIA observations and documented application-specific operations. | [Application profiles](docs/APPLICATION-COMMANDS.md) |
+| **Workspaces** | Existing window, browser and VM staging surfaces and virtual-cursor modules; availability follows configured adapters. | [Workspace modules](1.AXX/scripts/workspaces/) |
+| **Everyday tools** | Notes, tasks, timer, focus sessions, stopwatch/laps, calculations, units and deterministic text transformations. | [Manual](1.AXX/MANUAL-COMPLETO.md) |
+| **Media and screen** | Shared system music, supported capture/recording controls and audio-reactive presentation. | [Controls](1.AXX/MANUAL-COMPLETO.md) |
+| **Learning and memory** | Demonstrations, reusable procedures, skill library, reasoning evaluation, goal contracts and reviewed capability proposals. | [Reasoning](docs/REASONING-EVALUATION.md) Â· [Workshop](docs/GENERATED-COMMANDS.md) |
+| **MCP and extensions** | Registered local capabilities, connection status, procedure/extension configuration and the existing executor. | [Local MCP](docs/MCP-LOCAL.md) |
+| **Phone and transfer** | Pairing, supported appearance/text sharing, file-transfer and explicitly authorized remote-control surfaces. | [Android](docs/mobile/README.md) |
+| **Telegram** | Account setup, permissions and desktop connection. Calls, voice notes and file workflows retain documented acceptance/implementation limits. | [Telegram](docs/TELEGRAM.md) |
+| **System and access** | Quality, accessibility, sound categories, silence, diagnostics, backup/import, activity and help. | [Manual](1.AXX/MANUAL-COMPLETO.md) |
 
-El instalador público no incluye modelos de voz. El dictado necesita un modelo
-local compatible; la actualización conserva los modelos ya instalados y no
-descarga otros automáticamente. [Configuración local de voz](docs/VOICE-CONVERSATION.md).
+Tools are verified individually. A catalog entry does not guarantee every operation is executable. Voice models are not included in the public installer; already installed models are preserved, and additional models require their own setup.
 
-### Comandos que puedes practicar
+### Try a reviewable task
 
 ```text
-lista mis ventanas
-abre YouTube y luego busca Faint de Linkin Park
-crea en artifacts el archivo nuevo prueba-axx.txt con el texto exacto HOLA_AXX y luego comprueba su hash SHA256
+List my open windows.
+Create a new file named axx-demo.txt in artifacts containing exactly HELLO_AXX,
+then verify its content and SHA-256 hash.
 ```
 
-El tercer ejemplo crea un archivo y requiere revisión. Usa un nombre nuevo para cada ensayo. Buscar un video no significa reproducirlo; detectar una aplicación tampoco demuestra que sus controles estén disponibles.
+Use a fresh name and review the proposed effect. Receipts distinguish preparation, approval, completion and observed results. Quoted content remains literal text.
 
-Las secuencias conservan las cláusulas y su orden. Las comillas y el contenido literal de una orden de escritura no se convierten en instrucciones adicionales. El planificador dispone de **dos inferencias como máximo**, incluida una corrección de preparación; un plan inválido o incompleto no debe iniciar efectos. [Serie de escenarios reproducibles](docs/COMMAND-TRAINING.md).
+## One companion. Two presentations.
 
-## Perfiles
+<p align="center"><img src="docs/images/showcase/v0.23.9/02-notch.png" alt="The current notch with its real Axx portrait, workspace navigation and actions" width="100%" /></p>
 
-Tres políticas sobre la misma memoria y el mismo ejecutor:
+The free presentation keeps Axx's 3D character, materials, motion and saved identity. The notch presents the same running services in three sizes:
 
-| Discreto | Copiloto | Full |
-| :--- | :--- | :--- |
-| Reduce la iniciativa espontánea. | Propone y prepara; conserva las aprobaciones necesarias. | Admite iniciativa cubierta por permisos vigentes. |
-
-Elegir Full no concede permisos nuevos. Observar, conservar contexto, enviar a un
-proveedor y ejecutar siguen siendo decisiones separadas. La planificación general
-desde observaciones mantiene el bloqueo de aislamiento/M15.
-[Alcance implementado y pendientes](docs/anticipation/IMPLEMENTATION-STATUS.md).
-
-## Modelos
-
-<p align="center">
-  <a href="docs/images/showcase/v0.22.23/03-modelos-api.png"><img src="docs/images/showcase/v0.22.23/03-modelos-api.png" alt="Panel Conectar IA con modalidades local, ChatGPT y API; ninguna API personal seleccionada en esta presentación" width="100%" /></a>
-</p>
-
-| Modalidad | Configuración | Qué comprobar |
+| Size | Use it for | Available surface |
 | --- | --- | --- |
-| **En mi equipo** | Servidor local y modelo instalado, por ejemplo Ollama. | Que el servidor responda y el modelo exista en su catálogo. |
-| **ChatGPT** | Conexión mediante Axx Connect y el runtime oficial de Codex. | Autenticación, modelo seleccionado y generación real. |
-| **Por API** | Conexiones personales con nombre, dirección, modelo y clave cuando corresponda. | Guardar y seleccionar, después **Probar respuesta**. |
-| **Automático gratis · Sin claves** | Evaluación de las rutas gratuitas disponibles para la tarea. | Que exista una ruta apta en ese momento; su disponibilidad puede cambiar. |
+| **Compact** | Staying close while you work | Character, activity and relevant media controls |
+| **Peek** | A quick check or short interaction | A focused view of the active content |
+| **Expanded** | Chat, files, actions and configuration | Navigation, detailed controls and workspace panels |
 
-En **Conectar IA → Por API** puedes consultar el catálogo o escribir el ID cuando el proveedor no lo publique. La clave se introduce en su campo específico. Una conexión guardada o un modelo listado no acreditan inferencia: **Probar respuesta** envía una frase sintética, sin historial, y comprueba la ruta seleccionada.
+Move Axx with **Settings â†’ Size â†’ Display**, or drag the header to another screen. With Axx focused, `Alt + Shift + Left/Right` cycles connected displays. The chosen display is remembered when returning to the character. Closing a surface preserves its draft, conversation and playback state.
 
-Las conexiones contemplan Ollama local/cloud, LM Studio y proveedores compatibles con los contratos OpenAI o Anthropic Messages. La compatibilidad de texto no implica soporte de visión, audio o todas las herramientas multimedia. Los servicios con cuota conservan su autorización de uso; no se presupone que una API sea gratuita.
+## Continue your coding conversations
 
-La selección manual mantiene conexión y modelo. Un fallo no autoriza cambiar silenciosamente a otra plataforma. La barra intenta reconectar a la selección guardada; una desconexión explícita conserva el modo sin proveedor. Las aclaraciones de un plan mantienen su selección. [Configuración y límites](docs/PROVEEDORES-API-LOCAL.md).
+<p align="center"><img src="docs/images/showcase/v0.23.9/03-agents.png" alt="The direct-chat composer with provider, example project and conversation selectors; the example draft is not sent" width="100%" /></p>
 
-## Magic Pen
+Choose a provider, project and existing conversation, then write from the notch. The composer preserves drafts, shows delivery errors beside the input and binds the message to the selected conversation. **Converse** keeps a conversational turn; **Work in project** adds an explicit tool-review flow with approve once, reject and stop controls. Choose a deadline for project work. The connection button provides official sign-in, a connection check and optional plan-status synchronization. Back remains available while a draft or tool decision is open.
 
-<p align="center">
-  <a href="docs/images/showcase/v0.22.23/04-magic-pen.png"><img src="docs/images/showcase/v0.22.23/04-magic-pen.png" alt="Barra y menú secundario reales de Magic Pen, antes de capturar o enviar contenido a un modelo" width="100%" /></a>
-</p>
-
-Magic Pen mantiene una barra pequeña para selección y dibujo, con herramientas secundarias agrupadas. Permite trabajar con región, punto o lazo; añadir tinta; revisar el contexto y formular una pregunta sobre la selección.
-
-La captura original y las anotaciones tienen propietarios separados. El guardado y el historial conservan su estado; **Esc** cancela la selección y el análisis en curso. El análisis necesita un proveedor con visión y su precisión depende del modelo. Capturar, enviar al modelo, recibir una respuesta y verificar el resultado son etapas distintas. [Uso y aceptación nativa](docs/MAGIC-PEN-DESKTOP.md).
-
-## Apariencia y presencia
-
-<p align="center">
-  <a href="docs/images/showcase/v0.22.23/05-apariencia.png"><img src="docs/images/showcase/v0.22.23/05-apariencia.png" alt="Panel Formas y superficie con conservación de identidad y miniaturas de las formas 3D de Axx" width="100%" /></a>
-</p>
-
-El renderer incluye **24 formas y nueve paletas**. Los controles permiten ajustar forma, acabado, escala, movimiento y las opciones de interfaz disponibles. **Conservar mi forma** mantiene la identidad elegida durante las tareas; los estados transitorios no sustituyen por sí solos la forma guardada.
-
-La interfaz ofrece ajustes de color, transparencia, fuente, escala de widgets y transiciones. La calidad y el movimiento reducido se configuran de forma explícita. Las imágenes anteriores son composiciones editoriales de la interfaz del proyecto en Chromium aislado: no muestran una sesión nativa autorizada ni certifican ejecución. [Procedencia de las cinco imágenes](docs/images/showcase/v0.22.23/README.md).
-
-## Control del PC
-
-Se accede desde **Chat → Controlar PC**, **Asistencia → Computer Use** o **Datos y sistema → Configurar Computer Use**.
-
-1. Comprueba la conexión ChatGPT y el modelo.
-2. Elige **Escritorio completo** para cambiar entre aplicaciones o **Solo una ventana** para limitar el destino.
-3. Revisa las dos autorizaciones y habilita la sesión desde la interfaz.
-4. Da la petición desde la barra; observa los resultados y usa **Detener** cuando corresponda.
-
-El acceso pertenece al chat actual y dura **15 minutos o 60 gestos**. Cambiar de chat o proveedor revoca la concesión. Cada gesto consume una observación fresca asociada al destino. Si cambia la ventana, el proceso, la geometría o la zona relevante, hay que observar de nuevo.
-
-**Escape** interrumpe la entrada en curso y, desde Axx, revoca la sesión; no es un atajo global cuando Axx no tiene el foco. Un cambio visual o una pulsación entregada no bastan para acreditar el objetivo. UAC, escritorios bloqueados, terminales, autenticación y gestores de contraseñas conservan sus restricciones.
-
-El alcance de escritorio está implementado, pero una sesión completa entre todas las aplicaciones no está certificada por las pruebas de comandos de esta versión. [Contrato, preparación y límites](docs/COMPUTER-USE.md) · [Ampliaciones por aplicación](docs/COMPUTER-USE-EXPANSION.md).
-
-## Arquitectura
-
-```mermaid
-flowchart LR
-    U[Texto o voz] --> UI[Avatar, barra y chat]
-    UI --> R[Resolución de intención]
-    R --> C[Comando tipado]
-    R --> P[Planificación con el modelo elegido]
-    P --> V[Validación de pasos y parámetros]
-    C --> V
-    V --> A[Política y aprobación requerida]
-    A --> E[Ejecución ordenada]
-    E --> O[Comprobación del resultado]
-    O --> J[Recibo e historial]
-    O --> W[Respuesta compacta]
-```
-
-| Capa | Responsabilidad | Código |
+| Provider | Connection | Requirements |
 | --- | --- | --- |
-| Interfaz y renderer | Avatar, paneles, voz, widgets y presentación de operaciones. | [1.AXX](1.AXX/) |
-| Host de Windows | Ventana residente, entrada selectiva, ciclo de vida y puente privado con el backend. | [src-tauri](src-tauri/) |
-| Backend local | HTTP autenticado, validación, comandos, planificación, persistencia y servicios. | [backend](backend/) |
-| Inferencia y Connect | Proveedores configurados, selección de rutas y conexión con Codex/MCP. | [inferencia](backend/inference/) · [Connect](backend/connect/) |
-| Ejecutor | Adaptadores, límites, seguimiento de operaciones y postcondiciones. | [acciones](backend/actions/) · [comandos](backend/commands.py) |
-| Contexto y capacidades | Memoria de procedimientos, contratos de objetivo y taller de propuestas. | [aprendizaje](backend/action_learning.py) · [taller](backend/capability_workshop.py) |
-| Companion móvil | Cliente Android, enlace, apariencia y servicios remotos. | [mobile](mobile/) · [servicio móvil](backend/mobile/) |
-| Entrega | Sincronización de versiones, compilación, instalación verificada y publicación con hashes. | [scripts](scripts/) · [RELEASING](docs/RELEASING.md) |
+| **Codex** | Official Codex CLI app-server | Compatible installed CLI, its own authentication and a confirmed conversation. |
+| **Claude Code** | Official Claude Code CLI | Installed, authenticated client and an existing local conversation. |
+| **Antigravity** | Official `agy` CLI over ACP | Authenticated CLI and a confirmed local project/session. The IDE alone does not provide this transport. |
 
-La distribución utiliza **Tauri 2 / Rust / WebView2**, interfaz HTML/CSS/JavaScript y backend Python empaquetado. Los chats se guardan en SQLite. Los modelos y proveedores conservan sus contratos propios; estar registrados no significa estar disponibles o comprobados.
+Usage can show the plan, rolling five-hour or weekly window, remaining percentage and reset time **when the provider exposes them**. Missing values stay unknown; Axx does not invent hours remaining. Delivery uncertainty is reconciled with the same request ID, without automatically replaying the message into another chat. New permissions are not granted automatically.
 
-Una operación tiene ID, entradas, estado y evidencia. Se distinguen preparación, aprobación, entrega, efecto observado y objetivo comprobado. Un resultado incierto no se repite automáticamente. Las secuencias se detienen cuando un paso falla; cancelar no revierte efectos consumados. [Arquitectura de ejecución](docs/UNIFIED-EXECUTION.md).
+**Code Studio** is Axx's integrated project/task workspace. **Direct chat** continues conversations owned by external clients. Their execution and approval boundaries remain distinct.
 
-Las instrucciones se componen en el backend por función, con versión y presupuesto. Conversación, voz, traducción, planificación y percepción conservan contratos separados; las referencias no conceden permisos. [Integración y evaluación de 28 escenarios](docs/PROMPT-CONTRACTS.md).
+[Direct-chat behavior](docs/notch/ADAPTIVE-NOTCH-AND-DIRECT-CHAT-0.23.7.md) Â· [Usage sources](docs/notch/SUBSCRIPTIONS-AND-COMPACT-POLISH.md) Â· [Code Studio](docs/evolution-3/docs/07_CODE_STUDIO.md)
 
-### Taller de capacidades
+## Control the music already playing
 
-El taller puede proponer flujos y transformaciones puras, validarlas y mantener versiones. **Borrador, pruebas, aprobación y activación son estados diferentes**. Las pruebas de una propuesta no conceden por sí solas autoridad para ejecutarla. Las integraciones sin interfaz comprobada permanecen como propuestas o investigación.
+<p align="center"><img src="docs/images/showcase/v0.23.9/04-music.png" alt="Minimal Axx media controls with example browser playback and an accessible pause control" width="100%" /></p>
 
-[Capacidades generadas](docs/GENERATED-COMMANDS.md) · [Auto-mejora y límites](docs/SELF-IMPROVEMENT.md) · [Flujo ECC](docs/ECC-WORKFLOW.md).
+The media surface follows compatible playback on your computer, including Spotify and browsers that publish Windows media sessions. Pause/resume remains accessible in compact, peek and expanded mode. The small detached controller can be moved and returned to the notch.
 
-## Android
+Previous, next and seeking follow the selected session's capabilities. A Core Audio-only application can offer **per-application mute/unmute**, clearly distinguished from pausing the track. A closed player does not silently redirect a command to a different application.
 
-Android mantiene su versión independiente. La fuente candidata es **0.2.13/code34**, con [continuidad de misiones](docs/mobile/MISSIONS.md); su build, firma, instalación y aceptación se comprueban por separado. La aceptación histórica corresponde a **0.2.11/code32** en Samsung A21s: el usuario confirmó 65 segundos de control, movimiento al inicio/final y DETENER con Windows 0.22.30 R3. [Registro y límites de esa aceptación](docs/mobile/TRACKPAD-20261029.md). Los recibos históricos no sustituyen el gate de la integración final ni acreditan este APK nuevo. Clics, arrastre, desplazamiento, voz, batería y temperatura conservan comprobación separada.
+[System music and limitations](docs/notch/SYSTEM-MUSIC-0.23.6.md)
 
-La instalación histórica de **0.2.8** verificó firma/hash, conservación de datos y reconexión tras reinicio. Añadió una caché de geometría idéntica para reducir el trabajo de CPU sin bajar calidad; [medición y regresiones de imagen](docs/mobile/PERFORMANCE-20261029.md). Se conservan la corrección de los 24 casos del estudio, los 120 escenarios y las doce referencias de diseño. En 0.2.7 se comprobaron 12 combinaciones nativas de tema/texto/orientación con teclado, sincronización de color en ambos sentidos, consulta de Windows y persistencia tras reiniciar en Samsung A21s. El enlace permite compartir apariencia y trabajar con las funciones móviles habilitadas, sin conceder automáticamente acceso a mouse, teclado, audio o tareas del PC. En la versión 0.2.5 se verificaron en Samsung A21s copias de 1.049.652 bytes hacia Windows por LAN y Tailscale, guardado en Descargas con SHA-256 coincidente y persistencia del enlace tras reiniciar Axx. Ambas pruebas usaron la misma Wi-Fi. [Alcance de la prueba física](docs/mobile/TRANSFER-ACCEPTANCE-20261029.md); dos conexiones a Internet distintas, voz y segundo plano siguen pendientes de aceptación.
+## Make it yours
 
-La validación de **0.2.4** registrada en Samsung A21s incluye sincronización de apariencia en ambos sentidos, conservación del enlace y borrador, texto al 100/170 %, teclado de 299 puntos y una consulta ejecutada en Windows. La escena medida obtuvo una mediana de 50 FPS; no es una garantía para otros teléfonos o escenas. Se registraron 17 pruebas UI y 59 de servicio.
+<p align="center"><img src="docs/images/showcase/v0.23.9/05-personalization.png" alt="Axx size presets, scale controls, compact dimensions and display selection" width="100%" /></p>
 
-El escaneo óptico del QR, los gestos remotos restantes y el audio mantienen aceptación separada. Los APK siguen siendo artefactos locales de prueba hasta su publicación independiente. [Emparejar, compilar y verificar Android](docs/mobile/README.md).
+| Setting | Controls |
+| --- | --- |
+| **Character** | 24 forms, nine palettes, finish, scale and motion; activity states preserve the saved identity |
+| **Notch size** | Mini, Compact, Balanced and Wide presets; expanded scale from 60â€“125% |
+| **Compact bar** | Automatic width or 184â€“440 logical pixels; automatic height or 28â€“52 logical pixels |
+| **Panel height** | Automatic sizing or a 240â€“800 logical-pixel limit, with readable text and scrolling |
+| **Appearance** | Material, accent, contrast, density, font, transparency, borders and reduced motion |
+| **Presence** | Always visible, dim after inactivity, or hide after the selected delay |
+| **Recovery** | Edge reveal area and `Alt + Shift + N`; writing and attention-required states keep the notch available |
+| **Profiles** | Save, restore, export and import personalization preferences |
 
-## Pruebas y estado
+Find dimensions in **Settings â†’ Size** and visibility in **Settings â†’ Presence**. Content adapts to the chosen dimensions, with text kept at its normal readable size. Logical pixels follow the destination display's DPI.
 
-Cada versión conserva sus pruebas, aceptación y límites en las [notas de entrega](docs/releases/).
-El bloque de descarga indica la versión publicada; una fuente candidata se identifica
-por separado. Los cambios y pendientes actuales están en el
-[informe técnico de alcance](docs/anticipation/IMPLEMENTATION-STATUS.md).
+## Choose your AI connection
 
-<details>
-<summary><strong>Comprobaciones históricas por función y versión</strong></summary>
+<p align="center"><img src="docs/images/showcase/v0.23.9/09-connections.png" alt="Axx AI connection settings, showing the explicit unconfigured state and available connection routes" width="100%" /></p>
 
-| Área | Evidencia disponible | Alcance que no debe inferirse |
+| Route | Setup | Check |
 | --- | --- | --- |
-| **Razonamiento y memoria · 0.22.31** | Propuesta documental con el modelo configurado, aprobación y comparación real, reutilización tras reiniciar con cero llamadas al modelo, olvido con revocación, exclusión de lecciones obsoletas y 24 lecturas concurrentes aprobadas en la app instalada. | Un perfil y equipo concretos; no certifica todos los modelos ni un benchmark completo de calidad. |
-| **Voz e integridad · 0.22.31** | Síntesis MOSS nueva sin escribir bytecode en el paquete; reproducción y captura físicas comprobadas. Voz y Claridad conservadas. | La transcripción acústica no coincidió con todas las palabras esperadas; no se certifica dictado humano ni reconocimiento perfecto. |
-| **Barra · 0.22.23** | Enviar con clic de ratón, Intro, respuesta compacta y segunda orden sin volver a enfocar, probados en el instalador final. | No certifica todos los dispositivos de entrada o configuraciones de pantalla. |
-| **Secuencias · 0.22.23** | Desde la barra: abrir YouTube y buscar Faint; crear un archivo nuevo, calcular su SHA256 y comprobar el contenido final. Pasos ordenados y recibos verificados. | Buscar no acredita reproducción. Las acciones conservan su revisión. |
-| **Modelo/API · 0.22.23** | La selección guardada sobrevivió a la reinstalación y preparó el plan de archivo con dos inferencias. Respuesta API sintética comprobada durante la aceptación. | La ruta configurada no certifica la identidad interna de los pesos del proveedor ni todos sus modelos. |
-| **Planificación/Codex · 0.22.22** | Preparación real de planes API y Codex, reconexión y recuperación del gateway documentadas. | No equivale a ejecutar cualquier plan de cualquier modelo. |
-| **Regresión automática** | 83 casos en la batería de CI; tres pruebas nativas se omiten en Linux y se comprobaron por separado en Windows. Biblioteca de UI: 33 grupos; escenarios de la barra; Rust: 18 aprobadas y un helper omitido. | CI no reemplaza la aceptación del EXE instalado. |
-| **Instalación · 0.22.23** | Binarios, registro, atajos, 36 avisos de licencia, backend autenticado y cuatro archivos privados de configuración con hashes conservados. GitHub confirmó el hash del instalador publicado. | Un proceso arrancado no demuestra una acción realizada. |
-| **Magic Pen · 0.22.14** | 14 comprobaciones con captura e inferencia reales, dos monitores, exportación y grabación verificadas. | No acredita precisión ilimitada de visión ni una repetición física de cada caso en 0.22.23. |
-| **Voz MOSS · 0.22.14** | Voz predeterminada seleccionada, conservada al reiniciar y dos reproducciones Web Audio completas sin vaciados del búfer. | Micrófono, altavoces físicos y calidad subjetiva de pronunciación conservan comprobación separada. |
-| **Computer Use** | Alcances y contratos implementados; gateway recuperado y consultas de ventanas verificadas. | Sesión visual completa entre aplicaciones pendiente de aceptación específica. |
-| **Aplicaciones** | 48 perfiles y 160 operaciones descritas, con guías y rutas ejecutables diferenciadas. | No son 160 integraciones ejecutadas; la detección no certifica controles ni licencias. |
-| **Convertidor/PDF** | Operaciones habilitadas con validación de entradas, salida y manifiesto; alcance descrito por dirección. | CAD/BIM, OCR y conservación visual completa de PDF no se deducen del catálogo. |
-| **Android · 0.2.4** | Evidencia de A21s, sincronización, teclado y consulta del PC registrada por separado. | Emparejamiento no acredita control físico ni audio. |
+| **Local model** | A compatible running server and installed model, such as an Ollama or LM Studio setup. | Server availability and the actual model catalog. |
+| **ChatGPT / Codex** | The official client/runtime and its authenticated account. | Account, selected model and a real response. |
+| **Personal API** | Named connection, compatible endpoint, model ID and key when required. | Save/select, then run the response test. |
+| **Automatic free route** | A currently available route suitable for the task. | Current availability, capability and limits. |
 
-</details>
+Text support does not imply vision, audio or every tool capability. A saved connection is not an inference test. Axx preserves an explicit provider/model selection rather than silently switching platforms after a failure. Personal API use follows the provider's terms and billing.
 
-La [batería de práctica](docs/COMMAND-TRAINING.md) cubre reconocimiento, contenido
-literal, planificación, corrección y comprobación final. La CI se ejecuta en cada
-push y pull request; sus pruebas de fuente no sustituyen la aceptación instalada.
+[Provider setup](docs/PROVEEDORES-API-LOCAL.md) Â· [Prompt contracts](docs/PROMPT-CONTRACTS.md)
 
-## Actualizaciones
+## Initiative and permissions
 
-Este registro se sincroniza con las notas de versión al ejecutar
-`python scripts/release.py sync`. La descarga cambia sólo después de que GitHub
-confirme el hash del instalador verificado.
+**Quiet** reduces unsolicited initiative. **Copilot** suggests/prepares work while retaining applicable approvals. **Full** permits initiative already covered by current permissions; choosing it does not grant new access. Observation, retaining context, sending to a provider and executing remain separate decisions. Proactive desktop input retains its documented isolation gate.
 
-<!-- release:history:start -->
-| Versión | Estado | Cambios y validación |
-| --- | --- | --- |
-| **0.23.8** | Fuente candidata | [Notas detalladas](docs/releases/0.23.8.md) |
-| **0.23.7** | Publicada · Windows x64 | [Notas detalladas](docs/releases/0.23.7.md) |
-| **0.23.6** | Notas archivadas | [Notas detalladas](docs/releases/0.23.6.md) |
-| **0.23.5** | Notas archivadas | [Notas detalladas](docs/releases/0.23.5.md) |
-| **0.23.4** | Notas archivadas | [Notas detalladas](docs/releases/0.23.4.md) |
-| **0.23.3** | Notas archivadas | [Notas detalladas](docs/releases/0.23.3.md) |
-| **0.23.2** | Notas archivadas | [Notas detalladas](docs/releases/0.23.2.md) |
-| **0.23.1** | Notas archivadas | [Notas detalladas](docs/releases/0.23.1.md) |
-<!-- release:history:end -->
+Desktop-control access is scoped to the chosen chat and destination, with the documented **15-minute / 60-gesture** limit. Switching chat or provider revokes the grant. Every controlled action requires a fresh observation.
 
-[Todas las notas](docs/releases/) · [Historial ampliado](CHANGELOG.md) · [Cómo se entrega una versión](docs/RELEASING.md)
+- Managed desktop secrets use **Windows DPAPI**. Personal keys are not included in the installer.
+- Sharing memory is explicit; linking a conversation does not automatically expose unrelated private chats.
+- Local history has documented retention policies; exports and provider retention have separate lifecycles.
+- Sensitive effects retain their approval policies. Approved shell commands run with the Windows user's permissions.
+- Stopping pending work does not automatically roll back completed effects. Uncertain actions are not blindly replayed.
 
-<details>
-<summary>Investigación aislada y medios históricos</summary>
+[Initiative scope](docs/anticipation/IMPLEMENTATION-STATUS.md) Â· [Storage](docs/CHAT-WORKSPACE.md) Â· [Execution](docs/UNIFIED-EXECUTION.md)
 
-La revisión del laboratorio M01–M15 no constituye una promoción a la aplicación. M11 registró 23/23 casos existentes; el cierre posterior conserva M15 bloqueado y el currículo incompleto. [Revisión conjunta](docs/REVISION-CONJUNTA-20261027.md).
+## Android companion
 
-El [video de presentación anterior](docs/media/axx-presentation.mp4) utiliza capturas nativas de Magic Pen del candidato 0.22.12, dura 15 segundos y no incluye audio ni nuevas acciones grabadas. Se conserva como material histórico; no acredita aceptación de la versión actual. Las capturas originales y su procedencia siguen disponibles en el [archivo de medios](docs/images/showcase/README.md).
+Current Android source: **0.2.15-companion, versionCode 36**. Android keeps its own version, signing identity, build, installation and physical acceptance. A Windows update does not imply a new Android installation or public APK release.
 
-</details>
+Pairing and each remote surface have separate authorization. Historical Samsung A21s checks do not certify every phone, screen size or later APK.
 
-## Datos, permisos y seguridad
+[Pairing and build guide](docs/mobile/README.md) Â· [Compatibility protocol](docs/mobile/COMPATIBILITY-PROTOCOL.md) Â· [Physical acceptance records](docs/mobile/TRACKPAD-20261029.md)
 
-- **Credenciales:** DPAPI para el usuario actual de Windows; las claves personales no se incluyen en el instalador ni en el código cliente.
-- **Contexto:** los grupos comparten notas explícitas. Vincular chats requiere seleccionar su contexto; no comparte automáticamente otros hilos privados.
-- **Persistencia:** historial y ajustes permanecen en el perfil local. Chats, adjuntos y notas comunes tienen su política documentada de vencimiento de 90 días; las exportaciones y los datos recibidos por terceros tienen controles propios.
-- **Proveedores:** reciben las solicitudes elegidas según la configuración. La visión y el control de escritorio pueden transmitir contenido visible dentro del alcance autorizado.
-- **Efectos:** archivos, envíos, borrados, terminal y otras acciones sensibles conservan sus políticas de revisión. Aprobar CMD o PowerShell no crea un entorno aislado: se ejecutan con los permisos del usuario de Windows.
-- **Publicación:** no incluir conversaciones, tokens, voces de referencia, pesos de modelos ni estado de ejecución privado.
+## What's new in 0.23.9
 
-[Contexto y almacenamiento](docs/CHAT-WORKSPACE.md) · [Ejecución y cancelación](docs/UNIFIED-EXECUTION.md) · [Privacidad de Computer Use](docs/COMPUTER-USE.md).
+This update fixes drag-to-notch docking, adds a continuous transition using the actual selected 3D character, and preserves its form, palette and finish. The magnetic receiver uses the same acceptance band as release; cancelled or failed transitions restore a usable presentation. `Alt + Shift + N` remains available.
 
-## Desarrollo
+It also fixes a reproduced SQLite concurrency fault that could break task-memory/status queries even while the host reported the backend as ready. Shared connections disable unsafe prepared-statement reuse; data, settings, transactions and approval boundaries are preserved.
 
-El instalador es la opción directa para usar Axx. Para desarrollar se necesitan **Node.js 22+**, **Rust 1.90+ con herramientas MSVC**, **Python 3.12+** y las dependencias y recursos nativos del proyecto. El paquete actual de Windows se construyó con Python 3.12; Android conserva su propia cadena de compilación.
+Regression checks cover concurrent task/generation reads through the real service connection, existing-profile status requests, database structural integrity, native Windows behavior and desktop/phone compatibility. Source tests, native acceptance, installed checks and publication receipts are recorded separately.
+
+[Docking, connections and tool review](docs/notch/IDENTITY-DOCKING-AND-CHAT-0.23.9.md) · [Repair details](docs/releases/0.23.9.md) Â· [0.23.7 notch/direct-chat update](docs/releases/0.23.7.md) Â· [Release archive](docs/releases/)
+
+### About the images
+
+The gallery uses the original Axx character and current application components in isolated browser presentation scenes. UI labels are translated for this English documentation; project names, drafts and media metadata are examples. These images are not personal-session recordings or independent evidence of native execution.
+
+[Image sources, reproduction and hashes](docs/images/showcase/v0.23.9/README.md) Â· [Historical media](docs/images/showcase/README.md)
+
+## Development
+
+The desktop combines **Tauri 2 / Rust / WebView2**, an HTML/CSS/JavaScript interface and a packaged Python backend. Chats and durable operation state use SQLite. Character and notch presentations share the existing services.
+
+Use **Python 3.12**, a compatible Node toolchain and **Rust 1.90 or newer**. Prepare all pinned requirements, sidecars and verified resources in the release guide before building.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements-axx-connect.txt -r requirements-converter.txt -r requirements-mobile.txt -r requirements-computer-use.txt
 npm ci
-```
+python scripts/release.py check
 
-Antes de compilar, prepara los sidecars, recursos y dependencias verificados que exige [RELEASING](docs/RELEASING.md) y su [manifiesto de dependencias](resources/dependency-manifest.json). Tener Node y Python instalados no sustituye esos recursos.
-
-```powershell
-# Compilar con recibo de fuentes y binarios.
+# First install every pinned build dependency listed in RELEASING.
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1 -PythonExecutable .venv/Scripts/python.exe -EvidenceDirectory build/release-local
 
-# Cerrar la instancia identificada de Axx antes de instalar.
+# Close only the identified Axx process before installation.
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-verified-windows.ps1 -BuildResult build/release-local/build-result.json -EvidenceDirectory build/release-local
-
-# Desarrollo con los recursos nativos preparados.
-npm run tauri dev
 ```
 
-Para inspeccionar únicamente el frontend, ejecuta `node scripts/server20.mjs` desde `1.AXX` y abre `http://127.0.0.1:4173/`. Ese modo de navegador no proporciona los servicios nativos ni acredita control del escritorio.
+For a frontend-only preview, run `node scripts/server20.mjs` from `1.AXX` and open `http://127.0.0.1:4173/`. Native services and desktop acceptance require the Windows host.
 
-### Comprobaciones
+<details><summary><strong>Verification commands</strong></summary>
 
 ```powershell
-python scripts/release.py check
 python -m unittest discover -s scripts -p test_release.py -v
-python -m unittest backend.tests.test_prompts backend.tests.test_command_language backend.tests.test_command_sequences backend.tests.test_action_learning backend.tests.test_goal_cycle backend.tests.test_command_library backend.tests.test_provider_settings -q
-node scripts/test-prompt-contracts.cjs
-node scripts/test-quick-reply.cjs
-node 1.AXX/scripts/test-command-library.cjs
-cargo test --manifest-path src-tauri/Cargo.toml --lib
+python -m unittest backend.tests.test_sqlite_concurrency -v
+python -m unittest discover -s backend/connect/tests
+node 1.AXX/scripts/notch/test-notch-core.cjs
+node scripts/test-notch-docking.cjs
+node scripts/test-notch-chat-navigation.cjs
+node 1.AXX/scripts/test-system-music.cjs
+cargo test --manifest-path src-tauri/Cargo.toml --no-default-features
+python scripts/validate_companion.py --output build/companion-validation.json
+python scripts/verify-memory-runtime.py --version 0.23.9 --output build/memory-runtime.json
 ```
 
-Las comprobaciones de navegador necesitan Playwright y Chromium preparados; los helpers locales conservan sus rutas de entorno. Las pruebas Rust requieren los recursos del proyecto o la configuración de pruebas descrita en el flujo de trabajo correspondiente. Las pruebas con inferencia, micrófono, pantalla o dispositivos reales mantienen su aceptación independiente.
+Browser suites require Playwright and Chromium. Native, provider, microphone, speaker and device checks retain their own acceptance requirements. Publication uses matching build/install/Companion receipts and a GitHub-confirmed installer digest.
 
-### Entregar una actualización
+</details>
 
-1. Sincronizar versiones con `python scripts/release.py sync --version X.Y.Z`.
-2. Ejecutar las comprobaciones pertinentes y construir el paquete.
-3. Instalar y verificar el EXE, su interfaz y los flujos cambiados.
-4. Subir las fuentes y publicar con los recibos verificados.
-5. Confirmar el hash del asset de GitHub y actualizar el enlace de descarga.
+[Release procedure](docs/RELEASING.md) Â· [Architecture](docs/UNIFIED-EXECUTION.md) Â· [Dependency manifest](resources/dependency-manifest.json)
 
-No sobrescribir un asset publicado con bytes diferentes. Un push de código no actualiza el instalador. [Procedimiento completo de entrega](docs/RELEASING.md).
+## Release history
 
-## Documentación
+The download changes after GitHub confirms the verified installer's hash. A source push alone does not update the Windows download.
 
-| Tema | Referencias |
-| --- | --- |
-| Uso y controles | [Manual completo](1.AXX/MANUAL-COMPLETO.md) · [Chat](docs/CHAT-WORKSPACE.md) · [Comandos](docs/COMANDOS-DESDE-CHAT.md) |
-| Voz y lenguaje | [Conversación](docs/VOICE-CONVERSATION.md) · [Lenguaje de comandos](docs/VOICE-COMMAND-LANGUAGE.md) · [MOSS](docs/voice/xxx-default.md) · [Piper](docs/voice/piper.md) |
-| Visión y escritorio | [Magic Pen](docs/MAGIC-PEN-DESKTOP.md) · [Computer Use](docs/COMPUTER-USE.md) · [Expansiones](docs/COMPUTER-USE-EXPANSION.md) |
-| Aplicaciones y archivos | [Perfiles](docs/APPLICATION-COMMANDS.md) · [Control de aplicaciones](docs/CONTROL-DE-APLICACIONES.md) · [Convertidor/PDF](docs/CONVERTIDOR-Y-PDF.md) |
-| Modelos e integraciones | [Proveedores](docs/PROVEEDORES-API-LOCAL.md) · [MCP local](docs/MCP-LOCAL.md) · [Extensiones](docs/COMMAND-EXTENSIONS.md) |
-| Instrucciones por función | [Compositor, contratos y evaluación](docs/PROMPT-CONTRACTS.md) |
-| Aprendizaje y ejecución | [Entrenamientos](docs/COMMAND-TRAINING.md) · [Ejecución unificada](docs/UNIFIED-EXECUTION.md) · [Taller](docs/GENERATED-COMMANDS.md) · [Auto-mejora](docs/SELF-IMPROVEMENT.md) · [ECC](docs/ECC-WORKFLOW.md) |
-| Android | [Instalación, enlace y contratos](docs/mobile/README.md) |
-| Identidad y movimiento | [Implementación visual](1.AXX/IMPLEMENTACION.md) · [Tentáculos](docs/TENTACLE-RENDERING.md) |
-| Entrega y trazabilidad | [Publicación](docs/RELEASING.md) · [Cambios](CHANGELOG.md) · [0.22.23](docs/releases/0.22.23.md) · [0.22.22](docs/releases/0.22.22.md) · [Investigación](docs/REVISION-CONJUNTA-20261027.md) |
-| Imágenes y archivo | [Cinco imágenes nuevas](docs/images/showcase/v0.22.23/README.md) · [Medios históricos y procedencia](docs/images/showcase/README.md) |
+<!-- release:history:start -->
+| Version | Delivery status | Changes and validation |
+| --- | --- | --- |
+| **0.23.9** | Source candidate | [Release details](docs/releases/0.23.9.md) |
+| **0.23.8** | Archived notes | [Release details](docs/releases/0.23.8.md) |
+| **0.23.7** | Published · Windows x64 | [Release details](docs/releases/0.23.7.md) |
+| **0.23.6** | Archived notes | [Release details](docs/releases/0.23.6.md) |
+| **0.23.5** | Archived notes | [Release details](docs/releases/0.23.5.md) |
+| **0.23.4** | Archived notes | [Release details](docs/releases/0.23.4.md) |
+| **0.23.3** | Archived notes | [Release details](docs/releases/0.23.3.md) |
+| **0.23.2** | Archived notes | [Release details](docs/releases/0.23.2.md) |
+<!-- release:history:end -->
 
-## Licencias y redistribución
+[Full changelog](CHANGELOG.md) Â· [All release notes](docs/releases/)
 
-Los avisos de los componentes de terceros se conservan en [license-notices](src-tauri/resources/license-notices/) y [licenses](src-tauri/resources/licenses/), junto con las licencias específicas de los componentes correspondientes. El instalador verifica sus avisos durante la aceptación.
+## License and ownership
 
-El código original de Axx se distribuye bajo la **[licencia MIT](LICENSE)**.
-Los componentes y recursos de terceros conservan sus propias licencias,
-atribuciones y condiciones; la licencia de Axx no las sustituye. El empaquetado
-de la fuente actual configura la inclusión del texto MIT en Windows y Android;
-cada artefacto conserva su verificación por separado.
+Original Axx source is distributed under the **[MIT license](LICENSE)**. Human ownership and existing attributions are preserved. Third-party components, models and resources retain their own licenses and notices.
+
+[Third-party notices](src-tauri/resources/license-notices/) Â· [Component licenses](src-tauri/resources/licenses/)

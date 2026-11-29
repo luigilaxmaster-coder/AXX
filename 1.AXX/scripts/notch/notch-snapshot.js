@@ -19,7 +19,7 @@
     'contrast', 'surfaceScale', 'expandedScalePercent', 'expandedMaxHeightPx', 'compactWidthPx', 'compactHeightPx', 'density', 'motionIntensity',
     'surfaceOpacity', 'topOffsetPx', 'cornerRadiusScale', 'glowIntensity',
     'fontPreset', 'soundProfile', 'ambientPulse', 'showQuickChatButton',
-    'showAvatarInNotch', 'idleFadeEnabled', 'idleFadeSeconds', 'idleFadeOpacity', 'idleFadeAction'
+    'showAvatarInNotch', 'followAvatarIdentity', 'idleFadeEnabled', 'idleFadeSeconds', 'idleFadeOpacity', 'idleFadeAction'
   ];
 
   function defaultPreferences() {
@@ -61,6 +61,7 @@
       idleFadeOpacity: 'subtle',
       soundEffectsEnabled: true,
       showAvatarInNotch: true,
+      followAvatarIdentity: true,
       density: 'compact',
       motionIntensity: 'organic',
       suspendRendererWhenDocked: true,
@@ -138,7 +139,7 @@
       d.dwellMs = Math.max(40, Math.min(400, Math.round(raw.dwellMs)));
     }
     for (const flag of [
-      'autoDockOnTopDrag', 'hoverPeek', 'idleFadeEnabled', 'soundEffectsEnabled', 'showAvatarInNotch',
+      'autoDockOnTopDrag', 'hoverPeek', 'idleFadeEnabled', 'soundEffectsEnabled', 'showAvatarInNotch', 'followAvatarIdentity',
       'ambientPulse', 'showQuickChatButton',
       'suspendRendererWhenDocked', 'autoHideFullscreen', 'gamingSuppression', 'alwaysOnTop',
       'privacyCurtain', 'performanceAdaptive', 'contextFreeze', 'rememberStableMode'

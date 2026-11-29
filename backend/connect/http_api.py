@@ -92,6 +92,9 @@ class ConnectHTTP:
         elif path == '/axx-api/connect/subscriptions/setup':
             from .subscriptions import bridge_setup
             result = bridge_setup(self.provider.subscription_directory, one('provider'))
+        elif path == '/axx-api/connect/client/login':
+            from .client_login import status
+            result = status(one('provider'))
         elif path == '/axx-api/connect/capabilities':
             result = self.service.capabilities(one('q', ''), int(one('limit', 100)), int(one('offset', 0)))
         elif path == '/axx-api/connect/task':
@@ -123,6 +126,18 @@ class ConnectHTTP:
             raise ValueError('Axx Connect is unavailable')
         if path == '/axx-api/connect/session/start':
             result = self.provider.start_desktop_session(body)
+        elif path == '/axx-api/connect/client/login':
+            from .client_login import start
+            if not isinstance(body, dict) or set(body) != {'provider'}:
+                raise ValueError('Selecciona un proveedor oficial, sin credenciales.')
+            result = start(body['provider'])
+        elif path == '/axx-api/connect/subscriptions/setup':
+            from .subscriptions import install_bridge
+            if not isinstance(body, dict) or set(body) != {'provider'}:
+                raise ValueError('Selecciona únicamente el proveedor de estado.')
+            result = install_bridge(self.provider.subscription_directory, body['provider'])
+            with self.provider.subscription_locks[body['provider']]:
+                self.provider.subscription_cache.pop(body['provider'], None)
         elif path == '/axx-api/connect/start':
             if isinstance(body,dict) and body.get('memory_scope') is not None:
                 body = dict(body)

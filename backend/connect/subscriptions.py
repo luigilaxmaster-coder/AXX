@@ -15,6 +15,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 from .session_transport import claude_environment, claude_executable, claude_usage
@@ -22,6 +23,7 @@ from .session_transport import claude_environment, claude_executable, claude_usa
 LOG = logging.getLogger(__name__)
 PROVIDERS = ('codex', 'claude', 'antigravity')
 MAX_BYTES = 65536
+_SETUP_LOCK = threading.Lock()
 
 
 def plan_name(value):
@@ -163,6 +165,41 @@ def bridge_setup(directory, provider):
         documentation='https://code.claude.com/docs/en/statusline' if provider == 'claude' else 'https://antigravity.google/docs/cli/statusline/',
         instructions='Añade este bloque a los ajustes de la CLI. Conserva tu comando statusLine si ya tienes uno; no se ha modificado ningún archivo.',
         requires_running_client=True, configured=False)
+
+
+def install_bridge(directory, provider, *, settings_path=None):
+    """Called only by the explicit local UI action; preserve any existing statusLine."""
+    setup = bridge_setup(directory, provider)
+    target = Path(settings_path) if settings_path is not None else Path.home() / (
+        '.claude/settings.json' if provider == 'claude' else '.gemini/antigravity-cli/settings.json')
+    with _SETUP_LOCK:
+        if target.is_symlink() or any(p.is_symlink() for p in (target.parent, target.parent.parent)):
+            raise ValueError('La configuración enlazada requiere una revisión manual.')
+        before = target.read_bytes() if target.exists() else None
+        if before is not None and len(before) > 1024 * 1024:
+            raise ValueError('La configuración es demasiado grande para modificarla aquí.')
+        data = json.loads(before.decode('utf-8-sig')) if before is not None else {}
+        if not isinstance(data, dict):
+            raise ValueError('Los ajustes oficiales deben ser un objeto JSON.')
+        desired = setup['configuration']['statusLine']
+        existing = data.get('statusLine')
+        if existing and existing != desired:
+            return dict(setup, conflict=True, configured=False,
+                        instructions='Ya existe un statusLine. Se ha conservado; integra el bloque desde Configuración avanzada.')
+        data['statusLine'] = desired
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, temporary = tempfile.mkstemp(prefix='axx-status-', suffix='.tmp', dir=target.parent)
+        try:
+            with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+                json.dump(data, stream, ensure_ascii=False, indent=2); stream.write('\n')
+            current = target.read_bytes() if target.exists() else None
+            if current != before:
+                raise ValueError('La configuración cambió durante la conexión. Vuelve a intentarlo.')
+            os.replace(temporary, target)
+        finally:
+            if os.path.exists(temporary): os.unlink(temporary)
+    return dict(setup, configured=True, conflict=False,
+                instructions='Estado conectado. La CLI enviará su próximo estado al iniciar o actualizar una sesión interactiva; no se ha enviado ningún mensaje.')
 
 
 def main(argv=None):

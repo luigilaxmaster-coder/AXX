@@ -167,6 +167,7 @@
     expand: 'm7 10 5 5 5-5',
     collapse: 'm7 14 5-5 5 5',
     undock: 'M5 9V4h5M14 20h6v-6M4 4l6 6m4 4 6 6',
+    back: 'm14 6-6 6 6 6',
     stage: 'M3 5h18v14H3zM3 10h18M9 10v9',
     tune: 'M4 7h6m4 0h6M4 17h10m4 0h2M10 4v6m4 4v6',
     close: 'm6 6 12 12M6 18 18 6',
@@ -285,7 +286,8 @@
       'data-active': 'false',
       'aria-hidden': 'true'
     });
-    approachEl.append(createAvatarPortrait(), createEl('span', '', { text: 'Soltar para acoplar AXX' }));
+    // The selected identity is the cue. No extra label or sample glyph.
+    approachEl.append(createAvatarPortrait());
 
     const shellEl = createEl('section', '', {
       id: 'axx-notch-shell',
@@ -305,6 +307,10 @@
     revealEl.addEventListener('focus', () => handlers.onUserActivity?.());
 
     const headerEl = createEl('div', 'notch-header');
+    const backBtn = createEl('button', 'notch-icon-btn', {type:'button',id:'notch-back-btn','aria-label':'Volver al inicio del notch',title:'Volver al inicio'});
+    backBtn.append(icon('back',14));
+    backBtn.addEventListener('click',()=>{chatSurface?.closePicker?.();closeAppearance(false);handlers.onSelectContent?.('home');});
+    headerEl.append(backBtn);
     const spineBtn = createEl('button', 'notch-spine-btn', {
       type: 'button',
       id: 'notch-spine-btn',
@@ -741,6 +747,7 @@
         createEl('span', 'notch-eyebrow', { text: 'INTERACCIÓN' }),
         mkToggle('hoverPeek', 'Vista rápida (Peek) al pasar cursor'),
         mkToggle('autoDockOnTopDrag', 'Acoplar al arrastrar al borde'),
+        mkToggle('followAvatarIdentity', 'Conservar la identidad visual del muñeco'),
         mkToggle('suspendRendererWhenDocked', 'Suspender 3D al acoplar')
       );
       const privCard = createEl('div', 'notch-settings-pane');
@@ -816,22 +823,26 @@
     if (document.body) mountRoot();
     else document.addEventListener('DOMContentLoaded', mountRoot, { once: true });
 
-    spineBtn.addEventListener('click', () => handlers.onToggleExpand?.());
+    spineBtn.addEventListener('click', () => {if(performance.now()<suppressPullClickUntil)return;handlers.onToggleExpand?.();});
     expandBtn.addEventListener('click', () => handlers.onToggleExpand?.());
     overflowBtn.addEventListener('click', () => handlers.onSelectContent?.('parallel'));
     undockBtn.addEventListener('click', () => handlers.onUndock?.('button'));
 
     let pullStartY = null, pullStartX = null;
     let pulledToUndock = false;
+    let pullPointerId=null,suppressPullClickUntil=0;
     headerEl.addEventListener('pointerdown', (ev) => {
       handlers.onUserActivity?.();
-      if (ev.target.closest('button')) return;
+      if (ev.button !== 0 || (ev.target.closest('button') && !ev.target.closest('#notch-spine-btn'))) return;
       pullStartY = ev.clientY;
       pullStartX = ev.clientX;
+      pullPointerId=ev.pointerId;
       headerEl.setPointerCapture?.(ev.pointerId);
       pulledToUndock = false;
     });
     window.addEventListener('pointermove', (ev) => {
+      if(ev.pointerId!==pullPointerId)return;
+      if(pulledToUndock){handlers.onPullAvatarMove?.({x:ev.clientX,y:ev.clientY});return;}
       if (pullStartY === null) return;
       if (ev.clientY - pullStartY >= 52) {
         pullStartY = null;
@@ -840,14 +851,16 @@
       }
     });
     window.addEventListener('pointerup', (event) => {
+      if(event.pointerId!==pullPointerId)return;
+      if(pulledToUndock){suppressPullClickUntil=performance.now()+400;void handlers.onFinishPull?.();}
       if(pullStartY!==null&&Math.abs(event.clientX-pullStartX)>=32){pulledToUndock=true;void handlers.onMoveToPointerMonitor?.();}
-      pullStartY = null;pullStartX=null;
+      pullStartY = null;pullStartX=null;pullPointerId=null;pulledToUndock=false;
       if(headerEl.hasPointerCapture?.(event.pointerId))headerEl.releasePointerCapture(event.pointerId);
     });
-    window.addEventListener('pointercancel', () => { pullStartY = null; });
+    window.addEventListener('pointercancel', () => { pullStartY = null; pullStartX = null; pullPointerId=null;pulledToUndock = false; });
     headerEl.addEventListener('click', (ev) => {
       const fromButton = ev.composedPath().some(node => node?.tagName === 'BUTTON');
-      if (!fromButton && !pulledToUndock) handlers.onToggleExpand?.();
+      if (!fromButton && !pulledToUndock && performance.now()>=suppressPullClickUntil) handlers.onToggleExpand?.();
     });
 
     shellEl.addEventListener('pointerenter', () => handlers.onPointerEnter?.());
@@ -898,8 +911,7 @@
       if (!state.enabled) return;
       const renderer = Axx?.app?.renderer;
       if (!renderer?.captureIdentityPNG) return;
-      if (state.physical === 'free' && avatarPortrait) return;
-      const signature = JSON.stringify([renderer.settings?.form, renderer.settings?.palette, renderer.settings?.scale, renderer.finish, renderer.studio, state.dockEpoch, AxxOpticalSettings()]);
+      const signature = JSON.stringify([renderer.settings?.form, renderer.settings?.palette, renderer.settings?.scale, renderer.finish, renderer.studio, renderer.getCamera20?.(), AxxOpticalSettings()]);
       if (signature === avatarSignature) {
         for (const img of document.querySelectorAll('.notch-avatar-portrait:not([src])')) { img.src = avatarPortrait; img.hidden = false; }
         return;
@@ -910,6 +922,7 @@
         const portrait = renderer.captureIdentityPNG(192);
         if (!portrait?.startsWith('data:image/png')) return;
         avatarPortrait = portrait;
+        rootEl.style.setProperty('--notch-identity-image', `url("${portrait}")`);
         avatarCaptures++;
         avatarSignature = signature;
         for (const img of document.querySelectorAll('.notch-avatar-portrait')) { img.src = portrait; img.hidden = false; }
@@ -1430,7 +1443,7 @@
     function renderAgentsView(ctx) {
       if (!subscriptionSurface && window.Axx.notchSubscriptions) subscriptionSurface = window.Axx.notchSubscriptions.createSurface(provider => {
         handlers.onSelectContent?.('chat');
-        queueMicrotask(() => document.querySelector(`.notch-chat-provider[data-provider="${provider}"]`)?.click());
+        chatSurface?.selectProvider?.(provider);
       });
       subscriptionSurface?.show(bodyEl, ctx.privacyShield);
       const agents = ctx.projections.filter(p => p.kind === 'agent' || p.kind === 'devpulse');
@@ -1603,6 +1616,9 @@
     function renderBody(state, ctx) {
       if (state.content !== 'agents' || state.size !== 'expanded') subscriptionSurface?.hide();
       if (state.content !== 'chat' || state.size !== 'expanded') chatSurface?.hide();
+      // Activity snapshots must not detach the live composer and lose its focus,
+      // selected text, picker or scroll position while the user is writing.
+      if(state.content==='chat'&&state.size==='expanded'&&chatSurface?.root.parentNode===bodyEl)return;
       bodyEl.innerHTML = '';
       if (state.size === 'compact' || state.size === 'ambient' || state.size === 'stage') return;
 
@@ -1822,6 +1838,9 @@
       rootEl.style.setProperty('--notch-surface-alpha', String(Math.max(0.65, Math.min(1, (appearancePrefs.surfaceOpacity ?? 96) / 100))));
       rootEl.style.setProperty('--notch-top-offset', `${Math.max(0, Math.min(24, Number(appearancePrefs.topOffsetPx) || 0))}px`);
       rootEl.setAttribute('data-style', context.styleDirection || 'identity-accent');
+      rootEl.setAttribute('data-follow-identity', String(appearancePrefs.followAvatarIdentity !== false));
+      rootEl.setAttribute('data-identity-form', String(Axx?.app?.renderer?.settings?.form ?? 0));
+      rootEl.setAttribute('data-identity-finish', Axx?.app?.renderer?.finish || 'obsidian');
       rootEl.setAttribute('data-theme', appearancePrefs.surfaceTheme || 'obsidian');
       rootEl.setAttribute('data-accent', appearancePrefs.accent || 'avatar');
       for (const key of ['material', 'density', 'contrast']) rootEl.setAttribute(`data-${key}`, appearancePrefs[key] || '');
@@ -1840,8 +1859,10 @@
       approachEl.setAttribute('data-active', showApproach ? 'true' : 'false');
       approachEl.setAttribute('aria-hidden', showApproach ? 'false' : 'true');
       approachEl.style.setProperty('--approach-pull', String(context.approachPull || 0));
+      approachEl.setAttribute('data-phase', state.physical);
 
       const visible = Boolean(layout?.visible);
+      backBtn.hidden = state.size !== 'expanded' || state.content === 'home' || state.content === 'orbit';
       shellEl.hidden = !visible;
       if (!visible || state.content !== 'chat' || state.size !== 'expanded') chatSurface?.hide();
       else chatSurface?.tick();

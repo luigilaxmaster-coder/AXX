@@ -9,7 +9,7 @@ import sys
 from unittest.mock import patch
 from contextlib import nullcontext
 
-from backend.connect.subscriptions import statusline_snapshot, save_statusline, read_statusline, bridge_setup, claude_subscription
+from backend.connect.subscriptions import statusline_snapshot, save_statusline, read_statusline, bridge_setup, claude_subscription, install_bridge
 from backend.connect.tests.test_provider import ControlledProvider
 from backend.connect.registry import tool_descriptors, validate
 from backend.connect.mcp_server import LocalAxxClient
@@ -17,6 +17,37 @@ from backend.connect.session_transport import claude_executable
 
 
 class SubscriptionTests(unittest.TestCase):
+    def test_explicit_bridge_setup_preserves_other_settings_and_never_overwrites_a_hook(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target=Path(directory)/'settings.json'
+            target.write_text(json.dumps({'theme':'dark','permissions':{'deny':['Bash']}}))
+            result=install_bridge(directory,'claude',settings_path=target)
+            self.assertTrue(result['configured'])
+            data=json.loads(target.read_text())
+            self.assertEqual(data['permissions'],{'deny':['Bash']})
+            self.assertEqual(data['theme'],'dark')
+            self.assertTrue(install_bridge(directory,'claude',settings_path=target)['configured'])
+            original=json.dumps({'statusLine':{'type':'command','command':'my-existing-status'}})
+            target.write_text(original)
+            self.assertTrue(install_bridge(directory,'claude',settings_path=target)['conflict'])
+            self.assertEqual(target.read_text(),original)
+
+    def test_invalid_settings_are_never_replaced_by_bridge_setup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target=Path(directory)/'settings.json';target.write_text('{invalid')
+            with self.assertRaises(ValueError): install_bridge(directory,'antigravity',settings_path=target)
+            self.assertEqual(target.read_text(),'{invalid')
+
+    def test_antigravity_transport_status_does_not_fabricate_plan_or_quota(self):
+        with tempfile.TemporaryDirectory() as directory:
+            provider=ControlledProvider(None,Path(directory)/'state.db',directory)
+            try:
+                with patch.object(provider,'desktop_sessions',return_value={'available':True,'sessions':[]}):
+                    result=provider.subscription_status('antigravity')
+                self.assertEqual(result['connection'],'reachable')
+                self.assertIsNone(result['plan']);self.assertFalse(result['available'])
+            finally: provider.close()
+
     def test_official_user_cli_discovery_with_minimal_path(self):
         with tempfile.TemporaryDirectory() as directory:
             binary = Path(directory)/'.local'/'bin'/'claude.exe'

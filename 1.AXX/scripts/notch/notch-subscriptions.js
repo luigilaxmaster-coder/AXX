@@ -20,7 +20,7 @@
         identity.addEventListener('click', () => { selectedProvider = provider; render(); root.querySelector(`[data-provider="${provider}"] .notch-provider-identity`)?.focus(); });
         const monogram = el('span', 'notch-provider-dot', ''); monogram.setAttribute('aria-hidden', 'true');
         const copy = el('div'); copy.append(el('strong', '', names[provider]), el('span', 'notch-muted', row?.plan ? `Plan ${row.plan}` : 'Plan no informado'));
-        const connection = el('span', 'notch-badge-chip', !row ? pending ? 'Consultando' : 'Sin datos' : row.stale ? 'Dato anterior' : row.connection === 'connected' ? 'Conectado' : row.connection === 'reported' ? 'Estado recibido' : row.connection === 'disconnected' ? 'Sin sesión' : 'Sin sincronizar');
+        const connection = el('span', 'notch-badge-chip', !row ? pending ? 'Consultando' : 'Sin datos' : row.stale ? 'Dato anterior' : row.connection === 'connected' ? 'Conectado' : row.connection === 'reachable' ? 'CLI disponible' : row.connection === 'reported' ? 'Estado recibido' : row.connection === 'disconnected' ? 'Sin sesión' : 'Sin sincronizar');
         identity.append(monogram, copy, connection); card.append(identity);
         card.dataset.expanded = String(selectedProvider === provider);
         if (selectedProvider !== provider) { list.append(card); continue; }
@@ -47,10 +47,10 @@
           setup.addEventListener('click', async () => {
             setup.disabled = true;
             try {
-              const result = await Axx.backendRequest('GET', '/axx-api/connect/subscriptions/setup?provider=' + provider);
+              const result = await Axx.backendRequest('POST', '/axx-api/connect/subscriptions/setup', {provider});
               card.querySelector('.notch-subscription-setup')?.remove();
               const details = el('div', 'notch-subscription-setup');
-              details.append(el('p', 'notch-muted', 'Conecta la salida de estado de tu CLI para recibir el plan y el saldo aquí. Tu sesión y tus credenciales permanecen en el cliente oficial.'));
+              details.append(el('p', 'notch-muted', result.instructions));
               const copy = el('button', 'notch-pill-btn', 'Copiar conexión'); copy.type = 'button';
               copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(JSON.stringify(result.configuration, null, 2)); copy.textContent = 'Conexión copiada'; } catch { status.textContent = 'Abre Configuración avanzada para copiar el bloque de conexión.'; } });
               const advanced = el('details'); advanced.append(el('summary', '', 'Configuración avanzada'), el('p', 'notch-muted', result.instructions), el('p', 'notch-muted', result.settings_file));

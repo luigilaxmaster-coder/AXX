@@ -31,12 +31,14 @@ def local_cwd(value):
 
 
 class ACP:
-    def __init__(self, cwd=None, cancel=None, deadline=None):
-        cli=executable()
+    def __init__(self, cwd=None, cancel=None, deadline=None, request_permission=None, *, _command=None, _request_handler=None, _environment=None, _label='Antigravity'):
+        cli=_command[0] if _command else executable()
         if not cli: raise RuntimeError('Instala Antigravity CLI oficial (agy) para conectar estas conversaciones.')
         self.cancel=cancel or threading.Event();self.deadline=deadline or time.monotonic()+25
+        self.request_permission=request_permission
+        self.request_handler=_request_handler;self.label=_label
         self.closed=threading.Event();self.messages=queue.Queue(maxsize=256);self.serial=0;self.stderr=bytearray();self.read_error=None
-        self.process=subprocess.Popen([cli,'acp','--stdio','--disable-telemetry'],cwd=cwd,env=claude_environment(),shell=False,
+        self.process=subprocess.Popen(_command or [cli,'acp','--stdio','--disable-telemetry'],cwd=cwd,env=_environment if _environment is not None else claude_environment(),shell=False,
             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         def read():
             try:
@@ -71,17 +73,26 @@ class ACP:
             if self.cancel.is_set():raise RuntimeError('Solicitud detenida. No se repetirá automáticamente.')
             try:message=self.messages.get(timeout=.1)
             except queue.Empty:continue
-            if message is None:raise RuntimeError(self.read_error or 'Antigravity cerró la conexión. Revisa su autenticación y vuelve a conectar.')
+            if message is None:raise RuntimeError(self.read_error or self.label+' cerró la conexión. Revisa su autenticación y vuelve a conectar.')
             if message.get('id')==rid and not message.get('method'):
                 if message.get('error'):
                     code=message['error'].get('code')
-                    if code in (-32000,-32001,-32002):raise RuntimeError('Antigravity no aceptó la operación. Comprueba la sesión y la autenticación de agy.')
-                    raise RuntimeError('Antigravity rechazó la operación ACP: '+str(message['error'].get('message','error'))[:240])
+                    if code in (-32000,-32001,-32002):raise RuntimeError(self.label+' no aceptó la operación. Comprueba su sesión y autenticación.')
+                    raise RuntimeError(self.label+' rechazó la operación: '+str(message['error'].get('message','error'))[:240])
                 return message.get('result') or {}
             if message.get('method') and 'id' in message:
+                if self.request_handler:
+                    self.write({'jsonrpc':'2.0','id':message['id'],**self.request_handler(message)});continue
                 # External tool requests stay unapproved. This is a chat transport,
                 # never a second filesystem/terminal executor hidden behind AXX.
-                reply={'result':{'outcome':{'outcome':'cancelled'}}} if message['method']=='session/request_permission' else {'error':{'code':-32601,'message':'AXX did not authorize this client capability'}}
+                reply={'error':{'code':-32601,'message':'AXX did not authorize this client capability'}}
+                if message['method']=='session/request_permission':
+                    params=message.get('params') or {};call=params.get('toolCall') or {}
+                    options=params.get('options') or []
+                    allow=next((row for row in options if isinstance(row,dict) and row.get('kind')=='allow_once' and isinstance(row.get('optionId'),str)),None)
+                    approved=bool(self.request_permission and allow and self.request_permission(str(call.get('title') or call.get('kind') or 'Antigravity tool'),call))
+                    outcome={'outcome':'selected','optionId':allow['optionId']} if approved else {'outcome':'cancelled'}
+                    reply={'result':{'outcome':outcome}}
                 self.write({'jsonrpc':'2.0','id':message['id'],**reply})
             elif notify:notify(message)
         raise TimeoutError('Antigravity agotó el plazo. Consulta la conversación antes de reenviar.')
@@ -95,6 +106,13 @@ class ACP:
 
     def close(self):
         self.closed.set()
+        # Let official clients flush conversation state and release their writer
+        # before escalating to termination of this owned process tree.
+        try:self.process.stdin.close()
+        except (OSError,ValueError):pass
+        if self.process.poll() is None:
+            try:self.process.wait(timeout=2)
+            except subprocess.TimeoutExpired:pass
         if self.process.poll() is None:
             if os.name=='nt':
                 subprocess.run(['taskkill.exe','/T','/F','/PID',str(self.process.pid)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW,timeout=8)
@@ -120,15 +138,16 @@ def sessions(cursor=None):
     finally:client.close()
 
 
-def run(target,message,cancel,deadline,emit):
-    client=ACP(cwd=target['cwd'],cancel=cancel,deadline=deadline);response=''
+def run(target,message,cancel,deadline,emit,request_permission=None):
+    client=ACP(cwd=target['cwd'],cancel=cancel,deadline=deadline,request_permission=request_permission);response='';completed_tools=0
     try:
         client.initialize()
         loaded=client.rpc('session/resume',{'sessionId':target['session_id'],'cwd':target['cwd'],'mcpServers':[]})
         if loaded.get('sessionId',target['session_id'])!=target['session_id']:raise RuntimeError('Antigravity devolvió otra conversación; no se envió el mensaje.')
         def notify(event):
-            nonlocal response
+            nonlocal response,completed_tools
             params=event.get('params') or {};update=params.get('update') or {}
+            if params.get('sessionId')==target['session_id'] and update.get('sessionUpdate') in {'tool_call','tool_call_update'} and update.get('status')=='completed':completed_tools+=1
             if params.get('sessionId')==target['session_id'] and update.get('sessionUpdate')=='agent_message_chunk':
                 content=update.get('content') or {}
                 if content.get('type')=='text':
@@ -137,5 +156,8 @@ def run(target,message,cancel,deadline,emit):
                     response+=text;emit(text)
         result=client.rpc('session/prompt',{'sessionId':target['session_id'],'prompt':[{'type':'text','text':message}]},notify)
         if result.get('stopReason')!='end_turn':raise RuntimeError('Antigravity no confirmó el final del turno. Comprueba la conversación antes de reenviar.')
+        if not response.strip():
+            if request_permission and completed_tools:return f'El cliente informó {completed_tools} herramientas completadas. Revisa los resultados del proyecto.'
+            raise RuntimeError('Antigravity terminó sin respuesta confirmada. Comprueba la conversación antes de reenviar.')
         return response
     finally:client.close()
