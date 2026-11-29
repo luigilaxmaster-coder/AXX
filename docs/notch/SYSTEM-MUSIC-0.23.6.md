@@ -14,6 +14,7 @@ Música abre una sola vista del notch (420 × 282 px antes del escalado personal
 - La selección automática prioriza reproducción actual; una selección explícita nunca salta silenciosamente a otra app cuando desaparece.
 - Las entradas app, Companion y Flow delegan en `notch.openMusic`. El panel existente se reutiliza exclusivamente como host del controlador pequeño. Las otras funciones conservan sus rutas y autoridades.
 - La navegación no borra borradores, preferencias, archivos ni credenciales. Tampoco detiene una reproducción local al volver a abrir Música. Cambiar de fuente utiliza el comportamiento explícito existente de MediaHub16.
+- Al terminar la carga inicial de los chats se conserva cualquier edición ya escrita, incluso vacía, en lugar de reemplazarla por el borrador del servidor. `test-chat-workspace.cjs` retrasa la migración para verificar esta carrera contra HTTP y SQLite reales; las selecciones posteriores conservan el comportamiento de cada conversación.
 - La búsqueda de Claude Code admite instalaciones oficiales de usuario aunque el lanzador verificado tenga un PATH mínimo. No se leen secretos ni se ejecuta un shell para localizarla.
 
 ## Validación y entrega

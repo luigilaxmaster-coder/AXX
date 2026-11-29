@@ -38,7 +38,7 @@
         <button id="cw-add-note" type="button">Guardar en el grupo</button></div>
       </section>`;
     view.prepend(ui);
-    let active = null, listing = {conversations:[],groups:[],default_mode:'ask'}, ready = false;
+    let active = null, listing = {conversations:[],groups:[],default_mode:'ask'}, ready = false, initialDraftEdited = false;
     let chain = Promise.resolve(), timer, busy = false, operations=[], contextRevision=0, rotating=null;
     const memoryScopes=new Map(),memoryContexts=new Map(),memoryEpochs=new Map(),memoryMinimum=new Map(),memoryBlocked=new Set(),memoryRuns=new Set();
     const abortMemory=()=>new DOMException('La memoria de esta conversación cambió.','AbortError');
@@ -86,7 +86,7 @@
         if(c.attachment?.at<=Date.now()-TTL){c.attachment=null;c.renderAttachment();}
         if(active?.draft_at<=Date.now()-TTL){$('chat-input').value='';c.data.draft='';}
     }
-    $('chat-input').addEventListener('input',()=>{if(active)active.draft_at=Date.now();});
+    $('chat-input').addEventListener('input',()=>{if(!ready)initialDraftEdited=true;if(active)active.draft_at=Date.now();});
     function snapshot() { expireLocal();if(!active||memoryBlocked.has(active.id)||rotating===active.id)return null;const token=captureMemoryToken();return structuredClone({id:active.id,memory_scope:token.memory_scope,memory_context_id:token.memory_context_id,messages:c.data.prefs.keepHistory ? c.data.messages : [],attachment:c.data.prefs.keepHistory?c.attachment:null,draft:c.data.prefs.keepHistory ? $('chat-input').value : ''}); }
     async function flush(body=snapshot()) {
         clearTimeout(timer);
@@ -153,7 +153,7 @@
         if(busy)return; busy=true;
         try {
             Axx.liveConversation?.stop(); c.cancelRequest(); c.stopDictation(); c.stopSpeech(); await syncContext(); await flush();
-            ++contextRevision;const row=await api('conversations?id='+encodeURIComponent(id));if(row.id!==id)throw Error('El servidor devolvió otro chat.');applyRow(row);
+            ++contextRevision;const row=await api('conversations?id='+encodeURIComponent(id));if(row.id!==id)throw Error('El servidor devolvió otro chat.');applyRow(row,!ready&&initialDraftEdited);
             localStorage.setItem('axx.chat.active',active.id);
             header();c.renderChat();showBrowser(false);$('cw-context').hidden=true; c.sayStatus('');
             if(ready)await recoverOperations();

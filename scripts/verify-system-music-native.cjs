@@ -24,8 +24,9 @@ async function check(name,work){await work();receipt.checks.push(name);save();}
   await page.waitForFunction(async()=>(await Axx.nativeInvoke('native_status')).backendReady,null,{timeout:120000});
   const status=await page.evaluate(()=>Axx.nativeInvoke('native_status'));
   assert(status.dataDirectory.startsWith(profile), 'Candidate must use its own data profile');
-  receipt.runtime={pid:child.pid,version:status.version,webview:webview.version(),sha256:createHash('sha256').update(fs.readFileSync(exe)).digest('hex'),desktop:status.desktop};
-  assert.equal(status.version,receipt.version);assert(await page.evaluate(()=>!!window.chrome?.webview));save();
+  const nativeVersion=execFileSync('powershell.exe',['-NoProfile','-Command','[Diagnostics.FileVersionInfo]::GetVersionInfo($env:AXX_ACCEPT_EXE).ProductVersion'],{encoding:'utf8',windowsHide:true,env:{...process.env,AXX_ACCEPT_EXE:exe}}).trim();
+  receipt.runtime={pid:child.pid,version:nativeVersion,webview:webview.version(),sha256:createHash('sha256').update(fs.readFileSync(exe)).digest('hex'),desktop:status.desktop};
+  assert.equal(nativeVersion,receipt.version);assert(await page.evaluate(()=>!!window.chrome?.webview));save();
   // A quiet synthetic tone exercises Windows audibility and SMTC without downloading media.
   const rate=22050,seconds=60,wave=Buffer.alloc(44+rate*seconds*2);wave.write('RIFF');wave.writeUInt32LE(wave.length-8,4);wave.write('WAVEfmt ',8);wave.writeUInt32LE(16,16);wave.writeUInt16LE(1,20);wave.writeUInt16LE(1,22);wave.writeUInt32LE(rate,24);wave.writeUInt32LE(rate*2,28);wave.writeUInt16LE(2,32);wave.writeUInt16LE(16,34);wave.write('data',36);wave.writeUInt32LE(wave.length-44,40);for(let i=0;i<rate*seconds;i++)wave.writeInt16LE(Math.round(256*Math.sin(2*Math.PI*220*i/rate)),44+2*i);
   const title='AXX native music acceptance '+Date.now();
@@ -39,7 +40,7 @@ async function check(name,work){await work();receipt.checks.push(name);save();}
   assert(target,'Windows must expose the owned player through SMTC or Core Audio');
   receipt.transport=target.controlKind==='volume'?'Core Audio per-app mute':'Windows SMTC play/pause';save();
   const targetId=target.id;
-  await check('One synchronized player; no legacy music pane',async()=>{await page.evaluate(id=>{document.getElementById('chat-input').value='Native draft preservation';Axx.notch.openMusic();Axx.nativeMusic.selectedId=id;Axx.nativeMusic.paint();},targetId);await page.waitForFunction(()=>Axx.notch.getState().physical==='docked'&&Axx.notch.getState().size==='expanded');await pause(900);assert.equal(await page.locator('#panel').isVisible(),false);assert((await page.locator('#axx-notch-shell').boundingBox()).width<=470);});
+  await check('One synchronized player; no legacy music pane',async()=>{await page.evaluate(id=>{document.getElementById('chat-input').value='Native draft preservation';document.getElementById('chat-input').dispatchEvent(new Event('input',{bubbles:true}));Axx.notch.openMusic();Axx.nativeMusic.selectedId=id;Axx.nativeMusic.paint();},targetId);await page.waitForFunction(()=>Axx.notch.getState().physical==='docked'&&Axx.notch.getState().size==='expanded');await pause(900);assert.equal(await page.locator('#panel').isVisible(),false);assert((await page.locator('#axx-notch-shell').boundingBox()).width<=470);});
   const isVolume=target.controlKind==='volume';
   for(const [index,size] of ['expanded','compact','peek'].entries()){
    await check(size+' native stop/resume control',async()=>{
