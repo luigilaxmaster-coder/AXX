@@ -244,7 +244,7 @@ class CommandService:
         self.parallel_operations = set()
         self.closed = False
         self.cancel_events = {}
-        self.db = sqlite3.connect(str(executor.db_path), timeout=10, check_same_thread=False)
+        self.db = sqlite3.connect(str(executor.db_path), timeout=10, check_same_thread=False, cached_statements=0)
         self.db.row_factory = sqlite3.Row
         with self.db:
             task_memory.ensure(self.db)

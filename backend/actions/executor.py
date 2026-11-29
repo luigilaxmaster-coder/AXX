@@ -43,7 +43,7 @@ class ActionExecutor:
         self.reads_done = threading.Condition(self.lock)
         self.parallel_reads = 0
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(str(self.db_path), timeout=10.0, check_same_thread=False)
+        self.db = sqlite3.connect(str(self.db_path), timeout=10.0, check_same_thread=False, cached_statements=0)
         self._init_schema()
         # A crash leaves the effect unknown; never replay it automatically.
         with self.db:

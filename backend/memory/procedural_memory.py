@@ -133,7 +133,7 @@ class ProceduralMemory:
     def __init__(self, db_path: str | Path = 'state.db', ai_memory: AiMemoryAdapter | None = None):
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(str(self.db_path), timeout=10.0, check_same_thread=False)
+        self.db = sqlite3.connect(str(self.db_path), timeout=10.0, check_same_thread=False, cached_statements=0)
         # SQLite is the default authority. An unrelated MCP listener is never trusted
         # or contacted merely because it happens to occupy a localhost port.
         self.ai_memory = ai_memory

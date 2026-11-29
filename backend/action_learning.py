@@ -154,7 +154,7 @@ class ActionLearning:
         self.active_inference_ids = set()
         self.inference_backends = {}
         self.correction_owners = {}
-        self.db = sqlite3.connect(str(commands.executor.db_path), check_same_thread=False, timeout=10)
+        self.db = sqlite3.connect(str(commands.executor.db_path), check_same_thread=False, cached_statements=0, timeout=10)
         self.events = {}
         self.pause_events = {}
         with self.db:
@@ -168,7 +168,7 @@ class ActionLearning:
                     self._finish_correction_receipt(plan)
                     self.db.execute('UPDATE learning_plans SET payload=? WHERE id=?', (json.dumps(plan), key))
         self.budget_lock = threading.RLock()
-        self.budget_db = sqlite3.connect(str(commands.executor.db_path), check_same_thread=False, timeout=10)
+        self.budget_db = sqlite3.connect(str(commands.executor.db_path), check_same_thread=False, cached_statements=0, timeout=10)
         with self.budget_db:
             self.budget_db.execute('''CREATE TABLE IF NOT EXISTS mission_model_budgets (
                 plan_id TEXT PRIMARY KEY, call_limit INTEGER NOT NULL, legacy_used INTEGER NOT NULL,

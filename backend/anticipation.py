@@ -138,7 +138,7 @@ class AnticipationService:
         self.tick_events = {}
         self.memory_usage, self.storage_usage = {}, {}
         self._process_created_at = None
-        self.db = sqlite3.connect(str(commands.executor.db_path), timeout=10, check_same_thread=False)
+        self.db = sqlite3.connect(str(commands.executor.db_path), timeout=10, check_same_thread=False, cached_statements=0)
         self.db.row_factory = sqlite3.Row
         with self.db:
             self.db.executescript('''

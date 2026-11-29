@@ -1,3 +1,10 @@
+# Reparación 2026-11-29 · runtime y memoria 0.23.8
+
+Fallo reproducido de caché SQLite compartida: se obtuvieron errores y filas incorrectas bajo concurrencia pese a backendReady. Corrección: desactivar la caché de sentencias en conexiones compartidas, conservando bloqueos, transacciones y datos. Prueba de lectura del perfil habitual corregida sin errores; aplicación nativa con backend de fuente: 24 consultas HTTP 200 y confirmación del usuario de que vuelve a responder.
+
+La entrega instalada/publicada se acredita separadamente con los recibos de `build/runtime-repair-0.23.8`. Detalle: [notas 0.23.8](../releases/0.23.8.md). Las entradas siguientes conservan sus límites históricos.
+
+---
 # Entrega 2026-11-29 · notch adaptable y chat directo 0.23.7
 
 Tamaño y permanencia configurables, corrección de monitores/DPI, supresión del rótulo de música y transportes reales para los tres agentes. Detalle: [ADAPTIVE-NOTCH-AND-DIRECT-CHAT-0.23.7.md](ADAPTIVE-NOTCH-AND-DIRECT-CHAT-0.23.7.md).

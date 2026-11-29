@@ -211,7 +211,7 @@ class CodexProvider:
         self.lock = threading.RLock()
         self.start_lock = threading.RLock()
         self.rpc_context = threading.local()
-        self.db = sqlite3.connect(str(db_path), check_same_thread=False, timeout=10)
+        self.db = sqlite3.connect(str(db_path), check_same_thread=False, cached_statements=0, timeout=10)
         self.db.row_factory = sqlite3.Row
         self.process = None
         self.writer = None

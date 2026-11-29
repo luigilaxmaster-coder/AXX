@@ -199,7 +199,7 @@ class CodeProjectService:
         self.lock = threading.RLock()
         self._persistent_conn: sqlite3.Connection | None = None
         if self.db_path == ':memory:':
-            self._persistent_conn = sqlite3.connect(':memory:', check_same_thread=False)
+            self._persistent_conn = sqlite3.connect(':memory:', check_same_thread=False, cached_statements=0)
             self._persistent_conn.row_factory = sqlite3.Row
         self._init_schema()
         from .recovery import FileRecovery
@@ -208,7 +208,7 @@ class CodeProjectService:
     def _connect(self):
         if self._persistent_conn is not None:
             return _NullClosing(self._persistent_conn)
-        conn = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False)
+        conn = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False, cached_statements=0)
         conn.row_factory = sqlite3.Row
         conn.execute('PRAGMA foreign_keys=ON')
         return closing(conn)

@@ -100,7 +100,7 @@ class ModelCandidates:
         self.seeds = json.loads((root/'resources'/'model-candidates.json').read_text(encoding='utf-8'))['candidates']
         path = Path(state_path or adapter.state_path.with_name('model-candidates.db'))
         path.parent.mkdir(parents=True,exist_ok=True)
-        self.db = sqlite3.connect(path,timeout=10,check_same_thread=False)
+        self.db = sqlite3.connect(path,timeout=10,check_same_thread=False, cached_statements=0)
         self.db.execute('CREATE TABLE IF NOT EXISTS model_evaluations (evaluation_id TEXT PRIMARY KEY,candidate_id TEXT NOT NULL,task TEXT NOT NULL,created_at REAL NOT NULL,result_json TEXT NOT NULL)')
         self.db.execute('CREATE TABLE IF NOT EXISTS model_candidate_state (name TEXT PRIMARY KEY,value_json TEXT NOT NULL)')
         self.db.commit()

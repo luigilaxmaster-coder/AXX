@@ -323,7 +323,7 @@ class Router:
         # Open SQLite with thread safety and busy timeout
         try:
             self.state_path.parent.mkdir(parents=True, exist_ok=True)
-            self.db = sqlite3.connect(str(self.state_path), timeout=10.0, check_same_thread=False)
+            self.db = sqlite3.connect(str(self.state_path), timeout=10.0, check_same_thread=False, cached_statements=0)
             self.db.execute('PRAGMA journal_mode=WAL')
             self._init_schema()
         except sqlite3.Error as e:

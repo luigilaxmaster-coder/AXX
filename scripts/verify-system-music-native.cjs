@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),net=require('node:net'),assert=require('node:assert/strict');
 const {spawn,execFileSync}=require('node:child_process'),{createHash}=require('node:crypto'),{createRequire}=require('node:module');
 const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/package.json'))('playwright');
-const root=process.cwd(),exe=path.resolve(process.argv[2]||'src-tauri/target/release/Axx.exe'),out=path.join(root,'build/notch-adaptive-0.23.7/native');fs.mkdirSync(out,{recursive:true});
+const root=process.cwd(),exe=path.resolve(process.argv[2]||'src-tauri/target/release/Axx.exe'),out=path.resolve(process.env.AXX_NATIVE_EVIDENCE_DIR||path.join(root,'build/notch-adaptive-0.23.7/native'));fs.mkdirSync(out,{recursive:true});
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const receipt={result:'FAIL',kind:'WINDOWS_SYSTEM_MUSIC_NATIVE',version:JSON.parse(fs.readFileSync('package.json')).version,checks:[],limitations:['Synthetic owned browser audio; no Spotify account or other user media controlled','Playback/mute postconditions do not certify physical speaker output','Only the enumerated Windows monitors and DPI; no physical drag or universal application support claim']};
 const save=()=>fs.writeFileSync(path.join(out,'acceptance.json'),JSON.stringify(receipt,null,2));

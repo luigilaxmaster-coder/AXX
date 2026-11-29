@@ -39,7 +39,7 @@ class ConnectService:
         self.ui_handlers = set()
         self.workers = {}
         self.rejected_admissions = {}
-        self.db = sqlite3.connect(str(commands.executor.db_path), timeout=10, check_same_thread=False)
+        self.db = sqlite3.connect(str(commands.executor.db_path), timeout=10, check_same_thread=False, cached_statements=0)
         self.db.row_factory = sqlite3.Row
         with self.db:
             self.db.execute('''CREATE TABLE IF NOT EXISTS connect_tasks (

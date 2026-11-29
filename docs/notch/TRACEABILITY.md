@@ -1,3 +1,14 @@
+# Reparación 0.23.8 · 2026-11-29
+
+| Requisito | Corrección | Evidencia |
+| --- | --- | --- |
+| Consultas consistentes en conexiones compartidas | Caché de sentencias desactivada en 32 conexiones de producción | `backend/tests/test_sqlite_concurrency.py` y estrés de lectura sobre perfil habitual |
+| Respuesta real de la aplicación | Backend corregido bajo el host nativo y el perfil habitual | 24 respuestas HTTP 200 sin errores SQLite nuevos; usuario confirma que ahora responde |
+| Conservación de datos | Sin migraciones, borrados ni reinicio de preferencias | Integridad SQLite y suites de memoria/olvido; recibos de actualización separados |
+
+Detalle: [0.23.8](../releases/0.23.8.md). La aceptación de candidata y la instalación final se registran por separado.
+
+---
 # Incremento 0.23.7 · 2026-11-29
 
 | Requisito | Implementación | Verificación |

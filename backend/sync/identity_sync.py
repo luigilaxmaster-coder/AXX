@@ -18,7 +18,7 @@ class IdentityStore:
     def __init__(self, db_path: str | Path = 'state.db'):
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(str(self.db_path), timeout=10.0, check_same_thread=False)
+        self.db = sqlite3.connect(str(self.db_path), timeout=10.0, check_same_thread=False, cached_statements=0)
         self._init_schema()
 
     def _init_schema(self):

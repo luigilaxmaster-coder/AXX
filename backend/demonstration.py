@@ -56,7 +56,7 @@ def planning_reference(record):
 class DemonstrationService:
     def __init__(self, state_path):
         self.lock = threading.RLock()
-        self.db = sqlite3.connect(str(state_path), check_same_thread=False, timeout=10)
+        self.db = sqlite3.connect(str(state_path), check_same_thread=False, cached_statements=0, timeout=10)
         self.process = self.thread = self.timer = None
         self.current = None
         self.closed = False
