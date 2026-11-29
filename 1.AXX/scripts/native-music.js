@@ -34,7 +34,7 @@
             if (this.selectedId) return list.find(s => s.id === this.selectedId);
             // Retain the paused session so a second touch resumes the same playback.
             const previous = list.find(s => s.id === this.automaticId);
-            const chosen = list.find(s => s.id === this.controlledId) || list.find(s => s.playing && s.id === this.snapshot.currentId) || list.find(s => s.playing) || previous || list.find(s => s.id === this.snapshot.currentId) || list[0];
+            const chosen = list.find(s => s.playing && s.id === this.snapshot.currentId) || list.find(s => s.playing && s.controlKind !== 'volume') || list.find(s => s.playing && s.peak > .002) || list.find(s => s.id === this.controlledId) || list.find(s => s.playing) || previous || list.find(s => s.id === this.snapshot.currentId) || list[0];
             this.automaticId = chosen?.id || '';
             return chosen;
         }
@@ -55,6 +55,8 @@
             hub.state = A.cleanMedia16(t && fresh ? {...t, connected:true,updatedAt:Date.now()} : {}, 'system');
             hub.notice = this.error || this.readError;
             A.actions.sync();
+            const key = JSON.stringify([this.snapshot.sessions, this.snapshot.currentId, this.pending, this.error, this.readError]);
+            if (key !== this.lastNotchState) { this.lastNotchState = key; A.notch?.stepProjections?.(); }
         }
         decorate() {
             const t = this.target(), list = this.snapshot.sessions || [];
@@ -72,8 +74,9 @@
             el('m16-system-info').textContent = this.error || this.readError || (t ? `Toca Axx para ${t.playing ? 'pausar' : 'continuar'} este reproductor.` + (list.filter(s=>s.playing).length > 1 ? ' Hay varias aplicaciones reproduciendo; selecciona cuál controlar.' : '') : this.selectedId ? 'Ese reproductor ya no está disponible. Elige otro o Automático.' : audible ? 'Sonido detectado. Esta aplicación no publica controles de pausa en Windows.' : 'Abre un vídeo, música o un reproductor. Axx lo detectará automáticamente.') + (this.snapshot.audioAvailable ? '' : ' No hay salida de audio disponible.');
             el('m16-system-level').value = Math.max(0, Math.min(1, this.snapshot.peak || 0));
             el('m16-no-spectrum').textContent = audible ? 'Sonido del equipo detectado · nivel real' : 'Esperando sonido del equipo';
-            const enabled = !!t && (t.playing ? t.canPause : t.canPlay) && Date.now() - this.snapshot.updatedAt < 2500 && !this.pending;
+            const enabled = !!t && (t.controlKind === 'volume' ? t.canMute : t.playing ? t.canPause : t.canPlay) && Date.now() - this.snapshot.updatedAt < 2500 && !this.pending;
             for (const id of ['m16-play','a11-main-button','m15-compact-play']) el(id).disabled = !enabled;
+            el('m16-play').setAttribute('aria-label', t?.controlKind === 'volume' ? t.muted ? 'Activar sonido de la aplicación' : 'Silenciar aplicación' : t?.playing ? 'Pausar' : 'Reproducir');
             el('m16-source-status').textContent = t ? 'Windows · conectado' : audible ? 'Windows · sonido detectado' : 'Windows · esperando';
             if (A.actions.selected === 'music') {
                 el('a11-action-name').textContent = t?.title || 'Sonido del equipo';
@@ -83,12 +86,12 @@
         }
         async toggle() {
             const t = this.target();
-            if (!t) { A.actions.open('music'); return; }
-            await this.command(t.playing ? 'pause' : 'play');
+            if (!t) { this.error = 'Abre un reproductor en tu equipo para controlarlo aquí.'; this.paint(); return; }
+            await this.command(t.controlKind === 'volume' ? t.muted ? 'unmute' : 'mute' : t.playing ? 'pause' : 'play');
         }
         async command(command, value) {
             if (this.pending) return;
-            const t = this.target(), cap = {play:'canPlay',pause:'canPause',next:'canNext',previous:'canPrevious',seek:'canSeek'}[command];
+            const t = this.target(), cap = {play:'canPlay',pause:'canPause',next:'canNext',previous:'canPrevious',seek:'canSeek',mute:'canMute',unmute:'canMute'}[command];
             if (!t || !t[cap] || Date.now() - this.snapshot.updatedAt > 2500) { this.error = 'Este reproductor no permite ese control ahora.'; this.paint(); return; }
             this.pending = true; this.error = ''; this.paint();
             const id = t.id;
@@ -100,7 +103,7 @@
                 for (let i=0;i<8;i++) {
                     await new Promise(r=>setTimeout(r,140)); await this.refresh();
                     const current = this.snapshot.sessions.find(s=>s.id===id);
-                    if (!['play','pause'].includes(command) || !current || current.playing === (command==='play')) break;
+                    if (!current || (['mute','unmute'].includes(command) ? current.muted === (command==='mute') : !['play','pause'].includes(command) || current.playing === (command==='play'))) break;
                     if(i===7) this.error = 'Windows recibió la orden, pero el reproductor aún no cambió de estado.';
                 }
             } catch(e) { this.error = String(e.message || e); }

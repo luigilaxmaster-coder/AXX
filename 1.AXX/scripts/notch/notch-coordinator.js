@@ -56,6 +56,7 @@
     let idleFaded = false;
     let idleTimer = null;
     let pointerInsideNotch = false;
+    let pendingMusicOpen = false;
 
     function shouldPauseIdleFade() {
       if (!prefs.enabled || !prefs.idleFadeEnabled) return true;
@@ -316,6 +317,8 @@
         } else if (eff.type === 'DISABLE_TENDRILS') {
           silenceTendrils();
         } else if (eff.type === 'SUSPEND_3D_RENDERER') {
+          const legacy = document.getElementById('panel');
+          if (legacy && !legacy.hidden && legacy.dataset.view === 'music' && !state.stageOpen) root.Axx?.app?.closePanel?.();
           silenceTendrils();
           setRendererSuspended(true);
           perfStats.dockTransitions++;
@@ -489,6 +492,18 @@
         stage.classList.toggle('notch-avatar-hidden', NS?.isDockedPresentation(state) || false);
       }
       if (!panel) return;
+      if (open && (requestedContent || state.content) === 'media') {
+        if (!panel.hidden && panel.dataset.notchMedia !== 'true') root.Axx?.app?.closePanel?.();
+        panel.hidden = false; panel.dataset.notchStage = 'true'; panel.dataset.notchMedia = 'true'; panel.dataset.stageDetached = 'true';
+        document.getElementById('notch-stage-bar')?.remove();
+        const work = getWorkArea(), width = Math.min(356, work.width - 24);
+        const position = state.stagePos || {x:(work.width-width)/2,y:96};
+        panel.style.setProperty('left', `${Math.max(12, Math.min(work.width-width-12, position.x))}px`, 'important');
+        panel.style.setProperty('top', `${Math.max(48, Math.min(work.height-270, position.y))}px`, 'important');
+        panel.style.setProperty('transform', 'none', 'important');
+        return;
+      }
+      delete panel.dataset.notchMedia;
       if (open) {
         const feature = mapContentToFeature(requestedContent || state.content);
         if ((panel.hidden || root.Axx?.companion?.currentFeature !== feature) && root.Axx?.companion?.openFeature) {
@@ -524,8 +539,16 @@
 
     function dispatch(event) {
       if (!NS) return state;
+      if (state.stageOpen && state.content === 'media' && (event.type === 'SET_CONTENT_MODE' || (event.type === 'SET_SURFACE_SIZE' && event.size !== 'stage'))) {
+        dispatch({type:'CLOSE_STAGE',nextSize:'compact'});
+      }
+      const hadStage = state.stageOpen;
       const result = NS.reduce(state, event);
       state = result.next;
+      if (pendingMusicOpen && state.physical === 'docked') {
+        pendingMusicOpen = false;
+        queueMicrotask(() => dispatch({type:'SET_CONTENT_MODE',content:'media',size:'expanded',activate:true}));
+      }
       const ctx = collectContext();
       const layout = computeTargets(state, ctx);
 
@@ -539,6 +562,7 @@
       }
 
       applySideEffects(result.effects);
+      if (hadStage && !state.stageOpen && !result.effects.some(effect => effect.type === 'CLOSE_STAGE_SURFACE')) syncStagePanel(false);
       renderNow(layout, ctx);
       if (['DOCK_COMMIT', 'DOCK_COMMAND', 'NATIVE_GEOMETRY_ACK', 'SET_SURFACE_SIZE', 'SET_CONTENT_MODE', 'OPEN_STAGE', 'CLOSE_STAGE'].includes(event.type)) {
         wakeFromIdleFade(true);
@@ -625,6 +649,8 @@
         styleDirection: prefs.styleDirection || 'identity-accent',
         preferences: prefs,
         telemetry: telemetryCache,
+        mediaSnapshot: Axx.nativeMusic?.snapshot, mediaError: Axx.nativeMusic?.error, mediaReadError: Axx.nativeMusic?.readError,
+        musicFloating: state.stageOpen && state.content === 'media',
         telemetryPending, telemetryError, portalReceipt,
         approachPull,
         privacyShield: Boolean(prefs.privacyCurtain)
@@ -664,6 +690,9 @@
     function executeActivityAction(proj, act) {
       const Axx = root.Axx;
       if (!Axx) return;
+      if (act.capabilityId?.startsWith('media.') && ((proj?.source === 'media' && (Axx.media16?.source !== 'system' || proj.sessionId !== Axx.nativeMusic?.target?.()?.id)) || (proj?.source === 'media-local' && Axx.media16?.source !== 'local'))) {
+        Axx.app?.toast?.('El reproductor cambió. Revisa el control actualizado.'); return;
+      }
       if (act.capabilityId === 'timer.pause' || act.capabilityId === 'timer.resume') {
         Axx.app?.pauseResume?.();
       } else if (act.capabilityId === 'timer.cancel') {
@@ -682,8 +711,11 @@
       } else if (act.capabilityId === 'agents.deny') {
         const opId = proj?.id?.replace('agent-approval:', '');
         if (opId) Axx.evolution3?.controllers?.workApprovals?.resolveCard?.(opId, false);
-      } else if (act.capabilityId === 'media.play' || act.capabilityId === 'media.pause') {
-        if (Axx.media16?.source === 'system') Axx.nativeMusic?.toggle?.();
+      } else if (['media.play','media.pause','media.mute','media.unmute'].includes(act.capabilityId)) {
+        if (Axx.media16?.source === 'system') {
+          if (proj?.sessionId !== Axx.nativeMusic?.target?.()?.id) { Axx.app?.toast?.('El reproductor cambió. Revisa el control actualizado.'); return; }
+          void Axx.nativeMusic?.command?.(act.capabilityId.slice(6));
+        }
         else Axx.actions?.music?.toggle?.();
       } else if (act.capabilityId === 'media.next') {
         if (Axx.media16?.source === 'system') Axx.nativeMusic?.command?.('next');
@@ -849,6 +881,14 @@
         dispatch({ type: 'PIN_ACTIVITY', activityId: id });
       },
       onActivityAction: executeActivityAction,
+      onRefreshMedia() { void root.Axx?.nativeMusic?.refresh?.(); },
+      onDetachMusic() {
+        dispatch({type:'OPEN_STAGE',content:'media'});
+        dispatch({type:'SET_STAGE_DETACHED',detached:true,pos:{x:Math.max(12,(getWorkArea().width-356)/2),y:96}});
+        syncStagePanel(true,'media');
+      },
+      onCloseMusic() { dispatch({type:'CLOSE_STAGE',nextSize:'compact'}); },
+      onMoveMusic(pos) { if (!Number.isFinite(pos?.x) || !Number.isFinite(pos?.y)) return; dispatch({type:'SET_STAGE_DETACHED',detached:true,pos}); syncStagePanel(true,'media'); root.Axx?.app?.updateHitMap?.(); },
       onMediaSeek(sec) {
         if (!Number.isFinite(sec) || sec < 0) return;
         if (root.Axx?.media16?.source === 'system') root.Axx?.nativeMusic?.command?.('seek', sec);
@@ -864,6 +904,8 @@
         stepProjections();
       },
       onSelectMediaSession(id) {
+        if (id === 'local') { root.Axx?.media16?.choose?.('local'); stepProjections(); return; }
+        root.Axx?.media16?.choose?.('system');
         if (root.Axx?.nativeMusic) {
           root.Axx.nativeMusic.selectedId = id;
           root.Axx.nativeMusic.paint?.();
@@ -1079,6 +1121,14 @@
       dispatch({ type: 'DOCK_COMMAND', snapshot, displayId: resolvedDisplayId() });
       return state;
     }
+    function openMusic() {
+      if (!['system','local'].includes(root.Axx?.media16?.source)) root.Axx?.media16?.choose?.('system');
+      const panel = document.getElementById('panel');
+      if (panel && !panel.hidden && panel.dataset.notchMedia !== 'true') root.Axx?.app?.closePanel?.();
+      if (state.physical !== 'docked') { pendingMusicOpen = true; dockNow(); }
+      else dispatch({type:'SET_CONTENT_MODE',content:'media',size:'expanded',activate:true});
+      void root.Axx?.nativeMusic?.refresh?.();
+    }
 
     function undockNow() {
       clearApproachTimer();
@@ -1177,6 +1227,11 @@
     function init() {
       if (initialized) return api;
       initialized = true;
+      for (const [owner, method] of [[root.Axx?.app,'openPanel'],[root.Axx?.companion,'openFeature'],[root.Axx?.flow,'select']]) {
+        if (typeof owner?.[method] !== 'function') continue;
+        const original = owner[method].bind(owner);
+        owner[method] = function(id, ...args) { if (id === 'music' && prefs.enabled) return openMusic(); return original(id, ...args); };
+      }
 
       settingsBinding = ui?.mountSettingsCard(
         prefs,
@@ -1261,11 +1316,14 @@
           renderNow();
         }
       }, 15000);
+      const oldMusic = document.getElementById('panel');
+      if (oldMusic && !oldMusic.hidden && oldMusic.dataset.view === 'music') queueMicrotask(openMusic);
       return api;
     }
 
     const api = {
       init,
+      openMusic,
       getState: () => state,
       getPreferences: () => ({ ...prefs }),
       setPreferences,

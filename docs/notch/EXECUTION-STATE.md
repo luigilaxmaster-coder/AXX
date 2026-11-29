@@ -1,3 +1,10 @@
+# Entrega 2026-11-28 · música y continuidad 0.23.6
+
+Se integra el incremento anterior en 0.23.6 junto con el reproductor mínimo, controles en tres fases, controlador desplazable, rutas unificadas y fallback explícito Core Audio. Detalle técnico y límites: [SYSTEM-MUSIC-0.23.6.md](SYSTEM-MUSIC-0.23.6.md).
+
+Evidencia privada de esta entrega: `build/system-music-0.23.6`. Los recibos de build, instalación, Companion y aceptación nativa determinan qué se ha validado. Los registros inferiores describen incrementos anteriores y sus límites históricos.
+
+---
 # Incremento 2026-11-28 · suscripciones, música y tamaño
 
 Base revisada: `07c6880`; rama `codex/notch-provider-polish`. Se conservan los cambios publicados previamente por Antigravity. Contratos, fuentes, límites y ejecución: [SUBSCRIPTIONS-AND-COMPACT-POLISH.md](SUBSCRIPTIONS-AND-COMPACT-POLISH.md).

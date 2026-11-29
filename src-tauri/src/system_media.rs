@@ -48,7 +48,7 @@ pub fn system_media_status() -> Value {
 }
 
 pub fn control(id: String, command: String, value: Option<f64>) -> Result<bool, String> {
-    if id.is_empty() || !["play", "pause", "next", "previous", "seek"].contains(&command.as_str()) {
+    if id.is_empty() || !["play", "pause", "next", "previous", "seek", "mute", "unmute"].contains(&command.as_str()) {
         return Err("Control multimedia no válido".into());
     }
     if command == "seek" && !value.is_some_and(|v| v.is_finite() && (0.0..=604800.0).contains(&v)) {
@@ -86,12 +86,67 @@ mod native {
         Media::Control::*,
         Win32::{
             Media::Audio::{Endpoints::*, *},
-            System::{Com::*, WinRT::*},
+            System::{Com::*, WinRT::*, Threading::*},
+            Foundation::CloseHandle,
         },
         core::*,
     };
     type Session = GlobalSystemMediaTransportControlsSession;
     type Manager = GlobalSystemMediaTransportControlsSessionManager;
+    struct AudioTarget {
+        id: String,
+        app: String,
+        control: IAudioSessionControl2,
+        volume: ISimpleAudioVolume,
+        meter: IAudioMeterInformation,
+    }
+    fn process_name(pid: u32) -> String {
+        unsafe {
+            if let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+                let mut buffer = vec![0u16; 32768];
+                let mut length = buffer.len() as u32;
+                let result = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut length);
+                let _ = CloseHandle(handle);
+                if result.is_ok() {
+                    let path = String::from_utf16_lossy(&buffer[..length as usize]);
+                    return path.rsplit('\\').next().unwrap_or(&path).to_string();
+                }
+            }
+        }
+        format!("Aplicación {pid}")
+    }
+    fn audio_targets() -> Result<Vec<AudioTarget>> {
+        unsafe {
+            let enumerator: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let devices = enumerator.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+            let mut targets = Vec::new();
+            for index in 0..devices.GetCount()?.min(16) {
+                let Ok(device) = devices.Item(index) else { continue; };
+                let Ok(manager) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else { continue; };
+                let Ok(sessions) = manager.GetSessionEnumerator() else { continue; };
+                for n in 0..sessions.GetCount()?.min(128) {
+                    let candidate = (|| -> Result<AudioTarget> {
+                        let session: IAudioSessionControl2 = sessions.GetSession(n)?.cast()?;
+                        let pid = session.GetProcessId()?;
+                        if pid == 0 || pid == std::process::id() || session.GetState()? == AudioSessionStateExpired {
+                            return Err(Error::from_hresult(HRESULT(0x80004005u32 as i32)));
+                        }
+                        let raw = session.GetSessionInstanceIdentifier()?;
+                        let identifier = raw.to_string();
+                        CoTaskMemFree(Some(raw.0.cast()));
+                        let identifier = identifier?;
+                        use std::hash::{Hash, Hasher};
+                        let mut hash = std::collections::hash_map::DefaultHasher::new();
+                        identifier.hash(&mut hash); index.hash(&mut hash);
+                        Ok(AudioTarget { id: format!("audio-{:x}", hash.finish()), app: process_name(pid),
+                            volume: session.cast()?, meter: session.cast()?, control: session })
+                    })();
+                    if let Ok(target) = candidate { targets.push(target); }
+                }
+            }
+            Ok(targets)
+        }
+    }
     // Bound all WinRT requests. A stalled media app must not hang Axx or accumulate workers.
     macro_rules! wait {
         ($expr:expr) => {{
@@ -160,6 +215,7 @@ mod native {
         let mut known: Vec<(String, Session)> = vec![];
         let mut serial = 0u64;
         let mut outputs = vec![];
+        let mut audio: Vec<AudioTarget> = vec![];
         let mut last = Instant::now() - Duration::from_secs(10);
         let mut last_devices = last;
         loop {
@@ -173,7 +229,15 @@ mod native {
                 // Re-enumerate before acting: stale IDs never switch to another media application.
                 let target = known.iter().find(|(id, _)| *id == r.id).map(|(_, s)| s);
                 let live = mgr.as_ref().and_then(|m| m.GetSessions().ok());
-                let result = if let Some(s) = target.filter(|s| {
+                let result = if let Some(a) = audio.iter().find(|a| a.id == r.id) {
+                    unsafe {
+                        if !["mute", "unmute"].contains(&r.command.as_str()) || a.control.GetState().ok() == Some(AudioSessionStateExpired) {
+                            Err("La sesión de audio ya no admite ese control".into())
+                        } else {
+                            a.volume.SetMute(r.command == "mute", std::ptr::null()).map(|_| true).map_err(|e| e.to_string())
+                        }
+                    }
+                } else if let Some(s) = target.filter(|s| {
                     live.as_ref()
                         .is_some_and(|xs| xs.into_iter().any(|x| x == **s))
                 }) {
@@ -191,6 +255,7 @@ mod native {
                 last = Instant::now() - Duration::from_secs(10);
             }
             if last_devices.elapsed() >= Duration::from_secs(3) {
+                audio = audio_targets().unwrap_or_default();
                 match meters() {
                     Ok(meters) => {
                         outputs = meters;
@@ -264,6 +329,21 @@ mod native {
                         }
                     } else {
                         mgr = None;
+                    }
+                }
+                for a in &audio {
+                    let app = a.app.to_lowercase().trim_end_matches(".exe").to_string();
+                    if rows.iter().any(|row| row["app"].as_str().unwrap_or_default().to_lowercase().contains(&app) && (row["canPause"].as_bool() == Some(true) || row["canPlay"].as_bool() == Some(true))) { continue; }
+                    unsafe {
+                        let active = a.control.GetState().ok() == Some(AudioSessionStateActive);
+                        let muted = a.volume.GetMute().map(|v| v.as_bool()).unwrap_or(false);
+                        let level = a.meter.GetPeakValue().unwrap_or(0.0);
+                        if active || muted {
+                            rows.push(json!({"id":a.id,"app":a.app,"title":a.app.trim_end_matches(".exe"),
+                                "subtitle":"Audio de la aplicación","playing":active && !muted,"muted":muted,
+                                "controlKind":"volume","processId":a.control.GetProcessId().unwrap_or(0),"canMute":true,"canPlay":false,"canPause":false,
+                                "canNext":false,"canPrevious":false,"canSeek":false,"peak":level,"time":0,"duration":0}));
+                        }
                     }
                 }
                 known = next;

@@ -2,7 +2,7 @@ const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),
 const {createRequire}=require('node:module');
 const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/package.json'))('playwright');
 (async()=>{
- const server=http.createServer((req,res)=>{const file=req.url.startsWith('/scripts/')?require('./test-static-assets.cjs').scriptPath(req.url):path.join(__dirname,'../Axx.html');res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':'text/html');res.end(fs.readFileSync(file));});
+ const server=http.createServer((req,res)=>{const file=req.url.startsWith('/scripts/')?require('./test-static-assets.cjs').scriptPath(req.url):path.join(__dirname,'../Axx.html');res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(fs.readFileSync(file));});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const browser=await chromium.launch({headless:true,executablePath:process.env.AXX_TEST_CHROMIUM});
  try {
@@ -21,12 +21,12 @@ const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-r
   });
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.waitForFunction(()=>Axx.nativeMusic?.snapshot?.sessions?.length===2,{},{timeout:5000});
-  await page.evaluate(()=>{Axx.resident.summon(false);Axx.flow.select('music');});
+  await page.evaluate(()=>{Axx.notch.setPreferences({enabled:false});Axx.resident.summon(false);Axx.flow.select('music');});
   assert.equal(await page.evaluate(()=>Axx.media16.source),'system');
   assert.equal(await page.evaluate(()=>{const p=document.getElementById('panel').getBoundingClientRect(),b=document.getElementById('m16-play').getBoundingClientRect();return b.top>=p.top&&b.bottom<=p.bottom;}),true,'Playback control is visible without scrolling');
-  const dir=path.resolve(__dirname,'../../evidence/system-music-20261021');fs.mkdirSync(dir,{recursive:true});
+  const dir=path.resolve(__dirname,'../../build/system-music-0.23.6/legacy');fs.mkdirSync(dir,{recursive:true});
   await page.screenshot({path:path.join(dir,'music-playing.png')});
-  await page.evaluate(()=>{Axx.resident.tap();Axx.resident.tap();});
+  await page.evaluate(()=>{document.getElementById('m16-play').click();document.getElementById('m16-play').click();});
   await page.waitForFunction(()=>!Axx.nativeMusic.pending);
   assert.deepEqual(await page.evaluate(()=>controls.map(x=>[x.id,x.command])),[['a','pause']]);
   assert.equal(await page.evaluate(()=>Axx.media16.state.playing),false);

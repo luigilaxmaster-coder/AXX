@@ -116,6 +116,7 @@
         mediaMeta: {
           playing: Boolean(target.playing),
           canSeek: Boolean(target.canSeek),
+          pending: Boolean(nm.pending), controlKind: target.controlKind || 'transport', muted: Boolean(target.muted),
           time: pos,
           duration: dur,
           peak,
@@ -127,7 +128,7 @@
         updatedAt: nm.snapshot?.updatedAt || now,
         actions: [
           { capabilityId: 'media.previous', label: 'Anterior', available: Boolean(target.canPrevious), requiresApproval: false, disabledReason: target.canPrevious ? undefined : 'No compatible' },
-          { capabilityId: target.playing ? 'media.pause' : 'media.play', label: target.playing ? 'Pausar' : 'Reproducir', available: target.playing ? Boolean(target.canPause) : Boolean(target.canPlay), requiresApproval: false },
+          { capabilityId: target.controlKind === 'volume' ? target.muted ? 'media.unmute' : 'media.mute' : target.playing ? 'media.pause' : 'media.play', label: target.controlKind === 'volume' ? target.muted ? 'Activar sonido de la aplicación' : 'Silenciar aplicación' : target.playing ? 'Pausar' : 'Reproducir', available: !nm.pending && (target.controlKind === 'volume' ? Boolean(target.canMute) : target.playing ? Boolean(target.canPause) : Boolean(target.canPlay)), requiresApproval: false },
           { capabilityId: 'media.next', label: 'Siguiente', available: Boolean(target.canNext), requiresApproval: false, disabledReason: target.canNext ? undefined : 'No compatible' }
         ]
       };

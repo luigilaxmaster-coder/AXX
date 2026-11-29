@@ -22,7 +22,7 @@
     header: 44, footer: 54, inset: 22,
     expanded: {
       orbit: [596, 536], home: [596, 536], parallel: [620, 440],
-      media: [580, 338], agents: [620, 600], voice: [540, 432],
+      media: [420, 282], agents: [620, 600], voice: [540, 432],
       resources: [600, 524], recall: [590, 444], portal: [624, 520], intent: [608, 548],
       chat: [660, 688]
     }
@@ -132,8 +132,8 @@
         targetH = clamp(Math.round(92 * densityMul), 72, 114);
         layoutMode = 'portal-shelf';
       } else if (primary?.kind === 'media' || state.content === 'media') {
-        targetW = clamp(448, 300, maxW);
-        targetH = clamp(Math.round(98 * densityMul), 80, 120);
+        targetW = clamp(416, 300, maxW);
+        targetH = clamp(Math.round(108 * densityMul), 90, 128);
         layoutMode = 'media-lens';
       } else {
         targetW = clamp(360, 260, maxW);

@@ -58,10 +58,19 @@ def claude_usage(payload):
 
 
 def claude_executable():
-    candidate = shutil.which('claude')
-    if not candidate or Path(candidate).suffix.lower() != '.exe':
-        return None
-    return str(Path(candidate).resolve())
+    candidates = [shutil.which('claude'), Path.home()/'.local'/'bin'/'claude.exe']
+    # The verified Windows launcher deliberately uses a minimal PATH. Resolve
+    # official user installations as well, without invoking a shell or reading auth.
+    roots = {Path(os.environ.get('LOCALAPPDATA', str(Path.home()/'AppData'/'Local'))), Path.home()/'AppData'/'Local'}
+    for root in roots:
+        candidates.append(root/'Microsoft'/'WinGet'/'Links'/'claude.exe')
+        packages = root/'Microsoft'/'WinGet'/'Packages'
+        if packages.is_dir():
+            candidates.extend(packages.glob('Anthropic.ClaudeCode_*/claude.exe'))
+    for candidate in candidates:
+        if candidate and Path(candidate).suffix.lower() == '.exe' and Path(candidate).is_file():
+            return str(Path(candidate).resolve())
+    return None
 
 
 def claude_environment():

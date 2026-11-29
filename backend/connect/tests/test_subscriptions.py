@@ -13,9 +13,17 @@ from backend.connect.subscriptions import statusline_snapshot, save_statusline, 
 from backend.connect.tests.test_provider import ControlledProvider
 from backend.connect.registry import tool_descriptors, validate
 from backend.connect.mcp_server import LocalAxxClient
+from backend.connect.session_transport import claude_executable
 
 
 class SubscriptionTests(unittest.TestCase):
+    def test_official_user_cli_discovery_with_minimal_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory)/'.local'/'bin'/'claude.exe'
+            binary.parent.mkdir(parents=True); binary.write_bytes(b'discovery-only fixture; never executed')
+            with patch('backend.connect.session_transport.shutil.which', return_value=None), patch('backend.connect.session_transport.Path.home', return_value=Path(directory)):
+                self.assertEqual(claude_executable(), str(binary.resolve()))
+
     def test_antigravity_official_statusline_projection_is_minimal(self):
         result = statusline_snapshot('antigravity', {'product': 'antigravity', 'plan_tier': 'Pro',
             'email': 'private', 'transcript_path': 'private', 'api_key': 'private',

@@ -149,6 +149,8 @@
   ];
 
   const ICONS = {
+    speaker: 'M4 9h4l5-4v14l-5-4H4zM16 8a6 6 0 0 1 0 8',
+    mute: 'M4 9h4l5-4v14l-5-4H4zM17 9l5 6m0-6-5 6',
     orbit: 'M12 3a9 9 0 1 0 9 9M12 8a4 4 0 1 0 4 4M17 3h4v4M16 8l5-5',
     intent: 'm9 6 6 6-6 6M4 20h16',
     portal: 'M12 3v11m-4-4 4 4 4-4M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
@@ -340,7 +342,16 @@
     const quickChatBtn = createEl('button', 'notch-quick-chat-btn', { type: 'button', id: 'notch-quick-chat-btn', text: 'Escribir', 'aria-label': 'Escribir a un chat desde AXX' });
     quickChatBtn.addEventListener('click', () => handlers.onSelectContent?.('chat'));
 
-    trailingEl.append(peakMiniEl, overflowBtn, quickChatBtn, expandBtn, undockBtn);
+    let currentMedia = null;
+    const mediaQuick = createEl('div', 'notch-media-quick', { role: 'group', 'aria-label': 'Control del audio del equipo', hidden: '' });
+    const quickButtons = [];
+    for (const [index, glyph] of [[0, 'previous'], [1, 'pause'], [2, 'next']]) {
+      const button = createEl('button', 'notch-icon-btn', { type: 'button', id: index === 1 ? 'notch-media-toggle' : 'notch-media-quick-' + glyph });
+      button.append(icon(glyph, 15)); button.dataset.mediaIndex = String(index);
+      button.addEventListener('click', event => { event.stopPropagation(); const action = currentMedia?.actions?.[index]; if (action?.available) handlers.onActivityAction?.(currentMedia, action); });
+      mediaQuick.append(button); quickButtons.push(button);
+    }
+    trailingEl.append(mediaQuick, overflowBtn, quickChatBtn, expandBtn, undockBtn);
     headerEl.append(spineBtn, leadingEl, trailingEl);
 
     const progressTrack = createEl('div', 'notch-progress-track', { id: 'notch-progress-track', hidden: '' });
@@ -991,134 +1002,48 @@
       return box;
     }
 
-    function renderMediaView(mediaProj, ctx) {
-      const sourceBar = createEl('div', 'notch-media-source-bar', { role: 'group', 'aria-label': 'Fuente de música' });
-      for (const [source, label] of [['system', 'Windows'], ['local', 'Biblioteca AXX']]) {
-        const button = createEl('button', 'notch-mode-link', { type: 'button', text: label, 'aria-pressed': String(window.Axx.media16?.source === source) });
-        button.addEventListener('click', () => handlers.onSetMediaSource?.(source)); sourceBar.append(button);
-      }
-      bodyEl.append(sourceBar);
-      if (!mediaProj) {
-        const empty = createEl('div', 'notch-media-empty');
-        const orb = createEl('div', 'notch-media-orb');
-        const portrait = createAvatarPortrait(); if (avatarPortrait) { portrait.src = avatarPortrait; portrait.hidden = false; }
-        orb.append(portrait);
-        empty.append(
-          orb,
-          createEl('div', 'notch-title-md', { text: 'Nada sonando ahora' }),
-          createEl('div', 'notch-muted', { text: 'Inicia música en Windows o en AXX para controlarla desde aquí.' })
-        );
-        const playLocal = createEl('button', 'notch-pill-btn', { type: 'button', text: 'Reproducir en AXX' });
-        playLocal.prepend(icon('play', 13));
-        playLocal.addEventListener('click', () => handlers.onSubmitIntent?.('media toggle'));
-        empty.append(playLocal);
-        bodyEl.append(empty);
-        return;
-      }
-      const meta = mediaProj.mediaMeta || {};
-      const wrap = createEl('div', 'notch-media-stage', { id: 'notch-media-panoramic' });
-      const topRow = createEl('div', 'notch-media-top');
-      const art = createEl('div', 'notch-media-art', { 'data-playing': String(Boolean(meta.playing)) });
-      const mediaPortrait = createAvatarPortrait();
-      if (avatarPortrait) { mediaPortrait.src = avatarPortrait; mediaPortrait.hidden = false; }
-      art.append(mediaPortrait);
-
-      const info = createEl('div', 'notch-media-info');
-      const shielded = Boolean(ctx.privacyShield && mediaProj.privacy === 'private');
-      const titleRow = createEl('div', 'notch-media-title-row');
-      const titleCol = createEl('div', 'notch-media-title-col');
-      titleCol.append(
-        createEl('div', 'notch-title-md' + (shielded ? ' notch-privacy-shield' : ''), {
-          text: shielded ? 'Reproducción protegida' : mediaProj.title
-        }),
-        createEl('div', 'notch-muted' + (shielded ? ' notch-privacy-shield' : ''), {
-          text: shielded ? 'Audio activo' : mediaProj.subtitle || 'Sesión de Windows'
-        })
-      );
-      titleRow.append(titleCol);
-
-      const statusBadge = createEl('div', 'notch-media-status', { 'data-playing': String(Boolean(meta.playing)) });
-      if (meta.audioAvailable) {
-        const eq = createEl('span', 'notch-peak-mini', { 'aria-hidden': 'true' });
-        const pVal = meta.audioAvailable ? Math.max(0.14, Math.min(1, meta.peak || 0)) : 0.16;
-        for (let i = 0; i < 4; i++) {
-          const bar = createEl('i');
-          bar.style.setProperty('--bar-h', String(meta.playing ? Math.max(0.2, pVal * (1 - i * 0.14)) : 0.12));
-          eq.append(bar);
-        }
-        statusBadge.append(eq);
-      }
-      statusBadge.append(createEl('span', '', { text: meta.playing ? 'Reproduciendo' : 'En pausa' }));
-      titleRow.append(statusBadge);
-      info.append(titleRow);
-
-      if (meta.sessions && meta.sessions.length > 1) {
-        const sessionsBar = createEl('div', 'notch-media-sessions', { id: 'notch-media-session-select', role: 'tablist', 'aria-label': 'Cambiar sesión multimedia' });
-        for (const s of meta.sessions) {
-          const label = String(s.app || s.title || 'Sesión').replace(/\.exe$/i, '');
-          const chip = createEl('button', 'notch-media-session-chip', {
-            type: 'button',
-            role: 'tab',
-            'aria-selected': String(s.id === meta.selectedId || (!meta.selectedId && s === meta.sessions[0])),
-            title: shielded ? 'Sesión protegida' : s.title || label
-          });
-          if (s.playing) chip.append(createEl('span', 'notch-media-session-dot'));
-          chip.append(document.createTextNode(shielded ? 'Sesión protegida' : label));
-          chip.addEventListener('click', () => handlers.onSelectMediaSession?.(s.id));
-          sessionsBar.append(chip);
-        }
-        info.append(sessionsBar);
-      }
-
-      topRow.append(art, info);
-      wrap.append(topRow);
-
+    function renderMediaView(mediaProj, ctx, host = bodyEl) {
+      const meta = mediaProj?.mediaMeta || {};
+      const wrap = createEl('div', 'notch-now-player', { id: host === bodyEl ? 'notch-media-panoramic' : 'notch-floating-player' });
+      const top = createEl('div', 'notch-now-heading');
+      const portrait = createAvatarPortrait(); if (avatarPortrait) { portrait.src = avatarPortrait; portrait.hidden = false; }
+      const copy = createEl('div', 'notch-now-copy');
+      const privateContent = ctx.privacyShield && mediaProj?.privacy === 'private';
+      copy.append(createEl('strong', '', { text: privateContent ? 'Audio protegido' : mediaProj?.title || 'Audio del equipo' }),
+        createEl('span', 'notch-muted', { text: privateContent ? 'Reproductor de Windows' : mediaProj?.subtitle || ctx.mediaReadError || (ctx.mediaSnapshot?.peak > .002 ? 'Sonido detectado · buscando la aplicación' : 'Abre Spotify, un vídeo o cualquier reproductor.') }));
+      top.append(portrait, copy); wrap.append(top);
       if (meta.duration > 0) {
-        const timelineWrap = createEl('div', 'notch-media-timeline');
-        const pct = Math.max(0, Math.min(100, (100 * (meta.time || 0)) / Math.max(1, meta.duration)));
-        const seek = createEl('input', 'notch-seek-slider', {
-          type: 'range',
-          min: '0',
-          max: String(Math.round(meta.duration)),
-          value: String(Math.round(meta.time || 0)),
-          'aria-label': 'Posición multimedia',
-          ...(meta.canSeek ? {} : { disabled: '' })
-        });
-        seek.style.setProperty('--seek-pct', `${pct.toFixed(1)}%`);
-        if (meta.canSeek) {
-          seek.addEventListener('change', () => handlers.onMediaSeek?.(Number(seek.value)));
-        }
-        const parts = String(mediaProj.metric || '').split('/').map(s => s.trim());
-        const timeRow = createEl('div', 'notch-media-time');
-        if (parts.length === 2) {
-          timeRow.append(
-            createEl('span', '', { 'data-media-time': '', text: parts[0] }),
-            createEl('span', '', { text: parts[1] })
-          );
-        } else {
-          timeRow.append(createEl('span', '', { 'data-media-time': '', text: mediaProj.metric || '' }));
-        }
-        timelineWrap.append(seek, timeRow);
-        wrap.append(timelineWrap);
+        const timeline = createEl('div', 'notch-now-timeline');
+        const seek = createEl('input', 'notch-seek-slider', { type:'range', min:'0', max:String(meta.duration), value:String(meta.time || 0), 'aria-label':'Posición multimedia', ...(meta.canSeek && !meta.pending ? {} : {disabled:''}) });
+        seek.style.setProperty('--seek-pct', `${Math.max(0, Math.min(100, 100 * (meta.time || 0) / meta.duration))}%`);
+        seek.addEventListener('change', () => handlers.onMediaSeek?.(Number(seek.value)));
+        const times = createEl('div', 'notch-media-time'); const parts = (mediaProj.metric || '').split('/').map(v => v.trim());
+        times.append(createEl('span', '', { 'data-media-time':'', text:parts[0] || '' }), createEl('span', '', {text:parts[1] || ''})); timeline.append(seek, times); wrap.append(timeline);
       }
-
-      const ctrl = createEl('div', 'notch-media-controls');
-      const [prevAct, toggleAct, nextAct] = mediaProj.actions || [];
-      for (const [act, glyph] of [[prevAct, 'previous'], [toggleAct, meta.playing ? 'pause' : 'play'], [nextAct, 'next']]) {
-        if (!act) continue;
-        const btn = createEl('button', 'notch-media-btn', {
-          type: 'button',
-          'aria-label': act.label,
-          title: act.disabledReason || act.label,
-          ...(glyph === 'play' || glyph === 'pause' ? { 'data-primary': 'true' } : {}),
-          ...(act.available === false ? { disabled: '' } : {})
-        });
-        btn.append(icon(glyph, glyph === 'play' || glyph === 'pause' ? 18 : 16));
-        btn.addEventListener('click', () => handlers.onActivityAction?.(mediaProj, act));
-        ctrl.append(btn);
+      const controls = createEl('div', 'notch-now-controls');
+      for (const [index, glyph] of [[0,'previous'],[1,meta.controlKind === 'volume' ? meta.muted ? 'speaker' : 'mute' : meta.playing ? 'pause' : 'play'],[2,'next']]) {
+        const action = mediaProj?.actions?.[index];
+        const button = createEl('button', 'notch-media-btn', {type:'button', 'aria-label':action?.label || (index === 0 ? 'Anterior' : index === 2 ? 'Siguiente' : 'Sin reproductor disponible'), ...(index === 1 ? {'data-primary':'true'} : {}), ...(action?.available && !meta.pending ? {} : {disabled:''}) });
+        button.append(icon(glyph, index === 1 ? 20 : 17)); button.addEventListener('click', () => { if (action?.available) handlers.onActivityAction?.(mediaProj, action); }); controls.append(button);
       }
-      wrap.append(ctrl);
-      bodyEl.append(wrap);
+      wrap.append(controls);
+      const footer = createEl('div', 'notch-now-footer');
+      const picker = createEl('details', 'notch-now-sources'); picker.append(createEl('summary', '', {text:'Reproductores'}));
+      const select = createEl('select', 'notch-field', {id:host === bodyEl ? 'notch-media-session-select' : 'notch-floating-session-select', 'aria-label':'Cambiar sesión multimedia', ...(meta.pending ? {disabled:''} : {})});
+      select.add(new Option('Automático · lo que suena en el PC', ''));
+      select.add(new Option('Archivos de AXX', 'local'));
+      for (const session of meta.sessions || ctx.mediaSnapshot?.sessions || []) select.add(new Option(privateContent ? 'Reproductor protegido' : `${session.title || session.app || 'Reproductor'} · ${session.app || 'Windows'}`, session.id));
+      select.value = window.Axx?.media16?.source === 'local' ? 'local' : window.Axx?.nativeMusic?.selectedId || '';
+      select.addEventListener('change', () => handlers.onSelectMediaSession?.(select.value));
+      picker.append(select);
+      const files = createEl('button', 'notch-mode-link', {type:'button', text:'Añadir canciones'});
+      files.addEventListener('click', () => { handlers.onSetMediaSource?.('local'); document.getElementById('a11-music-files')?.click(); });
+      picker.append(files); footer.append(picker);
+      const refresh = createEl('button', 'notch-mode-link', {type:'button', text:'Actualizar', 'aria-label':'Actualizar reproductores del equipo'}); refresh.addEventListener('click', () => handlers.onRefreshMedia?.()); footer.append(refresh);
+      if (host === bodyEl) { const detach = createEl('button', 'notch-mode-link', {type:'button', text:'Mover', 'aria-label':'Mover el controlador de música'}); detach.addEventListener('click', () => handlers.onDetachMusic?.()); footer.append(detach); }
+      wrap.append(footer);
+      if (ctx.mediaError || meta.controlKind === 'volume') wrap.append(createEl('p', 'notch-now-status', {role:'status', text:ctx.mediaError || 'Esta app permite silenciar su audio; no publica controles de pausa.'}));
+      host.append(wrap);
     }
 
     function intentIconName(item) {
@@ -1181,6 +1106,27 @@
           osc.stop(now + 0.038);
         }
       } catch {}
+    }
+
+    let floatingHost = null, floatingBody = null, floatingSignature = '', floatingDrag = null;
+    function closeFloatingMedia() { if (floatingHost) floatingHost.hidden = true; }
+    function renderFloatingMedia(ctx, state) {
+      const panel = document.getElementById('panel'); if (!panel) return;
+      if (!floatingHost) {
+        floatingHost = createEl('section', '', {id:'notch-media-float', 'aria-label':'Controlador de audio del equipo'});
+        const grip = createEl('div', 'notch-floating-grip'); const move = createEl('button', 'notch-mode-link', {type:'button',text:'Audio del equipo', 'aria-label':'Mover controlador de audio con las flechas'});
+        const close = createEl('button', 'notch-icon-btn', {type:'button','aria-label':'Recoger controlador de música'}); close.append(icon('close', 15)); close.addEventListener('click', () => handlers.onCloseMusic?.());
+        grip.append(move, close); floatingBody = createEl('div'); floatingHost.append(grip, floatingBody); panel.prepend(floatingHost);
+        grip.addEventListener('pointerdown', event => { if (event.target.closest('button') === close || event.button !== 0) return; const rect = panel.getBoundingClientRect(); floatingDrag = {x:event.clientX,y:event.clientY,left:rect.left,top:rect.top}; grip.setPointerCapture(event.pointerId); });
+        grip.addEventListener('pointermove', event => { if (!floatingDrag) return; handlers.onMoveMusic?.({x:floatingDrag.left+event.clientX-floatingDrag.x,y:floatingDrag.top+event.clientY-floatingDrag.y}); });
+        grip.addEventListener('pointerup', () => { floatingDrag = null; }); grip.addEventListener('pointercancel', () => { floatingDrag = null; });
+        move.addEventListener('keydown', event => { if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) return; event.preventDefault(); const rect=panel.getBoundingClientRect(), step=event.shiftKey?32:8; handlers.onMoveMusic?.({x:rect.left+(event.key==='ArrowLeft'?-step:event.key==='ArrowRight'?step:0),y:rect.top+(event.key==='ArrowUp'?-step:event.key==='ArrowDown'?step:0)}); });
+      }
+      floatingHost.hidden = false;
+      const colors = getComputedStyle(rootEl); for (const key of ['--notch-text','--notch-text-muted','--notch-accent','--notch-border']) floatingHost.style.setProperty(key,colors.getPropertyValue(key));
+      const media = ctx.projections.find(p => p.kind === 'media');
+      const signature = JSON.stringify([media, ctx.mediaError, ctx.mediaReadError, ctx.privacyShield]);
+      if (signature !== floatingSignature && !(floatingBody.contains(document.activeElement) && document.activeElement.matches('input,select'))) { floatingSignature = signature; floatingBody.replaceChildren(); renderMediaView(media, ctx, floatingBody); }
     }
 
     function renderIntentView(ctx) {
@@ -1784,6 +1730,7 @@
 
     function update({ Axx, state, layout, channels, context }) {
       appearancePrefs = context.preferences || {};
+      if (!context.musicFloating || state.visibility !== 'normal') closeFloatingMedia();
       const uiScale = (appearancePrefs.surfaceScale === 'small' ? .86 : appearancePrefs.surfaceScale === 'large' ? 1.12 : 1) * (appearancePrefs.expandedScalePercent || 100) / 100;
       rootEl.style.setProperty('--notch-ui-scale', String(uiScale));
       subscriptionSurface?.tick();
@@ -1874,7 +1821,7 @@
       expandBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
 
       const badgeLabel = BADGE_LABELS[state.attention] || '';
-      badgeEl.hidden = !badgeLabel;
+      badgeEl.hidden = !badgeLabel || (state.attention === 'offline' && context.projections.some(p => p.kind === 'media'));
       if (badgeLabel) badgeEl.textContent = badgeLabel;
 
       const primary = context.projections.find(p => p.id === state.selectedActivityId) || context.projections[0] || null;
@@ -1926,6 +1873,16 @@
       }
 
       const mediaItem = context.projections.find(p => p.kind === 'media');
+      currentMedia = mediaItem || null;
+      mediaQuick.hidden = !mediaItem;
+      shellEl.dataset.hasMedia = String(Boolean(mediaItem));
+      quickButtons.forEach((button, index) => {
+        const action = mediaItem?.actions?.[index]; button.disabled = !action?.available || Boolean(mediaItem?.mediaMeta?.pending);
+        button.setAttribute('aria-label', action?.label || 'Control no disponible'); button.title = action?.label || 'Control no disponible';
+        const glyph = index === 0 ? 'previous' : index === 2 ? 'next' : mediaItem?.mediaMeta?.controlKind === 'volume' ? mediaItem.mediaMeta.muted ? 'speaker' : 'mute' : mediaItem?.mediaMeta?.playing ? 'pause' : 'play';
+        if (button.dataset.glyph !== glyph) { button.replaceChildren(icon(glyph, 15)); button.dataset.glyph = glyph; }
+      });
+      if (context.musicFloating) renderFloatingMedia(context, state); else closeFloatingMedia();
       const showMiniPeak = Boolean(mediaItem?.mediaMeta?.playing && mediaItem?.mediaMeta?.audioAvailable);
       peakMiniEl.hidden = !showMiniPeak;
       if (showMiniPeak) {
@@ -1973,10 +1930,10 @@
         offlineCount: context.offlineQueue?.length || 0,
         intentCount: context.intentResults?.length || 0,
         telAt: context.telemetry?.updatedAt || 0,
-        mediaSource: window.Axx?.media16?.source,
+        mediaSource: window.Axx?.media16?.source, mediaError: context.mediaError, mediaReadError: context.mediaReadError,
         telemetryPending: context.telemetryPending, telemetryError: context.telemetryError, portalReceipt: context.portalReceipt,
         threads: context.recall?.threads?.map(t => [t.id, t.title, t.active]),
-        proj: context.projections.map(p => [p.id, p.status, p.title, ['timer', 'media'].includes(p.kind) ? '' : p.metric, p.progress?.kind, p.actions, p.agentEvents, p.mediaMeta?.playing, p.mediaMeta?.sessions?.map(s => [s.id, s.title]), p.mediaMeta?.selectedId, p.mediaMeta?.canSeek])
+        proj: context.projections.map(p => [p.id, p.status, p.title, ['timer', 'media'].includes(p.kind) ? '' : p.metric, p.progress?.kind, p.actions, p.agentEvents, p.mediaMeta?.playing, p.mediaMeta?.pending, p.mediaMeta?.muted, p.mediaMeta?.sessions?.map(s => [s.id, s.title]), p.mediaMeta?.selectedId, p.mediaMeta?.canSeek])
       });
 
       const userTyping =
