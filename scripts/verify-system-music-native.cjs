@@ -2,9 +2,9 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),net=require('node:net'),assert=require('node:assert/strict');
 const {spawn,execFileSync}=require('node:child_process'),{createHash}=require('node:crypto'),{createRequire}=require('node:module');
 const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/package.json'))('playwright');
-const root=process.cwd(),exe=path.resolve(process.argv[2]||'src-tauri/target/release/Axx.exe'),out=path.join(root,'build/system-music-0.23.6/native');fs.mkdirSync(out,{recursive:true});
+const root=process.cwd(),exe=path.resolve(process.argv[2]||'src-tauri/target/release/Axx.exe'),out=path.join(root,'build/notch-adaptive-0.23.7/native');fs.mkdirSync(out,{recursive:true});
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
-const receipt={result:'FAIL',kind:'WINDOWS_SYSTEM_MUSIC_NATIVE',version:JSON.parse(fs.readFileSync('package.json')).version,checks:[],limitations:['Synthetic owned browser audio; no Spotify account or other user media controlled','Playback/mute postconditions do not certify physical speaker output','This monitor and DPI only; no universal application support claim']};
+const receipt={result:'FAIL',kind:'WINDOWS_SYSTEM_MUSIC_NATIVE',version:JSON.parse(fs.readFileSync('package.json')).version,checks:[],limitations:['Synthetic owned browser audio; no Spotify account or other user media controlled','Playback/mute postconditions do not certify physical speaker output','Only the enumerated Windows monitors and DPI; no physical drag or universal application support claim']};
 const save=()=>fs.writeFileSync(path.join(out,'acceptance.json'),JSON.stringify(receipt,null,2));
 let child,webview,player,server,page,playerPage,log;
 async function freePort(){const s=net.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));const port=s.address().port;await new Promise(r=>s.close(r));return port;}
@@ -16,10 +16,14 @@ async function check(name,work){await work();receipt.checks.push(name);save();}
   const debugPort=await freePort(),profile=path.join(out,'profile');
   child=spawn(exe,[],{cwd:path.dirname(exe),windowsHide:true,stdio:['ignore',log,log],env:{...process.env,
    LOCALAPPDATA:path.join(profile,'local'),APPDATA:path.join(profile,'roaming'),WEBVIEW2_USER_DATA_FOLDER:path.join(profile,'webview'),
+   ...(process.env.AXX_NATIVE_SOURCE_BACKEND==='1'?{AXX_DEV_SOURCE_BACKEND:'1'}:{}),
    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${debugPort} --remote-debugging-address=127.0.0.1`}});
   for(let n=0;n<180;n++){if(child.exitCode!==null)throw Error('Native host exited');try{if((await fetch(`http://127.0.0.1:${debugPort}/json/version`)).ok)break;}catch{}await pause(500);}
   webview=await chromium.connectOverCDP(`http://127.0.0.1:${debugPort}`);
   for(let n=0;n<80;n++){page=webview.contexts()[0].pages().find(p=>p.url().includes('Axx.html'));if(page)break;await pause(250);}assert(page);
+  // Passive resident windows can be occluded: do not depend on foreground rAF.
+  const waitNative=page.waitForFunction.bind(page);
+  page.waitForFunction=(fn,arg,options={})=>waitNative(fn,arg,{polling:100,...options});
   page.setDefaultTimeout(20000);await page.waitForFunction(()=>Axx.notch&&Axx.nativeMusic);
   await page.waitForFunction(async()=>(await Axx.nativeInvoke('native_status')).backendReady,null,{timeout:120000});
   const status=await page.evaluate(()=>Axx.nativeInvoke('native_status'));
@@ -56,6 +60,7 @@ async function check(name,work){await work();receipt.checks.push(name);save();}
   }
   await check('Small movable controller and draft continuity',async()=>{await page.evaluate(()=>Axx.notch.dispatch({type:'SET_CONTENT_MODE',content:'media',size:'expanded'}));await page.getByRole('button',{name:'Mover el controlador de música'}).click();const box=await page.locator('#panel').boundingBox();assert(box.width<=360&&box.height<=360);const grip=await page.locator('.notch-floating-grip').boundingBox();await page.mouse.move(grip.x+70,grip.y+12);await page.mouse.down();await page.mouse.move(grip.x+140,grip.y+64,{steps:8});await page.mouse.up();const moved=await page.locator('#panel').boundingBox();assert(moved.x>box.x+40);await page.locator('#panel').screenshot({path:path.join(out,'movable.png')});await page.getByRole('button',{name:'Recoger controlador de música'}).click();assert.equal(await page.locator('#panel').isVisible(),false);assert.equal(await page.inputValue('#chat-input'),'Native draft preservation');});
   await check('No tendrils while docked; avatar restores',async()=>{assert(await page.evaluate(()=>Axx.notch.tendrilsBlocked()));await page.evaluate(()=>Axx.notch.undockNow());await page.waitForFunction(()=>Axx.notch.getState().physical==='free');assert(await page.evaluate(()=>!Axx.notch.tendrilsBlocked()));});
+  await require('./verify-notch-adaptive-native.cjs')({page,check,out,receipt});
   receipt.result='PASS';save();console.log(JSON.stringify({result:receipt.result,transport:receipt.transport,checks:receipt.checks,receipt:path.join(out,'acceptance.json')}));
  }catch(error){receipt.error=String(error.stack||error);save();throw error;}
  finally{

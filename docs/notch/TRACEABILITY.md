@@ -1,3 +1,16 @@
+# Incremento 0.23.7 · 2026-11-29
+
+| Requisito | Implementación | Verificación |
+| --- | --- | --- |
+| Tamaño y reflujo legible | Preferencias aditivas, layout y container queries | 40 combinaciones browser y barra mínima |
+| Permanencia y recuperación | Temporizador por interacción, región del borde y atajo | Browser y verificador nativo |
+| Cualquier monitor | Selector, destino del cursor, geometría y reconciliación DPI nativa | Fixtures de origen negativo y dos monitores reales |
+| Chat de tres agentes | Connect durable, CLI/ACP y conservación de borradores | Tests backend y respuestas reales en conversaciones propias |
+| Música sincronizada sin rótulos ajenos | MediaHub16/NativeMusic y supresión visual acoplada | Tres fases y ausencia del rótulo fuera del notch |
+
+El estado final de instalación/publicación se acredita mediante los recibos privados de la entrega. Detalle y límites: [0.23.7](ADAPTIVE-NOTCH-AND-DIRECT-CHAT-0.23.7.md). Las filas inferiores conservan su estado histórico.
+
+---
 # AXX Project Singularity — Phase II Traceability Matrix
 
 ## Incremento Obsidian y chat directo — 2026-11-27

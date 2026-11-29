@@ -1521,6 +1521,7 @@ pub fn run() {
             notch_focus,
             notch_fullscreen_status,
             notch_monitors,
+            resident::notch_pointer_monitor,
             resident::desktop_layout,
             resident::desktop_move_body,
             resident::desktop_activity
@@ -1578,6 +1579,7 @@ pub fn run() {
                     }
                 }
                 tauri::WindowEvent::ScaleFactorChanged { .. } => {
+                    resident::reconcile_scale(window.app_handle());
                     state.preferences_dirty.store(true, Ordering::Relaxed);
                     if magic_pen::ACTIVE.load(Ordering::Acquire) {
                         let _ = window.emit("axx-pen-geometry", json!({"reason":"scale"}));

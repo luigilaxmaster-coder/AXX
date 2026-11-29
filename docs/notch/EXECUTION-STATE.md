@@ -1,3 +1,10 @@
+# Entrega 2026-11-29 · notch adaptable y chat directo 0.23.7
+
+Tamaño y permanencia configurables, corrección de monitores/DPI, supresión del rótulo de música y transportes reales para los tres agentes. Detalle: [ADAPTIVE-NOTCH-AND-DIRECT-CHAT-0.23.7.md](ADAPTIVE-NOTCH-AND-DIRECT-CHAT-0.23.7.md).
+
+Los recibos privados de uild/notch-adaptive-0.23.7 separan pruebas browser, aceptación nativa, instalación, Companion y publicación. No se afirma aceptación física de arrastre ni actualización Android. Las entradas siguientes son históricas.
+
+---
 # Entrega 2026-11-28 · música y continuidad 0.23.6
 
 Se integra el incremento anterior en 0.23.6 junto con el reproductor mínimo, controles en tres fases, controlador desplazable, rutas unificadas y fallback explícito Core Audio. Detalle técnico y límites: [SYSTEM-MUSIC-0.23.6.md](SYSTEM-MUSIC-0.23.6.md).

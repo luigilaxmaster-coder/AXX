@@ -176,17 +176,25 @@
     }
 
     const presetMul = context.surfaceScale === 'large' ? 1.12 : context.surfaceScale === 'small' ? 0.86 : 1;
-    const userMul = Number.isFinite(context.expandedScalePercent) ? clamp(context.expandedScalePercent, 80, 110) / 100 : 1;
-    const sizeMul = level === 'L4' ? (context.appearanceOpen ? 1 : presetMul * userMul) : 1;
-    if (['L0', 'L1', 'L2'].includes(level) && context.compactWidthPx > 0) targetW = clamp(context.compactWidthPx, 184, 360);
+    const userMul = Number.isFinite(context.expandedScalePercent) ? clamp(context.expandedScalePercent, 60, 125) / 100 : 1;
+    const sizeMul = ['L3', 'L4'].includes(level) ? presetMul * userMul : 1;
+    if (['L0', 'L1', 'L2'].includes(level)) {
+      if (context.compactWidthPx > 0) targetW = clamp(context.compactWidthPx, 184, 440);
+      if (context.compactHeightPx > 0) targetH = clamp(context.compactHeightPx, 28, 52);
+    }
     targetW = Math.min(Math.round(targetW * sizeMul), workW - 16);
-    if (level === 'L4') targetH = Math.min(Math.round(targetH * sizeMul), workH - 16);
+    if (['L3','L4'].includes(level)) targetW = Math.max(Math.min(level === 'L4' ? 320 : 280, workW - 16), targetW);
+    if (level === 'L4') {
+      targetH = Math.max(240, Math.round(targetH * sizeMul));
+      if (context.expandedMaxHeightPx > 0) targetH = Math.min(targetH, clamp(context.expandedMaxHeightPx, 240, 800));
+    }
     targetH = Math.min(targetH, workH - 16);
     const align = context.horizontalAlign || 'center';
     const x = align === 'left' ? 14 : align === 'right' ? Math.max(14, workW - Math.round(targetW) - 14) : Math.round(workW / 2 - targetW / 2);
     const baseY = (shape === 'island' || shape === 'capsule') ? 8 : (shape === 'pill' || shape === 'zen-dot') ? 6 : 0;
     const customTop = Number.isFinite(context.topOffsetPx) ? clamp(Math.round(context.topOffsetPx), 0, 24) : 0;
     const y = customTop > 0 ? Math.max(baseY, customTop) : baseY;
+    targetH = Math.min(targetH, workH - y - 8);
     const visibleSlots = targetW >= 320 ? 3 : targetW >= 240 ? 2 : 1;
     const visible = Boolean(
       state.enabled &&

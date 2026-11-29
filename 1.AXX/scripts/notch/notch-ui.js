@@ -91,11 +91,12 @@
     ['8', '8 segundos'],
     ['15', '15 segundos'],
     ['30', '30 segundos'],
-    ['60', '1 minuto']
+    ['60', '1 minuto'],
+    ['120', '2 minutos']
   ];
 
   const IDLE_FADE_OPACITY_OPTIONS = [
-    ['invisible', 'Invisible (0%)'],
+    ['invisible', 'Casi invisible (2%)'],
     ['ghost', 'Ultra sutil (8%)'],
     ['subtle', 'Sutil (22%)'],
     ['dim', 'Discreto (42%)']
@@ -298,6 +299,10 @@
       'data-layout-mode': 'minimal',
       'data-idle-faded': 'false'
     });
+    const revealEl = createEl('button', '', {id:'notch-reveal-edge',type:'button',hidden:'','aria-label':'Mostrar AXX Notch','title':'Mostrar AXX · Alt+Mayús+N'});
+    revealEl.addEventListener('pointerenter', () => handlers.onUserActivity?.());
+    revealEl.addEventListener('click', () => { handlers.onUserActivity?.(); spineBtn.focus(); });
+    revealEl.addEventListener('focus', () => handlers.onUserActivity?.());
 
     const headerEl = createEl('div', 'notch-header');
     const spineBtn = createEl('button', 'notch-spine-btn', {
@@ -459,7 +464,7 @@
         for (const btn of tabsNav.children) btn.setAttribute('aria-selected', String(btn.dataset.tab === tabId));
         for (const [id, pane] of Object.entries(panes)) pane.hidden = id !== tabId;
       };
-      for (const [id, label] of [['style', 'Estudio'], ['geometry', 'Forma'], ['bar', 'Barra y Aura'], ['system', 'Sistema']]) {
+      for (const [id, label] of [['style', 'Estudio'], ['geometry', 'Forma'], ['size', 'Tamaño'], ['bar', 'Barra y Aura'], ['presence', 'Permanencia'], ['system', 'Sistema']]) {
         const b = createEl('button', 'notch-sheet-tab', { type: 'button', role: 'tab', 'data-tab': id, 'aria-selected': String(id === activeTab), text: label });
         b.addEventListener('click', () => selectTab(id));
         tabsNav.append(b);
@@ -598,6 +603,8 @@
       geoPane.append(propGrid);
 
       const sliderGrid = createEl('div', 'notch-appearance-grid');
+      const sizePane=createEl('div','notch-tab-pane',{hidden:''});
+      const dimensions=createEl('div','notch-appearance-grid');
       const mkSlider = (key, label, min, max, unit) => {
         const card = createEl('div', 'notch-settings-pane notch-slider-card');
         const head = createEl('div', 'notch-row-between');
@@ -622,13 +629,37 @@
         }
         return card;
       };
-      sliderGrid.append(mkSlider('expandedScalePercent', 'TAMAÑO DEL PANEL', 80, 110, '%'), mkSlider('compactWidthPx', 'ANCHO DE LA BARRA', 184, 360, ' px'));
+      const sizes = createEl('div','notch-size-presets',{'aria-label':'Tamaños rápidos'});
+      for (const [label,expandedScalePercent,compactWidthPx,compactHeightPx,expandedMaxHeightPx] of [['Mini',60,184,28,320],['Compacto',75,224,30,440],['Equilibrado',100,0,0,0],['Amplio',120,360,40,0]]) {
+        const button = createEl('button','notch-pill-btn',{type:'button',text:label,'data-size-preset':label});
+        button.addEventListener('click',()=>handlers.onPreferencesChange?.({surfaceScale:'standard',expandedScalePercent,compactWidthPx,compactHeightPx,expandedMaxHeightPx})); sizes.append(button);
+      }
+      sizePane.append(sizes,createEl('p','notch-muted',{text:'El contenido se reorganiza al reducir el panel. Los controles conservan un tamaño legible.'}));
+      dimensions.append(mkSlider('expandedScalePercent', 'TAMAÑO AL ABRIR', 60, 125, '%'), mkSlider('compactWidthPx', 'ANCHO CERRADO', 184, 440, ' px'));
+      dimensions.append(mkSlider('compactHeightPx', 'ALTURA CERRADA', 28, 52, ' px'), mkSlider('expandedMaxHeightPx', 'ALTURA MÁXIMA ABIERTA', 240, 800, ' px'));
+      sizePane.append(dimensions);
+      const autoHeight = createEl('button','notch-mode-link',{type:'button',text:'Alturas automáticas'});autoHeight.addEventListener('click',()=>handlers.onPreferencesChange?.({compactHeightPx:0,expandedMaxHeightPx:0}));sizePane.append(autoHeight);
       sliderGrid.append(
         mkSlider('surfaceOpacity', 'OPACIDAD DE SUPERFICIE', 65, 100, '%'),
         mkSlider('topOffsetPx', 'MARGEN SUPERIOR', 0, 24, ' px')
       );
       geoPane.append(sliderGrid);
+      const monitorCard=createEl('div','notch-settings-pane');
+      const monitorLabel=createEl('label','notch-settings-row');monitorLabel.append(createEl('span','',{text:'Pantalla del notch'}));
+      const monitorSelect=createEl('select','notch-field',{'aria-label':'Pantalla del notch'});
+      monitorLabel.append(monitorSelect);
+      const loadMonitors=async()=>{
+        const monitors=await handlers.onListMonitors?.() || [];
+        monitorSelect.replaceChildren(...monitors.map((m,index)=>new Option(`Pantalla ${index+1}${m.primary?' · Principal':''} · ${Math.round(m.workWidth)}×${Math.round(m.workHeight)}`,m.id)));
+        monitorSelect.value=appearancePrefs.preferredMonitor;
+        if(!monitorSelect.value&&monitors.length)monitorSelect.value=monitors.find(m=>m.primary)?.id||monitors[0].id;
+        monitorSelect.disabled=monitors.length<2;
+      };
+      monitorSelect.addEventListener('change',()=>void handlers.onMoveMonitor?.(monitorSelect.value));
+      const monitorRefresh=createEl('button','notch-mode-link',{type:'button',text:'Actualizar pantallas'});monitorRefresh.addEventListener('click',()=>void loadMonitors());
+      monitorCard.append(monitorLabel,monitorRefresh,createEl('small','notch-muted',{text:'Arrastra la cabecera a otra pantalla. Con AXX enfocado, también puedes usar Alt+Mayús+Izquierda/Derecha. La pantalla elegida se recuerda.'}));sizePane.append(monitorCard);void loadMonitors();
       panes.geometry = geoPane;
+      panes.size=sizePane;
 
       // ── TAB 3: BARRA Y AURA (Widgets en reposo, Tipografía, Aura, Auto-Fade) ──
       const barPane = createEl('div', 'notch-tab-pane', { hidden: '' });
@@ -650,7 +681,7 @@
 
       const fadeGrid = createEl('div', 'notch-appearance-grid');
       const fadeCard = createEl('div', 'notch-settings-pane');
-      fadeCard.append(createEl('span', 'notch-eyebrow', { text: 'AUTO-FADE INTELIGENTE' }));
+      fadeCard.append(createEl('span', 'notch-eyebrow', { text: 'PERMANENCIA EN PANTALLA' }));
       const mkToggle = (key, label) => {
         const row = createEl('label', 'notch-settings-row');
         const check = createEl('input', '', { type: 'checkbox', 'data-preference': key });
@@ -659,7 +690,10 @@
         row.append(createEl('span', '', { text: label }), check);
         return row;
       };
-      fadeCard.append(mkToggle('idleFadeEnabled', 'Desvanecer al no usar'));
+      const presence = createEl('select','notch-field',{'data-notch-presence-mode':'','aria-label':'Permanencia del notch'});
+      for (const [value,label] of [['always','Siempre visible'],['dim','Atenuar después de un tiempo'],['hide','Ocultar después de un tiempo']]) presence.add(new Option(label,value));
+      presence.addEventListener('change',()=>applyPref({idleFadeEnabled:presence.value!=='always',idleFadeAction:presence.value==='hide'?'hide':'dim',...(appearancePrefs.idleFadeSeconds>0?{}:{idleFadeSeconds:8})}));
+      fadeCard.append(presence);
       const delayRow = createEl('label', 'notch-settings-row');
       const delaySel = createEl('select', 'notch-field', { 'data-preference': 'idleFadeSeconds', 'aria-label': 'Tiempo para desvanecer' });
       for (const [val, txt] of IDLE_FADE_DELAY_OPTIONS) delaySel.add(new Option(txt, val));
@@ -673,6 +707,7 @@
       opSel.addEventListener('change', () => applyPref({ idleFadeOpacity: opSel.value }));
       opRow.append(createEl('span', '', { text: 'Transparencia' }), opSel);
       fadeCard.append(delayRow, opRow);
+      fadeCard.append(createEl('small','notch-muted',{text:'Al ocultarse, acerca el cursor a la pequeña línea del borde o pulsa Alt+Mayús+N. No se oculta mientras escribes, configuras, revisas una aprobación o usas una ventana de trabajo.'}));
 
       const elemCard = createEl('div', 'notch-settings-pane');
       elemCard.append(
@@ -682,7 +717,7 @@
         mkToggle('ambientPulse', 'Respiración ambiental de acento')
       );
       fadeGrid.append(fadeCard, elemCard);
-      barPane.append(fadeGrid);
+      const presencePane=createEl('div','notch-tab-pane',{hidden:''});presencePane.append(fadeGrid);panes.presence=presencePane;
       panes.bar = barPane;
 
       // ── TAB 4: SISTEMA (Audio Háptico, Interacción, Privacidad y Presets JSON) ──
@@ -755,7 +790,7 @@
       sysPane.append(presetCard);
       panes.system = sysPane;
 
-      appearanceEl.append(stylePane, geoPane, barPane, sysPane);
+      appearanceEl.append(stylePane, geoPane, sizePane, barPane, presencePane, sysPane);
 
       const actionFoot = createEl('div', 'notch-row-between notch-sheet-footer');
       const hide = createEl('button', 'notch-pill-btn', { type: 'button', id: 'notch-hide-btn', text: 'Ocultar · Alt+Shift+N para volver' });
@@ -772,7 +807,7 @@
     }
 
     shellEl.append(headerEl, progressTrack, approvalHost, bodyEl, footerEl, appearanceEl, liveEl);
-    rootEl.append(approachEl, shellEl);
+    rootEl.append(approachEl, shellEl, revealEl);
 
     const mountRoot = () => {
       if (!document.body) return;
@@ -786,12 +821,14 @@
     overflowBtn.addEventListener('click', () => handlers.onSelectContent?.('parallel'));
     undockBtn.addEventListener('click', () => handlers.onUndock?.('button'));
 
-    let pullStartY = null;
+    let pullStartY = null, pullStartX = null;
     let pulledToUndock = false;
     headerEl.addEventListener('pointerdown', (ev) => {
       handlers.onUserActivity?.();
       if (ev.target.closest('button')) return;
       pullStartY = ev.clientY;
+      pullStartX = ev.clientX;
+      headerEl.setPointerCapture?.(ev.pointerId);
       pulledToUndock = false;
     });
     window.addEventListener('pointermove', (ev) => {
@@ -802,7 +839,11 @@
         handlers.onUndock?.('pull-down');
       }
     });
-    window.addEventListener('pointerup', () => { pullStartY = null; });
+    window.addEventListener('pointerup', (event) => {
+      if(pullStartY!==null&&Math.abs(event.clientX-pullStartX)>=32){pulledToUndock=true;void handlers.onMoveToPointerMonitor?.();}
+      pullStartY = null;pullStartX=null;
+      if(headerEl.hasPointerCapture?.(event.pointerId))headerEl.releasePointerCapture(event.pointerId);
+    });
     window.addEventListener('pointercancel', () => { pullStartY = null; });
     headerEl.addEventListener('click', (ev) => {
       const fromButton = ev.composedPath().some(node => node?.tagName === 'BUTTON');
@@ -813,6 +854,8 @@
     shellEl.addEventListener('pointerleave', () => handlers.onPointerLeave?.());
     shellEl.addEventListener('pointermove', () => handlers.onUserActivity?.(), { passive: true });
     shellEl.addEventListener('input', () => handlers.onUserActivity?.(), true);
+    shellEl.addEventListener('keydown', () => handlers.onUserActivity?.(), true);
+    shellEl.addEventListener('focusout', () => queueMicrotask(() => handlers.onUserActivity?.()));
     shellEl.addEventListener('click', () => handlers.onUserActivity?.(), true);
     shellEl.addEventListener('dragenter', (ev) => { ev.preventDefault(); handlers.onUserActivity?.(); handlers.onDragEnter?.(ev); });
     shellEl.addEventListener('dragover', (ev) => { ev.preventDefault(); });
@@ -873,10 +916,19 @@
       } catch { avatarCaptureFailures++; }
     }
 
-    function setIdleFade(faded, opacityMode = 'subtle') {
+    function setIdleFade(faded, opacityMode = 'subtle', action = 'dim') {
       const level = opacityMode === 'invisible' ? '0.02' : opacityMode === 'ghost' ? '0.08' : opacityMode === 'dim' ? '0.42' : '0.22';
       shellEl.style.setProperty('--notch-idle-opacity', level);
       shellEl.setAttribute('data-idle-faded', faded ? 'true' : 'false');
+      const hidden = faded && action === 'hide';
+      shellEl.dataset.idleHidden = String(hidden);
+      shellEl.inert = hidden;
+      revealEl.hidden = !hidden;
+      if (hidden) {
+        const rect=shellEl.getBoundingClientRect();
+        revealEl.style.left=`${Math.max(0,rect.x+rect.width/2-28)}px`;
+        revealEl.style.top=`${Math.max(0,rect.y)}px`;
+      }
     }
 
     function buildOrbitRail(projections, selectedId, pinnedId, privacyShield) {
@@ -1731,8 +1783,10 @@
     function update({ Axx, state, layout, channels, context }) {
       appearancePrefs = context.preferences || {};
       if (!context.musicFloating || state.visibility !== 'normal') closeFloatingMedia();
-      const uiScale = (appearancePrefs.surfaceScale === 'small' ? .86 : appearancePrefs.surfaceScale === 'large' ? 1.12 : 1) * (appearancePrefs.expandedScalePercent || 100) / 100;
+      const uiScale = Math.max(1, Math.min(1.12,(appearancePrefs.surfaceScale === 'small' ? .86 : appearancePrefs.surfaceScale === 'large' ? 1.12 : 1) * (appearancePrefs.expandedScalePercent || 100) / 100));
       rootEl.style.setProperty('--notch-ui-scale', String(uiScale));
+      rootEl.style.setProperty('--notch-compact-height',`${appearancePrefs.compactHeightPx || 34}px`);
+      for (const mode of appearanceEl.querySelectorAll('[data-notch-presence-mode]')) mode.value=appearancePrefs.idleFadeEnabled?(appearancePrefs.idleFadeAction||'dim'):'always';
       subscriptionSurface?.tick();
       chatSurface?.setPrivacy(context.privacyShield);
       for (const button of appearanceEl.querySelectorAll('[data-profile]')) {
@@ -1751,7 +1805,7 @@
       }
       for (const badge of appearanceEl.querySelectorAll('[data-slider-val]')) {
         const k = badge.dataset.sliderVal;
-        badge.textContent = k === 'compactWidthPx' && !appearancePrefs[k] ? 'Auto' : `${appearancePrefs[k] ?? 0}${badge.dataset.sliderUnit || ''}`;
+        badge.textContent = ['compactWidthPx','compactHeightPx','expandedMaxHeightPx'].includes(k) && !appearancePrefs[k] ? 'Auto' : `${appearancePrefs[k] ?? 0}${badge.dataset.sliderUnit || ''}`;
       }
       syncLivePreview();
       refreshAvatar(Axx, state);
@@ -2023,6 +2077,8 @@
       const ife = mkCheck('notch-pref-idlefade', 'Desvanecer automáticamente al no usar', 'idleFadeEnabled');
       const ifs = mkSelect('notch-pref-idlesecs', 'Tiempo para desvanecer', 'idleFadeSeconds', IDLE_FADE_DELAY_OPTIONS, true);
       const ifo = mkSelect('notch-pref-idleopacity', 'Transparencia al desvanecer', 'idleFadeOpacity', IDLE_FADE_OPACITY_OPTIONS);
+      const action = mkSelect('notch-pref-idleaction', 'Al terminar la espera', 'idleFadeAction', [['dim','Atenuar'],['hide','Ocultar y recuperar desde el borde']]);
+      const sizeControls=[mkSelect('notch-pref-open-size','Tamaño al abrir','expandedScalePercent',[[60,'Mini · 60%'],[75,'Compacto · 75%'],[90,'90%'],[100,'100%'],[110,'110%'],[125,'125%']],true),mkSelect('notch-pref-closed-width','Ancho cerrado','compactWidthPx',[[0,'Automático'],[184,'184 px'],[224,'224 px'],[280,'280 px'],[360,'360 px'],[440,'440 px']],true),mkSelect('notch-pref-closed-height','Altura cerrada','compactHeightPx',[[0,'Automática'],[28,'28 px'],[32,'32 px'],[40,'40 px'],[52,'52 px']],true),mkSelect('notch-pref-max-height','Altura máxima abierta','expandedMaxHeightPx',[[0,'Automática'],[240,'240 px'],[320,'320 px'],[440,'440 px'],[600,'600 px'],[800,'800 px']],true)];
       const ad = mkCheck('notch-pref-autodock', 'Acoplar al arrastrar al borde superior', 'autoDockOnTopDrag');
       const hp = mkCheck('notch-pref-hoverpeek', 'Vista rápida (Peek) al pasar el cursor', 'hoverPeek');
       const avb = mkCheck('notch-pref-avatarbar', 'Mostrar retrato 3D en la barra compacta', 'showAvatarInNotch');
@@ -2076,7 +2132,8 @@
       card.append(
         title, desc, preview, en.row,
         group('Apariencia y movimiento', [...appearanceControls.map(c => c.row), avb.row], true),
-        group('Desvanecimiento automático (Auto-Fade)', [ife.row, ifs.row, ifo.row], true),
+        group('Tamaño y espacio',sizeControls.map(control=>control.row),true),
+        group('Permanencia en pantalla', [ife.row, action.row, ifs.row, ifo.row], true),
         group('Comportamiento y sonidos', [ad.row, hp.row, sn.row, snd.row]),
         group('Pantallas', [mon.row]),
         group('Privacidad y atención', [fs.row, gm.row, pr.row]),
@@ -2102,6 +2159,8 @@
           ife.chk.checked = Boolean(nextPrefs.idleFadeEnabled);
           ifs.sel.value = String(nextPrefs.idleFadeSeconds ?? 8);
           ifo.sel.value = nextPrefs.idleFadeOpacity || 'subtle';
+          action.sel.value = nextPrefs.idleFadeAction || 'dim';
+          for(const [index,key] of ['expandedScalePercent','compactWidthPx','compactHeightPx','expandedMaxHeightPx'].entries())sizeControls[index].sel.value=String(nextPrefs[key]);
           ad.chk.checked = Boolean(nextPrefs.autoDockOnTopDrag);
           hp.chk.checked = Boolean(nextPrefs.hoverPeek);
           avb.chk.checked = nextPrefs.showAvatarInNotch !== false;
@@ -2120,6 +2179,7 @@
     return {
       rootEl,
       shellEl,
+      revealEl,
       approachEl,
       update,
       setIdleFade,

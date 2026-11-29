@@ -13,7 +13,7 @@ const prefs = require('./notch-snapshot.js');
 assert.equal(prefs.normalizePreferences({ material: 'broken', accent: '#bad', surfaceScale: Infinity }).material, 'solid');
 assert.equal(prefs.normalizePreferences({ material: 'translucent', accent: 'sage', surfaceScale: 'large' }).accent, 'sage');
 assert.equal(prefs.normalizePreferences({ expandedScalePercent: Infinity }).expandedScalePercent, 100);
-assert.equal(prefs.normalizePreferences({ expandedScalePercent: 70, compactWidthPx: 10 }).expandedScalePercent, 80);
+assert.equal(prefs.normalizePreferences({ expandedScalePercent: 40, compactWidthPx: 10 }).expandedScalePercent, 60);
 assert.equal(prefs.normalizePreferences({ compactWidthPx: 10 }).compactWidthPx, 184);
 const server = http.createServer((req, res) => {
   const file = req.url.startsWith('/scripts/') ? require('../test-static-assets.cjs').scriptPath(req.url.split('?')[0]) : path.join(root, 'Axx.html');
@@ -147,7 +147,7 @@ const server = http.createServer((req, res) => {
     await page.locator('#axx-notch-shell').screenshot({ path: path.join(output, '04-response-fixture.png') });
     await page.click('[data-provider="antigravity"]');
     await page.waitForFunction(() => document.querySelector('.notch-chat-surface [role="status"]').textContent.includes('CLI no conectada'));
-    assert.equal(await page.locator('#notch-chat-input').isDisabled(), true);
+    assert.equal(await page.locator('#notch-chat-input').isDisabled(), false, 'A disconnected client must still preserve a writable draft');
     // Actual UI paths with controlled system/recall services; no external sends.
     await page.click('#notch-more-btn');
     assert.equal(await page.getByRole('menu', { name: 'Más apartados' }).isVisible(), true);

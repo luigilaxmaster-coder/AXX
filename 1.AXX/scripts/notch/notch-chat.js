@@ -74,7 +74,7 @@
     const quotaGroup = element('section', 'notch-plan');
     const planLabel = element('span', 'notch-eyebrow', 'TU PLAN');
     const planHead = element('div', 'notch-plan-heading'); planHead.append(planLabel, refresh); quotaGroup.append(planHead, quota);
-    main.append(hero, providers, selectors, label, quotaGroup, output, form, status); root.append(main);
+    main.append(hero, providers, selectors, label, quotaGroup, output, status, form); root.append(main);
     let provider = 'codex', sessions = [], selected = null, listing = false, activeRun = null, visible = false, privateMode = false;
     let refreshEpoch = 0, pendingPoll = 0, quotaAt = 0, quotaLoading = false, loadingStarted = false, captureBinding = null;
     const drafts = new Map(), requests = new Map();
@@ -137,7 +137,7 @@
       }
     };
     const key = () => `${provider}:${selected?.id || ''}`;
-    const remember = () => { if (selected) drafts.set(key(), input.value); };
+    const remember = () => { drafts.set(key(), input.value); };
     const capture = { state: 'idle',
       onState() {
         const busy = ['starting', 'listening', 'stopping'].includes(this.state);
@@ -162,6 +162,7 @@
       const busy = Boolean(activeRun && !TERMINAL.has(activeRun.state));
       const recording = ['starting', 'listening', 'stopping'].includes(capture.state);
       send.disabled = privateMode || listing || busy || !selected || !input.value.trim() || recording || selected.active;
+      send.title = privateMode ? 'Desactiva Privacidad para enviar.' : listing ? 'Cargando conversaciones; espera un momento.' : busy ? 'Hay un envío en curso. Puedes consultar su estado o detenerlo.' : !selected ? 'Elige una conversación conectada. Tu borrador se conserva.' : selected.active ? 'La conversación está trabajando en su aplicación. Se actualizará al quedar libre.' : !input.value.trim() ? 'Escribe un mensaje.' : recording ? 'Termina el dictado antes de enviar.' : `Enviar a ${PROVIDER_META[provider].label}`;
       selectors.hidden = input.hidden = privateMode;
       output.hidden = privateMode || !response.textContent;
       if (privateMode) status.textContent = 'Privacidad activa. Desactívala para mostrar y escribir en este chat.';
@@ -169,7 +170,7 @@
       cancel.hidden = !busy; refresh.disabled = listing || (busy && !reconciliationNeeded);
       for (const button of providers.children) { button.disabled = busy || recording; button.setAttribute('aria-pressed', String(button.dataset.provider === provider)); }
       dictation.disabled = privateMode || !capture.start || !selected || busy || listing;
-      input.disabled = !selected || listing || busy;
+      input.disabled = busy;
       const stateKey = privateMode ? 'private' : recording ? 'listening' : listing ? 'loading' : busy ? 'working' : selected ? 'ready' : 'unavailable';
       root.dataset.state = stateKey;
       if (heroState) {
@@ -190,7 +191,7 @@
     }
     function selectSession(id) {
       remember(); stopCapture(); selected = sessions.find(s => s.id === id) || null;
-      input.value = drafts.get(key()) || '';
+      input.value = drafts.get(key()) ?? drafts.get(`${provider}:`) ?? '';
       response.textContent = requests.get(key())?.response || '';
       output.hidden = !response.textContent;
       status.textContent = selected?.active ? 'Esta conversación está trabajando. Actualiza cuando termine.' : selected ? 'Continuarás en la misma conversación.' : 'Selecciona una conversación para empezar.';
@@ -260,18 +261,18 @@
       try {
         const data = await api('GET', 'sessions?provider=' + encodeURIComponent(expected) + (append && nextCursor ? '&cursor=' + encodeURIComponent(nextCursor) : ''));
         if (epoch !== refreshEpoch || provider !== expected) return;
-        const incoming = Array.isArray(data.sessions) ? data.sessions : [];
+        const incoming = Array.isArray(data.sessions) ? data.sessions.filter(s=>s&&typeof s.id==='string'&&s.id&&typeof s.project==='string'&&s.project&&typeof s.title==='string') : [];
         sessions = append ? [...new Map([...sessions, ...incoming].map(s => [s.id, s])).values()] : incoming;
         nextCursor = data.next_cursor || null; moreSessions.hidden = !nextCursor;
         showSessions();
         if (!sessions.length || !data.available) status.textContent = data.reason || 'No hay conversaciones locales para este proveedor.';
         label.textContent = data.scope || ''; label.hidden = !data.scope;
       } catch (error) { if (epoch === refreshEpoch) { sessions = []; showSessions(); status.textContent = error.message || 'No se pudo conectar. Tu borrador se conserva.'; } }
-      finally { if (epoch === refreshEpoch) { listing = false; syncControls(); void refreshQuota(); } }
+      finally { if (epoch === refreshEpoch) { listing = false; syncControls(); if(Date.now()-quotaAt>60000)void refreshQuota(); } }
     }
     for (const [id, name] of [['codex', 'Codex'], ['claude', 'Claude Code'], ['antigravity', 'Antigravity']]) {
       const button = element('button', 'notch-chat-provider', name); button.type = 'button'; button.dataset.provider = id;
-      button.addEventListener('click', () => { if (listing || provider === id) return; remember(); stopCapture(); provider = id; selected = null; quotaAt = 0; planLabel.textContent = 'TU PLAN'; response.textContent = ''; quota.replaceChildren(); void load(); }); providers.append(button);
+      button.addEventListener('click', () => { if (listing || provider === id) return; remember(); stopCapture(); provider = id; selected = null; input.value=drafts.get(`${provider}:`)||''; quotaAt = 0; planLabel.textContent = 'TU PLAN'; response.textContent = ''; quota.replaceChildren(); void load(); }); providers.append(button);
     }
     function acceptRun(run) {
       reconciliationNeeded = false;
@@ -296,11 +297,11 @@
       finally { polling = false; }
     }
     async function submit(event) {
-      event?.preventDefault(); if (send.disabled) return;
+      event?.preventDefault(); if (send.disabled) {status.textContent=send.title;return;}
       stopCapture(); remember(); const request_id = crypto.randomUUID();
       reconciliationNeeded = false;
       activeRun = { request_id, state: 'accepted', response: '' }; response.textContent = ''; output.hidden = true; syncControls();
-      status.textContent = `Enviando a ${provider === 'claude' ? 'Claude Code' : 'Codex'}…`;
+      status.textContent = `Enviando a ${PROVIDER_META[provider].label}…`;
       try { acceptRun(await api('POST', 'session/start', { provider, session_id: selected.id, request_id, message: input.value.trim() })); if (!TERMINAL.has(activeRun.state)) void poll(); }
       catch (error) {
         if (['BUSY', 'INVALID_INPUT', 'SESSION_UNVERIFIED', 'PROVIDER_UNAVAILABLE', 'AUTH_REQUIRED', 'DISCONNECTED', 'CLOSED', 'MEMORY_SCOPE_CHANGED'].includes(error.code)) {
@@ -336,7 +337,7 @@
       hide() { visible = false; closePicker(false); stopCapture(); remember(); },
       closePicker() { closePicker(false); },
       setPrivacy(value) { privateMode = Boolean(value); if (privateMode) closePicker(false); if (privateMode && captureBinding) stopCapture(); syncControls(); },
-      tick() { if (visible && Date.now()-quotaAt > 60000 && !quotaLoading) void refreshQuota(); },
+      tick() { if (visible && Date.now()-quotaAt > 60000 && !quotaLoading) void refreshQuota(); if(visible&&selected?.active&&!listing&&(!activeRun||TERMINAL.has(activeRun.state))&&Date.now()-(root._sessionCheckAt||0)>5000){root._sessionCheckAt=Date.now();void load();} },
       getState() { return { provider, sessionId: selected?.id || null, requestId: activeRun?.request_id || null, state: activeRun?.state || 'idle' }; }
     };
   }

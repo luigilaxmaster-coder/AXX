@@ -588,6 +588,14 @@
         };
       }
 
+      case 'DISPLAY_RESOLVED': {
+        return { next: {...state, displayId:event.displayId || state.displayId}, effects };
+      }
+      case 'RELOCATE_SNAPSHOT_POSITION': {
+        const p=event.position;
+        if(!state.snapshot||typeof p?.displayId!=='string'||!Number.isFinite(p.screenX)||!Number.isFinite(p.screenY))return {next:state,effects};
+        return {next:{...state,snapshot:{...state.snapshot,freePosition:{...state.snapshot.freePosition,...p}}},effects};
+      }
       case 'DISPLAY_CHANGED': {
         const nextRev = state.geometryRevision + 1;
         const next = {

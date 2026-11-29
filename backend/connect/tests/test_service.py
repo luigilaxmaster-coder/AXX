@@ -467,7 +467,7 @@ class ConnectServiceTests(unittest.TestCase):
         specs = dynamic_tools(self.commands)
         self.assertEqual(len(specs), 1)
         self.assertEqual((specs[0]['type'], specs[0]['name']), ('namespace', 'axx'))
-        self.assertEqual(len(specs[0]['tools']), 5 + len(read_only_aliases()))
+        self.assertEqual(len(specs[0]['tools']), 7 + len(read_only_aliases()))
         self.assertTrue(all(s['type'] == 'function' and s['deferLoading'] is False for s in specs[0]['tools']))
         descriptions = self.service.capabilities('axx.ui', 100)['commands']
         self.assertEqual(sum(item['source']['kind'] == 'ui_adapter' for item in descriptions), len(UI_CAPABILITIES))

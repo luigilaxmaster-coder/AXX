@@ -1810,7 +1810,7 @@ body.axx-resident :is(.panel-head,.flow-library-head,.organic-satellite-head,.v1
 <script>"use strict";
 var Axx;
 (function (Axx) {
-    Axx.VERSION = '0.23.6';
+    Axx.VERSION = '0.23.7';
     function newId() {
         if (typeof crypto.randomUUID === 'function')
             return crypto.randomUUID();
@@ -8440,7 +8440,7 @@ var Axx;
                 this.enableFollow(false);
                 return;
             }
-            const parts = this.app.store.data.settings.shortcut.split('+'), last = parts.at(-1);
+            const parts = String(this.app.store.data.settings.shortcut || '').split('+'), last = parts.at(-1);
             const match = last === 'Space' ? e.code === 'Space' : e.key.toUpperCase() === last;
             if (!this.app.bridge.available && e.ctrlKey && (parts.includes('Alt') ? e.altKey : e.shiftKey) && match && !e.repeat) {
                 e.preventDefault();
@@ -19742,7 +19742,7 @@ var Axx;
                 this.paintBody();
                 Axx.notch?.onAvatarDragMove?.({ pointerClientX: event.clientX, pointerClientY: event.clientY, localX: this.anchor.x, localY: this.anchor.y });
             }, true);
-            document.addEventListener('pointerup', event => {
+            document.addEventListener('pointerup', async event => {
                 const gesture = this.panelDrag || this.panelResize;
                 if (gesture && event.pointerId === gesture.id) {
                     event.preventDefault();
@@ -19759,15 +19759,15 @@ var Axx;
                 if (drag.target.hasPointerCapture?.(drag.id)) drag.target.releasePointerCapture(drag.id);
                 Axx.app.renderer.setPressed(false); Axx.app.renderer.releaseDrag();
                 if (!wasDrag) this.tap(); else {
-                    const beforeDragState = Axx.notch?.getState?.().physical;
-                    Axx.notch?.onAvatarDragEnd?.();
-                    if (beforeDragState === 'approach' && (Axx.notch?.isDockingOrDocked?.() || Axx.notch?.isDocked?.())) {
+                    const pointerMonitor = await Axx.app.bridge.command('notch_pointer_monitor', {}).catch(() => null);
+                    Axx.notch?.onAvatarDragEnd?.(pointerMonitor);
+                    if (Axx.notch?.isDockingOrDocked?.() || Axx.notch?.isDocked?.()) {
                         this.bodyMovePending = false;
                         return;
                     }
                     this.suppressClickUntil = performance.now() + 800;
                     const g = drag.geometry, scale = g.scaleFactor || 1;
-                    void Axx.app.bridge.command('desktop_move_body', { x: g.screenX + (this.anchor.x - drag.anchor.x) * scale, y: g.screenY + (this.anchor.y - drag.anchor.y) * scale })
+                    void Axx.app.bridge.command('desktop_move_body', { x: Number.isFinite(pointerMonitor?.screenX) ? pointerMonitor.screenX : g.screenX + (this.anchor.x - drag.anchor.x) * scale, y: Number.isFinite(pointerMonitor?.screenY) ? pointerMonitor.screenY : g.screenY + (this.anchor.y - drag.anchor.y) * scale })
                         .then(status => { this.geometry = status; })
                         .catch(error => { this.anchor = drag.anchor; this.paintBody(); Axx.app.toast(String(error)); })
                         .finally(() => { this.bodyMovePending = false; this.schedule(); });

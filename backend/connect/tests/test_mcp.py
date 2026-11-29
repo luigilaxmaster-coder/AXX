@@ -21,7 +21,7 @@ class MCPProcessTests(unittest.TestCase):
                     result = await session.initialize()
                     self.assertEqual(result.serverInfo.name, 'axx-connect')
                     tools = await session.list_tools()
-                    self.assertEqual({tool.name for tool in tools.tools}, {'axx_status', 'axx_list_capabilities', 'axx_execute_action', 'axx_get_task', 'axx_cancel_task', *read_only_aliases()})
+                    self.assertEqual({tool.name for tool in tools.tools}, {'axx_status', 'axx_list_capabilities', 'axx_execute_action', 'axx_get_task', 'axx_cancel_task', 'axx_subscription_status', 'axx_subscription_bridge', *read_only_aliases()})
                     metadata = {tool.name: tool for tool in tools.tools}
                     for name in read_only_aliases():
                         self.assertTrue(metadata[name].annotations.readOnlyHint)

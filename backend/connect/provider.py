@@ -172,8 +172,12 @@ def discover_codex():
     if explicit:
         candidates = [Path(explicit)]
     else:
-        base = Path(os.environ.get('APPDATA', '')) / 'npm/node_modules/@openai/codex/node_modules'
-        candidates = sorted(base.glob('@openai/codex-win32-*/vendor/*/bin/codex.exe'))
+        roots=[Path.home()/'AppData/Roaming']
+        if os.environ.get('APPDATA') and Path(os.environ['APPDATA']).is_absolute():roots.insert(0,Path(os.environ['APPDATA']))
+        candidates=[]
+        for root in dict.fromkeys(roots):
+            base=root/'npm/node_modules/@openai/codex/node_modules'
+            candidates.extend(sorted(base.glob('@openai/codex-win32-*/vendor/*/bin/codex.exe')))
     for path in candidates:
         if path.is_file() and path.suffix.lower() == '.exe':
             return path.resolve()
@@ -1147,8 +1151,10 @@ class CodexProvider:
             from .session_transport import claude_sessions
             return claude_sessions(cursor=cursor)
         if provider == 'antigravity':
-            return {'provider': provider, 'available': False, 'sessions': [],
-                    'reason': 'Falta conectar una CLI/ACP compatible de Antigravity. No se reutilizan tokens del IDE.'}
+            from .antigravity_transport import sessions
+            try:return sessions(cursor)
+            except (RuntimeError,OSError,TimeoutError) as exc:
+                return {'provider':provider,'available':False,'sessions':[],'reason':_safe_error(exc)}
         if provider != 'codex':
             raise ProviderError('INVALID_INPUT', 'Proveedor de sesiones desconocido.')
         health = self.status()
@@ -1189,6 +1195,13 @@ class CodexProvider:
                 raise ProviderError('SESSION_UNVERIFIED', 'No existe esa conversación local de Claude Code.')
             target = {'provider': provider, 'session_id': session_id, 'cwd': session['project']}
             model = 'claude-session-default'
+        elif provider == 'antigravity':
+            from .antigravity_transport import sessions
+            try:session=next((row for row in sessions()['sessions'] if row['id']==session_id),None)
+            except (RuntimeError,OSError,TimeoutError) as exc:raise ProviderError('PROVIDER_UNAVAILABLE',_safe_error(exc)) from exc
+            if not session:raise ProviderError('SESSION_UNVERIFIED','Antigravity no confirmó esa conversación local y su proyecto.')
+            target={'provider':provider,'session_id':session_id,'cwd':session['project']}
+            model='antigravity-session-default'
         else:
             raise ProviderError('PROVIDER_UNAVAILABLE', 'Este proveedor aún no tiene una conexión de sesiones validada.')
         return self.start({'request_id': body['request_id'], 'conversation_id': f'notch-{provider}:{session_id}',
@@ -1271,7 +1284,7 @@ class CodexProvider:
         with self.lock:
             if self.closed:
                 raise ProviderError('CLOSED', 'El proveedor está detenido.')
-            if not self.local_enabled and not (external_target and external_target.get('provider') == 'claude'):
+            if not self.local_enabled and not (external_target and external_target.get('provider') in {'claude','antigravity'}):
                 raise ProviderError('DISCONNECTED', 'Axx está desconectado localmente. Usa Reconectar para habilitar inferencia.')
             existing = self.db.execute('SELECT fingerprint,body_json FROM connect_runs WHERE request_id=?', (request_id,)).fetchone()
             memory = self._memory_binding(body, original_conversation_id, json.loads(existing['body_json']) if existing else None)
@@ -1334,6 +1347,17 @@ class CodexProvider:
         self.rpc_context.run = run
         try:
             target = run.get('external_target')
+            if target and target['provider']=='antigravity':
+                from .antigravity_transport import run as run_antigravity
+                with self.lock:
+                    self._assert_memory(run);run['state']='processing';self._event(run,'session/dispatched',{'provider':'antigravity','session_id':target['session_id']})
+                def agy_emit(delta):
+                    with self.lock:
+                        self._assert_memory(run);run['response']+=delta;self._event(run,'item/agentMessage/delta',{'delta':delta})
+                response=run_antigravity(target,message,run['_cancel'],run['_deadline'],agy_emit)
+                with self.lock:
+                    self._assert_memory(run);run.update(state='completed',response=response,inference_verified=True,thread_id=target['session_id']);self._event(run,'turn/completed',{'provider':'antigravity'});run['_done'].set()
+                return
             if target and target['provider'] == 'claude':
                 from .session_transport import run_claude_session
                 with self.lock:

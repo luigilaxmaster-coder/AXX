@@ -64,11 +64,12 @@
       if (!Number.isFinite(secs) || secs <= 0) return true;
       if (!NS?.isDockedPresentation(state) || !NS?.isNotchVisible(state)) return true;
       if (pointerInsideNotch || appearanceOpen) return true;
+      if (state.stageOpen) return true;
       if (state.interaction === 'dragActive' || state.interaction === 'dragEnter') return true;
       if (state.attention === 'approval' || state.attention === 'error') return true;
       try {
         const active = document.activeElement;
-        if (active && ui?.shellEl?.contains(active) && active.matches('input, textarea, select')) return true;
+        if (active && ui?.shellEl?.contains(active) && active.matches('input, textarea, select, :focus-visible')) return true;
       } catch {}
       return false;
     }
@@ -84,15 +85,18 @@
       const target = Boolean(nextFaded);
       if (idleFaded === target) return;
       idleFaded = target;
-      ui?.setIdleFade?.(idleFaded, prefs.idleFadeOpacity || 'subtle');
+      ui?.setIdleFade?.(idleFaded, prefs.idleFadeOpacity || 'subtle', prefs.idleFadeAction);
+      root.Axx?.app?.updateHitMap?.();
     }
 
     function scheduleIdleFade() {
-      clearIdleTimer();
       if (shouldPauseIdleFade()) {
+        clearIdleTimer();
         applyIdleFadeState(false);
         return;
       }
+      // Background media/progress snapshots are not user interaction.
+      if (idleTimer || idleFaded) return;
       const delayMs = Math.max(1000, Math.round(Number(prefs.idleFadeSeconds) * 1000));
       idleTimer = setTimeout(() => {
         idleTimer = null;
@@ -198,6 +202,8 @@
             surfaceScale: prefs.surfaceScale,
             expandedScalePercent: prefs.expandedScalePercent,
             compactWidthPx: prefs.compactWidthPx,
+            compactHeightPx: prefs.compactHeightPx,
+            expandedMaxHeightPx: prefs.expandedMaxHeightPx,
             surfaceShape: prefs.surfaceShape,
             cornerRadiusScale: prefs.cornerRadiusScale,
             topOffsetPx: prefs.topOffsetPx,
@@ -391,14 +397,44 @@
       if (prefs.preferredMonitor && prefs.preferredMonitor !== 'auto') return prefs.preferredMonitor;
       return state.displayId || 'primary';
     }
+    async function listMonitors() {
+      const result=await invokeNative('notch_monitors',{});
+      if(Array.isArray(result))monitorsCache=result.filter(m=>typeof m.id==='string'&&m.workWidth>0&&m.workHeight>0);
+      renderNow();return monitorsCache || [];
+    }
+    async function moveToMonitor(id) {
+      const monitors=await listMonitors();
+      const target=monitors.find(m=>m.id===id);
+      if(!target) {root.Axx?.app?.toast?.('Esta pantalla ya no está disponible. Actualiza la lista.');return false;}
+      wakeFromIdleFade(true);
+      if(state.snapshot&&state.displayId!==target.id){
+        const scale=target.scaleFactor||1;
+        dispatch({type:'RELOCATE_SNAPSHOT_POSITION',position:{displayId:target.id,screenX:target.workX+target.workWidth*scale/2,screenY:target.workY+target.workHeight*scale/2}});
+        NK?.persistSnapshot(state.snapshot);
+      }
+      setPreferences({preferredMonitor:target.id});
+      if(!NS?.isDockedPresentation(state)) {
+        const scale=target.scaleFactor||1;
+        const ack=await invokeNative('desktop_move_body',{x:target.workX+target.workWidth*scale/2,y:target.workY+target.workHeight*scale/2});
+        if(ack&&root.Axx?.resident){root.Axx.resident.geometry=ack;root.Axx.resident.schedule?.();}
+        dispatch({type:'DISPLAY_RESOLVED',displayId:target.id});
+      }
+      return true;
+    }
+    async function cycleMonitor(direction=1) {
+      const monitors=await listMonitors();if(monitors.length<2)return false;
+      const current=monitors.findIndex(m=>m.id===state.displayId);
+      return moveToMonitor(monitors[(Math.max(0,current)+(direction<0?-1:1)+monitors.length)%monitors.length].id);
+    }
 
     function syncNativeLayout(eff) {
-      const work = getWorkArea();
+      const targetDisplay = eff.displayId || resolvedDisplayId();
+      const targetMonitor = monitorsCache?.find(m=>m.id===targetDisplay || (targetDisplay==='primary'&&m.primary));
+      const work = targetMonitor ? {width:targetMonitor.workWidth,height:targetMonitor.workHeight} : getWorkArea();
       const winW = Math.min(Math.max(work.width, 320), 4096);
       const winH = Math.min(Math.max(work.height, 240), 4096);
       const anchorX = Math.round(winW / 2);
       const anchorY = eff.mode === 'free' ? Math.round(winH / 2) : 0;
-      const targetDisplay = eff.displayId || resolvedDisplayId();
       const sig = `${eff.mode}|${eff.epoch}|${eff.revision}|${winW}|${winH}|${state.size}|${state.stageOpen}|${targetDisplay}`;
       if (sig === lastNativeSig) {
         if (eff.mode === 'docking') {
@@ -428,6 +464,11 @@
         if (ack && typeof ack.dockEpoch === 'number' && ack.dockEpoch < state.dockEpoch) {
           perfStats.droppedAcks++;
           return;
+        }
+        if(ack?.dockEpoch===state.dockEpoch&&Number.isFinite(ack.geometryRevision)&&ack.geometryRevision<state.geometryRevision){perfStats.droppedAcks++;return;}
+        if(ack?.displayId) {
+          if(root.Axx?.resident)root.Axx.resident.geometry=ack;
+          dispatch({type:'DISPLAY_RESOLVED',displayId:ack.displayId});
         }
         if (eff.mode === 'docking' && state.physical === 'docking' && state.dockEpoch === eff.epoch) {
           dispatch({ type: 'NATIVE_GEOMETRY_ACK', epoch: eff.epoch, revision: eff.revision, tentacleLinks: 0 });
@@ -652,6 +693,7 @@
         mediaSnapshot: Axx.nativeMusic?.snapshot, mediaError: Axx.nativeMusic?.error, mediaReadError: Axx.nativeMusic?.readError,
         musicFloating: state.stageOpen && state.content === 'media',
         telemetryPending, telemetryError, portalReceipt,
+        monitors: monitorsCache || [],
         approachPull,
         privacyShield: Boolean(prefs.privacyCurtain)
       };
@@ -868,8 +910,13 @@
         dispatch({ type: 'SET_CONTENT_MODE', content, size: 'expanded', activate: true });
       },
       onPreferencesChange(patch) { setPreferences(patch); },
+      onListMonitors:listMonitors,
+      onMoveMonitor:moveToMonitor,
+      onCycleMonitor:cycleMonitor,
+      async onMoveToPointerMonitor(){const target=await invokeNative('notch_pointer_monitor',{});if(target?.id&&target.id!==state.displayId)await moveToMonitor(target.id);},
       onAppearanceChange(open) {
         appearanceOpen = Boolean(open);
+        wakeFromIdleFade(true);
         const ctx = collectContext();
         renderNow(computeTargets(state, ctx), ctx);
         root.Axx?.app?.updateHitMap?.();
@@ -1035,10 +1082,10 @@
       const visualKeys = [
         'styleDirection', 'surfaceTheme', 'material', 'accent', 'customAccentHex',
         'surfaceShape', 'borderStyle', 'horizontalAlign', 'compactMetrics',
-        'contrast', 'surfaceScale', 'density', 'motionIntensity',
+        'contrast', 'surfaceScale', 'expandedScalePercent', 'compactWidthPx', 'density', 'motionIntensity',
         'surfaceOpacity', 'topOffsetPx', 'cornerRadiusScale', 'glowIntensity',
         'fontPreset', 'soundProfile', 'ambientPulse', 'showQuickChatButton',
-        'showAvatarInNotch', 'idleFadeEnabled', 'idleFadeSeconds', 'idleFadeOpacity'
+        'showAvatarInNotch', 'idleFadeEnabled', 'idleFadeSeconds', 'idleFadeOpacity', 'idleFadeAction', 'compactHeightPx', 'expandedMaxHeightPx'
       ];
       const preset = {};
       for (const k of visualKeys) preset[k] = prefs[k];
@@ -1094,14 +1141,15 @@
       const ctx = collectContext();
       const layout = computeTargets(state, ctx);
       renderNow(layout, ctx);
-      ui?.setIdleFade?.(idleFaded, prefs.idleFadeOpacity || 'subtle');
-      scheduleIdleFade();
+      ui?.setIdleFade?.(idleFaded, prefs.idleFadeOpacity || 'subtle', prefs.idleFadeAction);
+      wakeFromIdleFade(true);
       root.Axx?.app?.updateHitMap?.();
       return prefs;
     }
 
     function togglePresentation(trigger = 'toggle') {
       if (!prefs.enabled) setPreferences({ enabled: true });
+      if (idleFaded && prefs.idleFadeAction === 'hide' && NS?.isDockedPresentation(state)) { wakeFromIdleFade(true); return state; }
       if (NS?.isDockedPresentation(state) && state.visibility === 'userHidden') {
         dispatch({ type: 'SET_VISIBILITY', visibility: 'normal' });
         return state;
@@ -1186,8 +1234,21 @@
       }
     }
 
-    function onAvatarDragEnd() {
+    function onAvatarDragEnd(target) {
       prevDragSample = null;
+      if(target?.id&&Number.isFinite(target.localY)) {
+        prefs=NK?NK.savePreferences({...prefs,preferredMonitor:target.id}):{...prefs,preferredMonitor:target.id};
+        dispatch({type:'DISPLAY_RESOLVED',displayId:target.id});
+        if(prefs.autoDockOnTopDrag&&target.localY<=32&&['free','approach'].includes(state.physical)) {
+          const snapshot=buildLiveSnapshot();
+          snapshot.freePosition={...snapshot.freePosition,displayId:target.id,screenX:target.screenX,screenY:target.screenY};
+          NK?.persistSnapshot(snapshot);
+          clearApproachTimer();
+          dispatch({type:'DOCK_COMMIT',snapshot,displayId:target.id});
+          return;
+        }
+        if(state.physical==='approach'){clearApproachTimer();dispatch({type:'DRAG_APPROACH_LEAVE'});return;}
+      }
       if (state.physical === 'approach') {
         const shouldCommit = approachDwellSatisfied || approachPull >= 0.25;
         clearApproachTimer();
@@ -1204,6 +1265,10 @@
 
     function interactiveRegions() {
       if (!NS?.isNotchVisible(state)) return [];
+      if (idleFaded && prefs.idleFadeAction === 'hide') {
+        const rect = ui?.revealEl?.getBoundingClientRect?.();
+        return rect && rect.width > 0 ? [{x:rect.x,y:rect.y,width:rect.width,height:rect.height}] : [];
+      }
       const regions = [];
       const rect = ui?.shellEl?.getBoundingClientRect?.();
       if (rect && rect.width > 0 && rect.height > 0) {
@@ -1269,6 +1334,7 @@
           ev.preventDefault();
           guardedToggle('hotkey');
         }
+        if(ev.altKey&&ev.shiftKey&&['ArrowLeft','ArrowRight'].includes(ev.key)){ev.preventDefault();void cycleMonitor(ev.key==='ArrowLeft'?-1:1);}
       });
 
       const handleFullscreen = (payload) => {
@@ -1324,6 +1390,9 @@
     const api = {
       init,
       openMusic,
+      listMonitors,
+      moveToMonitor,
+      cycleMonitor,
       getState: () => state,
       getPreferences: () => ({ ...prefs }),
       setPreferences,

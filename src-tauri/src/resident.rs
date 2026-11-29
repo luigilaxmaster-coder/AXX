@@ -309,6 +309,25 @@ fn apply(app: &AppHandle, resize: bool) -> Result<(), String> {
 pub fn accept_revision(current: (u64, u64), next_epoch: u64, next_revision: u64) -> bool {
     (next_epoch, next_revision) >= current
 }
+/// Windows may apply its suggested rectangle after WM_DPICHANGED, replacing the
+/// explicit destination size. Reconcile on the next UI turn using current state.
+pub fn reconcile_scale(app: &AppHandle) {
+    if !STABLE_SURFACE.load(Ordering::Relaxed) { return; }
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        // run_on_main_thread can execute inline during the DPI callback. Wait
+        // off the UI thread until Windows has committed its suggested rectangle.
+        std::thread::sleep(Duration::from_millis(150));
+        let current = handle.clone();
+        let _ = handle.run_on_main_thread(move || {
+            if STABLE_SURFACE.load(Ordering::Relaxed) {
+                if let Err(error) = apply(&current, true) {
+                    log::warn!("Resident DPI geometry reconciliation failed: {error}");
+                }
+            }
+        });
+    });
+}
 #[tauri::command]
 pub fn desktop_layout(
     app: AppHandle,
@@ -503,6 +522,22 @@ fn cursor() -> Option<(f64, f64)> {
     use windows_sys::Win32::{Foundation::POINT, UI::WindowsAndMessaging::GetCursorPos};
     let mut p = POINT { x: 0, y: 0 };
     (unsafe { GetCursorPos(&mut p) } != 0).then_some((p.x as f64, p.y as f64))
+}
+/// Physical cursor and monitor-local DIP coordinates, including negative origins
+/// and mixed DPI. Used only to place the resident after a deliberate drag.
+#[tauri::command]
+pub fn notch_pointer_monitor(app: AppHandle) -> Option<serde_json::Value> {
+    #[cfg(windows)]
+    {
+        let (x,y)=cursor()?;
+        let w=app.get_webview_window("main")?;
+        let (area,id)=nearest_named(&w,x,y);
+        Some(serde_json::json!({"id":id?,"screenX":x,"screenY":y,
+            "localX":(x-area.x)/area.scale,"localY":(y-area.y)/area.scale,
+            "workX":area.x,"workY":area.y,"workWidth":area.width/area.scale,"workHeight":area.height/area.scale,"scaleFactor":area.scale}))
+    }
+    #[cfg(not(windows))]
+    { let _=app; None }
 }
 pub fn summon(app: &AppHandle, follow: bool) -> Result<(), String> {
     let w = app

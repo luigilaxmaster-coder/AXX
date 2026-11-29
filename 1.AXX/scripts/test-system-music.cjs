@@ -6,7 +6,7 @@ const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-r
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const browser=await chromium.launch({headless:true,executablePath:process.env.AXX_TEST_CHROMIUM});
  try {
-  const page=await browser.newPage({viewport:{width:1300,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const page=await browser.newPage({viewport:{width:1300,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.stack));
   await page.addInitScript(()=>{
    window.controls=[];window.fixture={available:true,audioAvailable:true,peak:.4,currentId:'a',sessions:[{id:'a',app:'Browser',title:'Vídeo de prueba',playing:true,canPlay:true,canPause:true,canNext:false,canPrevious:false,canSeek:false,time:4,duration:60},{id:'b',app:'Player',title:'Otra pista',playing:false,canPlay:true,canPause:true,canNext:true,canPrevious:true,canSeek:true,time:0,duration:120}]};
    window.__TAURI__={core:{invoke:async(name,args)=>{
@@ -67,6 +67,7 @@ const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-r
   assert.equal(await page.evaluate(()=>controls.at(-1).command),'mute');
   await page.click('#notch-media-toggle');await page.waitForFunction(()=>!Axx.nativeMusic.pending);
   assert.equal(await page.evaluate(()=>controls.at(-1).command),'unmute');
+  await require('./notch/test-notch-personalization.cjs')(page);
   assert.deepEqual(errors,[]);
   fs.writeFileSync(path.join(dir,'report.json'),JSON.stringify({result:'PASS',kind:'browser-controlled-Windows-transport',phases:['compact','peek','expanded'],checks:['pause/resume','automatic app switching','one surface','movable','draft preserved','close does not stop','per-app mute fallback'],controls:await page.evaluate(()=>controls)},null,2));
   console.log('PASS: system music in three notch phases, movable mini-player, synchronized routing and drafts, native pause/resume and explicit per-app mute');

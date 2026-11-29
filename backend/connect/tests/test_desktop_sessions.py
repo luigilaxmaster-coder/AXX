@@ -13,6 +13,17 @@ from backend.connect.tests.test_provider import ControlledProvider
 
 
 class DesktopSessionTests(unittest.TestCase):
+    def test_codex_discovery_preserves_explicit_path_and_supports_isolated_appdata(self):
+        from backend.connect.provider import discover_codex
+        import os
+        with tempfile.TemporaryDirectory() as d,patch('backend.connect.provider.Path.home',return_value=Path(d)),patch.dict(os.environ,{'APPDATA':str(Path(d)/'isolated')}):
+            os.environ.pop('AXX_CODEX_PATH',None)
+            exe=Path(d)/'AppData/Roaming/npm/node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe'
+            exe.parent.mkdir(parents=True);exe.touch()
+            self.assertEqual(discover_codex(),exe.resolve())
+            os.environ['AXX_CODEX_PATH']=str(Path(d)/'missing.exe')
+            with self.assertRaises(ProviderError):discover_codex()
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.provider = ControlledProvider(None, Path(self.tmp.name)/'state.db', self.tmp.name)
@@ -86,9 +97,10 @@ class DesktopSessionTests(unittest.TestCase):
         self.assertNotIn('PRIVATE BODY', json.dumps(result))
 
     def test_antigravity_is_explicitly_unavailable_and_never_redirects(self):
-        self.assertFalse(self.provider.desktop_sessions('antigravity')['available'])
-        with self.assertRaises(ProviderError):
-            self.provider.start_desktop_session({'provider': 'antigravity', 'session_id': 'external', 'request_id': 'none', 'message': 'x'})
+        with patch('backend.connect.antigravity_transport.executable',return_value=None):
+            self.assertFalse(self.provider.desktop_sessions('antigravity')['available'])
+            with self.assertRaises(ProviderError):
+                self.provider.start_desktop_session({'provider': 'antigravity', 'session_id': 'external', 'request_id': 'none', 'message': 'x'})
         self.assertFalse(self.provider.live)
 
     def test_claude_adapter_shares_existing_run_events_and_does_not_touch_codex_settings(self):
