@@ -158,9 +158,13 @@ class ConnectHTTP:
                                                'revision': act['revision']})
             result = self.provider.start(body)
         elif path == '/axx-api/connect/cancel':
-            if set(body) - {'operation_id', 'request_id'}:
+            if set(body) - {'operation_id', 'request_id','prevent_late_admission'}:
                 raise ValueError('Unsupported cancellation fields')
-            result = self.provider.cancel(body['request_id']) if 'request_id' in body else self.service.cancel_task(body.get('operation_id'))
+            if 'prevent_late_admission' in body:
+                if 'request_id' not in body or type(body['prevent_late_admission']) is not bool:raise ValueError('Invalid pending-send cancellation')
+                result=self.provider.cancel(body['request_id'],prevent_late_admission=body['prevent_late_admission'])
+            else:
+                result = self.provider.cancel(body['request_id']) if 'request_id' in body else self.service.cancel_task(body.get('operation_id'))
         elif path == '/axx-api/connect/execute':
             result = self.service.execute(body)
         elif path == '/axx-api/connect/ui/complete':

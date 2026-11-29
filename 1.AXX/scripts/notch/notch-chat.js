@@ -110,10 +110,11 @@
         if(PROVIDER_META[saved.provider])provider=saved.provider;
         for(const row of (Array.isArray(saved.drafts)?saved.drafts:[]).slice(-50))if(Array.isArray(row)&&typeof row[0]==='string'&&row[0].length<200&&typeof row[1]==='string'&&row[1].length<=32000)drafts.set(row[0],row[1]);
         for(const row of (Array.isArray(saved.destinations)?saved.destinations:[]))if(Array.isArray(row)&&PROVIDER_META[row[0]]&&typeof row[1]==='string')destinations.set(row[0],row[1]);
+        for(const row of (Array.isArray(saved.requests)?saved.requests:[]).slice(-50))if(Array.isArray(row)&&typeof row[0]==='string'&&row[0].length<200&&typeof row[1]?.request_id==='string'&&/^[A-Za-z0-9_.:-]{1,128}$/.test(row[1].request_id))requests.set(row[0],{request_id:row[1].request_id,state:typeof row[1].state==='string'?row[1].state:'accepted'});
         if(typeof saved.enterToSend==='boolean')enterToggle.checked=saved.enterToSend;
       }
     }catch{}
-    function saveDrafts(){try{localStorage.setItem(DRAFT_KEY,JSON.stringify({provider,drafts:[...drafts].slice(-50),destinations:[...destinations],enterToSend:enterToggle.checked}));}catch{}}
+    function saveDrafts(){try{localStorage.setItem(DRAFT_KEY,JSON.stringify({provider,drafts:[...drafts].slice(-50),destinations:[...destinations],requests:[...requests].slice(-50).map(([key,value])=>[key,{request_id:value.request_id,state:value.state}]),enterToSend:enterToggle.checked}));return true;}catch{return false;}}
     enterToggle.addEventListener('change',saveDrafts);
     let nextCursor = null;
     let reconciliationNeeded = false;
@@ -240,6 +241,10 @@
       output.hidden = !response.textContent;
       status.textContent = selected?.active ? 'Esta conversación está trabajando. Actualiza cuando termine.' : selected ? 'Continuarás en la misma conversación.' : 'Selecciona una conversación para empezar.';
       session.value = selected?.id || ''; syncControls();
+      const pending=requests.get(key());
+      if(pending?.request_id&&!TERMINAL.has(pending.state)&&(!activeRun||TERMINAL.has(activeRun.state))){
+        activeRun={request_id:pending.request_id,state:'accepted',response:''};reconciliationNeeded=true;syncControls();void poll();
+      }
     }
     function showSessions() {
       const previousProject = project.value, previousId = selected?.id || destinations.get(provider);
@@ -354,6 +359,7 @@
     }
     let approvalSignature='';
     function acceptRun(run) {
+      if(!run||typeof run.request_id!=='string'||typeof run.state!=='string'||activeRun&&run.request_id!==activeRun.request_id)throw Error('El servidor no confirmó el identificador de este envío. Consulta su estado antes de repetir.');
       reconciliationNeeded = false;
       activeRun = run;
       const signature=JSON.stringify(run.approval_details||[]);
@@ -372,9 +378,9 @@
       }
       }
       response.textContent = run.response || ''; output.hidden = !response.textContent;
-      if (selected) requests.set(key(), { response: run.response || '', request_id: run.request_id });
+      if (selected) {requests.set(key(), { response: run.response || '', request_id: run.request_id,state:run.state });saveDrafts();}
       if (TERMINAL.has(run.state)) {
-        status.textContent = run.state === 'completed' ? 'Respuesta recibida en la misma conversación.' : run.error?.message || 'La solicitud terminó. Comprueba la conversación antes de volver a enviar.';
+        status.textContent = run.state === 'completed' ? 'Respuesta recibida en la misma conversación.' : run.state==='cancelled'&&run.admitted===false?'Envío detenido antes de admitirse. Tu borrador se conserva.':run.error?.message || 'La solicitud terminó. Comprueba la conversación antes de volver a enviar.';
         if (run.state === 'completed') { input.value = ''; remember(); }
         void refreshQuota();
       } else status.textContent = run.pending_approvals?.length ? 'El proveedor está esperando una decisión. Puedes detener la solicitud.' : 'Esperando respuesta…';
@@ -395,10 +401,16 @@
       stopCapture(); remember(); const request_id = crypto.randomUUID();
       reconciliationNeeded = false;
       activeRun = { request_id, state: 'accepted', response: '' }; response.textContent = ''; output.hidden = true; syncControls();
+      const previousRequest=requests.get(key());
+      requests.set(key(),{request_id,state:'accepted',response:''});
+      if(!saveDrafts()){
+        if(previousRequest)requests.set(key(),previousRequest);else requests.delete(key());
+        activeRun=null;syncControls();status.textContent='No se pudo guardar el identificador del envío. No se ha enviado el mensaje; revisa el almacenamiento local.';return;
+      }
       status.textContent = `Enviando a ${PROVIDER_META[provider].label}…`;
       try { acceptRun(await api('POST', 'session/start', { provider, session_id: selected.id, request_id, message: input.value.trim(),...(workMode.value==='project'?{mode:'project',deadline_seconds:Number(turnLimit.value)}:{}) })); if (!TERMINAL.has(activeRun.state)) void poll(); }
       catch (error) {
-        if (['BUSY', 'INVALID_INPUT', 'SESSION_UNVERIFIED', 'PROVIDER_UNAVAILABLE', 'AUTH_REQUIRED', 'DISCONNECTED', 'CLOSED', 'MEMORY_SCOPE_CHANGED'].includes(error.code)) {
+        if (['BUSY', 'INVALID_INPUT', 'SESSION_UNVERIFIED', 'PROVIDER_UNAVAILABLE', 'AUTH_REQUIRED', 'DISCONNECTED', 'CLOSED', 'MEMORY_SCOPE_CHANGED','CANCELLED'].includes(error.code)) {
           // These explicit admission rejections confirm that no turn was sent.
           acceptRun({ request_id, state: 'failed', response: '', error: { code: error.code, message: error.message } });
           return;
@@ -416,7 +428,7 @@
     project.addEventListener('change', () => { remember(); fillSessionList(); }); session.addEventListener('change', () => selectSession(session.value));
     refresh.addEventListener('click', () => { if (activeRun && !TERMINAL.has(activeRun.state)) void poll(); else {void load();void refreshQuota();} });
     moreSessions.addEventListener('click', () => { if (nextCursor) void load(true); });
-    cancel.addEventListener('click', async () => { if (!activeRun) return; stopCapture(); try { await api('POST', 'cancel', { request_id: activeRun.request_id }); void poll(); } catch (error) { status.textContent = error.message; } });
+    cancel.addEventListener('click', async () => { if (!activeRun) return; stopCapture(); try { acceptRun(await api('POST', 'cancel', { request_id: activeRun.request_id,prevent_late_admission:true }));if(!TERMINAL.has(activeRun.state))void poll(); } catch (error) { status.textContent = error.message; } });
     dictation.addEventListener('click', () => {
       if (capture.state === 'listening') { capture.finish?.(); return; }
       if (['starting', 'stopping'].includes(capture.state)) { stopCapture(); return; }

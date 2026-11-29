@@ -9,6 +9,21 @@ from backend.connect.provider import ProviderError
 
 
 class ProjectPermissionTests(unittest.TestCase):
+    def test_cancel_before_admission_survives_restart_and_blocks_late_dispatch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database=Path(directory)/'state.db';provider=ControlledProvider(None,database,directory)
+            try:
+                result=provider.cancel('pending-before-post',prevent_late_admission=True)
+                self.assertEqual(result['state'],'cancelled');self.assertFalse(result['admitted'])
+            finally:provider.close()
+            provider=ControlledProvider(None,database,directory)
+            try:
+                with self.assertRaises(ProviderError) as failure:
+                    provider.start({'request_id':'pending-before-post','conversation_id':'direct','model':'gpt-6.1-sol','message':'Do not dispatch'})
+                self.assertEqual(failure.exception.code,'CANCELLED');self.assertEqual(provider.rpc_calls,[])
+                with self.assertRaises(ProviderError) as legacy:provider.cancel('legacy-unknown')
+                self.assertEqual(legacy.exception.code,'NOT_FOUND')
+            finally:provider.close()
     def test_project_permission_requires_one_explicit_decision_and_never_changes_codex_login(self):
         with tempfile.TemporaryDirectory() as directory:
             provider=ControlledProvider(None,Path(directory)/'state.db',directory)

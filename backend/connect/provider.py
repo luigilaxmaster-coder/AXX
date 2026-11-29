@@ -249,6 +249,8 @@ class CodexProvider:
                     PRIMARY KEY(request_id,seq));
                 CREATE TABLE IF NOT EXISTS connect_settings (
                     key TEXT PRIMARY KEY, value_json TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS connect_request_cancellations (
+                    request_id TEXT PRIMARY KEY, cancelled_at REAL NOT NULL);
             ''')
             setting = self.db.execute("SELECT value_json FROM connect_settings WHERE key='provider_enabled'").fetchone()
             if setting:
@@ -1309,6 +1311,8 @@ class CodexProvider:
                 raise ProviderError('CLOSED', 'El proveedor está detenido.')
             if not self.local_enabled and not (external_target and external_target.get('provider') in {'claude','antigravity'}):
                 raise ProviderError('DISCONNECTED', 'Axx está desconectado localmente. Usa Reconectar para habilitar inferencia.')
+            if self.db.execute('SELECT 1 FROM connect_request_cancellations WHERE request_id=?',(request_id,)).fetchone():
+                raise ProviderError('CANCELLED','Este envío fue detenido antes de admitirse; no se enviará más tarde.')
             existing = self.db.execute('SELECT fingerprint,body_json FROM connect_runs WHERE request_id=?', (request_id,)).fetchone()
             memory = self._memory_binding(body, original_conversation_id, json.loads(existing['body_json']) if existing else None)
             if purpose in {'chat','voice'} and memory['memory_context_id'] is not None and memory['memory_context_id'] != original_conversation_id:
@@ -1818,10 +1822,16 @@ class CodexProvider:
             return [self._memory_projection(json.loads(row[0])) for row in self.db.execute(
                 'SELECT body_json FROM connect_runs ORDER BY created_at DESC LIMIT ?', (limit,)).fetchall()]
 
-    def cancel(self, request_id):
+    def cancel(self, request_id, *, prevent_late_admission=False):
+        if not isinstance(request_id,str) or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,128}',request_id) or type(prevent_late_admission) is not bool:
+            raise ProviderError('INVALID_INPUT','Identificador de cancelación inválido.')
         effects = []
         with self.lock:
             run = self.live.get(request_id)
+            if prevent_late_admission and not run and not self.db.execute('SELECT 1 FROM connect_runs WHERE request_id=?',(request_id,)).fetchone():
+                with self.db:self.db.execute('INSERT OR IGNORE INTO connect_request_cancellations VALUES (?,?)',(request_id,time.time()))
+                return {'request_id':request_id,'state':'cancelled','admitted':False,'response':'','pending_approvals':[],
+                        'approval_details':[],'effects_reverted':False}
             if run:
                 self._stop_forgotten(run)
             if run and (run['state'] not in TERMINAL or run.get('memory_forgotten')):

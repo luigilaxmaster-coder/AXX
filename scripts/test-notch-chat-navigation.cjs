@@ -17,6 +17,7 @@ const receipt={result:'FAIL',checks:[]};let browser;
    if(url.includes('/client/login')||url.endsWith('/login'))return{state:'authenticating'};
    if(url.endsWith('/session/start')){if(body.mode==='project')return window.pendingProject={request_id:body.request_id,state:'waiting_intervention',response:'',pending_approvals:['test-approval'],approval_details:[{approval_id:'test-approval',description:'Read-only test command: pwd',can_accept:true}]};return{request_id:body.request_id,state:'completed',response:'Reply from '+body.provider};}
    if(url.includes('/run?'))return window.pendingProject;
+   if(url.endsWith('/cancel'))return{request_id:body.request_id,state:'cancelled',admitted:false,pending_approvals:[],approval_details:[]};
    if(url.endsWith('/approval'))return window.pendingProject={request_id:body.request_id,state:'completed',response:'Reviewed tool done',pending_approvals:[],approval_details:[]};
    return{};
   };
@@ -52,6 +53,18 @@ const receipt={result:'FAIL',checks:[]};let browser;
  });
  await check('Back and navigation remain in view at the smallest configured panel',async()=>{
   await page.evaluate(()=>Axx.notch.setPreferences({expandedScalePercent:60,expandedMaxHeightPx:240}));const b=await page.locator('#notch-back-btn').boundingBox();assert(b&&b.y>=0&&b.y+b.height<=800);await page.locator('#notch-back-btn').click();assert.equal(await page.evaluate(()=>Axx.notch.getState().content),'home');
+ });
+ await check('Reload reconciles the saved request ID and cancellation blocks late admission',async()=>{
+  await chat();await page.evaluate(()=>Axx.notch.setPreferences({expandedScalePercent:90,expandedMaxHeightPx:0}));
+  await page.getByRole('combobox',{name:'Modo del agente'}).selectOption('project');await page.locator('#notch-chat-input').fill('Keep this unsent draft');await page.locator('#notch-chat-input').press('Enter');await page.getByRole('button',{name:'Aprobar una vez',exact:true}).waitFor();
+  const pendingId=await page.evaluate(()=>calls.filter(c=>c.url.endsWith('/session/start')).at(-1).body.request_id);
+  await prepare();await chat();await page.waitForFunction(()=>document.querySelector('.notch-chat-status').textContent.includes('No se pudo consultar'));
+  assert.equal(await page.evaluate(()=>calls.filter(c=>c.method==='POST').length),0);
+  assert(await page.locator('.notch-chat-send-btn').isDisabled());
+  const queries=await page.evaluate(()=>calls.filter(c=>c.url.includes('/run?')).map(c=>c.url));assert(queries.length&&queries.every(url=>url.includes(pendingId)));
+  await page.evaluate(()=>Axx.notch.setPreferences({expandedScalePercent:90,expandedMaxHeightPx:0}));await page.getByRole('button',{name:'Detener',exact:true}).click();
+  const stop=await page.evaluate(()=>calls.filter(c=>c.url.endsWith('/cancel')).at(-1));assert.equal(stop.body.request_id,pendingId);assert.equal(stop.body.prevent_late_admission,true);
+  assert.equal(await page.inputValue('#notch-chat-input'),'Keep this unsent draft');assert.equal(await page.locator('.notch-chat-send-btn').isDisabled(),false);
  });
  await check('Dragging the actual character control detaches instead of expanding',async()=>{
   const box=await page.locator('#notch-spine-btn').boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+box.width/2,box.y+90,{steps:8});await page.mouse.up();await page.waitForFunction(()=>Axx.notch.getState().physical==='free');
