@@ -2,7 +2,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const {createRequire}=require('node:module');
-const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/package.json'))('playwright');
+const {chromium}=(()=>{try{return require('playwright');}catch(error){if(error.code!=='MODULE_NOT_FOUND')throw error;return createRequire(path.join(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/package.json'))('playwright');}})();
 const root=path.resolve(__dirname,'..'),out=path.resolve(process.env.AXX_DOCK_EVIDENCE_DIR||'build/notch-docking-0.23.9');
 fs.mkdirSync(out,{recursive:true});
 const receipt={result:'FAIL',kind:'ISOLATED_SOURCE_DOCKING',checks:[]};

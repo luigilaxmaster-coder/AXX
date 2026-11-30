@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict'),{createRequire}=require('node:module');
-const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/package.json'))('playwright');
+const {chromium}=(()=>{try{return require('playwright');}catch(error){if(error.code!=='MODULE_NOT_FOUND')throw error;return createRequire(path.join(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/package.json'))('playwright');}})();
 const root=path.resolve(__dirname,'..'),out=path.join(root,'build/notch-docking-0.23.9');fs.mkdirSync(out,{recursive:true});
 const server=http.createServer((req,res)=>{const url=req.url.split('?')[0],file=url.startsWith('/scripts/')?require('../1.AXX/scripts/test-static-assets.cjs').scriptPath(url):path.join(root,'1.AXX/Axx.html');if(!fs.existsSync(file)){res.writeHead(404).end();return;}res.setHeader('Content-Type',/\.m?js$/.test(file)?'application/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(fs.readFileSync(file));});
 const receipt={result:'FAIL',checks:[]};let browser;
