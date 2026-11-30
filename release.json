@@ -1,6 +1,6 @@
 {
-  "version": "0.23.9",
-  "sha256": "2cdf140d4df6005b4021b201d4b72df085e7028c9291e9992836095461f8cfd0",
+  "version": "0.23.10",
+  "sha256": "784db134288c050a3a633fc2cb40347c6d974e1163b2041dda117b0e30c8175f",
   "prerelease": true,
-  "source_commit": "860b1ea71f7279150e8196259a77e9e296084adf"
+  "source_commit": "07a3d68b79edf693296072ed01fc60166e3b7514"
 }
