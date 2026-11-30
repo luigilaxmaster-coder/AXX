@@ -25,7 +25,7 @@ def run(target, message, cancel, deadline, emit, request_permission, usage_updat
         permission_mode='default', can_use_tool=permission, setting_sources=[],
         strict_mcp_config=True, mcp_servers={}, env=env,
         settings=json.dumps({'disableAllHooks':True,'permissions':{'ask':['*']}}),
-        extra_args={'disable-slash-commands':None}, max_turns=20, max_buffer_size=1024*1024)
+        extra_args={'disable-slash-commands':None,'no-chrome':None}, max_turns=20, max_buffer_size=1024*1024)
 
     async def work():
         response = ''

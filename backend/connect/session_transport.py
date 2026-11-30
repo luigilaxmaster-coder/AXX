@@ -156,7 +156,7 @@ def run_claude_session(target, message, cancel, deadline, emit, usage_update):
         raise RuntimeError('Claude Code CLI no está disponible.')
     args = [executable, '--print', '--resume', target['session_id'], '--output-format', 'stream-json',
             '--verbose', '--include-partial-messages', '--tools', '', '--permission-mode', 'dontAsk',
-            '--disable-slash-commands', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
+            '--disable-slash-commands', '--no-chrome', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
             '--setting-sources', '', '--settings', '{"disableAllHooks":true}']
     process = subprocess.Popen(args, cwd=target['cwd'], env=claude_environment(), shell=False,
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

@@ -276,7 +276,8 @@
         if(!percent&&(!Number.isFinite(amount)||amount<0))continue;
         row.dataset.level = pct <= 20 ? 'low' : pct <= 50 ? 'mid' : 'high';
         const heading = element('div', 'notch-usage-heading');
-        const windowName = window.label || (window.window_minutes === 300 ? '5 horas' : window.window_minutes === 10080 ? 'Semanal' : window.window_minutes ? `${window.window_minutes} min` : 'Ventana del proveedor');
+        const labels={'gemini-5h':'Gemini · 5 horas','gemini-weekly':'Gemini · semanal','3p-5h':'Claude y GPT · 5 horas','3p-weekly':'Claude y GPT · semanal'};
+        const windowName = labels[window.label] || window.label || (window.window_minutes === 300 ? '5 horas' : window.window_minutes === 10080 ? 'Semanal' : window.window_minutes ? `${window.window_minutes} min` : 'Ventana del proveedor');
         const value = element('strong', 'notch-usage-value'); value.append(element('b', '', percent?String(pct):amount.toLocaleString()), element('span', '', percent?'%':''));
         heading.append(element('span', 'notch-usage-label', windowName), value, element('span', 'notch-usage-caption', window.disabled?'deshabilitada':window.expired?'último saldo':'disponible'));
         row.append(heading);

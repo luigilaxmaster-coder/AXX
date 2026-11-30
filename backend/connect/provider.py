@@ -1131,7 +1131,8 @@ class CodexProvider:
                 report = max(candidates, key=lambda item:item.get('checked_at') or 0) if candidates else None
                 if report and result['connection'] == 'connected':
                     result.update(windows=report['windows'], available=report['available'], stale=report.get('stale',False),
-                                  quota_source=report['source'], quota_checked_at=report['checked_at'])
+                                  quota_source=report['source'], quota_checked_at=report['checked_at'],
+                                  reason='Último saldo recibido; espera un nuevo estado del cliente.' if report.get('stale') else '')
             else:
                 result = read_statusline(self.subscription_directory, provider) or result
                 if result['connection'] == 'unknown':

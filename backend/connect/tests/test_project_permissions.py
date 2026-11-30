@@ -70,6 +70,7 @@ class ProjectPermissionTests(unittest.TestCase):
         self.assertEqual(answer,'Done');options=captured[0]
         self.assertEqual(options.resume,'selected');self.assertEqual(options.permission_mode,'default')
         self.assertEqual(options.allowed_tools,[]);self.assertEqual(options.setting_sources,[])
+        self.assertIn('no-chrome',options.extra_args)
         self.assertEqual(options.env['ANTHROPIC_API_KEY'],'');self.assertIn('"ask": ["*"]',options.settings)
 
     def test_unknown_mode_is_rejected_before_any_provider_call(self):

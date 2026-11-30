@@ -6,11 +6,13 @@ Status-line receipts are client reports, not proof of a billing entitlement.
 from __future__ import annotations
 
 import argparse
+import base64
 from datetime import datetime
 import json
 import logging
 import math
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -64,7 +66,7 @@ def balance_window(entry, label, checked_at):
     delay=entry.get('reset_in_seconds')
     if reset is None and type(delay) in (int,float) and math.isfinite(delay) and 0<=delay<=366*86400:
         reset=checked_at+delay
-    row=dict(label=label,window_minutes=10080 if 'weekly' in label else 300 if 'five-hour' in label else None,
+    row=dict(label=label,window_minutes=10080 if 'weekly' in label else 300 if 'five-hour' in label or label.endswith('-5h') else None,
              resets_at=reset,disabled=entry.get('disabled') is True)
     if percentage is not None: row['remaining_percent']=percentage
     if amount is not None: row['remaining_amount']=amount
@@ -178,21 +180,45 @@ def claude_subscription():
     return result
 
 
-def bridge_setup(directory, provider):
+def _bridge_arguments(directory, provider):
     if provider not in ('claude', 'antigravity'):
         raise ValueError('Este proveedor no usa un puente de estado.')
-    import shlex
     args = [sys.executable]
     args += ['--subscription-statusline', provider] if getattr(sys, 'frozen', False) else [str(Path(__file__).resolve().parents[2] / 'scripts' / 'subscription-statusline.py'), provider]
     args += ['--state-dir', str(Path(directory).resolve())]
+    return args
+
+
+def windows_statusline_command(args):
+    """cmd /c callers such as Go escape embedded quotes as literal backslashes.
+
+    Prefer a metacharacter-free command. Paths needing quoting use an encoded
+    PowerShell program, so cmd receives no embedded quotes to misinterpret.
+    JSON still reaches the helper through UTF-8 stdin, never the command line.
+    """
+    if not args or any(not isinstance(arg,str) or not arg or any(ord(c)<32 for c in arg) for arg in args):
+        raise ValueError('Argumentos de estado inválidos.')
+    safe=lambda value:re.fullmatch(r'[A-Za-z0-9_:\\./+-]+',value) is not None
+    # Forward slashes also survive Claude Code's Git Bash status-line launcher.
+    if all(safe(arg) for arg in args): return ' '.join(arg.replace('\\','/') for arg in args)
+    shell=str(Path(os.environ.get('SystemRoot',r'C:\Windows'))/'System32/WindowsPowerShell/v1.0/powershell.exe').replace('\\','/')
+    if not safe(shell): raise ValueError('La ruta de Windows requiere configurar el estado manualmente.')
+    literal=lambda value:"'"+value.replace("'","''")+"'"
+    script='$OutputEncoding=[System.Text.UTF8Encoding]::new($false); [Console]::InputEncoding=$OutputEncoding; [Console]::In.ReadToEnd() | & '+ ' '.join(literal(arg) for arg in args)+'; exit $LASTEXITCODE'
+    encoded=base64.b64encode(script.encode('utf-16-le')).decode('ascii')
+    return shell+' -NoLogo -NoProfile -NonInteractive -EncodedCommand '+encoded
+
+
+def _legacy_windows_command(args):
+    return ' '.join('"' + argument + '\\' * (len(argument) - len(argument.rstrip('\\'))) + '"' for argument in args)
+
+
+def bridge_setup(directory, provider):
+    args=_bridge_arguments(directory,provider)
     if os.name == 'nt':
-        # statusLine is interpreted by cmd.exe, not merely the C argv parser.
-        # Quote every argument, including paths containing &, and reject cmd
-        # expansion/control characters rather than generating unsafe setup text.
-        if any(any(character in argument for character in '"%!\r\n\x00') for argument in args):
-            raise ValueError('La ruta no se puede representar de forma segura en statusLine.')
-        command = ' '.join('"' + argument + '\\' * (len(argument) - len(argument.rstrip('\\'))) + '"' for argument in args)
+        command=windows_statusline_command(args)
     else:
+        import shlex
         command = shlex.join(args)
     return dict(provider=provider, configuration={'statusLine': {'type': 'command', 'command': command}},
         settings_file='~/.claude/settings.json' if provider == 'claude' else '~/.gemini/antigravity-cli/settings.json',
@@ -217,10 +243,14 @@ def install_bridge(directory, provider, *, settings_path=None):
             raise ValueError('Los ajustes oficiales deben ser un objeto JSON.')
         desired = setup['configuration']['statusLine']
         existing = data.get('statusLine')
-        if existing and existing != desired:
+        owned=isinstance(existing,dict) and existing.get('type','command')=='command' and existing.get('command') in (
+            desired['command'],_legacy_windows_command(_bridge_arguments(directory,provider)) if os.name=='nt' else desired['command'],
+            ' '.join(_bridge_arguments(directory,provider)) if os.name=='nt' else desired['command'])
+        if existing and not owned:
             return dict(setup, conflict=True, configured=False,
                         instructions='Ya existe un statusLine. Se ha conservado; integra el bloque desde Configuración avanzada.')
-        data['statusLine'] = desired
+        migrated=owned and existing.get('command')!=desired['command']
+        data['statusLine'] = {**(existing if isinstance(existing,dict) else {}),**desired}
         target.parent.mkdir(parents=True, exist_ok=True)
         fd, temporary = tempfile.mkstemp(prefix='axx-status-', suffix='.tmp', dir=target.parent)
         try:
@@ -232,11 +262,12 @@ def install_bridge(directory, provider, *, settings_path=None):
             os.replace(temporary, target)
         finally:
             if os.path.exists(temporary): os.unlink(temporary)
-    return dict(setup, configured=True, conflict=False,
+    return dict(setup, configured=True, conflict=False, migrated_legacy=bool(migrated),
                 instructions='Estado conectado. La CLI enviará su próximo estado al iniciar o actualizar una sesión interactiva; no se ha enviado ningún mensaje.')
 
 
 def main(argv=None):
+    if hasattr(sys.stdout,'reconfigure'): sys.stdout.reconfigure(encoding='utf-8',errors='replace')
     parser = argparse.ArgumentParser(description='Puente local de suscripción desde el statusLine oficial; no inicia inferencia.')
     parser.add_argument('provider', choices=('claude', 'antigravity'))
     parser.add_argument('--state-dir', required=True)
@@ -246,10 +277,10 @@ def main(argv=None):
         if len(raw) > MAX_BYTES:
             raise ValueError('Estado demasiado grande.')
         snapshot = save_statusline(args.state_dir, args.provider, json.loads(raw))
-        print('AXX · ' + (snapshot['plan'] or 'Estado sincronizado'))
+        print('AXX | ' + (snapshot['plan'] or 'Estado sincronizado'))
         return 0
     except (ValueError, OSError, TypeError):
-        print('AXX · estado no disponible')
+        print('AXX | estado no disponible')
         return 1
 
 

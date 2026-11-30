@@ -6,10 +6,12 @@ import time
 import unittest
 import subprocess
 import sys
+import os
+import base64
 from unittest.mock import patch
 from contextlib import nullcontext
 
-from backend.connect.subscriptions import statusline_snapshot, save_statusline, read_statusline, bridge_setup, claude_subscription, install_bridge
+from backend.connect.subscriptions import statusline_snapshot, save_statusline, read_statusline, bridge_setup, claude_subscription, install_bridge, windows_statusline_command, _bridge_arguments, _legacy_windows_command
 from backend.connect.tests.test_provider import ControlledProvider
 from backend.connect.registry import tool_descriptors, validate
 from backend.connect.mcp_server import LocalAxxClient
@@ -18,6 +20,34 @@ from backend.connect.session_transport import claude_usage
 
 
 class SubscriptionTests(unittest.TestCase):
+    def test_windows_command_has_no_embedded_cmd_quotes_and_encodes_unsafe_paths(self):
+        self.assertEqual(windows_statusline_command(['C:\\Axx\\backend.exe','--status','plain']),r'C:/Axx/backend.exe --status plain')
+        args=["C:\\Axx's folder\\backend.exe",'--state-dir','C:\\space & %USERPROFILE%\\state']
+        command=windows_statusline_command(args)
+        self.assertNotIn('"',command);self.assertNotIn('%USERPROFILE%',command)
+        script=base64.b64decode(command.split()[-1]).decode('utf-16-le')
+        self.assertIn("Axx''s folder",script);self.assertIn('%USERPROFILE%',script)
+        for invalid in ([],[''],['bad\ncommand'],['bad\x00command']):
+            with self.assertRaises(ValueError):windows_statusline_command(invalid)
+
+    @unittest.skipUnless(os.name=='nt','Real cmd.exe bridge verification requires Windows')
+    def test_real_cmd_receives_json_with_spaces_and_metacharacters_in_state_path(self):
+        with tempfile.TemporaryDirectory(prefix='axx status & ') as directory:
+            command=bridge_setup(directory,'antigravity')['configuration']['statusLine']['command']
+            result=subprocess.run([os.environ['COMSPEC'],'/d','/c',command],input=json.dumps({'product':'antigravity','plan_tier':'Pro','quota':{'gemini-5h':{'remaining_fraction':.72}}}).encode('utf8'),capture_output=True,timeout=15)
+            self.assertEqual(result.returncode,0,result.stderr.decode('utf8',errors='replace'))
+            report=read_statusline(directory,'antigravity');self.assertEqual(report['windows'][0]['remaining_percent'],72)
+            self.assertEqual(report['windows'][0]['window_minutes'],300)
+
+    @unittest.skipUnless(os.name=='nt','Migration concerns Windows command syntax')
+    def test_owned_legacy_bridge_migrates_without_replacing_custom_fields(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target=Path(directory)/'settings.json'
+            target.write_text(json.dumps({'theme':'dark','statusLine':{'type':'command','command':_legacy_windows_command(_bridge_arguments(directory,'antigravity')),'padding':2,'stack_with_default':True}}))
+            result=install_bridge(directory,'antigravity',settings_path=target)
+            self.assertTrue(result['migrated_legacy']);self.assertTrue(result['configured'])
+            data=json.loads(target.read_text());self.assertEqual(data['theme'],'dark');self.assertEqual(data['statusLine']['padding'],2);self.assertTrue(data['statusLine']['stack_with_default'])
+            self.assertEqual(data['statusLine']['command'],bridge_setup(directory,'antigravity')['configuration']['statusLine']['command'])
     def test_claude_unified_windows_report_actual_utilization_and_reset(self):
         result=claude_usage({'rate_limit_info':{'status':'allowed','unifiedWindows':{
             'five_hour':{'utilization':.24,'resetsAt':2000000000},'seven_day':{'utilization':.13,'resetsAt':2000500000}}}})
@@ -50,6 +80,7 @@ class SubscriptionTests(unittest.TestCase):
                 with patch('backend.connect.subscriptions.claude_subscription',return_value={'connection':'connected','provider':'claude','plan':'Pro'}):
                     result=provider.subscription_status('claude')
                 self.assertEqual(result['plan'],'Pro');self.assertEqual(result['windows'][0]['remaining_percent'],75)
+                self.assertEqual(result['reason'],'')
                 self.assertFalse(result['stale'])
             finally:provider.close()
 

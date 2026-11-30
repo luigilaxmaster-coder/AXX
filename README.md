@@ -4,17 +4,17 @@
 <p align="center"><img src="docs/images/showcase/v0.23.9/01-hero.png" alt="The original Axx character and current notch, presented on a dark editorial canvas" width="100%" /></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Source%20Version-v0.23.9-informational?style=flat-square" alt="Source version 0.23.9" />
+  <img src="https://img.shields.io/badge/Source%20Version-v0.23.10-informational?style=flat-square" alt="Source version 0.23.10" />
   <img src="https://img.shields.io/badge/Windows-x64-242b38?style=flat-square" alt="Windows x64" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-36b8a5?style=flat-square" alt="MIT license for original Axx source" /></a><br />
-  <a href="docs/releases/0.23.9.md">Release notes</a> · <a href="https://github.com/luigilaxmaster-coder/AXX/actions/workflows/version-consistency.yml">Build checks</a> · <a href="docs/COMMAND-TRAINING.md">Hands-on scenarios</a>
+  <a href="docs/releases/0.23.10.md">Release notes</a> · <a href="https://github.com/luigilaxmaster-coder/AXX/actions/workflows/version-consistency.yml">Build checks</a> · <a href="docs/COMMAND-TRAINING.md">Hands-on scenarios</a>
 </p>
 
 <p align="center"><a href="#download-axx-for-windows">Download</a> · <a href="#get-started">Get started</a> · <a href="#one-companion-two-presentations">The notch</a> · <a href="#continue-your-coding-conversations">Coding agents</a> · <a href="#the-complete-feature-map">All features</a> · <a href="#make-it-yours">Personalization</a> · <a href="#android-companion">Android</a> · <a href="#development">Development</a></p>
 
 Talk, write, capture context and review actions through a 3D character or a compact notch. Axx brings together conversations, desktop tools, system media and coding projects while keeping the selected provider and execution permissions explicit.
 
-> **Axx is under active development.** Source and published Windows installer are both **v0.23.9**. Validation is recorded per feature; a working UI or build does not by itself certify every hardware-dependent behavior.
+> **Axx is under active development.** Source is **v0.23.10**; the published Windows installer is **v0.23.9**. Delivery of the newer source is pending publication. Validation is recorded per feature; a working UI or build does not by itself certify every hardware-dependent behavior.
 
 ## Download Axx for Windows
 
@@ -25,7 +25,7 @@ Run the installer and open Axx. Python and Node are not required. Choose an AI c
 
 Backend dependencies are installed with the app and do not require extraction on every launch. Windows may still scan them during startup. The native host allows up to 90 seconds for backend readiness and reports a startup error if that limit is exceeded.
 
-Source and published Windows installer are both **v0.23.9**. Android APKs remain local test artifacts until separately published. See [mobile setup and validation](docs/mobile/README.md) and the [version and release procedure](docs/RELEASING.md).
+Source is **v0.23.10**; the published Windows installer is **v0.23.9**. Delivery of the newer source is pending publication. Android APKs remain local test artifacts until separately published. See [mobile setup and validation](docs/mobile/README.md) and the [version and release procedure](docs/RELEASING.md).
 <!-- release:download:end -->
 
 ---
@@ -214,7 +214,11 @@ Pairing and each remote surface have separate authorization. Historical Samsung 
 
 [Pairing and build guide](docs/mobile/README.md) · [Compatibility protocol](docs/mobile/COMPATIBILITY-PROTOCOL.md) · [Physical acceptance records](docs/mobile/TRACKPAD-20261029.md)
 
-## What's new in 0.23.9
+## What's new in 0.23.10
+
+Windows status synchronization now works with the official Antigravity CLI's command launcher, including paths with spaces or shell metacharacters. **Sync** safely upgrades the previous Axx-generated command, preserving unrelated custom bars. Gemini and Claude/GPT quota groups have readable labels and disabled buckets are identified. [0.23.10 details](docs/releases/0.23.10.md).
+
+The complete 0.23.9 visual and functional update is included:
 
 This update fixes drag-to-notch docking, adds a continuous transition using the actual selected 3D character, and preserves its form, palette and finish. The magnetic receiver uses the same acceptance band as release; cancelled or failed transitions restore a usable presentation. `Alt + Shift + N` remains available.
 
@@ -222,7 +226,7 @@ It also fixes a reproduced SQLite concurrency fault that could break task-memory
 
 Regression checks cover concurrent task/generation reads through the real service connection, existing-profile status requests, database structural integrity, native Windows behavior and desktop/phone compatibility. Source tests, native acceptance, installed checks and publication receipts are recorded separately.
 
-[Docking, connections and tool review](docs/notch/IDENTITY-DOCKING-AND-CHAT-0.23.9.md) · [Repair details](docs/releases/0.23.9.md) · [0.23.7 notch/direct-chat update](docs/releases/0.23.7.md) · [Release archive](docs/releases/)
+[Docking, connections and tool review](docs/notch/IDENTITY-DOCKING-AND-CHAT-0.23.9.md) · [Windows state synchronization](docs/releases/0.23.10.md) · [0.23.9 redesign](docs/releases/0.23.9.md) · [Release archive](docs/releases/)
 
 ### About the images
 
@@ -279,6 +283,7 @@ The download changes after GitHub confirms the verified installer's hash. A sour
 <!-- release:history:start -->
 | Version | Delivery status | Changes and validation |
 | --- | --- | --- |
+| **0.23.10** | Source candidate | [Release details](docs/releases/0.23.10.md) |
 | **0.23.9** | Published · Windows x64 | [Release details](docs/releases/0.23.9.md) |
 | **0.23.8** | Archived notes | [Release details](docs/releases/0.23.8.md) |
 | **0.23.7** | Archived notes | [Release details](docs/releases/0.23.7.md) |
@@ -286,7 +291,6 @@ The download changes after GitHub confirms the verified installer's hash. A sour
 | **0.23.5** | Archived notes | [Release details](docs/releases/0.23.5.md) |
 | **0.23.4** | Archived notes | [Release details](docs/releases/0.23.4.md) |
 | **0.23.3** | Archived notes | [Release details](docs/releases/0.23.3.md) |
-| **0.23.2** | Archived notes | [Release details](docs/releases/0.23.2.md) |
 <!-- release:history:end -->
 
 [Full changelog](CHANGELOG.md) · [All release notes](docs/releases/)

@@ -30,8 +30,10 @@
           for (const win of windows) {
             const pct = win.remaining_percent; const percent=Number.isFinite(pct)&&pct>=0&&pct<=100;
             const amount=win.remaining_amount; if(!percent&&(!Number.isFinite(amount)||amount<0))continue;
-            const allowance = el('div'); const label = win.label || (win.window_minutes === 300 ? '5 horas' : win.window_minutes === 10080 ? 'Semanal' : 'Cuota del proveedor');
-            const caption = el('div', 'notch-row-between'); caption.append(el('span', '', label), el('strong', '', percent?`${pct}% disponible`:`${amount.toLocaleString()} disponibles`));
+            const labels={'gemini-5h':'Gemini · 5 horas','gemini-weekly':'Gemini · semanal','3p-5h':'Claude y GPT · 5 horas','3p-weekly':'Claude y GPT · semanal'};
+            const allowance = el('div'); const label = labels[win.label] || win.label || (win.window_minutes === 300 ? '5 horas' : win.window_minutes === 10080 ? 'Semanal' : 'Cuota del proveedor');
+            const suffix=win.disabled?'deshabilitada':win.expired?'último saldo':'disponible';
+            const caption = el('div', 'notch-row-between'); caption.append(el('span', '', label), el('strong', '', percent?`${pct}% · ${suffix}`:`${amount.toLocaleString()} · ${suffix}`));
             allowance.append(caption);
             if(percent){const meter = el('meter'); meter.min = 0; meter.max = 100; meter.value = pct; meter.setAttribute('aria-label', `${names[provider]} · ${label}`);allowance.append(meter);}
             if(win.disabled)allowance.append(el('small','notch-muted','Cuota deshabilitada por el proveedor'));
