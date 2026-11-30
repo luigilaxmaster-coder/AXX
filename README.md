@@ -7,10 +7,10 @@
   <img src="https://img.shields.io/badge/Source%20Version-v0.23.9-informational?style=flat-square" alt="Source version 0.23.9" />
   <img src="https://img.shields.io/badge/Windows-x64-242b38?style=flat-square" alt="Windows x64" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-36b8a5?style=flat-square" alt="MIT license for original Axx source" /></a><br />
-  <a href="docs/releases/0.23.9.md">Release notes</a> Â· <a href="https://github.com/luigilaxmaster-coder/AXX/actions/workflows/version-consistency.yml">Build checks</a> Â· <a href="docs/COMMAND-TRAINING.md">Hands-on scenarios</a>
+  <a href="docs/releases/0.23.9.md">Release notes</a> · <a href="https://github.com/luigilaxmaster-coder/AXX/actions/workflows/version-consistency.yml">Build checks</a> · <a href="docs/COMMAND-TRAINING.md">Hands-on scenarios</a>
 </p>
 
-<p align="center"><a href="#download-axx-for-windows">Download</a> Â· <a href="#get-started">Get started</a> Â· <a href="#one-companion-two-presentations">The notch</a> Â· <a href="#continue-your-coding-conversations">Coding agents</a> Â· <a href="#the-complete-feature-map">All features</a> Â· <a href="#make-it-yours">Personalization</a> Â· <a href="#android-companion">Android</a> Â· <a href="#development">Development</a></p>
+<p align="center"><a href="#download-axx-for-windows">Download</a> · <a href="#get-started">Get started</a> · <a href="#one-companion-two-presentations">The notch</a> · <a href="#continue-your-coding-conversations">Coding agents</a> · <a href="#the-complete-feature-map">All features</a> · <a href="#make-it-yours">Personalization</a> · <a href="#android-companion">Android</a> · <a href="#development">Development</a></p>
 
 Talk, write, capture context and review actions through a 3D character or a compact notch. Axx brings together conversations, desktop tools, system media and coding projects while keeping the selected provider and execution permissions explicit.
 
@@ -40,7 +40,7 @@ Source is **v0.23.9**; the published Windows installer is **v0.23.7**. Delivery 
 
 `Ctrl + Alt + Space` brings Axx back. `Alt + Shift + N` switches the character/notch presentation or reveals an auto-hidden notch. Shortcut availability depends on Windows and other applications.
 
-[Chat guide](docs/CHAT-WORKSPACE.md) Â· [Voice guide](docs/VOICE-CONVERSATION.md) Â· [Complete controls](1.AXX/MANUAL-COMPLETO.md)
+[Chat guide](docs/CHAT-WORKSPACE.md) · [Voice guide](docs/VOICE-CONVERSATION.md) · [Complete controls](1.AXX/MANUAL-COMPLETO.md)
 
 ## Explore the complete Axx workspace
 
@@ -54,7 +54,7 @@ Axx brings its functions into a searchable tool catalog: create, work, connect, 
 
 Code Studio combines Git projects, file navigation, Monaco editing, diffs, recoverable drafts, tests and project tools. Acts can have their own model, identity, voice and permissions. Team workflows retain task graphs, handoffs, resource limits, worktrees and review/integration steps. Language servers and debuggers require their corresponding installed services; a displayed control does not prove that external service is configured.
 
-[Code Studio](docs/evolution-3/docs/07_CODE_STUDIO.md) Â· [Acts and teams](docs/evolution-3-1-acts/ACTS-INTEGRATION.md)
+[Code Studio](docs/evolution-3/docs/07_CODE_STUDIO.md) · [Acts and teams](docs/evolution-3-1-acts/ACTS-INTEGRATION.md)
 
 ## Magic Pen and visual work
 
@@ -62,7 +62,7 @@ Code Studio combines Git projects, file navigation, Monaco editing, diffs, recov
 
 Select a region, point or lasso, add ink and review the context before asking a vision-capable model. Capture history, original images, annotations and exports retain separate state. The spatial surfaces add scene objects, asset browsing, diagrams, CAD and motion/timeline tools, with per-tool verification and export requirements.
 
-[Magic Pen](docs/MAGIC-PEN-DESKTOP.md) Â· [Spatial editors and assets](docs/evolution-3/docs/08_MAGIC_PEN_Y_ASSETS.md)
+[Magic Pen](docs/MAGIC-PEN-DESKTOP.md) · [Spatial editors and assets](docs/evolution-3/docs/08_MAGIC_PEN_Y_ASSETS.md)
 
 ## Conversations, voice and memory
 
@@ -70,7 +70,7 @@ Keep conversations, groups, drafts and attachments organized. Share selected con
 
 Reusable procedures, reviewed demonstrations, skills and goal contracts build on the existing execution and memory system. Observation, retained context, model submission and execution remain separate permissions.
 
-[Chat workspace](docs/CHAT-WORKSPACE.md) Â· [Voice](docs/VOICE-CONVERSATION.md) Â· [Reasoning and procedures](docs/REASONING-EVALUATION.md)
+[Chat workspace](docs/CHAT-WORKSPACE.md) · [Voice](docs/VOICE-CONVERSATION.md) · [Reasoning and procedures](docs/REASONING-EVALUATION.md)
 
 ## Your character and interface
 
@@ -80,7 +80,7 @@ Explore 24 forms, nine palettes, materials, lighting, size and motion. Preview a
 
 ## The complete feature map
 
-**[Open the full function reference â†’](docs/FEATURES.md)** for every registered interface entry, additional workspaces, prerequisites and implementation boundaries. The overview below covers the product's functional areas.
+**[Open the full function reference →](docs/FEATURES.md)** for every registered interface entry, additional workspaces, prerequisites and implementation boundaries. The overview below covers the product's functional areas.
 
 | Area | Functions | Guide |
 | --- | --- | --- |
@@ -98,7 +98,7 @@ Explore 24 forms, nine palettes, materials, lighting, size and motion. Preview a
 | **Workspaces** | Existing window, browser and VM staging surfaces and virtual-cursor modules; availability follows configured adapters. | [Workspace modules](1.AXX/scripts/workspaces/) |
 | **Everyday tools** | Notes, tasks, timer, focus sessions, stopwatch/laps, calculations, units and deterministic text transformations. | [Manual](1.AXX/MANUAL-COMPLETO.md) |
 | **Media and screen** | Shared system music, supported capture/recording controls and audio-reactive presentation. | [Controls](1.AXX/MANUAL-COMPLETO.md) |
-| **Learning and memory** | Demonstrations, reusable procedures, skill library, reasoning evaluation, goal contracts and reviewed capability proposals. | [Reasoning](docs/REASONING-EVALUATION.md) Â· [Workshop](docs/GENERATED-COMMANDS.md) |
+| **Learning and memory** | Demonstrations, reusable procedures, skill library, reasoning evaluation, goal contracts and reviewed capability proposals. | [Reasoning](docs/REASONING-EVALUATION.md) · [Workshop](docs/GENERATED-COMMANDS.md) |
 | **MCP and extensions** | Registered local capabilities, connection status, procedure/extension configuration and the existing executor. | [Local MCP](docs/MCP-LOCAL.md) |
 | **Phone and transfer** | Pairing, supported appearance/text sharing, file-transfer and explicitly authorized remote-control surfaces. | [Android](docs/mobile/README.md) |
 | **Telegram** | Account setup, permissions and desktop connection. Calls, voice notes and file workflows retain documented acceptance/implementation limits. | [Telegram](docs/TELEGRAM.md) |
@@ -128,7 +128,7 @@ The free presentation keeps Axx's 3D character, materials, motion and saved iden
 | **Peek** | A quick check or short interaction | A focused view of the active content |
 | **Expanded** | Chat, files, actions and configuration | Navigation, detailed controls and workspace panels |
 
-Move Axx with **Settings â†’ Size â†’ Display**, or drag the header to another screen. With Axx focused, `Alt + Shift + Left/Right` cycles connected displays. The chosen display is remembered when returning to the character. Closing a surface preserves its draft, conversation and playback state.
+Move Axx with **Settings → Size → Display**, or drag the header to another screen. With Axx focused, `Alt + Shift + Left/Right` cycles connected displays. The chosen display is remembered when returning to the character. Closing a surface preserves its draft, conversation and playback state.
 
 ## Continue your coding conversations
 
@@ -148,7 +148,7 @@ Claude usage updates from its official CLI events during conversations and revie
 
 **Code Studio** is Axx's integrated project/task workspace. **Direct chat** continues conversations owned by external clients. Their execution and approval boundaries remain distinct.
 
-[Direct-chat behavior](docs/notch/ADAPTIVE-NOTCH-AND-DIRECT-CHAT-0.23.7.md) Â· [Usage sources](docs/notch/SUBSCRIPTIONS-AND-COMPACT-POLISH.md) Â· [Code Studio](docs/evolution-3/docs/07_CODE_STUDIO.md)
+[Direct-chat behavior](docs/notch/ADAPTIVE-NOTCH-AND-DIRECT-CHAT-0.23.7.md) · [Usage sources](docs/notch/SUBSCRIPTIONS-AND-COMPACT-POLISH.md) · [Code Studio](docs/evolution-3/docs/07_CODE_STUDIO.md)
 
 ## Control the music already playing
 
@@ -167,15 +167,15 @@ Previous, next and seeking follow the selected session's capabilities. A Core Au
 | Setting | Controls |
 | --- | --- |
 | **Character** | 24 forms, nine palettes, finish, scale and motion; activity states preserve the saved identity |
-| **Notch size** | Mini, Compact, Balanced and Wide presets; expanded scale from 60â€“125% |
-| **Compact bar** | Automatic width or 184â€“440 logical pixels; automatic height or 28â€“52 logical pixels |
-| **Panel height** | Automatic sizing or a 240â€“800 logical-pixel limit, with readable text and scrolling |
+| **Notch size** | Mini, Compact, Balanced and Wide presets; expanded scale from 60–125% |
+| **Compact bar** | Automatic width or 184–440 logical pixels; automatic height or 28–52 logical pixels |
+| **Panel height** | Automatic sizing or a 240–800 logical-pixel limit, with readable text and scrolling |
 | **Appearance** | Material, accent, contrast, density, font, transparency, borders and reduced motion |
 | **Presence** | Always visible, dim after inactivity, or hide after the selected delay |
 | **Recovery** | Edge reveal area and `Alt + Shift + N`; writing and attention-required states keep the notch available |
 | **Profiles** | Save, restore, export and import personalization preferences |
 
-Find dimensions in **Settings â†’ Size** and visibility in **Settings â†’ Presence**. Content adapts to the chosen dimensions, with text kept at its normal readable size. Logical pixels follow the destination display's DPI.
+Find dimensions in **Settings → Size** and visibility in **Settings → Presence**. Content adapts to the chosen dimensions, with text kept at its normal readable size. Logical pixels follow the destination display's DPI.
 
 ## Choose your AI connection
 
@@ -190,7 +190,7 @@ Find dimensions in **Settings â†’ Size** and visibility in **Settings â†
 
 Text support does not imply vision, audio or every tool capability. A saved connection is not an inference test. Axx preserves an explicit provider/model selection rather than silently switching platforms after a failure. Personal API use follows the provider's terms and billing.
 
-[Provider setup](docs/PROVEEDORES-API-LOCAL.md) Â· [Prompt contracts](docs/PROMPT-CONTRACTS.md)
+[Provider setup](docs/PROVEEDORES-API-LOCAL.md) · [Prompt contracts](docs/PROMPT-CONTRACTS.md)
 
 ## Initiative and permissions
 
@@ -204,7 +204,7 @@ Desktop-control access is scoped to the chosen chat and destination, with the do
 - Sensitive effects retain their approval policies. Approved shell commands run with the Windows user's permissions.
 - Stopping pending work does not automatically roll back completed effects. Uncertain actions are not blindly replayed.
 
-[Initiative scope](docs/anticipation/IMPLEMENTATION-STATUS.md) Â· [Storage](docs/CHAT-WORKSPACE.md) Â· [Execution](docs/UNIFIED-EXECUTION.md)
+[Initiative scope](docs/anticipation/IMPLEMENTATION-STATUS.md) · [Storage](docs/CHAT-WORKSPACE.md) · [Execution](docs/UNIFIED-EXECUTION.md)
 
 ## Android companion
 
@@ -212,7 +212,7 @@ Current Android source: **0.2.15-companion, versionCode 36**. Android keeps its 
 
 Pairing and each remote surface have separate authorization. Historical Samsung A21s checks do not certify every phone, screen size or later APK.
 
-[Pairing and build guide](docs/mobile/README.md) Â· [Compatibility protocol](docs/mobile/COMPATIBILITY-PROTOCOL.md) Â· [Physical acceptance records](docs/mobile/TRACKPAD-20261029.md)
+[Pairing and build guide](docs/mobile/README.md) · [Compatibility protocol](docs/mobile/COMPATIBILITY-PROTOCOL.md) · [Physical acceptance records](docs/mobile/TRACKPAD-20261029.md)
 
 ## What's new in 0.23.9
 
@@ -222,13 +222,13 @@ It also fixes a reproduced SQLite concurrency fault that could break task-memory
 
 Regression checks cover concurrent task/generation reads through the real service connection, existing-profile status requests, database structural integrity, native Windows behavior and desktop/phone compatibility. Source tests, native acceptance, installed checks and publication receipts are recorded separately.
 
-[Docking, connections and tool review](docs/notch/IDENTITY-DOCKING-AND-CHAT-0.23.9.md) · [Repair details](docs/releases/0.23.9.md) Â· [0.23.7 notch/direct-chat update](docs/releases/0.23.7.md) Â· [Release archive](docs/releases/)
+[Docking, connections and tool review](docs/notch/IDENTITY-DOCKING-AND-CHAT-0.23.9.md) · [Repair details](docs/releases/0.23.9.md) · [0.23.7 notch/direct-chat update](docs/releases/0.23.7.md) · [Release archive](docs/releases/)
 
 ### About the images
 
 The gallery uses the original Axx character and current application components in isolated browser presentation scenes. UI labels are translated for this English documentation; project names, drafts and media metadata are examples. These images are not personal-session recordings or independent evidence of native execution.
 
-[Image sources, reproduction and hashes](docs/images/showcase/v0.23.9/README.md) Â· [Historical media](docs/images/showcase/README.md)
+[Image sources, reproduction and hashes](docs/images/showcase/v0.23.9/README.md) · [Historical media](docs/images/showcase/README.md)
 
 ## Development
 
@@ -270,7 +270,7 @@ Browser suites require Playwright and Chromium. Native, provider, microphone, sp
 
 </details>
 
-[Release procedure](docs/RELEASING.md) Â· [Architecture](docs/UNIFIED-EXECUTION.md) Â· [Dependency manifest](resources/dependency-manifest.json)
+[Release procedure](docs/RELEASING.md) · [Architecture](docs/UNIFIED-EXECUTION.md) · [Dependency manifest](resources/dependency-manifest.json)
 
 ## Release history
 
@@ -289,10 +289,10 @@ The download changes after GitHub confirms the verified installer's hash. A sour
 | **0.23.2** | Archived notes | [Release details](docs/releases/0.23.2.md) |
 <!-- release:history:end -->
 
-[Full changelog](CHANGELOG.md) Â· [All release notes](docs/releases/)
+[Full changelog](CHANGELOG.md) · [All release notes](docs/releases/)
 
 ## License and ownership
 
 Original Axx source is distributed under the **[MIT license](LICENSE)**. Human ownership and existing attributions are preserved. Third-party components, models and resources retain their own licenses and notices.
 
-[Third-party notices](src-tauri/resources/license-notices/) Â· [Component licenses](src-tauri/resources/licenses/)
+[Third-party notices](src-tauri/resources/license-notices/) · [Component licenses](src-tauri/resources/licenses/)
