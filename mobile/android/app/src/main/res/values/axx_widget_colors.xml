@@ -6,4 +6,6 @@
     <color name="axx_key_text">#FF202127</color>
     <color name="axx_key_accent">#FF7C5CFF</color>
     <color name="axx_key_accent_text">#FFFFFFFF</color>
+    <color name="axx_key_pressed">#FFD7DEE9</color>
+    <color name="axx_key_accent_pressed">#FF5B3FE0</color>
 </resources>

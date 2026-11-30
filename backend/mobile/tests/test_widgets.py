@@ -188,6 +188,39 @@ class ColourContractTests(unittest.TestCase):
         self.assertFalse({'Control', 'Alt', 'F4'} & allowed_keys, 'no shortcut-modifier keys are exposed on the home screen')
         self.assertIn('android:exported="false"', re.search(r'<receiver android:name=".AxxRemoteReceiver"[^>]*>', (base / 'AndroidManifest.xml').read_text(encoding='utf-8'))[0])
 
+    def test_home_screen_layouts_only_use_views_that_remoteviews_can_inflate(self):
+        # A launcher inflates widgets with RemoteViews, which refuses any class outside this list (for example a plain <View>),
+        # and the widget then shows "Problem loading widget".
+        allowed = {'AdapterViewFlipper', 'FrameLayout', 'GridLayout', 'GridView', 'LinearLayout', 'ListView', 'RelativeLayout', 'StackView',
+                   'ViewFlipper', 'AnalogClock', 'Button', 'Chronometer', 'ImageButton', 'ImageView', 'ProgressBar', 'TextClock', 'TextView'}
+        base = ROOT / 'mobile/android/app/src/main'
+        layouts = sorted((base / 'res/layout').glob('axx_*.xml'))
+        self.assertGreaterEqual(len(layouts), 5)
+        for layout in layouts:
+            tags = set(re.findall(r'<([A-Za-z.]+)[\s/>]', layout.read_text(encoding='utf-8')))
+            self.assertLessEqual(tags, allowed, f'{layout.name} uses {sorted(tags - allowed)}')
+        strings = (base / 'res/values/widget_strings.xml').read_text(encoding='utf-8')
+        for provider in sorted((base / 'res/xml').glob('axx_*_widget.xml')):
+            text = provider.read_text(encoding='utf-8')
+            for ref in re.findall(r'@layout/(\w+)', text):
+                self.assertTrue((base / 'res/layout' / f'{ref}.xml').is_file(), f'{provider.name} points to a missing layout {ref}')
+            for ref in re.findall(r'@string/(\w+)', text):
+                self.assertIn(f'name="{ref}"', strings, f'{provider.name} points to a missing string {ref}')
+        manifest = (base / 'AndroidManifest.xml').read_text(encoding='utf-8')
+        for name in re.findall(r'<receiver android:name="\.(\w+)"', manifest):
+            self.assertTrue((base / f'java/com/axx/mobile/{name}.java').is_file(), f'manifest receiver {name} has no class')
+        for name in re.findall(r'android:resource="@xml/(\w+)"', manifest):
+            if name.startswith('axx_'):
+                self.assertTrue((base / f'res/xml/{name}.xml').is_file(), name)
+        for drawable in ('axx_key_bg', 'axx_key_accent_bg'):
+            text = (base / f'res/drawable/{drawable}.xml').read_text(encoding='utf-8')
+            self.assertIn('state_pressed="true"', text, f'{drawable} shows no pressed feedback')
+        for scheme in ('values', 'values-night'):
+            colours = (base / f'res/{scheme}/axx_widget_colors.xml').read_text(encoding='utf-8')
+            for needed in re.findall(r'@color/(axx_\w+)', ''.join(p.read_text(encoding='utf-8') for p in (base / 'res/drawable').glob('axx_*.xml'))):
+                self.assertIn(f'name="{needed}"', colours, f'{scheme} lacks colour {needed}')
+        self.assertIn('android.permission.VIBRATE', manifest)
+
     def test_android_widget_mirrors_backend_colours_and_providers(self):
         java = (ROOT / 'mobile/android/app/src/main/java/com/axx/mobile/AxxAgentsWidget.java').read_text(encoding='utf-8')
         colours = re.search(r'COLORS = \{([^}]*)\}', java)[1]

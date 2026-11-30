@@ -6,31 +6,41 @@ import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.widget.Toast;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * One tap on a home-screen remote key. Android widgets cannot receive drags or hold a connection, so each tap
- * takes the PC's input lease, sends a fixed typed packet and releases it again. Everything goes through the same
- * /v1/control routes, TLS pin and PC-side approval as the in-app touchpad; the PC still refuses without its grant
- * and drops control the moment its own mouse or keyboard is used. Only keys from this allowlist exist, and the
- * receiver is not exported, so no other app can send them.
+ * One tap on a home-screen remote key. Android widgets cannot receive drags or hold a connection, so each tap goes
+ * through the PC's normal /v1/control routes: take (or keep, for rapid taps) the short input lease, confirm it, send
+ * one fixed typed packet, and let go shortly after the last tap. The PC still needs its own approval for this phone,
+ * drops control the moment its mouse or keyboard is used, and never replays input after an uncertain outcome.
+ * Only operations from the allowlist below exist, and this receiver is not exported, so no other app can send them.
  */
 public class AxxRemoteReceiver extends BroadcastReceiver {
     static final String ACTION = "com.axx.mobile.REMOTE_KEY";
     static final String EXTRA_OP = "op";
     private static final String[] KEYS = {"Escape", "Tab", "Backspace", "Enter", "Delete", "Space", "Meta",
         "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"};
-    // One tap at a time: a queue of repeated taps would replay input long after the user stopped.
-    private static final ThreadPoolExecutor WORK = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(1));
     private static final int MOVE_STEPS = 6, MOVE_STEP_PIXELS = 10, SCROLL_NOTCH = 120;
+    // The PC's lease lasts 3 s from each renewal. Reuse it for taps closer than this, and release shortly after the last tap.
+    private static final long REUSE_MS = 2000, RELEASE_AFTER_MS = 2200;
+    // One tap at a time: queued repeats would replay input long after the user stopped.
+    private static final ScheduledThreadPoolExecutor WORK = new ScheduledThreadPoolExecutor(1);
+    private static final ArrayBlockingQueue<Boolean> PENDING_TAPS = new ArrayBlockingQueue<>(2);
+
+    private static String leaseId, bootId;
+    private static long seq, renewedAt;
+    private static ScheduledFuture<?> release;
 
     private static JSONObject move(int x, int y) throws JSONException { return new JSONObject().put("type", "move").put("x", x).put("y", y); }
     private static JSONObject button(String name, boolean down) throws JSONException { return new JSONObject().put("type", "button").put("button", name).put("down", down); }
@@ -73,15 +83,31 @@ public class AxxRemoteReceiver extends BroadcastReceiver {
         JSONArray events;
         try { events = events(intent.getStringExtra(EXTRA_OP)); } catch (JSONException invalid) { return; }
         if (events == null) return;
-        PendingResult pending = goAsync();
         Context app = context.getApplicationContext();
+        if (!PENDING_TAPS.offer(Boolean.TRUE)) { buzz(app, false); return; }   // a third tap while two wait is dropped, never queued
+        buzz(app, true);   // the tap was received
+        PendingResult pending = goAsync();
         try {
             WORK.execute(() -> {
+                PENDING_TAPS.poll();
                 try { send(app, events); android.util.Log.i("AxxRemote", "sent " + events.length() + " events"); }
-                catch (Exception failure) { android.util.Log.w("AxxRemote", "not sent: " + failure.getClass().getSimpleName()); toast(app, describe(failure)); }
+                catch (Exception failure) {
+                    android.util.Log.w("AxxRemote", "not sent: " + failure.getClass().getSimpleName() + " " + String.valueOf(failure.getMessage()));
+                    buzz(app, false);
+                    toast(app, describe(failure));
+                }
                 finally { pending.finish(); }
             });
-        } catch (RejectedExecutionException busy) { pending.finish(); }
+        } catch (RejectedExecutionException busy) { PENDING_TAPS.poll(); pending.finish(); }
+    }
+
+    private static void buzz(Context context, boolean ok) {
+        try {
+            Vibrator vibrator = context.getSystemService(Vibrator.class);
+            if (vibrator == null || !vibrator.hasVibrator()) return;
+            vibrator.vibrate(ok ? VibrationEffect.createOneShot(12, VibrationEffect.DEFAULT_AMPLITUDE)
+                : VibrationEffect.createWaveform(new long[]{0, 60, 50, 60}, -1));
+        } catch (RuntimeException ignored) { /* haptics are a courtesy; the tap itself already ran */ }
     }
 
     private static String describe(Exception failure) {
@@ -97,35 +123,78 @@ public class AxxRemoteReceiver extends BroadcastReceiver {
 
     private static JSONObject data(JSONObject response) throws JSONException { return response.getJSONObject("data"); }
 
-    private static void send(Context context, JSONArray events) throws Exception {
+    private static boolean controlEnded(Exception failure) {
+        // Definite PC refusals made before any input is injected; safe to retry once on a fresh lease.
+        String message = failure instanceof IllegalStateException ? failure.getMessage() : null;
+        return message != null && (message.contains("terminó") || message.contains("Sesión distinta") || message.contains("caducó"));
+    }
+
+    private static synchronized void drop() { leaseId = bootId = null; seq = 0; renewedAt = 0; }
+
+    private static synchronized void cancelRelease() { if (release != null) { release.cancel(false); release = null; } }
+
+    private static synchronized void scheduleRelease(Context context) {
+        cancelRelease();
+        release = WORK.schedule(() -> releaseIfIdle(context), RELEASE_AFTER_MS, TimeUnit.MILLISECONDS);
+    }
+
+    private static synchronized void releaseIfIdle(Context context) {
+        if (leaseId == null || SystemClock.elapsedRealtime() - renewedAt < RELEASE_AFTER_MS - 100) return;
+        String lease = leaseId, boot = bootId;
+        drop();
+        try { AxxPcClient.exchange(AxxPcClient.load(context), "/v1/control/release", "POST", new JSONObject().put("lease_id", lease).put("boot_id", boot)); }
+        catch (Exception ignored) { /* the PC releases the input when the short lease expires */ }
+    }
+
+    private static void acquire(JSONObject profile) throws Exception {
+        JSONObject granted = data(AxxPcClient.exchange(profile, "/v1/control/acquire", "POST",
+            new JSONObject().put("request_id", UUID.randomUUID().toString()).put("visible", true)));
+        JSONObject lease = granted.optJSONObject("lease");
+        if (lease == null || !"granted".equals(lease.optString("state"))) throw new IllegalStateException("La PC no concedió el control.");
+        synchronized (AxxRemoteReceiver.class) { leaseId = lease.getString("lease_id"); bootId = granted.getString("boot_id"); seq = 0; renewedAt = 0; }
+    }
+
+    private static void confirm(JSONObject profile) throws Exception {
+        long started = SystemClock.elapsedRealtime();
+        JSONObject confirmed = data(AxxPcClient.exchange(profile, "/v1/control/renew", "POST",
+            new JSONObject().put("lease_id", leaseId).put("boot_id", bootId).put("visible", true)));
+        JSONObject nativeState = confirmed.optJSONObject("native"), confirmedLease = confirmed.optJSONObject("lease");
+        // Same checks as the in-app touchpad: this exact lease is live and nothing is left pressed on the PC.
+        if (nativeState == null || !nativeState.optBoolean("active") || confirmedLease == null || !leaseId.equals(confirmedLease.optString("lease_id"))
+                || !"granted".equals(confirmedLease.optString("state")))
+            throw new IllegalStateException("El control terminó antes de enviar. Inténtalo de nuevo.");
+        JSONArray keys = nativeState.optJSONArray("keys"), buttons = nativeState.optJSONArray("buttons");
+        if ((keys != null && keys.length() > 0) || (buttons != null && buttons.length() > 0)) throw new IllegalStateException("La PC mantiene una tecla pulsada; no se envió nada.");
+        if (SystemClock.elapsedRealtime() - started > confirmed.optLong("ttl_ms", 3000)) throw new IllegalStateException("La confirmación llegó tarde; no se envió nada.");
+        synchronized (AxxRemoteReceiver.class) { renewedAt = SystemClock.elapsedRealtime(); }
+    }
+
+    private static synchronized void send(Context context, JSONArray events) throws Exception {
         JSONObject profile = AxxPcClient.load(context);
         if (profile == null) throw new IllegalStateException("Enlaza tu PC en Axx Mobile primero.");
-        String leaseId = null, bootId = null;
-        try {
-            JSONObject granted = data(AxxPcClient.exchange(profile, "/v1/control/acquire", "POST",
-                new JSONObject().put("request_id", UUID.randomUUID().toString()).put("visible", true)));
-            JSONObject lease = granted.optJSONObject("lease");
-            if (lease == null || !"granted".equals(lease.optString("state"))) throw new IllegalStateException("La PC no concedió el control.");
-            leaseId = lease.getString("lease_id");
-            bootId = granted.getString("boot_id");
-            long started = SystemClock.elapsedRealtime();
-            JSONObject confirmed = data(AxxPcClient.exchange(profile, "/v1/control/renew", "POST",
-                new JSONObject().put("lease_id", leaseId).put("boot_id", bootId).put("visible", true)));
-            JSONObject nativeState = confirmed.optJSONObject("native");
-            JSONObject confirmedLease = confirmed.optJSONObject("lease");
-            // Same checks as the in-app touchpad: this exact lease is live and nothing is left pressed on the PC.
-            if (nativeState == null || !nativeState.optBoolean("active") || confirmedLease == null || !leaseId.equals(confirmedLease.optString("lease_id"))
-                    || !"granted".equals(confirmedLease.optString("state")))
-                throw new IllegalStateException("La PC cortó el control antes de enviar. Inténtalo de nuevo.");
-            JSONArray keys = nativeState.optJSONArray("keys"), buttons = nativeState.optJSONArray("buttons");
-            if ((keys != null && keys.length() > 0) || (buttons != null && buttons.length() > 0)) throw new IllegalStateException("La PC mantiene una tecla pulsada; no se envió nada.");
-            if (SystemClock.elapsedRealtime() - started > confirmed.optLong("ttl_ms", 3000)) throw new IllegalStateException("La confirmación llegó tarde; no se envió nada.");
-            AxxPcClient.exchange(profile, "/v1/control/events", "POST",
-                new JSONObject().put("lease_id", leaseId).put("boot_id", bootId).put("seq", 1).put("events", events));
-        } finally {
-            if (leaseId != null) {
-                try { AxxPcClient.exchange(profile, "/v1/control/release", "POST", new JSONObject().put("lease_id", leaseId).put("boot_id", bootId)); }
-                catch (Exception ignored) { /* the PC releases the input when the short lease expires */ }
+        cancelRelease();
+        for (int attempt = 0; ; attempt++) {
+            boolean reused = leaseId != null && SystemClock.elapsedRealtime() - renewedAt < REUSE_MS;
+            try {
+                if (!reused) { drop(); acquire(profile); }
+                confirm(profile);
+                long next = seq + 1;
+                AxxPcClient.exchange(profile, "/v1/control/events", "POST",
+                    new JSONObject().put("lease_id", leaseId).put("boot_id", bootId).put("seq", next).put("events", events));
+                seq = next;
+                renewedAt = SystemClock.elapsedRealtime();
+                scheduleRelease(context);
+                return;
+            } catch (Exception failure) {
+                // An uncertain outcome (timeout after sending) is never retried: input is not replayed.
+                boolean retry = reused && attempt == 0 && controlEnded(failure);
+                String stale = leaseId, staleBoot = bootId;
+                drop();
+                if (stale != null) {   // free the PC's lease now so the next tap does not meet "a session already exists"
+                    try { AxxPcClient.exchange(profile, "/v1/control/release", "POST", new JSONObject().put("lease_id", stale).put("boot_id", staleBoot)); }
+                    catch (Exception ignored) { /* it expires on its own within 3 s */ }
+                }
+                if (!retry) throw failure;
             }
         }
     }
