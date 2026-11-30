@@ -74,9 +74,9 @@ public class AxxWidgetsInstrumentedTest {
         View avatar = inflate(new RemoteViews(context.getPackageName(), R.layout.axx_avatar_widget));
         float density = context.getResources().getDisplayMetrics().density;
         ((ImageView) avatar.findViewById(R.id.avatar_image)).setImageBitmap(AxxAvatarWidget.render(context,
-            AxxAvatarWidget.sanitize(new JSONObject("{\"version\":1,\"form\":14,\"palette\":3,\"finish\":\"prism\"}")).put("saved_at", System.currentTimeMillis()), Math.round(305 * density), Math.round((200 - 112) * density)));
+            AxxAvatarWidget.sanitize(new JSONObject("{\"version\":1,\"form\":14,\"palette\":3,\"finish\":\"prism\"}")).put("saved_at", System.currentTimeMillis()), Math.round(305 * density), Math.round((260 - 112) * density)));
         avatar.findViewById(R.id.avatar_placeholder).setVisibility(View.GONE);
-        drawToFile(avatar, 305, 200, "avatar.png");
+        drawToFile(avatar, 305, 260, "avatar.png");
         View status = inflate(new RemoteViews(context.getPackageName(), R.layout.axx_agents_widget));
         ((ImageView) status.findViewById(R.id.axx_agents_image)).setImageBitmap(AxxStatusWidget.render(context, AxxStatusWidget.sanitize(new JSONObject(
             "{\"pc_name\":\"Mi PC\",\"media\":{\"state\":\"playing\",\"title\":\"Canción de ejemplo\",\"app\":\"Spotify\"},\"telegram\":{\"state\":\"on\"},\"approvals\":{\"pending\":2}}"), false)
@@ -233,6 +233,9 @@ public class AxxWidgetsInstrumentedTest {
             assertTrue(AxxAvatarWidget.description(look).contains(AxxAvatarWidget.PALETTE_NAMES[palette]));
         }
         assertNotNull(AxxAvatarWidget.render(context, null, 400, 200));
+        for (int form = 0; form < AxxAvatarClient.FORMS; form++)
+            for (int palette = 0; palette < AxxAvatarClient.PALETTES; palette++)
+                for (String finish : AxxAvatarClient.FINISHES) assertNotNull("missing still " + form + "/" + palette + "/" + finish, AxxAvatarWidget.still(context, form, palette, finish));
         assertEquals(AxxAvatarClient.FORMS - 1, AxxAvatarClient.wrap(0, -1, AxxAvatarClient.FORMS));
         assertEquals(0, AxxAvatarClient.wrap(AxxAvatarClient.FORMS - 1, 1, AxxAvatarClient.FORMS));
         JSONObject last = new JSONObject().put("version", 1).put("form", 23).put("palette", 0).put("finish", "smoke");
@@ -275,5 +278,72 @@ public class AxxWidgetsInstrumentedTest {
         receiver.onReceive(context, new Intent(AxxRefreshReceiver.ACTION).putExtra(AxxRefreshReceiver.EXTRA_WHAT, "format-disk"));
         receiver.onReceive(context, new Intent(AxxRefreshReceiver.ACTION).putExtra(AxxRefreshReceiver.EXTRA_WHAT, "avatar").putExtra(AxxRefreshReceiver.EXTRA_STEP, "not-a-step"));
         receiver.onReceive(context, new Intent("someone.else"));
+    }
+
+    @Test public void forcedLightAndDarkLooksReachEveryWidgetAndUnknownLooksAreRejected() throws Exception {
+        String before = AxxWidgetTheme.mode(context);
+        try {
+            AppWidgetManager manager = AppWidgetManager.getInstance(context);
+            JSONObject agents = AxxAgentsWidget.sanitize(new JSONObject("{\"version\":1,\"agents\":[{\"provider\":\"codex\",\"windows\":[{\"remaining_percent\":50}]}]}")).put("saved_at", System.currentTimeMillis());
+            for (String mode : new String[]{AxxWidgetTheme.DARK, AxxWidgetTheme.LIGHT, AxxWidgetTheme.AUTO}) {
+                AxxWidgetTheme.setMode(context, mode);
+                assertEquals(mode, AxxWidgetTheme.mode(context));
+                if (!AxxWidgetTheme.AUTO.equals(mode)) {
+                    boolean dark = AxxWidgetTheme.DARK.equals(mode);
+                    assertEquals(dark, AxxWidgetTheme.dark(context));
+                    Bitmap bitmap = AxxAgentsWidget.render(context, agents, 400, 300);
+                    assertEquals(dark ? 0xFF151922 : 0xFFFFFFFF, bitmap.getPixel(200, 3));   // the surface, above the first row
+                }
+                assertClickable(inflate(new AxxKeyboardWidget().views(context)), new AxxKeyboardWidget().ids());
+                assertClickable(inflate(new AxxTouchpadWidget().views(context)), new AxxTouchpadWidget().ids());
+                assertClickable(inflate(AxxChatWidget.views(context, manager, 0)), new int[]{R.id.chat_write, R.id.chat_refresh});
+                assertClickable(inflate(AxxAvatarWidget.views(context, manager, 0)), new int[]{R.id.avatar_finish, R.id.avatar_form_next});
+                assertNotNull(AxxStatusWidget.views(context, manager, 0));
+            }
+            for (String bad : new String[]{"neon", "", "DARK", null}) {
+                try { AxxWidgetTheme.setMode(context, bad); fail("unknown look accepted: " + bad); } catch (IllegalArgumentException expected) { /* closed list */ }
+            }
+        } finally {
+            AxxWidgetTheme.setMode(context, before);
+        }
+    }
+
+    @Test public void agentsNeverShowARestartedWindowAsCurrentAndNameTheAgeOfTheClientReport() throws Exception {
+        double now = System.currentTimeMillis() / 1000.0;
+        JSONObject state = AxxAgentsWidget.sanitize(new JSONObject()
+            .put("version", 1).put("agents", new JSONArray()
+                .put(new JSONObject().put("provider", "claude").put("checked_at", now - 20 * 3600).put("windows", new JSONArray()
+                    .put(new JSONObject().put("label", "5 horas").put("remaining_percent", 99).put("resets_at", now - 15 * 3600))
+                    .put(new JSONObject().put("label", "Semanal").put("remaining_percent", 95).put("resets_at", now + 100 * 3600))))
+                .put(new JSONObject().put("provider", "antigravity").put("checked_at", now - 20 * 3600).put("windows", new JSONArray()
+                    .put(new JSONObject().put("label", "5 horas").put("remaining_percent", 98).put("resets_at", now - 14 * 3600))))
+                .put(new JSONObject().put("provider", "codex").put("checked_at", now - 60).put("windows", new JSONArray()
+                    .put(new JSONObject().put("label", "5 horas").put("remaining_percent", 40).put("resets_at", now + 3600)))))).put("saved_at", System.currentTimeMillis());
+        String description = AxxAgentsWidget.description(state);
+        assertTrue(description, description.contains("Claude Code: 95% · Semanal · 20 h"));
+        assertTrue(description, description.contains("Antigravity: Reiniciada, sin dato · 20 h"));
+        assertTrue(description, description.contains("Codex: 40% · 5 horas."));
+        assertTrue(!description.contains("99%") && !description.contains("98%"));
+        assertTrue(description, description.contains("el dato más antiguo, de hace 20 h"));
+        assertTrue(AxxAgentsWidget.finished(new JSONObject().put("resets_at", now - 5)));
+        assertTrue(!AxxAgentsWidget.finished(new JSONObject().put("resets_at", now + 500)));
+        assertEquals("", AxxAgentsWidget.reportAge(new JSONObject().put("checked_at", now - 600)));
+        assertNotNull(AxxAgentsWidget.render(context, state, 600, 420));
+    }
+
+    @Test public void writesDarkPreviewImagesForTheKeyWidgets() throws Exception {
+        String before = AxxWidgetTheme.mode(context);
+        try {
+            AxxWidgetTheme.setMode(context, AxxWidgetTheme.DARK);
+            drawToFile(inflate(new AxxKeyboardWidget().views(context)), 305, 330, "keyboard_dark.png");
+            View avatar = inflate(AxxAvatarWidget.views(context, AppWidgetManager.getInstance(context), 0));
+            float density = context.getResources().getDisplayMetrics().density;
+            ((ImageView) avatar.findViewById(R.id.avatar_image)).setImageBitmap(AxxAvatarWidget.render(context,
+                AxxAvatarWidget.sanitize(new JSONObject("{\"version\":1,\"form\":16,\"palette\":1,\"finish\":\"obsidian\"}")).put("saved_at", System.currentTimeMillis()), Math.round(305 * density), Math.round((260 - 112) * density)));
+            avatar.findViewById(R.id.avatar_placeholder).setVisibility(View.GONE);
+            drawToFile(avatar, 305, 260, "avatar_dark.png");
+        } finally {
+            AxxWidgetTheme.setMode(context, before);
+        }
     }
 }

@@ -71,7 +71,7 @@ public class AxxChatWidget extends AppWidgetProvider {
     }
 
     static Bitmap render(Context context, JSONObject state, int width, int height) {
-        boolean dark = (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        boolean dark = AxxWidgetTheme.dark(context);
         int ink = dark ? 0xFFEDF0F6 : 0xFF202127, muted = dark ? 0xFFA7B0BF : 0xFF666A75, bubble = dark ? 0xFF222A38 : 0xFFEEF1F6, accentInk = 0xFF2A1F05;
         float density = context.getResources().getDisplayMetrics().density;
         float font = Math.min(1.3f, Math.max(0.85f, context.getResources().getConfiguration().fontScale));
@@ -159,6 +159,7 @@ public class AxxChatWidget extends AppWidgetProvider {
         views.setOnClickPendingIntent(R.id.chat_voice, activity(context, 12, new Intent(context, AxxQuickInputActivity.class).putExtra(AxxQuickInputActivity.EXTRA_MODE, "chat").putExtra(AxxQuickInputActivity.EXTRA_VOICE, true)));
         views.setOnClickPendingIntent(R.id.chat_refresh, PendingIntent.getBroadcast(context, 13,
             new Intent(context, AxxRefreshReceiver.class).setAction(AxxRefreshReceiver.ACTION).putExtra(AxxRefreshReceiver.EXTRA_WHAT, "chat"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        AxxWidgetTheme.style(context, views, new int[]{R.id.chat_voice, R.id.chat_refresh}, new int[]{R.id.chat_write});
         return views;
     }
 

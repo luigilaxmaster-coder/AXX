@@ -9,6 +9,8 @@ import android.widget.RemoteViews;
 public class AxxTouchpadWidget extends AxxRemoteWidget {
     @Override int layout() { return R.layout.axx_remote_pad_widget; }
     @Override int codeBase() { return 100; }
+    @Override int[] accents() { return new int[]{R.id.pad_click}; }
+    @Override int[] plainExtras() { return new int[]{R.id.pad_full}; }
     @Override int[] ids() {
         return new int[]{R.id.pad_up, R.id.pad_down, R.id.pad_left, R.id.pad_right, R.id.pad_click, R.id.pad_double, R.id.pad_right_click, R.id.pad_scroll_up, R.id.pad_scroll_down};
     }

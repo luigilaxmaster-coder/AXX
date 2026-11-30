@@ -314,6 +314,13 @@
       const option = (text, checked, onChange) => { const label = el('label', 'widgets-hide'), box = el('input'); box.type = 'checkbox'; box.checked = checked; box.addEventListener('change', () => onChange(box.checked)); label.append(box, ' ' + text); options.append(label); };
       option('Tomar control al abrir el touchpad', acquireOnOpen, value => { acquireOnOpen = value; write(KEYS.acquire, value); });
       option('Ocultar saldos y mensajes en los widgets de inicio', hideBalances, value => { hideBalances = value; write(KEYS.hidden, value); pushNative(true); pushChat(true); });
+      if (typeof transport?.setWidgetTheme === 'function') {
+        const label = el('label', 'widgets-hide'), select = el('select'); select.setAttribute('aria-label', 'Aspecto de los widgets de inicio');
+        for (const [value, text] of [['auto', 'Automático (como el teléfono)'], ['light', 'Claro'], ['dark', 'Oscuro']]) { const item = el('option', '', text); item.value = value; select.append(item); }
+        Promise.resolve(transport.getWidgetTheme?.()).then(result => { if (result?.mode) select.value = result.mode; }).catch(() => {});
+        select.addEventListener('change', async () => { try { await transport.setWidgetTheme({mode: select.value}); } catch { select.value = 'auto'; } });
+        label.append('Aspecto de los widgets de inicio ', select); options.append(label);
+      }
       const home = el('div', 'widgets-home'), homeNote = el('p', 'hint');
       if (typeof transport?.pinWidget === 'function') {
         for (const [kind, label, description] of PINS) {

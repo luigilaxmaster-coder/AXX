@@ -9,6 +9,7 @@ import android.widget.RemoteViews;
 public class AxxKeyboardWidget extends AxxRemoteWidget {
     @Override int layout() { return R.layout.axx_remote_keys_widget; }
     @Override int codeBase() { return 200; }
+    @Override int[] accents() { return new int[]{R.id.key_enter, R.id.key_type}; }
     @Override int[] ids() {
         return new int[]{R.id.key_esc, R.id.key_tab, R.id.key_backspace, R.id.key_enter, R.id.key_left, R.id.key_up, R.id.key_down, R.id.key_right,
             R.id.key_copy, R.id.key_paste, R.id.key_undo, R.id.key_selectall, R.id.key_alttab, R.id.key_desktop, R.id.key_win, R.id.key_delete, R.id.key_space};

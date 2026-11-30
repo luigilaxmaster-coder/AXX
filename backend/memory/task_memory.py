@@ -1,5 +1,6 @@
 """Durable task generations. Mutations belong to the caller's SQL transaction."""
 import json
+import sqlite3
 import time
 
 
@@ -24,9 +25,13 @@ def ensure(db):
 def state(db, task_id):
     task_id = _identifier(task_id)
     # Read projections also run on command connections initialized before this feature.
-    exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_task_scopes'").fetchone()
-    row = db.execute('SELECT generation,forgetting,operation_id,result_json,forgotten_at FROM memory_task_scopes WHERE task_id=?',
-                     (task_id,)).fetchone() if exists else None
+    # Asking the table directly is cheaper than scanning sqlite_master on every call (status checks hundreds of references).
+    try:
+        row = db.execute('SELECT generation,forgetting,operation_id,result_json,forgotten_at FROM memory_task_scopes WHERE task_id=?',
+                         (task_id,)).fetchone()
+    except sqlite3.OperationalError as error:
+        if 'no such table' not in str(error): raise
+        row = None
     result = {'task_id': task_id, 'generation': row[0] if row else 0,
               'forgetting': bool(row[1]) if row else False, 'operation_id': row[2] if row else None,
               'forgotten_at': float(row[4] or 0) if row else 0.0}
@@ -138,8 +143,13 @@ def chat_dependencies(db, owner, generation):
     if 'shared_messages' in tables and 'memory_dependencies' in {item[1] for item in db.execute('PRAGMA table_info(shared_messages)')}:
         for item in db.execute('SELECT memory_dependencies FROM shared_messages WHERE memory_task_id=? AND memory_generation=? AND invalidated=0 AND requires_review=0', (owner,generation)).fetchall():
             references.extend(json.loads(item[0]))
+    checked = set()
     for reference in references:
-        assert_current(db, reference)
+        # The same reference is often repeated across messages; checking it once gives the same answer.
+        key = json.dumps(reference, sort_keys=True, default=str)
+        if key not in checked:
+            checked.add(key)
+            assert_current(db, reference)
     unique = {(owner,generation):{'task_id':owner,'generation':generation}}
     for reference in references:
         key = (reference['task_id'],reference['generation'])

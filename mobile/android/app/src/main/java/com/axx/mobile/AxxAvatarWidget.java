@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -112,8 +113,17 @@ public class AxxAvatarWidget extends AppWidgetProvider {
             + FINISH_NAMES[Math.max(0, java.util.Arrays.asList(AxxAvatarClient.FINISHES).indexOf(state.optString("finish")))] + ". Actualizado " + age(state.optLong("saved_at", 0)) + ".";
     }
 
+    /** The still of one form in one palette and finish, or null if the asset is missing (the orb then stands in). */
+    static Bitmap still(Context context, int form, int palette, String finish) {
+        try (java.io.InputStream in = context.getAssets().open("avatar-forms/f" + form + "-p" + palette + "-" + finish + ".webp")) {
+            return BitmapFactory.decodeStream(in);
+        } catch (Exception missing) {
+            return null;
+        }
+    }
+
     static Bitmap render(Context context, JSONObject state, int width, int height) {
-        boolean dark = (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        boolean dark = AxxWidgetTheme.dark(context);
         int ink = dark ? 0xFFEDF0F6 : 0xFF202127, muted = dark ? 0xFFA7B0BF : 0xFF666A75;
         float density = context.getResources().getDisplayMetrics().density;
         float font = Math.min(1.3f, Math.max(0.85f, context.getResources().getConfiguration().fontScale));
@@ -131,39 +141,47 @@ public class AxxAvatarWidget extends AppWidgetProvider {
         int palette = state.optInt("palette"), form = state.optInt("form");
         int[] colors = new int[4];
         for (int i = 0; i < 4; i++) colors[i] = Color.parseColor(PALETTE_COLORS[palette][i]);
-        // The orb: a soft sphere lit by the palette. The 3D shape itself only exists on the PC, so its name is shown beside it.
-        float diameter = Math.min(height - 2 * pad, width * 0.36f), cx = pad + diameter / 2f, cy = height / 2f;
-        paint.setShader(new RadialGradient(cx - diameter * 0.18f, cy - diameter * 0.2f, diameter * 0.75f, new int[]{colors[1], colors[0], colors[2]}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-        canvas.drawCircle(cx, cy, diameter / 2f, paint);
-        paint.setShader(null);
-        paint.setColor(colors[3]);
-        paint.setAlpha(110);
-        canvas.drawOval(new RectF(cx - diameter * 0.28f, cy - diameter * 0.36f, cx - diameter * 0.02f, cy - diameter * 0.18f), paint);
-        paint.setAlpha(255);
-        float left = pad + diameter + 14 * density, room = width - left - pad, y = pad + 10 * density * font;
+        String finishKey = state.optString("finish");
+        float diameter = Math.min(height - 2 * pad, width * 0.42f), cx = pad + diameter / 2f, cy = height / 2f;
+        Bitmap still = still(context, form, palette, finishKey);
+        if (still != null) {
+            // The real shape: a still of the desktop's own renderer (scripts/generate-avatar-forms.cjs), not an approximation.
+            canvas.drawBitmap(still, null, new RectF(cx - diameter / 2f, cy - diameter / 2f, cx + diameter / 2f, cy + diameter / 2f), paint);
+        } else {
+            paint.setShader(new RadialGradient(cx - diameter * 0.18f, cy - diameter * 0.2f, diameter * 0.75f, new int[]{colors[1], colors[0], colors[2]}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx, cy, diameter / 2f, paint);
+            paint.setShader(null);
+        }
+        float left = pad + diameter + 14 * density, room = width - left - pad;
+        String label = PALETTE_NAMES[palette] + " · " + FINISH_NAMES[Math.max(0, java.util.Arrays.asList(AxxAvatarClient.FINISHES).indexOf(finishKey))];
+        words.setTypeface(Typeface.DEFAULT_BOLD);
+        words.setTextSize(14 * density * font);
+        float small = 12 * density * font, dots = 12 * density, gap = 4 * density;
+        int lines = height - 2 * pad > 2 * 14 * density * font + 2 * small + dots + 3 * gap ? 2 : 1;   // the name gets two lines only when they fit
+        StaticLayout name = StaticLayout.Builder.obtain(FORMS[form], 0, FORMS[form].length(), words, (int) Math.max(10, room)).setMaxLines(lines)
+            .setEllipsize(TextUtils.TruncateAt.END).setAlignment(Layout.Alignment.ALIGN_NORMAL).build();
+        float total = small + gap + name.getHeight() + gap + small + gap + dots;
+        float y = Math.max(pad, (height - total) / 2f);
+        words.setTypeface(Typeface.DEFAULT);
         words.setTextSize(10 * density * font);
         words.setColor(muted);
-        words.setTypeface(Typeface.DEFAULT);
-        canvas.drawText("FORMA " + (form + 1) + "/" + AxxAvatarClient.FORMS, left, y, words);
-        words.setTextSize(15 * density * font);
+        canvas.drawText(TextUtils.ellipsize("FORMA " + (form + 1) + "/" + AxxAvatarClient.FORMS + " · " + age(state.optLong("saved_at", 0)), words, room, TextUtils.TruncateAt.END).toString(), left, y + 10 * density * font, words);
+        y += small + gap;
         words.setTypeface(Typeface.DEFAULT_BOLD);
+        words.setTextSize(14 * density * font);
         words.setColor(ink);
-        StaticLayout name = StaticLayout.Builder.obtain(FORMS[form], 0, FORMS[form].length(), words, (int) Math.max(10, room)).setMaxLines(2)
-            .setEllipsize(TextUtils.TruncateAt.END).setAlignment(Layout.Alignment.ALIGN_NORMAL).build();
-        canvas.save(); canvas.translate(left, y + 4 * density); name.draw(canvas); canvas.restore();
-        y += 4 * density + name.getHeight() + 14 * density * font;
-        words.setTextSize(12 * density * font);
+        canvas.save(); canvas.translate(left, y); name.draw(canvas); canvas.restore();
+        y += name.getHeight() + gap;
         words.setTypeface(Typeface.DEFAULT);
+        words.setTextSize(12 * density * font);
         words.setColor(muted);
-        String label = PALETTE_NAMES[palette] + " · " + FINISH_NAMES[Math.max(0, java.util.Arrays.asList(AxxAvatarClient.FINISHES).indexOf(state.optString("finish")))];
-        canvas.drawText(TextUtils.ellipsize(label, words, room, TextUtils.TruncateAt.END).toString(), left, y, words);
+        canvas.drawText(TextUtils.ellipsize(label, words, room, TextUtils.TruncateAt.END).toString(), left, y + 10 * density * font, words);
+        y += small + gap;
         float dot = 5 * density;
         for (int i = 0; i < 4; i++) {
             paint.setColor(colors[i]);
-            canvas.drawCircle(left + dot + i * (dot * 2 + 4 * density), y + 12 * density * font, dot, paint);
+            canvas.drawCircle(left + dot + i * (dot * 2 + 4 * density), y + dot, dot, paint);
         }
-        words.setTextSize(10 * density * font);
-        canvas.drawText("Actualizado " + age(state.optLong("saved_at", 0)), left, height - 4 * density, words);
         return bitmap;
     }
 
@@ -176,7 +194,7 @@ public class AxxAvatarWidget extends AppWidgetProvider {
         Bundle options = manager.getAppWidgetOptions(id);
         float density = context.getResources().getDisplayMetrics().density;
         int widthDp = options == null ? 250 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250);
-        int heightDp = options == null ? 180 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180);
+        int heightDp = options == null ? 260 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180);
         float width = Math.max(150, widthDp) * density, height = Math.max(60, heightDp - 112) * density;   // two key rows take the rest
         float shrink = (float) Math.min(1.0, Math.sqrt(MAX_PIXELS / (double) (width * height)));
         JSONObject state = read(context);
@@ -191,6 +209,7 @@ public class AxxAvatarWidget extends AppWidgetProvider {
         views.setOnClickPendingIntent(R.id.avatar_palette_next, step(context, 34, "palette+"));
         views.setOnClickPendingIntent(R.id.avatar_finish, step(context, 35, "finish"));
         views.setOnClickPendingIntent(R.id.avatar_sync, step(context, 36, "sync"));
+        AxxWidgetTheme.style(context, views, new int[]{R.id.avatar_form_prev, R.id.avatar_form_next, R.id.avatar_palette_prev, R.id.avatar_palette_next, R.id.avatar_sync}, new int[]{R.id.avatar_finish});
         return views;
     }
 

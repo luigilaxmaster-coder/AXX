@@ -16,6 +16,8 @@ public abstract class AxxRemoteWidget extends AppWidgetProvider {
     abstract int[] ids();
     abstract String[] ops();
     abstract int codeBase();
+    int[] accents() { return new int[0]; }
+    int[] plainExtras() { return new int[0]; }
     void extras(Context context, RemoteViews views) {}
 
     final RemoteViews views(Context context) {
@@ -28,6 +30,12 @@ public abstract class AxxRemoteWidget extends AppWidgetProvider {
             views.setOnClickPendingIntent(ids[i], PendingIntent.getBroadcast(context, codeBase() + i, send, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         }
         extras(context, views);
+        java.util.List<Integer> plain = new java.util.ArrayList<>();
+        for (int id : ids) { boolean accent = false; for (int a : accents()) accent |= a == id; if (!accent) plain.add(id); }
+        for (int id : plainExtras()) plain.add(id);
+        int[] plainKeys = new int[plain.size()];
+        for (int i = 0; i < plainKeys.length; i++) plainKeys[i] = plain.get(i);
+        AxxWidgetTheme.style(context, views, plainKeys, accents());
         return views;
     }
 

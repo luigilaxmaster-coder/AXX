@@ -45,6 +45,8 @@ Capacitor.Plugins.AxxTransport.request=async args=>{
 };
 Capacitor.Plugins.AxxTransport.updateWidgets=async args=>{nativeCalls.push(structuredClone(args));};
 Capacitor.Plugins.AxxTransport.pinWidget=async args=>{nativeCalls.push({pin:args});return {requested:pinRequested};};
+Capacitor.Plugins.AxxTransport.getWidgetTheme=async()=>({mode:'dark'});
+Capacitor.Plugins.AxxTransport.setWidgetTheme=async args=>{nativeCalls.push({theme:args});return args;};
 Capacitor.Plugins.AxxTransport.launchTarget=async()=>{const target=launchValue;launchValue='';return target?{target}:{};};
 ''' % json.dumps(BOARD)
 
@@ -233,7 +235,12 @@ class WidgetsUI(unittest.TestCase):
         page.locator('#widgets-edit').click()
         page.get_by_label('Ocultar saldos y mensajes en los widgets de inicio').check()
         page.wait_for_function('()=>nativeCalls.some(c=>c.snapshot?.hidden===true)&&nativeCalls.some(c=>c.chat?.hidden===true)')
-        for kind in ('agents', 'touchpad', 'keyboard', 'chat'):
+        select = page.get_by_label('Aspecto de los widgets de inicio')
+        page.wait_for_function("()=>document.querySelector('[aria-label=\"Aspecto de los widgets de inicio\"]').value==='dark'")
+        self.assertEqual(['auto', 'light', 'dark'], select.locator('option').evaluate_all('o=>o.map(x=>x.value)'))
+        select.select_option('light')
+        page.wait_for_function("()=>nativeCalls.some(c=>c.theme?.mode==='light')")
+        for kind in ('agents', 'touchpad', 'keyboard', 'chat', 'avatar', 'status'):
             page.locator(f'[data-pin={kind}]').click()
             page.wait_for_function('(k)=>nativeCalls.some(c=>c.pin?.kind===k)', arg=kind)
         self.assertIn('Confirma el widget', page.locator('.widgets-home .hint').last.inner_text())

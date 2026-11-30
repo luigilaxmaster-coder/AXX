@@ -159,7 +159,7 @@ public class AxxStatusWidget extends AppWidgetProvider {
     }
 
     static Bitmap render(Context context, JSONObject state, int width, int height) {
-        boolean dark = (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        boolean dark = AxxWidgetTheme.dark(context);
         int background = dark ? 0xFF151922 : 0xFFFFFFFF, ink = dark ? 0xFFEDF0F6 : 0xFF202127, muted = dark ? 0xFFA7B0BF : 0xFF666A75;
         float density = context.getResources().getDisplayMetrics().density;
         float font = Math.min(1.3f, Math.max(0.85f, context.getResources().getConfiguration().fontScale));

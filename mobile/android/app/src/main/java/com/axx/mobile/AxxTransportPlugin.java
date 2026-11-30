@@ -223,6 +223,24 @@ public class AxxTransportPlugin extends Plugin {
         call.resolve(result);
     }
 
+    /** The home-screen widgets' look: "auto" follows the phone, "light" and "dark" force one. Presentation only. */
+    @PluginMethod public void getWidgetTheme(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("mode", AxxWidgetTheme.mode(getContext()));
+        call.resolve(result);
+    }
+
+    @PluginMethod public void setWidgetTheme(PluginCall call) {
+        try {
+            AxxWidgetTheme.setMode(getContext(), call.getString("mode"));
+            JSObject result = new JSObject();
+            result.put("mode", AxxWidgetTheme.mode(getContext()));
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject(error.getMessage() == null ? "No se pudo cambiar el aspecto" : error.getMessage());
+        }
+    }
+
     @PluginMethod public void pinWidget(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             try {

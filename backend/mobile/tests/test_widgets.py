@@ -251,6 +251,12 @@ class ColourContractTests(unittest.TestCase):
         registry = (ROOT / 'backend/connect/registry.py').read_text(encoding='utf-8')
         self.assertIn("string(enum=['obsidian', 'prism', 'smoke'])", registry)
         self.assertEqual(['obsidian', 'prism', 'smoke'], re.findall(r'"(\w+)"', re.search(r'FINISHES = \{([^}]*)\}', client)[1]))
+        stills = base / 'assets/avatar-forms'
+        for form in range(24):
+            for palette in range(9):
+                for finish in ('obsidian', 'prism', 'smoke'):
+                    still = stills / f'f{form}-p{palette}-{finish}.webp'
+                    self.assertTrue(still.is_file() and still.read_bytes()[8:12] == b'WEBP', still.name)
         layout = (base / 'res/layout/axx_avatar_widget.xml').read_text(encoding='utf-8')
         for view in set(re.findall(r'R\.id\.(avatar_\w+)', java)):
             self.assertIn('@+id/' + view + '"', layout, view)
@@ -279,6 +285,31 @@ class ColourContractTests(unittest.TestCase):
         self.assertNotIn('setExact', refresh)
         agents = (base / 'java/com/axx/mobile/AxxAgentsWidget.java').read_text(encoding='utf-8')
         self.assertIn('STALE_MS = 20L * 60_000L', agents)   # two missed ticks mean the data is shown as older
+
+    def test_widget_look_is_a_closed_preference_applied_to_every_widget_surface(self):
+        base = ROOT / 'mobile/android/app/src/main'
+        theme = (base / 'java/com/axx/mobile/AxxWidgetTheme.java').read_text(encoding='utf-8')
+        self.assertEqual({'auto', 'light', 'dark'}, set(re.findall(r'(?:AUTO|LIGHT|DARK) = "(\w+)"', theme)))
+        for name in ('axx_widget_bg_light', 'axx_widget_bg_dark', 'axx_key_bg_light', 'axx_key_bg_dark'):
+            self.assertTrue((base / f'res/drawable/{name}.xml').is_file(), name)
+        for layout in ('axx_remote_pad_widget', 'axx_remote_keys_widget', 'axx_chat_panel_widget', 'axx_avatar_widget'):
+            self.assertIn('@+id/axx_root"', (base / f'res/layout/{layout}.xml').read_text(encoding='utf-8'), layout)
+        for name in ('AxxRemoteWidget', 'AxxChatWidget', 'AxxAvatarWidget'):
+            self.assertIn('AxxWidgetTheme.style(', (base / f'java/com/axx/mobile/{name}.java').read_text(encoding='utf-8'), name)
+        for name in ('AxxAgentsWidget', 'AxxStatusWidget', 'AxxChatWidget', 'AxxAvatarWidget'):
+            java = (base / f'java/com/axx/mobile/{name}.java').read_text(encoding='utf-8')
+            self.assertIn('AxxWidgetTheme.dark(context)', java, name)
+            self.assertNotIn('UI_MODE_NIGHT_YES;', java, name)   # no widget decides the look on its own
+        plugin = (base / 'java/com/axx/mobile/AxxTransportPlugin.java').read_text(encoding='utf-8')
+        self.assertIn('void setWidgetTheme', plugin)
+        self.assertIn('void getWidgetTheme', plugin)
+
+    def test_agent_widget_never_paints_a_restarted_window_as_current(self):
+        java = (ROOT / 'mobile/android/app/src/main/java/com/axx/mobile/AxxAgentsWidget.java').read_text(encoding='utf-8')
+        self.assertIn('"resets_at"', java)
+        self.assertIn('static boolean finished(', java)
+        self.assertIn('/v1/widgets?refresh=1', java)   # the PC re-reads the clients (it rate-limits this to every 15 s)
+        self.assertIn('Reiniciada, sin dato', java)
 
     def test_android_widget_mirrors_backend_colours_and_providers(self):
         java = (ROOT / 'mobile/android/app/src/main/java/com/axx/mobile/AxxAgentsWidget.java').read_text(encoding='utf-8')

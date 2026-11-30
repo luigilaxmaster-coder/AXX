@@ -86,6 +86,8 @@ public class AxxAgentsWidget extends AppWidgetProvider {
                 Double percent = number(item, "remaining_percent", 0, 100), amount = number(item, "remaining_amount", 0, 1e15);
                 if (percent == null && amount == null) continue;
                 JSONObject window = new JSONObject().put("expired", item.optBoolean("expired", false));
+                Double resets = number(item, "resets_at", 1, 1e11);
+                if (resets != null) window.put("resets_at", resets);
                 String label = text(item, "label", 40);
                 window.put("label", label == null ? "Cuota" : label);
                 if (percent != null) window.put("remaining_percent", percent);
@@ -149,17 +151,52 @@ public class AxxAgentsWidget extends AppWidgetProvider {
         return minutes < 1 ? "ahora" : minutes < 60 ? "hace " + minutes + " min" : minutes < 1440 ? "hace " + Math.round(minutes / 60.0) + " h" : "hace " + Math.round(minutes / 1440.0) + " d";
     }
 
+    /** A window the PC marked finished, or whose reset time has passed since, no longer describes the plan: its old percentage must not be shown as current. */
+    static boolean finished(JSONObject window) {
+        return window.optBoolean("expired", false) || (window.has("resets_at") && window.optDouble("resets_at") * 1000 < System.currentTimeMillis());
+    }
+
+    /** The first window that is still running, or null when there are none or all of them restarted. */
+    static JSONObject live(JSONObject agent) {
+        JSONArray windows = agent == null ? null : agent.optJSONArray("windows");
+        for (int i = 0; windows != null && i < windows.length(); i++) if (!finished(windows.optJSONObject(i))) return windows.optJSONObject(i);
+        return null;
+    }
+
+    /** How old the client's own report is (not when the phone last asked the PC), e.g. "20 h"; empty when it is recent or unknown. */
+    static String reportAge(JSONObject agent) {
+        double at = agent == null ? 0 : agent.optDouble("checked_at", 0);
+        long minutes = at <= 0 ? 0 : Math.max(0, (System.currentTimeMillis() - (long) (at * 1000)) / 60_000L);
+        return minutes < 30 ? "" : minutes < 1440 ? Math.round(minutes / 60.0) + " h" : Math.round(minutes / 1440.0) + " d";
+    }
+
     private static String value(JSONObject agent, boolean hidden) {
         if (hidden) return "Oculto";
         JSONArray windows = agent.optJSONArray("windows");
         if (windows == null || windows.length() == 0) return "Sin cuota";
-        JSONObject first = windows.optJSONObject(0);
-        if (first.has("remaining_percent")) return Math.round(first.optDouble("remaining_percent")) + "% · " + first.optString("label", "Cuota");
-        return String.format(java.util.Locale.forLanguageTag("es"), "%,.0f · %s", first.optDouble("remaining_amount"), first.optString("label", "Cuota"));
+        JSONObject first = live(agent);
+        String old = reportAge(agent), tail = old.isEmpty() ? "" : " · " + old;
+        if (first == null) return "Reiniciada, sin dato" + tail;
+        if (first.has("remaining_percent")) return Math.round(first.optDouble("remaining_percent")) + "% · " + first.optString("label", "Cuota") + tail;
+        return String.format(java.util.Locale.forLanguageTag("es"), "%,.0f · %s", first.optDouble("remaining_amount"), first.optString("label", "Cuota")) + tail;
     }
 
     private static boolean stale(JSONObject state, JSONObject agent) {
         return agent.optBoolean("stale", false) || System.currentTimeMillis() - state.optLong("saved_at", 0) > STALE_MS;
+    }
+
+    /** "Consultado hace 2 min" is when the phone asked the PC; the client reports (Claude Code, Antigravity) can be much older and are named. */
+    static String footer(JSONObject state) {
+        String text = "Consultado " + age(state.optLong("saved_at", 0));
+        JSONArray agents = state.optJSONArray("agents");
+        String oldest = "";
+        double oldestAt = 0;
+        for (int i = 0; agents != null && i < agents.length(); i++) {
+            JSONObject agent = agents.optJSONObject(i);
+            double at = agent.optDouble("checked_at", 0);
+            if (at > 0 && (oldestAt == 0 || at < oldestAt) && !reportAge(agent).isEmpty()) { oldestAt = at; oldest = reportAge(agent); }
+        }
+        return oldest.isEmpty() ? text : text + " · el dato más antiguo, de hace " + oldest;
     }
 
     static String description(JSONObject state) {
@@ -171,11 +208,11 @@ public class AxxAgentsWidget extends AppWidgetProvider {
             JSONObject agent = agents.optJSONObject(i);
             out.append(NAMES[indexOf(PROVIDERS, agent.optString("provider"))]).append(": ").append(value(agent, hidden)).append(stale(state, agent) ? " (dato anterior). " : ". ");
         }
-        return out.append("Actualizado ").append(age(state.optLong("saved_at", 0))).append(".").toString();
+        return out.append(footer(state)).append(".").toString();
     }
 
     static Bitmap render(Context context, JSONObject state, int width, int height) {
-        boolean dark = (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        boolean dark = AxxWidgetTheme.dark(context);
         int background = dark ? 0xFF151922 : 0xFFFFFFFF, ink = dark ? 0xFFEDF0F6 : 0xFF202127, muted = dark ? 0xFFA7B0BF : 0xFF666A75, track = dark ? 0xFF2D3544 : 0xFFE5E9F0;
         float density = context.getResources().getDisplayMetrics().density;
         float font = Math.min(1.3f, Math.max(0.85f, context.getResources().getConfiguration().fontScale));
@@ -218,8 +255,7 @@ public class AxxAgentsWidget extends AppWidgetProvider {
                 float barTop = top + rowHeight - 12 * density, barHeight = 6 * density, barWidth = width - 2 * pad;
                 paint.setColor(track);
                 canvas.drawRoundRect(new RectF(pad, barTop, pad + barWidth, barTop + barHeight), 3 * density, 3 * density, paint);
-                JSONArray windows = agent == null ? null : agent.optJSONArray("windows");
-                JSONObject first = windows == null || windows.length() == 0 ? null : windows.optJSONObject(0);
+                JSONObject first = live(agent);
                 if (!hidden && first != null && first.has("remaining_percent")) {
                     paint.setColor(COLORS[slot]);
                     paint.setAlpha(old ? 130 : 255);
@@ -232,7 +268,7 @@ public class AxxAgentsWidget extends AppWidgetProvider {
         android.text.TextPaint small = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
         small.setTextSize(10 * density * font);
         small.setColor(muted);
-        canvas.drawText(TextUtils.ellipsize("Actualizado " + age(state.optLong("saved_at", 0)), small, width - 2 * pad, TextUtils.TruncateAt.END).toString(), pad, height - pad * 0.7f, small);
+        canvas.drawText(TextUtils.ellipsize(footer(state), small, width - 2 * pad, TextUtils.TruncateAt.END).toString(), pad, height - pad * 0.7f, small);
         return bitmap;
     }
 
@@ -258,7 +294,7 @@ public class AxxAgentsWidget extends AppWidgetProvider {
     static void refreshFromPc(Context context) throws Exception {
         JSONObject profile = AxxPcClient.load(context);
         if (profile == null) throw new IllegalStateException("Enlaza tu PC en Axx Mobile primero.");
-        JSONObject data = AxxPcClient.exchange(profile, "/v1/widgets", "GET", null).getJSONObject("data");
+        JSONObject data = AxxPcClient.exchange(profile, "/v1/widgets?refresh=1", "GET", null).getJSONObject("data");
         JSONObject old = readState(context);
         boolean hidden = old != null && old.optBoolean("hidden", false);
         try { AxxStatusWidget.store(context, data, hidden); }   // the same answer also feeds "Axx · Ahora"; it never blocks the plans
