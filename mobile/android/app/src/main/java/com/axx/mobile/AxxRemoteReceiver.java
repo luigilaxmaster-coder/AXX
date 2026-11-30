@@ -114,6 +114,8 @@ public class AxxRemoteReceiver extends BroadcastReceiver {
         if (failure instanceof javax.net.ssl.SSLException) return "No se pudo verificar la identidad de tu PC. Genera un QR nuevo.";
         if (failure instanceof java.io.IOException) return "No se pudo contactar con tu PC. Revisa Wi-Fi/Tailscale y que Axx esté abierto.";
         String message = failure.getMessage();
+        if (message != null && message.contains("terminó"))
+            return "La PC canceló el control: detecta ratón o teclado propios en uso (o de otra herramienta). Suelta el ratón del PC e inténtalo de nuevo.";
         return message == null || message.isEmpty() ? "La PC no aceptó la orden." : message;
     }
 
@@ -122,6 +124,12 @@ public class AxxRemoteReceiver extends BroadcastReceiver {
     }
 
     private static JSONObject data(JSONObject response) throws JSONException { return response.getJSONObject("data"); }
+
+    private static boolean refusedForGood(Exception failure) {
+        // Another owner holds the lease, or this phone lacks the PC's approval: trying again cannot help.
+        String message = failure instanceof IllegalStateException ? failure.getMessage() : null;
+        return message != null && (message.contains("Ya existe") || message.contains("Autoriza"));
+    }
 
     private static boolean controlEnded(Exception failure) {
         // Definite PC refusals made before any input is injected; safe to retry once on a fresh lease.
@@ -175,10 +183,12 @@ public class AxxRemoteReceiver extends BroadcastReceiver {
         cancelRelease();
         for (int attempt = 0; ; attempt++) {
             boolean reused = leaseId != null && SystemClock.elapsedRealtime() - renewedAt < REUSE_MS;
+            boolean packetSent = false;
             try {
                 if (!reused) { drop(); acquire(profile); }
                 confirm(profile);
                 long next = seq + 1;
+                packetSent = true;   // from here an uncertain outcome must never be replayed
                 AxxPcClient.exchange(profile, "/v1/control/events", "POST",
                     new JSONObject().put("lease_id", leaseId).put("boot_id", bootId).put("seq", next).put("events", events));
                 seq = next;
@@ -187,7 +197,9 @@ public class AxxRemoteReceiver extends BroadcastReceiver {
                 return;
             } catch (Exception failure) {
                 // An uncertain outcome (timeout after sending) is never retried: input is not replayed.
-                boolean retry = reused && attempt == 0 && controlEnded(failure);
+                // Before the packet leaves nothing was injected, so a fresh lease is always safe to retry; after it, only a
+                // refusal the PC made before injecting ("el control terminó") is. Local PC input cancels leases within moments.
+                boolean retry = attempt < 2 && !refusedForGood(failure) && (!packetSent || controlEnded(failure));
                 String stale = leaseId, staleBoot = bootId;
                 drop();
                 if (stale != null) {   // free the PC's lease now so the next tap does not meet "a session already exists"
@@ -195,6 +207,7 @@ public class AxxRemoteReceiver extends BroadcastReceiver {
                     catch (Exception ignored) { /* it expires on its own within 3 s */ }
                 }
                 if (!retry) throw failure;
+                try { Thread.sleep(120); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw failure; }
             }
         }
     }
