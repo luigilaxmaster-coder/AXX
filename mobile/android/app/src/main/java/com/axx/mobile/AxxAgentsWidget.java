@@ -245,7 +245,7 @@ public class AxxAgentsWidget extends AppWidgetProvider {
         views.setImageViewBitmap(R.id.axx_agents_image, render(context, state, Math.round(width * shrink), Math.round(height * shrink)));
         views.setViewVisibility(R.id.axx_agents_placeholder, View.GONE);
         views.setContentDescription(R.id.axx_agents_image, description(state));
-        Intent open = new Intent(context, MainActivity.class).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        Intent open = new Intent(context, MainActivity.class).setAction(Intent.ACTION_MAIN).putExtra(AxxShortcutWidget.EXTRA_TARGET, "pc").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         views.setOnClickPendingIntent(R.id.axx_agents_root, PendingIntent.getActivity(context, 1, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         return views;
     }

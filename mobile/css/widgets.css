@@ -1,6 +1,7 @@
 /* Widget board. Separate from the protected live-client.css; uses only its theme tokens.
  * Agent colours mirror backend/mobile/widgets.py and the Notch (test_widgets.py checks all three). */
-.widgets-board{display:grid;gap:10px;margin:10px 0 0;min-width:0}
+.widgets-board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0 0;min-width:0}
+.widget{grid-column:1/-1}.widget[data-size="compact"]{grid-column:auto}
 .widget{--widget-color:var(--mobile-accent);display:flex;flex-direction:column;gap:6px;min-width:0;padding:12px 14px;border:1px solid var(--mobile-edge);border-left:4px solid var(--widget-color);border-radius:16px;background:var(--mobile-field);overflow-wrap:anywhere}
 .widget-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;min-width:0}
 .widget-title{font-size:14px;font-weight:600;flex:1 1 auto;min-width:0}
@@ -18,9 +19,22 @@
 .widget-cell{--widget-color:var(--mobile-accent);display:flex;flex-direction:column;gap:4px;min-width:0}
 .widget-cell-name{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mobile-muted);min-width:0}
 .widget-action{align-self:flex-start;min-height:44px;font-size:12px}
+.widget-primary{background:var(--mobile-accent);color:var(--mobile-on-accent);border-color:transparent;font-weight:600}
+.widget-actions{display:flex;flex-wrap:wrap;gap:8px}.widget-actions .widget-primary{flex:1 1 120px}
+.widget-role{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--mobile-muted)}
+.widget-quote{margin:0;font-size:13px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.widget[data-size="compact"] .widget-extra{display:none}
+.widget[data-size="compact"]{padding:10px 12px;gap:5px}
+.widget[data-size="compact"] .widget-big{font-size:22px}
+.widget[data-size="compact"] .widget-action{width:100%;align-self:stretch}
+.widget-touchpad[data-size="compact"] .widget-note,.widget-touchpad[data-size="compact"] [aria-label="Abrir teclado remoto"]{display:none}
 .widget-agents{border-left-color:var(--mobile-edge)}
 .widget[data-kind="telegram"]{--widget-color:#2AABEE}
 .widget[data-kind="music"]{--widget-color:#E5539A}
+.widget[data-kind="touchpad"]{--widget-color:#7C5CFF}
+.widget[data-kind="chat"]{--widget-color:#E0A83A}
+.widget[data-kind="tasks"]{--widget-color:#94A3B8}
+.widget[data-kind="files"]{--widget-color:#22B8CF}
 .widget-track{font-size:15px;line-height:1.3;font-weight:600}
 .widget[data-kind="pc"]{--widget-color:var(--mobile-success)}
 .widget[data-provider="claude"],.widget-cell[data-provider="claude"],.widget-pick[data-provider="claude"]{--widget-color:#D97757}
@@ -32,9 +46,10 @@
 .widget-pick{--widget-color:var(--mobile-accent);display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 10px;border:1px solid var(--mobile-edge);border-left:4px solid var(--widget-color);border-radius:14px;min-width:0}
 .widget-pick-copy{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;flex:1 1 140px;min-width:0}
 .widget-pick-copy small{flex-basis:100%}
+.widgets-options{display:grid;gap:2px}
 .widgets-hide{display:flex;align-items:center;gap:10px;margin:14px 0 0;font-size:13px;color:var(--mobile-ink)}
 .widgets-hide input{width:22px;height:22px;flex:0 0 auto}
 .widgets-home{border-top:1px solid var(--mobile-line);margin-top:14px;padding-top:6px}
 .widgets-home button{width:100%}
-@media(min-width:520px){.widgets-board{grid-template-columns:1fr 1fr}.widget-agents,.widget-pc{grid-column:1/-1}}
+@media(min-width:520px){.widgets-board{grid-template-columns:repeat(3,minmax(0,1fr))}.widget{grid-column:span 2}.widget[data-size="compact"]{grid-column:span 1}.widget-agents,.widget-pc{grid-column:1/-1}}
 @media(forced-colors:active){.widget,.widget-pick{border-color:CanvasText}.widget-dot{background:CanvasText}}

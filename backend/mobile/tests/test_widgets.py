@@ -158,6 +158,36 @@ class ColourContractTests(unittest.TestCase):
                 self.assertIn(style['color'].lower(), block[0], f'{relative} {provider} colour drifted')
 
 
+    def test_android_tiles_and_remote_keys_match_the_board_colours_and_allowlist(self):
+        css = (ROOT / 'mobile/css/widgets.css').read_text(encoding='utf-8')
+        base = ROOT / 'mobile/android/app/src/main'
+        chat = (base / 'java/com/axx/mobile/AxxChatWidget.java').read_text(encoding='utf-8')
+        self.assertEqual('#' + re.search(r'int accent\(\) \{ return 0xFF([0-9A-Fa-f]{6});', chat)[1].upper(),
+                         re.search(r'\.widget\[data-kind="chat"\]\{--widget-color:(#[0-9A-Fa-f]{6})\}', css)[1].upper())
+        self.assertEqual(re.search(r'String target\(\) \{ return "(\w+)";', chat)[1], 'chat')
+        accent = re.search(r'name="axx_key_accent">#FF([0-9A-Fa-f]{6})<', (base / 'res/values/axx_widget_colors.xml').read_text(encoding='utf-8'))[1].upper()
+        self.assertEqual('#' + accent, re.search(r'\.widget\[data-kind="touchpad"\]\{--widget-color:(#[0-9A-Fa-f]{6})\}', css)[1].upper())
+        # every operation a home-screen key can send must be one the receiver allowlists, and nothing else
+        receiver = (base / 'java/com/axx/mobile/AxxRemoteReceiver.java').read_text(encoding='utf-8')
+        allowed_keys = set(re.findall(r'"(\w+)"', re.search(r'KEYS = \{([^}]*)\}', receiver)[1]))
+        ops = []
+        for name in ('AxxTouchpadWidget', 'AxxKeyboardWidget'):
+            java = (base / f'java/com/axx/mobile/{name}.java').read_text(encoding='utf-8')
+            ops += re.findall(r'"((?:mv|click|dbl|scroll|key):\w+)"', re.search(r'String\[\] ops\(\) \{.*?\}', java, re.S)[0])
+            ids = re.findall(r'R\.id\.(\w+)', re.search(r'int\[\] ids\(\) \{.*?\}', java, re.S)[0])
+            self.assertEqual(len(ids), len(re.findall(r'"(?:mv|click|dbl|scroll|key):\w+"', re.search(r'String\[\] ops\(\) \{.*?\}', java, re.S)[0])), name)
+            layout = (base / 'res/layout' / ('axx_remote_pad_widget.xml' if 'Touchpad' in name else 'axx_remote_keys_widget.xml')).read_text(encoding='utf-8')
+            for view in ids:
+                self.assertIn('@+id/' + view + '"', layout, f'{name} binds a view its layout lacks: {view}')
+        self.assertTrue(ops)
+        for op in ops:
+            kind, value = op.split(':')
+            if kind == 'key':
+                self.assertIn(value, allowed_keys, op)
+            self.assertIn(kind, ('mv', 'click', 'dbl', 'scroll', 'key'))
+        self.assertFalse({'Control', 'Alt', 'F4'} & allowed_keys, 'no shortcut-modifier keys are exposed on the home screen')
+        self.assertIn('android:exported="false"', re.search(r'<receiver android:name=".AxxRemoteReceiver"[^>]*>', (base / 'AndroidManifest.xml').read_text(encoding='utf-8'))[0])
+
     def test_android_widget_mirrors_backend_colours_and_providers(self):
         java = (ROOT / 'mobile/android/app/src/main/java/com/axx/mobile/AxxAgentsWidget.java').read_text(encoding='utf-8')
         colours = re.search(r'COLORS = \{([^}]*)\}', java)[1]

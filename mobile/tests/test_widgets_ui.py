@@ -10,7 +10,8 @@ BOARD = {
     'widgets_version': 1, 'generated_at': 1_900_000_000, 'pc_name': 'Mi PC',
     'agents': [
         {'provider': 'claude', 'name': 'Claude Code', 'color': '#D97757', 'plan': 'Max 5x', 'connection': 'connected', 'checked_at': 1_900_000_000, 'stale': False,
-         'available': True, 'windows': [{'label': '5 horas', 'remaining_percent': 62.5, 'remaining_amount': None, 'resets_at': 1_900_003_600, 'expired': False, 'disabled': False}]},
+         'available': True, 'windows': [{'label': '5 horas', 'remaining_percent': 62.5, 'remaining_amount': None, 'resets_at': 1_900_003_600, 'expired': False, 'disabled': False},
+                                        {'label': 'Semanal', 'remaining_percent': 41, 'remaining_amount': None, 'resets_at': None, 'expired': False, 'disabled': False}]},
         {'provider': 'codex', 'name': 'Codex', 'color': '#10A37F', 'plan': 'Plus', 'connection': 'connected', 'checked_at': None, 'stale': False,
          'available': True, 'windows': [{'label': 'Semanal', 'remaining_percent': 18, 'remaining_amount': None, 'resets_at': None, 'expired': False, 'disabled': False}]},
         {'provider': 'antigravity', 'name': 'Antigravity', 'color': '#4285F4', 'plan': None, 'connection': 'unknown', 'checked_at': None, 'stale': True, 'available': False, 'windows': []},
@@ -26,10 +27,16 @@ BOARD = {
 }
 
 FIXTURE = BASE_FIXTURE + '''
-window.board=%s;window.boardCalls=[];window.nativeCalls=[];window.failBoard=false;window.pinRequested=true;
+window.board=%s;window.boardCalls=[];window.nativeCalls=[];window.failBoard=false;window.pinRequested=true;window.fileCalls=[];window.launchValue=window.launchValue||'';
+window.scopes=['query','tools.control','input.control'];
+window.operations=[{operation_id:'op-1',title:'Abrir Calculadora',state:'running'},{operation_id:'op-2',title:'Buscar archivos',state:'awaiting_approval'},{operation_id:'op-3',title:'Estado',state:'completed'}];
+window.filesStatus={permissions:{read:true,write:false},transfers:[{state:'receiving'},{state:'completed'}]};
 snapshot.capabilities={avatar_customization:true,widgets:true};
+snapshot.messages=[{id:'m1',role:'user',text:'Hola',at:1},{id:'m2',role:'assistant',text:'Respuesta larga desde la PC',at:1_900_000_000_000}];
 const beforeWidgets=Capacitor.Plugins.AxxTransport.request;
 Capacitor.Plugins.AxxTransport.request=async args=>{
+ if(args.path==='/v1/tasks')return {data:{operations:structuredClone(operations)}};
+ if(args.path==='/v1/files/status'){fileCalls.push(args);return {data:structuredClone(filesStatus)};}
  if(!args.path.startsWith('/v1/widgets'))return beforeWidgets(args);
  boardCalls.push(args);
  if(args.expected_device_id!=='device'||args.expected_fingerprint!=='test')throw Error('Unbound widgets request');
@@ -38,9 +45,11 @@ Capacitor.Plugins.AxxTransport.request=async args=>{
 };
 Capacitor.Plugins.AxxTransport.updateWidgets=async args=>{nativeCalls.push(structuredClone(args));};
 Capacitor.Plugins.AxxTransport.pinWidget=async args=>{nativeCalls.push({pin:args});return {requested:pinRequested};};
+Capacitor.Plugins.AxxTransport.launchTarget=async()=>{const target=launchValue;launchValue='';return target?{target}:{};};
 ''' % json.dumps(BOARD)
 
 COLORS = {'claude': '#D97757', 'codex': '#10A37F', 'antigravity': '#4285F4'}
+DEFAULT_KINDS = ['touchpad', 'agents', 'chat', 'approvals']
 
 
 class WidgetsUI(unittest.TestCase):
@@ -54,12 +63,12 @@ class WidgetsUI(unittest.TestCase):
         cls.browser.close()
         cls.playwright.stop()
 
-    def open(self, width=390, fixture=FIXTURE, wait_data=True):
+    def open(self, width=390, fixture=FIXTURE, wait_data=True, init=''):
         page = self.browser.new_page(viewport={'width': width, 'height': 844}, reduced_motion='reduce')
         self.addCleanup(page.close)
         page.set_default_timeout(7000)
         page.route('https://axx.test/**', lambda route: route.fulfill(path=str(ROOT / (route.request.url.split('https://axx.test/', 1)[1] or 'index.html'))))
-        page.add_init_script(fixture)
+        page.add_init_script(fixture + init)
         page.goto('https://axx.test/')
         page.locator('#sync-status[data-state=complete]').wait_for()
         page.locator('[data-pane=pc]').click()
@@ -67,17 +76,112 @@ class WidgetsUI(unittest.TestCase):
             page.locator('.widgets-board meter').first.wait_for()
         return page
 
+    def add(self, page, *titles):
+        page.locator('#widgets-edit').click()
+        for title in titles:
+            page.get_by_role('button', name=f'Añadir widget {title}').click()
+        page.get_by_role('button', name='Cerrar widgets').click()
+
+    def kinds(self, page):
+        return page.locator('.widgets-board > .widget').evaluate_all('(items)=>items.map(x=>x.dataset.kind)')
+
     def test_default_board_shows_each_agent_in_its_own_colour_with_bound_requests(self):
         page = self.open()
-        self.assertEqual(page.locator('.widgets-board > .widget').evaluate_all('(items)=>items.map(x=>x.dataset.kind)'), ['agents', 'telegram', 'approvals'])
+        page.locator('.widget-agents').wait_for()
+        self.assertEqual(self.kinds(page), DEFAULT_KINDS)
         for provider, color in COLORS.items():
             self.assertEqual(page.locator(f'.widget-cell[data-provider={provider}]').evaluate('(n)=>getComputedStyle(n).getPropertyValue("--widget-color").trim().toUpperCase()'), color)
         self.assertIn('62.5%', page.locator('.widget-cell[data-provider=claude]').inner_text())
         self.assertIn('Dato anterior', page.locator('.widget-cell[data-provider=antigravity]').inner_text())
-        self.assertIn('Cuenta activa · Bot inactivo', page.locator('.widget-telegram').inner_text())
         self.assertEqual(page.locator('.widget-approvals .widget-big').inner_text(), '2')
         self.assertEqual({call['path'] for call in page.evaluate('boardCalls')}, {'/v1/widgets'})
         self.assertEqual(page.locator('#widgets-status').inner_text(), '')
+
+    def test_telegram_widget_shows_only_booleans(self):
+        page = self.open()
+        self.add(page, 'Telegram')
+        self.assertIn('Cuenta activa · Bot inactivo', page.locator('.widget-telegram').inner_text())
+
+    def test_touchpad_widget_opens_the_existing_touchpad_with_control_and_respects_the_pc_grant(self):
+        page = self.open()
+        page.evaluate('()=>{window.openCalls=[];window.AxxControl.open=(mode,options)=>{openCalls.push([mode,options]);return true;};}')
+        pad = page.locator('.widget-touchpad')
+        self.assertIn('Listo', pad.inner_text())
+        pad.get_by_role('button', name='Abrir touchpad').click()
+        pad.get_by_role('button', name='Abrir teclado remoto').click()
+        self.assertEqual(page.evaluate('openCalls'), [['pad', {'acquire': True}], ['keyboard', {'acquire': True}]])
+        page.locator('#widgets-edit').click()
+        page.get_by_label('Tomar control al abrir el touchpad').uncheck()
+        page.get_by_role('button', name='Cerrar widgets').click()
+        pad.get_by_role('button', name='Abrir touchpad').click()
+        self.assertEqual(page.evaluate('openCalls.at(-1)'), ['pad', {'acquire': False}])
+        page.evaluate('window.dispatchEvent(new CustomEvent("axxInputActive",{detail:{active:true}}))')
+        self.assertIn('Control activo', pad.inner_text())
+        page.evaluate('window.dispatchEvent(new CustomEvent("axxInputActive",{detail:{active:false}}))')
+        # Without the PC-side grant the widget cannot open anything.
+        page = self.open(init='window.scopes=["query","tools.control"];')
+        pad = page.locator('.widget-touchpad')
+        self.assertIn('Aprobar en la PC', pad.inner_text())
+        self.assertTrue(pad.get_by_role('button', name='Abrir touchpad').is_disabled())
+        self.assertTrue(pad.get_by_role('button', name='Abrir teclado remoto').is_disabled())
+
+    def test_chat_tasks_and_files_widgets_summarise_existing_state(self):
+        page = self.open()
+        self.add(page, 'Tareas', 'Archivos')
+        chat = page.locator('.widget-chat')
+        self.assertIn('Disponible', chat.inner_text())
+        self.assertIn('Respuesta larga desde la PC', chat.inner_text())
+        self.assertEqual('Axx', chat.locator('.widget-role').inner_text().title())
+        chat.get_by_role('button', name='Escribir').click()
+        self.assertFalse(page.locator('#pane-chat').is_hidden())
+        self.assertEqual(page.evaluate('document.activeElement.id'), 'draft')
+        page.locator('[data-pane=pc]').click()
+        tasks = page.locator('.widget-tasks')
+        self.assertEqual(tasks.locator('.widget-big').inner_text(), '2')
+        self.assertIn('1 esperan tu aprobación', tasks.inner_text())
+        self.assertIn('Abrir Calculadora', tasks.inner_text())
+        page.locator('.widget-files .widget-big').wait_for()
+        files = page.locator('.widget-files')
+        self.assertEqual(files.locator('.widget-big').inner_text(), '1')
+        self.assertIn('Leer sí · Guardar no', files.inner_text())
+        tasks.get_by_role('button', name='Ver tareas').click()
+        self.assertFalse(page.locator('#pane-work').is_hidden())
+
+    def test_chat_widget_explains_why_chat_is_blocked_and_never_invents_messages(self):
+        page = self.open(init='snapshot.messages=[];snapshot.chat_available=false;snapshot.chat_blocked_reason="history_disabled";')
+        chat = page.locator('.widget-chat')
+        self.assertIn('Bloqueado', chat.inner_text())
+        self.assertIn('Guardar historial', chat.inner_text())
+        self.assertEqual(chat.locator('.widget-quote').count(), 0)
+
+    def test_compact_size_is_per_widget_persisted_and_narrower(self):
+        page = self.open()
+        page.locator('#widgets-edit').click()
+        page.get_by_role('button', name='Tamaño compacto del widget Touchpad').click()
+        page.get_by_role('button', name='Tamaño compacto del widget Aprobaciones').click()
+        page.get_by_role('button', name='Cerrar widgets').click()
+        self.assertEqual(page.evaluate('JSON.parse(localStorage["axx.mobile.widgets.size.v1"])'), {'touchpad': 'compact', 'approvals': 'compact'})
+        widths = page.evaluate('()=>Object.fromEntries([...document.querySelectorAll(".widgets-board > .widget")].map(n=>[n.dataset.kind,Math.round(n.getBoundingClientRect().width)]))')
+        self.assertLess(widths['touchpad'], widths['agents'] * 0.6)
+        self.assertFalse(page.locator('.widget-touchpad').get_by_role('button', name='Abrir teclado remoto').is_visible())
+        page.reload()
+        page.locator('#sync-status[data-state=complete]').wait_for()
+        self.assertEqual(page.locator('.widget-touchpad').get_attribute('data-size'), 'compact')
+        page.locator('[data-pane=pc]').click()
+        page.locator('#widgets-edit').click()
+        page.get_by_role('button', name='Restablecer widgets').click()
+        self.assertEqual(page.evaluate('JSON.parse(localStorage["axx.mobile.widgets.size.v1"])'), {})
+
+    def test_home_screen_tile_target_opens_the_touchpad_or_chat_only_after_the_pc_answers(self):
+        page = self.open()
+        page.evaluate('()=>{window.openCalls=[];window.AxxControl.open=(mode,options)=>{openCalls.push([mode,options]);return true;};launchValue="touchpad";window.dispatchEvent(new Event("axxLaunchTarget"));}')
+        page.wait_for_function('()=>openCalls.length===1')
+        self.assertEqual(page.evaluate('openCalls[0]'), ['pad', {'acquire': True}])
+        page.evaluate('()=>{launchValue="chat";window.dispatchEvent(new Event("axxLaunchTarget"));}')
+        page.wait_for_function('()=>!document.querySelector("#pane-chat").hidden')
+        page.evaluate('()=>{launchValue="rm -rf";window.dispatchEvent(new Event("axxLaunchTarget"));}')
+        page.wait_for_timeout(200)
+        self.assertEqual(page.evaluate('openCalls.length'), 1, 'unknown targets are ignored')
 
     def test_add_reorder_and_remove_widgets_persist_locally(self):
         page = self.open()
@@ -85,28 +189,26 @@ class WidgetsUI(unittest.TestCase):
         page.get_by_role('button', name='Añadir widget Claude Code').click()
         self.assertEqual(page.evaluate('document.activeElement.getAttribute("aria-label")'), 'Quitar widget Claude Code')
         page.get_by_role('button', name='Añadir widget Mi PC').click()
-        page.get_by_role('button', name='Quitar widget Telegram').click()
+        page.get_by_role('button', name='Quitar widget Chat con Axx').click()
         page.get_by_role('button', name='Subir widget Claude Code').click()
         page.get_by_role('button', name='Cerrar widgets').click()
-        self.assertEqual(page.evaluate('JSON.parse(localStorage["axx.mobile.widgets.v1"])'), ['agents', 'agent:claude', 'approvals', 'pc'])
+        self.assertEqual(page.evaluate('JSON.parse(localStorage["axx.mobile.widgets.v1"])'), ['touchpad', 'agents', 'agent:claude', 'approvals', 'pc'])
         claude = page.locator('.widget-agent[data-provider=claude]')
         self.assertIn('62.5% · disponible', claude.inner_text())
-        self.assertEqual(claude.locator('meter').evaluate('(m)=>m.value'), 62.5)
+        self.assertEqual(claude.locator('meter').first.evaluate('(m)=>m.value'), 62.5)
         self.assertEqual(claude.evaluate('(n)=>getComputedStyle(n).borderLeftColor'), 'rgb(217, 119, 87)')
         page.reload()
         page.locator('#sync-status[data-state=complete]').wait_for()
         page.locator('[data-pane=pc]').click()
         page.locator('.widget-agent[data-provider=claude]').wait_for()
-        self.assertEqual(page.locator('.widgets-board > .widget').evaluate_all('(items)=>items.map(x=>x.dataset.kind)'), ['agents', 'agent', 'approvals', 'pc'])
+        self.assertEqual(self.kinds(page), ['touchpad', 'agents', 'agent', 'approvals', 'pc'])
         page.locator('#widgets-edit').click()
         page.get_by_role('button', name='Restablecer widgets').click()
-        self.assertEqual(page.evaluate('JSON.parse(localStorage["axx.mobile.widgets.v1"])'), ['agents', 'telegram', 'approvals'])
+        self.assertEqual(page.evaluate('JSON.parse(localStorage["axx.mobile.widgets.v1"])'), DEFAULT_KINDS)
 
     def test_music_widget_shows_the_notch_track_and_honest_non_playing_states(self):
         page = self.open()
-        page.locator('#widgets-edit').click()
-        page.get_by_role('button', name='Añadir widget Música').click()
-        page.get_by_role('button', name='Cerrar widgets').click()
+        self.add(page, 'Música')
         music = page.locator('.widget-music')
         text = music.inner_text()
         for expected in ('Reproduciendo', 'Canción de prueba', 'Spotify'):
@@ -126,14 +228,15 @@ class WidgetsUI(unittest.TestCase):
         self.assertEqual([agent['provider'] for agent in payload['agents']], ['claude', 'codex', 'antigravity'])
         self.assertEqual(payload['agents'][0]['color'], '#D97757')
         self.assertFalse(payload['hidden'])
-        self.assertNotIn('telegram', json.dumps(payload))
-        self.assertNotIn('approvals', json.dumps(payload))
+        for private in ('telegram', 'approvals', 'Respuesta larga', 'Abrir Calculadora'):
+            self.assertNotIn(private, json.dumps(payload))
         page.locator('#widgets-edit').click()
         page.get_by_label('Ocultar saldos en el widget de inicio').check()
         page.wait_for_function('()=>nativeCalls.at(-1).snapshot?.hidden===true')
-        page.get_by_role('button', name='Añadir widget de agentes al inicio').click()
-        page.wait_for_function('()=>nativeCalls.some(c=>c.pin?.kind==="agents")')
-        self.assertIn('Confirma el widget', page.locator('.widgets-home .hint').inner_text())
+        for kind in ('agents', 'touchpad', 'keyboard', 'chat'):
+            page.locator(f'[data-pin={kind}]').click()
+            page.wait_for_function('(k)=>nativeCalls.some(c=>c.pin?.kind===k)', arg=kind)
+        self.assertIn('Confirma el widget', page.locator('.widgets-home .hint').last.inner_text())
 
     def test_offline_and_failed_refresh_keep_last_real_data_without_inventing(self):
         page = self.open()
@@ -144,6 +247,8 @@ class WidgetsUI(unittest.TestCase):
         page.evaluate('window.dispatchEvent(new Event("axxOffline"))')
         page.wait_for_function('()=>document.querySelector("#widgets-status").textContent.startsWith("Sin conexión")')
         self.assertIn('62.5%', page.locator('.widget-cell[data-provider=claude]').inner_text())
+        self.assertIn('Sin conexión', page.locator('.widget-touchpad').inner_text())
+        self.assertTrue(page.locator('.widget-touchpad').get_by_role('button', name='Abrir touchpad').is_disabled())
 
     def test_forgetting_the_pc_clears_cached_data_and_the_home_widget(self):
         page = self.open()
@@ -153,17 +258,22 @@ class WidgetsUI(unittest.TestCase):
         page.wait_for_function('()=>nativeCalls.some(c=>c.clear===true)')
         self.assertIsNone(page.evaluate('localStorage.getItem("axx.mobile.widgets.cache.v1")'))
 
-    def test_older_pc_without_widgets_makes_no_request_and_explains_the_update(self):
+    def test_older_pc_without_widgets_keeps_local_widgets_and_explains_the_update(self):
         page = self.open(fixture=FIXTURE + 'snapshot.capabilities={avatar_customization:true};', wait_data=False)
         page.wait_for_function('()=>document.querySelector("#widgets-status").textContent.includes("Actualiza Axx")')
         self.assertEqual(page.evaluate('boardCalls.length'), 0)
+        self.assertIn('Listo', page.locator('.widget-touchpad').inner_text())
+        self.assertIn('Disponible', page.locator('.widget-chat').inner_text())
 
     def test_board_fits_narrow_screens_and_large_text_without_horizontal_overflow(self):
         for width in (280, 339, 390):
             page = self.open(width)
+            page.locator('.widget-agents').wait_for()
             page.locator('#widgets-edit').click()
-            for name in ('Añadir widget Claude Code', 'Añadir widget Codex', 'Añadir widget Antigravity', 'Añadir widget Mi PC'):
-                page.get_by_role('button', name=name).click()
+            for name in ('Claude Code', 'Codex', 'Antigravity', 'Mi PC', 'Música', 'Telegram', 'Tareas', 'Archivos'):
+                page.get_by_role('button', name=f'Añadir widget {name}').click()
+            for name in ('Touchpad', 'Aprobaciones', 'Tareas', 'Archivos', 'Mi PC'):
+                page.get_by_role('button', name=f'Tamaño compacto del widget {name}').click()
             page.get_by_role('button', name='Cerrar widgets').click()
             problems = page.evaluate('''()=>{
               const pane=document.querySelector('#pane-pc'),out=[];

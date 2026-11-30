@@ -3,4 +3,10 @@
     <string name="axx_home_open">Open Axx Mobile</string>
     <string name="axx_agents_widget_label">Axx · Agentes</string>
     <string name="axx_agents_widget_description">Planes y cuotas de Claude Code, Codex y Antigravity con los últimos datos recibidos de tu PC y su antigüedad.</string>
+    <string name="axx_touchpad_widget_label">Axx · Touchpad</string>
+    <string name="axx_touchpad_widget_description">Cruceta, clics y scroll para el ratón de tu PC, sin abrir la app. La PC debe haber aprobado el control para este teléfono.</string>
+    <string name="axx_chat_widget_label">Axx · Chat</string>
+    <string name="axx_chat_widget_description">Un toque abre el chat con Axx.</string>
+    <string name="axx_keyboard_widget_label">Axx · Teclado</string>
+    <string name="axx_keyboard_widget_description">Esc, Tab, flechas, Intro, Win, Espacio y más para el teclado de tu PC, sin abrir la app. La PC debe haber aprobado el control para este teléfono.</string>
 </resources>

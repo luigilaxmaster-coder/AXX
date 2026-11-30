@@ -49,47 +49,13 @@ import javax.net.ssl.HostnameVerifier;
 /** Credentials never cross the Capacitor bridge; TLS identity comes from the PC QR. */
 @CapacitorPlugin(name = "AxxTransport", permissions = {@Permission(alias="camera", strings={Manifest.permission.CAMERA})})
 public class AxxTransportPlugin extends Plugin {
-    private static final String ALIAS = "axx.mobile.credentials.v1";
     private final ThreadPoolExecutor network = new ThreadPoolExecutor(3, 3, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(12));
     private final ThreadPoolExecutor inputNetwork = new ThreadPoolExecutor(3, 3, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(12));
     private final ThreadPoolExecutor eventsNetwork = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(2));
-    private JSONObject cachedProfile;
-    private String tlsIdentity = "";
-    private SSLSocketFactory socketFactory;
-    private HostnameVerifier hostnameVerifier;
 
-    private synchronized SecretKey key() throws Exception {
-        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
-        store.load(null);
-        if (!store.containsAlias(ALIAS)) {
-            KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-            generator.init(new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
-            generator.generateKey();
-        }
-        return (SecretKey) store.getKey(ALIAS, null);
-    }
+    private JSONObject loadProfile() throws Exception { return AxxPcClient.load(getContext()); }
 
-    private synchronized void save(JSONObject profile) throws Exception {
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.ENCRYPT_MODE, key());
-        String encrypted = Base64.encodeToString(cipher.doFinal(profile.toString().getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
-        boolean saved = getContext().getSharedPreferences("axx_trust", Context.MODE_PRIVATE).edit()
-            .putString("data", encrypted).putString("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP)).commit();
-        if (!saved) throw new IllegalStateException("Could not save pairing");
-        cachedProfile = new JSONObject(profile.toString());
-    }
-
-    private synchronized JSONObject loadProfile() throws Exception {
-        if (cachedProfile != null) return cachedProfile;
-        var prefs = getContext().getSharedPreferences("axx_trust", Context.MODE_PRIVATE);
-        String data = prefs.getString("data", null);
-        if (data == null) return null;
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, Base64.decode(prefs.getString("iv", ""), Base64.NO_WRAP)));
-        cachedProfile = new JSONObject(new String(cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)), StandardCharsets.UTF_8));
-        return cachedProfile;
-    }
+    private void save(JSONObject profile) throws Exception { AxxPcClient.save(getContext(), profile); }
 
     static URI validateEndpoint(String value) throws Exception {
         URI uri = new URI(value);
@@ -119,29 +85,6 @@ public class AxxTransportPlugin extends Plugin {
         if (expected.length != 32 || !MessageDigest.isEqual(expected, actual)) throw new CertificateException("PC identity changed. Generate a new pairing QR on your PC.");
     }
 
-    private synchronized void configureTls(String pin, String host, HttpsURLConnection connection) throws Exception {
-        if (!pin.matches("[a-f0-9]{64}")) throw new IllegalArgumentException("Invalid PC fingerprint");
-        String identity=pin+"@"+host;
-        if (!identity.equals(tlsIdentity)) {
-        SSLContext tls = SSLContext.getInstance("TLS");
-        tls.init(null, new TrustManager[]{new X509TrustManager() {
-            public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
-            public void checkClientTrusted(X509Certificate[] chain, String type) throws CertificateException { throw new CertificateException("No client certificate"); }
-            public void checkServerTrusted(X509Certificate[] chain, String type) throws CertificateException {
-                try {
-                    if (chain.length == 0) throw new CertificateException("Empty certificate chain");
-                    checkPin(chain[0], pin);
-                } catch (Exception e) { throw new CertificateException("PC identity could not be verified", e); }
-            }
-        }}, null);
-        socketFactory=tls.getSocketFactory();
-        hostnameVerifier=(name,session)->name.equals(host);
-        tlsIdentity=identity;
-        }
-        connection.setSSLSocketFactory(socketFactory);
-        connection.setHostnameVerifier(hostnameVerifier);
-    }
-
     static int readTimeout(String path, String method) {
         // Native startup can take 3 s, then the input owner has a 2 s acknowledgement budget.
         String base = path.contains("?") ? path.substring(0, path.indexOf('?')) : path;
@@ -158,69 +101,7 @@ public class AxxTransportPlugin extends Plugin {
             throw new IllegalArgumentException("Invalid mobile operation");
     }
 
-    private JSONObject exchange(JSONObject profile, String path, String method, JSONObject body) throws Exception {
-        URI endpoint = validateEndpoint(profile.getString("endpoint"));
-        validateOperation(path, method);
-        var connection = (HttpsURLConnection) new URI(endpoint.getScheme(), null, endpoint.getHost(), endpoint.getPort(), null, null, null).resolve(path).toURL().openConnection();
-        boolean reusable=false;
-        long started=android.os.SystemClock.elapsedRealtime();
-        String stage="setup";
-        try {
-            // The QR certificate pin is the authority, independent of DHCP address changes.
-            configureTls(profile.getString("fingerprint"),endpoint.getHost(),connection);
-            connection.setInstanceFollowRedirects(false);
-            boolean control=path.startsWith("/v1/control/") || path.startsWith("/v1/avatar/");
-            connection.setConnectTimeout(control?1500:6000);
-            connection.setReadTimeout(readTimeout(path,method));
-            connection.setRequestMethod(method);
-            connection.setRequestProperty("Accept", "application/json");
-            if (profile.has("credential")) connection.setRequestProperty("Authorization", "Bearer " + profile.getString("credential"));
-            if (body != null) {
-                stage="send";
-                byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
-                if (bytes.length > 2*1024*1024) throw new IllegalArgumentException("Request is too large");
-                connection.setDoOutput(true);
-                connection.setRequestProperty("Content-Type", "application/json");
-                connection.setFixedLengthStreamingMode(bytes.length);
-                try (var output = connection.getOutputStream()) { output.write(bytes); }
-            }
-            stage="read";
-            int status = connection.getResponseCode();
-            if (status >= 300 && status < 400) throw new IllegalStateException("The PC tried to redirect the connection");
-            var input = status < 400 ? connection.getInputStream() : connection.getErrorStream();
-            if (input == null) throw new IllegalStateException("The PC did not return a valid response");
-            try (input) {
-                ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-                byte[] chunk = new byte[8192];
-                int count;
-                while ((count = input.read(chunk)) != -1) {
-                    if (buffer.size() + count > 8*1024*1024) throw new IllegalStateException("Response is too large");
-                    buffer.write(chunk, 0, count);
-                }
-                byte[] bytes = buffer.toByteArray();
-                JSONObject response = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
-                if (status >= 400 || !response.optBoolean("ok", true)) {
-                    JSONObject error = response.optJSONObject("error");
-                    throw new IllegalStateException(error == null ? "PC error ("+status+")" : error.optString("message", error.optString("code", "PC error")));
-                }
-                String basePath = path.contains("?") ? path.substring(0, path.indexOf('?')) : path;
-                reusable = basePath.equals("/v1/control/events") || basePath.equals("/v1/control/status")
-                    || basePath.equals("/v1/control/renew") || basePath.equals("/v1/status")
-                    || basePath.equals("/v1/snapshot") || basePath.equals("/v1/tasks")
-                    || basePath.equals("/v1/events") || basePath.equals("/v1/voice/poll")
-                    || basePath.equals("/v1/files/status");
-                stage="close";
-                return response;
-            }
-        } catch (java.io.IOException e) {
-            if (path.startsWith("/v1/control/")) {
-                String operation=path.substring(path.lastIndexOf('/')+1);
-                if (operation.length()>16) operation="other";
-                android.util.Log.w("AxxInput", "op="+operation+" stage="+stage+" elapsed_ms="+(android.os.SystemClock.elapsedRealtime()-started)+" error="+e.getClass().getSimpleName());
-            }
-            throw e;
-        } finally { if (!reusable) connection.disconnect(); }
-    }
+    private JSONObject exchange(JSONObject profile, String path, String method, JSONObject body) throws Exception { return AxxPcClient.exchange(profile, path, method, body); }
 
     private JSObject publicProfile(JSONObject profile) throws Exception {
         JSObject result = new JSObject();
@@ -326,15 +207,31 @@ public class AxxTransportPlugin extends Plugin {
         });
     }
 
+    /** One-shot destination from a home-screen tile. Re-delivered history intents are ignored so a recent-apps launch never opens it again. */
+    @PluginMethod public void launchTarget(PluginCall call) {
+        Intent intent = getActivity().getIntent();
+        JSObject result = new JSObject();
+        String target = intent == null ? null : intent.getStringExtra(AxxShortcutWidget.EXTRA_TARGET);
+        if (target != null) {
+            intent.removeExtra(AxxShortcutWidget.EXTRA_TARGET);
+            boolean fromHistory = (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+            if (!fromHistory && ("touchpad".equals(target) || "chat".equals(target) || "pc".equals(target))) result.put("target", target);
+        }
+        call.resolve(result);
+    }
+
     @PluginMethod public void pinWidget(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             try {
-                if (!"agents".equals(call.getString("kind"))) throw new IllegalArgumentException("Unknown widget");
+                String kind = call.getString("kind");
+                Class<?> widget = "agents".equals(kind) ? AxxAgentsWidget.class : "touchpad".equals(kind) ? AxxTouchpadWidget.class : "chat".equals(kind) ? AxxChatWidget.class : "keyboard".equals(kind) ? AxxKeyboardWidget.class : null;
+                if (widget == null) throw new IllegalArgumentException("Unknown widget");
                 AppWidgetManager manager = getContext().getSystemService(AppWidgetManager.class);
                 if (manager == null || !manager.isRequestPinAppWidgetSupported())
                     throw new IllegalStateException("Your home screen does not support adding widgets from Axx.");
-                boolean present = AxxAgentsWidget.count(getContext()) > 0;
-                if (!present && !manager.requestPinAppWidget(new ComponentName(getContext(), AxxAgentsWidget.class), null, null))
+                ComponentName component = new ComponentName(getContext(), widget);
+                boolean present = manager.getAppWidgetIds(component).length > 0;
+                if (!present && !manager.requestPinAppWidget(component, null, null))
                     throw new IllegalStateException("Could not request the Axx widget.");
                 JSObject result = new JSObject(); result.put("requested", !present); call.resolve(result);
             } catch (Exception error) { call.reject(error.getMessage()); }
@@ -441,7 +338,7 @@ public class AxxTransportPlugin extends Plugin {
     @PluginMethod public void forget(PluginCall call) {
         submit(call, () -> {
             if (!getContext().getSharedPreferences("axx_trust", Context.MODE_PRIVATE).edit().clear().commit()) throw new IllegalStateException("Could not forget the PC");
-            synchronized(this){cachedProfile=null;}
+            AxxPcClient.invalidate();
             AxxAgentsWidget.clear(getContext());
             call.resolve();
         });

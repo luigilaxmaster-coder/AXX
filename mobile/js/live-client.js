@@ -293,7 +293,12 @@
       }
       lastRefreshAt = Date.now();
       connection(true, 'Conectado');
-      window.dispatchEvent(new CustomEvent('axxSnapshot',{detail:{appearance:snapshot.appearance,scopes:snapshot.scopes,capabilities:snapshot.capabilities,device_id:currentDevice,fingerprint:currentFingerprint,conversation_id:snapshot.conversation_id}}));
+      // Phone widgets show a short summary only; full content stays in the chat and task lists.
+      const lastMessage=(Array.isArray(snapshot.messages)?snapshot.messages:[]).filter(m=>typeof m?.text==='string'&&m.text.trim()).slice(-1)[0];
+      const operations=tasksRes.status==='fulfilled'&&Array.isArray(tasksRes.value.operations)?tasksRes.value.operations:null;
+      const summary={chat:{available:chatAvailable,reason:snapshot.chat_blocked_reason||null,last:lastMessage?{role:lastMessage.role==='user'?'user':'assistant',text:lastMessage.text.trim().slice(0,160),at:Number.isFinite(lastMessage.at)?lastMessage.at:null}:null},
+        tasks:operations&&{total:operations.length,states:operations.reduce((counts,op)=>{const key=String(op.state||op.status||'unknown').slice(0,30);counts[key]=(counts[key]||0)+1;return counts;},{}),latest:operations.slice(0,3).map(op=>({title:String(op.title||op.name||op.command_id||'Operación').slice(0,80),state:String(op.state||op.status||'').slice(0,30)}))}};
+      window.dispatchEvent(new CustomEvent('axxSnapshot',{detail:{appearance:snapshot.appearance,scopes:snapshot.scopes,capabilities:snapshot.capabilities,device_id:currentDevice,fingerprint:currentFingerprint,conversation_id:snapshot.conversation_id,pc_name:snapshot.pc_name||null,...summary}}));
       if(pendingWork)await checkWork(false);
       if(!$('pane-work').hidden && Date.now()-lastCatalogAt>10000)await refreshWorkCatalog();
       if (linking) {

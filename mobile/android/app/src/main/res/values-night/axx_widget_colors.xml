@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="axx_widget_bg">#FF151922</color>
+    <color name="axx_key_bg">#FF222A38</color>
+    <color name="axx_key_edge">#FF2D3544</color>
+    <color name="axx_key_text">#FFEDF0F6</color>
+    <color name="axx_key_accent">#FF7C5CFF</color>
+    <color name="axx_key_accent_text">#FFFFFFFF</color>
+</resources>

@@ -1,28 +1,38 @@
-/* Phone widget board: read-only PC state as cards you choose and order. The layout is a local
- * preference; the data comes from GET /v1/widgets and is never invented while offline. */
+/* Phone widget board: PC state and quick controls as cards you choose, size and order.
+ * Layout and sizes are local preferences. Server data comes from GET /v1/widgets (never invented while offline);
+ * Touchpad, Chat, Tasks and Files are built from state the app already holds or existing /v1 routes. */
 (() => {
   'use strict';
   const transport = window.Capacitor?.Plugins?.AxxTransport, host = document.getElementById('widgets-board');
   if (!host) return;
-  const LAYOUT_KEY = 'axx.mobile.widgets.v1', CACHE_KEY = 'axx.mobile.widgets.cache.v1', HIDE_KEY = 'axx.mobile.widgets.hidden';
-  const DEFAULT_LAYOUT = ['agents', 'telegram', 'approvals'], MAX_WIDGETS = 12, FRESH_MS = 45000, ID = /^[a-z]+(:[a-z]+)?$/;
-  const PROVIDERS = ['claude', 'codex', 'antigravity'];
-  const FALLBACK_CATALOG = [['agent:claude', 'Claude Code'], ['agent:codex', 'Codex'], ['agent:antigravity', 'Antigravity'],
-    ['agents', 'Mis agentes'], ['music', 'Música'], ['telegram', 'Telegram'], ['approvals', 'Aprobaciones'], ['pc', 'Mi PC']].map(([id, title]) => ({id, title, kind: id.split(':')[0], provider: id.split(':')[1]}));
+  const KEYS = {layout: 'axx.mobile.widgets.v1', cache: 'axx.mobile.widgets.cache.v1', hidden: 'axx.mobile.widgets.hidden', sizes: 'axx.mobile.widgets.size.v1', acquire: 'axx.mobile.widgets.acquire'};
+  const DEFAULT_LAYOUT = ['touchpad', 'agents', 'chat', 'approvals'], MAX_WIDGETS = 16, FRESH_MS = 45000, ID = /^[a-z]+(:[a-z]+)?$/;
+  const PROVIDERS = ['claude', 'codex', 'antigravity'], LAUNCH_TARGETS = ['touchpad', 'chat', 'pc'];
+  const LOCAL = [['touchpad', 'Touchpad'], ['chat', 'Chat con Axx'], ['tasks', 'Tareas'], ['files', 'Archivos']];
+  const FALLBACK = [['agent:claude', 'Claude Code'], ['agent:codex', 'Codex'], ['agent:antigravity', 'Antigravity'], ['agents', 'Mis agentes'], ['music', 'Música'], ['telegram', 'Telegram'], ['approvals', 'Aprobaciones'], ['pc', 'Mi PC']];
+  const asItem = ([id, title]) => ({id, title, kind: id.split(':')[0], provider: id.split(':')[1]});
   const STATE_TEXT = {connected: 'Conectado', reachable: 'CLI disponible', reported: 'Estado recibido', disconnected: 'Sin sesión', unknown: 'Sin sincronizar'};
+  const ACTIVE_TASKS = ['running', 'queued', 'awaiting_approval', 'pending', 'prepared'];
   const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text !== undefined) node.textContent = text; return node; };
   const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
   const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* quota: the preference stays in memory */ } };
   const status = document.getElementById('widgets-status');
-  let layout = cleanLayout(read(LAYOUT_KEY, DEFAULT_LAYOUT)), hideBalances = read(HIDE_KEY, false) === true;
+  let layout = cleanLayout(read(KEYS.layout, DEFAULT_LAYOUT)), sizes = cleanSizes(read(KEYS.sizes, {})), hideBalances = read(KEYS.hidden, false) === true, acquireOnOpen = read(KEYS.acquire, true) !== false;
   let board = null, boardAt = 0, binding = null, supported = false, online = false, loading = false, epoch = 0, scopes = [];
+  let summary = {chat: null, tasks: null}, files = null, filesAt = 0, filesLoading = false, inputActive = false, pendingTarget = '', launchTimer = 0;
   let nativeKey = '', nativeAt = 0, dialog = null;
 
   function cleanLayout(value) {
     const seen = new Set();
     return (Array.isArray(value) ? value : DEFAULT_LAYOUT).filter(id => typeof id === 'string' && ID.test(id) && !seen.has(id) && seen.add(id)).slice(0, MAX_WIDGETS);
   }
-  const catalog = () => board?.catalog?.length ? board.catalog.filter(item => item && ID.test(item.id) && typeof item.title === 'string') : FALLBACK_CATALOG;
+  function cleanSizes(value) {
+    return Object.fromEntries(Object.entries(value && typeof value === 'object' && !Array.isArray(value) ? value : {}).filter(([id, size]) => ID.test(id) && size === 'compact'));
+  }
+  const catalog = () => {
+    const remote = board?.catalog?.length ? board.catalog.filter(item => item && ID.test(item.id) && typeof item.title === 'string') : FALLBACK.map(asItem);
+    return [...LOCAL.map(asItem).filter(item => !remote.some(known => known.id === item.id)), ...remote];
+  };
   const age = ms => {
     const minutes = Math.max(0, Math.round((Date.now() - ms) / 60000));
     return minutes < 1 ? 'ahora' : minutes < 60 ? `hace ${minutes} min` : minutes < 1440 ? `hace ${Math.round(minutes / 60)} h` : `hace ${Math.round(minutes / 1440)} d`;
@@ -30,6 +40,7 @@
   const percent = value => `${Math.round(value * 10) / 10}%`;
   const validBoard = data => data && Number.isInteger(data.widgets_version) && data.widgets_version >= 1 && Array.isArray(data.agents)
     && data.agents.every(agent => PROVIDERS.includes(agent?.provider) && Array.isArray(agent.windows));
+  const goTo = pane => document.querySelector(`[data-pane=${pane}]`)?.click();
 
   function head(card, title, chipText) {
     const row = el('div', 'widget-head'), name = el('strong', 'widget-title', title);
@@ -37,10 +48,15 @@
     if (chipText) row.append(el('span', 'widget-chip', chipText));
     card.append(row);
   }
-  function note(card, text) { card.append(el('p', 'widget-note', text)); }
-  function widgetShell(kind, label, provider) {
+  const note = (card, text, extra = false) => card.append(el('p', extra ? 'widget-note widget-extra' : 'widget-note', text));
+  function action(card, text, handler, {primary = false, disabled = false, label} = {}) {
+    const button = el('button', primary ? 'widget-action widget-primary' : 'widget-action', text); button.type = 'button'; button.disabled = disabled;
+    if (label) button.setAttribute('aria-label', label);
+    button.addEventListener('click', handler); return button;
+  }
+  function widgetShell(kind, label, id, provider) {
     const card = el('article', `widget widget-${kind}`);
-    card.dataset.kind = kind; card.setAttribute('aria-label', label);
+    card.dataset.kind = kind; card.dataset.id = id || kind; card.dataset.size = sizes[id || kind] === 'compact' ? 'compact' : 'regular'; card.setAttribute('aria-label', label);
     if (provider) card.dataset.provider = provider;
     return card;
   }
@@ -50,26 +66,27 @@
       note(card, agent.connection === 'disconnected' ? 'Sin sesión iniciada en la PC.' : agent.connection === 'unknown' ? 'Sin datos del cliente todavía.' : 'El cliente no informó cuotas numéricas.');
       return;
     }
-    for (const win of agent.windows) {
+    agent.windows.forEach((win, index) => {
       const hasPercent = Number.isFinite(win.remaining_percent), suffix = win.disabled ? 'deshabilitada' : win.expired ? 'último saldo' : 'disponible';
-      const line = el('div', 'widget-line');
+      const extra = index > 0 ? ' widget-extra' : '';
+      const line = el('div', 'widget-line' + extra);
       line.append(el('span', '', win.label), el('strong', '', hasPercent ? `${percent(win.remaining_percent)} · ${suffix}` : `${Number(win.remaining_amount).toLocaleString('es')} · ${suffix}`));
       card.append(line);
       if (hasPercent) {
-        const meter = el('meter'); meter.min = 0; meter.max = 100; meter.value = win.remaining_percent;
+        const meter = el('meter', extra.trim()); meter.min = 0; meter.max = 100; meter.value = win.remaining_percent;
         meter.setAttribute('aria-label', `${agent.name} · ${win.label}`); card.append(meter);
       }
-      if (Number.isFinite(win.resets_at)) card.append(el('small', 'widget-note', 'Reinicia ' + new Date(win.resets_at * 1000).toLocaleString('es', {weekday: 'short', hour: '2-digit', minute: '2-digit'})));
-    }
+      if (Number.isFinite(win.resets_at)) note(card, 'Reinicia ' + new Date(win.resets_at * 1000).toLocaleString('es', {weekday: 'short', hour: '2-digit', minute: '2-digit'}), true);
+    });
   }
   function renderAgent(provider) {
-    const agent = board?.agents.find(item => item.provider === provider);
-    const card = widgetShell('agent', agent?.name || provider, provider);
+    const agent = board?.agents.find(item => item.provider === provider), id = 'agent:' + provider;
+    const card = widgetShell('agent', agent?.name || provider, id, provider);
     if (!agent) { head(card, provider === 'claude' ? 'Claude Code' : provider === 'codex' ? 'Codex' : 'Antigravity'); note(card, 'Esperando datos de la PC.'); return card; }
     head(card, agent.name, agent.stale ? 'Dato anterior' : STATE_TEXT[agent.connection] || STATE_TEXT.unknown);
-    if (agent.plan) card.append(el('small', 'widget-note', `Plan ${agent.plan}`));
+    if (agent.plan) note(card, `Plan ${agent.plan}`, true);
     agentRows(card, agent);
-    if (Number.isFinite(agent.checked_at)) card.append(el('small', 'widget-note', `Cliente · ${age(agent.checked_at * 1000)}`));
+    if (Number.isFinite(agent.checked_at)) note(card, `Cliente · ${age(agent.checked_at * 1000)}`, true);
     return card;
   }
   function renderAgents() {
@@ -82,7 +99,7 @@
       const name = el('span', 'widget-cell-name'); name.append(el('span', 'widget-dot'), agent?.name || provider);
       cell.append(name, el('strong', 'widget-big', first ? percent(first.remaining_percent) : '—'));
       if (first) { const meter = el('meter'); meter.min = 0; meter.max = 100; meter.value = first.remaining_percent; meter.setAttribute('aria-label', `${agent.name} · ${first.label}`); cell.append(meter); }
-      cell.append(el('small', 'widget-note', agent ? (agent.stale ? 'Dato anterior' : first ? first.label : STATE_TEXT[agent.connection]) : 'Sin datos'));
+      cell.append(el('small', 'widget-note widget-extra', agent ? (agent.stale ? 'Dato anterior' : first ? first.label : STATE_TEXT[agent.connection]) : 'Sin datos'));
       grid.append(cell);
     }
     card.append(grid);
@@ -95,8 +112,8 @@
     if (!data) note(card, 'Esperando datos de la PC.');
     else if (data.state === 'playing' || data.state === 'paused') {
       card.append(el('strong', 'widget-track', data.title));
-      if (data.app) note(card, data.app);
-      if (Number.isFinite(data.updated_at)) card.append(el('small', 'widget-note', `Notch · ${age(data.updated_at * 1000)}`));
+      if (data.app) note(card, data.app, true);
+      if (Number.isFinite(data.updated_at)) note(card, `Notch · ${age(data.updated_at * 1000)}`, true);
     } else note(card, data.state === 'hidden' ? 'Oculto por la privacidad del Notch.' : data.state === 'idle' ? 'Ningún reproductor activo en la PC.' : 'El Notch de la PC no está informando.');
     return card;
   }
@@ -115,27 +132,77 @@
     head(card, 'Aprobaciones');
     card.append(el('strong', 'widget-big', Number.isInteger(pending) ? String(pending) : '—'));
     note(card, !Number.isInteger(pending) ? 'Esperando datos de la PC.' : pending ? 'pendientes de aprobar en la PC. Solo la PC puede aprobarlas.' : 'Nada pendiente de aprobar.');
-    const open = el('button', 'widget-action', 'Ver acciones'); open.type = 'button';
-    open.addEventListener('click', () => document.querySelector('[data-pane=work]')?.click());
-    card.append(open);
+    card.append(action(card, 'Ver acciones', () => goTo('work')));
     return card;
   }
   function renderPc() {
     const card = widgetShell('pc', 'Mi PC');
     head(card, board?.pc_name || document.getElementById('pc-name')?.textContent || 'Mi PC', online ? 'En línea' : 'Sin conexión');
     note(card, `Permisos concedidos: ${scopes.length}`);
-    if (boardAt) card.append(el('small', 'widget-note', `Datos ${age(boardAt)}`));
+    if (boardAt) note(card, `Datos ${age(boardAt)}`, true);
     return card;
   }
-  const RENDER = {agents: renderAgents, music: renderMusic, telegram: renderTelegram, approvals: renderApprovals, pc: renderPc};
+
+  // ---- phone-local widgets ----
+  const controlReady = () => online && scopes.includes('input.control') && typeof window.AxxControl?.open === 'function';
+  function openControl(mode) {
+    if (!controlReady()) { status.textContent = 'El touchpad necesita conexión con la PC y el permiso «Ratón, teclado y gestos» aprobado en la PC.'; return false; }
+    return window.AxxControl.open(mode, {acquire: acquireOnOpen});
+  }
+  function renderTouchpad() {
+    const card = widgetShell('touchpad', 'Touchpad');
+    const state = inputActive ? 'Control activo' : !online ? 'Sin conexión' : !scopes.includes('input.control') ? 'Aprobar en la PC' : 'Listo';
+    head(card, 'Touchpad', state);
+    note(card, inputActive ? 'Tu PC responde a este teléfono.' : !online ? 'Conecta tu PC para usarlo.' : !scopes.includes('input.control')
+      ? 'Activa «Ratón, teclado y gestos» para este teléfono en Axx del PC.' : 'Toca para controlar el ratón del PC al instante.');
+    const row = el('div', 'widget-actions');
+    row.append(action(card, 'Abrir touchpad', () => openControl('pad'), {primary: true, disabled: !controlReady()}),
+      action(card, 'Teclado', () => openControl('keyboard'), {disabled: !controlReady(), label: 'Abrir teclado remoto'}));
+    card.append(row);
+    return card;
+  }
+  function renderChat() {
+    const card = widgetShell('chat', 'Chat con Axx'), chat = summary.chat;
+    head(card, 'Chat con Axx', !chat ? undefined : chat.available ? 'Disponible' : 'Bloqueado');
+    if (chat?.last) {
+      card.append(el('span', 'widget-role', chat.last.role === 'user' ? 'Tú' : 'Axx'), el('p', 'widget-quote', chat.last.text));
+      if (Number.isFinite(chat.last.at)) note(card, age(chat.last.at), true);
+    } else note(card, !chat ? 'Esperando datos de la PC.' : chat.reason === 'history_disabled' ? 'Activa «Guardar historial» en el chat del PC para compartirlo.'
+      : chat.reason === 'no_conversation' ? 'Selecciona una conversación guardada en Axx del PC.' : 'Todavía no hay mensajes compartidos.');
+    card.append(action(card, 'Escribir', () => { goTo('chat'); document.getElementById('draft')?.focus(); }, {primary: true}));
+    return card;
+  }
+  function renderTasks() {
+    const card = widgetShell('tasks', 'Tareas'), data = summary.tasks;
+    head(card, 'Tareas', data ? (data.waiting ? 'Esperan tu aprobación' : data.active ? 'En curso' : 'Sin pendientes') : undefined);
+    card.append(el('strong', 'widget-big', data ? String(data.active) : '—'));
+    note(card, !data ? 'Esperando datos de la PC.' : data.active ? `en curso${data.waiting ? ` · ${data.waiting} esperan tu aprobación en la PC` : ''}` : `${data.total} registradas, ninguna en curso.`);
+    for (const item of data?.latest || []) { const line = el('div', 'widget-line widget-extra'); line.append(el('span', '', item.title), el('strong', '', item.state || '—')); card.append(line); }
+    card.append(action(card, 'Ver tareas', () => goTo('work')));
+    return card;
+  }
+  function renderFiles() {
+    const card = widgetShell('files', 'Archivos');
+    head(card, 'Archivos', files ? (files.read || files.write ? 'Permitido' : 'Sin permisos') : undefined);
+    if (!files) note(card, !online ? 'Conecta tu PC para ver las transferencias.' : filesLoading ? 'Consultando tu PC…' : 'Esperando datos de la PC.');
+    else {
+      card.append(el('strong', 'widget-big', String(files.active)));
+      note(card, `${files.active === 1 ? 'transferencia activa' : 'transferencias activas'} · Leer ${files.read ? 'sí' : 'no'} · Guardar ${files.write ? 'sí' : 'no'}`);
+      if (!files.read && !files.write) note(card, 'Habilita el acceso a archivos para este teléfono en Axx del PC.', true);
+    }
+    card.append(action(card, 'Abrir archivos', () => goTo('work')));
+    return card;
+  }
+  const RENDER = {agents: renderAgents, music: renderMusic, telegram: renderTelegram, approvals: renderApprovals, pc: renderPc, touchpad: renderTouchpad, chat: renderChat, tasks: renderTasks, files: renderFiles};
 
   function paint() {
     const known = new Set(catalog().map(item => item.id));
     const cards = layout.filter(id => known.has(id)).map(id => id.startsWith('agent:') ? renderAgent(id.slice(6)) : RENDER[id]?.()).filter(Boolean);
     host.replaceChildren(...(cards.length ? cards : [el('p', 'widget-note', 'No hay widgets. Usa “Añadir o quitar widgets”.')]));
+    const serverWidgets = layout.some(id => !LOCAL.some(([local]) => local === id));
     status.textContent = !binding ? 'Enlaza tu PC para ver tus widgets.'
-      : !supported && online ? 'Actualiza Axx en tu PC para usar widgets.'
-      : !online && boardAt ? `Sin conexión · datos de ${age(boardAt)}` : online && !board ? (loading ? 'Consultando tu PC…' : 'Esperando datos de la PC…') : '';
+      : !supported && online && serverWidgets ? 'Actualiza Axx en tu PC para ver los widgets con datos del PC.'
+      : !online && boardAt ? `Sin conexión · datos de ${age(boardAt)}` : online && !board && supported ? (loading ? 'Consultando tu PC…' : 'Esperando datos de la PC…') : '';
     if (dialog?.open) paintEditor();
   }
 
@@ -150,13 +217,27 @@
     Promise.resolve(transport.updateWidgets({snapshot: payload})).catch(() => { nativeKey = ''; });
   }
   function clearAll() {
-    epoch++; board = null; boardAt = 0; nativeKey = '';
-    try { localStorage.removeItem(CACHE_KEY); } catch { /* nothing cached */ }
+    epoch++; board = null; boardAt = 0; nativeKey = ''; summary = {chat: null, tasks: null}; files = null; filesAt = 0; inputActive = false;
+    try { localStorage.removeItem(KEYS.cache); } catch { /* nothing cached */ }
     if (typeof transport?.updateWidgets === 'function') Promise.resolve(transport.updateWidgets({clear: true})).catch(() => {});
     paint();
   }
 
+  async function refreshFiles(force = false) {
+    if (!online || !binding || filesLoading || !layout.includes('files') || (!force && files && Date.now() - filesAt < FRESH_MS)) return;
+    const mine = epoch; filesLoading = true;
+    try {
+      const response = await transport.request({path: '/v1/files/status', method: 'GET', expected_device_id: binding.device_id, expected_fingerprint: binding.fingerprint});
+      const data = response?.data;
+      if (mine !== epoch || !data || typeof data !== 'object') return;
+      files = {read: data.permissions?.read === true, write: data.permissions?.write === true,
+        active: (Array.isArray(data.transfers) ? data.transfers : []).filter(item => !['completed', 'cancelled', 'failed'].includes(item?.state)).length};
+      filesAt = Date.now();
+    } catch { if (mine === epoch) files = null; }
+    finally { filesLoading = false; if (mine === epoch) paint(); }
+  }
   async function refresh(force = false) {
+    void refreshFiles(force);
     if (!supported || !online || !binding || loading || (!force && board && Date.now() - boardAt < FRESH_MS)) return;
     const mine = epoch; let failed = false; loading = true; paint();
     try {
@@ -164,7 +245,7 @@
       if (mine !== epoch) return;
       if (!validBoard(response?.data)) throw new Error('Invalid widgets');
       board = response.data; boardAt = Date.now();
-      write(CACHE_KEY, {device_id: binding.device_id, fingerprint: binding.fingerprint, at: boardAt, board});
+      write(KEYS.cache, {device_id: binding.device_id, fingerprint: binding.fingerprint, at: boardAt, board});
       pushNative(force);
     } catch {
       failed = true;
@@ -176,7 +257,8 @@
 
   // Repainting replaces the clicked button, so keyboard and screen-reader focus returns to the same control.
   function save(next, id, act) {
-    layout = cleanLayout(next); write(LAYOUT_KEY, layout); paint();
+    layout = cleanLayout(next); write(KEYS.layout, layout); paint();
+    if (layout.includes('files')) void refreshFiles();
     const row = dialog?.open && id ? [...dialog.querySelectorAll('.widget-pick')].find(item => item.dataset.id === id) : null;
     const target = row?.querySelector(`[data-act="${act}"]:not(:disabled)`) || row?.querySelector('[data-act="toggle"]');
     target?.focus();
@@ -185,63 +267,102 @@
     const list = dialog.querySelector('.widget-pick-list'); list.replaceChildren();
     for (const item of catalog()) {
       const at = layout.indexOf(item.id), row = el('div', 'widget-pick'); row.dataset.id = item.id; if (item.provider) row.dataset.provider = item.provider;
-      const copy = el('div', 'widget-pick-copy'); copy.append(el('span', 'widget-dot'), el('strong', '', item.title), el('small', 'widget-note', at >= 0 ? `Posición ${at + 1}` : 'No está en tu pantalla'));
+      const copy = el('div', 'widget-pick-copy'); copy.append(el('span', 'widget-dot'), el('strong', '', item.title), el('small', 'widget-note', at >= 0 ? `Posición ${at + 1}${sizes[item.id] ? ' · compacto' : ''}` : 'No está en tu pantalla'));
       const toggle = el('button', '', at >= 0 ? 'Quitar' : 'Añadir'); toggle.type = 'button'; toggle.setAttribute('aria-label', `${at >= 0 ? 'Quitar' : 'Añadir'} widget ${item.title}`);
       toggle.dataset.act = 'toggle';
       toggle.addEventListener('click', () => save(at >= 0 ? layout.filter(id => id !== item.id) : [...layout, item.id], item.id, 'toggle'));
       row.append(copy, toggle);
-      if (at >= 0) for (const [label, delta, text] of [['Subir', -1, '↑'], ['Bajar', 1, '↓']]) {
-        const move = el('button', 'widget-move', text); move.type = 'button'; move.setAttribute('aria-label', `${label} widget ${item.title}`);
-        move.disabled = at + delta < 0 || at + delta >= layout.length; move.dataset.act = label;
-        move.addEventListener('click', () => { const next = [...layout]; [next[at], next[at + delta]] = [next[at + delta], next[at]]; save(next, item.id, label); });
-        row.append(move);
+      if (at >= 0) {
+        const compact = sizes[item.id] === 'compact', size = el('button', 'widget-move', compact ? 'Normal' : 'Compacto'); size.type = 'button'; size.dataset.act = 'size';
+        size.setAttribute('aria-label', `${compact ? 'Tamaño normal' : 'Tamaño compacto'} del widget ${item.title}`); size.setAttribute('aria-pressed', String(compact));
+        size.addEventListener('click', () => { if (compact) delete sizes[item.id]; else sizes[item.id] = 'compact'; write(KEYS.sizes, sizes); paint(); dialog.querySelector(`[data-id="${item.id}"] [data-act="size"]`)?.focus(); });
+        row.append(size);
+        for (const [label, delta, text] of [['Subir', -1, '↑'], ['Bajar', 1, '↓']]) {
+          const move = el('button', 'widget-move', text); move.type = 'button'; move.setAttribute('aria-label', `${label} widget ${item.title}`);
+          move.disabled = at + delta < 0 || at + delta >= layout.length; move.dataset.act = label;
+          move.addEventListener('click', () => { const next = [...layout]; [next[at], next[at + delta]] = [next[at + delta], next[at]]; save(next, item.id, label); });
+          row.append(move);
+        }
       }
       list.append(row);
     }
   }
+  const PINS = [['agents', 'Añadir widget de agentes al inicio', 'Planes de Claude, Codex y Antigravity con su antigüedad.'],
+    ['touchpad', 'Añadir ratón al inicio', 'Cruceta, clics y scroll que funcionan sin abrir la app; incluye un botón al touchpad a pantalla completa.'],
+    ['keyboard', 'Añadir teclado al inicio', 'Esc, Tab, flechas, Intro, Win, Espacio y más: cada tecla se envía a la PC sin abrir la app.'],
+    ['chat', 'Añadir chat al inicio', 'Un toque abre el chat con Axx.']];
   function openEditor() {
     if (!dialog) {
       dialog = el('dialog', 'widgets-dialog'); dialog.setAttribute('aria-labelledby', 'widgets-dialog-title');
       const heading = el('header', 'sheet-heading'), title = el('h2', '', 'Tus widgets'); title.id = 'widgets-dialog-title';
       const close = el('button', '', '×'); close.type = 'button'; close.setAttribute('aria-label', 'Cerrar widgets'); close.addEventListener('click', () => dialog.close());
       heading.append(title, close);
-      const reset = el('button', '', 'Restablecer widgets'); reset.type = 'button'; reset.addEventListener('click', () => save(DEFAULT_LAYOUT));
-      const hide = el('label', 'widgets-hide'), box = el('input'); box.type = 'checkbox'; box.checked = hideBalances;
-      box.addEventListener('change', () => { hideBalances = box.checked; write(HIDE_KEY, hideBalances); pushNative(true); });
-      hide.append(box, ' Ocultar saldos en el widget de inicio');
+      const reset = el('button', '', 'Restablecer widgets'); reset.type = 'button'; reset.addEventListener('click', () => { sizes = {}; write(KEYS.sizes, sizes); save(DEFAULT_LAYOUT); });
+      const options = el('div', 'widgets-options');
+      const option = (text, checked, onChange) => { const label = el('label', 'widgets-hide'), box = el('input'); box.type = 'checkbox'; box.checked = checked; box.addEventListener('change', () => onChange(box.checked)); label.append(box, ' ' + text); options.append(label); };
+      option('Tomar control al abrir el touchpad', acquireOnOpen, value => { acquireOnOpen = value; write(KEYS.acquire, value); });
+      option('Ocultar saldos en el widget de inicio', hideBalances, value => { hideBalances = value; write(KEYS.hidden, value); pushNative(true); });
       const home = el('div', 'widgets-home'), homeNote = el('p', 'hint');
       if (typeof transport?.pinWidget === 'function') {
-        const pin = el('button', '', 'Añadir widget de agentes al inicio'); pin.type = 'button';
-        pin.addEventListener('click', async () => {
-          pin.disabled = true;
-          try { const result = await transport.pinWidget({kind: 'agents'}); pushNative(true); homeNote.textContent = result?.requested ? 'Confirma el widget en tu pantalla de inicio.' : 'Ya está en tu inicio; se actualizó.'; }
-          catch (error) { homeNote.textContent = error?.message || 'Tu pantalla de inicio no permite añadirlo desde Axx.'; }
-          finally { pin.disabled = false; }
-        });
-        homeNote.textContent = 'Muestra tus planes en la pantalla de inicio con los últimos datos recibidos y su antigüedad.'; home.append(pin, homeNote);
+        for (const [kind, label, description] of PINS) {
+          const pin = el('button', '', label); pin.type = 'button'; pin.dataset.pin = kind;
+          pin.addEventListener('click', async () => {
+            pin.disabled = true;
+            try { const result = await transport.pinWidget({kind}); if (kind === 'agents') pushNative(true); homeNote.textContent = result?.requested ? 'Confirma el widget en tu pantalla de inicio.' : 'Ya está en tu inicio; se actualizó.'; }
+            catch (error) { homeNote.textContent = error?.message || 'Tu pantalla de inicio no permite añadirlo desde Axx.'; }
+            finally { pin.disabled = false; }
+          });
+          home.append(pin, el('p', 'hint', description));
+        }
+        homeNote.textContent = 'Los widgets de Android solo reciben toques, no arrastres: por eso el ratón es una cruceta con clics y scroll, y el touchpad con deslizamiento está a pantalla completa. Cada botón pide el control a la PC, envía la orden y lo suelta.'; home.append(homeNote);
       } else { homeNote.textContent = 'Los widgets de inicio llegan con una versión nueva de la app de Android.'; home.append(homeNote); }
-      dialog.append(heading, el('p', 'hint', 'Elige qué ver y en qué orden. Solo se muestran datos de lectura de tu PC.'), el('div', 'widget-pick-list'), reset, hide, home);
+      dialog.append(heading, el('p', 'hint', 'Elige qué ver, su tamaño y el orden. Los datos del PC son de lectura; el touchpad usa el control que apruebes en la PC.'), el('div', 'widget-pick-list'), reset, options, home);
       document.body.append(dialog);
     }
     paintEditor(); dialog.showModal();
   }
 
-  const cached = read(CACHE_KEY, null);
+  // ---- launch from home-screen widgets ----
+  function runPending() {
+    if (!pendingTarget || !online) return;
+    const target = pendingTarget; pendingTarget = ''; clearTimeout(launchTimer);
+    if (target === 'chat') { goTo('chat'); document.getElementById('draft')?.focus(); return; }
+    goTo('pc');
+    if (target === 'touchpad') openControl('pad');
+  }
+  async function takeLaunchTarget() {
+    if (typeof transport?.launchTarget !== 'function') return;
+    let target = '';
+    try { target = (await transport.launchTarget())?.target; } catch { return; }
+    if (!LAUNCH_TARGETS.includes(target)) return;
+    pendingTarget = target; clearTimeout(launchTimer);
+    // Wait for the first authenticated snapshot; if the PC is unreachable, land on the PC pane and say why.
+    launchTimer = setTimeout(() => { if (pendingTarget && !online) { pendingTarget = ''; goTo('pc'); status.textContent = 'Sin conexión con la PC: el widget no pudo abrir su función.'; } }, 8000);
+    runPending();
+  }
+
+  const cached = read(KEYS.cache, null);
   Promise.resolve(transport?.profile?.()).then(profile => {
     if (!profile?.paired) return;
     binding = {device_id: profile.device_id, fingerprint: profile.fingerprint};
     if (cached?.device_id === binding.device_id && cached?.fingerprint === binding.fingerprint && validBoard(cached.board) && Number.isFinite(cached.at)) { board = cached.board; boardAt = cached.at; }
     paint();
-  }).catch(() => {});
+  }).catch(() => {}).finally(() => void takeLaunchTarget());
+  window.addEventListener('axxLaunchTarget', () => void takeLaunchTarget());
   window.addEventListener('axxSnapshot', event => {
     const detail = event.detail || {};
     if (binding && (binding.device_id !== detail.device_id || binding.fingerprint !== detail.fingerprint)) clearAll();
     binding = {device_id: detail.device_id, fingerprint: detail.fingerprint}; scopes = Array.isArray(detail.scopes) ? detail.scopes : [];
     supported = detail.capabilities?.widgets === true; online = true;
-    if (supported) void refresh(); else paint();
+    const tasks = detail.tasks, states = tasks?.states || {};
+    summary = {chat: detail.chat && typeof detail.chat === 'object' ? detail.chat : null,
+      tasks: tasks ? {total: Number(tasks.total) || 0, active: ACTIVE_TASKS.reduce((sum, key) => sum + (Number(states[key]) || 0), 0), waiting: Number(states.awaiting_approval) || 0, latest: Array.isArray(tasks.latest) ? tasks.latest : []} : null};
+    if (supported) void refresh(); else { paint(); void refreshFiles(); }
+    runPending();
   });
-  window.addEventListener('axxOffline', () => { online = false; paint(); });
-  document.getElementById('forget')?.addEventListener('click', () => { binding = null; supported = false; online = false; scopes = []; clearAll(); }, true);
+  window.addEventListener('axxOffline', () => { online = false; inputActive = false; paint(); });
+  window.addEventListener('axxInputActive', event => { inputActive = event.detail?.active === true; paint(); });
+  document.getElementById('forget')?.addEventListener('click', () => { binding = null; supported = false; online = false; scopes = []; pendingTarget = ''; clearAll(); }, true);
   document.getElementById('widgets-edit').addEventListener('click', openEditor);
   document.getElementById('widgets-refresh')?.addEventListener('click', () => void refresh(true));
   document.querySelector('[data-pane=pc]')?.addEventListener('click', () => void refresh());
