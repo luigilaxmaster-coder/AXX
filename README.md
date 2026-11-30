@@ -267,8 +267,11 @@ node scripts/test-notch-chat-navigation.cjs
 node 1.AXX/scripts/test-system-music.cjs
 cargo test --manifest-path src-tauri/Cargo.toml --no-default-features
 python scripts/validate_companion.py --output build/companion-validation.json
-python scripts/verify-memory-runtime.py --version 0.23.9 --output build/memory-runtime.json
+$axxVersion = (Get-Content package.json -Raw | ConvertFrom-Json).version
+python scripts/verify-memory-runtime.py --version $axxVersion --output build/memory-runtime.json
 ```
+
+Agent and Connect source tests require `python -m pip install -r requirements-coding-agents.txt -r requirements-axx-connect.txt` to retain the tested MCP transport.
 
 Browser suites require Playwright and Chromium. Native, provider, microphone, speaker and device checks retain their own acceptance requirements. Publication uses matching build/install/Companion receipts and a GitHub-confirmed installer digest.
 

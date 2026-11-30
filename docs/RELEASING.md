@@ -28,7 +28,9 @@ packaging include the project license and their receipts cover its source bytes.
 Run the relevant tests and native visual/function checks for the changed features.
 Close the installed Axx before running the installation step.
 
-Project-agent work also requires `python -m pip install -r requirements-coding-agents.txt`.
+Project-agent work also requires `python -m pip install -r requirements-coding-agents.txt -r requirements-axx-connect.txt`.
+Install the pinned Connect transport together with the agent SDK; the MCP server
+is tested against that explicit version.
 The build verifies the pinned official Claude Agent SDK and packages its license.
 It uses the owner's separately installed Claude Code CLI; the SDK's bundled CLI
 is not included in the Windows artifact. Run `python -m unittest
