@@ -1101,13 +1101,15 @@ class CodexProvider:
         return {'ordinary_usage_allowed': result.get('ordinaryUsageAllowed'),
                 'usage_status_available': result.get('ordinaryUsageAllowed') is not None}
 
-    def subscription_status(self, provider=None):
+    def subscription_status(self, provider=None, refresh=False):
         from .subscriptions import PROVIDERS, unknown, plan_name, claude_subscription, read_statusline
         if provider is not None and provider not in PROVIDERS:
             raise ProviderError('INVALID_INPUT', 'Proveedor de suscripción desconocido.')
         if provider is None:
-            return {'providers': [self.subscription_status(name) for name in PROVIDERS]}
+            return {'providers': [self.subscription_status(name, refresh=refresh) for name in PROVIDERS]}
         with self.subscription_locks[provider]:
+            if refresh:
+                self.subscription_cache.pop(provider, None)
             cached = self.subscription_cache.get(provider)
             if cached and time.time() - cached['cached_at'] < 30 and (provider != 'codex' or (cached.get('epoch') == self.account_epoch and self.local_enabled)):
                 return dict(cached['value'])

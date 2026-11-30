@@ -22,8 +22,8 @@
         const copy = el('div'); copy.append(el('strong', '', names[provider]), el('span', 'notch-muted', row?.plan ? `Plan ${row.plan}` : 'Plan no informado'));
         const connection = el('span', 'notch-badge-chip', !row ? pending ? 'Consultando' : 'Sin datos' : row.stale ? 'Dato anterior' : row.connection === 'connected' ? 'Conectado' : row.connection === 'reachable' ? 'CLI disponible' : row.connection === 'reported' ? 'Estado recibido' : row.connection === 'disconnected' ? 'Sin sesión' : 'Sin sincronizar');
         identity.append(monogram, copy, connection); card.append(identity);
-        card.dataset.expanded = String(selectedProvider === provider);
-        if (selectedProvider !== provider) { list.append(card); continue; }
+        const isSelected = selectedProvider === provider;
+        card.dataset.expanded = String(isSelected);
         const windows = row?.windows || [];
         if (windows.length) {
           const allowances = el('div', 'notch-provider-allowances');
@@ -37,7 +37,10 @@
             allowances.append(allowance);
           }
           card.append(allowances);
-        } else card.append(el('p', 'notch-muted', row?.reason || (pending ? 'Comprobando el cliente oficial…' : 'No se pudo consultar el cliente. Vuelve a actualizar.')));
+        } else if (isSelected) {
+          card.append(el('p', 'notch-muted', row?.reason || (pending ? 'Comprobando el cliente oficial…' : 'No se pudo consultar el cliente. Vuelve a actualizar.')));
+        }
+        if (!isSelected) { list.append(card); continue; }
         const foot = el('div', 'notch-row-between');
         const checked = row?.quota_checked_at || row?.checked_at;
         foot.append(el('small', 'notch-muted', checked ? `${row.verification === 'client_report' || row.quota_source ? 'Cliente' : 'Consulta'} · ${new Date(checked * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Sin datos verificables'));
@@ -63,11 +66,12 @@
         const open = el('button', 'notch-mode-link', 'Abrir chat'); open.type = 'button'; open.setAttribute('aria-label', `Abrir chat de ${names[provider]}`); open.addEventListener('click', () => onOpen(provider)); actions.append(open); foot.append(actions); card.append(foot); list.append(card);
       }
     }
-    async function load() {
+    async function load(force = false) {
       if (pending || privacy) return; pending = true; refresh.disabled = true; status.textContent = 'Consultando tus clientes…';
       try {
         const results = await Promise.allSettled(Object.keys(names).map(async provider => {
-          const response = await Axx.backendRequest('GET', '/axx-api/connect/subscriptions?provider=' + provider);
+          const query = '/axx-api/connect/subscriptions?provider=' + encodeURIComponent(provider) + (force ? '&refresh=1' : '');
+          const response = await Axx.backendRequest('GET', query);
           if (response.provider !== provider) throw Error('Invalid subscription');
           data = [...data.filter(row => row.provider !== provider), response]; render();
           return response;
@@ -78,7 +82,7 @@
       } catch { at = Date.now(); data = data.map(row => ({ ...row, stale: true })); status.textContent = 'No se pudo actualizar. Los últimos datos se conservan como anteriores.'; }
       finally { pending = false; refresh.disabled = false; render(); }
     }
-    refresh.addEventListener('click', () => void load()); render();
+    refresh.addEventListener('click', () => void load(true)); render();
     return { root, show(host, privateMode = false) { visible = true; const changed = privacy !== privateMode; privacy = privateMode; host.append(root); if (changed) render(); if (!privacy && Date.now() - at > 60000) void load(); }, hide() { visible = false; }, tick() { if (visible && Date.now() - at > 60000) void load(); } };
   }
   Axx.notchSubscriptions = { createSurface };

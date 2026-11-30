@@ -122,6 +122,9 @@ class SubscriptionTests(unittest.TestCase):
                 self.assertEqual(first['connection'], 'connected')
                 self.assertNotIn('email', json.dumps(first))
                 self.assertFalse(any(method == 'turn/start' for method, *_ in provider.rpc_calls))
+                # Explicit refresh clears cached entry
+                refreshed = provider.subscription_status('codex', refresh=True)
+                self.assertEqual(refreshed['connection'], 'connected')
                 provider.disconnect()
                 self.assertEqual(provider.subscription_status('codex')['connection'], 'disconnected')
             finally: provider.close()

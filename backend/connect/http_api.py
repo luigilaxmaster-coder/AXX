@@ -88,7 +88,8 @@ class ConnectHTTP:
         elif path == '/axx-api/connect/usage':
             result = self.provider.session_usage(one('provider', 'codex'))
         elif path == '/axx-api/connect/subscriptions':
-            result = self.provider.subscription_status(one('provider'))
+            refresh = one('refresh', '0') in ('1', 'true')
+            result = self.provider.subscription_status(one('provider'), refresh=refresh)
         elif path == '/axx-api/connect/subscriptions/setup':
             from .subscriptions import bridge_setup
             result = bridge_setup(self.provider.subscription_directory, one('provider'))
