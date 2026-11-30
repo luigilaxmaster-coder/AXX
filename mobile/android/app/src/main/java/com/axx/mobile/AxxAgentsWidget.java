@@ -35,7 +35,7 @@ public class AxxAgentsWidget extends AppWidgetProvider {
     private static final String[] NAMES = {"Claude Code", "Codex", "Antigravity"};
     private static final int[] COLORS = {0xFFD97757, 0xFF10A37F, 0xFF4285F4};
     private static final String[] CONNECTIONS = {"connected", "reachable", "reported", "disconnected", "unknown"};
-    private static final long STALE_MS = 30L * 60_000L;
+    private static final long STALE_MS = 20L * 60_000L;   // the 10-minute tick leaves room for one missed refresh
     private static final int MAX_PIXELS = 1_000_000;
 
     // ---- state: strict allowlist, rebuilt field by field ----
@@ -110,6 +110,7 @@ public class AxxAgentsWidget extends AppWidgetProvider {
 
     static void store(Context context, JSONObject input) throws Exception {
         JSONObject state = sanitize(input).put("saved_at", System.currentTimeMillis());
+        AxxStatusWidget.applyHidden(context, state.optBoolean("hidden", false));
         AtomicFile file = new AtomicFile(new File(context.getFilesDir(), STATE_FILE));
         FileOutputStream output = null;
         try {
@@ -125,6 +126,8 @@ public class AxxAgentsWidget extends AppWidgetProvider {
 
     static void clear(Context context) {
         new AtomicFile(new File(context.getFilesDir(), STATE_FILE)).delete();
+        AxxStatusWidget.clear(context);
+        AxxAvatarWidget.clear(context);
         refreshAll(context);
     }
 
@@ -257,12 +260,20 @@ public class AxxAgentsWidget extends AppWidgetProvider {
         if (profile == null) throw new IllegalStateException("Enlaza tu PC en Axx Mobile primero.");
         JSONObject data = AxxPcClient.exchange(profile, "/v1/widgets", "GET", null).getJSONObject("data");
         JSONObject old = readState(context);
-        store(context, new JSONObject().put("version", 1).put("hidden", old != null && old.optBoolean("hidden", false)).put("agents", data.getJSONArray("agents")));
+        boolean hidden = old != null && old.optBoolean("hidden", false);
+        try { AxxStatusWidget.store(context, data, hidden); }   // the same answer also feeds "Axx · Ahora"; it never blocks the plans
+        catch (Exception unusableStatus) { /* the agents below are independent */ }
+        store(context, new JSONObject().put("version", 1).put("hidden", hidden).put("agents", data.getJSONArray("agents")));
     }
+
+    @Override public void onEnabled(Context context) { AxxRefreshReceiver.schedule(context, 5_000L); }
+
+    @Override public void onDisabled(Context context) { AxxRefreshReceiver.schedule(context, AxxRefreshReceiver.TICK_MS); }
 
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         for (int id : ids) manager.updateAppWidget(id, views(context, manager, id));
-        // The system calls this every 30 minutes: keep the plans fresh without the app, quietly (the stored data is kept on failure).
+        AxxRefreshReceiver.schedule(context, AxxRefreshReceiver.TICK_MS);
+        // The system also calls this every 30 minutes: keep the plans fresh without the app, quietly (the stored data is kept on failure).
         PendingResult pending = goAsync();
         Context app = context.getApplicationContext();
         new Thread(() -> {

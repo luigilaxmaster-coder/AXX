@@ -2,7 +2,7 @@
 (function(Axx){
   'use strict';
   if(!Axx?.isNative())return;
-  let sequence=0,busy=false,lockOwned=false,lockUntil=0;
+  let sequence=0,busy=false,lockOwned=false,lockUntil=0,activeUntil=0;
   const request=()=>Axx.backendRequest('GET','/axx-api/mobile/avatar/events?since='+sequence);
   function releaseLock(){
     if(lockOwned&&Axx.companion){Axx.companion.interactionLock=false;lockOwned=false;}
@@ -23,11 +23,12 @@
     busy=true;
     try{
       const result=await request();
-      for(const event of result.events||[]){if(event.sequence>sequence){apply(event);sequence=event.sequence;}}
+      for(const event of result.events||[]){if(event.sequence>sequence){apply(event);sequence=event.sequence;activeUntil=performance.now()+3000;}}
       if(result.sequence>sequence)sequence=result.sequence;
     }catch{ /* Gateway can be off; retry after the next poll. */ }
     finally{busy=false;if(lockOwned&&performance.now()>lockUntil)releaseLock();}
   }
-  setInterval(()=>void poll(),65);
+  // Fast (65 ms) only while a phone is steering; idle polling at 300 ms cuts ~11 loopback requests/s. The gateway keeps events for 2 s.
+  (function schedule(){setTimeout(()=>{void poll();schedule();},performance.now()<activeUntil?65:300);})();
   window.addEventListener('blur',releaseLock);
 })(window.Axx);

@@ -1,10 +1,13 @@
 package com.axx.mobile;
 
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.widget.Toast;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
@@ -12,36 +15,94 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 
-/** The refresh key of the chat widget and the tap on the agents widget: fetch fresh data from the PC and repaint. Not exported. */
+/**
+ * Keeps the home-screen widgets that mirror the PC fresh, without the app. It handles the refresh keys and taps (chat, agents and
+ * Now, and the shape keys of the avatar widget) and a quiet 10-minute tick that fetches the PC again and repaints every
+ * dynamic widget, so ages and stale marks stay honest even when the PC is unreachable. The tick is an inexact alarm that
+ * re-arms itself; it is armed again after a reboot or an app update. Not exported: no other app can trigger it.
+ */
 public class AxxRefreshReceiver extends BroadcastReceiver {
-    static final String ACTION = "com.axx.mobile.REFRESH_WIDGET", EXTRA_WHAT = "what";
+    static final String ACTION = "com.axx.mobile.REFRESH_WIDGET", EXTRA_WHAT = "what", EXTRA_STEP = "step";
+    static final long TICK_MS = 10L * 60_000L;
+    private static final int TICK_CODE = 17;
     private static final ThreadPoolExecutor WORK = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(1));
 
     @Override public void onReceive(Context context, Intent intent) {
-        if (intent == null || !ACTION.equals(intent.getAction())) return;
-        String what = intent.getStringExtra(EXTRA_WHAT);
-        if (!"chat".equals(what) && !"agents".equals(what)) return;
+        if (intent == null) return;
         Context app = context.getApplicationContext();
+        String action = intent.getAction();
+        if (Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+            schedule(app, 60_000L);   // alarms do not survive a reboot or an update; the network needs a moment after boot
+            return;
+        }
+        if (!ACTION.equals(action)) return;
+        String what = intent.getStringExtra(EXTRA_WHAT), step = intent.getStringExtra(EXTRA_STEP);
+        boolean tick = "tick".equals(what), avatar = "avatar".equals(what) && java.util.Arrays.asList(AxxAvatarClient.STEPS).contains(step);
+        if (!tick && !avatar && !"chat".equals(what) && !"agents".equals(what)) return;
         PendingResult pending = goAsync();
-        toast(app, "chat".equals(what) ? "Actualizando el chat…" : "Actualizando agentes…");
+        if (!tick) toast(app, avatar ? ("sync".equals(step) ? "Actualizando la forma…" : "Cambiando la forma de Axx…") : "chat".equals(what) ? "Actualizando el chat…" : "Actualizando agentes…");
         try {
             WORK.execute(() -> {
-                try { refresh(app, what); }
-                catch (Exception failure) { toast(app, AxxRemoteReceiver.describe(failure)); }
-                finally { pending.finish(); }
+                try {
+                    if (tick) tick(app);
+                    else if (avatar) AxxAvatarWidget.write(app, AxxAvatarClient.step(app, step));
+                    else refresh(app, what);
+                } catch (Exception failure) { if (!tick) toast(app, AxxRemoteReceiver.describe(failure)); }
+                finally {
+                    if (tick) schedule(app, TICK_MS);
+                    pending.finish();
+                }
             });
-        } catch (RejectedExecutionException busy) { pending.finish(); }
+        } catch (RejectedExecutionException busy) {
+            if (tick) schedule(app, TICK_MS);
+            pending.finish();
+        }
     }
 
-    /** Fetch and store the summary for one widget, then repaint it. Shared by the keys and the periodic update. */
+    /** Fetch and store the summary for one widget, then repaint it. Shared by the keys and the periodic tick. */
     static void refresh(Context context, String what) throws Exception {
         if ("chat".equals(what)) {
             JSONObject old = AxxChatStore.read(context);
             AxxChatStore.write(context, AxxChatClient.state(context, old != null && old.optBoolean("hidden", false), false));
             AxxChatWidget.refreshAll(context);
+        } else if ("avatar".equals(what)) {
+            AxxAvatarWidget.write(context, AxxAvatarClient.read(context));
         } else {
             AxxAgentsWidget.refreshFromPc(context);
         }
+    }
+
+    static int dynamicWidgets(Context context) {
+        return AxxAgentsWidget.count(context) + AxxStatusWidget.count(context) + AxxChatWidget.count(context) + AxxAvatarWidget.count(context);
+    }
+
+    /** One pass of the tick: each widget the user placed is fetched on its own, so one failing route never blocks the others. */
+    static void tick(Context context) {
+        String[] kinds = {"agents", "chat", "avatar"};
+        int[] placed = {AxxAgentsWidget.count(context) + AxxStatusWidget.count(context), AxxChatWidget.count(context), AxxAvatarWidget.count(context)};
+        for (int i = 0; i < kinds.length; i++) {
+            if (placed[i] == 0) continue;
+            try { refresh(context, kinds[i]); }
+            catch (Exception offline) { /* keep the stored data; the repaint below ages it honestly */ }
+        }
+        AxxAgentsWidget.refreshAll(context);
+        AxxStatusWidget.refreshAll(context);
+        AxxChatWidget.refreshAll(context);
+        AxxAvatarWidget.refreshAll(context);
+    }
+
+    private static PendingIntent tickIntent(Context context) {
+        return PendingIntent.getBroadcast(context, TICK_CODE, new Intent(context, AxxRefreshReceiver.class).setAction(ACTION).putExtra(EXTRA_WHAT, "tick"),
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Arm the next tick (or cancel it when no dynamic widget is left). Inexact on purpose: no exact-alarm permission and no battery drain. */
+    static void schedule(Context context, long delayMs) {
+        AlarmManager alarms = context.getSystemService(AlarmManager.class);
+        if (alarms == null) return;
+        PendingIntent tick = tickIntent(context);
+        if (dynamicWidgets(context) == 0) { alarms.cancel(tick); return; }
+        alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + delayMs, tick);
     }
 
     private static void toast(Context context, String text) {

@@ -162,8 +162,13 @@ public class AxxChatWidget extends AppWidgetProvider {
         return views;
     }
 
+    @Override public void onEnabled(Context context) { AxxRefreshReceiver.schedule(context, 5_000L); }
+
+    @Override public void onDisabled(Context context) { AxxRefreshReceiver.schedule(context, AxxRefreshReceiver.TICK_MS); }
+
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         for (int id : ids) manager.updateAppWidget(id, views(context, manager, id));
+        AxxRefreshReceiver.schedule(context, AxxRefreshReceiver.TICK_MS);
     }
 
     @Override public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) {

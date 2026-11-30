@@ -233,6 +233,53 @@ class ColourContractTests(unittest.TestCase):
                 self.assertIn(f'name="{needed}"', colours, f'{scheme} lacks colour {needed}')
         self.assertIn('android.permission.VIBRATE', manifest)
 
+    def test_avatar_widget_names_and_palettes_mirror_the_desktop_and_its_ids_exist(self):
+        base = ROOT / 'mobile/android/app/src/main'
+        java = (base / 'java/com/axx/mobile/AxxAvatarWidget.java').read_text(encoding='utf-8')
+        desktop = (ROOT / '1.AXX/Axx.html').read_text(encoding='utf-8')
+        forms = re.findall(r"detail: '([^']+)'", desktop[desktop.index('Axx.FORMS = ['):desktop.index('Axx.PALETTES = [')])
+        palettes = re.findall(r"colors: \[([^\]]+)\]", desktop[desktop.index('Axx.PALETTES = ['):desktop.index('Axx.STATE_NAMES')])
+        java_forms = re.findall(r'"([^"]+)"', re.search(r'FORMS = \{(.*?)\};', java, re.S)[1])
+        java_colors = re.findall(r'\{("#[0-9a-f]{6}", "#[0-9a-f]{6}", "#[0-9a-f]{6}", "#[0-9a-f]{6}")\}', re.search(r'PALETTE_COLORS = \{(.*?)\};', java, re.S)[1])
+        self.assertEqual(24, len(forms))
+        self.assertEqual(forms, java_forms)
+        self.assertEqual([re.sub(r"[' ]", '', row).replace(',', '|') for row in palettes], [re.sub(r'[" ]', '', row).replace(',', '|') for row in java_colors])
+        self.assertEqual(9, len(java_colors))
+        client = (base / 'java/com/axx/mobile/AxxAvatarClient.java').read_text(encoding='utf-8')
+        self.assertIn('FORMS = 24, PALETTES = 9', client)
+        # the PC accepts only these finishes and only one setting per request
+        registry = (ROOT / 'backend/connect/registry.py').read_text(encoding='utf-8')
+        self.assertIn("string(enum=['obsidian', 'prism', 'smoke'])", registry)
+        self.assertEqual(['obsidian', 'prism', 'smoke'], re.findall(r'"(\w+)"', re.search(r'FINISHES = \{([^}]*)\}', client)[1]))
+        layout = (base / 'res/layout/axx_avatar_widget.xml').read_text(encoding='utf-8')
+        for view in set(re.findall(r'R\.id\.(avatar_\w+)', java)):
+            self.assertIn('@+id/' + view + '"', layout, view)
+        status = (base / 'java/com/axx/mobile/AxxStatusWidget.java').read_text(encoding='utf-8')
+        agents_layout = (base / 'res/layout/axx_agents_widget.xml').read_text(encoding='utf-8')
+        for view in set(re.findall(r'R\.id\.(axx_agents_\w+)', status)):
+            self.assertIn('@+id/' + view + '"', agents_layout, view)
+
+    def test_periodic_refresh_is_armed_by_every_dynamic_widget_and_survives_reboot_privately(self):
+        base = ROOT / 'mobile/android/app/src/main'
+        manifest = (base / 'AndroidManifest.xml').read_text(encoding='utf-8')
+        self.assertIn('android.permission.RECEIVE_BOOT_COMPLETED', manifest)
+        receiver = re.search(r'<receiver android:name=".AxxRefreshReceiver".*?</receiver>', manifest, re.S)[0]
+        self.assertIn('android:exported="false"', receiver)
+        self.assertEqual({'android.intent.action.BOOT_COMPLETED', 'android.intent.action.MY_PACKAGE_REPLACED'}, set(re.findall(r'<action android:name="([^"]+)"', receiver)))
+        for name in ('AxxAvatarWidget', 'AxxStatusWidget'):
+            self.assertIn('android:exported="false"', re.search(r'<receiver android:name=".%s"[^>]*>' % name, manifest)[0], name)
+        for name in ('AxxAgentsWidget', 'AxxChatWidget', 'AxxAvatarWidget', 'AxxStatusWidget'):
+            java = (base / f'java/com/axx/mobile/{name}.java').read_text(encoding='utf-8')
+            self.assertIn('AxxRefreshReceiver.schedule(context', java, name)
+            self.assertIn('onEnabled', java, name)
+            self.assertIn('onDisabled', java, name)
+        refresh = (base / 'java/com/axx/mobile/AxxRefreshReceiver.java').read_text(encoding='utf-8')
+        self.assertIn('TICK_MS = 10L * 60_000L', refresh)
+        self.assertIn('setAndAllowWhileIdle', refresh)   # inexact: needs no exact-alarm permission
+        self.assertNotIn('setExact', refresh)
+        agents = (base / 'java/com/axx/mobile/AxxAgentsWidget.java').read_text(encoding='utf-8')
+        self.assertIn('STALE_MS = 20L * 60_000L', agents)   # two missed ticks mean the data is shown as older
+
     def test_android_widget_mirrors_backend_colours_and_providers(self):
         java = (ROOT / 'mobile/android/app/src/main/java/com/axx/mobile/AxxAgentsWidget.java').read_text(encoding='utf-8')
         colours = re.search(r'COLORS = \{([^}]*)\}', java)[1]

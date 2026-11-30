@@ -71,6 +71,18 @@ public class AxxWidgetsInstrumentedTest {
             Math.round(305 * context.getResources().getDisplayMetrics().density), Math.round((260 - 64) * context.getResources().getDisplayMetrics().density)));
         chat.findViewById(R.id.chat_placeholder).setVisibility(View.GONE);
         drawToFile(chat, 305, 260, "chat.png");
+        View avatar = inflate(new RemoteViews(context.getPackageName(), R.layout.axx_avatar_widget));
+        float density = context.getResources().getDisplayMetrics().density;
+        ((ImageView) avatar.findViewById(R.id.avatar_image)).setImageBitmap(AxxAvatarWidget.render(context,
+            AxxAvatarWidget.sanitize(new JSONObject("{\"version\":1,\"form\":14,\"palette\":3,\"finish\":\"prism\"}")).put("saved_at", System.currentTimeMillis()), Math.round(305 * density), Math.round((200 - 112) * density)));
+        avatar.findViewById(R.id.avatar_placeholder).setVisibility(View.GONE);
+        drawToFile(avatar, 305, 200, "avatar.png");
+        View status = inflate(new RemoteViews(context.getPackageName(), R.layout.axx_agents_widget));
+        ((ImageView) status.findViewById(R.id.axx_agents_image)).setImageBitmap(AxxStatusWidget.render(context, AxxStatusWidget.sanitize(new JSONObject(
+            "{\"pc_name\":\"Mi PC\",\"media\":{\"state\":\"playing\",\"title\":\"Canción de ejemplo\",\"app\":\"Spotify\"},\"telegram\":{\"state\":\"on\"},\"approvals\":{\"pending\":2}}"), false)
+            .put("saved_at", System.currentTimeMillis()), Math.round(305 * density), Math.round(140 * density)));
+        status.findViewById(R.id.axx_agents_placeholder).setVisibility(View.GONE);
+        drawToFile(status, 305, 140, "status.png");
     }
 
     /** Opens the input window the way a widget does (type-on-PC mode, nothing is typed or sent) and records how it looks. */
@@ -209,5 +221,59 @@ public class AxxWidgetsInstrumentedTest {
             AxxAgentsWidget.sanitize(new JSONObject("{\"version\":1,\"agents\":[{\"provider\":\"rm\"}]}"));
             fail("unknown provider accepted");
         } catch (IllegalArgumentException expected) { /* the allowlist rejected it */ }
+    }
+
+    @Test public void avatarWidgetInflatesRendersEveryLookAndStepsWrapAround() throws Exception {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        View root = inflate(AxxAvatarWidget.views(context, manager, 0));
+        assertClickable(root, new int[]{R.id.avatar_image, R.id.avatar_form_prev, R.id.avatar_form_next, R.id.avatar_palette_prev, R.id.avatar_palette_next, R.id.avatar_finish, R.id.avatar_sync});
+        for (int palette = 0; palette < AxxAvatarClient.PALETTES; palette++) {
+            JSONObject look = AxxAvatarWidget.sanitize(new JSONObject().put("version", 1).put("form", (palette * 5) % AxxAvatarClient.FORMS).put("palette", palette).put("finish", "prism")).put("saved_at", System.currentTimeMillis());
+            for (int[] size : new int[][]{{600, 260}, {330, 120}, {900, 400}}) assertEquals(size[0], AxxAvatarWidget.render(context, look, size[0], size[1]).getWidth());
+            assertTrue(AxxAvatarWidget.description(look).contains(AxxAvatarWidget.PALETTE_NAMES[palette]));
+        }
+        assertNotNull(AxxAvatarWidget.render(context, null, 400, 200));
+        assertEquals(AxxAvatarClient.FORMS - 1, AxxAvatarClient.wrap(0, -1, AxxAvatarClient.FORMS));
+        assertEquals(0, AxxAvatarClient.wrap(AxxAvatarClient.FORMS - 1, 1, AxxAvatarClient.FORMS));
+        JSONObject last = new JSONObject().put("version", 1).put("form", 23).put("palette", 0).put("finish", "smoke");
+        assertEquals("{\"action\":\"settings\",\"form\":0}", AxxAvatarClient.inputs("form+", last).toString());
+        assertEquals("{\"action\":\"settings\",\"palette\":8}", AxxAvatarClient.inputs("palette-", last).toString());
+        assertEquals("{\"action\":\"finish\",\"finish\":\"obsidian\"}", AxxAvatarClient.inputs("finish", last).toString());
+        for (String bad : new String[]{"delete", "form+1", ""}) {
+            try { AxxAvatarClient.inputs(bad, last); fail("unknown step accepted: " + bad); } catch (IllegalArgumentException expected) { /* closed list */ }
+        }
+        for (String invalid : new String[]{"{\"version\":1,\"form\":24,\"palette\":0,\"finish\":\"smoke\"}", "{\"version\":1,\"form\":0,\"palette\":-1,\"finish\":\"smoke\"}",
+                "{\"version\":1,\"form\":0,\"palette\":0,\"finish\":\"gold\"}", "{\"version\":2,\"form\":0,\"palette\":0,\"finish\":\"smoke\"}"}) {
+            try { AxxAvatarWidget.sanitize(new JSONObject(invalid)); fail("invalid look accepted: " + invalid); } catch (IllegalArgumentException expected) { /* the allowlist rejected it */ }
+        }
+    }
+
+    @Test public void statusWidgetShowsMusicTelegramAndApprovalsAndHidesTitlesOnRequest() throws Exception {
+        View root = inflate(AxxStatusWidget.views(context, AppWidgetManager.getInstance(context), 0));
+        assertClickable(root, new int[]{R.id.axx_agents_root});
+        JSONObject data = new JSONObject("{\"pc_name\":\"Mi PC\",\"media\":{\"state\":\"playing\",\"title\":\"Canción secreta\",\"app\":\"Spotify\"},\"telegram\":{\"state\":\"on\"},\"approvals\":{\"pending\":3}}");
+        JSONObject shown = AxxStatusWidget.sanitize(data, false).put("saved_at", System.currentTimeMillis());
+        assertEquals("Suena: Canción secreta", AxxStatusWidget.music(shown));
+        assertEquals("3 aprobaciones pendientes", AxxStatusWidget.approvals(shown));
+        assertEquals("Telegram activo", AxxStatusWidget.telegram(shown));
+        JSONObject hidden = AxxStatusWidget.sanitize(data, true).put("saved_at", System.currentTimeMillis());
+        assertTrue(!AxxStatusWidget.description(hidden).contains("secreta"));
+        for (JSONObject state : new JSONObject[]{null, shown, hidden, AxxStatusWidget.sanitize(new JSONObject("{\"media\":{\"state\":\"nope\"},\"telegram\":{\"state\":\"x\"},\"approvals\":{\"pending\":-5}}"), false).put("saved_at", 1)}) {
+            for (int[] size : new int[][]{{600, 260}, {330, 140}, {900, 400}}) assertEquals(size[1], AxxStatusWidget.render(context, state, size[0], size[1]).getHeight());
+        }
+        JSONObject unknown = AxxStatusWidget.sanitize(new JSONObject("{\"media\":{\"state\":\"nope\"},\"telegram\":{\"state\":\"x\"},\"approvals\":{\"pending\":500}}"), false);
+        assertEquals("unavailable", unknown.getString("media_state"));
+        assertEquals("unavailable", unknown.getString("telegram"));
+        assertEquals(99, unknown.getInt("approvals"));
+    }
+
+    @Test public void theTickIsArmedWhileAWidgetExistsAndTheReceiverOnlyAcceptsItsOwnActions() throws Exception {
+        assertEquals(10 * 60_000L, AxxRefreshReceiver.TICK_MS);
+        AxxRefreshReceiver.schedule(context, AxxRefreshReceiver.TICK_MS);   // must neither throw nor leave an alarm when no widget is placed
+        AxxRefreshReceiver.dynamicWidgets(context);
+        AxxRefreshReceiver receiver = new AxxRefreshReceiver();
+        receiver.onReceive(context, new Intent(AxxRefreshReceiver.ACTION).putExtra(AxxRefreshReceiver.EXTRA_WHAT, "format-disk"));
+        receiver.onReceive(context, new Intent(AxxRefreshReceiver.ACTION).putExtra(AxxRefreshReceiver.EXTRA_WHAT, "avatar").putExtra(AxxRefreshReceiver.EXTRA_STEP, "not-a-step"));
+        receiver.onReceive(context, new Intent("someone.else"));
     }
 }
