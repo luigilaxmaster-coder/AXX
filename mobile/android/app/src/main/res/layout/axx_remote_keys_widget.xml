@@ -3,30 +3,48 @@
     android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="6dp" android:background="@drawable/axx_widget_bg">
         <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
             <TextView android:id="@+id/key_esc" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp"
-                android:gravity="center" android:text="Esc" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Tecla Escape" />
+                android:gravity="center" android:text="Esc" android:textSize="15sp" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Tecla Escape" />
             <TextView android:id="@+id/key_tab" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp"
-                android:gravity="center" android:text="Tab" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Tecla Tabulador" />
+                android:gravity="center" android:text="Tab" android:textSize="15sp" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Tecla Tabulador" />
             <TextView android:id="@+id/key_backspace" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp"
-                android:gravity="center" android:text="⌫" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Borrar atrás" />
+                android:gravity="center" android:text="⌫" android:textSize="15sp" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Borrar atrás" />
             <TextView android:id="@+id/key_enter" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp"
-                android:gravity="center" android:text="⏎" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/axx_key_accent_text" android:background="@drawable/axx_key_accent_bg" android:contentDescription="Tecla Intro" />
+                android:gravity="center" android:text="⏎" android:textSize="15sp" android:textStyle="bold" android:textColor="@color/axx_key_accent_text" android:background="@drawable/axx_key_accent_bg" android:contentDescription="Tecla Intro" />
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
             <TextView android:id="@+id/key_left" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp"
-                android:gravity="center" android:text="◀" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Flecha izquierda" />
+                android:gravity="center" android:text="◀" android:textSize="15sp" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Flecha izquierda" />
             <TextView android:id="@+id/key_up" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp"
-                android:gravity="center" android:text="▲" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Flecha arriba" />
+                android:gravity="center" android:text="▲" android:textSize="15sp" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Flecha arriba" />
             <TextView android:id="@+id/key_down" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp"
-                android:gravity="center" android:text="▼" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Flecha abajo" />
+                android:gravity="center" android:text="▼" android:textSize="15sp" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Flecha abajo" />
             <TextView android:id="@+id/key_right" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp"
-                android:gravity="center" android:text="▶" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Flecha derecha" />
+                android:gravity="center" android:text="▶" android:textSize="15sp" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Flecha derecha" />
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+            <TextView android:id="@+id/key_copy" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp"
+                android:gravity="center" android:text="Copiar" android:textSize="10sp" android:maxLines="1" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Copiar, Control C" />
+            <TextView android:id="@+id/key_paste" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp"
+                android:gravity="center" android:text="Pegar" android:textSize="10sp" android:maxLines="1" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Pegar, Control V" />
+            <TextView android:id="@+id/key_undo" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp"
+                android:gravity="center" android:text="Deshacer" android:textSize="9sp" android:maxLines="1" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Deshacer, Control Z" />
+            <TextView android:id="@+id/key_selectall" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp"
+                android:gravity="center" android:text="Todo" android:textSize="10sp" android:maxLines="1" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Seleccionar todo, Control A" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+            <TextView android:id="@+id/key_alttab" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp"
+                android:gravity="center" android:text="Alt+Tab" android:textSize="10sp" android:maxLines="1" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Cambiar de ventana, Alt Tab" />
+            <TextView android:id="@+id/key_desktop" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp"
+                android:gravity="center" android:text="Win+D" android:textSize="10sp" android:maxLines="1" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Mostrar el escritorio, Windows D" />
             <TextView android:id="@+id/key_win" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp"
-                android:gravity="center" android:text="Win" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Tecla Windows" />
-            <TextView android:id="@+id/key_space" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="2" android:layout_margin="3dp"
-                android:gravity="center" android:text="Espacio" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Barra espaciadora" />
+                android:gravity="center" android:text="Win" android:textSize="10sp" android:maxLines="1" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Tecla Windows" />
             <TextView android:id="@+id/key_delete" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp"
-                android:gravity="center" android:text="Supr" android:textSize="16sp" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Tecla Suprimir" />
+                android:gravity="center" android:text="Supr" android:textSize="10sp" android:maxLines="1" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Tecla Suprimir" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+            <TextView android:id="@+id/key_type" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="3" android:layout_margin="3dp"
+                android:gravity="center" android:text="⌨ Escribir en el PC" android:textSize="12sp" android:maxLines="1" android:textStyle="bold" android:textColor="@color/axx_key_accent_text" android:background="@drawable/axx_key_accent_bg" android:contentDescription="Escribir texto en el PC con el teclado del teléfono o dictado" />
+            <TextView android:id="@+id/key_space" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp"
+                android:gravity="center" android:text="Espacio" android:textSize="10sp" android:maxLines="1" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Barra espaciadora" />
         </LinearLayout>
 </LinearLayout>

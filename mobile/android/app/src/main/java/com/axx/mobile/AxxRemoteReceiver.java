@@ -31,6 +31,11 @@ public class AxxRemoteReceiver extends BroadcastReceiver {
     static final String EXTRA_OP = "op";
     private static final String[] KEYS = {"Escape", "Tab", "Backspace", "Enter", "Delete", "Space", "Meta",
         "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"};
+    // Shortcuts people actually need from a couch. Nothing that closes or kills windows (no Alt+F4, no Ctrl+Alt+Del).
+    private static final String[][] COMBOS = {{"ctrl+c", "Control", "C"}, {"ctrl+v", "Control", "V"}, {"ctrl+x", "Control", "X"},
+        {"ctrl+z", "Control", "Z"}, {"ctrl+y", "Control", "Y"}, {"ctrl+a", "Control", "A"}, {"ctrl+s", "Control", "S"},
+        {"alt+tab", "Alt", "Tab"}, {"win+d", "Meta", "D"}};
+    static final int MAX_TYPED = 2000, TEXT_PER_PACKET = 400;
     private static final int MOVE_STEPS = 6, MOVE_STEP_PIXELS = 10, SCROLL_NOTCH = 120;
     // The PC's lease lasts 3 s from each renewal. Reuse it for taps closer than this, and release shortly after the last tap.
     private static final long REUSE_MS = 2000, RELEASE_AFTER_MS = 2200;
@@ -68,6 +73,11 @@ public class AxxRemoteReceiver extends BroadcastReceiver {
             String direction = op.substring(7);
             if (!"up".equals(direction) && !"down".equals(direction)) return null;
             events.put(new JSONObject().put("type", "scroll").put("x", 0).put("y", "up".equals(direction) ? -SCROLL_NOTCH : SCROLL_NOTCH));
+        } else if (op.startsWith("combo:")) {
+            String[] combo = null;
+            for (String[] candidate : COMBOS) if (candidate[0].equals(op.substring(6))) combo = candidate;
+            if (combo == null) return null;
+            events.put(key(combo[1], true)); events.put(key(combo[2], true)); events.put(key(combo[2], false)); events.put(key(combo[1], false));
         } else if (op.startsWith("key:")) {
             String name = op.substring(4);
             boolean allowed = false;
@@ -76,6 +86,38 @@ public class AxxRemoteReceiver extends BroadcastReceiver {
             events.put(key(name, true)); events.put(key(name, false));
         } else return null;
         return events;
+    }
+
+    /** Typed text as typed packets: text events (<= 512 characters each on the PC) with Enter between lines. */
+    static java.util.List<JSONArray> textPackets(String text) throws JSONException {
+        if (text == null) throw new IllegalArgumentException("Escribe algo primero.");
+        String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
+        if (normalized.length() > MAX_TYPED) throw new IllegalArgumentException("Máximo " + MAX_TYPED + " caracteres por envío.");
+        java.util.List<JSONArray> packets = new java.util.ArrayList<>();
+        JSONArray current = new JSONArray();
+        int chars = 0;
+        String[] lines = normalized.split("\n", -1);
+        for (int index = 0; index < lines.length; index++) {
+            String line = lines[index];
+            for (int from = 0; from < line.length(); ) {
+                int to = Math.min(line.length(), from + TEXT_PER_PACKET);
+                if (to < line.length() && Character.isHighSurrogate(line.charAt(to - 1))) to--;   // never split a surrogate pair
+                String piece = line.substring(from, to).replace(String.valueOf((char) 0), "");
+                if (!piece.isEmpty()) {
+                    if (current.length() > 0 && (chars + piece.length() > TEXT_PER_PACKET || current.length() >= 14)) { packets.add(current); current = new JSONArray(); chars = 0; }
+                    current.put(new JSONObject().put("type", "text").put("text", piece));
+                    chars += piece.length();
+                }
+                from = to;
+            }
+            if (index < lines.length - 1) {
+                if (current.length() >= 14) { packets.add(current); current = new JSONArray(); chars = 0; }
+                current.put(key("Enter", true)); current.put(key("Enter", false));
+            }
+        }
+        if (current.length() > 0) packets.add(current);
+        if (packets.isEmpty()) throw new IllegalArgumentException("Escribe algo primero.");
+        return packets;
     }
 
     @Override public void onReceive(Context context, Intent intent) {
@@ -110,7 +152,7 @@ public class AxxRemoteReceiver extends BroadcastReceiver {
         } catch (RuntimeException ignored) { /* haptics are a courtesy; the tap itself already ran */ }
     }
 
-    private static String describe(Exception failure) {
+    static String describe(Exception failure) {
         if (failure instanceof javax.net.ssl.SSLException) return "No se pudo verificar la identidad de tu PC. Genera un QR nuevo.";
         if (failure instanceof java.io.IOException) return "No se pudo contactar con tu PC. Revisa Wi-Fi/Tailscale y que Axx esté abierto.";
         String message = failure.getMessage();
@@ -177,7 +219,7 @@ public class AxxRemoteReceiver extends BroadcastReceiver {
         synchronized (AxxRemoteReceiver.class) { renewedAt = SystemClock.elapsedRealtime(); }
     }
 
-    private static synchronized void send(Context context, JSONArray events) throws Exception {
+    static synchronized void send(Context context, JSONArray events) throws Exception {
         JSONObject profile = AxxPcClient.load(context);
         if (profile == null) throw new IllegalStateException("Enlaza tu PC en Axx Mobile primero.");
         cancelRelease();

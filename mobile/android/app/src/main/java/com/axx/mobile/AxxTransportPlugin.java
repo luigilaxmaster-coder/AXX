@@ -200,8 +200,11 @@ public class AxxTransportPlugin extends Plugin {
     @PluginMethod public void updateWidgets(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             try {
-                if (call.getBoolean("clear", false)) AxxAgentsWidget.clear(getContext());
-                else AxxAgentsWidget.store(getContext(), call.getObject("snapshot"));
+                if (call.getBoolean("clear", false)) { AxxAgentsWidget.clear(getContext()); AxxChatStore.clear(getContext()); AxxChatWidget.refreshAll(getContext()); }
+                else {
+                    if (call.getObject("snapshot") != null) AxxAgentsWidget.store(getContext(), call.getObject("snapshot"));
+                    if (call.getObject("chat") != null) { AxxChatStore.write(getContext(), call.getObject("chat")); AxxChatWidget.refreshAll(getContext()); }
+                }
                 call.resolve();
             } catch (Exception error) { call.reject(error.getMessage() == null ? "Could not update the Axx widget" : error.getMessage()); }
         });
@@ -340,6 +343,8 @@ public class AxxTransportPlugin extends Plugin {
             if (!getContext().getSharedPreferences("axx_trust", Context.MODE_PRIVATE).edit().clear().commit()) throw new IllegalStateException("Could not forget the PC");
             AxxPcClient.invalidate();
             AxxAgentsWidget.clear(getContext());
+            AxxChatStore.clear(getContext());
+            AxxChatWidget.refreshAll(getContext());
             call.resolve();
         });
     }

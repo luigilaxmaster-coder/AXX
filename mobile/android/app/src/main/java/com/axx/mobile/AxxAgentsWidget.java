@@ -245,13 +245,30 @@ public class AxxAgentsWidget extends AppWidgetProvider {
         views.setImageViewBitmap(R.id.axx_agents_image, render(context, state, Math.round(width * shrink), Math.round(height * shrink)));
         views.setViewVisibility(R.id.axx_agents_placeholder, View.GONE);
         views.setContentDescription(R.id.axx_agents_image, description(state));
-        Intent open = new Intent(context, MainActivity.class).setAction(Intent.ACTION_MAIN).putExtra(AxxShortcutWidget.EXTRA_TARGET, "pc").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        views.setOnClickPendingIntent(R.id.axx_agents_root, PendingIntent.getActivity(context, 1, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        // One tap refreshes the plans straight from the PC; it does not need the app.
+        Intent refresh = new Intent(context, AxxRefreshReceiver.class).setAction(AxxRefreshReceiver.ACTION).putExtra(AxxRefreshReceiver.EXTRA_WHAT, "agents");
+        views.setOnClickPendingIntent(R.id.axx_agents_root, PendingIntent.getBroadcast(context, 16, refresh, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         return views;
+    }
+
+    /** Pull the PC's current plans (the same /v1/widgets answer the app uses) and repaint. Keeps the privacy flag already stored. */
+    static void refreshFromPc(Context context) throws Exception {
+        JSONObject profile = AxxPcClient.load(context);
+        if (profile == null) throw new IllegalStateException("Enlaza tu PC en Axx Mobile primero.");
+        JSONObject data = AxxPcClient.exchange(profile, "/v1/widgets", "GET", null).getJSONObject("data");
+        JSONObject old = readState(context);
+        store(context, new JSONObject().put("version", 1).put("hidden", old != null && old.optBoolean("hidden", false)).put("agents", data.getJSONArray("agents")));
     }
 
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         for (int id : ids) manager.updateAppWidget(id, views(context, manager, id));
+        // The system calls this every 30 minutes: keep the plans fresh without the app, quietly (the stored data is kept on failure).
+        PendingResult pending = goAsync();
+        Context app = context.getApplicationContext();
+        new Thread(() -> {
+            try { refreshFromPc(app); } catch (Exception ignored) { /* offline: the stored snapshot, marked with its age, stays */ }
+            finally { pending.finish(); }
+        }, "axx-agents-refresh").start();
     }
 
     @Override public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) {

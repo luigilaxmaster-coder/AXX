@@ -223,20 +223,32 @@ class WidgetsUI(unittest.TestCase):
 
     def test_native_widget_receives_only_minimal_agent_data_and_can_hide_balances(self):
         page = self.open()
-        page.wait_for_function('()=>nativeCalls.length>0')
-        payload = page.evaluate('nativeCalls[0].snapshot')
+        page.wait_for_function('()=>nativeCalls.some(c=>c.snapshot)')
+        payload = page.evaluate('nativeCalls.find(c=>c.snapshot).snapshot')
         self.assertEqual([agent['provider'] for agent in payload['agents']], ['claude', 'codex', 'antigravity'])
         self.assertEqual(payload['agents'][0]['color'], '#D97757')
         self.assertFalse(payload['hidden'])
         for private in ('telegram', 'approvals', 'Respuesta larga', 'Abrir Calculadora'):
             self.assertNotIn(private, json.dumps(payload))
         page.locator('#widgets-edit').click()
-        page.get_by_label('Ocultar saldos en el widget de inicio').check()
-        page.wait_for_function('()=>nativeCalls.at(-1).snapshot?.hidden===true')
+        page.get_by_label('Ocultar saldos y mensajes en los widgets de inicio').check()
+        page.wait_for_function('()=>nativeCalls.some(c=>c.snapshot?.hidden===true)&&nativeCalls.some(c=>c.chat?.hidden===true)')
         for kind in ('agents', 'touchpad', 'keyboard', 'chat'):
             page.locator(f'[data-pin={kind}]').click()
             page.wait_for_function('(k)=>nativeCalls.some(c=>c.pin?.kind===k)', arg=kind)
         self.assertIn('Confirma el widget', page.locator('.widgets-home .hint').last.inner_text())
+
+    def test_chat_summary_reaches_the_home_widget_with_only_short_user_and_assistant_messages(self):
+        page = self.open(init='snapshot.messages=[{id:"a",role:"system",text:"interno"},{id:"b",role:"user",text:"Hola\\n  Axx",at:5},{id:"c",role:"assistant",text:"x".repeat(400),at:6},{id:"d",role:"user",text:"  "}];')
+        page.wait_for_function('()=>nativeCalls.some(c=>c.chat)')
+        chat = page.evaluate('nativeCalls.find(c=>c.chat).chat')
+        self.assertEqual(chat['version'], 1)
+        self.assertFalse(chat['hidden'])
+        self.assertTrue(chat['available'])
+        self.assertEqual(chat['conversation_id'], 'shared')
+        self.assertEqual([m['role'] for m in chat['messages']], ['user', 'assistant'])
+        self.assertLessEqual(max(len(m['text']) for m in chat['messages']), 240)
+        self.assertNotIn('interno', json.dumps(chat))
 
     def test_offline_and_failed_refresh_keep_last_real_data_without_inventing(self):
         page = self.open()

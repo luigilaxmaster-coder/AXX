@@ -162,31 +162,43 @@ class ColourContractTests(unittest.TestCase):
         css = (ROOT / 'mobile/css/widgets.css').read_text(encoding='utf-8')
         base = ROOT / 'mobile/android/app/src/main'
         chat = (base / 'java/com/axx/mobile/AxxChatWidget.java').read_text(encoding='utf-8')
-        self.assertEqual('#' + re.search(r'int accent\(\) \{ return 0xFF([0-9A-Fa-f]{6});', chat)[1].upper(),
+        self.assertEqual('#' + re.search(r'static final int ACCENT = 0xFF([0-9A-Fa-f]{6});', chat)[1].upper(),
                          re.search(r'\.widget\[data-kind="chat"\]\{--widget-color:(#[0-9A-Fa-f]{6})\}', css)[1].upper())
-        self.assertEqual(re.search(r'String target\(\) \{ return "(\w+)";', chat)[1], 'chat')
         accent = re.search(r'name="axx_key_accent">#FF([0-9A-Fa-f]{6})<', (base / 'res/values/axx_widget_colors.xml').read_text(encoding='utf-8'))[1].upper()
         self.assertEqual('#' + accent, re.search(r'\.widget\[data-kind="touchpad"\]\{--widget-color:(#[0-9A-Fa-f]{6})\}', css)[1].upper())
         # every operation a home-screen key can send must be one the receiver allowlists, and nothing else
         receiver = (base / 'java/com/axx/mobile/AxxRemoteReceiver.java').read_text(encoding='utf-8')
         allowed_keys = set(re.findall(r'"(\w+)"', re.search(r'KEYS = \{([^}]*)\}', receiver)[1]))
+        combos = {m[0]: (m[1], m[2]) for m in re.findall(r'\{"([a-z+]+)", "(\w+)", "(\w+)"\}', re.search(r'COMBOS = \{(.*?)\};', receiver, re.S)[1])}
         ops = []
+        op_pattern = r'"((?:mv|click|dbl|scroll|key|combo):[\w+]+)"'
         for name in ('AxxTouchpadWidget', 'AxxKeyboardWidget'):
             java = (base / f'java/com/axx/mobile/{name}.java').read_text(encoding='utf-8')
-            ops += re.findall(r'"((?:mv|click|dbl|scroll|key):\w+)"', re.search(r'String\[\] ops\(\) \{.*?\}', java, re.S)[0])
+            op_block = re.search(r'String\[\] ops\(\) \{.*?\}', java, re.S)[0]
+            ops += re.findall(op_pattern, op_block)
             ids = re.findall(r'R\.id\.(\w+)', re.search(r'int\[\] ids\(\) \{.*?\}', java, re.S)[0])
-            self.assertEqual(len(ids), len(re.findall(r'"(?:mv|click|dbl|scroll|key):\w+"', re.search(r'String\[\] ops\(\) \{.*?\}', java, re.S)[0])), name)
+            self.assertEqual(len(ids), len(re.findall(op_pattern, op_block)), name)
             layout = (base / 'res/layout' / ('axx_remote_pad_widget.xml' if 'Touchpad' in name else 'axx_remote_keys_widget.xml')).read_text(encoding='utf-8')
-            for view in ids:
+            for view in ids + re.findall(r'R\.id\.(pad_full|key_type)', java):
                 self.assertIn('@+id/' + view + '"', layout, f'{name} binds a view its layout lacks: {view}')
         self.assertTrue(ops)
         for op in ops:
             kind, value = op.split(':')
             if kind == 'key':
                 self.assertIn(value, allowed_keys, op)
-            self.assertIn(kind, ('mv', 'click', 'dbl', 'scroll', 'key'))
-        self.assertFalse({'Control', 'Alt', 'F4'} & allowed_keys, 'no shortcut-modifier keys are exposed on the home screen')
-        self.assertIn('android:exported="false"', re.search(r'<receiver android:name=".AxxRemoteReceiver"[^>]*>', (base / 'AndroidManifest.xml').read_text(encoding='utf-8'))[0])
+            if kind == 'combo':
+                self.assertIn(value, combos, op)
+        self.assertFalse({'Control', 'Alt', 'F4'} & allowed_keys, 'no shortcut-modifier keys are exposed alone on the home screen')
+        self.assertNotIn('alt+f4', combos)
+        self.assertNotIn('delete', {c.split('+')[-1] for c in combos if c.startswith('ctrl+alt')})
+        for combo, (modifier, key) in combos.items():
+            self.assertIn(modifier, ('Control', 'Alt', 'Meta'), combo)
+        manifest = (base / 'AndroidManifest.xml').read_text(encoding='utf-8')
+        for private in ('AxxRemoteReceiver', 'AxxRefreshReceiver'):
+            self.assertIn('android:exported="false"', re.search(r'<receiver android:name=".%s"[^>]*>' % private, manifest)[0], private)
+        self.assertIn('android:exported="false"', re.search(r'<activity android:name=".AxxQuickInputActivity"[^>]*', manifest, re.S)[0])
+        for view in re.findall(r'R\.id\.(chat_\w+)', (base / 'java/com/axx/mobile/AxxChatWidget.java').read_text(encoding='utf-8')):
+            self.assertIn('@+id/' + view + '"', (base / 'res/layout/axx_chat_panel_widget.xml').read_text(encoding='utf-8'), view)
 
     def test_home_screen_layouts_only_use_views_that_remoteviews_can_inflate(self):
         # A launcher inflates widgets with RemoteViews, which refuses any class outside this list (for example a plain <View>),

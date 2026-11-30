@@ -20,7 +20,7 @@
   let layout = cleanLayout(read(KEYS.layout, DEFAULT_LAYOUT)), sizes = cleanSizes(read(KEYS.sizes, {})), hideBalances = read(KEYS.hidden, false) === true, acquireOnOpen = read(KEYS.acquire, true) !== false;
   let board = null, boardAt = 0, binding = null, supported = false, online = false, loading = false, epoch = 0, scopes = [];
   let summary = {chat: null, tasks: null}, files = null, filesAt = 0, filesLoading = false, inputActive = false, pendingTarget = '', launchTimer = 0;
-  let nativeKey = '', nativeAt = 0, dialog = null;
+  let nativeKey = '', nativeAt = 0, chatKey = '', chatAt = 0, dialog = null;
 
   function cleanLayout(value) {
     const seen = new Set();
@@ -216,8 +216,18 @@
     nativeKey = key; nativeAt = Date.now();
     Promise.resolve(transport.updateWidgets({snapshot: payload})).catch(() => { nativeKey = ''; });
   }
+  // The chat widget on the home screen shows the last few messages; hidden mode keeps them off it.
+  function pushChat(force) {
+    if (typeof transport?.updateWidgets !== 'function' || !summary.chat || !binding) return;
+    const chat = summary.chat, payload = {version: 1, hidden: hideBalances, available: chat.available !== false, reason: chat.reason || null, conversation_id: summary.conversationId || null,
+      messages: Array.isArray(chat.recent) ? chat.recent.map(m => ({role: m.role, text: m.text, at: m.at})) : []};
+    const key = JSON.stringify(payload);
+    if (!force && key === chatKey && Date.now() - chatAt < 60000) return;
+    chatKey = key; chatAt = Date.now();
+    Promise.resolve(transport.updateWidgets({chat: payload})).catch(() => { chatKey = ''; });
+  }
   function clearAll() {
-    epoch++; board = null; boardAt = 0; nativeKey = ''; summary = {chat: null, tasks: null}; files = null; filesAt = 0; inputActive = false;
+    epoch++; board = null; boardAt = 0; nativeKey = ''; chatKey = ''; summary = {chat: null, tasks: null}; files = null; filesAt = 0; inputActive = false;
     try { localStorage.removeItem(KEYS.cache); } catch { /* nothing cached */ }
     if (typeof transport?.updateWidgets === 'function') Promise.resolve(transport.updateWidgets({clear: true})).catch(() => {});
     paint();
@@ -289,8 +299,8 @@
   }
   const PINS = [['agents', 'Añadir widget de agentes al inicio', 'Planes de Claude, Codex y Antigravity con su antigüedad.'],
     ['touchpad', 'Añadir ratón al inicio', 'Cruceta, clics y scroll que funcionan sin abrir la app; incluye un botón al touchpad a pantalla completa.'],
-    ['keyboard', 'Añadir teclado al inicio', 'Esc, Tab, flechas, Intro, Win, Espacio y más: cada tecla se envía a la PC sin abrir la app.'],
-    ['chat', 'Añadir chat al inicio', 'Un toque abre el chat con Axx.']];
+    ['keyboard', 'Añadir teclado al inicio', 'Teclas, atajos (copiar, pegar, deshacer, Alt+Tab, escritorio) y un botón para escribir texto en el PC con el teclado o el dictado del teléfono.'],
+    ['chat', 'Añadir chat al inicio', 'Los últimos mensajes: escribe o dicta desde el inicio, sin abrir la app, y mira la respuesta de Axx en el widget.']];
   function openEditor() {
     if (!dialog) {
       dialog = el('dialog', 'widgets-dialog'); dialog.setAttribute('aria-labelledby', 'widgets-dialog-title');
@@ -301,7 +311,7 @@
       const options = el('div', 'widgets-options');
       const option = (text, checked, onChange) => { const label = el('label', 'widgets-hide'), box = el('input'); box.type = 'checkbox'; box.checked = checked; box.addEventListener('change', () => onChange(box.checked)); label.append(box, ' ' + text); options.append(label); };
       option('Tomar control al abrir el touchpad', acquireOnOpen, value => { acquireOnOpen = value; write(KEYS.acquire, value); });
-      option('Ocultar saldos en el widget de inicio', hideBalances, value => { hideBalances = value; write(KEYS.hidden, value); pushNative(true); });
+      option('Ocultar saldos y mensajes en los widgets de inicio', hideBalances, value => { hideBalances = value; write(KEYS.hidden, value); pushNative(true); pushChat(true); });
       const home = el('div', 'widgets-home'), homeNote = el('p', 'hint');
       if (typeof transport?.pinWidget === 'function') {
         for (const [kind, label, description] of PINS) {
@@ -355,8 +365,9 @@
     binding = {device_id: detail.device_id, fingerprint: detail.fingerprint}; scopes = Array.isArray(detail.scopes) ? detail.scopes : [];
     supported = detail.capabilities?.widgets === true; online = true;
     const tasks = detail.tasks, states = tasks?.states || {};
-    summary = {chat: detail.chat && typeof detail.chat === 'object' ? detail.chat : null,
+    summary = {conversationId: typeof detail.conversation_id === 'string' ? detail.conversation_id : null, chat: detail.chat && typeof detail.chat === 'object' ? detail.chat : null,
       tasks: tasks ? {total: Number(tasks.total) || 0, active: ACTIVE_TASKS.reduce((sum, key) => sum + (Number(states[key]) || 0), 0), waiting: Number(states.awaiting_approval) || 0, latest: Array.isArray(tasks.latest) ? tasks.latest : []} : null};
+    pushChat(false);
     if (supported) void refresh(); else { paint(); void refreshFiles(); }
     runPending();
   });

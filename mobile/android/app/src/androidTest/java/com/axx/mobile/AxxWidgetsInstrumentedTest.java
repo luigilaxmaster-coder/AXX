@@ -4,14 +4,22 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
+import android.appwidget.AppWidgetManager;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.widget.ImageView;
+import java.io.File;
+import java.io.FileOutputStream;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.RemoteViews;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -19,7 +27,8 @@ import org.junit.runner.RunWith;
 
 /**
  * Runs on a real device or emulator (`gradlew connectedDebugAndroidTest`). It inflates every widget the way a launcher does,
- * so a layout RemoteViews refuses (a plain View, for example) fails here instead of on the home screen.
+ * so a layout RemoteViews refuses (a plain View, for example) fails here instead of on the home screen, and it checks the
+ * pure logic the widgets rely on: allowlisted operations, typed-text packets and the chat summary.
  */
 @RunWith(AndroidJUnit4.class)
 public class AxxWidgetsInstrumentedTest {
@@ -37,6 +46,46 @@ public class AxxWidgetsInstrumentedTest {
         }
     }
 
+    private void drawToFile(View view, int widthDp, int heightDp, String name) throws Exception {
+        float density = context.getResources().getDisplayMetrics().density;
+        int w = Math.round(widthDp * density), h = Math.round(heightDp * density);
+        view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+        view.layout(0, 0, w, h);
+        Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        view.draw(new Canvas(bitmap));
+        File directory = context.getExternalFilesDir("previews");
+        assertNotNull(directory);
+        directory.mkdirs();
+        try (FileOutputStream out = new FileOutputStream(new File(directory, name))) { bitmap.compress(Bitmap.CompressFormat.PNG, 100, out); }
+    }
+
+    /** Writes how each widget looks (sample data, nothing from the user's own state) so it can be pulled and inspected without touching the launcher. */
+    @Test public void writesWidgetPreviewImages() throws Exception {
+        View pad = inflate(new AxxTouchpadWidget().views(context));
+        drawToFile(pad, 305, 320, "touchpad.png");
+        drawToFile(inflate(new AxxKeyboardWidget().views(context)), 305, 330, "keyboard.png");
+        View chat = inflate(new RemoteViews(context.getPackageName(), R.layout.axx_chat_panel_widget));
+        JSONObject sample = AxxChatStore.sanitize(new JSONObject("{\"version\":1,\"available\":true,\"messages\":[{\"role\":\"user\",\"text\":\"Abre la calculadora\"},"
+            + "{\"role\":\"assistant\",\"text\":\"Hecho: abrí la Calculadora en tu PC. ¿Algo más?\"},{\"role\":\"user\",\"text\":\"Gracias, ahora busca mis archivos de la semana pasada\"}]}")).put("saved_at", System.currentTimeMillis());
+        ((ImageView) chat.findViewById(R.id.chat_image)).setImageBitmap(AxxChatWidget.render(context, sample,
+            Math.round(305 * context.getResources().getDisplayMetrics().density), Math.round((260 - 64) * context.getResources().getDisplayMetrics().density)));
+        chat.findViewById(R.id.chat_placeholder).setVisibility(View.GONE);
+        drawToFile(chat, 305, 260, "chat.png");
+    }
+
+    /** Opens the input window the way a widget does (type-on-PC mode, nothing is typed or sent) and records how it looks. */
+    @Test public void quickInputWindowOpensAndLooksRight() throws Exception {
+        Intent open = new Intent(context, AxxQuickInputActivity.class).putExtra(AxxQuickInputActivity.EXTRA_MODE, "type").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        context.startActivity(open);
+        Thread.sleep(2500);
+        Bitmap screen = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
+        assertNotNull(screen);
+        File directory = context.getExternalFilesDir("previews");
+        directory.mkdirs();
+        try (FileOutputStream out = new FileOutputStream(new File(directory, "quick_type.png"))) { screen.compress(Bitmap.CompressFormat.PNG, 100, out); }
+        InstrumentationRegistry.getInstrumentation().getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
+    }
+
     @Test public void touchpadWidgetInflatesAndEveryButtonIsATapTarget() {
         AxxTouchpadWidget widget = new AxxTouchpadWidget();
         View root = inflate(widget.views(context));
@@ -47,8 +96,50 @@ public class AxxWidgetsInstrumentedTest {
 
     @Test public void keyboardWidgetInflatesAndEveryKeyIsATapTarget() {
         AxxKeyboardWidget widget = new AxxKeyboardWidget();
-        assertClickable(inflate(widget.views(context)), widget.ids());
+        View root = inflate(widget.views(context));
+        assertClickable(root, widget.ids());
+        assertClickable(root, new int[]{R.id.key_type});
         assertEquals(widget.ids().length, widget.ops().length);
+    }
+
+    @Test public void chatWidgetInflatesWithItsKeysAndRendersEveryState() throws Exception {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        View root = inflate(AxxChatWidget.views(context, manager, 0));
+        assertClickable(root, new int[]{R.id.chat_image, R.id.chat_write, R.id.chat_voice, R.id.chat_refresh});
+        String normal = "{\"version\":1,\"available\":true,\"messages\":[{\"role\":\"user\",\"text\":\"Hola Axx\"},{\"role\":\"assistant\",\"text\":\"Hola. ¿En qué te ayudo hoy con tu PC? Puedo abrir aplicaciones, buscar archivos y más.\"},{\"role\":\"user\",\"text\":\"Abre la calculadora\"}]}";
+        String[] states = {null, "{\"version\":1,\"messages\":[]}", "{\"version\":1,\"hidden\":true,\"messages\":[{\"role\":\"user\",\"text\":\"secreto\"}]}",
+            "{\"version\":1,\"available\":false,\"reason\":\"history_disabled\",\"messages\":[]}", "{\"version\":1,\"pending\":true,\"messages\":[{\"role\":\"user\",\"text\":\"Hola\"}]}", normal};
+        for (String json : states) {
+            JSONObject state = json == null ? null : AxxChatStore.sanitize(new JSONObject(json)).put("saved_at", System.currentTimeMillis());
+            for (int[] size : new int[][]{{600, 300}, {320, 120}, {900, 500}}) {
+                Bitmap bitmap = AxxChatWidget.render(context, state, size[0], size[1]);
+                assertEquals(size[0], bitmap.getWidth());
+                assertEquals(size[1], bitmap.getHeight());
+            }
+            String description = AxxChatWidget.description(state);
+            assertNotNull(description);
+            if (state != null && state.optBoolean("hidden")) assertTrue(!description.contains("secreto"));
+        }
+    }
+
+    @Test public void chatStoreKeepsOnlyShortUserAndAssistantMessages() throws Exception {
+        StringBuilder many = new StringBuilder("{\"version\":1,\"messages\":[");
+        for (int i = 0; i < 10; i++) many.append(i == 0 ? "" : ",").append("{\"role\":\"user\",\"text\":\"mensaje ").append(i).append("\"}");
+        JSONArray last = AxxChatStore.sanitize(new JSONObject(many.append("]}").toString())).getJSONArray("messages");
+        assertEquals(4, last.length());
+        assertEquals("mensaje 9", last.getJSONObject(3).getString("text"));
+        StringBuilder long400 = new StringBuilder();
+        for (int i = 0; i < 400; i++) long400.append('a');
+        JSONObject clean = AxxChatStore.sanitize(new JSONObject("{\"version\":1,\"messages\":[{\"role\":\"system\",\"text\":\"interno\"},{\"role\":\"user\",\"text\":\"  Hola\\n  Axx  \"},"
+            + "{\"role\":\"assistant\",\"text\":\"" + long400 + "\"},{\"role\":\"user\",\"text\":\"   \"},{\"role\":\"rm\",\"text\":\"x\"}]}"));
+        JSONArray messages = clean.getJSONArray("messages");
+        assertEquals(2, messages.length());
+        assertEquals("Hola Axx", messages.getJSONObject(0).getString("text"));
+        assertTrue(messages.getJSONObject(1).getString("text").length() <= 240);
+        try {
+            AxxChatStore.sanitize(new JSONObject("{\"version\":2,\"messages\":[]}"));
+            fail("unknown version accepted");
+        } catch (IllegalArgumentException expected) { /* rejected */ }
     }
 
     @Test public void everyRemoteOperationMapsToATypedPacketAndUnknownOnesDoNot() throws Exception {
@@ -59,18 +150,50 @@ public class AxxWidgetsInstrumentedTest {
                 assertTrue(op, events.length() >= 1 && events.length() <= 16);
             }
         }
-        for (String bad : new String[]{null, "", "evil", "key:Format", "key:Control", "key:F4", "mv:X", "click:middle", "scroll:left", "mv:" + "L".repeat(40)})
+        StringBuilder tooLong = new StringBuilder("mv:");
+        for (int i = 0; i < 40; i++) tooLong.append('L');
+        for (String bad : new String[]{null, "", "evil", "key:Format", "key:Control", "key:F4", "mv:X", "click:middle", "scroll:left", "combo:alt+f4", "combo:ctrl+alt+del", "combo:", tooLong.toString()})
             assertNull(String.valueOf(bad), AxxRemoteReceiver.events(bad));
         JSONObject first = AxxRemoteReceiver.events("mv:R").getJSONObject(0);
         assertEquals("move", first.getString("type"));
         assertEquals(10, first.getInt("x"));
+        JSONArray copy = AxxRemoteReceiver.events("combo:ctrl+c");
+        assertEquals(4, copy.length());
+        assertEquals("Control", copy.getJSONObject(0).getString("key"));
+        assertTrue(copy.getJSONObject(0).getBoolean("down"));
+        assertEquals("C", copy.getJSONObject(1).getString("key"));
+        assertEquals("Control", copy.getJSONObject(3).getString("key"));
+        assertTrue(!copy.getJSONObject(3).getBoolean("down"));
     }
 
-    @Test public void shortcutTilesInflateAndRenderBitmaps() {
-        for (AxxShortcutWidget tile : new AxxShortcutWidget[]{new AxxChatWidget()}) {
-            assertNotNull(inflate(AxxShortcutWidget.views(context, android.appwidget.AppWidgetManager.getInstance(context), 0, tile)));
-            Bitmap bitmap = AxxShortcutWidget.render(context, tile, 480, 180);
-            assertEquals(480, bitmap.getWidth());
+    @Test public void typedTextBecomesBoundedPacketsWithEnterBetweenLines() throws Exception {
+        List<JSONArray> two = AxxRemoteReceiver.textPackets("hola\r\nmundo");
+        assertEquals(1, two.size());
+        JSONArray events = two.get(0);
+        assertEquals(4, events.length());
+        assertEquals("text", events.getJSONObject(0).getString("type"));
+        assertEquals("Enter", events.getJSONObject(1).getString("key"));
+        assertEquals("mundo", events.getJSONObject(3).getString("text"));
+        StringBuilder thousand = new StringBuilder();
+        for (int i = 0; i < 1000; i++) thousand.append('x');
+        List<JSONArray> chunks = AxxRemoteReceiver.textPackets(thousand.toString());
+        assertEquals(3, chunks.size());
+        for (JSONArray packet : chunks) {
+            int characters = 0;
+            for (int i = 0; i < packet.length(); i++) characters += packet.getJSONObject(i).optString("text").length();
+            assertTrue(characters <= AxxRemoteReceiver.TEXT_PER_PACKET && packet.length() <= 16);
+        }
+        StringBuilder emoji = new StringBuilder();
+        for (int i = 0; i < 300; i++) emoji.append("😀");
+        for (JSONArray packet : AxxRemoteReceiver.textPackets(emoji.toString()))
+            for (int i = 0; i < packet.length(); i++) assertEquals("a surrogate pair was split", 0, packet.getJSONObject(i).getString("text").length() % 2);
+        StringBuilder huge = new StringBuilder();
+        for (int i = 0; i <= AxxRemoteReceiver.MAX_TYPED; i++) huge.append('y');
+        for (String bad : new String[]{huge.toString(), "", "   ", null}) {
+            try {
+                AxxRemoteReceiver.textPackets(bad == null ? null : bad.trim().isEmpty() ? "" : bad);
+                fail("accepted: " + (bad == null ? "null" : bad.length()));
+            } catch (IllegalArgumentException expected) { /* refused */ }
         }
     }
 
@@ -84,7 +207,7 @@ public class AxxWidgetsInstrumentedTest {
         }
         try {
             AxxAgentsWidget.sanitize(new JSONObject("{\"version\":1,\"agents\":[{\"provider\":\"rm\"}]}"));
-            throw new AssertionError("unknown provider accepted");
+            fail("unknown provider accepted");
         } catch (IllegalArgumentException expected) { /* the allowlist rejected it */ }
     }
 }
