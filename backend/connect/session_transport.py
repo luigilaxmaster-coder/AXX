@@ -47,14 +47,29 @@ def codex_usage(result):
 
 def claude_usage(payload):
     rates = payload.get('rate_limits') or {}
-    windows = [w for w in (quota_window(rates.get('five_hour'), minutes=300),
-                           quota_window(rates.get('seven_day'), minutes=10080)) if w]
     info = payload.get('rate_limit_info') or {}
+    if not isinstance(rates, dict): rates = {}
+    if not isinstance(info, dict): info = {}
+    unified = info.get('unifiedWindows') or {}
+    if not isinstance(unified, dict): unified = {}
+    windows = []
+    for key, minutes, label in (('five_hour',300,'5 horas'), ('seven_day',10080,'Semanal'),
+                               ('seven_day_opus',10080,'Semanal · Opus'), ('seven_day_sonnet',10080,'Semanal · Sonnet')):
+        window = quota_window(rates.get(key), minutes=minutes)
+        entry = unified.get(key)
+        if not isinstance(entry, dict) and info.get('rateLimitType') == key: entry = info
+        if window is None and isinstance(entry, dict):
+            fraction = entry.get('utilization')
+            if type(fraction) in (int,float) and math.isfinite(fraction) and 0 <= fraction <= 1:
+                window = quota_window({'used_percentage':fraction*100, 'resets_at':entry.get('resetsAt')}, minutes=minutes)
+        if window:
+            windows.append(dict(window,label=label))
     # Some CLI versions emit only a warning and reset time, without utilization.
     # Those events never become a fabricated allowance percentage.
     return {'provider': 'claude', 'source': 'Claude Code rate_limit_event', 'checked_at': time.time(),
             'available': bool(windows), 'windows': windows,
-            'status': info.get('status'), 'using_overage': info.get('isUsingOverage')}
+            'status': info.get('status') if info.get('status') in ('allowed','allowed_warning','rejected') else None,
+            'using_overage': info.get('isUsingOverage') if type(info.get('isUsingOverage')) is bool else None}
 
 
 def claude_executable():

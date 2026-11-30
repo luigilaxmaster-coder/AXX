@@ -37,6 +37,40 @@ def unknown(provider, reason):
                 checked_at=None, windows=[], available=False, reason=reason, stale=False)
 
 
+def mark_freshness(snapshot):
+    """A reset boundary invalidates the last balance; never extrapolate a refill."""
+    now=time.time()
+    checked=snapshot.get('checked_at')
+    stale=type(checked) not in (int,float) or not math.isfinite(checked) or now-checked>300
+    windows=[]
+    for item in snapshot.get('windows',[])[:20]:
+        row=dict(item);reset=row.get('resets_at')
+        row['expired']=type(reset) in (int,float) and math.isfinite(reset) and reset<=now
+        stale=stale or row['expired'];windows.append(row)
+    return dict(snapshot,windows=windows,stale=stale)
+
+
+def balance_window(entry, label, checked_at):
+    if not isinstance(entry,dict): return None
+    fraction=entry.get('remaining_fraction');amount=entry.get('remaining_amount')
+    percentage=round(fraction*100,2) if type(fraction) in (int,float) and math.isfinite(fraction) and 0<=fraction<=1 else None
+    amount=amount if type(amount) in (int,float) and math.isfinite(amount) and 0<=amount<=10**15 else None
+    if percentage is None and amount is None: return None
+    reset=None
+    try:
+        stamp=datetime.fromisoformat(entry.get('reset_time','').replace('Z','+00:00'))
+        if stamp.tzinfo is not None: reset=stamp.timestamp()
+    except (ValueError,TypeError,AttributeError,OverflowError): pass
+    delay=entry.get('reset_in_seconds')
+    if reset is None and type(delay) in (int,float) and math.isfinite(delay) and 0<=delay<=366*86400:
+        reset=checked_at+delay
+    row=dict(label=label,window_minutes=10080 if 'weekly' in label else 300 if 'five-hour' in label else None,
+             resets_at=reset,disabled=entry.get('disabled') is True)
+    if percentage is not None: row['remaining_percent']=percentage
+    if amount is not None: row['remaining_amount']=amount
+    return row
+
+
 def statusline_snapshot(provider, payload):
     if provider not in ('claude', 'antigravity') or not isinstance(payload, dict):
         raise ValueError('Proveedor o salida de estado inválidos.')
@@ -55,17 +89,8 @@ def statusline_snapshot(provider, payload):
         for key, entry in list(quota.items())[:20]:
             if not isinstance(entry, dict) or not plan_name(key):
                 continue
-            fraction = entry.get('remaining_fraction')
-            if type(fraction) not in (int, float) or not math.isfinite(fraction) or not 0 <= fraction <= 1:
-                continue
-            reset = None
-            try:
-                reset = datetime.fromisoformat(entry.get('reset_time', '').replace('Z', '+00:00')).timestamp()
-            except (ValueError, TypeError, AttributeError, OverflowError):
-                pass
-            result['windows'].append(dict(label=key, remaining_percent=round(fraction * 100, 2),
-                window_minutes=10080 if 'weekly' in key else 300 if 'five-hour' in key else None,
-                resets_at=reset, disabled=entry.get('disabled') is True))
+            window=balance_window(entry,key,result['checked_at'])
+            if window: result['windows'].append(window)
     result['available'] = bool(result['windows'])
     return result
 
@@ -101,14 +126,23 @@ def read_statusline(directory, provider):
         for item in value.get('windows', [])[:20]:
             if not isinstance(item, dict):
                 continue
-            pct = item.get('remaining_percent')
-            if type(pct) in (int, float) and math.isfinite(pct) and 0 <= pct <= 100:
-                windows.append({k: item.get(k) for k in ('label', 'remaining_percent', 'window_minutes', 'resets_at', 'disabled')})
-        stale = time.time() - checked > 300
-        return dict(provider=provider, plan=plan_name(value.get('plan')), checked_at=checked,
+            pct = item.get('remaining_percent');amount=item.get('remaining_amount')
+            projected={}
+            if type(pct) in (int,float) and math.isfinite(pct) and 0<=pct<=100: projected['remaining_percent']=pct
+            if type(amount) in (int,float) and math.isfinite(amount) and 0<=amount<=10**15: projected['remaining_amount']=amount
+            if not projected: continue
+            reset=item.get('resets_at');minutes=item.get('window_minutes')
+            projected.update(label=plan_name(item.get('label')),
+                resets_at=reset if type(reset) in (int,float) and math.isfinite(reset) and reset>0 else None,
+                window_minutes=minutes if type(minutes) in (int,float) and math.isfinite(minutes) and minutes>0 else None,
+                disabled=item.get('disabled') is True)
+            windows.append(projected)
+        result=mark_freshness(dict(provider=provider, plan=plan_name(value.get('plan')), checked_at=checked,
                     windows=windows, source=f'{provider} statusLine', verification='client_report',
-                    available=bool(windows), stale=stale, connection='stale' if stale else 'reported',
-                    reason='Último estado recibido del cliente.' if stale else '')
+                    available=bool(windows)))
+        result.update(connection='stale' if result['stale'] else 'reported',
+                      reason='Último estado recibido del cliente; el saldo necesita sincronizarse.' if result['stale'] else '')
+        return result
     except (OSError, ValueError, TypeError, AttributeError):
         return None
 

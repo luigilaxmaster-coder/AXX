@@ -29,7 +29,7 @@ class ProjectPermissionTests(unittest.TestCase):
             provider=ControlledProvider(None,Path(directory)/'state.db',directory)
             provider.local_enabled=False
             approved=[]
-            def transport(target,message,cancel,deadline,emit,permission):
+            def transport(target,message,cancel,deadline,emit,permission,usage_update=None):
                 approved.append(permission('Bash',{'command':'pwd'}));return 'approved' if approved[-1] else 'denied'
             try:
                 with patch('backend.connect.session_transport.claude_sessions',return_value={'sessions':[{'id':'test-project','project':directory}]}),patch('backend.connect.claude_project.run',side_effect=transport):
@@ -50,7 +50,7 @@ class ProjectPermissionTests(unittest.TestCase):
             finally:provider.close()
 
     def test_official_claude_project_transport_asks_and_scrubs_api_environment(self):
-        from claude_agent_sdk import ResultMessage
+        from claude_agent_sdk import ResultMessage, RateLimitEvent, RateLimitInfo
         from backend.connect.claude_project import run
         captured=[]
         class Client:
@@ -59,11 +59,14 @@ class ProjectPermissionTests(unittest.TestCase):
             async def __aexit__(self,*args):pass
             async def query(self,message,session_id):self.session_id=session_id
             async def receive_response(self):
+                yield RateLimitEvent(RateLimitInfo(status='allowed',raw={'status':'allowed','rateLimitType':'five_hour','utilization':.25}),uuid='event',session_id=self.session_id)
                 result=await self.options.can_use_tool('Bash',{'command':'pwd'},None)
                 if result.behavior!='allow':raise RuntimeError('Denied')
                 yield ResultMessage(subtype='success',duration_ms=1,duration_api_ms=1,is_error=False,num_turns=1,session_id=self.session_id,result='Done')
+        usage=[]
         with patch('backend.connect.claude_project.claude_executable',return_value='claude.exe'),patch('claude_agent_sdk.ClaudeSDKClient',Client),patch.dict('os.environ',{'ANTHROPIC_API_KEY':'sensitive-route-not-used'}):
-            answer=run({'cwd':'.','session_id':'selected'},'Run pwd',threading.Event(),time.monotonic()+5,lambda _:None,lambda name,data:True)
+            answer=run({'cwd':'.','session_id':'selected'},'Run pwd',threading.Event(),time.monotonic()+5,lambda _:None,lambda name,data:True,usage_update=usage.append)
+        self.assertEqual(usage[0]['windows'][0]['remaining_percent'],75)
         self.assertEqual(answer,'Done');options=captured[0]
         self.assertEqual(options.resume,'selected');self.assertEqual(options.permission_mode,'default')
         self.assertEqual(options.allowed_tools,[]);self.assertEqual(options.setting_sources,[])

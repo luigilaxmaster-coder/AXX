@@ -144,6 +144,8 @@ Choose a provider, project and existing conversation, then write from the notch.
 
 Usage can show the plan, rolling five-hour or weekly window, remaining percentage and reset time **when the provider exposes them**. Missing values stay unknown; Axx does not invent hours remaining. Delivery uncertainty is reconciled with the same request ID, without automatically replaying the message into another chat. New permissions are not granted automatically.
 
+Claude usage updates from its official CLI events during conversations and reviewed project turns, with optional status-line synchronization. Antigravity's optional status-line bridge reports its actual model-group balances, reset times and remaining credit amounts; its ACP connection currently has no consumer-quota API. Select **Sync** and run the official interactive CLI to receive that status. Existing custom status lines are preserved. Old balances and passed reset boundaries are marked as previous data until a new report arrives. A numeric credit balance is never converted into a percentage without a reported total. [Setup and provider limitations](docs/notch/IDENTITY-DOCKING-AND-CHAT-0.23.9.md#connection-and-subscription-state).
+
 **Code Studio** is Axx's integrated project/task workspace. **Direct chat** continues conversations owned by external clients. Their execution and approval boundaries remain distinct.
 
 [Direct-chat behavior](docs/notch/ADAPTIVE-NOTCH-AND-DIRECT-CHAT-0.23.7.md) Â· [Usage sources](docs/notch/SUBSCRIPTIONS-AND-COMPACT-POLISH.md) Â· [Code Studio](docs/evolution-3/docs/07_CODE_STUDIO.md)

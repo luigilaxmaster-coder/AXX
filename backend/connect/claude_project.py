@@ -6,9 +6,9 @@ import time
 from .session_transport import claude_executable, claude_environment
 
 
-def run(target, message, cancel, deadline, emit, request_permission):
+def run(target, message, cancel, deadline, emit, request_permission, usage_update=None):
     from claude_agent_sdk import (ClaudeSDKClient, ClaudeAgentOptions, AssistantMessage,
-                                  TextBlock, ResultMessage, PermissionResultAllow, PermissionResultDeny)
+                                  TextBlock, ResultMessage, RateLimitEvent, PermissionResultAllow, PermissionResultDeny)
     executable = claude_executable()
     if not executable: raise RuntimeError('La CLI oficial de Claude Code no está instalada.')
     clean = claude_environment()
@@ -33,7 +33,13 @@ def run(target, message, cancel, deadline, emit, request_permission):
             await client.query(message, session_id=target['session_id'])
             async for item in client.receive_response():
                 if cancel.is_set(): raise RuntimeError('Solicitud detenida; no se repetirá automáticamente.')
-                if isinstance(item, AssistantMessage):
+                if isinstance(item, RateLimitEvent):
+                    if item.session_id != target['session_id']:
+                        raise RuntimeError('Claude informó uso de otra conversación.')
+                    if usage_update:
+                        from .session_transport import claude_usage
+                        usage_update(claude_usage({'rate_limit_info': item.rate_limit_info.raw}))
+                elif isinstance(item, AssistantMessage):
                     for block in item.content:
                         if isinstance(block, TextBlock):
                             if len(response)+len(block.text)>512*1024: raise RuntimeError('Respuesta demasiado grande.')

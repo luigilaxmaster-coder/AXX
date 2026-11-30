@@ -12,7 +12,7 @@ const receipt={result:'FAIL',checks:[]};let browser;
   Axx.backendRequest=async(method,url,body)=>{calls.push({method,url,body});const provider=new URL('http://local'+url).searchParams.get('provider')||body?.provider||'codex';
    if(url.includes('/sessions')){if(provider==='codex')await new Promise(r=>setTimeout(r,120));return{available:true,sessions:[{id:provider+'-one',project:'C:/Example/'+provider,title:'First '+provider},{id:provider+'-two',project:'C:/Example/'+provider,title:'Second '+provider}]};}
    if(url.includes('/subscriptions/setup'))return{configured:true,instructions:'Estado conectado; esperando el próximo informe.'};
-   if(url.includes('/subscriptions'))return{provider,connection:provider==='antigravity'?'reachable':'connected',plan:provider==='claude'?'Pro':null,available:false,reason:'Cuota no informada por el cliente.'};
+   if(url.includes('/subscriptions'))return window.quotaOverride||{provider,connection:provider==='antigravity'?'reachable':'connected',plan:provider==='claude'?'Pro':null,available:false,reason:'Cuota no informada por el cliente.'};
    if(url.includes('/usage'))throw Error('No numeric usage from this provider');
    if(url.includes('/client/login')||url.endsWith('/login'))return{state:'authenticating'};
    if(url.endsWith('/session/start')){if(body.mode==='project')return window.pendingProject={request_id:body.request_id,state:'waiting_intervention',response:'',pending_approvals:['test-approval'],approval_details:[{approval_id:'test-approval',description:'Read-only test command: pwd',can_accept:true}]};return{request_id:body.request_id,state:'completed',response:'Reply from '+body.provider};}
@@ -29,6 +29,12 @@ const receipt={result:'FAIL',checks:[]};let browser;
  await prepare();await chat();
  await check('Provider changes during metadata loading retain the requested destination',async()=>{await select('claude');assert.match(await page.locator('.notch-plan-heading').textContent(),/Pro/);});
  await check('Connection state and plan survive a missing usage endpoint',async()=>{assert.match(await page.locator('.notch-chat-connection-row').textContent(),/conectada|disponible/);assert.match(await page.locator('.notch-chat-quota').textContent(),/Cuota no informada/);});
+ await check('Amount-only quota never becomes a fabricated percentage and expired data stays marked',async()=>{
+  await page.evaluate(()=>window.quotaOverride={provider:'claude',plan:'Pro',connection:'connected',available:true,stale:true,source:'fixture official statusLine',checked_at:Date.now()/1000,windows:[{label:'ai-credits',remaining_amount:42,expired:true,disabled:true}]});
+  await page.locator('.notch-plan-heading button').click();await page.waitForFunction(()=>document.querySelector('.notch-chat-quota').textContent.includes('42'));
+  const text=await page.locator('.notch-chat-quota').textContent();assert(!text.includes('%'));assert.match(text,/Ventana finalizada/);assert.match(text,/deshabilitada/);assert.match(text,/Último dato/);assert.equal(await page.locator('.notch-chat-quota meter').count(),0);
+  await page.evaluate(()=>window.quotaOverride=null);
+ });
  await check('All three providers receive the selected conversation and literal prompt',async()=>{
   for(const id of ['codex','claude','antigravity']){await select(id);await page.locator('#notch-chat-input').fill('literal $(nothing) `text` '+id);await page.locator('#notch-chat-input').press('Enter');await page.waitForFunction(id=>document.querySelector('.notch-chat-response').textContent==='Reply from '+id,id);const sent=await page.evaluate(()=>calls.filter(c=>c.url.endsWith('/session/start')).at(-1));assert.equal(sent.body.provider,id);assert.equal(sent.body.session_id,id+'-one');assert.equal(sent.body.message,'literal $(nothing) `text` '+id);}
  });

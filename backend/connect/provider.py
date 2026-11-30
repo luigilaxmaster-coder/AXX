@@ -1127,9 +1127,10 @@ class CodexProvider:
                     result['reason'] = 'No se pudo consultar Codex. Actualiza su conexión.'
             elif provider == 'claude':
                 result = claude_subscription()
-                report = read_statusline(self.subscription_directory, provider)
+                candidates = [item for item in (read_statusline(self.subscription_directory, provider), self.session_usage('claude')) if item and item.get('available')]
+                report = max(candidates, key=lambda item:item.get('checked_at') or 0) if candidates else None
                 if report and result['connection'] == 'connected':
-                    result.update(windows=report['windows'], available=report['available'], stale=report['stale'],
+                    result.update(windows=report['windows'], available=report['available'], stale=report.get('stale',False),
                                   quota_source=report['source'], quota_checked_at=report['checked_at'])
             else:
                 result = read_statusline(self.subscription_directory, provider) or result
@@ -1139,7 +1140,7 @@ class CodexProvider:
                         result.update(connection='reachable' if metadata.get('available') else 'disconnected',
                                       checked_at=time.time(), source='Antigravity ACP session/list',
                                       verification='official_client', transport_available=bool(metadata.get('available')),
-                                      reason='CLI disponible. Sincroniza su estado para recibir el plan y las cuotas.' if metadata.get('available') else metadata.get('reason', 'No se pudo conectar con la CLI.'))
+                                      reason='ACP no publica cuotas. Pulsa Sincronizar y usa una sesión interactiva oficial para recibir su plan, saldo y reinicios.' if metadata.get('available') else metadata.get('reason', 'No se pudo conectar con la CLI.'))
                     except (OSError, ValueError, RuntimeError):
                         result['reason'] = 'No se pudo consultar la CLI de Antigravity.'
             self.subscription_cache[provider] = {'cached_at': time.time(), 'value': result, 'epoch': self.account_epoch}
@@ -1150,7 +1151,10 @@ class CodexProvider:
         if provider == 'claude':
             with self.lock:
                 row = self.db.execute("SELECT value_json FROM connect_settings WHERE key='claude_session_usage'").fetchone()
-            return json.loads(row[0]) if row else {'provider': 'claude', 'available': False, 'windows': [], 'checked_at': None,
+            if row:
+                from .subscriptions import mark_freshness
+                return mark_freshness(json.loads(row[0]))
+            return {'provider': 'claude', 'available': False, 'windows': [], 'checked_at': None,
                 'source': 'Claude Code CLI', 'reason': 'La CLI todavía no ha informado el saldo de esta cuenta.'}
         if provider != 'codex':
             return {'provider': provider, 'available': False, 'windows': [], 'checked_at': None,
@@ -1401,10 +1405,15 @@ class CodexProvider:
                         self._event(run, 'item/agentMessage/delta', {'delta': delta})
                 def save_usage(snapshot):
                     with self.lock, self.db:
+                        self._assert_memory(run)
+                        if not snapshot.get('available'):
+                            previous=self.db.execute("SELECT value_json FROM connect_settings WHERE key='claude_session_usage'").fetchone()
+                            if previous and json.loads(previous[0]).get('available'): return
                         self.db.execute("INSERT OR REPLACE INTO connect_settings VALUES ('claude_session_usage',?)", (json.dumps(snapshot),))
+                        self.subscription_cache.pop('claude',None)
                 if target.get('mode')=='project':
                     from .claude_project import run as project_turn
-                    response=project_turn(target,message,run['_cancel'],run['_deadline'],emit,lambda name,args:self._external_permission(run,name,args))
+                    response=project_turn(target,message,run['_cancel'],run['_deadline'],emit,lambda name,args:self._external_permission(run,name,args),usage_update=save_usage)
                 else:
                     response = run_claude_session(target, message, run['_cancel'], run['_deadline'], emit, save_usage)
                 with self.lock:

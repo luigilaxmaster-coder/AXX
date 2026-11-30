@@ -14,9 +14,45 @@ from backend.connect.tests.test_provider import ControlledProvider
 from backend.connect.registry import tool_descriptors, validate
 from backend.connect.mcp_server import LocalAxxClient
 from backend.connect.session_transport import claude_executable
+from backend.connect.session_transport import claude_usage
 
 
 class SubscriptionTests(unittest.TestCase):
+    def test_claude_unified_windows_report_actual_utilization_and_reset(self):
+        result=claude_usage({'rate_limit_info':{'status':'allowed','unifiedWindows':{
+            'five_hour':{'utilization':.24,'resetsAt':2000000000},'seven_day':{'utilization':.13,'resetsAt':2000500000}}}})
+        self.assertEqual([x['remaining_percent'] for x in result['windows']],[76,87])
+        self.assertEqual(result['windows'][0]['resets_at'],2000000000)
+        self.assertNotIn('hours_remaining',result)
+        for invalid in (True,float('nan'),-1,1.01,'0.5'):
+            self.assertFalse(claude_usage({'rate_limit_info':{'utilization':invalid,'rateLimitType':'five_hour'}})['available'])
+
+    def test_antigravity_amount_is_not_fabricated_into_percentage(self):
+        with tempfile.TemporaryDirectory() as directory:
+            save_statusline(directory,'antigravity',{'product':'antigravity','quota':{
+                'ai-credits':{'remaining_amount':42,'reset_in_seconds':600,'disabled':True}}})
+            result=read_statusline(directory,'antigravity');window=result['windows'][0]
+            self.assertEqual(window['remaining_amount'],42)
+            self.assertNotIn('remaining_percent',window)
+            self.assertTrue(window['disabled']);self.assertFalse(result['stale'])
+            self.assertAlmostEqual(window['resets_at'],result['checked_at']+600,places=3)
+            with patch('backend.connect.subscriptions.time.time',return_value=result['checked_at']+601):
+                result=read_statusline(directory,'antigravity')
+            self.assertTrue(result['stale']);self.assertTrue(result['windows'][0]['expired'])
+            self.assertEqual(result['windows'][0]['remaining_amount'],42)
+
+    def test_claude_subscription_reads_latest_project_usage_without_statusline(self):
+        with tempfile.TemporaryDirectory() as directory:
+            provider=ControlledProvider(None,Path(directory)/'state.db',directory)
+            try:
+                snapshot=claude_usage({'rate_limits':{'five_hour':{'used_percentage':25}}})
+                with provider.db: provider.db.execute("INSERT OR REPLACE INTO connect_settings VALUES ('claude_session_usage',?)",(json.dumps(snapshot),))
+                with patch('backend.connect.subscriptions.claude_subscription',return_value={'connection':'connected','provider':'claude','plan':'Pro'}):
+                    result=provider.subscription_status('claude')
+                self.assertEqual(result['plan'],'Pro');self.assertEqual(result['windows'][0]['remaining_percent'],75)
+                self.assertFalse(result['stale'])
+            finally:provider.close()
+
     def test_explicit_bridge_setup_preserves_other_settings_and_never_overwrites_a_hook(self):
         with tempfile.TemporaryDirectory() as directory:
             target=Path(directory)/'settings.json'

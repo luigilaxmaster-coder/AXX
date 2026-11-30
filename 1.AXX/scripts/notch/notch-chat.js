@@ -264,22 +264,28 @@
     }
     function renderQuota(snapshot) {
       quota.replaceChildren();
-      const stale = !snapshot?.checked_at || Date.now()/1000-snapshot.checked_at > 120;
+      const stale = snapshot?.stale || !snapshot?.checked_at || Date.now()/1000-snapshot.checked_at > 300;
       if (!snapshot?.available || !snapshot.windows?.length) {
         quota.append(element('span', 'notch-muted', snapshot?.reason || 'El proveedor no ha informado una cuota numérica. La conexión al chat es independiente.'));
         quota.title = snapshot?.reason || 'El proveedor no informó una cuota verificable.'; return;
       }
       for (const window of snapshot.windows) {
         const row = element('div', 'notch-usage-window');
-        const pct = Math.max(0, Math.min(100, Number(window.remaining_percent) || 0));
+        const pct = window.remaining_percent, percent=Number.isFinite(pct)&&pct>=0&&pct<=100;
+        const amount=window.remaining_amount;
+        if(!percent&&(!Number.isFinite(amount)||amount<0))continue;
         row.dataset.level = pct <= 20 ? 'low' : pct <= 50 ? 'mid' : 'high';
         const heading = element('div', 'notch-usage-heading');
         const windowName = window.label || (window.window_minutes === 300 ? '5 horas' : window.window_minutes === 10080 ? 'Semanal' : window.window_minutes ? `${window.window_minutes} min` : 'Ventana del proveedor');
-        const value = element('strong', 'notch-usage-value'); value.append(element('b', '', String(window.remaining_percent)), element('span', '', '%'));
-        heading.append(element('span', 'notch-usage-label', windowName), value, element('span', 'notch-usage-caption', 'disponible'));
-        const meter = element('meter', 'notch-usage-meter'); meter.min = 0; meter.max = 100; meter.value = window.remaining_percent; meter.setAttribute('aria-label', `Saldo ${windowName}`);
-        row.append(heading, meter);
-        const rail = element('span', 'notch-usage-rail'); rail.setAttribute('aria-hidden', 'true'); const fill = element('span'); fill.style.width = `${pct}%`; rail.append(fill); row.append(rail);
+        const value = element('strong', 'notch-usage-value'); value.append(element('b', '', percent?String(pct):amount.toLocaleString()), element('span', '', percent?'%':''));
+        heading.append(element('span', 'notch-usage-label', windowName), value, element('span', 'notch-usage-caption', window.disabled?'deshabilitada':window.expired?'último saldo':'disponible'));
+        row.append(heading);
+        if(percent){
+          const meter = element('meter', 'notch-usage-meter'); meter.min = 0; meter.max = 100; meter.value = pct; meter.setAttribute('aria-label', `Saldo ${windowName}`);row.append(meter);
+          const rail = element('span', 'notch-usage-rail'); rail.setAttribute('aria-hidden', 'true'); const fill = element('span'); fill.style.width = `${pct}%`; rail.append(fill); row.append(rail);
+        }
+        if(window.disabled)row.append(element('small','notch-muted','Cuota deshabilitada por el proveedor'));
+        if(window.expired)row.append(element('small','notch-muted','Ventana finalizada · esperando un nuevo estado'));
         if (window.resets_at) row.append(element('small', 'notch-muted', 'Reinicia ' + new Date(window.resets_at*1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })));
         quota.append(row);
       }
@@ -288,14 +294,14 @@
       freshness.style.gridColumn = '1 / -1'; quota.append(freshness);
       if (stale) quota.append(element('span', 'notch-muted', 'Último dato disponible · pulsa Actualizar.'));
     }
-    async function refreshQuota() {
+    async function refreshQuota(force = false) {
       if (quotaLoading) return; quotaLoading = true;
       quotaAt = Date.now();
       const expected = provider;
       try {
         const results = await Promise.allSettled([
           api('GET', 'usage?provider=' + encodeURIComponent(expected)),
-          api('GET', 'subscriptions?provider=' + encodeURIComponent(expected)).catch(() => null)
+          api('GET', 'subscriptions?provider=' + encodeURIComponent(expected)+(force?'&refresh=1':'')).catch(() => null)
         ]);
         const data=results[0].status==='fulfilled'?results[0].value:null;
         const subscription=results[1].status==='fulfilled'?results[1].value:null;
@@ -426,7 +432,7 @@
     input.addEventListener('input', () => { if (captureBinding) stopCapture(); remember(); syncControls(); });
     input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing && (enterToggle.checked&&!event.shiftKey||!enterToggle.checked&&(event.ctrlKey||event.metaKey))) { event.preventDefault(); void submit(); } });
     project.addEventListener('change', () => { remember(); fillSessionList(); }); session.addEventListener('change', () => selectSession(session.value));
-    refresh.addEventListener('click', () => { if (activeRun && !TERMINAL.has(activeRun.state)) void poll(); else {void load();void refreshQuota();} });
+    refresh.addEventListener('click', () => { if (activeRun && !TERMINAL.has(activeRun.state)) void poll(); else {void load();void refreshQuota(true);} });
     moreSessions.addEventListener('click', () => { if (nextCursor) void load(true); });
     cancel.addEventListener('click', async () => { if (!activeRun) return; stopCapture(); try { acceptRun(await api('POST', 'cancel', { request_id: activeRun.request_id,prevent_late_admission:true }));if(!TERMINAL.has(activeRun.state))void poll(); } catch (error) { status.textContent = error.message; } });
     dictation.addEventListener('click', () => {

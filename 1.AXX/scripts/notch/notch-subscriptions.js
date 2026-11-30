@@ -28,11 +28,14 @@
         if (windows.length) {
           const allowances = el('div', 'notch-provider-allowances');
           for (const win of windows) {
-            const pct = win.remaining_percent; if (!Number.isFinite(pct) || pct < 0 || pct > 100) continue;
+            const pct = win.remaining_percent; const percent=Number.isFinite(pct)&&pct>=0&&pct<=100;
+            const amount=win.remaining_amount; if(!percent&&(!Number.isFinite(amount)||amount<0))continue;
             const allowance = el('div'); const label = win.label || (win.window_minutes === 300 ? '5 horas' : win.window_minutes === 10080 ? 'Semanal' : 'Cuota del proveedor');
-            const caption = el('div', 'notch-row-between'); caption.append(el('span', '', label), el('strong', '', `${pct}% disponible`));
-            const meter = el('meter'); meter.min = 0; meter.max = 100; meter.value = pct; meter.setAttribute('aria-label', `${names[provider]} · ${label}`);
-            allowance.append(caption, meter);
+            const caption = el('div', 'notch-row-between'); caption.append(el('span', '', label), el('strong', '', percent?`${pct}% disponible`:`${amount.toLocaleString()} disponibles`));
+            allowance.append(caption);
+            if(percent){const meter = el('meter'); meter.min = 0; meter.max = 100; meter.value = pct; meter.setAttribute('aria-label', `${names[provider]} · ${label}`);allowance.append(meter);}
+            if(win.disabled)allowance.append(el('small','notch-muted','Cuota deshabilitada por el proveedor'));
+            if(win.expired)allowance.append(el('small','notch-muted','Ventana finalizada · espera un nuevo estado del cliente'));
             if (win.resets_at && Number.isFinite(win.resets_at)) allowance.append(el('small', 'notch-muted', 'Reinicia ' + new Date(win.resets_at * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })));
             allowances.append(allowance);
           }
