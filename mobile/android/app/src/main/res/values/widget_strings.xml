@@ -1,2 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><string name="axx_home_open">Open Axx Mobile</string></resources>
+<resources>
+    <string name="axx_home_open">Open Axx Mobile</string>
+    <string name="axx_agents_widget_label">Axx · Agentes</string>
+    <string name="axx_agents_widget_description">Planes y cuotas de Claude Code, Codex y Antigravity con los últimos datos recibidos de tu PC y su antigüedad.</string>
+</resources>

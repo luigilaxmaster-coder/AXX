@@ -1,0 +1,40 @@
+/* Widget board. Separate from the protected live-client.css; uses only its theme tokens.
+ * Agent colours mirror backend/mobile/widgets.py and the Notch (test_widgets.py checks all three). */
+.widgets-board{display:grid;gap:10px;margin:10px 0 0;min-width:0}
+.widget{--widget-color:var(--mobile-accent);display:flex;flex-direction:column;gap:6px;min-width:0;padding:12px 14px;border:1px solid var(--mobile-edge);border-left:4px solid var(--widget-color);border-radius:16px;background:var(--mobile-field);overflow-wrap:anywhere}
+.widget-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;min-width:0}
+.widget-title{font-size:14px;font-weight:600;flex:1 1 auto;min-width:0}
+.widget-dot{width:9px;height:9px;border-radius:50%;background:var(--widget-color);flex:0 0 auto}
+.widget-chip{font-size:10px;line-height:1.3;padding:3px 8px;border-radius:999px;background:var(--mobile-raised);color:var(--mobile-muted)}
+.widget-line{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:2px 8px;font-size:12px}
+.widget-line strong{font-weight:500;white-space:nowrap}
+.widget-note{margin:0;font-size:11px;line-height:1.45;color:var(--mobile-muted)}
+.widget-big{font-size:26px;line-height:1.1;letter-spacing:-.6px;font-weight:600}
+.widget meter{width:100%;height:8px;accent-color:var(--widget-color)}
+.widget meter::-webkit-meter-bar{background:var(--mobile-raised);border:0;border-radius:5px}
+.widget meter::-webkit-meter-optimum-value,.widget meter::-webkit-meter-suboptimum-value,.widget meter::-webkit-meter-even-less-good-value{background:var(--widget-color);border-radius:5px}
+.widget meter::-moz-meter-bar{background:var(--widget-color);border-radius:5px}
+.widget-trio{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:10px;min-width:0}
+.widget-cell{--widget-color:var(--mobile-accent);display:flex;flex-direction:column;gap:4px;min-width:0}
+.widget-cell-name{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mobile-muted);min-width:0}
+.widget-action{align-self:flex-start;min-height:44px;font-size:12px}
+.widget-agents{border-left-color:var(--mobile-edge)}
+.widget[data-kind="telegram"]{--widget-color:#2AABEE}
+.widget[data-kind="music"]{--widget-color:#E5539A}
+.widget-track{font-size:15px;line-height:1.3;font-weight:600}
+.widget[data-kind="pc"]{--widget-color:var(--mobile-success)}
+.widget[data-provider="claude"],.widget-cell[data-provider="claude"],.widget-pick[data-provider="claude"]{--widget-color:#D97757}
+.widget[data-provider="codex"],.widget-cell[data-provider="codex"],.widget-pick[data-provider="codex"]{--widget-color:#10A37F}
+.widget[data-provider="antigravity"],.widget-cell[data-provider="antigravity"],.widget-pick[data-provider="antigravity"]{--widget-color:#4285F4}
+#widgets-card>button{margin-top:10px}
+.widgets-dialog{bottom:max(10px,env(safe-area-inset-bottom));top:auto;margin:0 auto}
+.widget-pick-list{display:grid;gap:8px;margin:12px 0}
+.widget-pick{--widget-color:var(--mobile-accent);display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 10px;border:1px solid var(--mobile-edge);border-left:4px solid var(--widget-color);border-radius:14px;min-width:0}
+.widget-pick-copy{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;flex:1 1 140px;min-width:0}
+.widget-pick-copy small{flex-basis:100%}
+.widgets-hide{display:flex;align-items:center;gap:10px;margin:14px 0 0;font-size:13px;color:var(--mobile-ink)}
+.widgets-hide input{width:22px;height:22px;flex:0 0 auto}
+.widgets-home{border-top:1px solid var(--mobile-line);margin-top:14px;padding-top:6px}
+.widgets-home button{width:100%}
+@media(min-width:520px){.widgets-board{grid-template-columns:1fr 1fr}.widget-agents,.widget-pc{grid-column:1/-1}}
+@media(forced-colors:active){.widget,.widget-pick{border-color:CanvasText}.widget-dot{background:CanvasText}}

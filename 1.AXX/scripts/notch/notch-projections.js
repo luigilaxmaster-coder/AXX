@@ -114,6 +114,8 @@
         metric: hasTimeline ? `${formatSeconds(pos)} / ${formatSeconds(dur)}` : (target.playing ? 'En vivo' : 'Pausa'),
         progress: hasTimeline ? { kind: 'determinate', fraction: Math.max(0, Math.min(1, pos / dur)) } : undefined,
         mediaMeta: {
+          trackTitle: target.title || '', artist: target.subtitle || '', album: target.album || '',
+          timelineAdvancing: target.timelineAdvancing !== false, playbackRate: target.playbackRate || 1,
           playing: Boolean(target.playing),
           canSeek: Boolean(target.canSeek),
           pending: Boolean(nm.pending), controlKind: target.controlKind || 'transport', muted: Boolean(target.muted),

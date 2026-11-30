@@ -1,0 +1,186 @@
+"""Read-only widget board for the phone: allowlisted projections of PC state.
+
+Every field is rebuilt from scratch, so nothing the desktop services return (reasons with
+paths, usernames, URLs, owner ids, tokens) can reach the phone or its home-screen widgets.
+The board never starts a model run and never grants a permission; it only reuses the
+subscription and Telegram status routes the Notch already consumes.
+"""
+from __future__ import annotations
+
+import concurrent.futures
+import math
+import threading
+import time
+from urllib.parse import quote
+
+PROVIDERS = ('claude', 'codex', 'antigravity')
+# One colour per coding agent. 1.AXX/scripts/notch/notch.css and mobile/css/widgets.css mirror
+# these values; backend/mobile/tests/test_widgets.py fails when they drift apart.
+PROVIDER_STYLE = {
+    'claude': {'name': 'Claude Code', 'color': '#D97757'},
+    'codex': {'name': 'Codex', 'color': '#10A37F'},
+    'antigravity': {'name': 'Antigravity', 'color': '#4285F4'},
+}
+CONNECTIONS = {'connected', 'reachable', 'reported', 'disconnected', 'unknown'}
+KNOWN_LABELS = {'gemini-5h': 'Gemini · 5 horas', 'gemini-weekly': 'Gemini · semanal',
+                '3p-5h': 'Claude y GPT · 5 horas', '3p-weekly': 'Claude y GPT · semanal'}
+CACHE_SECONDS = 10.0       # the phone may poll faster than the 30 s provider cache can change
+REFRESH_SECONDS = 15.0     # a forced refresh may reach the CLIs at most this often
+PROVIDER_DEADLINE = 8.0    # one slow CLI must not hold a phone request slot
+
+
+def _number(value, low, high):
+    return value if type(value) in (int, float) and math.isfinite(value) and low <= value <= high else None
+
+
+def _text(value, limit, charset=None):
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    if not 0 < len(value) <= limit or not value.isprintable():
+        return None
+    return value if charset is None or all(c.isalnum() or c in charset for c in value) else None
+
+
+def window_label(raw):
+    known = KNOWN_LABELS.get(raw.get('label'))
+    if known:
+        return known
+    minutes = raw.get('window_minutes')
+    if minutes == 300:
+        return '5 horas'
+    if minutes == 10080:
+        return 'Semanal'
+    return _text(raw.get('label'), 40) or 'Cuota del proveedor'
+
+
+def project_window(raw):
+    if not isinstance(raw, dict):
+        return None
+    percent = _number(raw.get('remaining_percent'), 0, 100)
+    amount = _number(raw.get('remaining_amount'), 0, 10 ** 15)
+    if percent is None and amount is None:
+        return None
+    return {'label': window_label(raw), 'remaining_percent': percent, 'remaining_amount': amount,
+            'resets_at': _number(raw.get('resets_at'), 1, 10 ** 11),
+            'expired': raw.get('expired') is True, 'disabled': raw.get('disabled') is True}
+
+
+def project_agent(provider, raw, *, stale=False):
+    """`raw` is a /axx-api/connect/subscriptions answer, or None when it could not be read."""
+    style = PROVIDER_STYLE[provider]
+    valid = isinstance(raw, dict) and raw.get('provider') == provider and 'error' not in raw
+    raw = raw if valid else {}
+    connection = raw.get('connection') if raw.get('connection') in CONNECTIONS else 'unknown'
+    windows = [w for w in (project_window(item) for item in (raw.get('windows') or [])[:8]) if w]
+    return {'provider': provider, 'name': style['name'], 'color': style['color'],
+            'plan': _text(raw.get('plan'), 60, ' ._+-'), 'connection': connection,
+            'checked_at': _number(raw.get('quota_checked_at') or raw.get('checked_at'), 1, 10 ** 11),
+            'stale': bool(stale or not valid or raw.get('stale') is True),
+            'available': bool(windows), 'windows': windows}
+
+
+def project_telegram(raw):
+    if not isinstance(raw, dict) or raw.get('state') == 'unavailable' or 'error' in raw:
+        return {'state': 'unavailable', 'account_enabled': False, 'bot_enabled': False}
+    account, bot = raw.get('account'), raw.get('bot')
+    account_on = isinstance(account, dict) and account.get('enabled') is True
+    bot_on = isinstance(bot, dict) and bot.get('enabled') is True
+    configured = (isinstance(account, dict) and account.get('configured') is True) or (isinstance(bot, dict) and bot.get('configured') is True)
+    return {'state': 'on' if account_on or bot_on else 'off' if configured else 'not_configured',
+            'account_enabled': account_on, 'bot_enabled': bot_on}
+
+
+MEDIA_TTL = 30.0  # the PC republishes every few seconds; silence means the Notch is closed or offline
+
+
+def checked_media(body):
+    """Host-only input from the desktop. Anything beyond title, app and playing flags is rejected."""
+    if not isinstance(body, dict) or set(body) - {'title', 'app', 'playing', 'hidden'} or type(body.get('playing')) is not bool \
+            or type(body.get('hidden', False)) is not bool:
+        raise ValueError('Invalid media state')
+    title, app = body.get('title'), body.get('app')
+    if (title is not None and _text(title, 120) is None) or (app is not None and _text(app, 80) is None):
+        raise ValueError('Invalid media text')
+    hidden = body.get('hidden', False)
+    return {'title': None if hidden or title is None else title.strip(), 'app': None if hidden or app is None else app.strip(),
+            'playing': body['playing'], 'hidden': hidden}
+
+
+def project_media(stored, received_at, now):
+    if not stored or now - received_at > MEDIA_TTL:
+        return {'state': 'unavailable', 'title': None, 'app': None, 'updated_at': None}
+    state = 'hidden' if stored['hidden'] else 'idle' if stored['title'] is None else 'playing' if stored['playing'] else 'paused'
+    return {'state': state, 'title': stored['title'], 'app': stored['app'], 'updated_at': received_at}
+
+
+def catalog():
+    """Widget types this PC can feed. New types are added here without touching old clients."""
+    items = [{'id': 'agent:' + p, 'kind': 'agent', 'provider': p, 'title': PROVIDER_STYLE[p]['name'],
+              'color': PROVIDER_STYLE[p]['color']} for p in PROVIDERS]
+    return items + [{'id': 'agents', 'kind': 'agents', 'title': 'Mis agentes'},
+                    {'id': 'music', 'kind': 'music', 'title': 'Música'},
+                    {'id': 'telegram', 'kind': 'telegram', 'title': 'Telegram'},
+                    {'id': 'approvals', 'kind': 'approvals', 'title': 'Aprobaciones'},
+                    {'id': 'pc', 'kind': 'pc', 'title': 'Mi PC'}]
+
+
+class WidgetBoard:
+    def __init__(self, desktop_call, pending_operations, pc_name, clock=time.time):
+        self._call, self._pending, self._pc_name, self._clock = desktop_call, pending_operations, pc_name, clock
+        self._lock = threading.Lock()
+        self._last_agent = {}
+        self._cached = None
+        self._cached_at = 0.0
+        self._refreshed_at = 0.0
+        self._media = (None, 0.0)  # replaced as one tuple, so it never waits for a slow provider rebuild
+
+    def set_media(self, body):
+        self._media = (checked_media(body), self._clock())
+        return {'updated': True}
+
+    def _query(self, path):
+        try:
+            value = self._call('GET', path, None)
+            return value if isinstance(value, dict) else None
+        except Exception:  # a backend failure keeps the last known value, marked stale
+            return None
+
+    def _agents(self, refresh):
+        suffix = '&refresh=1' if refresh else ''
+        pool = concurrent.futures.ThreadPoolExecutor(max_workers=len(PROVIDERS), thread_name_prefix='axx-widgets')
+        futures = {p: pool.submit(self._query, '/axx-api/connect/subscriptions?provider=' + quote(p) + suffix) for p in PROVIDERS}
+        concurrent.futures.wait(futures.values(), timeout=PROVIDER_DEADLINE)
+        pool.shutdown(wait=False, cancel_futures=True)
+        agents = []
+        for provider, future in futures.items():
+            raw = future.result() if future.done() and not future.cancelled() else None
+            row = project_agent(provider, raw)
+            if row['stale'] and not row['windows'] and self._last_agent.get(provider):
+                row = {**self._last_agent[provider], 'stale': True}  # keep the last real balance, labelled as older
+            elif not row['stale']:
+                self._last_agent[provider] = row
+            agents.append(row)
+        return agents
+
+    def snapshot(self, device_id, refresh=False):
+        now = self._clock()
+        # A request that finds a rebuild in progress serves the previous board instead of queueing behind it.
+        owner = self._lock.acquire(blocking=self._cached is None)
+        try:
+            if owner:
+                refresh = refresh and now - self._refreshed_at >= REFRESH_SECONDS
+                if self._cached is None or refresh or now - self._cached_at >= CACHE_SECONDS:
+                    if refresh:
+                        self._refreshed_at = now
+                    self._cached = {'agents': self._agents(refresh),
+                                    'telegram': project_telegram(self._query('/axx-api/telegram/status'))}
+                    self._cached_at = now
+            cached = self._cached
+        finally:
+            if owner:
+                self._lock.release()
+        pending = sum(1 for item in (self._pending() or []) if isinstance(item, dict) and item.get('device_id') == device_id)
+        media = project_media(*self._media, now)
+        return {'widgets_version': 1, 'generated_at': now, 'pc_name': str(self._pc_name())[:80],
+                **cached, 'media': media, 'approvals': {'pending': pending}, 'catalog': catalog()}

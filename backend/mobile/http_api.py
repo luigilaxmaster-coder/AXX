@@ -146,6 +146,8 @@ class MobileHTTP:
         elif path == '/axx-api/mobile/voice/cancel':
             if set(body)!={'session_id'}:raise ValueError('session_id required')
             result = self.gateway.voice.cancel(body['session_id'])
+        elif path == '/axx-api/mobile/media':
+            result = self.gateway.widgets.set_media(body)
         elif path == '/axx-api/mobile/appearance':
             checked = checked_appearance(body)
             self.gateway.update_appearance(checked)

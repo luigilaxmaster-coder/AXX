@@ -105,5 +105,20 @@
         finally{selector.disabled=false;}
     };
     $('axx-mobile-always').onchange=async()=>{const checkbox=$('axx-mobile-always');checkbox.disabled=true;try{render(await api('POST','always-access',{enabled:checkbox.checked}));}catch(e){checkbox.checked=!checkbox.checked;$('axx-mobile-status').textContent='No se pudo cambiar el acceso: '+(e.message||e);}finally{checkbox.disabled=false;}};
-    setInterval(()=>void refresh(),2000);setInterval(()=>void syncAppearance(),1000);void refresh();
+    // Only title, app and the playing flag leave the PC, and nothing does while the Notch privacy curtain is on.
+    let lastMediaKey='',lastMediaAt=0,mediaSyncing=false;
+    async function syncMedia(){
+        const music=Axx.nativeMusic;
+        if(!enabled||mediaSyncing||!music)return;
+        const hidden=!!Axx.notch?.getPreferences?.().privacyCurtain;
+        const t=!hidden&&Date.now()-(music.snapshot?.updatedAt||0)<2500?music.target():null;
+        const body=hidden?{playing:false,hidden:true}:t?{title:String(t.title||'').slice(0,120)||null,app:String(t.app||'').slice(0,80)||null,playing:!!t.playing}:{playing:false};
+        const key=JSON.stringify(body),now=Date.now();
+        if(key===lastMediaKey&&now-lastMediaAt<10000)return;
+        mediaSyncing=true;
+        try{await api('POST','media',body);lastMediaKey=key;lastMediaAt=now;}
+        catch{lastMediaKey='';}
+        finally{mediaSyncing=false;}
+    }
+    setInterval(()=>void refresh(),2000);setInterval(()=>void syncAppearance(),1000);setInterval(()=>void syncMedia(),2000);void refresh();
 })(window.Axx);

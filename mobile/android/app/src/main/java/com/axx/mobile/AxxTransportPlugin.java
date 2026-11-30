@@ -315,6 +315,32 @@ public class AxxTransportPlugin extends Plugin {
         });
     }
 
+    /** Stores the last allowlisted plans snapshot for the home widget; the widget never queries the PC itself. */
+    @PluginMethod public void updateWidgets(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (call.getBoolean("clear", false)) AxxAgentsWidget.clear(getContext());
+                else AxxAgentsWidget.store(getContext(), call.getObject("snapshot"));
+                call.resolve();
+            } catch (Exception error) { call.reject(error.getMessage() == null ? "Could not update the Axx widget" : error.getMessage()); }
+        });
+    }
+
+    @PluginMethod public void pinWidget(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (!"agents".equals(call.getString("kind"))) throw new IllegalArgumentException("Unknown widget");
+                AppWidgetManager manager = getContext().getSystemService(AppWidgetManager.class);
+                if (manager == null || !manager.isRequestPinAppWidgetSupported())
+                    throw new IllegalStateException("Your home screen does not support adding widgets from Axx.");
+                boolean present = AxxAgentsWidget.count(getContext()) > 0;
+                if (!present && !manager.requestPinAppWidget(new ComponentName(getContext(), AxxAgentsWidget.class), null, null))
+                    throw new IllegalStateException("Could not request the Axx widget.");
+                JSObject result = new JSObject(); result.put("requested", !present); call.resolve(result);
+            } catch (Exception error) { call.reject(error.getMessage()); }
+        });
+    }
+
     @PluginMethod public void scan(PluginCall call) {
         if (getPermissionState("camera") != PermissionState.GRANTED) {
             requestPermissionForAlias("camera", call, "cameraPermission");
@@ -416,6 +442,7 @@ public class AxxTransportPlugin extends Plugin {
         submit(call, () -> {
             if (!getContext().getSharedPreferences("axx_trust", Context.MODE_PRIVATE).edit().clear().commit()) throw new IllegalStateException("Could not forget the PC");
             synchronized(this){cachedProfile=null;}
+            AxxAgentsWidget.clear(getContext());
             call.resolve();
         });
     }

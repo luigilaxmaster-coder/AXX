@@ -155,7 +155,9 @@ function resolveAsset(reqUrl) {
     await page.waitForSelector('#notch-media-panoramic');
     await page.waitForTimeout(180);
     const mediaDims = await page.evaluate(() => document.getElementById('axx-notch-shell').getBoundingClientRect());
-    assert(mediaDims.width >= 340 && mediaDims.width <= 470 && mediaDims.height <= 310, `System music must be compact in both dimensions, got ${mediaDims.width}x${mediaDims.height}`);
+    // The music lens includes a bounded lyric stage (layout 440x490); it must still stay a compact card, never a full panel.
+    assert(mediaDims.width >= 340 && mediaDims.width <= 470 && mediaDims.height <= 500, `System music must stay a bounded card, got ${mediaDims.width}x${mediaDims.height}`);
+    assert(await page.locator('#notch-media-panoramic .notch-lyrics').count() === 1, 'the lyric stage is mounted under the shared transport');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '05-media-panoramic.png') });
 
     // Intent 2.0 Launcher Palette

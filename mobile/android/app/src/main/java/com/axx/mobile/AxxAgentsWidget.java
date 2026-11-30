@@ -1,0 +1,260 @@
+package com.axx.mobile;
+
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.text.TextUtils;
+import android.util.AtomicFile;
+import android.view.View;
+import android.widget.RemoteViews;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Home-screen plans for Claude Code, Codex and Antigravity. It only paints the last snapshot the app
+ * stored: no service, no network and no credentials. Its age is always shown, and a PC that was
+ * forgotten clears it. Agent colours mirror backend/mobile/widgets.py (test_widgets.py compares them).
+ */
+public class AxxAgentsWidget extends AppWidgetProvider {
+    static final String STATE_FILE = "widgets-state.json";
+    private static final String[] PROVIDERS = {"claude", "codex", "antigravity"};
+    private static final String[] NAMES = {"Claude Code", "Codex", "Antigravity"};
+    private static final int[] COLORS = {0xFFD97757, 0xFF10A37F, 0xFF4285F4};
+    private static final String[] CONNECTIONS = {"connected", "reachable", "reported", "disconnected", "unknown"};
+    private static final long STALE_MS = 30L * 60_000L;
+    private static final int MAX_PIXELS = 1_000_000;
+
+    // ---- state: strict allowlist, rebuilt field by field ----
+
+    private static int indexOf(String[] values, String value) {
+        for (int i = 0; i < values.length; i++) if (values[i].equals(value)) return i;
+        return -1;
+    }
+
+    private static String text(JSONObject source, String key, int max) {
+        if (source.isNull(key)) return null;
+        String value = source.optString(key, null);
+        if (value == null || value.trim().isEmpty() || value.length() > max) return null;
+        for (int i = 0; i < value.length(); i++) if (Character.isISOControl(value.charAt(i))) return null;
+        return value.trim();
+    }
+
+    private static Double number(JSONObject source, String key, double low, double high) {
+        Object value = source.opt(key);
+        if (!(value instanceof Number)) return null;
+        double number = ((Number) value).doubleValue();
+        return Double.isNaN(number) || Double.isInfinite(number) || number < low || number > high ? null : number;
+    }
+
+    static JSONObject sanitize(JSONObject input) throws JSONException {
+        if (input == null || input.optInt("version", 0) != 1) throw new IllegalArgumentException("Invalid widget snapshot");
+        JSONArray rows = input.optJSONArray("agents");
+        if (rows == null || rows.length() > PROVIDERS.length) throw new IllegalArgumentException("Invalid widget agents");
+        JSONArray agents = new JSONArray();
+        boolean[] seen = new boolean[PROVIDERS.length];
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.optJSONObject(i);
+            int slot = row == null ? -1 : indexOf(PROVIDERS, row.optString("provider", ""));
+            if (slot < 0 || seen[slot]) throw new IllegalArgumentException("Invalid widget provider");
+            seen[slot] = true;
+            JSONObject clean = new JSONObject().put("provider", PROVIDERS[slot]);
+            String plan = text(row, "plan", 60);
+            if (plan != null) clean.put("plan", plan);
+            clean.put("connection", CONNECTIONS[Math.max(0, indexOf(CONNECTIONS, row.optString("connection", "unknown")))]);
+            clean.put("stale", row.optBoolean("stale", false));
+            Double checked = number(row, "checked_at", 1, 1e11);
+            if (checked != null) clean.put("checked_at", checked);
+            JSONArray windows = new JSONArray();
+            JSONArray source = row.optJSONArray("windows");
+            for (int w = 0; source != null && w < Math.min(source.length(), 4); w++) {
+                JSONObject item = source.optJSONObject(w);
+                if (item == null) continue;
+                Double percent = number(item, "remaining_percent", 0, 100), amount = number(item, "remaining_amount", 0, 1e15);
+                if (percent == null && amount == null) continue;
+                JSONObject window = new JSONObject().put("expired", item.optBoolean("expired", false));
+                String label = text(item, "label", 40);
+                window.put("label", label == null ? "Cuota" : label);
+                if (percent != null) window.put("remaining_percent", percent);
+                if (amount != null) window.put("remaining_amount", amount);
+                windows.put(window);
+            }
+            clean.put("windows", windows);
+            agents.put(clean);
+        }
+        return new JSONObject().put("version", 1).put("hidden", input.optBoolean("hidden", false)).put("agents", agents);
+    }
+
+    static JSONObject readState(Context context) {
+        try {
+            byte[] bytes = new AtomicFile(new File(context.getFilesDir(), STATE_FILE)).readFully();
+            JSONObject raw = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
+            return sanitize(raw).put("saved_at", raw.optLong("saved_at", 0));
+        } catch (Exception missingOrCorrupt) {
+            return null;
+        }
+    }
+
+    static void store(Context context, JSONObject input) throws Exception {
+        JSONObject state = sanitize(input).put("saved_at", System.currentTimeMillis());
+        AtomicFile file = new AtomicFile(new File(context.getFilesDir(), STATE_FILE));
+        FileOutputStream output = null;
+        try {
+            output = file.startWrite();
+            output.write(state.toString().getBytes(StandardCharsets.UTF_8));
+            file.finishWrite(output);
+        } catch (Exception error) {
+            if (output != null) file.failWrite(output);
+            throw error;
+        }
+        refreshAll(context);
+    }
+
+    static void clear(Context context) {
+        new AtomicFile(new File(context.getFilesDir(), STATE_FILE)).delete();
+        refreshAll(context);
+    }
+
+    static int count(Context context) {
+        AppWidgetManager manager = context.getSystemService(AppWidgetManager.class);
+        return manager == null ? 0 : manager.getAppWidgetIds(new ComponentName(context, AxxAgentsWidget.class)).length;
+    }
+
+    static void refreshAll(Context context) {
+        AppWidgetManager manager = context.getSystemService(AppWidgetManager.class);
+        if (manager == null) return;
+        for (int id : manager.getAppWidgetIds(new ComponentName(context, AxxAgentsWidget.class))) manager.updateAppWidget(id, views(context, manager, id));
+    }
+
+    // ---- rendering ----
+
+    static String age(long savedAt) {
+        long minutes = Math.max(0, (System.currentTimeMillis() - savedAt) / 60_000L);
+        return minutes < 1 ? "ahora" : minutes < 60 ? "hace " + minutes + " min" : minutes < 1440 ? "hace " + Math.round(minutes / 60.0) + " h" : "hace " + Math.round(minutes / 1440.0) + " d";
+    }
+
+    private static String value(JSONObject agent, boolean hidden) {
+        if (hidden) return "Oculto";
+        JSONArray windows = agent.optJSONArray("windows");
+        if (windows == null || windows.length() == 0) return "Sin cuota";
+        JSONObject first = windows.optJSONObject(0);
+        if (first.has("remaining_percent")) return Math.round(first.optDouble("remaining_percent")) + "% · " + first.optString("label", "Cuota");
+        return String.format(java.util.Locale.forLanguageTag("es"), "%,.0f · %s", first.optDouble("remaining_amount"), first.optString("label", "Cuota"));
+    }
+
+    private static boolean stale(JSONObject state, JSONObject agent) {
+        return agent.optBoolean("stale", false) || System.currentTimeMillis() - state.optLong("saved_at", 0) > STALE_MS;
+    }
+
+    static String description(JSONObject state) {
+        if (state == null) return "Axx Agentes. Abre Axx para cargar tus planes.";
+        StringBuilder out = new StringBuilder("Axx Agentes. ");
+        boolean hidden = state.optBoolean("hidden", false);
+        JSONArray agents = state.optJSONArray("agents");
+        for (int i = 0; agents != null && i < agents.length(); i++) {
+            JSONObject agent = agents.optJSONObject(i);
+            out.append(NAMES[indexOf(PROVIDERS, agent.optString("provider"))]).append(": ").append(value(agent, hidden)).append(stale(state, agent) ? " (dato anterior). " : ". ");
+        }
+        return out.append("Actualizado ").append(age(state.optLong("saved_at", 0))).append(".").toString();
+    }
+
+    static Bitmap render(Context context, JSONObject state, int width, int height) {
+        boolean dark = (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        int background = dark ? 0xFF151922 : 0xFFFFFFFF, ink = dark ? 0xFFEDF0F6 : 0xFF202127, muted = dark ? 0xFFA7B0BF : 0xFF666A75, track = dark ? 0xFF2D3544 : 0xFFE5E9F0;
+        float density = context.getResources().getDisplayMetrics().density;
+        float font = Math.min(1.3f, Math.max(0.85f, context.getResources().getConfiguration().fontScale));
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(background);
+        canvas.drawRoundRect(new RectF(0, 0, width, height), 22 * density, 22 * density, paint);
+        float pad = 12 * density, footer = 16 * density * font, rowHeight = (height - 2 * pad - footer) / PROVIDERS.length;
+        JSONArray agents = state == null ? null : state.optJSONArray("agents");
+        boolean hidden = state != null && state.optBoolean("hidden", false);
+        paint.setTextSize(13 * density * font);
+        if (state == null || agents == null || agents.length() == 0) {
+            paint.setColor(muted);
+            String empty = TextUtils.ellipsize("Abre Axx para cargar tus planes", new android.text.TextPaint(paint), width - 2 * pad, TextUtils.TruncateAt.END).toString();
+            canvas.drawText(empty, pad, height / 2f, paint);
+            return bitmap;
+        }
+        for (int slot = 0; slot < PROVIDERS.length; slot++) {
+            JSONObject agent = null;
+            for (int i = 0; i < agents.length(); i++) if (PROVIDERS[slot].equals(agents.optJSONObject(i).optString("provider"))) agent = agents.optJSONObject(i);
+            float top = pad + slot * rowHeight, baseline = top + 15 * density * font;
+            boolean old = agent == null || stale(state, agent);
+            paint.setColor(COLORS[slot]);
+            paint.setAlpha(old ? 130 : 255);
+            canvas.drawCircle(pad + 4.5f * density, baseline - 4.5f * density * font, 4.5f * density, paint);
+            paint.setAlpha(255);
+            android.text.TextPaint words = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+            words.setTextSize(13 * density * font);
+            String shown = agent == null ? "Sin datos" : value(agent, hidden);
+            words.setTypeface(Typeface.DEFAULT);
+            words.setColor(old ? muted : ink);
+            float valueWidth = Math.min(words.measureText(shown), (width - 2 * pad) * 0.5f);
+            canvas.drawText(TextUtils.ellipsize(shown, words, valueWidth, TextUtils.TruncateAt.END).toString(), width - pad - valueWidth, baseline, words);
+            words.setTypeface(Typeface.DEFAULT_BOLD);
+            words.setColor(ink);
+            float nameRoom = width - 2 * pad - 16 * density - valueWidth - 8 * density;
+            canvas.drawText(TextUtils.ellipsize(NAMES[slot], words, Math.max(0, nameRoom), TextUtils.TruncateAt.END).toString(), pad + 16 * density, baseline, words);
+            if (rowHeight >= 28 * density * font) {
+                float barTop = top + rowHeight - 12 * density, barHeight = 6 * density, barWidth = width - 2 * pad;
+                paint.setColor(track);
+                canvas.drawRoundRect(new RectF(pad, barTop, pad + barWidth, barTop + barHeight), 3 * density, 3 * density, paint);
+                JSONArray windows = agent == null ? null : agent.optJSONArray("windows");
+                JSONObject first = windows == null || windows.length() == 0 ? null : windows.optJSONObject(0);
+                if (!hidden && first != null && first.has("remaining_percent")) {
+                    paint.setColor(COLORS[slot]);
+                    paint.setAlpha(old ? 130 : 255);
+                    float fill = (float) (barWidth * Math.max(0, Math.min(100, first.optDouble("remaining_percent"))) / 100.0);
+                    if (fill > 0) canvas.drawRoundRect(new RectF(pad, barTop, pad + Math.max(fill, barHeight), barTop + barHeight), 3 * density, 3 * density, paint);
+                    paint.setAlpha(255);
+                }
+            }
+        }
+        android.text.TextPaint small = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+        small.setTextSize(10 * density * font);
+        small.setColor(muted);
+        canvas.drawText(TextUtils.ellipsize("Actualizado " + age(state.optLong("saved_at", 0)), small, width - 2 * pad, TextUtils.TruncateAt.END).toString(), pad, height - pad * 0.7f, small);
+        return bitmap;
+    }
+
+    static RemoteViews views(Context context, AppWidgetManager manager, int id) {
+        Bundle options = manager.getAppWidgetOptions(id);
+        float density = context.getResources().getDisplayMetrics().density;
+        int widthDp = options == null ? 250 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250);
+        int heightDp = options == null ? 160 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 160);
+        float width = Math.max(120, widthDp) * density, height = Math.max(120, heightDp) * density;
+        float shrink = (float) Math.min(1.0, Math.sqrt(MAX_PIXELS / (double) (width * height)));
+        JSONObject state = readState(context);
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.axx_agents_widget);
+        views.setImageViewBitmap(R.id.axx_agents_image, render(context, state, Math.round(width * shrink), Math.round(height * shrink)));
+        views.setViewVisibility(R.id.axx_agents_placeholder, View.GONE);
+        views.setContentDescription(R.id.axx_agents_image, description(state));
+        Intent open = new Intent(context, MainActivity.class).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        views.setOnClickPendingIntent(R.id.axx_agents_root, PendingIntent.getActivity(context, 1, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        return views;
+    }
+
+    @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
+        for (int id : ids) manager.updateAppWidget(id, views(context, manager, id));
+    }
+
+    @Override public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) {
+        manager.updateAppWidget(id, views(context, manager, id));
+    }
+}

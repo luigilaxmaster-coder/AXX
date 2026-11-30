@@ -27,7 +27,8 @@
     "transfers",
     "voice",
     "remote_control",
-    "mission_continuity"
+    "mission_continuity",
+    "widgets"
   ],
   "required_routes": [
     "/v1/pair/claim",
@@ -66,7 +67,8 @@
     "/v1/transfers/receipt",
     "/v1/transfers/cancel",
     "/v1/transfers/pause",
-    "/v1/transfers/resume"
+    "/v1/transfers/resume",
+    "/v1/widgets"
   ],
   "required_layouts": [
     {

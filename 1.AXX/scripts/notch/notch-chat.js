@@ -98,7 +98,12 @@
     const enterLabel=element('label','notch-row-between','Intro para enviar');const enterToggle=element('input');enterToggle.type='checkbox';enterToggle.checked=true;enterLabel.append(enterToggle);preferences.append(enterLabel);
     const actionsButton=element('button','notch-mode-link','Acciones de Axx');actionsButton.type='button';actionsButton.addEventListener('click',()=>Axx.notch.dispatch({type:'SET_CONTENT_MODE',content:'intent',size:'expanded',activate:true}));
     preferences.append(element('p','notch-muted','Escribe instrucciones al agente o usa Acciones de Axx para ejecutar herramientas registradas con sus permisos.'),actionsButton);
-    main.append(hero, providers, connectionRow, connectionPanel, selectors,workMode,workNotice,turnLimit, label, quotaGroup, output, status,approvals,form,preferences); root.append(main);
+    const contextWidget = element('section', 'notch-chat-context-widget'); contextWidget.setAttribute('aria-label', 'Destino y permisos');
+    contextWidget.append(selectors, workMode, workNotice, turnLimit);
+    const widgetControls = Axx.agentWidgets?.controls();
+    main.append(hero, providers, connectionRow, connectionPanel, contextWidget, label, output, status, approvals, form, quotaGroup, preferences);
+    if (widgetControls) main.append(widgetControls);
+    root.append(main);
     let provider = 'codex', sessions = [], selected = null, listing = false, activeRun = null, visible = false, privateMode = false;
     let refreshEpoch = 0, pendingPoll = 0, quotaAt = 0, quotaLoading = false, loadingStarted = false, captureBinding = null;
     const drafts = new Map(), requests = new Map();
@@ -197,18 +202,25 @@
     else { dictation.disabled = true; dictation.title = 'El dictado requiere el servicio de voz nativo de AXX.'; }
     function stopCapture() { captureBinding = null; capture.stop?.(); }
     function syncControls() {
+      const widgets = Axx.agentWidgets?.get() || { showPlan: true, showIntro: true, order: ['codex', 'claude', 'antigravity'] };
+      Axx.agentWidgets?.accent(root, provider);
+      root.dataset.widgetDensity = widgets.density || 'comfortable';
+      hero.hidden = privateMode || !widgets.showIntro;
       const busy = Boolean(activeRun && !TERMINAL.has(activeRun.state));
       const recording = ['starting', 'listening', 'stopping'].includes(capture.state);
       send.disabled = privateMode || listing || busy || !selected || !input.value.trim() || recording || selected.active;
       send.title = privateMode ? 'Desactiva Privacidad para enviar.' : listing ? 'Cargando conversaciones; espera un momento.' : busy ? 'Hay un envío en curso. Puedes consultar su estado o detenerlo.' : !selected ? 'Elige una conversación conectada. Tu borrador se conserva.' : selected.active ? 'La conversación está trabajando en su aplicación. Se actualizará al quedar libre.' : !input.value.trim() ? 'Escribe un mensaje.' : recording ? 'Termina el dictado antes de enviar.' : `Enviar a ${PROVIDER_META[provider].label}`;
       selectors.hidden = input.hidden = privateMode;
-      connectionRow.hidden=quotaGroup.hidden=preferences.hidden=privateMode;
+      connectionRow.hidden=preferences.hidden=privateMode;
+      quotaGroup.hidden=privateMode||!widgets.showPlan;
+      contextWidget.hidden=privateMode;
+      if(widgetControls)widgetControls.hidden=privateMode;
       if(privateMode)connectionPanel.hidden=true;
       output.hidden = privateMode || !response.textContent;
       if (privateMode) status.textContent = 'Privacidad activa. Desactívala para mostrar y escribir en este chat.';
       project.disabled = session.disabled = listing || busy || recording;
       cancel.hidden = !busy; refresh.disabled = listing || (busy && !reconciliationNeeded);
-      for (const button of providers.children) { button.disabled = busy || recording; button.setAttribute('aria-pressed', String(button.dataset.provider === provider)); }
+      for (const button of providers.children) { button.disabled = busy || recording; button.setAttribute('aria-pressed', String(button.dataset.provider === provider)); Axx.agentWidgets?.accent(button, button.dataset.provider); }
       dictation.disabled = privateMode || !capture.start || !selected || busy || listing;
       input.disabled = busy;
       workMode.disabled=turnLimit.disabled=busy||recording;
@@ -361,9 +373,18 @@
       finally{syncPlan.disabled=false;}
     });
     for (const [id, name] of [['codex', 'Codex'], ['claude', 'Claude Code'], ['antigravity', 'Antigravity']]) {
-      const button = element('button', 'notch-chat-provider', name); button.type = 'button'; button.dataset.provider = id;
+      const button = element('button', 'notch-chat-provider'); button.type = 'button'; button.dataset.provider = id;
+      const dot = element('span', 'notch-provider-dot'); dot.setAttribute('aria-hidden', 'true'); button.append(dot, element('span', '', name));
       button.addEventListener('click', () => selectProvider(id)); providers.append(button);
     }
+    function applyWidgetLayout() {
+      const widgets = Axx.agentWidgets?.get(); if(!widgets)return;
+      const focused = document.activeElement;
+      for(const id of widgets.order) { const button=[...providers.children].find(n=>n.dataset.provider===id); if(button)providers.append(button); }
+      if(widgets.planFirst)main.insertBefore(quotaGroup,output);else main.insertBefore(quotaGroup,preferences);
+      syncControls(); if(focused?.isConnected&&focused!==document.activeElement)focused.focus({preventScroll:true});
+    }
+    window.addEventListener('axx-agent-widgets',applyWidgetLayout);
     let approvalSignature='';
     function acceptRun(run) {
       if(!run||typeof run.request_id!=='string'||typeof run.state!=='string'||activeRun&&run.request_id!==activeRun.request_id)throw Error('El servidor no confirmó el identificador de este envío. Consulta su estado antes de repetir.');
@@ -444,7 +465,7 @@
     // Startup/recovery refreshes metadata only. Never replay a prompt when the
     // native backend becomes ready after the user has already opened the notch.
     void Axx.app?.bridge?.listen?.('axx-backend-ready', () => { if (visible) void load(); });
-    syncControls(); output.hidden = true;
+    applyWidgetLayout(); syncControls(); output.hidden = true;
     return {
       root,
       selectProvider,

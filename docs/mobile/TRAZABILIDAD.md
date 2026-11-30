@@ -15,7 +15,7 @@ Estado de ejecución: MO-1 en curso. Ningún hito cerrado. Los tests unitarios n
 | M07 | Cámara y escáner | Pendiente | Sin recorrido móvil integrado/verificado todavía. |
 | M08 | Pantalla bajo demanda | Pendiente | Sin recorrido móvil integrado/verificado todavía. |
 | M09 | Tareas y resultados | Implementado parcialmente | Consulta de operaciones reales; recorrido Android pendiente. |
-| M10 | Widgets | Implementado parcialmente | Acceso 1×1 transparente colocado y tocado en Samsung: abre MainActivity. Widgets de estado/acciones de la ficha pendientes. |
+| M10 | Widgets | Implementado parcialmente | Acceso 1×1 transparente colocado y tocado en Samsung: abre MainActivity. Widget de agentes (Claude Code, Codex, Antigravity con color y antigüedad) y tablero in-app: implementados y probados en navegador/compilación ([WIDGETS-20261129](WIDGETS-20261129.md)); sin APK instalado ni prueba física. Widgets de acciones pendientes. |
 | M11 | Presentación | Pendiente | Sin recorrido móvil integrado/verificado todavía. |
 | M12 | Multimedia | Pendiente | Sin recorrido móvil integrado/verificado todavía. |
 | M13 | Ratón por orientación | Pendiente | Sin recorrido móvil integrado/verificado todavía. |

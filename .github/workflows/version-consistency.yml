@@ -66,6 +66,8 @@ jobs:
         run: node 1.AXX/scripts/test-document-provenance.cjs
       - name: Mobile history generation browser contracts
         run: node 1.AXX/scripts/test-mobile-pairing.cjs
+      - name: Mobile media publishing browser contracts
+        run: node 1.AXX/scripts/test-mobile-media.cjs
       - name: Anticipation review browser contracts
         run: node 1.AXX/scripts/test-anticipation.cjs
       - name: Mission activity and requested response contracts
@@ -103,6 +105,14 @@ jobs:
           node scripts/test-notch-docking.cjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/test-notch-chat-navigation.cjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Notch synced lyrics, agent colours and widget layout
+        run: |
+          python -m unittest backend.tests.test_media_lyrics -q
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node 1.AXX/scripts/notch/test-notch-lyrics.cjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node 1.AXX/scripts/notch/test-notch-agent-widgets.cjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Authenticated command channels and configured chat tools
         run: python -m unittest backend.tests.test_commands_http backend.tests.test_chat_store backend.mobile.tests.test_gateway backend.tests.test_phase6_tools -q

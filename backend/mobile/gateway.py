@@ -128,6 +128,9 @@ class MobileGateway:
         self.backend_call = backend_call
         self.desktop_call = backend_call
         self.pc_name = pc_name or socket.gethostname()
+        from .widgets import WidgetBoard
+        # desktop_call is rebound by for_backend(), so the board reads it lazily.
+        self.widgets = WidgetBoard(lambda *args: self.desktop_call(*args), lambda: self.pending_work()['operations'], lambda: self.pc_name)
         self.host_resolver = host_resolver
         from .network import MobileNetwork, tailscale_status
         self.network = MobileNetwork(host_resolver, tailscale_probe or tailscale_status)
@@ -877,7 +880,7 @@ class MobileGateway:
                     keepalive = status == 200 and not client_close and req_path in (
                         '/v1/control/events', '/v1/control/status', '/v1/control/renew',
                         '/v1/status', '/v1/snapshot', '/v1/tasks', '/v1/events',
-                        '/v1/voice/poll', '/v1/files/status',
+                        '/v1/voice/poll', '/v1/files/status', '/v1/widgets',
                     )
                     self.send_header("Connection", "keep-alive" if keepalive else "close")
                     self.end_headers()
@@ -997,6 +1000,13 @@ class MobileGateway:
                                       gateway.work_mission_correction(self.device_id, value) if path.endswith('/mission-correction') else
                                       gateway.work_mission(self.device_id, value))
                             self._send(200 if result else 404, {'ok': bool(result), 'data': result}); return
+                        if path == '/v1/widgets':
+                            if not self._authorize('query'): return
+                            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                            if query not in ({}, {'refresh': ['1']}):
+                                raise ValueError('Only refresh=1 is accepted')
+                            self._send(200, {'ok': True, 'data': gateway.widgets.snapshot(self.device_id, refresh=bool(query))})
+                            return
                         if path == '/v1/appearance':
                             if self._authorize('query'):
                                 self._send(200, {'ok':True,'data':{'appearance':gateway.appearance}})
@@ -1021,6 +1031,7 @@ class MobileGateway:
                                                     'events_stream': True,
                                                     'live_sync': True,
                                                     'action_brain': True,
+                                                    'widgets': True,
                                                     **({'mission_continuity':True} if gateway.share_history else {})}}})
                             return
                         if path not in routes:

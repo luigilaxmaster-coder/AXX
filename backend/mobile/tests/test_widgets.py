@@ -1,0 +1,226 @@
+import json
+import re
+import ssl
+import tempfile
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from backend.mobile import widgets
+from backend.mobile.gateway import MobileGateway
+
+ROOT = Path(__file__).resolve().parents[3]
+LEAK = '/Users/owner/.claude/settings.json sk-live-secret'
+
+
+def subscription(provider, **extra):
+    return {'provider': provider, 'plan': 'Max 5x', 'connection': 'connected', 'reason': LEAK, 'settings_file': LEAK,
+            'checked_at': 1_900_000_000.0, 'stale': False, 'token': 'sk-live-secret',
+            'windows': [{'label': '5h', 'window_minutes': 300, 'remaining_percent': 62.5, 'resets_at': 1_900_003_600, 'secret': 'x'},
+                        {'label': 'x', 'window_minutes': 10080, 'remaining_amount': 1200},
+                        {'label': 'bad', 'remaining_percent': 140},
+                        {'label': 'bad', 'remaining_percent': float('nan')}], **extra}
+
+
+class Desktop:
+    def __init__(self, **overrides):
+        self.calls, self.overrides = [], overrides
+
+    def __call__(self, method, path, body):
+        self.calls.append((method, path))
+        for prefix, value in self.overrides.items():
+            if prefix in path:
+                if isinstance(value, Exception):
+                    raise value
+                return value
+        if '/connect/subscriptions' in path:
+            return subscription(re.search(r'provider=(\w+)', path)[1])
+        if path.endswith('/telegram/status'):
+            return {'app_configured': True, 'account': {'configured': True, 'enabled': True, 'owner_id': 777000, 'grants': {}},
+                    'bot': {'configured': True, 'enabled': False, 'public_url': 'https://private.example', 'username': 'private_bot'}, 'qr': {'image': 'AAAA'}}
+        raise AssertionError(path)
+
+
+def board(desktop=None, pending=None, clock=None):
+    return widgets.WidgetBoard(desktop or Desktop(), lambda: pending or [], lambda: 'Mi PC', clock or (lambda: 1_900_000_000.0))
+
+
+class ProjectionTests(unittest.TestCase):
+    def test_projection_keeps_only_allowlisted_valid_fields(self):
+        snapshot = board().snapshot('phone')
+        encoded = json.dumps(snapshot)
+        for secret in ('sk-live-secret', '/Users/owner', 'private_bot', 'private.example', '777000', 'AAAA'):
+            self.assertNotIn(secret, encoded)
+        claude = next(a for a in snapshot['agents'] if a['provider'] == 'claude')
+        self.assertEqual([w['label'] for w in claude['windows']], ['5 horas', 'Semanal'])
+        self.assertEqual(claude['windows'][0]['remaining_percent'], 62.5)
+        self.assertEqual(claude['windows'][1]['remaining_amount'], 1200)
+        self.assertTrue(claude['available'])
+        self.assertEqual(snapshot['telegram'], {'state': 'on', 'account_enabled': True, 'bot_enabled': False})
+        self.assertEqual(snapshot['widgets_version'], 1)
+        self.assertEqual({item['id'] for item in snapshot['catalog']},
+                         {'agent:claude', 'agent:codex', 'agent:antigravity', 'agents', 'music', 'telegram', 'approvals', 'pc'})
+
+    def test_each_provider_has_its_own_colour_and_name(self):
+        agents = {a['provider']: a for a in board().snapshot('phone')['agents']}
+        self.assertEqual([agents[p]['color'] for p in widgets.PROVIDERS], ['#D97757', '#10A37F', '#4285F4'])
+        self.assertEqual(len({a['color'] for a in agents.values()}), 3)
+        self.assertEqual(agents['claude']['name'], 'Claude Code')
+
+    def test_unreadable_provider_does_not_hide_the_others_or_invent_a_balance(self):
+        desktop = Desktop(**{'provider=codex': RuntimeError('CLI offline')})
+        agents = {a['provider']: a for a in board(desktop).snapshot('phone')['agents']}
+        self.assertEqual(agents['codex']['windows'], [])
+        self.assertFalse(agents['codex']['available'])
+        self.assertTrue(agents['codex']['stale'])
+        self.assertEqual(agents['codex']['connection'], 'unknown')
+        self.assertTrue(agents['claude']['available'])
+
+    def test_failed_refresh_keeps_last_real_balance_labelled_as_older(self):
+        now = [1_900_000_000.0]
+        desktop = Desktop()
+        instance = board(desktop, clock=lambda: now[0])
+        instance.snapshot('phone')
+        desktop.overrides['provider=claude'] = {'error': {'code': 'X'}}
+        now[0] += widgets.CACHE_SECONDS + 1
+        claude = next(a for a in instance.snapshot('phone')['agents'] if a['provider'] == 'claude')
+        self.assertTrue(claude['stale'])
+        self.assertEqual(claude['windows'][0]['remaining_percent'], 62.5)
+
+    def test_unknown_connection_and_bad_plan_are_normalised(self):
+        row = widgets.project_agent('claude', subscription('claude', connection='<script>', plan='a<b>'))
+        self.assertEqual((row['connection'], row['plan']), ('unknown', None))
+        self.assertTrue(widgets.project_agent('claude', {'provider': 'codex'})['stale'])
+
+    def test_telegram_states(self):
+        self.assertEqual(widgets.project_telegram({'state': 'unavailable'})['state'], 'unavailable')
+        self.assertEqual(widgets.project_telegram({'account': {'configured': True, 'enabled': False}, 'bot': {}})['state'], 'off')
+        self.assertEqual(widgets.project_telegram({'account': {'configured': False}, 'bot': {'configured': False}})['state'], 'not_configured')
+        self.assertEqual(widgets.project_telegram(None)['state'], 'unavailable')
+
+    def test_approvals_count_only_this_device(self):
+        pending = [{'device_id': 'phone'}, {'device_id': 'other'}, {'device_id': 'phone'}, 'junk']
+        self.assertEqual(board(pending=pending).snapshot('phone')['approvals'], {'pending': 2})
+
+    def test_cache_and_forced_refresh_are_rate_limited(self):
+        now = [1_900_000_000.0]
+        desktop = Desktop()
+        instance = board(desktop, clock=lambda: now[0])
+        instance.snapshot('phone')
+        first = len(desktop.calls)
+        instance.snapshot('phone')
+        self.assertEqual(len(desktop.calls), first)
+        now[0] += widgets.REFRESH_SECONDS
+        instance.snapshot('phone', refresh=True)
+        self.assertEqual(len(desktop.calls), first * 2)
+        self.assertEqual(sum('refresh=1' in path for _, path in desktop.calls), 3)
+        instance.snapshot('phone', refresh=True)
+        self.assertEqual(len(desktop.calls), first * 2)
+
+
+class MediaTests(unittest.TestCase):
+    def test_media_states_expire_and_never_carry_more_than_title_app_and_flag(self):
+        now = [1_900_000_000.0]
+        instance = board(clock=lambda: now[0])
+        self.assertEqual(instance.snapshot('phone')['media']['state'], 'unavailable')
+        instance.set_media({'title': ' Canción ', 'app': 'Spotify', 'playing': True})
+        media = instance.snapshot('phone')['media']
+        self.assertEqual((media['state'], media['title'], media['app']), ('playing', 'Canción', 'Spotify'))
+        instance.set_media({'title': 'Canción', 'app': 'Spotify', 'playing': False})
+        self.assertEqual(instance.snapshot('phone')['media']['state'], 'paused')
+        instance.set_media({'playing': False})
+        self.assertEqual(instance.snapshot('phone')['media'], {'state': 'idle', 'title': None, 'app': None, 'updated_at': now[0]})
+        instance.set_media({'title': 'Secreto', 'app': 'Spotify', 'playing': True, 'hidden': True})
+        hidden = instance.snapshot('phone')['media']
+        self.assertEqual((hidden['state'], hidden['title'], hidden['app']), ('hidden', None, None))
+        self.assertNotIn('Secreto', json.dumps(instance.snapshot('phone')))
+        now[0] += widgets.MEDIA_TTL + 1
+        self.assertEqual(instance.snapshot('phone')['media']['state'], 'unavailable')
+
+    def test_invalid_media_is_rejected_without_replacing_the_last_state(self):
+        instance = board()
+        instance.set_media({'title': 'Uno', 'playing': True})
+        for bad in ({'title': 'x' * 121, 'playing': True}, {'title': 'x', 'playing': 'yes'}, {'title': 'x'}, {'playing': True, 'path': 'C:/x'},
+                    {'title': '\x00', 'playing': True}, [], {'title': 5, 'playing': True}, {'playing': True, 'hidden': 1}):
+            with self.assertRaises(ValueError):
+                instance.set_media(bad)
+        self.assertEqual(instance.snapshot('phone')['media']['title'], 'Uno')
+
+
+class ColourContractTests(unittest.TestCase):
+    def test_notch_and_phone_css_mirror_backend_colours(self):
+        for relative in ('1.AXX/scripts/notch/notch.css', 'mobile/css/widgets.css'):
+            css = (ROOT / relative).read_text(encoding='utf-8').lower()
+            for provider, style in widgets.PROVIDER_STYLE.items():
+                block = re.search(r'\[data-provider="%s"\][^{]*\{[^}]*\}' % provider, css)
+                self.assertIsNotNone(block, f'{relative} lacks a {provider} rule')
+                self.assertIn(style['color'].lower(), block[0], f'{relative} {provider} colour drifted')
+
+
+    def test_android_widget_mirrors_backend_colours_and_providers(self):
+        java = (ROOT / 'mobile/android/app/src/main/java/com/axx/mobile/AxxAgentsWidget.java').read_text(encoding='utf-8')
+        colours = re.search(r'COLORS = \{([^}]*)\}', java)[1]
+        self.assertEqual([c.strip().upper().replace('0XFF', '#') for c in colours.split(',')],
+                         [widgets.PROVIDER_STYLE[p]['color'].upper() for p in widgets.PROVIDERS])
+        providers = re.search(r'PROVIDERS = \{([^}]*)\}', java)[1]
+        self.assertEqual(re.findall(r'"(\w+)"', providers), list(widgets.PROVIDERS))
+        names = re.search(r'NAMES = \{([^}]*)\}', java)[1]
+        self.assertEqual(re.findall(r'"([^"]+)"', names), [widgets.PROVIDER_STYLE[p]['name'] for p in widgets.PROVIDERS])
+
+
+class RouteTests(unittest.TestCase):
+    def test_desktop_media_route_validates_and_feeds_the_board(self):
+        from backend.mobile.http_api import MobileHTTP
+        with tempfile.TemporaryDirectory() as tmp:
+            gateway = MobileGateway(Path(tmp) / 'state.db', tmp, Desktop())
+            try:
+                sent = []
+
+                class Handler:
+                    server = type('S', (), {'mobile': gateway})()
+                    path = '/axx-api/mobile/media'
+
+                    def _send_json(self, status, data):
+                        sent.append((status, data))
+                http = MobileHTTP(Handler())
+                self.assertTrue(http.post('/axx-api/mobile/media', {'title': 'Pista', 'app': 'Spotify', 'playing': True}))
+                self.assertEqual(sent, [(200, {'updated': True})])
+                self.assertEqual(gateway.widgets.snapshot('phone')['media']['title'], 'Pista')
+                with self.assertRaises(ValueError):
+                    http.post('/axx-api/mobile/media', {'playing': True, 'file': 'C:/secret'})
+            finally:
+                gateway.close()
+
+    def test_route_requires_a_paired_device_and_rejects_unknown_parameters(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gateway = MobileGateway(Path(tmp) / 'state.db', tmp, Desktop(), host_resolver=lambda: '127.0.0.1')
+            try:
+                info = gateway.start()
+                device = gateway.store.consume_pairing(info['pairing_code'], 'Phone')
+                context = ssl.create_default_context(cafile=str(gateway._identity[0]))
+
+                def get(path, token=None):
+                    request = urllib.request.Request(info['endpoint'] + path, headers={'Authorization': 'Bearer ' + token} if token else {})
+                    with urllib.request.urlopen(request, context=context, timeout=10) as response:
+                        return json.load(response)
+                for token in (None, 'forged'):
+                    with self.assertRaises(urllib.error.HTTPError) as denied:
+                        get('/v1/widgets', token)
+                    self.assertEqual(denied.exception.code, 403)
+                    denied.exception.close()
+                data = get('/v1/widgets', device['credential'])['data']
+                self.assertEqual([a['provider'] for a in data['agents']], list(widgets.PROVIDERS))
+                self.assertEqual(data['approvals'], {'pending': 0})
+                self.assertTrue(get('/v1/widgets?refresh=1', device['credential'])['ok'])
+                with self.assertRaises(urllib.error.HTTPError) as bad:
+                    get('/v1/widgets?provider=claude', device['credential'])
+                self.assertEqual(bad.exception.code, 400)
+                bad.exception.close()
+                self.assertTrue(get('/v1/snapshot', device['credential'])['data']['capabilities']['widgets'])
+            finally:
+                gateway.close()
+
+
+if __name__ == '__main__':
+    unittest.main()
