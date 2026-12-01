@@ -1,11 +1,12 @@
 # OMNIS: estado de implementación
 
-Checkpoint Git consolidado: `5781836`. Base anterior: `10292f1583be1e4a7e8f56390fd5132077508ab8`. Rama `codex/axx-omnis`.
+Checkpoint Git consolidado: `0a53267`; checkpoint previo `5781836`. Base anterior: `10292f1583be1e4a7e8f56390fd5132077508ab8`. Rama `codex/axx-omnis`.
 Escritorio 0.23.10, Android 0.2.15 / 36. Cambios locales sin commit; ninguna instalación o publicación estable.
 
 ## Incremento actual
 
 En desarrollo: [incremento 04 — integración operativa](INCREMENT-04-ACTIVE-INTELLIGENCE.md).
+Recuperación y conciliación actual: [RECOVERY-20261201.md](RECOVERY-20261201.md).
 Incluye escena semántica, auditoría independiente, continuidad ejecutable tipada,
 handoff ACT, guía nativa y evaluación de capacidades; validación final pendiente.
 La directiva integral G0–G12 permanece vigente. No se sustituyó la instalación estable.
@@ -53,13 +54,13 @@ handoffs. Sus evidencias son históricas para aquel candidato.
 | G0 | Auditoría y fixtures; baseline instalado prolongado pendiente |
 | G1 | Journal, generaciones, proyección y barreras implementados |
 | G2 | Vertical Sentinel/Live Context implementada; aceptación general parcial |
-| G3 | CUA, grounding y Magic Pen dinámico pendientes |
+| G3 | CUA read y guía de ventana móvil acreditados; mutación, scroll, DPI mixto y grounding general pendientes |
 | G4 | Lectura de journals seleccionados; aceptación real por conector pendiente |
-| G5 | Checkpoints y propuestas; recuperación ejecutable y reconciliación externa pendientes |
+| G5 | Sufijo tipado ejecutable y handoff ACT/Codex real; transferencia mutable y recuperación nativa tras reinicio pendientes |
 | G6 | Barreras de verificación; criterios generales y repair loop pendientes |
 | G7–G9 | Aislamiento, anticipación y Evolution conservan sus gates |
-| G10 | UI Sentinel en validación; Notch/móvil y otros dominios pendientes |
-| G11 | Regresiones focales; soak/consumo y estrés nativo pendientes |
+| G10 | Sentinel/Notch/ACT/Workshop y DTO móvil integrados; Android físico y estados generales pendientes |
+| G11 | Mil efectos y 30 min de componentes aprobados; ocho horas y estrés nativo completo pendientes |
 | G12 | Sin instalación/publicación de este experimento |
 
 Detener Sentinel y desactivar su flag revoca fuentes sin borrar bases, pairing o

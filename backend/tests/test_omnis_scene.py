@@ -67,5 +67,24 @@ class SceneTests(unittest.TestCase):
         self.assertLess(len(json.dumps(result).encode()), scene.MAX_SCENE_BYTES)
         self.assertLess(len(json.dumps(scene.prompt(result)).encode()), 24000)
 
+    def test_long_unicode_identities_errors_relations_and_deltas_respect_total_budgets(self):
+        self.observed['controls'] = [{**self.observed['controls'][0],
+            'control_id': ('界' * 145) + str(i), 'name': 'Error: ' + '界' * 100,
+            'bounds': {'x': -890 + i, 'y': 10 + i, 'width': 700 - 2 * i, 'height': 500 - 2 * i}}
+            for i in range(128)]
+        previous = scene.build(self.observed, self.grant, None, 100)
+        current = copy.deepcopy(self.observed)
+        current['observation_id'] = 'new-scene'
+        for node in current['controls']:
+            node['name'] += 'nuevo'; node['control_id'] = node['control_id'].replace('界', '語')
+        result = scene.build(current, self.grant, previous, 200)
+        before = copy.deepcopy(result)
+        projected = scene.prompt(result)
+        self.assertLessEqual(len(json.dumps(result, ensure_ascii=False).encode()), scene.MAX_SCENE_BYTES)
+        self.assertLessEqual(len(json.dumps(projected, ensure_ascii=False).encode()), scene.MAX_PROMPT_BYTES)
+        self.assertEqual(result, before)
+        identities = {n['node_id'] for n in projected['nodes']}
+        self.assertTrue(all(r['from'] in identities and r['to'] in identities for r in projected['relations']))
+
 
 if __name__ == '__main__': unittest.main()

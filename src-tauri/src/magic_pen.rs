@@ -6,9 +6,14 @@ static BUSY: AtomicBool = AtomicBool::new(false);
 pub static ACTIVE: AtomicBool = AtomicBool::new(false);
 static LIVE_EPOCH: AtomicU64 = AtomicU64::new(0);
 
-fn clear_live(app: &AppHandle) {
-    LIVE_EPOCH.fetch_add(1, Ordering::AcqRel);
-    if let Some(w) = app.get_webview_window("magic-pen-live") { let _ = w.destroy(); }
+fn clear_live(app: &AppHandle) -> u64 {
+    let epoch = LIVE_EPOCH.fetch_add(1, Ordering::AcqRel) + 1;
+    for (label, w) in app.webview_windows() {
+        if label.strip_prefix("magic-pen-live-").and_then(|v| v.parse::<u64>().ok()).is_some_and(|v| v < epoch) {
+            let _ = w.destroy();
+        }
+    }
+    epoch
 }
 
 #[cfg(windows)]
@@ -32,8 +37,7 @@ fn live_geometry_valid(value: &Value) -> bool {
 #[tauri::command]
 pub async fn magic_pen_live_guide(app: AppHandle, window: WebviewWindow, body: Option<Value>) -> Result<Value, String> {
     if window.label() != "main" { return Err("Only Axx can resolve a live guide".into()); }
-    clear_live(&app);
-    let epoch = LIVE_EPOCH.load(Ordering::Acquire);
+    let epoch = clear_live(&app);
     let Some(body) = body else { return Ok(json!({"state":"STOPPED"})); };
     if !ACTIVE.load(Ordering::Acquire) { return Err("Open Magic Pen before guiding".into()); }
     let connection = app.state::<crate::HostState>().backend.lock().unwrap().clone().ok_or("Backend unavailable")?;
@@ -48,16 +52,23 @@ pub async fn magic_pen_live_guide(app: AppHandle, window: WebviewWindow, body: O
             let (x,y,width,height) = (number("x")?,number("y")?,number("width")?,number("height")?);
             if width<4.0 || height<4.0 || width>7680.0 || height>4320.0 { return Err("Target exceeds overlay budget".into()); }
             let region = crate::capture::Region{x:x.round() as i32,y:y.round() as i32,width:width.round() as u32,height:height.round() as u32};
-            let overlay = crate::capture::surface(&app,"magic-pen-live","magic-pen-live.html".into(),region,false)?;
+            // Each generation owns its own handle. A stopped asynchronous tick
+            // cannot destroy or reuse a replacement tick's overlay.
+            let label = format!("magic-pen-live-{epoch}");
+            let overlay = crate::capture::surface(&app,&label,"magic-pen-live.html".into(),region,false)?;
+            if LIVE_EPOCH.load(Ordering::Acquire) != epoch || !ACTIVE.load(Ordering::Acquire) {
+                let _ = overlay.destroy();
+                return Err("Guide was stopped".into());
+            }
             overlay.set_title("Axx · Magic Pen").map_err(|e| e.to_string())?;
             let watched = value.clone();
             std::thread::spawn(move || {
                 for _ in 0..6 {
                     std::thread::sleep(std::time::Duration::from_millis(100));
-                    if LIVE_EPOCH.load(Ordering::Acquire) != epoch { return; }
+                    if LIVE_EPOCH.load(Ordering::Acquire) != epoch { let _ = overlay.destroy(); return; }
                     if !live_geometry_valid(&watched) { break; }
                 }
-                if LIVE_EPOCH.load(Ordering::Acquire) == epoch { let _ = overlay.hide(); }
+                let _ = overlay.destroy();
             });
         }
     }

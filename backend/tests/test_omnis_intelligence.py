@@ -97,6 +97,30 @@ class MissionIntelligenceTests(unittest.TestCase):
         self.assertEqual(target.read_text(), 'wrong')
         self.assertEqual(self.rt.task_graph.get_task('first')['attempt'], 0)
 
+    def test_reserved_continuation_needs_live_owner_even_after_restart(self):
+        for identity in ('omnis-orphan', 'omnis-stale'):
+            self.commands.prepare('axx.artifact.write', {'path': identity + '.txt', 'content': 'never'},
+                operation_id=identity, conversation_id=self.cid)
+        self.rt.task_graph.lease_and_start_task('first', lease_id='previous-runtime', operation_id='omnis-stale')
+        self.rt.intelligence.close()
+        self.rt.intelligence = MissionIntelligence(self.rt)
+        for identity in ('omnis-orphan', 'omnis-stale'):
+            result = self.commands.execute(identity, approved=True)
+            self.assertEqual(result['state'], 'failed')
+            self.assertEqual(result['error']['code'], 'DISPATCH_REJECTED')
+            self.assertFalse((self.executor.workspace_root / (identity + '.txt')).exists())
+
+    def test_review_does_not_offer_unsafe_or_mismatching_producer(self):
+        import json
+        with self.rt.task_graph._connect() as db, db:
+            db.execute("UPDATE task_graph_nodes SET action_spec_json=? WHERE task_id='first'",
+                (json.dumps({'criterion_id': 'first', 'command_id': 'axx.artifact.write',
+                    'inputs': {'path': 'unapproved.txt', 'content': 'wrong'}}),))
+        result = self.rt.intelligence.prepare_continuation(self.cid, 'mission')
+        self.assertFalse(result['can_request_resume'])
+        self.assertEqual(result['producer_blockers'][0]['reason'], 'ORIGINAL_TYPED_COMMAND_MISMATCH')
+        self.assertEqual(self.executor.list_operations(), [])
+
     def test_unknown_and_cancelled_never_dispatch(self):
         checkpoint = self.checkpoint()
         self.rt.task_graph.lease_and_start_task('first', lease_id='lost', operation_id='unknown-original')
@@ -154,6 +178,27 @@ class MissionIntelligenceTests(unittest.TestCase):
         args['operation_id'] = 'omnis-handoff-another'
         with self.assertRaisesRegex(ValueError, 'already admitted'): self.rt.intelligence.handoff(self.cid, infer=lost, **args)
         self.assertEqual(len(calls), 1)
+        self.assertEqual(self.executor.list_operations(), [])
+
+    def test_close_cancels_real_inflight_handoff_owner_before_closing_journals(self):
+        import threading
+        checkpoint = self.checkpoint(); args = self.handoff_args(checkpoint)
+        entered = threading.Event(); failures = []
+        def infer(*a, cancel_event=None, **k):
+            entered.set()
+            if not cancel_event.wait(3): raise AssertionError('Handoff cancellation did not reach the transport')
+            raise ValueError('Controlled transport cancelled')
+        def transfer():
+            try: self.rt.intelligence.handoff(self.cid, infer=infer, **args)
+            except ValueError as exc: failures.append(str(exc))
+        owner = threading.Thread(target=transfer); owner.start()
+        self.assertTrue(entered.wait(3))
+        self.rt.intelligence.close(); owner.join(3)
+        self.assertFalse(owner.is_alive())
+        self.assertEqual(failures, ['Controlled transport cancelled'])
+        with self.rt.registry._connect() as db:
+            row = db.execute('SELECT status FROM act_team_run_receipts WHERE run_id=?', (args['operation_id'],)).fetchone()
+        self.assertEqual(row['status'], 'unknown')
         self.assertEqual(self.executor.list_operations(), [])
 
 

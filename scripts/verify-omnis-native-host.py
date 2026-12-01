@@ -31,9 +31,11 @@ def main():
     parser.add_argument('--model', required=True)
     parser.add_argument('--operational', action='store_true')
     parser.add_argument('--operational-only', action='store_true', help='Separate I04 vertical receipt; does not certify VS01')
+    parser.add_argument('--restart', action='store_true', help='After I04, restart the owned host and verify durable mission state')
     parser.add_argument('--cua-driver', type=Path)
     parser.add_argument('--output', type=Path, default=ROOT / 'build/omnis/increment-03/native-host.json')
     args = parser.parse_args()
+    if args.restart and not (args.operational or args.operational_only): parser.error('--restart requires an I04 vertical')
     binary = ROOT / 'src-tauri/target/debug/Axx.exe'
     if os.name != 'nt' or not binary.is_file(): raise RuntimeError('Build the isolated debug Windows host first')
     with urllib.request.urlopen('http://127.0.0.1:11434/api/tags', timeout=10) as response:
@@ -65,9 +67,10 @@ def main():
         '/reference:' + str(csc.parent / 'System.Xaml.dll'), *references,
         str(ROOT / 'scripts/fixtures/SentinelWindow.cs')], check=True, creationflags=subprocess.CREATE_NO_WINDOW)
     state_file = runtime / 'source-status.txt'
-    source_files = ('backend/sentinel.py', 'backend/server.py', 'backend/agents/http_api.py',
-                    'backend/computer_vision.py', 'backend/actions/windows_automation.py',
-                    'backend/actions/uia_worker.ps1', '1.AXX/scripts/sentinel.js', '1.AXX/scripts/sentinel.css', '1.AXX/Axx.html')
+    tracked = subprocess.run(['git', 'ls-files', '-z', '--', 'backend', '1.AXX', 'src-tauri/src',
+        'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'scripts'], cwd=ROOT, check=True, capture_output=True).stdout
+    source_files = sorted(name for name in tracked.decode().split('\0') if name and
+        Path(name).suffix in {'.py', '.ps1', '.js', '.cjs', '.css', '.html', '.rs', '.toml', '.lock', '.json', '.cs'})
     source_before = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in source_files}
     target = subprocess.Popen([str(source), str(state_file)], creationflags=subprocess.CREATE_NO_WINDOW)
     host = subprocess.Popen([str(binary)], env=env, cwd=ROOT, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -91,6 +94,17 @@ def main():
             page = next(p for context in browser.contexts for p in context.pages if 'Axx.html' in p.url)
             page.set_default_timeout(60000)
             page.wait_for_function('()=>window.Axx?.chatWorkspace?.ready&&Axx.chatWorkspace.active&&Axx.sentinel')
+            # Source-backend mode does not prove embedded renderer freshness.
+            # Read the actual bytes served by this binary before exercising UI.
+            report['delivered_renderer_hashes'] = {}
+            for name in ('scripts/sentinel.js', 'scripts/magic-pen.js', 'scripts/agents/acts-studio.js',
+                         'scripts/capability-workshop.js', 'scripts/notch/notch-projections.js', 'magic-pen-live.html'):
+                actual = page.evaluate('''async name=>{const r=await fetch(new URL(name,location.href));
+                    if(!r.ok)throw new Error('Missing embedded asset '+name);
+                    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await r.arrayBuffer())))
+                      .map(v=>v.toString(16).padStart(2,'0')).join('');}''', name)
+                assert actual == hashlib.sha256((ROOT / '1.AXX' / name).read_bytes()).hexdigest(), 'Stale embedded asset: ' + name
+                report['delivered_renderer_hashes'][name] = actual
             native = page.evaluate("()=>Axx.nativeInvoke('native_status')")
             assert Path(native['dataDirectory']).resolve() == appdata.resolve(), native
             assert native['backendReady'], native
@@ -99,6 +113,54 @@ def main():
             def request(method, path, body=None):
                 return page.evaluate('''async ({method,path,body})=>Axx.backendRequest(method,path,body)''',
                                      {'method': method, 'path': path, 'body': body})
+            def verify_restart():
+                nonlocal host, browser, page
+                cid = page.evaluate('()=>Axx.chatWorkspace.active.id')
+                expected = report['operational']['continuity']['receipt']['continuation']['after']
+                original = page.evaluate("()=>Axx.nativeInvoke('native_status')")
+                old_pid = host.pid
+                browser.close()
+                if host.poll() is None: host.terminate()
+                host.wait(10)
+                host = subprocess.Popen([str(binary)], env=env, cwd=ROOT, creationflags=subprocess.CREATE_NO_WINDOW)
+                ready = False
+                for _ in range(120):
+                    if host.poll() is not None: raise RuntimeError('Owned host failed to restart')
+                    try:
+                        with urllib.request.urlopen(f'http://127.0.0.1:{port}/json/version', timeout=1): ready = True
+                    except Exception: time.sleep(.25)
+                    if ready: break
+                assert ready, 'Restarted WebView2 debug endpoint unavailable'
+                # The debug listener can precede creation/navigation of the
+                # native main WebView. A listener alone is not UI readiness.
+                for _ in range(120):
+                    with urllib.request.urlopen(f'http://127.0.0.1:{port}/json/list', timeout=2) as response:
+                        targets = json.load(response)
+                    if any('Axx.html' in target.get('url', '') for target in targets): break
+                    time.sleep(.25)
+                else: raise RuntimeError('Restarted main WebView did not navigate to Axx.html')
+                browser = playwright.chromium.connect_over_cdp(f'http://127.0.0.1:{port}')
+                page = next(p for c in browser.contexts for p in c.pages if 'Axx.html' in p.url)
+                page.set_default_timeout(60000)
+                page.wait_for_function('()=>window.Axx?.chatWorkspace?.ready&&Axx.sentinel')
+                current = page.evaluate("()=>Axx.nativeInvoke('native_status')")
+                assert current['backendReady'] and current['backendInstance'] != original['backendInstance']
+                assert Path(current['dataDirectory']).resolve() == appdata.resolve()
+                assert host.pid != old_pid
+                audit = request('POST', '/axx-api/agents/v1/intelligence/audit',
+                    {'conversation_id': cid, 'run_id': expected['run_id']})
+                assert audit['goal_verified'] and audit['goal_hash'] == expected['goal_hash'] and not audit['pending_task_ids']
+                assert request('GET', '/axx-api/agents/v1/sentinel/status?conversation_id=' + cid)['active'] is False
+                selected = []
+                for _ in range(100):
+                    selected = request('GET', '/axx-api/agents/v1/intelligence/status?conversation_id=' + cid)['missions']
+                    if any(m['run_id'] == expected['run_id'] and m['goal_verified'] for m in selected): break
+                    page.wait_for_timeout(250)
+                assert any(m['run_id'] == expected['run_id'] and m['goal_verified'] for m in selected)
+                report['restart'] = {'result': 'PASS_NATIVE_NEW_HOST_AND_BACKEND_INSTANCE', 'host_pid_changed': True,
+                    'backend_instance_changed': True, 'goal_hash_preserved': True, 'goal_verified_by_fresh_readback': True,
+                    'watch_restored': True, 'sentinel_grants_restored': False, 'effects_dispatched': 0}
+                print('I04 native restart: durable goal, independent readback and selected watch restored; no grant/effect restored', flush=True)
             for flag in ('omnis_core_v1', 'omnis_sentinel_v1'):
                 page.evaluate('''async flag=>Axx.evolution3.setFlag(flag,true,1,'isolated native VS01','build/omnis/increment-03/native-host.json')''', flag)
             page.evaluate('''async model=>{const c=Axx.companion;Object.assign(c.data.prefs,{
@@ -108,6 +170,7 @@ def main():
                 from omnis_operational_acceptance import run
                 report['not_tested'].append('Sentinel VS01 in this separate I04 run')
                 report['operational'] = run(page, request, appdata, args.output, args.model, cua=bool(args.cua_driver))
+                if args.restart: verify_restart()
                 report.update(result='PASS_NATIVE_I04_PARTIAL', source_hashes=source_before)
                 assert source_before == {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in source_files}
                 print('I04 separate native verticals passed', flush=True)
@@ -218,6 +281,7 @@ def main():
             if args.operational:
                 from omnis_operational_acceptance import run
                 report['operational'] = run(page, request, appdata, args.output, args.model, cua=bool(args.cua_driver))
+                if args.restart: verify_restart()
             assert source_before == {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in source_files}, 'Source changed during native acceptance'
             report.update(result='PASS_NATIVE_HOST_VS01', revoked_source='blocked', source_hashes=source_before)
     except Exception as exc:

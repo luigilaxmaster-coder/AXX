@@ -30,6 +30,8 @@ Informe conciso: objetivo, SHA, cambios, evidencias, PASS_SOURCE/PASS_FIXTURE/PA
 
 ## Mantenimiento del incremento 04
 - Leer `docs/omnis/INCREMENT-04-ACTIVE-INTELLIGENCE.md` e `IMPLEMENTATION-STATUS.md` al recuperar contexto. No convertir recibos intermedios en aceptación del candidato final.
+- Consultar `docs/omnis/RECOVERY-20261201.md` para conciliar estrés, handoffs y reinicio. No relanzar un ensayo activo ni repetir un efecto después de un FAIL de verificación del harness.
+- Los turnos action-free de Connect usan identidades efímeras derivadas de propósito/request. Overseer valida su propietario original; nunca tratar el hilo de transporte como alias de chat ni relajar las generaciones.
 - `scene.py` mantiene escenas en RAM; `intelligence.py` audita TaskGraph y solo continúa productores de requisitos tipados mediante CommandService. Objetivos sin criterio independiente conservan `goal_verified=False`.
 - La selección de supervisión persiste 24 h con su generación original. Olvidar retira la selección; una restauración no recaptura permisos. Contexto de misiones hacia el modelo requiere autorización separada en Sentinel.
 - `cua_reader.py` usa el transporte MCP existente con binarios, protocolo y schema fijados. `AXX_CUA_DRIVER_PATH` es explícito y `omnis_cua_read_v1` inicia OFF. No relajar el rechazo genérico de regex remotas ni activar herramientas brutas de input.

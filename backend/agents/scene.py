@@ -14,6 +14,7 @@ from typing import Any
 
 MAX_NODES = 128
 MAX_SCENE_BYTES = 64 * 1024
+MAX_PROMPT_BYTES = 24 * 1024
 ERROR = re.compile(r'(?i)(?:^|\n)\s*(?:error\b|exception\b|fall[oó]\b|fallido\b|failed\b|traceback\b)')
 DOCUMENT = re.compile(r'(?i)\b([^<>:"/\\|?*\n]{1,100}\.(?:py|rs|js|ts|md|pdf|docx|xlsx|blend|skp|dwg|txt))\b')
 
@@ -107,7 +108,8 @@ def build(observed: dict, grant: dict, previous: dict | None, observed_at_ms: in
     scene['transition']['counts'] = {'added': len(added), 'removed': len(removed), 'changed': len(changed)}
     # Relation endpoints and deltas also consume bytes, not just control rows.
     while len(json.dumps(scene, ensure_ascii=False, allow_nan=False).encode()) > MAX_SCENE_BYTES - 256:
-        lists = [scene['relations'], scene['transition']['added'], scene['transition']['removed'], scene['transition']['changed']]
+        lists = [scene['relations'], scene['transition']['added'], scene['transition']['removed'], scene['transition']['changed'],
+                 scene['visible_error_indicators'], scene['transition']['new_error_indicators']]
         selected = max(lists, key=lambda rows: len(json.dumps(rows, ensure_ascii=False).encode()))
         if not selected: raise ValueError('Scene metadata exceeds its byte budget')
         del selected[len(selected) // 2:]
@@ -136,8 +138,21 @@ def prompt(scene: dict) -> dict:
     while len(json.dumps(nodes, ensure_ascii=False).encode()) > 14000:
         nodes.pop()
     identities = {n['node_id'] for n in nodes}
-    return {'scene_id': scene['scene_id'], 'window': scene['window'], 'nodes': nodes,
-            'relations': [r for r in scene['relations'] if r['from'] in identities and r['to'] in identities][:32], 'transition': scene['transition'],
-            'visible_error_indicators': scene['visible_error_indicators'], 'document_hint': scene['document_hint'],
+    result = {'scene_id': scene['scene_id'], 'window': copy.deepcopy(scene['window']), 'nodes': nodes,
+            'relations': [copy.deepcopy(r) for r in scene['relations'] if r['from'] in identities and r['to'] in identities][:32],
+            'transition': copy.deepcopy(scene['transition']),
+            'visible_error_indicators': list(scene['visible_error_indicators']), 'document_hint': copy.deepcopy(scene['document_hint']),
             'coverage': {**scene['coverage'], 'prompt_nodes': len(nodes), 'omitted_from_prompt': len(scene['nodes']) - len(nodes)},
             'proves_mission_completion': False}
+    while len(json.dumps(result, ensure_ascii=False, allow_nan=False).encode()) > MAX_PROMPT_BYTES:
+        lists = [result['relations'], result['transition']['added'], result['transition']['removed'],
+                 result['transition']['changed'], result['visible_error_indicators'], result['transition']['new_error_indicators'], nodes]
+        selected = max(lists, key=lambda rows: len(json.dumps(rows, ensure_ascii=False).encode()))
+        if not selected: raise ValueError('Prompt metadata exceeds its byte budget')
+        del selected[len(selected) // 2:]
+        result['coverage']['prompt_metadata_truncated'] = True
+        result['coverage'].update(prompt_nodes=len(nodes), omitted_from_prompt=len(scene['nodes']) - len(nodes))
+    # Later node trimming must never leave dangling relation endpoints.
+    identities = {n['node_id'] for n in nodes}
+    result['relations'] = [r for r in result['relations'] if r['from'] in identities and r['to'] in identities]
+    return result

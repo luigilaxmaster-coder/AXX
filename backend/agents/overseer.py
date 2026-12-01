@@ -6,6 +6,7 @@ telemetry store. All facts retain their original journal reference and scope.
 from __future__ import annotations
 
 import json
+import hashlib
 import math
 import sqlite3
 from typing import Any
@@ -41,7 +42,7 @@ def snapshot(db: sqlite3.Connection, conversation_id: str, binding: dict, *, now
     # Select metadata only: responses, prompts, tool arguments and raw paths do
     # not leave the Connect journal. Legacy rows without lineage stay excluded.
     fields = ('request_id', 'conversation_id', 'memory_scope', 'memory_context_id', 'memory_dependencies',
-              'state', 'updated_at', 'created_at', 'last_event', 'external_target.provider', 'inference_verified')
+              'state', 'updated_at', 'created_at', 'last_event', 'external_target.provider', 'inference_verified', 'purpose')
     expressions = ','.join(f"json_extract(body_json,'$.{field}') AS f{index}" for index, field in enumerate(fields))
     rows = db.execute(f'SELECT {expressions} FROM connect_runs WHERE '
                       "CASE WHEN json_valid(body_json) THEN json_extract(body_json,'$.memory_scope.task_id') END=? "
@@ -59,7 +60,15 @@ def snapshot(db: sqlite3.Connection, conversation_id: str, binding: dict, *, now
             if not any(ref.get('task_id') == scope['task_id'] and ref.get('generation') == scope['generation']
                        for ref in dependencies):
                 dependencies = [scope, *dependencies]
-            captured = context.validate(db, wire_id, {'memory_scope': scope, 'memory_context_id': row[3],
+            owner_id = wire_id
+            # Official Connect isolates action-free inference in an ephemeral
+            # transport thread. Its identity is not a reusable chat alias. Only
+            # the exact locally generated purpose/request digest maps back to
+            # the original captured owner; normal context validation stays strict.
+            if row[11] in ('capability', 'planning', 'act_inference') and row[9] is None:
+                expected = 'axx-' + row[11] + '-' + hashlib.sha256(request_id.encode()).hexdigest()[:32]
+                if wire_id == expected: owner_id = context.identifier(scope['task_id'])
+            captured = context.validate(db, owner_id, {'memory_scope': scope, 'memory_context_id': row[3],
                                                      'memory_dependencies': dependencies})
             state = row[5]
             if state not in STATES:

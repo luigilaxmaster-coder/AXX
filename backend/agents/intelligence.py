@@ -41,11 +41,12 @@ class MissionIntelligence:
             if isinstance(operation_id, str) and operation_id.startswith('omnis-'):
                 with self.rt.task_graph._connect() as db:
                     node = db.execute('SELECT state,dispatched FROM task_graph_nodes WHERE operation_id=?', (operation_id,)).fetchone()
-                if node:
-                    self.require('omnis_continuity_v1')
-                    if node['state'] != 'running' or not node['dispatched']:
-                        raise ValueError('Continuation lease is not active; reconcile the original operation')
+                self.require('omnis_continuity_v1')
+                if (not node or node['state'] != 'running' or not node['dispatched']
+                        or operation_id not in self.active_operations):
+                    raise ValueError('Continuation owner/lease is not active; reconcile the original operation')
         self.active_operations = set()
+        self.handoff_cancellations = {}
         self.dispatch_guard = dispatch_guard
         if self.rt.command_service is not None: self.rt.command_service.dispatch_guard = dispatch_guard
         with self.rt.task_graph._connect() as db, db:
@@ -203,15 +204,24 @@ class MissionIntelligence:
             run_id=run_id, expected_goal_hash=graph['goal_hash'], expected_graph_version=graph['graph_version'])
         proposal = self.rt.event_hub.reconcile_checkpoint(cid, event_context=binding, checkpoint_id=checkpoint_id,
             expected_checkpoint_sha256=checkpoint['checkpoint_sha256'])
-        commands = []
+        commands, blockers = [], []
+        guard = _ContextCancellation([lambda: self.rt.event_hub.validate_context(cid, binding)])
         for node in graph['nodes']:
             if node['task_id'] not in proposal['pending_task_ids']: continue
             spec = node['action_spec']
             commands.append({'task_id': node['task_id'], 'criterion_id': spec.get('criterion_id'),
                 'command_id': spec.get('command_id'), 'inputs': copy.deepcopy(spec.get('inputs', {}))})
-        typed = all(c['criterion_id'] and c['command_id'] for c in commands)
+            try:
+                proposed = goal_criteria.propose_goal_step(graph['goal_spec'], spec.get('criterion_id'),
+                    self.rt.action_executor.workspace_root, guard)
+                if spec != {'criterion_id': spec.get('criterion_id'), **proposed['step']}:
+                    raise ValueError('ORIGINAL_TYPED_COMMAND_MISMATCH')
+            except ValueError as exc:
+                blockers.append({'task_id': node['task_id'], 'reason': str(exc)[:160]})
+        self.rt.event_hub.validate_context(cid, binding)
         return {'audit': audit, 'checkpoint': checkpoint, 'proposal': proposal, 'commands_to_review': commands,
-                'can_request_resume': bool(typed and proposal['resume_eligible']), 'effects_dispatched': 0}
+                'can_request_resume': bool(commands and not blockers and proposal['resume_eligible']),
+                'producer_blockers': blockers, 'effects_dispatched': 0}
 
     def handoff(self, cid, *, checkpoint_id, expected_checkpoint_sha256, target_act_id,
                 target_revision, operation_id, confirmed, infer, resolve):
@@ -228,6 +238,7 @@ class MissionIntelligence:
         if not self.continuation_lock.acquire(blocking=False): raise ValueError('Continuation owner is already active')
         recorded = False
         event = threading.Event()
+        self.handoff_cancellations[operation_id] = event
         try:
             binding = self.rt.event_hub.capture_context(cid)
             target = resolve(target_act_id)
@@ -273,6 +284,8 @@ class MissionIntelligence:
                     {'role': 'user', 'content': context.canonical(payload)}]}
             self.rt.acts.begin_execution(target_act_id, operation_id)
             try:
+                self.require('omnis_continuity_v1', 'agent_profiles_v1')
+                if event.is_set(): raise ValueError('Handoff cancelled before inference')
                 response, route = infer(target, envelope, cid, cancel_event=event)
             finally:
                 self.rt.acts.end_execution(target_act_id, operation_id)
@@ -306,6 +319,7 @@ class MissionIntelligence:
                     db.execute("UPDATE act_team_run_receipts SET status='unknown',error_code='ACK_OR_CONTINUATION_UNRECONCILED' WHERE run_id=?", (operation_id,))
             raise
         finally:
+            self.handoff_cancellations.pop(operation_id, None)
             with self.rt.team_lock: self.rt.team_cancellations.pop(operation_id, None)
             self.continuation_lock.release()
 
@@ -341,18 +355,21 @@ class MissionIntelligence:
             pending = self.rt.command_service.prepare(spec['command_id'], spec.get('inputs', {}), operation_id=operation_id,
                 conversation_id=cid, command_mode='ask', memory_scope=binding['memory_scope'],
                 memory_context_id=binding['memory_context_id'], _memory_dependencies=binding['memory_dependencies'])
-            self.rt.event_hub.validate_context(cid, binding)
-            self.rt.task_graph.lease_and_start_task(node['task_id'], lease_id=uuid.uuid4().hex, operation_id=operation_id)
-            try:
-                self.require('omnis_continuity_v1')
+            # Reuse the approved producer's Windows read leases. Version checking
+            # alone leaves a race while the existing executor waits for its turn.
+            with goal_criteria.input_version_lease(proposed['input_versions'], self.rt.action_executor.workspace_root, guard):
                 self.rt.event_hub.validate_context(cid, binding)
-                self.active_operations.add(operation_id)
-                result = self.rt.command_service.execute(pending['operation_id'], approved=True)
-            except Exception:
-                self.rt.task_graph.mark_unknown(node['task_id'], reason='Continuation lost the execution receipt; do not replay')
-                raise
-            finally:
-                self.active_operations.discard(operation_id)
+                self.rt.task_graph.lease_and_start_task(node['task_id'], lease_id=uuid.uuid4().hex, operation_id=operation_id)
+                try:
+                    self.require('omnis_continuity_v1')
+                    self.rt.event_hub.validate_context(cid, binding)
+                    self.active_operations.add(operation_id)
+                    result = self.rt.command_service.execute(pending['operation_id'], approved=True)
+                except Exception:
+                    self.rt.task_graph.mark_unknown(node['task_id'], reason='Continuation lost the execution receipt; do not replay')
+                    raise
+                finally:
+                    self.active_operations.discard(operation_id)
             receipts.append({'task_id': node['task_id'], 'operation_id': operation_id, 'state': result['state']})
             self.rt.event_hub.validate_context(cid, binding)
             if result['state'] == 'succeeded' and result.get('postconditions_passed') is True:
@@ -416,6 +433,7 @@ class MissionIntelligence:
 
     def close(self):
         self.stop_event.set()
+        for event in list(self.handoff_cancellations.values()): event.set()
         for operation_id in list(self.active_operations): self.rt.command_service.cancel(operation_id)
         if not self.continuation_lock.acquire(timeout=7):
             raise TimeoutError('Continuation is still closing; preserve its database for reconciliation')

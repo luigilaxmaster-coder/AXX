@@ -1,5 +1,6 @@
 """Supervision of the real Connect journal with synthetic, scoped turn events."""
 import json
+import hashlib
 from pathlib import Path
 import tempfile
 import threading
@@ -73,6 +74,25 @@ class OmnisOverseerTests(unittest.TestCase):
         self.assertTrue(result['inference_identity_verified'])
         self.assertEqual(result['verification_status'], 'unverified')
         self.assertEqual(result['attention_reason'], 'goal_verification_pending')
+
+    def test_ephemeral_act_inference_is_owned_by_original_chat_not_transport_thread(self):
+        run = self.turn('act-handoff')
+        run.update(purpose='act_inference', external_target=None,
+            conversation_id='axx-act_inference-' + hashlib.sha256(b'act-handoff').hexdigest()[:32])
+        self.provider._event(run, 'turn/started')
+        result = self.snapshot()
+        self.assertEqual(result['invalid_rows_skipped'], 0)
+        self.assertEqual(result['runs'][0]['request_id'], 'act-handoff')
+        self.assertEqual(result['runs'][0]['health'], 'running')
+        self.assertEqual(self.hub.supervision_snapshot(self.b, event_context=self.hub.capture_context(self.b))['runs'], [])
+
+    def test_malformed_ephemeral_transport_identity_cannot_bypass_original_context_validation(self):
+        run = self.turn('wrong-handoff')
+        run.update(purpose='act_inference', external_target=None, conversation_id='axx-act_inference-not-the-request-hash')
+        self.provider._event(run, 'turn/started')
+        result = self.snapshot()
+        self.assertEqual(result['runs'], [])
+        self.assertEqual(result['invalid_rows_skipped'], 1)
 
     def test_silence_recommends_inspection_never_abandonment_or_resubmission(self):
         self.turn('silent')
