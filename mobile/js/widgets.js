@@ -226,6 +226,7 @@
       card.append(box);
       queueMicrotask(paintLyricsLines);
     } else note(card, LYRICS_NOTE[d.state] || 'No hay letra.');
+    if (window.AxxLyricStudio) card.append(action(card, 'Motion Studio', () => window.AxxLyricStudio.open({getData: () => lyr.data, getPosition: () => lyricsPosition() * 1000}), {label: 'Abrir Motion Studio: letra animada'}));
     return card;
   }
   function setLyrics(value) {

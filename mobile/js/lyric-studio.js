@@ -1,0 +1,143 @@
+/* Motion Studio + Canvas 2D stage for the Lyric Motion Engine. Opens from the "Letra" widget card; with no live lyric it plays the built-in
+ * demo song (original text), so every style can be tried without a PC or an account. Settings persist; presets validate against the engine's
+ * versioned schema. The stage draws only; it never asks the network for anything. */
+(function () {
+  'use strict';
+  const L = window.AxxLyricMotion; if (!L) return;
+  const KEY = 'axx.mobile.lyricmotion.v1', PRESETS = 'axx.mobile.lyricmotion.presets.v1';
+  const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
+  const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* quota: kept in memory */ } };
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  const reducedPref = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  let cfg; try { cfg = L.validatePreset({...read(KEY, {v: 1}), v: 1}); } catch { cfg = {...L.DEFAULTS}; }
+  const save = () => write(KEY, cfg);
+
+  const measureCache = new Map(), ctx0 = document.createElement('canvas').getContext('2d');
+  const fontOf = (px, c) => `${c.weight} ${Math.max(6, Math.round(px))}px ${L.FONTS[c.font]}`;
+  function measure(text, px, c) {
+    const key = `${c.font}|${c.weight}|${Math.round(px)}|${text}`; let w = measureCache.get(key);
+    if (w === undefined) { ctx0.font = fontOf(px, c); w = ctx0.measureText(text).width; measureCache.set(key, w); if (measureCache.size > 4000) measureCache.delete(measureCache.keys().next().value); }
+    return w;
+  }
+
+  /** The stage: draws engine nodes on a canvas at the clock's position. */
+  class Stage {
+    constructor(canvas, source) { this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.source = source; this.engine = new L.Engine({measure}); this.raf = 0; this.last = 0; this.palette = {...L.PALETTES[cfg.palette]}; this.stats = {frames: 0, ms: 0, worst: 0}; this.lastLine = ''; }
+    effective() { const reduced = cfg.reduced === 'auto' ? reducedPref() : cfg.reduced === true; return reduced ? {...cfg, intensity: 0, echoes: false} : cfg; }
+    resize() {
+      const dpr = Math.min(2, window.devicePixelRatio || 1), r = this.canvas.getBoundingClientRect();
+      const w = Math.max(160, Math.round(r.width)), h = Math.max(120, Math.round(r.height));
+      if (this.W !== w || this.H !== h || this.dpr !== dpr) { this.W = w; this.H = h; this.dpr = dpr; this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr); }
+    }
+    draw(t) {
+      this.resize();
+      const c = this.effective(), ctx = this.ctx, target = L.PALETTES[c.palette];
+      for (const k of Object.keys(target)) this.palette[k] = L.mix(this.palette[k], target[k], 0.08);       // palette changes glide instead of cutting
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      ctx.fillStyle = this.palette.bg; ctx.fillRect(0, 0, this.W, this.H);
+      const track = this.source.track(c), nodes = track ? this.engine.frame(track, c, this.W, this.H, t) : [];
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const n of nodes) {
+        ctx.save(); ctx.translate(n.x + n.w / 2, n.y + n.h / 2); ctx.rotate(n.rot * Math.PI / 180); ctx.scale(n.scale, n.scale);
+        ctx.globalAlpha = Math.max(0, Math.min(1, n.alpha)); ctx.font = fontOf(n.px, c);
+        ctx.fillStyle = n.layer < 0 ? this.palette.echo : n.active ? this.palette.active : this.palette.text;
+        ctx.fillText(n.text, 0, 0); ctx.restore();
+      }
+      if (!nodes.length) {                                                                                // silence breathes
+        ctx.globalAlpha = 0.25 + 0.2 * Math.sin(t / 700); ctx.fillStyle = this.palette.dim; ctx.font = fontOf(Math.min(this.W, this.H) * 0.12, c); ctx.fillText('♪', this.W / 2, this.H / 2); ctx.globalAlpha = 1;
+      }
+      const live = nodes.filter(n => n.aria && n.active).map(n => n.text).join(' ');
+      if (live && this.onLine) { const line = nodes.filter(n => n.aria).map(n => n.text).join(' '); if (line !== this.lastLine) { this.lastLine = line; this.onLine(line); } }
+    }
+    start() {
+      if (this.raf) return;
+      const tick = now => {
+        this.raf = requestAnimationFrame(tick);
+        if (document.hidden || !this.canvas.isConnected) return;
+        if (now - this.last < (cfg.fps === 30 ? 33 : 15)) return;
+        this.last = now; const began = performance.now();
+        this.draw(this.source.position(performance.now()));
+        const spent = performance.now() - began; this.stats.frames++; this.stats.ms += spent; this.stats.worst = Math.max(this.stats.worst, spent);
+      };
+      this.raf = requestAnimationFrame(tick);
+    }
+    stop() { cancelAnimationFrame(this.raf); this.raf = 0; }
+  }
+
+  // ---------- source: live lyric from the PC, or the demo song ----------
+  function demoSource() {
+    const clock = new L.PlaybackClock(), cache = {};
+    clock.set({positionMs: 0, rate: 1, playing: true}, performance.now());
+    return {demo: true, clock, position: now => clock.position(now) % 36000,
+      track: c => cache[c.estimate] || (cache[c.estimate] = L.buildTrack(L.DEMO_LINES, {trackId: 'demo', durationMs: 36000, estimate: c.estimate})),
+      restart: () => clock.set({positionMs: 0, rate: 1, playing: true}, performance.now())};
+  }
+  function liveSource(getData, getPosition) {
+    const cache = {};
+    return {demo: false, position: () => getPosition(),
+      track: c => {
+        const d = getData(); if (!d?.lines?.length) return null;
+        const key = d.track_key + c.estimate;
+        return cache.key === key ? cache.track : (cache.key = key, cache.track = L.buildTrack(d.lines, {trackId: d.track_key || 'live', durationMs: (d.duration || 0) * 1000, estimate: c.estimate}));
+      }};
+  }
+
+  // ---------- Motion Studio ----------
+  let dialog = null, stage = null;
+  function control(parent, label, node) { const row = el('label', 'ms-row'); row.append(el('span', '', label), node); parent.append(row); return node; }
+  function select(options, value, onChange) { const s = el('select'); for (const [v, t] of options) { const o = el('option', '', t); o.value = String(v); s.append(o); } s.value = String(value); s.addEventListener('change', () => onChange(s.value)); return s; }
+  function checkbox(value, onChange) { const c = el('input'); c.type = 'checkbox'; c.checked = value; c.addEventListener('change', () => onChange(c.checked)); return c; }
+
+  function open({getData, getPosition, onClose} = {}) {
+    if (dialog) return;
+    const live = getData && getData()?.lines?.length ? liveSource(getData, getPosition) : demoSource();
+    dialog = el('dialog', 'motion-studio'); dialog.setAttribute('aria-labelledby', 'ms-title');
+    const head = el('header', 'sheet-heading'), title = el('h2', '', 'Motion Studio'); title.id = 'ms-title';
+    const close = el('button', '', '×'); close.type = 'button'; close.setAttribute('aria-label', 'Cerrar Motion Studio');
+    head.append(title, close);
+    const canvas = el('canvas', 'ms-canvas'); canvas.setAttribute('aria-hidden', 'true');
+    const sr = el('div', 'ms-sr'); sr.setAttribute('role', 'log'); sr.setAttribute('aria-live', 'polite');                    // the lyric as plain text, once per line; echoes and fragments are never read
+    const note = el('p', 'hint', live.demo ? 'Letra de demostración (original). Cuando suene una canción con letra sincronizada en tu PC, se usa esa.' : 'Letra en vivo de tu PC.');
+    const panel = el('div', 'ms-panel');
+    stage = new Stage(canvas, live); stage.onLine = text => { sr.textContent = text; };
+    const apply = (key, value) => { cfg = {...cfg, [key]: value}; save(); };
+    control(panel, 'Estilo', select([['adaptive', 'Adaptativo (director)'], ...Object.entries(L.STYLES).map(([id, s]) => [id, s.label])], cfg.style, v => apply('style', v)));
+    const intensity = control(panel, 'Intensidad de movimiento', el('input')); intensity.type = 'range'; intensity.min = 0; intensity.max = 100; intensity.value = cfg.intensity; intensity.addEventListener('input', () => apply('intensity', Number(intensity.value)));
+    const speed = control(panel, 'Velocidad de transición', el('input')); speed.type = 'range'; speed.min = 0.5; speed.max = 2; speed.step = 0.1; speed.value = cfg.speed; speed.addEventListener('input', () => apply('speed', Number(speed.value)));
+    control(panel, 'Paleta', select(Object.keys(L.PALETTES).map(id => [id, id.replace('-', ' ')]), cfg.palette, v => apply('palette', v)));
+    control(panel, 'Densidad', select([['compact', 'Compacta'], ['balanced', 'Equilibrada'], ['loose', 'Aireada']], cfg.density, v => apply('density', v)));
+    control(panel, 'Tipografía', select([['system', 'Sistema'], ['serif', 'Serif editorial'], ['mono', 'Monoespaciada']], cfg.font, v => apply('font', v)));
+    const weight = control(panel, 'Peso', el('input')); weight.type = 'range'; weight.min = 300; weight.max = 900; weight.step = 100; weight.value = cfg.weight; weight.addEventListener('input', () => apply('weight', Number(weight.value)));
+    control(panel, 'Rotaciones de palabras', checkbox(cfg.rotation, v => apply('rotation', v)));
+    control(panel, 'Ecos', checkbox(cfg.echoes, v => apply('echoes', v)));
+    control(panel, 'Estimar el tiempo de cada palabra', checkbox(cfg.estimate, v => apply('estimate', v)));
+    control(panel, 'Reducir movimiento', select([['auto', 'Como el sistema'], ['true', 'Siempre'], ['false', 'Nunca']], String(cfg.reduced), v => apply('reduced', v === 'auto' ? 'auto' : v === 'true')));
+    control(panel, 'Fotogramas', select([[60, '60 fps'], [30, '30 fps (ahorro)']], cfg.fps, v => apply('fps', Number(v))));
+    const reset = el('button', '', 'Restablecer'); reset.type = 'button'; reset.addEventListener('click', () => { cfg = {...L.DEFAULTS}; save(); rebuild(); });
+    const restart = live.demo ? (() => { const b = el('button', '', 'Reiniciar demostración'); b.type = 'button'; b.addEventListener('click', () => live.restart()); return b; })() : null;
+    // presets: saved locally, exported as JSON and imported through the same schema check
+    const presets = read(PRESETS, {}), presetBox = el('div', 'ms-presets'), presetSelect = select([['', 'Presets guardados…'], ...Object.keys(presets).map(n => [n, n])], '', () => {});
+    const presetName = el('input'); presetName.placeholder = 'Nombre del preset'; presetName.maxLength = 40; presetName.setAttribute('aria-label', 'Nombre del preset');
+    const textarea = el('textarea'); textarea.rows = 4; textarea.setAttribute('aria-label', 'JSON del preset'); textarea.placeholder = 'Pega aquí un preset para importarlo';
+    const msg = el('p', 'hint'); msg.setAttribute('role', 'status');
+    const button = (text, fn) => { const b = el('button', '', text); b.type = 'button'; b.addEventListener('click', fn); return b; };
+    function rebuild() { dialog.remove(); dialog = null; stage.stop(); open({getData, getPosition, onClose}); }
+    presetBox.append(presetSelect, presetName,
+      button('Guardar', () => { const name = presetName.value.trim(); if (!name) { msg.textContent = 'Escribe un nombre.'; return; } presets[name] = cfg; write(PRESETS, presets); msg.textContent = `Guardado «${name}».`; presetSelect.append(Object.assign(el('option', '', name), {value: name})); }),
+      button('Cargar', () => { const p = presets[presetSelect.value]; if (!p) return; try { cfg = L.validatePreset(p); save(); rebuild(); } catch (e) { msg.textContent = e.message; } }),
+      button('Duplicar', () => { const src = presets[presetSelect.value]; if (!src) return; let n = `${presetSelect.value} copia`; while (presets[n]) n += '+'; presets[n] = src; write(PRESETS, presets); msg.textContent = `Duplicado como «${n}».`; }),
+      button('Borrar', () => { if (!presets[presetSelect.value]) return; delete presets[presetSelect.value]; write(PRESETS, presets); rebuild(); }),
+      button('Exportar', () => { textarea.value = JSON.stringify(cfg, null, 1); msg.textContent = 'Copia este JSON para compartirlo.'; }),
+      button('Importar', () => { try { cfg = L.validatePreset(JSON.parse(textarea.value)); save(); msg.textContent = 'Preset importado.'; rebuild(); } catch (e) { msg.textContent = e instanceof SyntaxError ? 'El JSON no es válido.' : e.message; } }),
+      textarea, msg);
+    panel.append(el('div', 'ms-actions'), presetBox);
+    panel.querySelector('.ms-actions').append(reset, ...(restart ? [restart] : []));
+    dialog.append(head, canvas, sr, note, panel); document.body.append(dialog);
+    const shut = () => { stage?.stop(); stage = null; dialog?.close(); dialog?.remove(); dialog = null; onClose?.(); };
+    close.addEventListener('click', shut); dialog.addEventListener('cancel', event => { event.preventDefault(); shut(); });
+    dialog.showModal(); stage.start();
+    window.AxxLyricStudio.stage = stage;
+  }
+
+  window.AxxLyricStudio = {open, get config() { return {...cfg}; }, stage: null, Stage};
+})();

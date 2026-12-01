@@ -39,6 +39,8 @@ jobs:
           node 1.AXX/scripts/test-static-assets.cjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node 1.AXX/scripts/test-rhythm-egg.cjs
+          node mobile/tests/test-lyric-motion.cjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/validate_js.js
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

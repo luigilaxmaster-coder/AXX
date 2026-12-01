@@ -59,3 +59,13 @@
 .widget-lyrics .lyr-line[data-role="current"]{font-size:1.15rem;font-weight:700;opacity:1;color:var(--widget-color)}
 .widget-lyrics .lyr-line[data-role="next"]{opacity:.7}
 @media (prefers-reduced-motion:no-preference){.widget-lyrics .lyr-line{transition:opacity .25s,font-size .25s}}
+.motion-studio{width:min(96vw,720px);max-height:94vh;padding:12px;border:1px solid var(--line,#2d3544);border-radius:18px;overflow:auto}
+.motion-studio::backdrop{background:rgba(0,0,0,.6)}
+.ms-canvas{display:block;width:100%;height:min(46vh,360px);border-radius:14px;background:#0b0b0d;touch-action:none}
+.ms-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ms-panel{display:grid;gap:8px;margin-top:10px}
+.ms-row{display:grid;grid-template-columns:1fr 1.2fr;gap:8px;align-items:center;font-size:.86rem}
+.ms-row input[type=range],.ms-row select{width:100%}
+.ms-actions,.ms-presets{display:flex;flex-wrap:wrap;gap:6px}
+.ms-presets textarea{width:100%}
+@media (prefers-reduced-motion:reduce){.ms-canvas{scroll-behavior:auto}}

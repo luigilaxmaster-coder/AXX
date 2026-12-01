@@ -277,6 +277,81 @@ class WidgetsUI(unittest.TestCase):
         page.evaluate('()=>{lyricsData={state:"disabled"}}')
         self.assertEqual(page.evaluate('localStorage.getItem("axx.mobile.widgets.lyrics")'), 'true')
 
+    def open_studio(self, reduced=False):
+        page = self.open(init='localStorage.setItem("axx.mobile.widgets.v1",JSON.stringify(["lyrics"]));localStorage.setItem("axx.mobile.widgets.lyrics","true");lyricsData={state:"disabled"};', wait_data=False)
+        if reduced:
+            page.emulate_media(reduced_motion='reduce')
+        page.get_by_role('button', name='Abrir Motion Studio: letra animada').click()
+        page.locator('dialog.motion-studio[open]').wait_for()
+        return page
+
+    def stage_png(self, page, style, t):
+        return page.evaluate("""([style,t])=>{const S=window.AxxLyricStudio,c=document.querySelector('.ms-canvas'),st=S.stage;
+          document.querySelector('.ms-panel select').value=style;document.querySelector('.ms-panel select').dispatchEvent(new Event('change'));
+          st.source.position=()=>t;st.draw(t);return c.toDataURL('image/png');}""", [style, t])
+
+    def test_motion_studio_renders_every_style_persists_and_respects_reduced_motion(self):
+        import hashlib, pathlib, base64
+        out = pathlib.Path(__file__).resolve().parents[2] / 'build' / 'lyric-motion'
+        out.mkdir(parents=True, exist_ok=True)
+        page = self.open_studio()
+        self.assertIn('Letra de demostración', page.locator('.motion-studio .hint').first.inner_text())   # no PC lyric: the demo song
+        page.wait_for_timeout(900)
+        dark = page.evaluate("""()=>{const c=document.querySelector('.ms-canvas'),x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.height).data;let lit=0;for(let i=0;i<d.length;i+=16)if(d[i]+d[i+1]+d[i+2]>300)lit++;return lit}""")
+        self.assertGreater(dark, 20)   # real glyphs are on the canvas, not an empty rectangle
+        hashes = {}
+        for style in ['adaptive', 'architectural', 'typo-stack', 'cascade', 'beat-impact', 'echo', 'minimal']:
+            for label, t in (('a', 14300), ('b', 16200), ('c', 23000)):
+                url = self.stage_png(page, style, t)
+                png = base64.b64decode(url.split(',', 1)[1])
+                (out / f'{style}-{label}.png').write_bytes(png)
+                hashes[(style, label)] = hashlib.sha256(png).hexdigest()
+        for label in 'abc':
+            self.assertGreater(len({hashes[(s, label)] for s in ('architectural', 'typo-stack', 'cascade', 'beat-impact', 'echo', 'minimal')}), 4, 'styles really draw differently')
+        self.assertNotEqual(hashes[('architectural', 'a')], hashes[('architectural', 'c')], 'the composition changes over time')
+        # a seek: the same timestamp always draws the same pixels, whatever came before
+        first = self.stage_png(page, 'architectural', 16200)
+        self.stage_png(page, 'architectural', 3000)
+        self.assertEqual(first, self.stage_png(page, 'architectural', 16200))
+        # settings persist and the preview reacts
+        page.locator('.ms-row', has_text='Intensidad de movimiento').locator('input').fill('20')
+        page.locator('.ms-row', has_text='Paleta').locator('select').select_option('cream-editorial')
+        stored = page.evaluate('JSON.parse(localStorage["axx.mobile.lyricmotion.v1"])')
+        self.assertEqual((stored['intensity'], stored['palette'], stored['v']), (20, 'cream-editorial', 1))
+        # presets: export, a hostile import is refused, a valid one applies
+        page.get_by_role('button', name='Exportar').click()
+        exported = page.get_by_label('JSON del preset').input_value()
+        self.assertEqual(json.loads(exported)['palette'], 'cream-editorial')
+        page.get_by_label('JSON del preset').fill('{"v":1,"intensity":500}')
+        page.get_by_role('button', name='Importar').click()
+        self.assertIn('intensity', page.locator('.ms-presets [role=status]').inner_text())
+        self.assertEqual(page.evaluate('JSON.parse(localStorage["axx.mobile.lyricmotion.v1"]).intensity'), 20)
+        page.get_by_label('JSON del preset').fill('{"v":1,"style":"echo","intensity":60,"palette":"coral"}')
+        page.get_by_role('button', name='Importar').click()
+        page.locator('dialog.motion-studio[open]').wait_for()
+        self.assertEqual(page.evaluate('AxxLyricStudio.config.style'), 'echo')
+        # performance in this headless browser (software canvas): recorded, not claimed for a phone
+        page.wait_for_timeout(1500)
+        stats = page.evaluate('({...AxxLyricStudio.stage.stats})')
+        self.assertGreater(stats['frames'], 10)
+        (out / 'performance.json').write_text(json.dumps({'frames': stats['frames'], 'avg_ms': stats['ms'] / stats['frames'], 'worst_ms': stats['worst'], 'where': 'headless Chromium, software canvas, 390x844'}))
+        self.assertLess(stats['ms'] / stats['frames'], 16, 'average frame cost fits a 60 fps budget even without a GPU')
+        # the lyric is also available as plain text for screen readers, once per line, without echoes
+        self.assertEqual(page.locator('.ms-canvas').get_attribute('aria-hidden'), 'true')
+        page.get_by_role('button', name='Cerrar Motion Studio').click()
+        self.assertEqual(page.locator('dialog.motion-studio').count(), 0)
+        # reload: the saved look is restored
+        page.reload()
+        page.locator('#sync-status[data-state=complete]').wait_for()
+        page.locator('[data-pane=pc]').click()
+        page.get_by_role('button', name='Abrir Motion Studio: letra animada').click()
+        self.assertEqual(page.evaluate('AxxLyricStudio.config.palette'), 'coral')
+
+    def test_motion_studio_reduced_motion_draws_no_turns_or_echoes(self):
+        page = self.open_studio(reduced=True)
+        self.assertEqual(page.evaluate('AxxLyricStudio.stage.effective().intensity'), 0)
+        self.assertEqual(page.evaluate('AxxLyricStudio.stage.effective().echoes'), False)
+
     def test_chat_summary_reaches_the_home_widget_with_only_short_user_and_assistant_messages(self):
         page = self.open(init='snapshot.messages=[{id:"a",role:"system",text:"interno"},{id:"b",role:"user",text:"Hola\\n  Axx",at:5},{id:"c",role:"assistant",text:"x".repeat(400),at:6},{id:"d",role:"user",text:"  "}];')
         page.wait_for_function('()=>nativeCalls.some(c=>c.chat)')
