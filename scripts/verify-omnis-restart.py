@@ -19,20 +19,23 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     old = json.loads(args.previous_receipt.read_text(encoding='utf-8'))
-    assert old['result'] == 'PASS_NATIVE_HOST_VS01' and old['native_host']['data_isolated'] is True
+    assert old['result'] in ('PASS_NATIVE_HOST_VS01', 'PASS_NATIVE_I04_PARTIAL') and old['native_host']['data_isolated'] is True
+    assert old['operational']['continuity']['result'] == 'PASS_NATIVE_IPC_REAL_LOCAL_ACT_HANDOFF'
     runtime = Path(old['runtime']).resolve()
     assert runtime.is_relative_to((ROOT / 'build/omnis').resolve())
     appdata = runtime / 'com.axx.omnis-acceptance/Axx'
     binary = ROOT / 'src-tauri/target/debug/Axx.exe'
     assert hashlib.sha256(binary.read_bytes()).hexdigest() == old['binary_sha256'], 'Different binary: do not reuse acceptance'
     expected = old['operational']['continuity']['receipt']['continuation']['after']
+    assert expected['goal_verified'] is True
     cid, run_id = expected['origin_conversation_id'], expected['run_id']
     previous = json.loads((appdata / 'logs/native-runtime.json').read_text(encoding='utf-8'))
     def commands():
         with sqlite3.connect('file:' + (appdata / 'state.db').as_posix() + '?mode=ro', uri=True) as db:
             return db.execute('SELECT operation_id,state,result_json FROM command_runs ORDER BY operation_id').fetchall()
     before = commands()
-    paths = [*ROOT.glob('backend/agents/*.py'), ROOT / 'backend/sentinel.py', Path(__file__)]
+    paths = [*ROOT.glob('backend/agents/*.py'), ROOT / 'backend/sentinel.py', ROOT / 'backend/goal_criteria.py',
+        ROOT / 'backend/commands.py', ROOT / 'backend/actions/executor.py', ROOT / 'backend/memory/task_memory.py', Path(__file__)]
     fingerprints = lambda: {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
     source = fingerprints()
     with socket.socket() as sock:
