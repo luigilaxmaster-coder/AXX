@@ -70,6 +70,7 @@ from backend.spatial.scene_document import StaleSceneRevisionError
 from backend.evolution_flags import StaleFlagRevisionError
 from backend.memory import task_memory
 from backend import session_memory
+from backend.media_lyrics import service as lyrics_service
 
 LOG = logging.getLogger('axx.server')
 MAX_BODY = 2 * 1024 * 1024
@@ -702,6 +703,9 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         or not isinstance(inputs, dict) or inputs.get('action') not in ('settings', 'finish')
                         or set(inputs) - {'action','form','palette','finish'}):
                     raise ValueError('Connect móvil solo admite personalizar el avatar')
+            if path == '/axx-api/media/lyrics':
+                self._send_json(200, lyrics_service.lookup(body))
+                return
             if path.startswith('/axx-api/anticipation/'):
                 if not self.anticipation:
                     raise ValueError('Anticipación no disponible en este runtime')

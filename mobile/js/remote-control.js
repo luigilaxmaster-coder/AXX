@@ -129,6 +129,21 @@
   }
   function open(name){surface.showModal();document.body.classList.add('control-fullscreen');mode(name);fit();paint();void poll();}
   $('control-open-pad').onclick=()=>open('pad');$('control-open-keyboard').onclick=()=>open('keyboard');
+  // Entry point for phone widgets: same surface, same lease and the same PC-side grant; nothing is sent until the PC confirms control.
+  window.AxxControl={open(name='pad',options={}){
+    if(!['pad','keyboard'].includes(name)||surface.open||document.hidden)return false;
+    document.querySelector('[data-pane=pc]')?.click();open(name);
+    if(options.acquire===true&&!lease&&!requesting){
+      $('control-acquire').click();
+      // A home-screen key may still hold the PC's short lease (it lets go ~2 s after its last tap): wait it out instead of leaving "already exists".
+      let tries=4;const wait=()=>setTimeout(()=>{
+        if(!surface.open||lease||requesting||tries--<=0||!$('control-status').textContent.includes('Ya existe'))return;
+        $('control-acquire').click();wait();
+      },1600);
+      wait();
+    }
+    return true;
+  },active:()=>!!lease};
   surface.querySelectorAll('[data-control-mode]').forEach(b=>b.onclick=()=>mode(b.dataset.controlMode));
   $('control-close').onclick=()=>surface.close();
   surface.addEventListener('close',()=>{document.body.classList.remove('control-fullscreen');void cancel('Control detenido al cerrar');});

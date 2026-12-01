@@ -52,7 +52,8 @@ def checked_events(events):
             if set(e)!={'type','button','down'} or e['button'] not in ('left','right','middle') or type(e['down']) is not bool:raise ValueError('Botón inválido')
         elif kind=='key':
             allowed={'Control','Alt','Shift','Meta','Escape','Enter','Tab','Backspace','Delete','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown','Space',
-                     'F1','F2','F3','F4','F5','F6','F7','F8','F9','F10','F11','F12'}
+                     'F1','F2','F3','F4','F5','F6','F7','F8','F9','F10','F11','F12',
+                     'MediaPlayPause','MediaNext','MediaPrevious','VolumeUp','VolumeDown','VolumeMute'}
             if set(e)!={'type','key','down'} or not isinstance(e['key'],str) or not (e['key'] in allowed or len(e['key'])==1 and e['key'] in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') or type(e['down']) is not bool:raise ValueError('Tecla inválida')
         elif kind=='text':
             if set(e)!={'type','text'} or not isinstance(e['text'],str) or not 1<=len(e['text'])<=512 or '\x00' in e['text']:raise ValueError('Texto inválido')

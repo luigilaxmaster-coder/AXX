@@ -1,0 +1,500 @@
+/* Phone widget board: PC state and quick controls as cards you choose, size and order.
+ * Layout and sizes are local preferences. Server data comes from GET /v1/widgets (never invented while offline);
+ * Touchpad, Chat, Tasks and Files are built from state the app already holds or existing /v1 routes. */
+(() => {
+  'use strict';
+  const transport = window.Capacitor?.Plugins?.AxxTransport, host = document.getElementById('widgets-board');
+  if (!host) return;
+  const KEYS = {layout: 'axx.mobile.widgets.v1', cache: 'axx.mobile.widgets.cache.v1', hidden: 'axx.mobile.widgets.hidden', sizes: 'axx.mobile.widgets.size.v1', acquire: 'axx.mobile.widgets.acquire', lyrics: 'axx.mobile.widgets.lyrics', auto: 'axx.mobile.widgets.lyrics.auto'};
+  const DEFAULT_LAYOUT = ['touchpad', 'agents', 'chat', 'approvals'], MAX_WIDGETS = 16, FRESH_MS = 45000, ID = /^[a-z]+(:[a-z]+)?$/;
+  const PROVIDERS = ['claude', 'codex', 'antigravity'], LAUNCH_TARGETS = ['touchpad', 'chat', 'pc'];
+  const LOCAL = [['touchpad', 'Touchpad'], ['chat', 'Chat con Axx'], ['tasks', 'Tareas'], ['files', 'Archivos'], ['lyrics', 'Letra']];
+  const FALLBACK = [['agent:claude', 'Claude Code'], ['agent:codex', 'Codex'], ['agent:antigravity', 'Antigravity'], ['agents', 'Mis agentes'], ['music', 'Música'], ['telegram', 'Telegram'], ['approvals', 'Aprobaciones'], ['pc', 'Mi PC']];
+  const asItem = ([id, title]) => ({id, title, kind: id.split(':')[0], provider: id.split(':')[1]});
+  const STATE_TEXT = {connected: 'Conectado', reachable: 'CLI disponible', reported: 'Estado recibido', disconnected: 'Sin sesión', unknown: 'Sin sincronizar'};
+  const ACTIVE_TASKS = ['running', 'queued', 'awaiting_approval', 'pending', 'prepared'];
+  const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text !== undefined) node.textContent = text; return node; };
+  const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
+  const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* quota: the preference stays in memory */ } };
+  const status = document.getElementById('widgets-status');
+  let layout = cleanLayout(read(KEYS.layout, DEFAULT_LAYOUT)), sizes = cleanSizes(read(KEYS.sizes, {})), hideBalances = read(KEYS.hidden, false) === true, acquireOnOpen = read(KEYS.acquire, true) !== false, lyricsOn = read(KEYS.lyrics, false) === true;
+  let lyr = {data: null, at: 0, loading: false};
+  let board = null, boardAt = 0, binding = null, supported = false, online = false, loading = false, epoch = 0, scopes = [];
+  let summary = {chat: null, tasks: null}, files = null, filesAt = 0, filesLoading = false, inputActive = false, pendingTarget = '', launchTimer = 0;
+  let nativeKey = '', nativeAt = 0, chatKey = '', chatAt = 0, dialog = null;
+
+  function cleanLayout(value) {
+    const seen = new Set();
+    return (Array.isArray(value) ? value : DEFAULT_LAYOUT).filter(id => typeof id === 'string' && ID.test(id) && !seen.has(id) && seen.add(id)).slice(0, MAX_WIDGETS);
+  }
+  function cleanSizes(value) {
+    return Object.fromEntries(Object.entries(value && typeof value === 'object' && !Array.isArray(value) ? value : {}).filter(([id, size]) => ID.test(id) && size === 'compact'));
+  }
+  const catalog = () => {
+    const remote = board?.catalog?.length ? board.catalog.filter(item => item && ID.test(item.id) && typeof item.title === 'string') : FALLBACK.map(asItem);
+    return [...LOCAL.map(asItem).filter(item => !remote.some(known => known.id === item.id)), ...remote];
+  };
+  const age = ms => {
+    const minutes = Math.max(0, Math.round((Date.now() - ms) / 60000));
+    return minutes < 1 ? 'ahora' : minutes < 60 ? `hace ${minutes} min` : minutes < 1440 ? `hace ${Math.round(minutes / 60)} h` : `hace ${Math.round(minutes / 1440)} d`;
+  };
+  const percent = value => `${Math.round(value * 10) / 10}%`;
+  const validBoard = data => data && Number.isInteger(data.widgets_version) && data.widgets_version >= 1 && Array.isArray(data.agents)
+    && data.agents.every(agent => PROVIDERS.includes(agent?.provider) && Array.isArray(agent.windows));
+  const goTo = pane => document.querySelector(`[data-pane=${pane}]`)?.click();
+
+  function head(card, title, chipText) {
+    const row = el('div', 'widget-head'), name = el('strong', 'widget-title', title);
+    row.append(el('span', 'widget-dot'), name);
+    if (chipText) row.append(el('span', 'widget-chip', chipText));
+    card.append(row);
+  }
+  const note = (card, text, extra = false) => card.append(el('p', extra ? 'widget-note widget-extra' : 'widget-note', text));
+  function action(card, text, handler, {primary = false, disabled = false, label} = {}) {
+    const button = el('button', primary ? 'widget-action widget-primary' : 'widget-action', text); button.type = 'button'; button.disabled = disabled;
+    if (label) button.setAttribute('aria-label', label);
+    button.addEventListener('click', handler); return button;
+  }
+  function widgetShell(kind, label, id, provider) {
+    const card = el('article', `widget widget-${kind}`);
+    card.dataset.kind = kind; card.dataset.id = id || kind; card.dataset.size = sizes[id || kind] === 'compact' ? 'compact' : 'regular'; card.setAttribute('aria-label', label);
+    if (provider) card.dataset.provider = provider;
+    return card;
+  }
+
+  function agentRows(card, agent) {
+    if (!agent.windows.length) {
+      note(card, agent.connection === 'disconnected' ? 'Sin sesión iniciada en la PC.' : agent.connection === 'unknown' ? 'Sin datos del cliente todavía.' : 'El cliente no informó cuotas numéricas.');
+      return;
+    }
+    agent.windows.forEach((win, index) => {
+      const hasPercent = Number.isFinite(win.remaining_percent), suffix = win.disabled ? 'deshabilitada' : win.expired ? 'último saldo' : 'disponible';
+      const extra = index > 0 ? ' widget-extra' : '';
+      const line = el('div', 'widget-line' + extra);
+      line.append(el('span', '', win.label), el('strong', '', hasPercent ? `${percent(win.remaining_percent)} · ${suffix}` : `${Number(win.remaining_amount).toLocaleString('es')} · ${suffix}`));
+      card.append(line);
+      if (hasPercent) {
+        const meter = el('meter', extra.trim()); meter.min = 0; meter.max = 100; meter.value = win.remaining_percent;
+        meter.setAttribute('aria-label', `${agent.name} · ${win.label}`); card.append(meter);
+      }
+      if (Number.isFinite(win.resets_at)) note(card, 'Reinicia ' + new Date(win.resets_at * 1000).toLocaleString('es', {weekday: 'short', hour: '2-digit', minute: '2-digit'}), true);
+    });
+  }
+  function renderAgent(provider) {
+    const agent = board?.agents.find(item => item.provider === provider), id = 'agent:' + provider;
+    const card = widgetShell('agent', agent?.name || provider, id, provider);
+    if (!agent) { head(card, provider === 'claude' ? 'Claude Code' : provider === 'codex' ? 'Codex' : 'Antigravity'); note(card, 'Esperando datos de la PC.'); return card; }
+    head(card, agent.name, agent.stale ? 'Dato anterior' : STATE_TEXT[agent.connection] || STATE_TEXT.unknown);
+    if (agent.plan) note(card, `Plan ${agent.plan}`, true);
+    agentRows(card, agent);
+    if (Number.isFinite(agent.checked_at)) note(card, `Cliente · ${age(agent.checked_at * 1000)}`, true);
+    return card;
+  }
+  function renderAgents() {
+    const card = widgetShell('agents', 'Mis agentes');
+    head(card, 'Mis agentes');
+    const grid = el('div', 'widget-trio');
+    for (const provider of PROVIDERS) {
+      const agent = board?.agents.find(item => item.provider === provider), first = agent?.windows.find(win => Number.isFinite(win.remaining_percent));
+      const cell = el('div', 'widget-cell'); cell.dataset.provider = provider;
+      const name = el('span', 'widget-cell-name'); name.append(el('span', 'widget-dot'), agent?.name || provider);
+      cell.append(name, el('strong', 'widget-big', first ? percent(first.remaining_percent) : '—'));
+      if (first) { const meter = el('meter'); meter.min = 0; meter.max = 100; meter.value = first.remaining_percent; meter.setAttribute('aria-label', `${agent.name} · ${first.label}`); cell.append(meter); }
+      cell.append(el('small', 'widget-note widget-extra', agent ? (agent.stale ? 'Dato anterior' : first ? first.label : STATE_TEXT[agent.connection]) : 'Sin datos'));
+      grid.append(cell);
+    }
+    card.append(grid);
+    return card;
+  }
+  function renderMusic() {
+    const card = widgetShell('music', 'Música'), data = board?.media;
+    const chips = {playing: 'Reproduciendo', paused: 'En pausa', idle: 'Sin reproducción', hidden: 'Privado', unavailable: 'Sin datos del PC'};
+    head(card, 'Música', data && chips[data.state]);
+    if (!data) note(card, 'Esperando datos de la PC.');
+    else if (data.state === 'playing' || data.state === 'paused') {
+      card.append(el('strong', 'widget-track', data.title));
+      if (data.app) note(card, data.app, true);
+      if (Number.isFinite(data.updated_at)) note(card, `Notch · ${age(data.updated_at * 1000)}`, true);
+    } else note(card, data.state === 'hidden' ? 'Oculto por la privacidad del Notch.' : data.state === 'idle' ? 'Ningún reproductor activo en la PC.' : 'El Notch de la PC no está informando.');
+    return card;
+  }
+  function renderTelegram() {
+    const card = widgetShell('telegram', 'Telegram'), data = board?.telegram;
+    head(card, 'Telegram', data && ({on: 'Activo', off: 'Desactivado', not_configured: 'Sin configurar', unavailable: 'No disponible'})[data.state]);
+    if (!data) note(card, 'Esperando datos de la PC.');
+    else {
+      note(card, data.state === 'on' ? `Cuenta ${data.account_enabled ? 'activa' : 'inactiva'} · Bot ${data.bot_enabled ? 'activo' : 'inactivo'}`
+        : data.state === 'off' ? 'Está configurado pero apagado en la PC.' : data.state === 'not_configured' ? 'Configúralo en Axx del PC.' : 'La PC no informó su estado.');
+    }
+    return card;
+  }
+  function renderApprovals() {
+    const card = widgetShell('approvals', 'Aprobaciones'), pending = board?.approvals?.pending;
+    head(card, 'Aprobaciones');
+    card.append(el('strong', 'widget-big', Number.isInteger(pending) ? String(pending) : '—'));
+    note(card, !Number.isInteger(pending) ? 'Esperando datos de la PC.' : pending ? 'pendientes de aprobar en la PC. Solo la PC puede aprobarlas.' : 'Nada pendiente de aprobar.');
+    card.append(action(card, 'Ver acciones', () => goTo('work')));
+    return card;
+  }
+  function renderPc() {
+    const card = widgetShell('pc', 'Mi PC');
+    head(card, board?.pc_name || document.getElementById('pc-name')?.textContent || 'Mi PC', online ? 'En línea' : 'Sin conexión');
+    note(card, `Permisos concedidos: ${scopes.length}`);
+    if (boardAt) note(card, `Datos ${age(boardAt)}`, true);
+    return card;
+  }
+
+  // ---- phone-local widgets ----
+  const controlReady = () => online && scopes.includes('input.control') && typeof window.AxxControl?.open === 'function';
+  function openControl(mode) {
+    if (!controlReady()) { status.textContent = 'El touchpad necesita conexión con la PC y el permiso «Ratón, teclado y gestos» aprobado en la PC.'; return false; }
+    return window.AxxControl.open(mode, {acquire: acquireOnOpen});
+  }
+  function renderTouchpad() {
+    const card = widgetShell('touchpad', 'Touchpad');
+    const state = inputActive ? 'Control activo' : !online ? 'Sin conexión' : !scopes.includes('input.control') ? 'Aprobar en la PC' : 'Listo';
+    head(card, 'Touchpad', state);
+    note(card, inputActive ? 'Tu PC responde a este teléfono.' : !online ? 'Conecta tu PC para usarlo.' : !scopes.includes('input.control')
+      ? 'Activa «Ratón, teclado y gestos» para este teléfono en Axx del PC.' : 'Toca para controlar el ratón del PC al instante.');
+    const row = el('div', 'widget-actions');
+    row.append(action(card, 'Abrir touchpad', () => openControl('pad'), {primary: true, disabled: !controlReady()}),
+      action(card, 'Teclado', () => openControl('keyboard'), {disabled: !controlReady(), label: 'Abrir teclado remoto'}));
+    card.append(row);
+    return card;
+  }
+  function renderChat() {
+    const card = widgetShell('chat', 'Chat con Axx'), chat = summary.chat;
+    head(card, 'Chat con Axx', !chat ? undefined : chat.available ? 'Disponible' : 'Bloqueado');
+    if (chat?.last) {
+      card.append(el('span', 'widget-role', chat.last.role === 'user' ? 'Tú' : 'Axx'), el('p', 'widget-quote', chat.last.text));
+      if (Number.isFinite(chat.last.at)) note(card, age(chat.last.at), true);
+    } else note(card, !chat ? 'Esperando datos de la PC.' : chat.reason === 'history_disabled' ? 'Activa «Guardar historial» en el chat del PC para compartirlo.'
+      : chat.reason === 'no_conversation' ? 'Selecciona una conversación guardada en Axx del PC.' : 'Todavía no hay mensajes compartidos.');
+    card.append(action(card, 'Escribir', () => { goTo('chat'); document.getElementById('draft')?.focus(); }, {primary: true}));
+    return card;
+  }
+  function renderTasks() {
+    const card = widgetShell('tasks', 'Tareas'), data = summary.tasks;
+    head(card, 'Tareas', data ? (data.waiting ? 'Esperan tu aprobación' : data.active ? 'En curso' : 'Sin pendientes') : undefined);
+    card.append(el('strong', 'widget-big', data ? String(data.active) : '—'));
+    note(card, !data ? 'Esperando datos de la PC.' : data.active ? `en curso${data.waiting ? ` · ${data.waiting} esperan tu aprobación en la PC` : ''}` : `${data.total} registradas, ninguna en curso.`);
+    for (const item of data?.latest || []) { const line = el('div', 'widget-line widget-extra'); line.append(el('span', '', item.title), el('strong', '', item.state || '—')); card.append(line); }
+    card.append(action(card, 'Ver tareas', () => goTo('work')));
+    return card;
+  }
+  function renderFiles() {
+    const card = widgetShell('files', 'Archivos');
+    head(card, 'Archivos', files ? (files.read || files.write ? 'Permitido' : 'Sin permisos') : undefined);
+    if (!files) note(card, !online ? 'Conecta tu PC para ver las transferencias.' : filesLoading ? 'Consultando tu PC…' : 'Esperando datos de la PC.');
+    else {
+      card.append(el('strong', 'widget-big', String(files.active)));
+      note(card, `${files.active === 1 ? 'transferencia activa' : 'transferencias activas'} · Leer ${files.read ? 'sí' : 'no'} · Guardar ${files.write ? 'sí' : 'no'}`);
+      if (!files.read && !files.write) note(card, 'Habilita el acceso a archivos para este teléfono en Axx del PC.', true);
+    }
+    card.append(action(card, 'Abrir archivos', () => goTo('work')));
+    return card;
+  }
+  // ---- Letra: the lyric the PC's Notch is showing, line by line. The PC looks it up; this only receives the lines, never the whole text of an unsynchronized song. ----
+  const LYRICS_CHIP = {synced: 'Sincronizada', plain: 'Sin sincronizar', missing: 'Sin letra', instrumental: 'Instrumental', busy: 'Buscando…', unavailable: 'No disponible', no_media: 'Sin música', hidden: 'Privado', disabled: 'Desactivada en el Notch', metadata_required: 'Faltan datos'};
+  const LYRICS_NOTE = {plain: 'Solo hay una letra sin sincronizar; no se muestra.', missing: 'No hay letra para esta canción.', instrumental: 'Tema instrumental.', busy: 'Buscando la letra…', unavailable: 'No se pudo consultar la letra.',
+    no_media: 'No suena nada en la PC.', hidden: 'Oculto por la privacidad del Notch.', disabled: 'Activa “Buscar letras automáticamente” en el Notch de la PC.', metadata_required: 'La canción no informa su artista.'};
+  function lyricsPosition() {
+    const d = lyr.data; if (!d) return 0;
+    const moved = d.playing && d.advancing !== false ? (Date.now() - lyr.at) / 1000 * (d.rate || 1) : 0;
+    return Math.min(d.duration || 3600, Math.max(0, (d.position || 0) + moved));
+  }
+  function lyricsIndex(lines, at) { let lo = 0, hi = lines.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (lines[mid].at <= at) lo = mid + 1; else hi = mid; } return lo - 1; }
+  function paintLyricsLines() {
+    const box = host.querySelector('[data-kind="lyrics"] .widget-lyrics'); if (!box || !lyr.data?.lines?.length) return;
+    const lines = lyr.data.lines, now = lyricsIndex(lines, lyricsPosition());
+    if (box.dataset.index === String(now)) return;
+    box.dataset.index = String(now);
+    [...box.children].forEach((node, i) => { const line = lines[now + i - 1]; node.textContent = line ? line.text || '·' : ''; });
+  }
+  function renderLyrics() {
+    const card = widgetShell('lyrics', 'Letra'), d = lyr.data;
+    head(card, 'Letra', !lyricsOn ? 'Desactivada' : d && LYRICS_CHIP[d.state]);
+    if (!lyricsOn) {
+      note(card, 'La letra viene de la PC y se muestra aquí línea a línea. Está desactivada.');
+      card.append(action(card, 'Activar letras', () => setLyrics(true), {primary: true}));
+    } else if (!d) note(card, online ? 'Consultando la letra…' : 'Sin conexión con la PC.');
+    else if (d.lines?.length && ['synced', 'same'].includes(d.state)) {
+      card.append(el('strong', 'widget-track', d.title));
+      note(card, d.artist, true);
+      const box = el('div', 'widget-lyrics'); box.setAttribute('role', 'log'); box.setAttribute('aria-live', 'off');
+      for (const role of ['previous', 'current', 'next', 'later']) { const line = el('p', 'lyr-line'); line.dataset.role = role; box.append(line); }
+      card.append(box);
+      queueMicrotask(paintLyricsLines);
+    } else note(card, LYRICS_NOTE[d.state] || 'No hay letra.');
+    if (window.AxxLyricStudio) card.append(action(card, 'Motion Studio', () => window.AxxLyricStudio.open({getData: () => lyr.data}), {label: 'Abrir Motion Studio: letra animada'}));
+    return card;
+  }
+  function setLyrics(value) {
+    lyricsOn = value === true; write(KEYS.lyrics, lyricsOn);
+    if (typeof transport?.setLyricsEnabled === 'function') Promise.resolve(transport.setLyricsEnabled({enabled: lyricsOn})).catch(() => {});
+    if (!lyricsOn) lyr = {data: null, at: 0, loading: false};
+    paint(); if (lyricsOn) { void refreshLyrics(true); pushLook(true); } else say('Widget: las letras están desactivadas.');
+  }
+  async function refreshLyrics(force = false) {
+    if (!lyricsOn || !online || !binding || lyr.loading || document.hidden || (!force && Date.now() - lyr.at < 4500)) return;
+    const mine = epoch, have = lyr.data?.lines?.length && lyr.data.track_key ? '?have=' + lyr.data.track_key : ''; lyr.loading = true;
+    try {
+      const response = await transport.request({path: '/v1/lyrics' + have, method: 'GET', expected_device_id: binding.device_id, expected_fingerprint: binding.fingerprint});
+      const data = response?.data;
+      if (mine !== epoch || !data || typeof data.state !== 'string') return;
+      const keep = data.state === 'same' && lyr.data?.lines;
+      lyr.at = Date.now(); lyr.data = keep ? {...lyr.data, ...data, state: 'synced', lines: lyr.data.lines, _at: lyr.at} : {...data, _at: lyr.at};
+      if (!keep) pushLook();
+      maybeAutoOpen();
+    } catch { if (mine === epoch && !lyr.data) lyr.data = {state: 'unavailable'}; }
+    finally { lyr.loading = false; if (mine === epoch) paint(); }
+  }
+  let lookKey = '', lookTimer = 0;
+  const say = text => window.AxxLyricStudio?.setWidgetStatus?.(text);
+  /** Hands the chosen look (style, palette, typeface and the poster of every phrase) to the home-screen widget, and tells the Studio what happened. */
+  function pushLook(force = false) {
+    clearTimeout(lookTimer);
+    lookTimer = setTimeout(async () => {
+      if (typeof transport?.updateWidgets !== 'function') { say('Widget: esta versión de la app no controla el widget.'); return; }
+      if (!lyricsOn) { say('Widget: las letras están desactivadas. Actívalas en «Tus widgets».'); return; }
+      if (!binding || !window.AxxLyricStudio) { say('Widget: enlaza tu PC para recibir la letra.'); return; }
+      const poster = window.AxxLyricStudio.snapshot(lyr.data), look = poster || window.AxxLyricStudio.snapshot({lines: [{at: 0, text: 'x'}]});
+      const payload = look && {...look, trackKey: poster && lyr.data?.track_key ? lyr.data.track_key : '', chunks: poster ? look.chunks : []};
+      if (!payload) return;
+      const key = JSON.stringify([payload.trackKey, payload.style, payload.palette, payload.font, payload.weight, payload.chunks.length, payload.reduced]);
+      if (key === lookKey && !force) return;
+      lookKey = key;
+      try {
+        let result = await transport.updateWidgets({lyricsLook: payload});
+        if (result?.lyricsLook === 'lyrics_off') {                    // the phone's own switch was off while the app's was on: bring them together and send again
+          await transport.setLyricsEnabled?.({enabled: true}); result = await transport.updateWidgets({lyricsLook: payload});
+        }
+        if (result?.lyricsLook !== 'applied') { lookKey = ''; say('Widget: no se pudo aplicar el estilo.'); return; }
+        const when = new Date().toLocaleTimeString('es', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+        say(!result.placed ? `Widget: estilo guardado (${when}), pero no hay ningún widget «Axx · Letra» en tu pantalla de inicio.`
+          : payload.chunks.length ? `Widget: estilo aplicado a ${result.placed} widget${result.placed > 1 ? 's' : ''} (${when}).`
+          : `Widget: paleta y tipografía aplicadas (${when}); el cartel de estilo llega cuando suene una canción con letra sincronizada en la PC.`);
+      } catch (error) { lookKey = ''; say('Widget: ' + (error?.message || 'no se pudo aplicar el estilo.')); }
+    }, force ? 0 : 250);
+  }
+  // the phone's native switch follows the app's: a look is never silently dropped because the two disagreed
+  function syncNativeLyrics() {
+    if (typeof transport?.getLyricsEnabled !== 'function' || typeof transport?.setLyricsEnabled !== 'function') return;
+    Promise.resolve(transport.getLyricsEnabled()).then(r => { if (r && r.enabled !== lyricsOn) return transport.setLyricsEnabled({enabled: lyricsOn}); }).then(() => { if (lyricsOn) pushLook(true); }).catch(() => {});
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && lyricsOn) { void refreshLyrics(true); pushLook(); } });
+  window.addEventListener('axxLyricLook', pushLook);
+  // Automatic: when a song with a synchronized lyric starts playing and the app is in front, the animated lyric opens by itself (once per song; closing it keeps it closed for that song).
+  let autoOn = read(KEYS.auto, true) !== false, autoShown = '';
+  function maybeAutoOpen() {
+    const d = lyr.data;
+    if (!autoOn || !lyricsOn || document.hidden || !window.AxxLyricStudio || window.AxxLyricStudio.isOpen() || !d || d.state !== 'synced' || !d.lines?.length || !d.playing || d.track_key === autoShown) return;
+    if (document.querySelector('dialog[open]')) return;                                 // never on top of another dialog the person is using
+    autoShown = d.track_key;
+    window.AxxLyricStudio.open({getData: () => lyr.data, live: true});
+  }
+  setInterval(() => { if (!document.hidden && lyricsOn) { void refreshLyrics(); paintLyricsLines(); } }, 600);
+
+  const RENDER = {lyrics: renderLyrics, agents: renderAgents, music: renderMusic, telegram: renderTelegram, approvals: renderApprovals, pc: renderPc, touchpad: renderTouchpad, chat: renderChat, tasks: renderTasks, files: renderFiles};
+
+  function paint() {
+    const known = new Set(catalog().map(item => item.id));
+    const cards = layout.filter(id => known.has(id)).map(id => id.startsWith('agent:') ? renderAgent(id.slice(6)) : RENDER[id]?.()).filter(Boolean);
+    host.replaceChildren(...(cards.length ? cards : [el('p', 'widget-note', 'No hay widgets. Usa “Añadir o quitar widgets”.')]));
+    const serverWidgets = layout.some(id => !LOCAL.some(([local]) => local === id));
+    status.textContent = !binding ? 'Enlaza tu PC para ver tus widgets.'
+      : !supported && online && serverWidgets ? 'Actualiza Axx en tu PC para ver los widgets con datos del PC.'
+      : !online && boardAt ? `Sin conexión · datos de ${age(boardAt)}` : online && !board && supported ? (loading ? 'Consultando tu PC…' : 'Esperando datos de la PC…') : '';
+    if (dialog?.open) paintEditor();
+  }
+
+  function pushNative(force) {
+    if (typeof transport?.updateWidgets !== 'function' || !board || !binding) return;
+    const payload = {version: 1, hidden: hideBalances, pc_name: board.pc_name || '', agents: board.agents.map(agent => ({
+      provider: agent.provider, name: agent.name, color: agent.color, plan: agent.plan, connection: agent.connection, stale: agent.stale === true, checked_at: agent.checked_at,
+      windows: agent.windows.map(win => ({label: win.label, remaining_percent: win.remaining_percent, remaining_amount: win.remaining_amount, resets_at: win.resets_at, expired: win.expired === true}))}))};
+    const key = JSON.stringify(payload);
+    if (!force && key === nativeKey && Date.now() - nativeAt < 60000) return;
+    nativeKey = key; nativeAt = Date.now();
+    Promise.resolve(transport.updateWidgets({snapshot: payload})).catch(() => { nativeKey = ''; });
+  }
+  // The chat widget on the home screen shows the last few messages; hidden mode keeps them off it.
+  function pushChat(force) {
+    if (typeof transport?.updateWidgets !== 'function' || !summary.chat || !binding) return;
+    const chat = summary.chat, payload = {version: 1, hidden: hideBalances, available: chat.available !== false, reason: chat.reason || null, conversation_id: summary.conversationId || null,
+      messages: Array.isArray(chat.recent) ? chat.recent.map(m => ({role: m.role, text: m.text, at: m.at})) : []};
+    const key = JSON.stringify(payload);
+    if (!force && key === chatKey && Date.now() - chatAt < 60000) return;
+    chatKey = key; chatAt = Date.now();
+    Promise.resolve(transport.updateWidgets({chat: payload})).catch(() => { chatKey = ''; });
+  }
+  function clearAll() {
+    epoch++; lyr = {data: null, at: 0, loading: false}; board = null; boardAt = 0; nativeKey = ''; chatKey = ''; summary = {chat: null, tasks: null}; files = null; filesAt = 0; inputActive = false;
+    try { localStorage.removeItem(KEYS.cache); } catch { /* nothing cached */ }
+    if (typeof transport?.updateWidgets === 'function') Promise.resolve(transport.updateWidgets({clear: true})).catch(() => {});
+    paint();
+  }
+
+  async function refreshFiles(force = false) {
+    if (!online || !binding || filesLoading || !layout.includes('files') || (!force && files && Date.now() - filesAt < FRESH_MS)) return;
+    const mine = epoch; filesLoading = true;
+    try {
+      const response = await transport.request({path: '/v1/files/status', method: 'GET', expected_device_id: binding.device_id, expected_fingerprint: binding.fingerprint});
+      const data = response?.data;
+      if (mine !== epoch || !data || typeof data !== 'object') return;
+      files = {read: data.permissions?.read === true, write: data.permissions?.write === true,
+        active: (Array.isArray(data.transfers) ? data.transfers : []).filter(item => !['completed', 'cancelled', 'failed'].includes(item?.state)).length};
+      filesAt = Date.now();
+    } catch { if (mine === epoch) files = null; }
+    finally { filesLoading = false; if (mine === epoch) paint(); }
+  }
+  async function refresh(force = false) {
+    void refreshFiles(force);
+    if (!supported || !online || !binding || loading || (!force && board && Date.now() - boardAt < FRESH_MS)) return;
+    const mine = epoch; let failed = false; loading = true; paint();
+    try {
+      const response = await transport.request({path: '/v1/widgets' + (force ? '?refresh=1' : ''), method: 'GET', expected_device_id: binding.device_id, expected_fingerprint: binding.fingerprint});
+      if (mine !== epoch) return;
+      if (!validBoard(response?.data)) throw new Error('Invalid widgets');
+      board = response.data; boardAt = Date.now();
+      write(KEYS.cache, {device_id: binding.device_id, fingerprint: binding.fingerprint, at: boardAt, board});
+      pushNative(force);
+    } catch {
+      failed = true;
+    } finally {
+      loading = false; paint();
+      if (failed && mine === epoch) status.textContent = 'No se pudo actualizar. Se muestra el último dato recibido.';
+    }
+  }
+
+  // Repainting replaces the clicked button, so keyboard and screen-reader focus returns to the same control.
+  function save(next, id, act) {
+    layout = cleanLayout(next); write(KEYS.layout, layout); paint();
+    if (layout.includes('files')) void refreshFiles();
+    const row = dialog?.open && id ? [...dialog.querySelectorAll('.widget-pick')].find(item => item.dataset.id === id) : null;
+    const target = row?.querySelector(`[data-act="${act}"]:not(:disabled)`) || row?.querySelector('[data-act="toggle"]');
+    target?.focus();
+  }
+  function paintEditor() {
+    const list = dialog.querySelector('.widget-pick-list'); list.replaceChildren();
+    for (const item of catalog()) {
+      const at = layout.indexOf(item.id), row = el('div', 'widget-pick'); row.dataset.id = item.id; if (item.provider) row.dataset.provider = item.provider;
+      const copy = el('div', 'widget-pick-copy'); copy.append(el('span', 'widget-dot'), el('strong', '', item.title), el('small', 'widget-note', at >= 0 ? `Posición ${at + 1}${sizes[item.id] ? ' · compacto' : ''}` : 'No está en tu pantalla'));
+      const toggle = el('button', '', at >= 0 ? 'Quitar' : 'Añadir'); toggle.type = 'button'; toggle.setAttribute('aria-label', `${at >= 0 ? 'Quitar' : 'Añadir'} widget ${item.title}`);
+      toggle.dataset.act = 'toggle';
+      toggle.addEventListener('click', () => save(at >= 0 ? layout.filter(id => id !== item.id) : [...layout, item.id], item.id, 'toggle'));
+      row.append(copy, toggle);
+      if (at >= 0) {
+        const compact = sizes[item.id] === 'compact', size = el('button', 'widget-move', compact ? 'Normal' : 'Compacto'); size.type = 'button'; size.dataset.act = 'size';
+        size.setAttribute('aria-label', `${compact ? 'Tamaño normal' : 'Tamaño compacto'} del widget ${item.title}`); size.setAttribute('aria-pressed', String(compact));
+        size.addEventListener('click', () => { if (compact) delete sizes[item.id]; else sizes[item.id] = 'compact'; write(KEYS.sizes, sizes); paint(); dialog.querySelector(`[data-id="${item.id}"] [data-act="size"]`)?.focus(); });
+        row.append(size);
+        for (const [label, delta, text] of [['Subir', -1, '↑'], ['Bajar', 1, '↓']]) {
+          const move = el('button', 'widget-move', text); move.type = 'button'; move.setAttribute('aria-label', `${label} widget ${item.title}`);
+          move.disabled = at + delta < 0 || at + delta >= layout.length; move.dataset.act = label;
+          move.addEventListener('click', () => { const next = [...layout]; [next[at], next[at + delta]] = [next[at + delta], next[at]]; save(next, item.id, label); });
+          row.append(move);
+        }
+      }
+      list.append(row);
+    }
+  }
+  const PINS = [['agents', 'Añadir widget de agentes al inicio', 'Planes de Claude, Codex y Antigravity con su antigüedad.'],
+    ['touchpad', 'Añadir ratón al inicio', 'Cruceta, clics y scroll que funcionan sin abrir la app; incluye un botón al touchpad a pantalla completa.'],
+    ['keyboard', 'Añadir teclado al inicio', 'Teclas, atajos (copiar, pegar, deshacer, Alt+Tab, escritorio) y un botón para escribir texto en el PC con el teclado o el dictado del teléfono.'],
+    ['chat', 'Añadir chat al inicio', 'Los últimos mensajes: escribe o dicta desde el inicio, sin abrir la app, y mira la respuesta de Axx en el widget.'],
+    ['avatar', 'Añadir la forma de Axx al inicio', 'Mira su forma, color y acabado y cámbialos desde el inicio; la PC aplica y confirma cada cambio.'],
+    ['status', 'Añadir «Ahora» al inicio', 'Qué suena en tu PC, si Telegram está activo y cuántas aprobaciones esperan, con su antigüedad.'],
+    ['telegram', 'Añadir Telegram al inicio', 'Estado del canal de Telegram de Axx: cuenta, bot, proceso y mensajes. No muestra chats.'],
+    ['lyrics', 'Añadir la letra al inicio', 'La letra sincronizada de lo que suena en el Notch de la PC, línea a línea. Solo si activas «Mostrar la letra» y el Notch tiene sus letras activadas.'],
+    ['media', 'Añadir la música al inicio', 'Qué suena en tu PC con anterior, pausa, siguiente y volumen (usa el control aprobado del teléfono).']];
+  function openEditor() {
+    if (!dialog) {
+      dialog = el('dialog', 'widgets-dialog'); dialog.setAttribute('aria-labelledby', 'widgets-dialog-title');
+      const heading = el('header', 'sheet-heading'), title = el('h2', '', 'Tus widgets'); title.id = 'widgets-dialog-title';
+      const close = el('button', '', '×'); close.type = 'button'; close.setAttribute('aria-label', 'Cerrar widgets'); close.addEventListener('click', () => dialog.close());
+      heading.append(title, close);
+      const reset = el('button', '', 'Restablecer widgets'); reset.type = 'button'; reset.addEventListener('click', () => { sizes = {}; write(KEYS.sizes, sizes); save(DEFAULT_LAYOUT); });
+      const options = el('div', 'widgets-options');
+      const option = (text, checked, onChange) => { const label = el('label', 'widgets-hide'), box = el('input'); box.type = 'checkbox'; box.checked = checked; box.addEventListener('change', () => onChange(box.checked)); label.append(box, ' ' + text); options.append(label); };
+      option('Tomar control al abrir el touchpad', acquireOnOpen, value => { acquireOnOpen = value; write(KEYS.acquire, value); });
+      option('Ocultar saldos y mensajes en los widgets de inicio', hideBalances, value => { hideBalances = value; write(KEYS.hidden, value); pushNative(true); pushChat(true); });
+      option('Mostrar la letra de la canción que suena en la PC (widget Letra)', lyricsOn, value => setLyrics(value));
+      option('Abrir la letra animada sola cuando suene una canción', autoOn, value => { autoOn = value; write(KEYS.auto, value); if (value) maybeAutoOpen(); });
+      if (typeof transport?.setWidgetTheme === 'function') {
+        const label = el('label', 'widgets-hide'), select = el('select'); select.setAttribute('aria-label', 'Aspecto de los widgets de inicio');
+        for (const [value, text] of [['auto', 'Automático (como el teléfono)'], ['light', 'Claro'], ['dark', 'Oscuro']]) { const item = el('option', '', text); item.value = value; select.append(item); }
+        Promise.resolve(transport.getWidgetTheme?.()).then(result => { if (result?.mode) select.value = result.mode; }).catch(() => {});
+        select.addEventListener('change', async () => { try { await transport.setWidgetTheme({mode: select.value}); } catch { select.value = 'auto'; } });
+        label.append('Aspecto de los widgets de inicio ', select); options.append(label);
+      }
+      const home = el('div', 'widgets-home'), homeNote = el('p', 'hint');
+      if (typeof transport?.pinWidget === 'function') {
+        for (const [kind, label, description] of PINS) {
+          const pin = el('button', '', label); pin.type = 'button'; pin.dataset.pin = kind;
+          pin.addEventListener('click', async () => {
+            pin.disabled = true;
+            try { const result = await transport.pinWidget({kind}); if (kind === 'agents' || kind === 'status' || kind === 'telegram' || kind === 'media') pushNative(true); homeNote.textContent = result?.requested ? 'Confirma el widget en tu pantalla de inicio.' : 'Ya está en tu inicio; se actualizó.'; }
+            catch (error) { homeNote.textContent = error?.message || 'Tu pantalla de inicio no permite añadirlo desde Axx.'; }
+            finally { pin.disabled = false; }
+          });
+          home.append(pin, el('p', 'hint', description));
+        }
+        homeNote.textContent = 'Los widgets de Android solo reciben toques, no arrastres: por eso el ratón es una cruceta con clics y scroll, y el touchpad con deslizamiento está a pantalla completa. Cada botón pide el control a la PC, envía la orden y lo suelta.'; home.append(homeNote);
+      } else { homeNote.textContent = 'Los widgets de inicio llegan con una versión nueva de la app de Android.'; home.append(homeNote); }
+      dialog.append(heading, el('p', 'hint', 'Elige qué ver, su tamaño y el orden. Los datos del PC son de lectura; el touchpad usa el control que apruebes en la PC.'), el('div', 'widget-pick-list'), reset, options, home);
+      document.body.append(dialog);
+    }
+    paintEditor(); dialog.showModal();
+  }
+
+  // ---- launch from home-screen widgets ----
+  function runPending() {
+    if (!pendingTarget || !online) return;
+    const target = pendingTarget; pendingTarget = ''; clearTimeout(launchTimer);
+    if (target === 'chat') { goTo('chat'); document.getElementById('draft')?.focus(); return; }
+    goTo('pc');
+    if (target === 'touchpad') openControl('pad');
+  }
+  async function takeLaunchTarget() {
+    if (typeof transport?.launchTarget !== 'function') return;
+    let target = '';
+    try { target = (await transport.launchTarget())?.target; } catch { return; }
+    if (!LAUNCH_TARGETS.includes(target)) return;
+    pendingTarget = target; clearTimeout(launchTimer);
+    // Wait for the first authenticated snapshot; if the PC is unreachable, land on the PC pane and say why.
+    launchTimer = setTimeout(() => { if (pendingTarget && !online) { pendingTarget = ''; goTo('pc'); status.textContent = 'Sin conexión con la PC: el widget no pudo abrir su función.'; } }, 8000);
+    runPending();
+  }
+
+  const cached = read(KEYS.cache, null);
+  Promise.resolve(transport?.profile?.()).then(profile => {
+    if (!profile?.paired) return;
+    binding = {device_id: profile.device_id, fingerprint: profile.fingerprint};
+    syncNativeLyrics();
+    if (cached?.device_id === binding.device_id && cached?.fingerprint === binding.fingerprint && validBoard(cached.board) && Number.isFinite(cached.at)) { board = cached.board; boardAt = cached.at; }
+    paint();
+  }).catch(() => {}).finally(() => void takeLaunchTarget());
+  window.addEventListener('axxLaunchTarget', () => void takeLaunchTarget());
+  window.addEventListener('axxSnapshot', event => {
+    const detail = event.detail || {};
+    if (binding && (binding.device_id !== detail.device_id || binding.fingerprint !== detail.fingerprint)) clearAll();
+    binding = {device_id: detail.device_id, fingerprint: detail.fingerprint}; scopes = Array.isArray(detail.scopes) ? detail.scopes : [];
+    supported = detail.capabilities?.widgets === true; online = true;
+    const tasks = detail.tasks, states = tasks?.states || {};
+    summary = {conversationId: typeof detail.conversation_id === 'string' ? detail.conversation_id : null, chat: detail.chat && typeof detail.chat === 'object' ? detail.chat : null,
+      tasks: tasks ? {total: Number(tasks.total) || 0, active: ACTIVE_TASKS.reduce((sum, key) => sum + (Number(states[key]) || 0), 0), waiting: Number(states.awaiting_approval) || 0, latest: Array.isArray(tasks.latest) ? tasks.latest : []} : null};
+    pushChat(false);
+    if (supported) void refresh(); else { paint(); void refreshFiles(); }
+    runPending();
+  });
+  window.addEventListener('axxOffline', () => { online = false; inputActive = false; paint(); });
+  window.addEventListener('axxInputActive', event => { inputActive = event.detail?.active === true; paint(); });
+  document.getElementById('forget')?.addEventListener('click', () => { binding = null; supported = false; online = false; scopes = []; pendingTarget = ''; clearAll(); }, true);
+  document.getElementById('widgets-edit').addEventListener('click', openEditor);
+  document.getElementById('widgets-refresh')?.addEventListener('click', () => void refresh(true));
+  document.querySelector('[data-pane=pc]')?.addEventListener('click', () => void refresh());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void refresh(); });
+  setInterval(() => { if (!document.hidden && !document.getElementById('pane-pc')?.hidden) void refresh(); }, 30000);
+  paint();
+})();

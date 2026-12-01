@@ -118,5 +118,6 @@ The debug APK and unsigned Windows installer are local artifacts. Source push do
 - [Existing voice contracts](VOZ-REMOTA.md)
 - [Integration map](INTEGRACION.md)
 - [M01–M34 / V01–V72 traceability](TRAZABILIDAD.md)
+- [Phone widgets: in-app board and Android home widget (agents, Telegram, approvals)](WIDGETS-20261129.md)
 
 The full MO-1–MO-7 acceptance plan is not complete. Physical multi-monitor/DPI, all input gestures and interruption cases, spoken command-to-result, remaining file/media flows, mobile Magic Pen/converter control and administrative flows remain open. iOS and MO-8 Internet acceptance remain open; API 37 acceptance remains pending by platform. No simulated test is described as physical Android acceptance.

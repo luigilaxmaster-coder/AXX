@@ -9,6 +9,10 @@ from backend.memory import task_memory
 
 
 class SharedState:
+    # Separate sub-selects let SQLite read each end of the primary key; MIN and MAX in one SELECT scan the whole table.
+    BOUNDS = ('SELECT COALESCE((SELECT MIN(cursor) FROM shared_events),0) AS min_c, '
+              'COALESCE((SELECT MAX(cursor) FROM shared_events),0) AS max_c')
+
     def __init__(self, path):
         self.path = str(path)
         with self.connect() as db:
@@ -220,8 +224,11 @@ class SharedState:
     def snapshot(self, conversation_id=None):
         with self.connect() as db:
             db.execute('BEGIN')
-            db.execute('DELETE FROM shared_messages WHERE at<=?', (time.time()*1000-90*86400000,))
-            db.execute('DELETE FROM shared_events WHERE at<=?', (time.time()-90*86400,))
+            # Both deletes scan unindexed tables (events hold ~11 MB); retention only needs checking every few minutes.
+            if time.monotonic() - getattr(self, '_purged_at', -1e9) > 300:
+                db.execute('DELETE FROM shared_messages WHERE at<=?', (time.time()*1000-90*86400000,))
+                db.execute('DELETE FROM shared_events WHERE at<=?', (time.time()-90*86400,))
+                self._purged_at = time.monotonic()
             if conversation_id is None:
                 conversation_id = db.execute('SELECT conversation_id FROM shared_active_conversation WHERE id=1').fetchone()[0]
             cursor = db.execute('SELECT COALESCE(MAX(cursor),0) FROM shared_events').fetchone()[0]
@@ -262,7 +269,7 @@ class SharedState:
 
     def cursor_bounds(self):
         with self.connect() as db:
-            row = db.execute('SELECT COALESCE(MIN(cursor),0) AS min_c, COALESCE(MAX(cursor),0) AS max_c FROM shared_events').fetchone()
+            row = db.execute(self.BOUNDS).fetchone()
         return int(row['min_c']), int(row['max_c'])
 
     def stream_events(self, cursor, *, include_messages=True, device_id=None):
@@ -270,7 +277,7 @@ class SharedState:
             raise ValueError('Invalid cursor')
         with self.connect() as db:
             db.execute('BEGIN')
-            bounds = db.execute('SELECT COALESCE(MIN(cursor),0) AS min_c, COALESCE(MAX(cursor),0) AS max_c FROM shared_events').fetchone()
+            bounds = db.execute(self.BOUNDS).fetchone()
             min_c, max_c = int(bounds['min_c']), int(bounds['max_c'])
             if cursor > max_c or (cursor > 0 and min_c > cursor + 1):
                 return {'cursor': max_c, 'events': [], 'resync_required': True}

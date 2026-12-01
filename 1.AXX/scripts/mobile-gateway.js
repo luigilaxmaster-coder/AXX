@@ -105,5 +105,42 @@
         finally{selector.disabled=false;}
     };
     $('axx-mobile-always').onchange=async()=>{const checkbox=$('axx-mobile-always');checkbox.disabled=true;try{render(await api('POST','always-access',{enabled:checkbox.checked}));}catch(e){checkbox.checked=!checkbox.checked;$('axx-mobile-status').textContent='No se pudo cambiar el acceso: '+(e.message||e);}finally{checkbox.disabled=false;}};
-    setInterval(()=>void refresh(),2000);setInterval(()=>void syncAppearance(),1000);void refresh();
+    // Title, app and the playing flag leave the PC; artist, album and the playback position leave it only to look up synchronized lyrics,
+    // and only while the owner's Notch lyrics switch is on. Nothing leaves under the Notch privacy curtain.
+    let lastMediaKey='',lastMediaAt=0,lastPosition=0,lastRate=1,lastPlaying=false,mediaSyncing=false;
+    async function syncMedia(){
+        const music=Axx.nativeMusic;
+        if(!enabled||mediaSyncing||!music)return;
+        const hidden=!!Axx.notch?.getPreferences?.().privacyCurtain;
+        const fresh=Date.now()-(music.snapshot?.updatedAt||0);
+        const t=!hidden&&fresh<2500?music.target():null;
+        const num=(v,max)=>Number.isFinite(v)&&v>=0&&v<=max?Math.round(v*100)/100:undefined;
+        const body=hidden?{playing:false,hidden:true}:t?{title:String(t.title||'').slice(0,120)||null,app:String(t.app||'').slice(0,80)||null,playing:!!t.playing}:{playing:false};
+        let position;
+        if(t&&!hidden){
+            const lyricsOn=Axx.musicLyrics?.getState?.().enabled!==false;
+            body.lyrics=lyricsOn;
+            if(lyricsOn){
+                const artist=String(t.subtitle||'').slice(0,300),album=String(t.album||'').slice(0,300),rate=num(t.playbackRate,8)??1,advancing=t.timelineAdvancing!==false;
+                if(artist)body.artist=artist;
+                if(album)body.album=album;
+                const duration=num(t.duration,3600);if(duration!==undefined)body.duration=duration;
+                // the timeline is a few hundred ms old when it is read: advance it to now, like the Notch does for its own lyric clock
+                const base=num(t.time,3600);
+                if(base!==undefined){position=num(Math.min(duration??3600,base+(t.playing&&advancing?fresh/1000*rate:0)),3600);}
+                body.rate=rate;body.advancing=advancing;
+            }
+        }
+        const key=JSON.stringify(body),now=Date.now();
+        // position changes every second by itself; resend it only on a seek, a rate change, a pause/resume or every 10 s
+        const predicted=lastPosition+(lastPlaying?(now-lastMediaAt)/1000*lastRate:0);
+        const jumped=position!==undefined&&Math.abs(position-predicted)>1.5;
+        if(key===lastMediaKey&&now-lastMediaAt<10000&&!jumped)return;
+        if(position!==undefined)body.position=position;
+        mediaSyncing=true;
+        try{await api('POST','media',body);lastMediaKey=key;lastMediaAt=now;lastPosition=position??0;lastRate=body.rate??1;lastPlaying=!!body.playing&&body.advancing!==false;}
+        catch{lastMediaKey='';}
+        finally{mediaSyncing=false;}
+    }
+    setInterval(()=>void refresh(),2000);setInterval(()=>void syncAppearance(),1000);setInterval(()=>void syncMedia(),2000);void refresh();
 })(window.Axx);

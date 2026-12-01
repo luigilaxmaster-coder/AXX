@@ -21,6 +21,12 @@ fn now() -> u128 {
         .unwrap_or_default()
         .as_millis()
 }
+// SMTC positions are anchored at LastUpdatedTime, rather than at our polling time.
+fn timeline_position(position: f64, duration: f64, playing: bool, updated_ms: f64, observed_ms: f64, rate: f64) -> f64 {
+    let elapsed = (observed_ms - updated_ms) / 1000.0;
+    let advance = if playing && elapsed.is_finite() && (0.0..=3600.0).contains(&elapsed) && rate.is_finite() && (0.0..=8.0).contains(&rate) { elapsed * rate } else { 0.0 };
+    (position + advance).max(0.0).min(if duration > 0.0 { duration } else { f64::MAX })
+}
 fn service() -> &'static Service {
     SERVICE.get_or_init(|| {
         let state = Arc::new(Mutex::new(
@@ -318,8 +324,16 @@ mod native {
                                     .and_then(|t| t.StartTime().ok())
                                     .map_or(0, |t| t.Duration);
                                 let seconds = |n: i64| ((n - start) as f64 / 10_000_000.0).max(0.0);
+                                let playing = info.PlaybackStatus()? == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
+                                let rate = info.PlaybackRate().and_then(|v| v.Value()).ok().filter(|v| v.is_finite() && (0.0..=8.0).contains(v)).unwrap_or(1.0);
+                                let duration = t.as_ref().and_then(|t| t.EndTime().ok()).map_or(0.0, |v| seconds(v.Duration));
+                                let updated = t.as_ref().and_then(|t| t.LastUpdatedTime().ok()).map(|v| v.UniversalTime as f64 / 10_000.0 - 11_644_473_600_000.0);
+                                let observed = now() as f64;
+                                let position = t.as_ref().and_then(|t| t.Position().ok()).map_or(0.0, |v| seconds(v.Duration));
+                                let advancing = updated.is_some_and(|v| (0.0..=3_600_000.0).contains(&(observed-v)));
+                                let position = timeline_position(position, duration, playing, updated.unwrap_or(f64::NAN), observed, rate);
                                 Ok(
-                                    json!({"id":id,"app":s.SourceAppUserModelId()?.to_string(),"title":p.as_ref().and_then(|p|p.Title().ok()).map(|p|p.to_string()).unwrap_or_default(),"subtitle":p.as_ref().and_then(|p|p.Artist().ok()).map(|p|p.to_string()).unwrap_or_default(),"playing":info.PlaybackStatus()?==GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing,"canPlay":c.IsPlayEnabled()?,"canPause":c.IsPauseEnabled()?,"canNext":c.IsNextEnabled()?,"canPrevious":c.IsPreviousEnabled()?,"canSeek":c.IsPlaybackPositionEnabled()?,"time":t.as_ref().and_then(|t|t.Position().ok()).map_or(0.0,|t|seconds(t.Duration)),"duration":t.as_ref().and_then(|t|t.EndTime().ok()).map_or(0.0,|t|seconds(t.Duration))}),
+                                    json!({"id":id,"app":s.SourceAppUserModelId()?.to_string(),"title":p.as_ref().and_then(|p|p.Title().ok()).map(|p|p.to_string()).unwrap_or_default(),"subtitle":p.as_ref().and_then(|p|p.Artist().ok()).map(|p|p.to_string()).unwrap_or_default(),"album":p.as_ref().and_then(|p|p.AlbumTitle().ok()).map(|p|p.to_string()).unwrap_or_default(),"playing":playing,"playbackRate":rate,"timelineAdvancing":advancing,"canPlay":c.IsPlayEnabled()?,"canPause":c.IsPauseEnabled()?,"canNext":c.IsNextEnabled()?,"canPrevious":c.IsPreviousEnabled()?,"canSeek":c.IsPlaybackPositionEnabled()?,"time":position,"duration":duration}),
                                 )
                             })();
                             if let Ok(row) = row {
@@ -361,6 +375,16 @@ mod native {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn timeline_tracks_pause_rate_seek_and_invalid_clocks() {
+        assert_eq!(timeline_position(10.0, 60.0, true, 1000.0, 3000.0, 1.0), 12.0);
+        assert_eq!(timeline_position(10.0, 60.0, false, 1000.0, 3000.0, 1.0), 10.0);
+        assert_eq!(timeline_position(4.0, 60.0, true, 3000.0, 3000.0, 1.0), 4.0);
+        assert_eq!(timeline_position(10.0, 60.0, true, 1000.0, 3000.0, 2.0), 14.0);
+        assert_eq!(timeline_position(59.0, 60.0, true, 1000.0, 3000.0, 1.0), 60.0);
+        assert_eq!(timeline_position(10.0, 60.0, true, f64::NAN, 3000.0, 1.0), 10.0);
+        assert_eq!(timeline_position(10.0, 60.0, true, 4000.0, 3000.0, 1.0), 10.0);
+    }
     #[test]
     fn rejects_arbitrary_commands_and_bad_positions() {
         assert!(control("x".into(), "shell".into(), None).is_err());

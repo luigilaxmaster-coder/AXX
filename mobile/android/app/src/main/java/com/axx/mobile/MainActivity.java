@@ -12,7 +12,7 @@ public class MainActivity extends BridgeActivity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (getBridge()!=null) getBridge().triggerWindowJSEvent("axxPairingLink");
+        if (getBridge()!=null) { getBridge().triggerWindowJSEvent("axxPairingLink"); getBridge().triggerWindowJSEvent("axxLaunchTarget"); }
     }
     @Override public void onCreate(Bundle savedInstanceState) {
         registerPlugin(AxxTransportPlugin.class);

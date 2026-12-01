@@ -437,6 +437,25 @@ class ConnectServiceTests(unittest.TestCase):
         self.assertTrue(self.service.execute(self.body('axx.ui.local', {'action': 'time'}))['replayed'])
         self.assertFalse(self.service.ui_claim()['tasks'])
 
+    def test_ui_claim_does_not_reread_finished_or_backend_tasks_on_every_poll(self):
+        self.service.ui_claim(['axx.ui.local'])
+        for n in range(3):
+            self.service.execute(self.body(op=f'history-{n}'))
+        done = self.service.execute(self.body('axx.ui.local', {'action': 'time'}, 'ui-done'))
+        task = self.service.ui_claim()['tasks'][0]
+        self.service.ui_complete({'operation_id': 'ui-done', 'claim_id': task['claim_id'], 'state': 'succeeded',
+                                  'snapshot': {'a': 1}, 'evidence': {'verified': True}})
+        self.service.execute(self.body('axx.ui.local', {'action': 'time'}, 'ui-live'))
+        seen = []
+        original = self.service.get_task
+        self.service.get_task = lambda operation_id: (seen.append(operation_id), original(operation_id))[1]
+        try:
+            claimed = self.service.ui_claim()['tasks']
+        finally:
+            self.service.get_task = original
+        self.assertEqual([t['operation_id'] for t in claimed], ['ui-live'])
+        self.assertEqual(seen, ['ui-live'])
+
     def test_cancellation_before_prepare_and_before_ui_claim(self):
         self.service.cancel_task('before')
         result = self.service.execute(self.body(op='before'))
