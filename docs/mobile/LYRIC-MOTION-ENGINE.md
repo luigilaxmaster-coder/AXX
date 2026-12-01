@@ -72,3 +72,11 @@ Problema encontrado: la app solo pedía la letra si la tarjeta «Letra» estaba 
 - **Gobernador de calidad.** Si los fotogramas se encarecen (media > 9 ms), el escenario retira primero lo más caro (ondas, separación de color, ecos) y luego baja a 30 fps; recupera solo cuando vuelve la calma. El estado se muestra en el Studio («Calidad automática: alta / media / ahorro»).
 - **El widget retoma solo.** La cadena de repintado del widget usa alarmas que no despiertan el móvil: con la pantalla apagada se reprograma a 60 s y, al encenderla, se dispara sola (sin tocar nada); recoge canciones nuevas en unos segundos.
 - **Límite:** con la app cerrada el widget no recibe el cartel de estilo de una canción nueva (lo calcula la app); hasta abrirla muestra la vista de líneas con tu paleta y tipografía.
+
+## Sincronía y aspecto (Android 0.2.30)
+
+- **Por qué el widget iba tarde.** Android no entrega ninguna alarma antes de 5 s desde que se programa (`min_futurity=5 s` en `dumpsys alarm`), tampoco las exactas, y un verso cambia cada 2–4 s: la cadena de repintado, hecha solo con alarmas, llegaba 6 s o más tarde. Medido en el teléfono con una canción de prueba: 6,5 s de retraso por verso.
+- **Qué hace ahora.** Con el teléfono despierto, el paso preciso es un temporizador dentro del proceso (`Handler`); la alarma inexacta y sin despertar sigue siendo solo el latido que reanuda la cadena si el proceso muere o la pantalla estuvo apagada. Sin permisos nuevos. Medido en el teléfono (prueba `lyricChainRepaintsRightWhenEachLineStarts`): el widget se repinta unos 60 ms después del inicio de cada verso.
+- **Adelanto.** El widget y el escenario muestran cada frase 0,25 s / 0,14 s antes de cantarse: una letra que aparece un poco antes se percibe sincronizada, una que aparece después se percibe tarde. El ajuste «Compensación de tiempo» se suma a eso.
+- **Ancla.** La posición que llega del PC se ancla a mitad del viaje de ida y vuelta, no al instante de la respuesta, y la petición periódica corre en otro hilo para que una red lenta no retrase los repintados.
+- **Aspecto.** Fondo con dos campos de color que se desplazan despacio y viñeta (también en el póster del widget), la palabra que se canta brilla y pasa del blanco al acento, tres paletas nuevas (`aurora` por defecto en instalaciones nuevas, `sunset`, `neon`) y un segundo color de acento en las demás.

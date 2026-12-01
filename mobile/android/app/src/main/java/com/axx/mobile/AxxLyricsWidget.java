@@ -62,10 +62,14 @@ public class AxxLyricsWidget extends AppWidgetProvider {
         String key = held == null ? "" : held.optString("track_key", "");
         String path = "/v1/lyrics" + (key.matches("[0-9a-f]{16}") && held.optJSONArray("lines") != null && held.optJSONArray("lines").length() > 0 ? "?have=" + key : "");
         JSONObject next;
+        long sent = System.currentTimeMillis();
         try {
-            next = AxxLyricsStore.merge(AxxPcClient.exchange(profile, path, "GET", null).getJSONObject("data"), held, System.currentTimeMillis());
+            JSONObject answer = AxxPcClient.exchange(profile, path, "GET", null).getJSONObject("data");
+            next = AxxLyricsStore.merge(answer, held, sent + (System.currentTimeMillis() - sent) / 2);   // the PC read the position half a round trip ago, not now
         } catch (IllegalStateException lostLines) {   // the PC said "same" but this phone lost the lines: ask again for everything
-            next = AxxLyricsStore.merge(AxxPcClient.exchange(profile, "/v1/lyrics", "GET", null).getJSONObject("data"), null, System.currentTimeMillis());
+            sent = System.currentTimeMillis();
+            JSONObject answer = AxxPcClient.exchange(profile, "/v1/lyrics", "GET", null).getJSONObject("data");
+            next = AxxLyricsStore.merge(answer, null, sent + (System.currentTimeMillis() - sent) / 2);
         }
         AxxLyricsStore.write(context, next);
         return next;
@@ -96,7 +100,7 @@ public class AxxLyricsWidget extends AppWidgetProvider {
         String message = message(context, state);
         if (message != null) return "Axx · Letra. " + message;
         JSONArray lines = state.optJSONArray("lines");
-        int index = AxxLyricsStore.indexAt(lines, AxxLyricsStore.positionNow(state, System.currentTimeMillis()));
+        int index = AxxLyricsStore.indexAt(lines, AxxLyricsStore.positionShown(state, System.currentTimeMillis()));
         return "Axx · Letra. " + state.optString("title") + ", " + state.optString("artist") + ". " + (index >= 0 ? lines.optJSONArray(index).optString(1) : "");
     }
 
@@ -121,8 +125,27 @@ public class AxxLyricsWidget extends AppWidgetProvider {
         try { return android.graphics.Color.parseColor(value); } catch (IllegalArgumentException | NullPointerException invalid) { return fallback; }
     }
 
+    private static int alpha(int colour, int a) { return (colour & 0x00FFFFFF) | (Math.max(0, Math.min(255, a)) << 24); }
+
+    private static boolean lightSurface(int colour) { return android.graphics.Color.luminance(colour) > 0.5f; }
+
+    /** Two soft colour fields and a vignette behind the words (the same look as the app's stage), clipped to the widget's rounded corners. */
+    private static void backdrop(Canvas canvas, int width, int height, int background, int glow, int echo) {
+        boolean light = lightSurface(background);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float r = Math.max(width, height);
+        p.setShader(new android.graphics.RadialGradient(width * 0.18f, height * 0.12f, r * 0.75f, alpha(glow, light ? 40 : 76), alpha(glow, 0), android.graphics.Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, width, height, p);
+        p.setShader(new android.graphics.RadialGradient(width * 0.86f, height * 0.92f, r * 0.7f, alpha(echo, light ? 30 : 60), alpha(echo, 0), android.graphics.Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, width, height, p);
+        if (!light) {
+            p.setShader(new android.graphics.RadialGradient(width / 2f, height / 2f, r * 0.85f, new int[]{0x00000000, 0x00000000, 0x73000000}, new float[]{0f, 0.4f, 1f}, android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, width, height, p);
+        }
+    }
+
     /** The finished composition of the current phrase, in the style the owner chose in the app's Motion Studio (a poster: a widget cannot animate). */
-    private static boolean poster(Canvas canvas, JSONObject look, JSONObject chunk, int width, int height, float density, int ink, int dim, int accent, int background) {
+    private static boolean poster(Canvas canvas, JSONObject look, JSONObject chunk, int width, int height, float density, int ink, int dim, int accent, int background, int glow) {
         double bw = look.optDouble("W", 320), bh = look.optDouble("H", 190);
         float pad = 8 * density, scale = (float) Math.min((width - 2 * pad) / bw, (height - 2 * pad) / bh), ox = (float) ((width - bw * scale) / 2), oy = (float) ((height - bh * scale) / 2);
         Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -166,8 +189,10 @@ public class AxxLyricsWidget extends AppWidgetProvider {
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(active ? accent : ink);
                 if (!active && i < words.length() - 3) paint.setAlpha(190);
+                if (active && !lightSurface(background)) paint.setShadowLayer(size * 0.35f, 0, 0, glow);   // the word being sung glows
             }
             canvas.drawText(w.optString("t"), 0, -(paint.ascent() + paint.descent()) / 2f, paint);
+            paint.clearShadowLayer();
             canvas.restore();
         }
         return true;
@@ -185,10 +210,15 @@ public class AxxLyricsWidget extends AppWidgetProvider {
         Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        android.graphics.Path corners = new android.graphics.Path();
+        corners.addRoundRect(new RectF(0, 0, width, height), 22 * density, 22 * density, android.graphics.Path.Direction.CW);
+        canvas.clipPath(corners);
         if (surface) {
             paint.setColor(background);
             canvas.drawRoundRect(new RectF(0, 0, width, height), 22 * density, 22 * density, paint);
         }
+        int glow = colourOf(palette, "accent", accent), echo = colourOf(palette, "echo", accent);
+        if (palette != null && state != null && message(context, state) == null) backdrop(canvas, width, height, background, glow, echo);
         TextPaint words = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         float pad = 14 * density, room = width - 2 * pad;
         String message = message(context, state);
@@ -201,9 +231,9 @@ public class AxxLyricsWidget extends AppWidgetProvider {
             return bitmap;
         }
         JSONArray lines = state.optJSONArray("lines");
-        double positionNow = AxxLyricsStore.positionNow(state, System.currentTimeMillis());
+        double positionNow = AxxLyricsStore.positionShown(state, System.currentTimeMillis());
         JSONObject chunk = look != null && !look.optBoolean("reduced", false) ? AxxLyricsStore.chunkAt(look, state.optString("track_key", ""), positionNow * 1000) : null;
-        if (chunk != null && poster(canvas, look, chunk, width, height, density, ink, muted, accent, background)) return bitmap;
+        if (chunk != null && poster(canvas, look, chunk, width, height, density, ink, muted, accent, background, glow)) return bitmap;
         int index = AxxLyricsStore.indexAt(lines, positionNow);
         // header: the song, small
         words.setTypeface(face(look, false));
@@ -218,6 +248,7 @@ public class AxxLyricsWidget extends AppWidgetProvider {
         TextPaint big = new TextPaint(Paint.ANTI_ALIAS_FLAG), side = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         big.setTypeface(face(look, true));
         big.setColor(accent);
+        if (palette != null && !lightSurface(background)) big.setShadowLayer(7 * density, 0, 0, glow);
         side.setTypeface(face(look, false));
         side.setTextSize(13 * density * font);
         StaticLayout up = previous.isEmpty() ? null : wrap(previous, withColor(side, muted, 0.55f), (int) room, 1);

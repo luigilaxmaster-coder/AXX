@@ -550,18 +550,21 @@
   // ---------- palettes, presets ----------
   const PALETTES = {
     monochrome: {bg: '#0b0b0d', text: '#9a9aa3', dim: '#5d5d66', active: '#ffffff', accent: '#d6d6dd', echo: '#ffffff', ambient: '#16161a'},
-    midnight: {bg: '#0a1020', text: '#8fa3c7', dim: '#52627f', active: '#eaf1ff', accent: '#6ea8ff', echo: '#6ea8ff', ambient: '#101a33'},
+    midnight: {bg: '#0a1020', text: '#8fa3c7', dim: '#52627f', active: '#eaf1ff', accent: '#6ea8ff', echo: '#b08cff', ambient: '#101a33'},
+    aurora: {bg: '#060b1a', text: '#a9b8dd', dim: '#5b6a90', active: '#ffffff', accent: '#4df0d0', echo: '#b46bff', ambient: '#0d1630'},
+    sunset: {bg: '#1a0a14', text: '#e8b4a4', dim: '#8f5f66', active: '#fff4ee', accent: '#ff8a4c', echo: '#ff4f8b', ambient: '#2a1020'},
+    neon: {bg: '#07070f', text: '#b3b8d9', dim: '#5d6285', active: '#ffffff', accent: '#ff3df0', echo: '#20e3ff', ambient: '#11112a'},
     'cream-editorial': {bg: '#f2ecdf', text: '#4a4741', dim: '#8b867b', active: '#14120f', accent: '#c4411f', echo: '#c4411f', ambient: '#e8e0cf'},
-    coral: {bg: '#1a0f0f', text: '#d99b8e', dim: '#8a5d55', active: '#fff1ec', accent: '#ff6b57', echo: '#ff6b57', ambient: '#2a1616'},
-    'acid-green': {bg: '#0a0d08', text: '#9fb58a', dim: '#58694b', active: '#c6ff3d', accent: '#c6ff3d', echo: '#c6ff3d', ambient: '#111a0c'},
-    'black-red': {bg: '#0a0a0a', text: '#bdbdbd', dim: '#6b6b6b', active: '#ffffff', accent: '#ff2a2a', echo: '#ff2a2a', ambient: '#150a0a'},
-    lavender: {bg: '#14101f', text: '#b5a8d9', dim: '#6f6490', active: '#f3eeff', accent: '#b48cff', echo: '#b48cff', ambient: '#1d1730'}
+    coral: {bg: '#1a0f0f', text: '#d99b8e', dim: '#8a5d55', active: '#fff1ec', accent: '#ff6b57', echo: '#ffb347', ambient: '#2a1616'},
+    'acid-green': {bg: '#0a0d08', text: '#9fb58a', dim: '#58694b', active: '#c6ff3d', accent: '#c6ff3d', echo: '#3dffc6', ambient: '#111a0c'},
+    'black-red': {bg: '#0a0a0a', text: '#bdbdbd', dim: '#6b6b6b', active: '#ffffff', accent: '#ff2a2a', echo: '#ff8a3d', ambient: '#150a0a'},
+    lavender: {bg: '#14101f', text: '#b5a8d9', dim: '#6f6490', active: '#f3eeff', accent: '#b48cff', echo: '#6ee7ff', ambient: '#1d1730'}
   };
   const luminance = hex => { const v = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
   const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   const mix = (a, b, p) => '#' + [1, 3, 5].map(i => Math.round(lerp(parseInt(a.slice(i, i + 2), 16), parseInt(b.slice(i, i + 2), 16), clamp(p, 0, 1))).toString(16).padStart(2, '0')).join('');
 
-  const DEFAULTS = {v: 1, style: 'adaptive', intensity: 75, speed: 1, palette: 'midnight', rotation: true, echoes: false, estimate: true, reduced: 'auto', fps: 60, density: 'balanced', font: 'system', weight: 700, offset: 0};
+  const DEFAULTS = {v: 1, style: 'adaptive', intensity: 75, speed: 1, palette: 'aurora', rotation: true, echoes: false, estimate: true, reduced: 'auto', fps: 60, density: 'balanced', font: 'system', weight: 700, offset: 0};
   /** Versioned schema: unknown keys are dropped, wrong types or ranges are rejected. Used for presets and for saved settings. */
   function validatePreset(input) {
     if (!input || typeof input !== 'object' || Array.isArray(input) || input.v !== 1) throw new Error('Preset no válido: versión desconocida');
@@ -639,7 +642,7 @@
         if (words.length) chunks.push({s: plan.startMs, e: plan.endMs, style: styleId, words, d});
       }
     });
-    return {version: 1, trackId: track.trackId, W, H, style: cfg.style, font: cfg.font, weight: cfg.weight, palette: {bg: pal.bg, text: pal.text, dim: pal.dim, active: pal.active}, reduced: cfg.intensity === 0, chunks};
+    return {version: 1, trackId: track.trackId, W, H, style: cfg.style, font: cfg.font, weight: cfg.weight, palette: {bg: pal.bg, text: pal.text, dim: pal.dim, active: pal.active, accent: pal.accent, echo: pal.echo}, reduced: cfg.intensity === 0, chunks};
   }
 
   return {snapshot, STYLES, PALETTES, FONTS, DEFAULTS, DEMO_LINES, PlaybackClock, Engine, buildTrack, spring, overshootPercent, layoutWords, flowLayout, gridLayout, stackLayout, planPhrase, sceneAt, direct, validatePreset, contrast, mix, hash, prng, packer, easeOut, graphemes};

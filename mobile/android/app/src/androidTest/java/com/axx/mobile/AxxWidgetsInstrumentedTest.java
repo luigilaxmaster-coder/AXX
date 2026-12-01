@@ -416,7 +416,7 @@ public class AxxWidgetsInstrumentedTest {
             assertEquals(13.0, AxxLyricsStore.positionNow(state, now + 3000), 0.01);   // the phone's own clock moves it on
             assertEquals(1, AxxLyricsStore.indexAt(lines, 10.0));
             assertEquals(2, AxxLyricsStore.indexAt(lines, 13.0));
-            assertEquals(2150L, AxxLyricsStore.msToNextLine(state, now));   // 2 s to the next line, plus a short margin
+            assertEquals(1770L, AxxLyricsStore.msToNextLine(state, now));   // 2 s to the next line, minus the lead the widget shows it early by, plus a short margin
             JSONObject paused = AxxLyricsStore.merge(new JSONObject(answer.toString()).put("playing", false), null, now);
             assertEquals(10.0, AxxLyricsStore.positionNow(paused, now + 60_000), 0.01);   // paused: it does not move
             assertEquals(8000L, AxxLyricsStore.msToNextLine(paused, now));
@@ -472,7 +472,8 @@ public class AxxWidgetsInstrumentedTest {
             AxxLyricsStore.write(context, state);
             AxxLyricsStore.writeLook(context, look);
             Bitmap poster = AxxLyricsWidget.render(context, state, 600, 400, true);
-            assertEquals(0xFF1A0F0F, poster.getPixel(300, 4));   // the owner's palette, not the phone's day/night colours
+            int corner = poster.getPixel(300, 4);   // the owner's palette (a dark coral with its soft glow), not the phone's day/night colours
+            assertTrue(android.graphics.Color.red(corner) > android.graphics.Color.blue(corner) && android.graphics.Color.luminance(corner) < 0.25f);
             assertEquals(key, AxxLyricsStore.readLook(context).getString("trackKey"));
             assertNotNull(AxxLyricsStore.chunkAt(AxxLyricsStore.readLook(context), key, 5000));
             assertNull(AxxLyricsStore.chunkAt(AxxLyricsStore.readLook(context), "ffffffffffffffff", 5000));   // another song: no poster, the plain view is used
@@ -499,6 +500,27 @@ public class AxxWidgetsInstrumentedTest {
         } finally {
             AxxLyricsStore.clear(context);
             AxxLyricsWidget.setEnabled(context, before);
+        }
+    }
+
+    @Test
+    public void lyricChainRepaintsRightWhenEachLineStarts() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        JSONObject held = AxxLyricsStore.read(context);
+        try {
+            JSONArray lines = new JSONArray();
+            for (int i = 0; i < 40; i++) lines.put(new JSONArray().put(1.0 + i * 1.7).put("línea " + i));
+            long now = System.currentTimeMillis();
+            JSONObject state = new JSONObject().put("version", 1).put("state", "synced").put("fetched", now).put("anchor", now).put("track_key", "0123456789abcdef").put("title", "T").put("artist", "A")
+                .put("duration", 200).put("position", 0).put("rate", 1).put("playing", true).put("advancing", true).put("lines", lines);
+            AxxLyricsStore.write(context, state);
+            AxxRefreshReceiver.repaints = 0;
+            AxxRefreshReceiver.lyricsTick(context, false);
+            Thread.sleep(16_000);
+            assertTrue("the chain must keep repainting: " + AxxRefreshReceiver.repaints, AxxRefreshReceiver.repaints >= 8);   // a line every 1.7 s for 16 s
+            assertTrue("the last repaint landed " + AxxRefreshReceiver.lastLateMs + " ms past its line", Math.abs(AxxRefreshReceiver.lastLateMs) < 600);
+        } finally {
+            if (held != null) AxxLyricsStore.write(context, held); else AxxLyricsStore.clear(context);
         }
     }
 }

@@ -89,19 +89,42 @@ public class AxxRefreshReceiver extends BroadcastReceiver {
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /** Arm the next lyric repaint, or cancel the chain when the lyrics are off or no lyrics widget is placed. Inexact and not waking the device. */
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static volatile Context chainContext;
+    private static final Runnable BEAT = () -> {
+        Context app = chainContext;
+        if (app == null) return;
+        try { WORK.execute(() -> { try { lyricsTick(app, false); } catch (Exception ignored) { /* offline: the held lyric stays */ } }); } catch (RejectedExecutionException busy) { /* a step is already running */ }
+    };
+
+    /**
+     * Arm the next lyric repaint, or cancel the chain when the lyrics are off or no lyrics widget is placed.
+     * Android never delivers an alarm sooner than 5 s after it is set (AlarmManager's min_futurity), and lyric lines change every 2-4 s, so while the phone is awake
+     * the precise step is a timer inside this process; the alarm is only the heartbeat that restarts the chain if the process was killed or the CPU slept (so no exact-alarm permission is needed).
+     */
     static void scheduleLyrics(Context context, long delayMs) {
         AlarmManager alarms = context.getSystemService(AlarmManager.class);
         if (alarms == null) return;
         PendingIntent chain = lyricsIntent(context);
+        MAIN.removeCallbacks(BEAT);
         if (!AxxLyricsWidget.enabled(context) || AxxLyricsWidget.count(context) == 0) { alarms.cancel(chain); return; }
-        alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + delayMs, chain);
+        long wait = Math.max(0L, delayMs);
+        if (wait <= 10_000L) { chainContext = context.getApplicationContext(); MAIN.postDelayed(BEAT, wait); }
+        // Inexact and non-waking, like every other alarm of the app: awake, the timer above does the work and each step replaces this one before it fires.
+        alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + (wait <= 10_000L ? Math.max(wait, 5_000L) : wait), chain);
     }
 
     /**
      * One step of the lyric chain: refresh from the PC when the held data is old (only while the phone is awake), repaint, and arm
      * the next step just before the next line. With the screen off the chain stops; a tap or the 10-minute tick starts it again.
      */
+    static volatile int repaints;
+    static volatile long lastLateMs;
+    private static volatile int lastLine = -2;
+    private static volatile long lastFetchAttempt;
+    private static final java.util.concurrent.atomic.AtomicBoolean fetching = new java.util.concurrent.atomic.AtomicBoolean();
+    private static final java.util.concurrent.ExecutorService FETCH = java.util.concurrent.Executors.newSingleThreadExecutor();
+
     static void lyricsTick(Context context, boolean forced) {
         if (!AxxLyricsWidget.enabled(context) || AxxLyricsWidget.count(context) == 0) return;
         android.os.PowerManager power = context.getSystemService(android.os.PowerManager.class);
@@ -109,12 +132,30 @@ public class AxxRefreshReceiver extends BroadcastReceiver {
         JSONObject state = AxxLyricsStore.read(context);
         long now = System.currentTimeMillis(), age = state == null ? Long.MAX_VALUE : now - state.optLong("fetched", 0);
         boolean playing = state != null && state.optBoolean("playing");
-        if (forced || (awake && age > (playing ? 12_000L : 20_000L))) {
+        if (forced) {
             try { state = AxxLyricsWidget.fetch(context); } catch (Exception offline) { /* keep what is held */ }
+        } else if (awake && age > (playing ? 12_000L : 20_000L) && now - lastFetchAttempt > 12_000L && fetching.compareAndSet(false, true)) {
+            lastFetchAttempt = now;   // a slow or failing network never holds up the repaints: the position is re-anchored on a second thread
+            Context app = context.getApplicationContext();
+            FETCH.execute(() -> {
+                try { AxxLyricsWidget.fetch(app); AxxLyricsWidget.refreshAll(app); scheduleLyrics(app, AxxLyricsStore.msToNextLine(AxxLyricsStore.read(app), System.currentTimeMillis())); }
+                catch (Exception offline) { /* keep what is held */ }
+                finally { fetching.set(false); }
+            });
         }
         AxxLyricsWidget.refreshAll(context);
+        if (state != null && state.optBoolean("playing") && state.optJSONArray("lines") != null) {   // how far past the line start the repaint landed (the target is ~20 ms)
+            int at = AxxLyricsStore.indexAt(state.optJSONArray("lines"), AxxLyricsStore.positionShown(state, System.currentTimeMillis()));
+            if (at >= 0 && at != lastLine) {
+                lastLine = at;
+                lastLateMs = Math.round((AxxLyricsStore.positionShown(state, System.currentTimeMillis()) - state.optJSONArray("lines").optJSONArray(at).optDouble(0)) * 1000);
+                repaints++;
+                android.util.Log.d("AxxLyrics", "repaint line=" + at + " late_ms=" + lastLateMs);
+            }
+        }
         // Awake: right before the next line. Asleep: a slow, non-waking alarm only fires once the phone is awake again, so the chain resumes by itself when the screen turns on.
-        scheduleLyrics(context, awake || forced ? AxxLyricsStore.msToNextLine(state, System.currentTimeMillis()) : 60_000L);
+        long next = awake || forced ? AxxLyricsStore.msToNextLine(state, System.currentTimeMillis()) : 60_000L;
+        scheduleLyrics(context, next);
     }
 
     static int dynamicWidgets(Context context) {

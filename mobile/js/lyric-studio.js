@@ -12,6 +12,7 @@
   let cfg; try { cfg = L.validatePreset({...read(KEY, {v: 1}), v: 1}); } catch { cfg = {...L.DEFAULTS}; }
   const save = () => { write(KEY, cfg); window.dispatchEvent(new Event('axxLyricLook')); };
 
+  const LEAD_MS = 140, rgba = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
   const measureCache = new Map(), ctx0 = document.createElement('canvas').getContext('2d');
   const fontOf = (px, c) => `${c.weight} ${Math.max(6, Math.round(px))}px ${L.FONTS[c.font]}`;
   function measure(text, px, c) {
@@ -36,7 +37,9 @@
       for (const k of Object.keys(target)) pal[k] = L.mix(pal[k], target[k], 0.08);                           // palette changes glide instead of cutting
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = pal.bg; ctx.fillRect(0, 0, this.W, this.H);
-      const track = this.source.track(c), tt = t + (c.offset || 0), nodes = track ? this.engine.frame(track, c, this.W, this.H, tt) : [], deco = nodes.deco || [];
+      this.backdrop(t, c, pal);
+      // a lyric that appears a hair before it is sung reads as in sync; one that appears after it reads as late (the offset slider adds to this)
+      const track = this.source.track(c), tt = t + (c.offset || 0) + (this.source.demo ? 0 : LEAD_MS), nodes = track ? this.engine.frame(track, c, this.W, this.H, tt) : [], deco = nodes.deco || [];
       if (track && performance.now() - this.warmAt > 500) { this.warmAt = performance.now(); const w = () => this.engine.warm(track, c, this.W, this.H, tt, 2); (window.requestIdleCallback || (f => setTimeout(f, 0)))(w); }   // the next phrases are planned in idle time
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (const d of deco) if (d.t === 'bar' && d.role === 'ambient' || d.t === 'flash') this.deco(d);        // full-bleed layers sit behind the words
@@ -47,6 +50,14 @@
       }
       const live = nodes.filter(n => n.aria && n.active).map(n => n.text).join(' ');
       if (live && this.onLine) { const line = nodes.filter(n => n.aria).map(n => n.text).join(' '); if (line !== this.lastLine) { this.lastLine = line; this.onLine(line); } }
+    }
+    /** Two soft colour fields that drift slowly behind the words, plus a vignette: depth instead of a flat colour. Still when motion is reduced. */
+    backdrop(t, c, pal) {
+      const ctx = this.ctx, W = this.W, H = this.H, R = Math.max(W, H), light = L.contrast(pal.bg, '#ffffff') < 3, s = c.intensity === 0 ? 0 : t / 1000 * 0.3 * c.speed;
+      const field = (x, y, r, col, a) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, rgba(col, a)); g.addColorStop(1, rgba(col, 0)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); };
+      field(W * (0.18 + 0.14 * Math.sin(s)), H * (0.12 + 0.12 * Math.cos(s * 0.8)), R * 0.75, pal.accent, light ? 0.16 : 0.30);
+      field(W * (0.86 + 0.1 * Math.cos(s * 0.7)), H * (0.92 + 0.08 * Math.sin(s * 1.1)), R * 0.7, pal.echo, light ? 0.12 : 0.24);
+      if (!light) { const v = ctx.createRadialGradient(W / 2, H / 2, R * 0.35, W / 2, H / 2, R * 0.85); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.45)'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H); }
     }
     colour(role, fallback) { return this.palette[role] || this.palette[fallback]; }
     deco(d) {
@@ -89,7 +100,14 @@
         outline(pal.dim, Math.max(1.5, px * 0.03)); ctx.strokeText(text, 0, 0);
         const w = ctx.measureText(text).width; ctx.save(); ctx.beginPath(); ctx.rect(-w / 2, -px, w * (fx.p || 0), px * 2); ctx.clip(); ctx.fillStyle = n.active ? pal.active : pal.accent; ctx.fillText(text, 0, 0); ctx.restore();
         if ((fx.p || 0) >= 1) { ctx.fillStyle = pal.text; ctx.fillText(text, 0, 0); }
-      } else { ctx.fillStyle = fill; ctx.fillText(text, 0, 0); }
+      } else {
+        ctx.fillStyle = fill;
+        if (n.active && c.intensity > 0 && this.quality < 1 && L.contrast(pal.bg, '#ffffff') >= 3) {          // the word being sung glows and turns from white to the accent
+          const g = ctx.createLinearGradient(0, -px / 2, 0, px / 2); g.addColorStop(0, pal.active); g.addColorStop(1, L.mix(pal.active, pal.accent, 0.5)); ctx.fillStyle = g;
+          ctx.shadowColor = pal.accent; ctx.shadowBlur = px * 0.35 * this.dpr;
+        }
+        ctx.fillText(text, 0, 0);
+      }
       ctx.restore();
     }
     /** Vertical strips of the word shifted by a travelling sine: a liquid ripple that is cheap on a 2D canvas. */

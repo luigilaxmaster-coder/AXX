@@ -131,6 +131,11 @@ final class AxxLyricsStore {
             if (!colour(value)) throw new IllegalArgumentException("Invalid lyrics palette");
             palette.put(key, value);
         }
+        for (String key : new String[]{"accent", "echo"}) {   // the two glow colours; older looks have none and fall back to the active colour
+            String value = pal.optString(key, palette.getString("active"));
+            if (!colour(value)) throw new IllegalArgumentException("Invalid lyrics palette");
+            palette.put(key, value);
+        }
         String key = in.optString("trackKey", "");
         JSONObject out = new JSONObject().put("version", 1).put("font", font).put("style", style).put("W", box).put("H", boxH).put("weight", weight).put("palette", palette)
             .put("reduced", in.optBoolean("reduced", false)).put("trackKey", key.matches("[0-9a-f]{16}") ? key : "");
@@ -207,6 +212,11 @@ final class AxxLyricsStore {
         return Math.min(duration > 0 ? duration : 3600, Math.max(0, state.optDouble("position", 0) + moved));
     }
 
+    /** The widget shows a phrase this long before it is sung: the alarm and the repaint take a moment, and an early line reads as in sync while a late one reads as lagging. */
+    static final double LEAD = 0.25;
+
+    static double positionShown(JSONObject state, long now) { return positionNow(state, now) + LEAD; }
+
     /** Index of the line being sung (-1 before the first line). */
     static int indexAt(JSONArray lines, double position) {
         int lo = 0, hi = lines.length();
@@ -217,14 +227,14 @@ final class AxxLyricsStore {
         return lo - 1;
     }
 
-    /** Milliseconds until the next line starts, kept between 1.5 and 8 s so the widget neither lags a line nor wakes up needlessly. */
+    /** Milliseconds until the shown position reaches the next line: the repaint lands LEAD seconds before the line is sung. Between 0.35 and 8 s. */
     static long msToNextLine(JSONObject state, long now) {
         JSONArray lines = state == null ? null : state.optJSONArray("lines");
         if (state == null || lines == null || lines.length() == 0 || !state.optBoolean("playing") || !state.optBoolean("advancing", true)) return 8000;
-        double position = positionNow(state, now);
+        double position = positionShown(state, now);
         int next = indexAt(lines, position) + 1;
         if (next >= lines.length()) return 8000;
         double rate = Math.max(0.25, state.optDouble("rate", 1));
-        return Math.max(1500, Math.min(8000, (long) ((lines.optJSONArray(next).optDouble(0) - position) / rate * 1000) + 150));
+        return Math.max(350, Math.min(8000, (long) ((lines.optJSONArray(next).optDouble(0) - position) / rate * 1000) + 20));
     }
 }
