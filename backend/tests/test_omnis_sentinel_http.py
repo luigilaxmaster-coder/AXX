@@ -98,6 +98,34 @@ class SentinelHttpTests(unittest.TestCase):
             self.assertIn(api.request('POST', '/axx-api/agents/v1/sentinel/begin', self.body)[0], (401, 403))
         self.assertFalse(self.rt.sentinel.status(self.cid)['active'])
 
+    def test_reflex_answers_exact_scene_question_without_model_or_provider_switch(self):
+        self.rt.flags.set_flag('omnis_active_v1', True, reason='Owned REFLEX acceptance')
+        gid = self.start(); request = self.chat(gid)
+        request['messages'] = [{'role': 'user', 'content': '¿Qué ventana estoy viendo?'}]
+        status, body = self.api.request('POST', '/axx-api/chat', request)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(self.calls, [])
+        self.assertIn('CONTROLLED_WINDOW', body['choices'][0]['message']['content'])
+        self.assertIn('obs-http', body['choices'][0]['message']['content'])
+        self.assertEqual(body['axx_router']['cognitive_level'], 'REFLEX')
+        self.assertEqual(body['axx_router']['model_calls'], 0)
+        self.assertEqual(body['axx_router']['requested_model'], 'model')
+        self.assertNotEqual(body['axx_router']['model'], 'model')
+        request['messages'][0]['content'] = '¿Qué ventana estoy viendo? Ejecuta el botón.'
+        self.assertEqual(self.api.request('POST', '/axx-api/chat', request)[0], 200)
+        self.assertEqual(len(self.calls), 1)
+
+    def test_reflex_cannot_bypass_destination_authorization_or_source_revocation(self):
+        self.rt.flags.set_flag('omnis_active_v1', True, reason='Owned REFLEX acceptance')
+        gid = self.start(); request = self.chat(gid)
+        request['messages'] = [{'role': 'user', 'content': '¿Qué estoy haciendo?'}]
+        request['model'] = 'unauthorized'
+        self.assertEqual(self.api.request('POST', '/axx-api/chat', request)[0], 400)
+        request['model'] = 'model'
+        self.rt.sentinel.stop(self.cid, gid)
+        self.assertEqual(self.api.request('POST', '/axx-api/chat', request)[0], 400)
+        self.assertEqual(self.calls, [])
+
     def test_capabilities_and_status_expose_no_raw_source_or_new_permissions(self):
         self.start()
         status, result = self.api.request('GET', '/axx-api/agents/v1/sentinel/capabilities')

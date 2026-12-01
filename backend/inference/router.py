@@ -35,6 +35,8 @@ MIN_TASK_OUTCOMES = 5
 def profile_id(provider):
     # A changed endpoint/model must never inherit the old responder's quality score.
     identity = {key: provider.get(key) for key in ('name', 'base_url', 'model', 'protocol', 'route_kind')}
+    if provider.get('credential_revision') is not None:
+        identity['credential_revision'] = provider['credential_revision']
     if provider.get('kind') == 'freellmapi':
         identity['gateway_member_ids'] = sorted(provider.get('gateway_member_ids', []))
     return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:32]

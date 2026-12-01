@@ -17,11 +17,17 @@ DIR-15,G9,Self Development,PARTIAL,Code Studio y propuestas de fuente existentes
 DIR-16,G10,Identidad visual Notch avatar,PARTIAL,estado Sentinel real en Notch y controles existentes,estados completos del personaje y revision visual integral
 DIR-17,G10,Mobile Companion,PARTIAL,DTO TLS OMNIS y modulo de misiones existente,APK y validacion fisica del candidato
 DIR-18,G11,Optimizacion y eficiencia,PARTIAL,escenas buffers dedup captura compartida sin inferencia por frame,medicion prolongada de todos los componentes integrados
-DIR-19,G11,Mil operaciones controladas,NOT_RUN,verify-omnis-stress.py,ejecutar y conservar recibo de la fuente final
-DIR-20,G11,Treinta minutos concurrentes,NOT_RUN,harness de componentes disponible,ejecucion temporal y cobertura nativa separada
+DIR-19,G11,Mil operaciones controladas,PARTIAL_PASS_COMPONENT,stress-1000-30min.json: 1000 efectos y 1800.141s con hashes de aquella fuente,cobertura host nativo captura proveedores y fuente final
+DIR-20,G11,Treinta minutos concurrentes,PARTIAL_PASS_COMPONENT,stress-1000-30min.json: 1000 efectos y 1800.141s con hashes de aquella fuente,cobertura host nativo captura proveedores y fuente final
 DIR-21,G11,Ocho horas residentes,NOT_RUN,harness de componentes disponible,ejecucion de ocho horas con fuente congelada y host completo
 DIR-22,G12,Entrega reproducible versionada reversible,PARTIAL,build debug aislado sin cambio estable,aceptacion final version SBOM instalador backup rollback y autorizacion
 DIR-23,G0,Compilacion CUA desde fuente,BLOCKED,msvc_spectre_libs no instalado,componentes MSVC Spectre; lectura nativa usa binario oficial verificado
 DIR-24,G0,Licencias y dependencias CUA,PARTIAL,release fijada source SHA y hashes binarios,inventario SBOM final y avisos al empaquetar
 DIR-25,G11,Auditoria independiente integral,PARTIAL,defectos reales corregidos y pruebas focales,revision final de componentes y ciclos completos
 DIR-26,G0,Continuidad del desarrollo,IMPLEMENTED,checkpoints docs recibos y este ledger,actualizar con cada evidencia sin eliminar alcance
+REC-01,G2,REFLEX y latencia por etapa,PARTIAL_PASS_NATIVE,native-reflex-combined.json,streaming eventos OCR regiones distribucion fria
+REC-02,G11,Custodia DPAPI persistente ligada a conexion,PARTIAL_PASS_SOURCE,vault.py y test_credential_vault.py,OAuth migracion general y reversibilidad instalada
+REC-03,G11,Reserva atomica de costes y capacidad humana,PARTIAL_PASS_SOURCE,budget.py y test_inference_budget.py,UI limites vision factura y politica estable
+REC-04,G5,Handoff real Claude Console,PARTIAL_PASS_PROVIDER,receipt-remaining-claude.json,transferencia mutable y otros proveedores
+REC-05,G5,Ollama Cloud inferencia,BLOCKED_AUTH,HTTP 401 una solicitud; outbox unknown preservado,clave autorizada de inferencia funcional sin repetir solicitud
+REC-06,G5,Recuperacion durable tras reiniciar host,PARTIAL_PASS_NATIVE,native-durable-restart.json,ciclo general y bloqueo retorno de foco

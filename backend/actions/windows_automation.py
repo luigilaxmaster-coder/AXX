@@ -39,7 +39,7 @@ def _remember_observation(result):
                 del _observations[key]
         while len(_observations) >= 64:
             del _observations[next(iter(_observations))]
-        _observations[result['observation']['observation_id']] = copy.deepcopy(result)
+        _observations[result['observation']['observation_id']] = copy.deepcopy({k:v for k,v in result.items() if k != 'native_capture'})
 
 
 def observe_geometry(window_id):
@@ -477,7 +477,8 @@ def find_control(window_id, expected_pid, name, cancelled=None):
             'verification': 'semantic_control_selection', 'effect_executed': False}
 
 
-def read_window_content(window_id, expected_pid, expected_title, cancelled=None, *, full_window=False, timeout=None, native_title=False):
+def read_window_content(window_id, expected_pid, expected_title, cancelled=None, *, full_window=False, timeout=None, native_title=False,
+                        include_capture=False, expected_process_started=None):
     if not isinstance(expected_title, str) or not 1 <= len(expected_title) <= 2048:
         raise ValueError('Indica el título observado de la ventana.')
     if type(full_window) is not bool:raise ValueError('Alcance de ventana inválido.')
@@ -486,6 +487,12 @@ def read_window_content(window_id, expected_pid, expected_title, cancelled=None,
              'pid': _positive_int(expected_pid, 'pid'), 'expected_title': expected_title}
     if full_window:payload['include_browser_chrome']=True
     if native_title:payload['expected_native_title']=expected_title
+    if type(include_capture) is not bool: raise ValueError('Captura combinada inválida.')
+    if include_capture:
+        if (not native_title or not isinstance(expected_process_started, str)
+                or not expected_process_started.isdecimal() or len(expected_process_started) > 24):
+            raise ValueError('La captura combinada requiere la instancia y el título nativos.')
+        payload.update(include_capture=True, expected_process_started=expected_process_started)
     if timeout is not None and (type(timeout) not in (int,float) or not 0.25<=timeout<=15):raise ValueError('Tiempo de lectura inválido.')
     result = _uia(payload, cancelled=cancelled, timeout=timeout)
     return summarize_window_content(result)

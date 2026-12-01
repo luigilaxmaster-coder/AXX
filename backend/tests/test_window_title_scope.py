@@ -141,6 +141,55 @@ class WindowTitleScopeTests(unittest.TestCase):
 
 
 class TargetedVisionTests(unittest.TestCase):
+    def test_combined_capture_is_not_repeated_and_raw_frame_is_not_returned_as_evidence(self):
+        geometry, observed, shot = self.frame()
+        bundled = {'process_started': 'birth', 'window_bounds': geometry['window_bounds'], 'jpeg': 'ephemeral'}
+        observed['native_capture'] = bundled
+        with patch.object(uia, 'list_windows', return_value=[{'window_id': 10, 'pid': 20}]), \
+                patch.object(uia, 'observe_geometry', return_value=geometry), \
+                patch.object(uia, 'process_started', return_value='birth'), \
+                patch.object(uia, 'read_window_title', return_value='Selected title'), \
+                patch.object(uia, 'read_window_content', return_value=observed) as read, \
+                patch.object(vision, 'capture', return_value=shot) as capture:
+            _, output = vision.observe({'window_id': 10, 'pid': 20, 'birth': 'birth'}, threading.Event())
+        self.assertTrue(read.call_args.kwargs['include_capture'])
+        self.assertEqual(read.call_args.kwargs['expected_process_started'], 'birth')
+        self.assertIs(capture.call_args.kwargs['captured'], bundled)
+        self.assertNotIn('native_capture', observed); self.assertNotIn('jpeg', json.dumps(output))
+
+    def test_combined_capture_rejects_foreign_birth_geometry_black_frame_and_late_change(self):
+        import base64, io
+        from PIL import Image
+        geometry, observed, _ = self.frame(); event = threading.Event()
+        grant = {'window_id': 10, 'pid': 20, 'birth': 'birth'}
+        def frame(color):
+            stream = io.BytesIO(); Image.new('RGB', (30, 20), color).save(stream, format='JPEG')
+            return {'process_started': 'birth', 'window_bounds': geometry['window_bounds'],
+                'jpeg': base64.b64encode(stream.getvalue()).decode()}
+        valid = frame('white')
+        changed = copy.deepcopy(geometry); changed['window_bounds']['width'] += 1
+        with patch.object(uia, '_windows_api', return_value=(None, None)), \
+                patch.object(vision, '_interactive_session'), \
+                patch.object(uia, 'observe_geometry', return_value=geometry) as after, \
+                patch.object(uia, 'process_started', return_value='birth'), patch.object(uia, 'capture_window') as legacy:
+            for invalid in (dict(valid, process_started='other'), dict(valid, window_bounds=changed['window_bounds']), frame('black')):
+                with self.assertRaises(ValueError): vision.capture(grant, observed['observation'], event, captured=invalid)
+            after.return_value = changed
+            with self.assertRaises(ValueError): vision.capture(grant, observed['observation'], event, captured=valid)
+            legacy.assert_not_called()
+
+    def test_wpf_accessibility_name_does_not_replace_verified_native_window_title(self):
+        geometry, observed, shot = self.frame()
+        observed['window_title'] = 'Pendiente: lote 17'
+        with patch.object(uia, 'list_windows', return_value=[{'window_id': 10, 'pid': 20}]), \
+                patch.object(uia, 'observe_geometry', return_value=geometry), \
+                patch.object(uia, 'process_started', return_value='birth'), \
+                patch.object(uia, 'read_window_title', return_value='Selected title'), \
+                patch.object(uia, 'read_window_content', return_value=observed), patch.object(vision, 'capture', return_value=shot):
+            _, output = vision.observe({'window_id': 10, 'pid': 20, 'birth': 'birth'}, threading.Event())
+        self.assertEqual(output['title'], 'Selected title')
+        self.assertEqual(output['accessible_window_name'], 'Pendiente: lote 17')
+
     def frame(self):
         geometry = {'window_bounds': {'x': 0, 'y': 0, 'width': 300, 'height': 200}, 'monitors': []}
         observed = {'window_title': 'Selected title', 'controls': [], 'observation': geometry | {

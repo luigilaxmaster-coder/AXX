@@ -9,9 +9,11 @@ import re
 import threading
 import urllib.parse
 import urllib.request
+import uuid
 
 from .router import NoRedirect, Router, parse_strict_json, profile_id, source_context_reason
 from backend.auth.chatgpt_auth import _dpapi_encrypt, _dpapi_decrypt
+from .vault import CredentialVault, connection_binding
 
 LOCK = threading.RLock()
 ANTHROPIC_EFFORTS = {
@@ -80,11 +82,18 @@ def credentials_dir(config_path):
 def load_credentials(config_path):
     if os.name != 'nt':
         return
-    for file in credentials_dir(config_path).glob('AXX_API_*.bin'):
+    try: entries = parse_strict_json(Path(config_path).read_bytes()).get('providers', [])
+    except (OSError, ValueError, AttributeError): return
+    vault = CredentialVault(config_path)
+    for entry in entries:
+        reference = entry.get('api_key_env', '')
+        if not reference.startswith('AXX_API_'): continue
         try:
-            os.environ[file.stem] = _dpapi_decrypt(file.read_bytes()).decode('utf-8')
+            if not vault._path(reference).is_file(): continue
+            os.environ[reference] = vault.api_key(entry)
         except Exception:
             # Unreadable keys remain unavailable; never log their content.
+            os.environ.pop(reference, None)
             continue
 
 def public_entries(config):
@@ -169,7 +178,11 @@ def save(body, adapter, config_path):
         key = str(body.get('api_key') or '').strip()
         if len(key) > 8192 or any(ord(c) < 32 for c in key):
             raise ValueError('Clave inválida')
-        env = old['api_key_env'] if old else 'AXX_API_' + hashlib.sha256(name.encode()).hexdigest()[:24].upper()
+        # A replacement key gets a new opaque record. Publishing providers.json
+        # selects it atomically; a failed config write retains the old reference
+        # and protected bytes. Model-only changes retain the existing record.
+        env = ('AXX_API_' + hashlib.sha256((name + uuid.uuid4().hex).encode()).hexdigest()[:24].upper()
+               if key else old['api_key_env'] if old else 'AXX_API_' + hashlib.sha256(name.encode()).hexdigest()[:24].upper())
         local = local_address(urllib.parse.urlsplit(url).hostname)
         # Legacy manual eligibility; automatic mode also requires explicit downstream cost evidence.
         free = local or (kind == 'openrouter' and (model.endswith(':free') or model == 'openrouter/free'))
@@ -190,6 +203,7 @@ def save(body, adapter, config_path):
                 entry.update(free_confirmed=free, cost_evidence='unknown')
         entry.update(name=name, kind=kind, base_url=url, protocol=protocol, model=model, api_key_env=env,
                      capabilities=capabilities)
+        if key: entry['credential_revision'] = int((old or {}).get('credential_revision', 0)) + 1
         if kind == 'gemini':
             if entry['model'].startswith('models/'):
                 entry['model'] = entry['model'].removeprefix('models/')
@@ -243,17 +257,12 @@ def save(body, adapter, config_path):
         if key:
             if os.name != 'nt':
                 raise ValueError('En este sistema configura la clave mediante variables de entorno')
-            directory = credentials_dir(config_path)
-            directory.mkdir(parents=True, exist_ok=True)
-            secret_path = directory / (env + '.bin')
-            tmp = secret_path.with_suffix('.tmp')
-            tmp.write_bytes(_dpapi_encrypt(key.encode('utf-8')))
-            tmp.replace(secret_path)
-            os.environ[env] = key
+            CredentialVault(config_path).put(env, {'api_key': key}, connection_binding(entry))
         path = Path(config_path)
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix('.tmp')
         tmp.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding='utf-8')
         tmp.replace(path)
+        if key: os.environ[env] = key
         adapter.update_config(config)
         return {'ok': True, 'model': model, 'message': 'Conexión guardada. Consulta el catálogo y selecciona el modelo.'}

@@ -28,7 +28,7 @@ def same_target(old, new, x, y):
     return region(old,box)==region(new,box)
 
 
-def capture(grant, identity, event, *, overview=False, hidden=()):
+def capture(grant, identity, event, *, overview=False, hidden=(), captured=None):
     if event.is_set():raise ValueError('Captura cancelada.')
     user,kernel=uia._windows_api();_interactive_session(user,kernel,grant['pid'])
     bounds=identity['window_bounds']
@@ -47,7 +47,9 @@ def capture(grant, identity, event, *, overview=False, hidden=()):
             ImageDraw.Draw(im).rectangle((box['x']-x,box['y']-y,box['x']+box['width']-x,box['y']+box['height']-y),fill='black')
         im.thumbnail((1280,1280),Image.Resampling.LANCZOS);buffer=io.BytesIO();im.convert('RGB').save(buffer,format='JPEG',quality=80);jpeg=buffer.getvalue()
     else:
-        captured=uia.capture_window(grant['window_id'],grant['pid'],grant['birth'],cancelled=event)
+        if captured is None: captured=uia.capture_window(grant['window_id'],grant['pid'],grant['birth'],cancelled=event)
+        elif not isinstance(captured, dict) or captured.get('process_started') != grant['birth']:
+            raise ValueError('La imagen combinada no pertenece al proceso autorizado.')
         if captured['window_bounds']!=bounds:raise ValueError('La geometría cambió durante la captura; observa de nuevo.')
         jpeg=base64.b64decode(captured['jpeg'],validate=True)
     after=uia.observe_geometry(grant['window_id'])
@@ -62,15 +64,18 @@ def capture(grant, identity, event, *, overview=False, hidden=()):
 
 
 def observe(grant,event,*,overview=False,hidden=(),on_observation=None):
+    started = stage = time.perf_counter(); timings = {}
     if on_observation is not None and not callable(on_observation):raise ValueError('Registro de observación inválido.')
     rows=[w for w in uia.list_windows(include_untitled=True,include_titles=False) if w['window_id']==grant['window_id'] and w['pid']==grant['pid']]
     if len(rows)!=1:raise ValueError('La ventana observada ya no existe.')
     geometry=uia.observe_geometry(grant['window_id'])
     if geometry.get('minimized') or uia.process_started(grant['pid'])!=grant['birth']:raise ValueError('La ventana no está disponible para observar.')
     title=uia.read_window_title(grant['window_id'],grant['pid'],grant['birth'],cancelled=event)
+    timings['identity_geometry_title_ms'] = round((time.perf_counter()-stage)*1000,3);stage=time.perf_counter()
     warning=None
     try:
-        if title:observed=uia.read_window_content(grant['window_id'],grant['pid'],title,cancelled=event,full_window=True,timeout=5,native_title=True)
+        if title:observed=uia.read_window_content(grant['window_id'],grant['pid'],title,cancelled=event,full_window=True,timeout=5,native_title=True,
+            **({'include_capture': True, 'expected_process_started': grant['birth']} if not overview else {}))
         else:observed=uia._uia({'operation':'inspect','window_id':grant['window_id'],'pid':grant['pid']},cancelled=event,timeout=5)
     except ValueError as exc:
         if 'UI Automation excedió el límite' not in str(exc) or event.is_set():raise
@@ -80,14 +85,23 @@ def observe(grant,event,*,overview=False,hidden=(),on_observation=None):
             'observation_id':uuid.uuid4().hex,'session_id':uia.OBSERVATION_SESSION_ID,'completed_monotonic':time.monotonic(),'source':'windows_visual'}}
         uia._remember_observation(observed)
     if on_observation is not None:on_observation(observed)
+    timings['accessibility_capture_worker_ms' if 'native_capture' in observed else 'accessibility_ms'] = round((time.perf_counter()-stage)*1000,3)
+    if isinstance(observed.get('worker_timings_ms'), dict): timings['worker_stages'] = observed['worker_timings_ms']
+    stage=time.perf_counter()
     identity=observed['observation']
     if any(identity[k]!=geometry[k] for k in ('window_bounds','monitors')):raise ValueError('La geometría cambió durante la observación.')
-    shot=capture(grant,identity,event,overview=overview,hidden=hidden)
+    bundled = observed.pop('native_capture', None)
+    shot=capture(grant,identity,event,overview=overview,hidden=hidden, **({'captured': bundled} if bundled is not None else {}))
+    timings['capture_validation_ms'] = round((time.perf_counter()-stage)*1000,3);stage=time.perf_counter()
     shot.update(id=identity['observation_id'],observed=observed,overview=overview)
-    output={'observation_id':shot['id'],'window_id':grant['window_id'],'pid':grant['pid'],'title':observed['window_title'],
+    output={'observation_id':shot['id'],'window_id':grant['window_id'],'pid':grant['pid'],'title':title,
+        'accessible_window_name':observed['window_title'],
         'image_width':shot['width'],'image_height':shot['height'],'image_bounds':shot['image_bounds'],'image_scope':'desktop' if overview else 'window',
         'window_bounds':identity['window_bounds'],'truncated':bool(observed.get('truncated')),'focused_control_id':observed.get('focused_control_id'),
         'controls':[{k:r.get(k) for k in ('control_id','automation_id','name','value','text','control_type','bounds','enabled','offscreen','patterns','state','read_only')} for r in observed['controls']],
         'foreground_window_id':identity.get('foreground_window_id'), 'process_name':observed.get('process_name'),
         'image_sha256':shot['hash'],'accessibility_warning':warning}
+    timings['normalization_ms'] = round((time.perf_counter()-stage)*1000,3)
+    timings['total_ms'] = round((time.perf_counter()-started)*1000,3)
+    output['timings_ms'] = timings
     return shot,output

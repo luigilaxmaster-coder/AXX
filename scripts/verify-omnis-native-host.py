@@ -32,10 +32,12 @@ def main():
     parser.add_argument('--operational', action='store_true')
     parser.add_argument('--operational-only', action='store_true', help='Separate I04 vertical receipt; does not certify VS01')
     parser.add_argument('--restart', action='store_true', help='After I04, restart the owned host and verify durable mission state')
+    parser.add_argument('--reflex-only', action='store_true', help='Separate real native REFLEX latency receipt, without model inference or input')
     parser.add_argument('--cua-driver', type=Path)
     parser.add_argument('--output', type=Path, default=ROOT / 'build/omnis/increment-03/native-host.json')
     args = parser.parse_args()
     if args.restart and not (args.operational or args.operational_only): parser.error('--restart requires an I04 vertical')
+    if args.reflex_only and (args.operational or args.operational_only or args.restart): parser.error('Use a separate REFLEX receipt')
     binary = ROOT / 'src-tauri/target/debug/Axx.exe'
     if os.name != 'nt' or not binary.is_file(): raise RuntimeError('Build the isolated debug Windows host first')
     with urllib.request.urlopen('http://127.0.0.1:11434/api/tags', timeout=10) as response:
@@ -69,7 +71,9 @@ def main():
     state_file = runtime / 'source-status.txt'
     tracked = subprocess.run(['git', 'ls-files', '-z', '--', 'backend', '1.AXX', 'src-tauri/src',
         'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'scripts'], cwd=ROOT, check=True, capture_output=True).stdout
-    source_files = sorted(name for name in tracked.decode().split('\0') if name and
+    untracked = subprocess.run(['git', 'ls-files', '--others', '--exclude-standard', '-z', '--', 'backend', '1.AXX', 'scripts'],
+        cwd=ROOT, check=True, capture_output=True).stdout
+    source_files = sorted(name for name in set((tracked + untracked).decode().split('\0')) if name and
         Path(name).suffix in {'.py', '.ps1', '.js', '.cjs', '.css', '.html', '.rs', '.toml', '.lock', '.json', '.cs'})
     source_before = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in source_files}
     target = subprocess.Popen([str(source), str(state_file)], creationflags=subprocess.CREATE_NO_WINDOW)
@@ -163,6 +167,14 @@ def main():
                 print('I04 native restart: durable goal, independent readback and selected watch restored; no grant/effect restored', flush=True)
             for flag in ('omnis_core_v1', 'omnis_sentinel_v1'):
                 page.evaluate('''async flag=>Axx.evolution3.setFlag(flag,true,1,'isolated native VS01','build/omnis/increment-03/native-host.json')''', flag)
+            if args.reflex_only:
+                from omnis_reflex_acceptance import run
+                report['not_tested'].extend(['VS01 model inference in this run', 'Computer Use effects', 'Magic Pen in this run'])
+                report['reflex'] = run(page, request, appdata, target.pid, state_file, args.model)
+                assert source_before == {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in source_files}
+                report.update(result='PASS_NATIVE_REFLEX_LATENCY', source_hashes=source_before)
+                print('Native REFLEX latency passed without provider inference', flush=True)
+                return
             page.evaluate('''async model=>{const c=Axx.companion;Object.assign(c.data.prefs,{
                 provider:'bridge',apiConnection:'ollama-local',model,selection_mode:'manual',voiceRead:false,keepHistory:true});
                 c.save();c.syncPreferences();await c.connect();c.openChat();}''', args.model)

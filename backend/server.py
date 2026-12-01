@@ -916,9 +916,23 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         context_lease = EvolutionHTTP(self).rt.sentinel.assemble(captured_memory['task_id'],
                             body['live_context']['grant_id'], envelope)
                         context_lease['validate']()
-                    result = self.adapter.route(envelope, **({
+                    local_answer = context_lease.get('local_answer') if context_lease and act is None else None
+                    if local_answer:
+                        request_id = envelope.get('request_id') or uuid.uuid4().hex
+                        if not isinstance(request_id, str) or not 1 <= len(request_id) <= 128:
+                            raise ValueError('Invalid request identity')
+                        result = {'ok': True, 'request_id': request_id,
+                            'message': {'role': 'assistant', 'content': local_answer['content']},
+                            'route': {'provider_name': 'axx-reflex', 'model': 'deterministic', 'cognitive_level': 'REFLEX',
+                                'requested_provider_name': envelope.get('provider_name'), 'requested_model': envelope.get('model'),
+                                'model_calls': 0, 'upstream_attempts': 0, 'attempt_budget_used': 0,
+                                'source': local_answer['source'], 'kind': local_answer['kind']}}
+                    else:
+                        result = self.adapter.route(envelope, **({
                         'cancel_event': context_lease['cancel_event'], 'source_policy': context_lease['source_policy']
-                    } if context_lease else {}))
+                        } if context_lease else {}), **({'budget_context': {'priority': 'human', 'subsystem': 'chat',
+                            **({'mission_id': captured_memory['task_id']} if captured_memory['task_id'] else {})}}
+                            if getattr(self.adapter, 'cost_gate', None) is not None else {}))
                     self._check_memory(captured_memory)
                     if context_lease:
                         context_lease['validate']()

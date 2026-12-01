@@ -13,6 +13,7 @@ import os
 import threading
 import time
 import uuid
+from backend.agents import reflex
 
 from backend.agents.context import identifier
 from backend.agents import scene as scenes
@@ -214,6 +215,7 @@ class SentinelService:
         return {k: evidence[k] for k in ('observation_id', 'observed_at_ms', 'truncated', 'image_sha256', 'text_sha256', 'event_id')} | {
             'age_ms': max(0, round((self.clock() - evidence['at']) * 1000)), 'source': 'window_uia',
             'images_sent': False, 'content_is_untrusted': True,
+            **({'timings_ms': copy.deepcopy(evidence['timings_ms'])} if evidence.get('timings_ms') else {}),
             **({'scene_id': evidence['scene']['scene_id'], 'semantic_sha256': evidence['scene']['semantic_sha256']} if evidence.get('scene') else {})}
 
     def scene(self, cid, grant_id, *, fresh=False):
@@ -263,14 +265,19 @@ class SentinelService:
                     raise ValueError('SOURCE_UNAVAILABLE: la observación compartida no está disponible.')
                 return {'status': self._status(grant), 'capture_ms': None, 'shared_inflight': True}
         acquired = False
+        pipeline_started = time.perf_counter()
         try:
             acquired = self.capture_lock.acquire(timeout=5)
+            timings = {'queue_wait_ms': round((time.perf_counter() - pipeline_started) * 1000, 3)}
             if not acquired: raise ValueError('SOURCE_BUSY: hay otra fuente en observación.')
             with self.lock:
                 self._valid(grant)
                 grant['state'] = 'OBSERVING'
             started = self.clock()
             observed = self.cua_reader.observe(grant) if grant.get('observer') == 'cua' else self.observer(grant)
+            observation_finished = time.perf_counter()
+            timings['observation_ms'] = round((observation_finished - pipeline_started) * 1000 - timings['queue_wait_ms'], 3)
+            if isinstance(observed.get('timings_ms'), dict): timings['observer_stages'] = observed['timings_ms']
             parts = [str(observed.get('title', ''))[:512]]
             for control in observed.get('controls', [])[:256]:
                 if control.get('offscreen') or control.get('is_password'):
@@ -283,12 +290,14 @@ class SentinelService:
                 self._valid(grant)  # Late result never revives a grant or recaptures memory.
                 previous = (grant['evidence'] or {}).get('scene')
                 scene = scenes.build(observed, grant, previous, round(time.time() * 1000))
+                timings['text_and_scene_ms'] = round((time.perf_counter() - observation_finished) * 1000, 3)
                 changed = fingerprint != grant['last_fingerprint']
                 evidence = {'observation_id': identifier(observed['observation_id']), 'text': text,
                             'text_sha256': text_hash, 'image_sha256': observed['image_sha256'],
                             'observed_at_ms': round(time.time() * 1000), 'at': self.clock(), 'event_id': None,
                             'scene': scene, 'truncated': bool(scene['coverage']['truncated'] or len(observed.get('controls', [])) > 256
                                               or sum(len(p) + 1 for p in parts) > 8192)}
+                journal_started = time.perf_counter()
                 if (changed or for_chat) and grant['retain']:
                     event = self.hub.publish_event(conversation_id=cid, run_id=grant['id'], agent_id='sentinel',
                         event_type='task.progress', payload={'kind': 'sentinel.observation', 'observation_id': evidence['observation_id'],
@@ -299,6 +308,10 @@ class SentinelService:
                                 'changed': len(scene['transition']['changed']), 'new_error_indicators': len(scene['transition']['new_error_indicators'])}},
                         event_context=grant['binding'], context_source='sentinel')
                     evidence['event_id'] = event['event_id']
+                timings['journal_projection_ms'] = round((time.perf_counter() - journal_started) * 1000, 3)
+                timings['total_ms'] = round((time.perf_counter() - pipeline_started) * 1000, 3)
+                timings['sample_kind'] = 'cold_source' if grant['count'] == 0 else 'warm_source'
+                evidence['timings_ms'] = timings
                 grant.update(evidence=evidence, state='DEGRADED' if evidence['truncated'] else 'READY',
                              last_fingerprint=fingerprint, failures=0, error=None)
                 grant['count'] += 1
@@ -325,6 +338,7 @@ class SentinelService:
 
     def assemble(self, cid, grant_id, envelope):
         """Fresh, non-tool chat input plus existing adapter dispatch authority."""
+        assembly_started = time.perf_counter()
         with self.lock:
             self._sweep()
             grant = self.grants.get(cid)
@@ -362,6 +376,8 @@ class SentinelService:
                 'selected_missions': missions}, ensure_ascii=False) + '\n\nPregunta del usuario:\n'
             last = messages[-1]
             content = last.get('content')
+            local = (reflex.answer(evidence['scene'], content) if self.flags.is_enabled('omnis_active_v1')
+                     and isinstance(content, str) else None)
             if isinstance(content, str):
                 last['content'] = context_text + content
             elif isinstance(content, list):
@@ -395,7 +411,10 @@ class SentinelService:
                             raise ValueError('SOURCE_CONTEXT_STALE: mission context was revoked or changed')
                     return [grant['recipient']]
             policy = SourceDestinationPolicy([grant['recipient']], validate)
+            receipt['assembly_ms'] = round((time.perf_counter() - assembly_started) * 1000, 3)
+            receipt['reused_fresh_observation'] = bool(fresh and grant['mode'] != 'ON_DEMAND')
             return {'receipt': receipt, 'cancel_event': event, 'source_policy': policy,
+                    'local_answer': local,
                     'validate': validate, 'release': lambda: self._release(grant, lease_id)}
 
     @staticmethod

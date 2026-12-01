@@ -94,3 +94,7 @@ G5,I04-ACK-01,ACK perdido,repetir identificador y cambiar identificador,rechazo 
 G9,I04-EVAL-01,Champion Challenger,casos nuevos pareados y regresión,retener campeón ante fallo sin activación automática,fixture,PASS_FIXTURE,backend/tests/test_omnis_evolution.py; transformaciones puras
 G9,I04-LESSON-01,incidente verificado,fallo y corrección reales del mismo comando,candidato único sin causa inventada ni aprobación,fixture,PASS_FIXTURE,backend/tests/test_omnis_evolution.py
 G10,I04-MOBILE-01,estado compartido móvil,TLS y chat original,rechazar otro chat y revocación sin compartir pantalla,fixture,PASS_FIXTURE,backend/tests/test_mobile_mission_flow.py; sin dispositivo físico
+G2,REC-REFLEX-01,pregunta determinista,40 calientes y 32 concurrentes,cero upstream y procedencia,native,PASS_NATIVE,native-reflex-combined.json; solo preguntas cerradas
+G5,REC-CLAUDE-01,handoff API real,solo requisito original pendiente,ACK modelo y objetivo independientes; replay sin envio,provider,PASS_PROVIDER,cloud-intelligence/receipt-remaining-claude.json
+G5,REC-RESTART-01,reinicio host,runtime propio con objetivo confirmado,nueva instancia relee objetivo sin repetir efectos,native,PASS_NATIVE,native-durable-restart.json
+G11,REC-BUDGET-01,presupuesto atomico,concurrencia y ACK incierto,retener dinero y propietario sin repetir ID,fixture,PASS_FIXTURE,test_inference_budget.py; no prueba factura
