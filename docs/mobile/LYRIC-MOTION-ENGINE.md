@@ -36,3 +36,8 @@ Headless Chromium with a software canvas at 390×844: **0.13 ms average, 0.8 ms 
 
 ## Evidence
 `build/lyric-motion/*.png` (six styles × three timestamps) are written by the browser test from the real canvas. Recorded video was not produced.
+
+## Cómo cambiar el estilo (Android 0.2.26)
+- **Desde el widget «Axx · Letra»:** la tecla **Cambiar estilo** abre la app directamente en el Motion Studio (sin necesitar la PC: sin letra en vivo usa la demostración).
+- **Dentro del Studio:** toca el lienzo, o el botón **Siguiente estilo**, para pasar a Adaptativo → Architectural → Typo Stack → Word Cascade → Beat Impact → Echo → Minimal; el selector «Estilo» lo sigue y la elección se guarda.
+- **Desde la tarjeta Letra** del tablero: botón «Motion Studio».

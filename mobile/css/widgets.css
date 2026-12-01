@@ -69,3 +69,5 @@
 .ms-actions,.ms-presets{display:flex;flex-wrap:wrap;gap:6px}
 .ms-presets textarea{width:100%}
 @media (prefers-reduced-motion:reduce){.ms-canvas{scroll-behavior:auto}}
+.ms-next{justify-self:start;font-weight:700}
+.ms-canvas{cursor:pointer}

@@ -218,7 +218,7 @@ public class AxxTransportPlugin extends Plugin {
         if (target != null) {
             intent.removeExtra(AxxShortcutWidget.EXTRA_TARGET);
             boolean fromHistory = (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
-            if (!fromHistory && ("touchpad".equals(target) || "chat".equals(target) || "pc".equals(target))) result.put("target", target);
+            if (!fromHistory && ("touchpad".equals(target) || "chat".equals(target) || "pc".equals(target) || "lyrics-style".equals(target))) result.put("target", target);
         }
         call.resolve(result);
     }

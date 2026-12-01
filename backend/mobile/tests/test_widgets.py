@@ -392,6 +392,17 @@ class ColourContractTests(unittest.TestCase):
         self.assertIn('void setLyricsEnabled', plugin)
         self.assertIn('AxxLyricsWidget.class', plugin)
 
+    def test_lyrics_widget_has_a_style_key_that_opens_the_studio_through_an_allowlisted_target(self):
+        base = ROOT / 'mobile/android/app/src/main'
+        widget = (base / 'java/com/axx/mobile/AxxLyricsWidget.java').read_text(encoding='utf-8')
+        layout = (base / 'res/layout/axx_lyrics_widget.xml').read_text(encoding='utf-8')
+        for view in set(re.findall(r'R\.id\.(lyr_\w+)', widget)):
+            self.assertIn('@+id/' + view + '"', layout, view)
+        self.assertIn('"lyrics-style"', widget)
+        plugin = (base / 'java/com/axx/mobile/AxxTransportPlugin.java').read_text(encoding='utf-8')
+        self.assertIn('"lyrics-style".equals(target)', plugin)   # the only way a tile reaches the web app is this closed list
+        self.assertIn("'lyrics-style'", (ROOT / 'mobile/js/widgets.js').read_text(encoding='utf-8'))
+
     def test_periodic_refresh_is_armed_by_every_dynamic_widget_and_survives_reboot_privately(self):
         base = ROOT / 'mobile/android/app/src/main'
         manifest = (base / 'AndroidManifest.xml').read_text(encoding='utf-8')

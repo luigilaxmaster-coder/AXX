@@ -16,7 +16,6 @@ import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
-import android.view.View;
 import android.widget.RemoteViews;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -105,7 +104,10 @@ public class AxxLyricsWidget extends AppWidgetProvider {
             .setAlignment(Layout.Alignment.ALIGN_CENTER).build();
     }
 
-    static Bitmap render(Context context, JSONObject state, int width, int height) {
+    static Bitmap render(Context context, JSONObject state, int width, int height) { return render(context, state, width, height, true); }
+
+    /** `surface` false when the widget's own layout already paints the rounded background. */
+    static Bitmap render(Context context, JSONObject state, int width, int height, boolean surface) {
         boolean dark = AxxWidgetTheme.dark(context);
         int background = dark ? 0xFF151922 : 0xFFFFFFFF, ink = dark ? 0xFFEDF0F6 : 0xFF202127, muted = dark ? 0xFFA7B0BF : 0xFF666A75;
         float density = context.getResources().getDisplayMetrics().density;
@@ -113,8 +115,10 @@ public class AxxLyricsWidget extends AppWidgetProvider {
         Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setColor(background);
-        canvas.drawRoundRect(new RectF(0, 0, width, height), 22 * density, 22 * density, paint);
+        if (surface) {
+            paint.setColor(background);
+            canvas.drawRoundRect(new RectF(0, 0, width, height), 22 * density, 22 * density, paint);
+        }
         TextPaint words = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         float pad = 14 * density, room = width - 2 * pad;
         String message = message(context, state);
@@ -172,16 +176,20 @@ public class AxxLyricsWidget extends AppWidgetProvider {
         float density = context.getResources().getDisplayMetrics().density;
         int widthDp = options == null ? 250 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250);
         int heightDp = options == null ? 160 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 160);
-        float width = Math.max(150, widthDp) * density, height = Math.max(100, heightDp) * density;
+        float width = Math.max(150, widthDp) * density, height = Math.max(60, heightDp - 52) * density;   // the key row takes the rest
         float shrink = (float) Math.min(1.0, Math.sqrt(MAX_PIXELS / (double) (width * height)));
         JSONObject state = AxxLyricsStore.read(context);
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.axx_agents_widget);
-        views.setImageViewBitmap(R.id.axx_agents_image, render(context, state, Math.round(width * shrink), Math.round(height * shrink)));
-        views.setViewVisibility(R.id.axx_agents_placeholder, View.GONE);
-        views.setContentDescription(R.id.axx_agents_image, description(context, state));
-        // one tap asks the PC again and (re)starts the self-repaint
-        views.setOnClickPendingIntent(R.id.axx_agents_root, PendingIntent.getBroadcast(context, 72,
-            new Intent(context, AxxRefreshReceiver.class).setAction(AxxRefreshReceiver.ACTION).putExtra(AxxRefreshReceiver.EXTRA_WHAT, "lyrics"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.axx_lyrics_widget);
+        views.setImageViewBitmap(R.id.lyr_image, render(context, state, Math.round(width * shrink), Math.round(height * shrink), false));
+        views.setContentDescription(R.id.lyr_image, description(context, state));
+        // the image and ↻ ask the PC again (and restart the self-repaint); "Cambiar estilo" opens the app's Motion Studio
+        PendingIntent refresh = PendingIntent.getBroadcast(context, 72, new Intent(context, AxxRefreshReceiver.class).setAction(AxxRefreshReceiver.ACTION)
+            .putExtra(AxxRefreshReceiver.EXTRA_WHAT, "lyrics"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        views.setOnClickPendingIntent(R.id.lyr_image, refresh);
+        views.setOnClickPendingIntent(R.id.lyr_sync, refresh);
+        views.setOnClickPendingIntent(R.id.lyr_style, PendingIntent.getActivity(context, 73, new Intent(context, MainActivity.class).setAction(Intent.ACTION_MAIN)
+            .putExtra(AxxShortcutWidget.EXTRA_TARGET, "lyrics-style").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        AxxWidgetTheme.style(context, views, new int[]{R.id.lyr_sync}, new int[]{R.id.lyr_style});
         return views;
     }
 

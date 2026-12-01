@@ -444,7 +444,7 @@ public class AxxWidgetsInstrumentedTest {
                 assertEquals(300, AxxLyricsWidget.render(context, state, 300, 110).getWidth());
                 assertNotNull(AxxLyricsWidget.render(context, null, 400, 220));
             }
-            assertNotNull(AxxLyricsWidget.views(context, AppWidgetManager.getInstance(context), 0));
+            assertClickable(inflate(AxxLyricsWidget.views(context, AppWidgetManager.getInstance(context), 0)), new int[]{R.id.lyr_image, R.id.lyr_style, R.id.lyr_sync});
             AxxLyricsWidget.setEnabled(context, true);
             AxxLyricsStore.write(context, state);
             drawToFile(inflate(AxxLyricsWidget.views(context, AppWidgetManager.getInstance(context), 0)), 305, 190, "lyrics.png");

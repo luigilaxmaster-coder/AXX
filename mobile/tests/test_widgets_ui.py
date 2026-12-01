@@ -347,6 +347,23 @@ class WidgetsUI(unittest.TestCase):
         page.get_by_role('button', name='Abrir Motion Studio: letra animada').click()
         self.assertEqual(page.evaluate('AxxLyricStudio.config.palette'), 'coral')
 
+    def test_style_changes_with_a_tap_on_the_canvas_the_button_and_the_widget_launch_target(self):
+        page = self.open_studio()
+        self.assertEqual(page.evaluate('AxxLyricStudio.config.style'), 'adaptive')
+        page.get_by_role('button', name='Siguiente estilo').click()
+        self.assertEqual(page.evaluate('AxxLyricStudio.config.style'), 'architectural')
+        page.locator('.ms-canvas').click()
+        self.assertEqual(page.evaluate('AxxLyricStudio.config.style'), 'typo-stack')
+        self.assertEqual(page.locator('.ms-panel select').first.input_value(), 'typo-stack')   # the selector follows
+        for _ in range(5):
+            page.locator('.ms-canvas').click()
+        self.assertEqual(page.evaluate('AxxLyricStudio.config.style'), 'adaptive')   # it wraps around
+        self.assertEqual(page.evaluate('JSON.parse(localStorage["axx.mobile.lyricmotion.v1"]).style'), 'adaptive')
+        page.get_by_role('button', name='Cerrar Motion Studio').click()
+        # the widget's "Cambiar estilo" key arrives as a launch target and opens the studio without needing the PC
+        page.evaluate('()=>{launchValue="lyrics-style";window.dispatchEvent(new Event("axxLaunchTarget"));}')
+        page.locator('dialog.motion-studio[open]').wait_for()
+
     def test_motion_studio_reduced_motion_draws_no_turns_or_echoes(self):
         page = self.open_studio(reduced=True)
         self.assertEqual(page.evaluate('AxxLyricStudio.stage.effective().intensity'), 0)

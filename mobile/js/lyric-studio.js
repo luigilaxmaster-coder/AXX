@@ -101,7 +101,13 @@
     const panel = el('div', 'ms-panel');
     stage = new Stage(canvas, live); stage.onLine = text => { sr.textContent = text; };
     const apply = (key, value) => { cfg = {...cfg, [key]: value}; save(); };
-    control(panel, 'Estilo', select([['adaptive', 'Adaptativo (director)'], ...Object.entries(L.STYLES).map(([id, s]) => [id, s.label])], cfg.style, v => apply('style', v)));
+    const styleSelect = control(panel, 'Estilo', select([['adaptive', 'Adaptativo (director)'], ...Object.entries(L.STYLES).map(([id, s]) => [id, s.label])], cfg.style, v => apply('style', v)));
+    // quick switch: the button, or a tap on the canvas, moves to the next style (adaptive → each style → adaptive)
+    const order = ['adaptive', ...Object.keys(L.STYLES)];
+    const next = () => { const to = order[(order.indexOf(cfg.style) + 1) % order.length]; apply('style', to); styleSelect.value = to; sr.textContent = 'Estilo: ' + (to === 'adaptive' ? 'Adaptativo' : L.STYLES[to].label); };
+    const nextButton = el('button', 'ms-next', 'Siguiente estilo'); nextButton.type = 'button'; nextButton.addEventListener('click', next);
+    canvas.addEventListener('click', next); canvas.setAttribute('title', 'Toca para cambiar de estilo');
+    panel.prepend(nextButton);
     const intensity = control(panel, 'Intensidad de movimiento', el('input')); intensity.type = 'range'; intensity.min = 0; intensity.max = 100; intensity.value = cfg.intensity; intensity.addEventListener('input', () => apply('intensity', Number(intensity.value)));
     const speed = control(panel, 'Velocidad de transición', el('input')); speed.type = 'range'; speed.min = 0.5; speed.max = 2; speed.step = 0.1; speed.value = cfg.speed; speed.addEventListener('input', () => apply('speed', Number(speed.value)));
     control(panel, 'Paleta', select(Object.keys(L.PALETTES).map(id => [id, id.replace('-', ' ')]), cfg.palette, v => apply('palette', v)));
