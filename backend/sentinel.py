@@ -27,12 +27,17 @@ MAX_GRANTS = 4
 
 
 class SentinelService:
-    def __init__(self, hub, flags, adapter=None, *, observer=None, identity=None, clock=time.monotonic):
+    def __init__(self, hub, flags, adapter=None, *, observer=None, identity=None, clock=time.monotonic, event_factory=None):
         self.hub, self.flags, self.adapter, self.clock = hub, flags, adapter, clock
         self.observer, self.identity = observer or self._observe, identity or self._identity
         self.lock, self.capture_lock = threading.RLock(), threading.Lock()
         self.grants = {}
         self.stopping = threading.Event()
+        self.wakeup = threading.Event()
+        if event_factory is None and observer is None and os.name == 'nt':
+            from backend.actions.window_events import ScopedWindowEvents
+            event_factory = ScopedWindowEvents
+        self.event_factory = event_factory
         self.worker = None  # OFF creates no resident capture worker.
         self.context_supplier = None
         self.cua_reader = None
@@ -142,6 +147,9 @@ class SentinelService:
                      'state': 'READY', 'evidence': None, 'count': 0, 'changes': 0, 'failures': 0,
                      'leases': {}, 'error': None, 'last_fingerprint': None}
             grant['capture_inflight'] = None
+            grant.update(event_watch=None, event_revision=0, source_dirty=False, capture_started=float('-inf'))
+            if self.event_factory is not None and grant['mode'] != 'ON_DEMAND':
+                grant['event_watch'] = self.event_factory(grant['window_id'], grant['pid'], self.wakeup)
             self.grants[cid] = grant
             if self.worker is None:
                 self.worker = threading.Thread(target=self._loop, name='axx-sentinel', daemon=True)
@@ -152,6 +160,7 @@ class SentinelService:
         grant = self.grants.pop(cid, None)
         if grant:
             grant['cancel'].set()
+            if grant.get('event_watch'): grant['event_watch'].close()
             if grant.get('capture_inflight'): grant['capture_inflight'].set()
             grant['evidence'] = None
             for event in grant['leases'].values():
@@ -190,15 +199,31 @@ class SentinelService:
             except ValueError:
                 self._drop(cid)
                 continue
+            self._poll_changes(grant)
             if grant['evidence'] and self.clock() - grant['evidence']['at'] > MAX_AGE:
                 grant['evidence'] = None
                 grant['state'] = 'STALE'
+
+    def _poll_changes(self, grant):
+        watch = grant.get('event_watch')
+        if watch is None: return
+        snapshot = watch.snapshot()
+        if snapshot['revision'] <= grant['event_revision']: return
+        grant['event_revision'] = snapshot['revision']
+        grant['source_dirty'] = True
+        if grant['state'] != 'OBSERVING': grant['state'] = 'STALE'
+        for event in grant['leases'].values(): event.set()
+        # One dirty slot, trailing burst coalescing, and a one-second capture
+        # floor. A continuous event storm cannot postpone observation forever.
+        grant['next'] = min(grant['next'], max(self.clock() + .15, grant['capture_started'] + 1.))
 
     def _status(self, grant):
         evidence = grant['evidence']
         return {'active': True, 'grant_id': grant['id'], 'state': grant['state'], 'mode': grant['mode'],
                 'window_id': grant['window_id'], 'pid': grant['pid'],
                 'observer': grant.get('observer', 'native'),
+                'event_monitor': grant['event_watch'].snapshot() if grant.get('event_watch') else {'state': 'on_demand_or_injected_observer'},
+                'source_dirty': grant.get('source_dirty', False),
                 'retain': grant['retain'], 'send_to_provider': grant['send_to_provider'],
                 'send_mission_context': grant.get('send_mission_context', False),
                 'destination': copy.deepcopy(grant['destination']), 'expires_in': max(0, round(grant['expires'] - self.clock())),
@@ -227,11 +252,13 @@ class SentinelService:
                 raise ValueError('SOURCE_CONTEXT_STALE: fuente no autorizada.')
             self._valid(grant)
             evidence = grant['evidence']
-            needs_capture = not evidence or (fresh and self.clock() - evidence['at'] > 2)
+            needs_capture = not evidence or grant.get('source_dirty') or (fresh and self.clock() - evidence['at'] > 2)
         if needs_capture:
             self.observe(cid, grant_id)
         with self.lock:
             self._valid(grant)
+            self._poll_changes(grant)
+            if grant.get('source_dirty'): raise ValueError('SOURCE_CONTEXT_STALE: la fuente cambió durante la lectura.')
             result = copy.deepcopy(grant['evidence']['scene'])
             result['age_ms'] = max(0, round((self.clock() - grant['evidence']['at']) * 1000))
             return result
@@ -256,6 +283,9 @@ class SentinelService:
                 done = threading.Event()
                 grant['capture_inflight'] = done
                 grant['state'] = 'OBSERVING'
+                grant['capture_started'] = self.clock()
+                self._poll_changes(grant)
+                capture_revision = grant['event_revision']
         if inflight is not None:
             # Same-source readers share the bounded in-flight observation.
             if not inflight.wait(12): raise ValueError('SOURCE_BUSY: la observación autorizada sigue en curso.')
@@ -314,11 +344,17 @@ class SentinelService:
                 evidence['timings_ms'] = timings
                 grant.update(evidence=evidence, state='DEGRADED' if evidence['truncated'] else 'READY',
                              last_fingerprint=fingerprint, failures=0, error=None)
+                grant['source_dirty'] = False
+                if grant.get('event_watch'):
+                    self._poll_changes(grant)
+                    if grant['event_revision'] != capture_revision: grant['state'] = 'STALE'
+                evidence['source_revision'] = capture_revision
                 grant['count'] += 1
                 grant['changes'] += int(changed)
                 interval = MODES[grant['mode']]
                 if interval is not None:
                     grant['next'] = self.clock() + (2. if changed and grant['mode'] == 'ADAPTIVE' else interval)
+                    if grant['source_dirty']: grant['next'] = min(grant['next'], max(self.clock() + .15, grant['capture_started'] + 1.))
                 return {'status': self._status(grant), 'capture_ms': round((self.clock() - started) * 1000)}
         except Exception:
             with self.lock:
@@ -346,7 +382,7 @@ class SentinelService:
                 raise ValueError('SOURCE_DESTINATION_UNAUTHORIZED: falta autorización de envío.')
         with self.lock:
             evidence = grant['evidence']
-            fresh = evidence and self.clock() - evidence['at'] <= 6 and grant['state'] in ('READY', 'DEGRADED', 'OBSERVING')
+            fresh = evidence and not grant.get('source_dirty') and self.clock() - evidence['at'] <= 6 and grant['state'] in ('READY', 'DEGRADED', 'OBSERVING')
         if not fresh or grant['mode'] == 'ON_DEMAND':
             self.observe(cid, grant_id, for_chat=True)
         with self.lock:
@@ -398,7 +434,9 @@ class SentinelService:
             def validate(**_):
                 with self.lock:
                     self._valid(grant)
-                    if event.is_set() or self.clock() - evidence['at'] > MAX_AGE:
+                    self._poll_changes(grant)
+                    if (event.is_set() or self.clock() - evidence['at'] > MAX_AGE or grant.get('source_dirty')
+                            or evidence.get('source_revision', 0) != grant['event_revision']):
                         raise ValueError('SOURCE_CONTEXT_STALE: evidencia caducada o cancelada.')
                     receipt['age_ms'] = max(0, round((self.clock() - evidence['at']) * 1000))
                     if self._recipient(grant['destination']) != grant['recipient']:
@@ -426,7 +464,9 @@ class SentinelService:
             grant['leases'].pop(lease_id, None)
 
     def _loop(self):
-        while not self.stopping.wait(.5):
+        while not self.stopping.is_set():
+            self.wakeup.wait(.25); self.wakeup.clear()
+            if self.stopping.is_set(): break
             with self.lock:
                 self._sweep()
                 due = [(cid, g['id']) for cid, g in self.grants.items() if self.clock() >= g['next']]
@@ -440,6 +480,7 @@ class SentinelService:
 
     def close(self):
         self.stopping.set()
+        self.wakeup.set()
         with self.lock:
             for cid in list(self.grants):
                 self._drop(cid)

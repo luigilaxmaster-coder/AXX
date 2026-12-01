@@ -3,9 +3,13 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
 
 // Two disposable real windows; only the first is authorized by acceptance.
 class SentinelWindow {
+    [DllImport("user32.dll")]
+    static extern void NotifyWinEvent(uint eventId, IntPtr hwnd, int objectId, int childId);
     [STAThread]
     static void Main(string[] args) {
         var app = new Application();
@@ -16,8 +20,17 @@ class SentinelWindow {
             ShowActivated = false, Content = new TextBlock { Text = "EXCLUDED_9F07_SECRET", Margin = new Thickness(20) } };
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         timer.Tick += (s, e) => {
-            if (args.Length == 1 && File.Exists(args[0])) {
-                try { status.Text = File.ReadAllText(args[0]); } catch (IOException) { }
+            if (args.Length >= 1 && File.Exists(args[0])) {
+                try {
+                    string text = File.ReadAllText(args[0]);
+                    if (status.Text != text) {
+                        status.Text = text;
+                        // Explicit optional accessibility instrumentation in this
+                        // owned fixture. Does not imply ordinary WPF/MSAA support.
+                        if (args.Length == 2 && args[1] == "--emit-events")
+                            NotifyWinEvent(0x800E, new WindowInteropHelper(source).Handle, -4, 0);
+                    }
+                } catch (IOException) { }
             }
         };
         timer.Start();

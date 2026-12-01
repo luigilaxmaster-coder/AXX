@@ -231,5 +231,39 @@ class SentinelTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.svc.stop(self.cid, gid)
         self.assertEqual(self.svc.status(self.cid)['grant_id'], new)
 
+    def test_source_events_invalidate_cache_and_old_lease_and_close_with_grant(self):
+        watch = SimpleNamespace(revision=0, closed=False)
+        watch.snapshot = lambda: {'state': 'active', 'revision': watch.revision, 'last_event_monotonic': self.now}
+        watch.close = lambda: setattr(watch, 'closed', True)
+        self.svc.event_factory = lambda *_: watch
+        self.body['mode'] = 'ADAPTIVE'
+        gid = self.begin(); self.svc.observe(self.cid, gid)
+        with self.svc.lock: self.svc.grants[self.cid]['next'] = float('inf')
+        lease = self.svc.assemble(self.cid, gid, self.envelope())
+        watch.revision += 100
+        with self.assertRaisesRegex(ValueError, 'STALE'): lease['validate']()
+        self.assertTrue(lease['cancel_event'].is_set())
+        self.assertTrue(self.svc.status(self.cid)['source_dirty'])
+        self.assertLessEqual(self.svc.grants[self.cid]['next'], self.now + 1)
+        calls = []
+        def fresh(_):
+            calls.append(True); return dict(self.observed, observation_id='after-events')
+        self.svc.observer = fresh
+        scene = self.svc.scene(self.cid, gid, fresh=True)
+        self.assertEqual(calls, [True]); self.assertFalse(self.svc.status(self.cid)['source_dirty'])
+        self.svc.stop(self.cid, gid); self.assertTrue(watch.closed)
+        lease['release']()
+
+    def test_event_during_capture_does_not_publish_a_fresh_scene(self):
+        watch = SimpleNamespace(revision=0, close=lambda: None)
+        watch.snapshot = lambda: {'state': 'active', 'revision': watch.revision, 'last_event_monotonic': self.now}
+        self.svc.event_factory = lambda *_: watch; self.body['mode'] = 'FOCUSED'
+        gid = self.begin()
+        def changed(_):
+            watch.revision += 1; return copy.deepcopy(self.observed)
+        self.svc.observer = changed
+        with self.assertRaisesRegex(ValueError, 'STALE'): self.svc.scene(self.cid, gid, fresh=True)
+        self.assertTrue(self.svc.status(self.cid)['source_dirty'])
+
 
 if __name__ == '__main__': unittest.main()

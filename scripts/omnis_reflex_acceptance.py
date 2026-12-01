@@ -13,7 +13,7 @@ def summary(values):
             'max_ms': round(max(ordered), 3), 'method': 'nearest_rank_observed_samples'}
 
 
-def run(page, request, appdata, source_pid, state_file, model):
+def run(page, request, appdata, source_pid, state_file, model, *, event_fixture=False):
     cid = page.evaluate('()=>Axx.chatWorkspace.active.id')
     flag = next(f for f in request('GET', '/axx-api/agents/v1/flags')['flags'] if f['flag_id'] == 'omnis_active_v1')
     request('POST', '/axx-api/agents/v1/flags/set', {'flag_id': flag['flag_id'], 'enabled': True,
@@ -59,14 +59,21 @@ def run(page, request, appdata, source_pid, state_file, model):
                 {'body': body, 'batch': batch})
             assert all(r['route']['cognitive_level'] == 'REFLEX' and r['route']['model_calls'] == 0 for r in results)
             concurrent.extend(r['duration_ms'] for r in results)
-        before = request('GET', path)['evidence']['text_sha256']; changed = time.perf_counter()
+        before_status = request('GET', path)
+        assert before_status['event_monitor']['state'] == 'active', before_status['event_monitor']
+        event_before = before_status['event_monitor']['revision']
+        before = before_status['evidence']['text_sha256']; changed = time.perf_counter()
         state_file.write_text('Verificado: lote 81', encoding='utf-8')
         for _ in range(180):
             current = request('GET', path)
-            if current.get('evidence') and current['evidence']['text_sha256'] != before: break
+            if (current.get('evidence') and current['evidence']['text_sha256'] != before
+                    and not current.get('source_dirty') and current['state'] in ('READY', 'DEGRADED')): break
             page.wait_for_timeout(100)
-        assert current.get('evidence') and current['evidence']['text_sha256'] != before
+        assert (current.get('evidence') and current['evidence']['text_sha256'] != before
+            and not current.get('source_dirty') and current['state'] in ('READY', 'DEGRADED'))
         detection = (time.perf_counter() - changed) * 1000
+        detected_status = current
+        assert current['event_monitor']['revision'] > event_before, 'No native accessibility change event was observed'
         with sqlite3.connect(appdata / 'state.db') as db:
             attempts = db.execute('SELECT COALESCE(SUM(attempts),0) FROM usage').fetchone()[0]
         assert attempts == 0, 'A REFLEX turn consumed upstream inference'
@@ -75,7 +82,11 @@ def run(page, request, appdata, source_pid, state_file, model):
                 'distribution_not_established': True},
             'warm_turns': summary(warm), 'refreshed_turns': summary(refreshed) if refreshed else None,
             'assembly': summary(assembly), 'four_concurrent_turns': summary(concurrent),
-            'change_detection': {'samples': 1, 'elapsed_ms': round(detection, 3), 'stages_ms': current['evidence'].get('timings_ms')},
+            'change_detection': {'samples': 1, 'elapsed_ms': round(detection, 3), 'stages_ms': detected_status['evidence'].get('timings_ms')},
+            'native_events': {'state': current['event_monitor']['state'], 'initial_revision': event_before,
+                'content_change_revision': detected_status['event_monitor']['revision'],
+                'real_event_received': True, 'fixture_emits_accessibility_notifications': event_fixture,
+                'event_content_collected': current['event_monitor']['content_collected']},
             'upstream_attempts': attempts, 'physical_input_performed': False,
             'limitations': ['no provider TTFT measured', 'single cold sample', 'single change-detection sample',
                 'not an eight-hour resident acceptance', 'not proof of complex scene interpretation']}

@@ -33,6 +33,7 @@ def main():
     parser.add_argument('--operational-only', action='store_true', help='Separate I04 vertical receipt; does not certify VS01')
     parser.add_argument('--restart', action='store_true', help='After I04, restart the owned host and verify durable mission state')
     parser.add_argument('--reflex-only', action='store_true', help='Separate real native REFLEX latency receipt, without model inference or input')
+    parser.add_argument('--event-fixture', action='store_true', help='Owned WPF fixture explicitly emits real accessibility notifications')
     parser.add_argument('--cua-driver', type=Path)
     parser.add_argument('--output', type=Path, default=ROOT / 'build/omnis/increment-03/native-host.json')
     args = parser.parse_args()
@@ -76,7 +77,7 @@ def main():
     source_files = sorted(name for name in set((tracked + untracked).decode().split('\0')) if name and
         Path(name).suffix in {'.py', '.ps1', '.js', '.cjs', '.css', '.html', '.rs', '.toml', '.lock', '.json', '.cs'})
     source_before = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in source_files}
-    target = subprocess.Popen([str(source), str(state_file)], creationflags=subprocess.CREATE_NO_WINDOW)
+    target = subprocess.Popen([str(source), str(state_file), *(['--emit-events'] if args.event_fixture else [])], creationflags=subprocess.CREATE_NO_WINDOW)
     host = subprocess.Popen([str(binary)], env=env, cwd=ROOT, creationflags=subprocess.CREATE_NO_WINDOW)
     report = {'result': 'FAIL', 'kind': 'REAL_DEBUG_TAURI_NATIVE_IPC_WINDOW_LOCAL_MODEL', 'model': args.model,
         'binary_sha256': hashlib.sha256(binary.read_bytes()).hexdigest(), 'runtime': str(runtime),
@@ -170,7 +171,8 @@ def main():
             if args.reflex_only:
                 from omnis_reflex_acceptance import run
                 report['not_tested'].extend(['VS01 model inference in this run', 'Computer Use effects', 'Magic Pen in this run'])
-                report['reflex'] = run(page, request, appdata, target.pid, state_file, args.model)
+                report['reflex'] = run(page, request, appdata, target.pid, state_file, args.model,
+                    event_fixture=args.event_fixture)
                 assert source_before == {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in source_files}
                 report.update(result='PASS_NATIVE_REFLEX_LATENCY', source_hashes=source_before)
                 print('Native REFLEX latency passed without provider inference', flush=True)
