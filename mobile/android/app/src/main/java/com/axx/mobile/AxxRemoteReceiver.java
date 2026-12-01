@@ -30,7 +30,8 @@ public class AxxRemoteReceiver extends BroadcastReceiver {
     static final String ACTION = "com.axx.mobile.REMOTE_KEY";
     static final String EXTRA_OP = "op";
     private static final String[] KEYS = {"Escape", "Tab", "Backspace", "Enter", "Delete", "Space", "Meta",
-        "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"};
+        "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown",
+        "MediaPlayPause", "MediaNext", "MediaPrevious", "VolumeUp", "VolumeDown", "VolumeMute"};
     // Shortcuts people actually need from a couch. Nothing that closes or kills windows (no Alt+F4, no Ctrl+Alt+Del).
     private static final String[][] COMBOS = {{"ctrl+c", "Control", "C"}, {"ctrl+v", "Control", "V"}, {"ctrl+x", "Control", "X"},
         {"ctrl+z", "Control", "Z"}, {"ctrl+y", "Control", "Y"}, {"ctrl+a", "Control", "A"}, {"ctrl+s", "Control", "S"},

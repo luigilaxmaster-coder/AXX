@@ -245,7 +245,7 @@ public class AxxTransportPlugin extends Plugin {
         getActivity().runOnUiThread(() -> {
             try {
                 String kind = call.getString("kind");
-                Class<?> widget = "agents".equals(kind) ? AxxAgentsWidget.class : "touchpad".equals(kind) ? AxxTouchpadWidget.class : "chat".equals(kind) ? AxxChatWidget.class : "keyboard".equals(kind) ? AxxKeyboardWidget.class : "avatar".equals(kind) ? AxxAvatarWidget.class : "status".equals(kind) ? AxxStatusWidget.class : null;
+                Class<?> widget = "agents".equals(kind) ? AxxAgentsWidget.class : "touchpad".equals(kind) ? AxxTouchpadWidget.class : "chat".equals(kind) ? AxxChatWidget.class : "keyboard".equals(kind) ? AxxKeyboardWidget.class : "avatar".equals(kind) ? AxxAvatarWidget.class : "status".equals(kind) ? AxxStatusWidget.class : "telegram".equals(kind) ? AxxTelegramWidget.class : "media".equals(kind) ? AxxMediaWidget.class : null;
                 if (widget == null) throw new IllegalArgumentException("Unknown widget");
                 AppWidgetManager manager = getContext().getSystemService(AppWidgetManager.class);
                 if (manager == null || !manager.isRequestPinAppWidgetSupported())

@@ -54,7 +54,9 @@ public class AxxStatusWidget extends AppWidgetProvider {
         JSONObject clean = new JSONObject().put("version", 1).put("hidden", hidden)
             .put("media_state", oneOf(MEDIA, media == null ? "" : media.optString("state", ""), "unavailable"))
             .put("telegram", oneOf(TELEGRAM, telegram == null ? "" : telegram.optString("state", ""), "unavailable"))
-            .put("approvals", Math.max(0, Math.min(99, approvals == null ? 0 : approvals.optInt("pending", 0))));
+            .put("approvals", Math.max(0, Math.min(99, approvals == null ? 0 : approvals.optInt("pending", 0))))
+            .put("tg_account", telegram != null && telegram.optBoolean("account_enabled", false)).put("tg_bot", telegram != null && telegram.optBoolean("bot_enabled", false))
+            .put("tg_worker", telegram != null && telegram.optBoolean("worker_running", false)).put("tg_messages", telegram != null && telegram.optBoolean("messages_admitted", false));
         // Titles stay in the private app file (like the agents' balances); the privacy flag only decides what is painted.
         String pc = text(data, "pc_name", 80), title = text(media, "title", 120), app = text(media, "app", 80);
         if (pc != null) clean.put("pc_name", pc);
@@ -63,13 +65,20 @@ public class AxxStatusWidget extends AppWidgetProvider {
         return clean;
     }
 
+    /** The stored file back into the shape of a /v1/widgets answer, so every read goes through {@link #sanitize} again. */
+    private static JSONObject toData(JSONObject raw) throws JSONException {
+        return new JSONObject().put("pc_name", raw.opt("pc_name")).put("media", new JSONObject().put("state", raw.optString("media_state"))
+            .put("title", raw.opt("title")).put("app", raw.opt("app")))
+            .put("telegram", new JSONObject().put("state", raw.optString("telegram")).put("account_enabled", raw.optBoolean("tg_account")).put("bot_enabled", raw.optBoolean("tg_bot"))
+                .put("worker_running", raw.optBoolean("tg_worker")).put("messages_admitted", raw.optBoolean("tg_messages")))
+            .put("approvals", new JSONObject().put("pending", raw.optInt("approvals")));
+    }
+
     static JSONObject read(Context context) {
         try {
             JSONObject raw = new JSONObject(new String(new AtomicFile(new File(context.getFilesDir(), STATE_FILE)).readFully(), StandardCharsets.UTF_8));
             if (raw.optInt("version", 0) != 1) return null;
-            return sanitize(new JSONObject().put("pc_name", raw.opt("pc_name")).put("media", new JSONObject().put("state", raw.optString("media_state"))
-                .put("title", raw.opt("title")).put("app", raw.opt("app"))).put("telegram", new JSONObject().put("state", raw.optString("telegram")))
-                .put("approvals", new JSONObject().put("pending", raw.optInt("approvals"))), raw.optBoolean("hidden", false)).put("saved_at", raw.optLong("saved_at", 0));
+            return sanitize(toData(raw), raw.optBoolean("hidden", false)).put("saved_at", raw.optLong("saved_at", 0));
         } catch (Exception missingOrCorrupt) {
             return null;
         }
@@ -95,9 +104,7 @@ public class AxxStatusWidget extends AppWidgetProvider {
         JSONObject state = read(context);
         if (state == null || state.optBoolean("hidden", false) == hidden) return;
         try {
-            JSONObject data = new JSONObject().put("pc_name", state.opt("pc_name")).put("media", new JSONObject().put("state", state.optString("media_state"))
-                .put("title", state.opt("title")).put("app", state.opt("app"))).put("telegram", new JSONObject().put("state", state.optString("telegram")))
-                .put("approvals", new JSONObject().put("pending", state.optInt("approvals")));
+            JSONObject data = toData(state);
             JSONObject next = sanitize(data, hidden).put("saved_at", state.optLong("saved_at", 0));
             AtomicFile file = new AtomicFile(new File(context.getFilesDir(), STATE_FILE));
             FileOutputStream output = file.startWrite();
@@ -121,6 +128,8 @@ public class AxxStatusWidget extends AppWidgetProvider {
         AppWidgetManager manager = context.getSystemService(AppWidgetManager.class);
         if (manager == null) return;
         for (int id : manager.getAppWidgetIds(new ComponentName(context, AxxStatusWidget.class))) manager.updateAppWidget(id, views(context, manager, id));
+        AxxTelegramWidget.refreshAll(context);   // the same stored answer feeds the Telegram and the music widgets
+        AxxMediaWidget.refreshAll(context);
     }
 
     private static String age(long savedAt) {

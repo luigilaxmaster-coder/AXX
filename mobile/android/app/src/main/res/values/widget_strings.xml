@@ -8,9 +8,13 @@
     <string name="axx_chat_widget_label">Axx · Chat</string>
     <string name="axx_chat_widget_description">Los últimos mensajes de tu chat con Axx. Escribe o dicta desde el inicio, sin abrir la app, y mira la respuesta aquí.</string>
     <string name="axx_avatar_widget_label">Axx · Forma</string>
-    <string name="axx_avatar_widget_description">Mira la forma, el color y el acabado de Axx y cámbialos desde el inicio. La PC aplica y confirma cada cambio; necesita haber aprobado el control para este teléfono.</string>
+    <string name="axx_avatar_widget_description">Elige entre las 24 formas de Axx con un toque, y su color y acabado, desde el inicio. La PC aplica y confirma cada cambio; necesita haber aprobado el control para este teléfono.</string>
     <string name="axx_status_widget_label">Axx · Ahora</string>
     <string name="axx_status_widget_description">Tu PC de un vistazo: qué suena (la música del Notch), si Telegram está activo y cuántas aprobaciones esperan. Muestra su antigüedad; un toque lo actualiza.</string>
+    <string name="axx_telegram_widget_label">Axx · Telegram</string>
+    <string name="axx_telegram_widget_description">El estado del canal de Telegram de Axx: cuenta, bot, proceso y si llegan mensajes, con su antigüedad. No muestra chats ni textos.</string>
+    <string name="axx_media_widget_label">Axx · Música</string>
+    <string name="axx_media_widget_description">Qué suena en tu PC con anterior, pausa, siguiente y volumen. La PC debe haber aprobado el control para este teléfono.</string>
     <string name="axx_keyboard_widget_label">Axx · Teclado</string>
     <string name="axx_keyboard_widget_description">Esc, Tab, flechas, Copiar, Pegar, Deshacer, Alt+Tab, Escritorio y un botón para escribir texto en tu PC con el teclado o el dictado del teléfono. La PC debe haber aprobado el control para este teléfono.</string>
 </resources>

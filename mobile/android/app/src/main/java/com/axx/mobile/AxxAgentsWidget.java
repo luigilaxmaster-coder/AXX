@@ -211,6 +211,39 @@ public class AxxAgentsWidget extends AppWidgetProvider {
         return out.append(footer(state)).append(".").toString();
     }
 
+    /** "en 3 h 20 min", "en 4 d": time until a window restarts, empty when unknown or already past. */
+    static String countdown(JSONObject window) {
+        if (window == null || !window.has("resets_at")) return "";
+        long minutes = (long) (window.optDouble("resets_at") * 1000 - System.currentTimeMillis()) / 60_000L;
+        if (minutes <= 0) return "";
+        if (minutes < 60) return "en " + minutes + " min";
+        if (minutes < 1440) return "en " + minutes / 60 + " h" + (minutes % 60 == 0 ? "" : " " + minutes % 60 + " min");
+        return "en " + minutes / 1440 + " d" + (minutes % 1440 / 60 == 0 ? "" : " " + minutes % 1440 / 60 + " h");
+    }
+
+    /** The state chip of an agent: what the owner needs to know before trusting the numbers. */
+    static String chip(JSONObject state, JSONObject agent, boolean hidden) {
+        if (hidden) return "Oculto";
+        String connection = agent.optString("connection", "unknown"), old = reportAge(agent);
+        if ("disconnected".equals(connection)) return "Sin sesión";
+        if ("unknown".equals(connection) && agent.optJSONArray("windows").length() == 0) return "Sin dato";
+        if (stale(state, agent)) return old.isEmpty() ? "Dato anterior" : "Dato de hace " + old;
+        return "En vivo";
+    }
+
+    /** Up to two windows that are still running, in the PC's order (5 hours, weekly...). */
+    static java.util.List<JSONObject> liveWindows(JSONObject agent) {
+        java.util.List<JSONObject> out = new java.util.ArrayList<>();
+        JSONArray windows = agent == null ? null : agent.optJSONArray("windows");
+        for (int i = 0; windows != null && i < windows.length() && out.size() < 2; i++) if (!finished(windows.optJSONObject(i))) out.add(windows.optJSONObject(i));
+        return out;
+    }
+
+    private static String windowText(JSONObject window) {
+        if (window.has("remaining_percent")) return window.optString("label", "Cuota") + " · " + Math.round(window.optDouble("remaining_percent")) + "%";
+        return window.optString("label", "Cuota") + " · " + String.format(java.util.Locale.forLanguageTag("es"), "%,.0f", window.optDouble("remaining_amount"));
+    }
+
     static Bitmap render(Context context, JSONObject state, int width, int height) {
         boolean dark = AxxWidgetTheme.dark(context);
         int background = dark ? 0xFF151922 : 0xFFFFFFFF, ink = dark ? 0xFFEDF0F6 : 0xFF202127, muted = dark ? 0xFFA7B0BF : 0xFF666A75, track = dark ? 0xFF2D3544 : 0xFFE5E9F0;
@@ -224,44 +257,80 @@ public class AxxAgentsWidget extends AppWidgetProvider {
         float pad = 12 * density, footer = 16 * density * font, rowHeight = (height - 2 * pad - footer) / PROVIDERS.length;
         JSONArray agents = state == null ? null : state.optJSONArray("agents");
         boolean hidden = state != null && state.optBoolean("hidden", false);
-        paint.setTextSize(13 * density * font);
+        android.text.TextPaint words = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
         if (state == null || agents == null || agents.length() == 0) {
-            paint.setColor(muted);
-            String empty = TextUtils.ellipsize("Abre Axx para cargar tus planes", new android.text.TextPaint(paint), width - 2 * pad, TextUtils.TruncateAt.END).toString();
-            canvas.drawText(empty, pad, height / 2f, paint);
+            words.setTextSize(13 * density * font);
+            words.setColor(muted);
+            canvas.drawText(TextUtils.ellipsize("Abre Axx para cargar tus planes", words, width - 2 * pad, TextUtils.TruncateAt.END).toString(), pad, height / 2f, words);
             return bitmap;
         }
+        boolean roomy = rowHeight >= 54 * density * font;   // two bars with their reset time; otherwise one compact line
         for (int slot = 0; slot < PROVIDERS.length; slot++) {
             JSONObject agent = null;
             for (int i = 0; i < agents.length(); i++) if (PROVIDERS[slot].equals(agents.optJSONObject(i).optString("provider"))) agent = agents.optJSONObject(i);
-            float top = pad + slot * rowHeight, baseline = top + 15 * density * font;
+            float top = pad + slot * rowHeight, baseline = top + 13 * density * font;
             boolean old = agent == null || stale(state, agent);
             paint.setColor(COLORS[slot]);
             paint.setAlpha(old ? 130 : 255);
             canvas.drawCircle(pad + 4.5f * density, baseline - 4.5f * density * font, 4.5f * density, paint);
             paint.setAlpha(255);
-            android.text.TextPaint words = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
-            words.setTextSize(13 * density * font);
-            String shown = agent == null ? "Sin datos" : value(agent, hidden);
+            // header: name, plan, and the state chip on the right
+            String chip = agent == null ? "Sin datos" : chip(state, agent, hidden);
             words.setTypeface(Typeface.DEFAULT);
-            words.setColor(old ? muted : ink);
-            float valueWidth = Math.min(words.measureText(shown), (width - 2 * pad) * 0.5f);
-            canvas.drawText(TextUtils.ellipsize(shown, words, valueWidth, TextUtils.TruncateAt.END).toString(), width - pad - valueWidth, baseline, words);
+            words.setTextSize(11 * density * font);
+            words.setColor(old ? muted : COLORS[slot]);
+            float chipWidth = Math.min(words.measureText(chip), (width - 2 * pad) * 0.45f);
+            canvas.drawText(TextUtils.ellipsize(chip, words, chipWidth, TextUtils.TruncateAt.END).toString(), width - pad - chipWidth, baseline, words);
             words.setTypeface(Typeface.DEFAULT_BOLD);
+            words.setTextSize(13 * density * font);
             words.setColor(ink);
-            float nameRoom = width - 2 * pad - 16 * density - valueWidth - 8 * density;
-            canvas.drawText(TextUtils.ellipsize(NAMES[slot], words, Math.max(0, nameRoom), TextUtils.TruncateAt.END).toString(), pad + 16 * density, baseline, words);
-            if (rowHeight >= 28 * density * font) {
-                float barTop = top + rowHeight - 12 * density, barHeight = 6 * density, barWidth = width - 2 * pad;
+            String plan = agent != null && agent.has("plan") ? agent.optString("plan") : "";
+            float nameRoom = width - 2 * pad - 16 * density - chipWidth - 8 * density;
+            String name = TextUtils.ellipsize(NAMES[slot], words, Math.max(0, nameRoom), TextUtils.TruncateAt.END).toString();
+            canvas.drawText(name, pad + 16 * density, baseline, words);
+            float nameWidth = words.measureText(name);
+            if (!plan.isEmpty() && nameRoom - nameWidth > 28 * density) {
+                words.setTypeface(Typeface.DEFAULT);
+                words.setTextSize(11 * density * font);
+                words.setColor(muted);
+                canvas.drawText(TextUtils.ellipsize(plan, words, nameRoom - nameWidth - 6 * density, TextUtils.TruncateAt.END).toString(), pad + 16 * density + nameWidth + 6 * density, baseline, words);
+            }
+            // windows
+            java.util.List<JSONObject> live = hidden || agent == null ? new java.util.ArrayList<>() : liveWindows(agent);
+            float lineTop = baseline + 4 * density;
+            if (live.isEmpty()) {
+                words.setTypeface(Typeface.DEFAULT);
+                words.setTextSize(12 * density * font);
+                words.setColor(muted);
+                String note = agent == null ? "Sin datos" : value(agent, hidden);
+                if (agent != null && !hidden && agent.optJSONArray("windows").length() == 0) note = "connected".equals(agent.optString("connection")) || "reachable".equals(agent.optString("connection")) ? "Sin cuota informada" : "Conecta su cliente en Axx del PC";
+                canvas.drawText(TextUtils.ellipsize(note, words, width - 2 * pad - 16 * density, TextUtils.TruncateAt.END).toString(), pad + 16 * density, lineTop + 12 * density * font, words);
+                continue;
+            }
+            int columns = roomy ? live.size() : 1;
+            float gap = 10 * density, left = pad + 16 * density, columnWidth = (width - pad - left - gap * (columns - 1)) / columns;
+            for (int k = 0; k < columns; k++) {
+                JSONObject window = live.get(k);
+                float x = left + k * (columnWidth + gap);
+                words.setTypeface(Typeface.DEFAULT);
+                words.setTextSize(11 * density * font);
+                words.setColor(old ? muted : ink);
+                canvas.drawText(TextUtils.ellipsize(windowText(window), words, columnWidth, TextUtils.TruncateAt.END).toString(), x, lineTop + 11 * density * font, words);
+                float barTop = lineTop + 15 * density * font, barHeight = 5 * density;
                 paint.setColor(track);
-                canvas.drawRoundRect(new RectF(pad, barTop, pad + barWidth, barTop + barHeight), 3 * density, 3 * density, paint);
-                JSONObject first = live(agent);
-                if (!hidden && first != null && first.has("remaining_percent")) {
+                canvas.drawRoundRect(new RectF(x, barTop, x + columnWidth, barTop + barHeight), barHeight / 2, barHeight / 2, paint);
+                if (window.has("remaining_percent")) {
+                    float fill = (float) (columnWidth * Math.max(0, Math.min(100, window.optDouble("remaining_percent"))) / 100.0);
                     paint.setColor(COLORS[slot]);
                     paint.setAlpha(old ? 130 : 255);
-                    float fill = (float) (barWidth * Math.max(0, Math.min(100, first.optDouble("remaining_percent"))) / 100.0);
-                    if (fill > 0) canvas.drawRoundRect(new RectF(pad, barTop, pad + Math.max(fill, barHeight), barTop + barHeight), 3 * density, 3 * density, paint);
+                    if (fill > 0) canvas.drawRoundRect(new RectF(x, barTop, x + Math.max(fill, barHeight), barTop + barHeight), barHeight / 2, barHeight / 2, paint);
                     paint.setAlpha(255);
+                }
+                String reset = countdown(window);
+                if (roomy && !reset.isEmpty()) {
+                    words.setTextSize(10 * density * font);
+                    words.setColor(muted);
+                    canvas.drawText(TextUtils.ellipsize("reinicia " + reset, words, columnWidth, TextUtils.TruncateAt.END).toString(), x, barTop + barHeight + 11 * density * font, words);
                 }
             }
         }

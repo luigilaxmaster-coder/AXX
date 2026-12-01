@@ -74,9 +74,9 @@ public class AxxWidgetsInstrumentedTest {
         View avatar = inflate(new RemoteViews(context.getPackageName(), R.layout.axx_avatar_widget));
         float density = context.getResources().getDisplayMetrics().density;
         ((ImageView) avatar.findViewById(R.id.avatar_image)).setImageBitmap(AxxAvatarWidget.render(context,
-            AxxAvatarWidget.sanitize(new JSONObject("{\"version\":1,\"form\":14,\"palette\":3,\"finish\":\"prism\"}")).put("saved_at", System.currentTimeMillis()), Math.round(305 * density), Math.round((260 - 112) * density)));
+            AxxAvatarWidget.sanitize(new JSONObject("{\"version\":1,\"form\":14,\"palette\":3,\"finish\":\"prism\"}")).put("saved_at", System.currentTimeMillis()), Math.round(305 * density), Math.round(96 * density)));
         avatar.findViewById(R.id.avatar_placeholder).setVisibility(View.GONE);
-        drawToFile(avatar, 305, 260, "avatar.png");
+        drawToFile(avatar, 305, 320, "avatar.png");
         View status = inflate(new RemoteViews(context.getPackageName(), R.layout.axx_agents_widget));
         ((ImageView) status.findViewById(R.id.axx_agents_image)).setImageBitmap(AxxStatusWidget.render(context, AxxStatusWidget.sanitize(new JSONObject(
             "{\"pc_name\":\"Mi PC\",\"media\":{\"state\":\"playing\",\"title\":\"Canción de ejemplo\",\"app\":\"Spotify\"},\"telegram\":{\"state\":\"on\"},\"approvals\":{\"pending\":2}}"), false)
@@ -225,8 +225,16 @@ public class AxxWidgetsInstrumentedTest {
 
     @Test public void avatarWidgetInflatesRendersEveryLookAndStepsWrapAround() throws Exception {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
-        View root = inflate(AxxAvatarWidget.views(context, manager, 0));
-        assertClickable(root, new int[]{R.id.avatar_image, R.id.avatar_form_prev, R.id.avatar_form_next, R.id.avatar_palette_prev, R.id.avatar_palette_next, R.id.avatar_finish, R.id.avatar_sync});
+        assertNotNull(AxxAvatarWidget.views(context, manager, 0));   // builds the picker, palettes and finishes without throwing
+        View layout = inflate(new RemoteViews(context.getPackageName(), R.layout.axx_avatar_widget));
+        for (int id : new int[]{R.id.avatar_image, R.id.avatar_sync, R.id.avatar_fin_0, R.id.avatar_fin_1, R.id.avatar_fin_2, R.id.avatar_pal_0, R.id.avatar_pal_8, R.id.avatar_grid}) assertNotNull(layout.findViewById(id));
+        AxxAvatarGridService.Factory factory = new AxxAvatarGridService.Factory(context);
+        factory.onCreate();
+        assertEquals(AxxAvatarClient.FORMS, factory.getCount());
+        for (int form = 0; form < factory.getCount(); form++) {
+            View cell = inflate(factory.getViewAt(form));
+            assertNotNull("form " + form + " has no thumbnail", ((ImageView) cell.findViewById(R.id.grid_thumb)).getDrawable());
+        }
         for (int palette = 0; palette < AxxAvatarClient.PALETTES; palette++) {
             JSONObject look = AxxAvatarWidget.sanitize(new JSONObject().put("version", 1).put("form", (palette * 5) % AxxAvatarClient.FORMS).put("palette", palette).put("finish", "prism")).put("saved_at", System.currentTimeMillis());
             for (int[] size : new int[][]{{600, 260}, {330, 120}, {900, 400}}) assertEquals(size[0], AxxAvatarWidget.render(context, look, size[0], size[1]).getWidth());
@@ -242,6 +250,11 @@ public class AxxWidgetsInstrumentedTest {
         assertEquals("{\"action\":\"settings\",\"form\":0}", AxxAvatarClient.inputs("form+", last).toString());
         assertEquals("{\"action\":\"settings\",\"palette\":8}", AxxAvatarClient.inputs("palette-", last).toString());
         assertEquals("{\"action\":\"finish\",\"finish\":\"obsidian\"}", AxxAvatarClient.inputs("finish", last).toString());
+        assertEquals("{\"action\":\"settings\",\"form\":5}", AxxAvatarClient.inputs("form=5", last).toString());
+        assertEquals("{\"action\":\"settings\",\"palette\":3}", AxxAvatarClient.inputs("palette=3", last).toString());
+        assertEquals("{\"action\":\"finish\",\"finish\":\"prism\"}", AxxAvatarClient.inputs("finish=prism", last).toString());
+        for (String ok : new String[]{"form=0", "form=23", "palette=8", "finish=smoke", "sync", "form+"}) assertTrue(ok, AxxAvatarClient.validStep(ok));
+        for (String no : new String[]{"form=24", "form=-1", "form=1;x", "palette=9", "finish=gold", "finish=", "form=", "../form=1", null}) assertTrue(String.valueOf(no), !AxxAvatarClient.validStep(no));
         for (String bad : new String[]{"delete", "form+1", ""}) {
             try { AxxAvatarClient.inputs(bad, last); fail("unknown step accepted: " + bad); } catch (IllegalArgumentException expected) { /* closed list */ }
         }
@@ -297,7 +310,7 @@ public class AxxWidgetsInstrumentedTest {
                 assertClickable(inflate(new AxxKeyboardWidget().views(context)), new AxxKeyboardWidget().ids());
                 assertClickable(inflate(new AxxTouchpadWidget().views(context)), new AxxTouchpadWidget().ids());
                 assertClickable(inflate(AxxChatWidget.views(context, manager, 0)), new int[]{R.id.chat_write, R.id.chat_refresh});
-                assertClickable(inflate(AxxAvatarWidget.views(context, manager, 0)), new int[]{R.id.avatar_finish, R.id.avatar_form_next});
+                assertNotNull(AxxAvatarWidget.views(context, manager, 0));
                 assertNotNull(AxxStatusWidget.views(context, manager, 0));
             }
             for (String bad : new String[]{"neon", "", "DARK", null}) {
@@ -336,14 +349,36 @@ public class AxxWidgetsInstrumentedTest {
         try {
             AxxWidgetTheme.setMode(context, AxxWidgetTheme.DARK);
             drawToFile(inflate(new AxxKeyboardWidget().views(context)), 305, 330, "keyboard_dark.png");
-            View avatar = inflate(AxxAvatarWidget.views(context, AppWidgetManager.getInstance(context), 0));
-            float density = context.getResources().getDisplayMetrics().density;
-            ((ImageView) avatar.findViewById(R.id.avatar_image)).setImageBitmap(AxxAvatarWidget.render(context,
-                AxxAvatarWidget.sanitize(new JSONObject("{\"version\":1,\"form\":16,\"palette\":1,\"finish\":\"obsidian\"}")).put("saved_at", System.currentTimeMillis()), Math.round(305 * density), Math.round((260 - 112) * density)));
-            avatar.findViewById(R.id.avatar_placeholder).setVisibility(View.GONE);
-            drawToFile(avatar, 305, 260, "avatar_dark.png");
+            drawToFile(inflate(new AxxMediaWidget().views(context)), 305, 200, "media_dark.png");
         } finally {
             AxxWidgetTheme.setMode(context, before);
         }
+    }
+
+    @Test public void mediaWidgetHasSixKeysAndNeverInventsASong() throws Exception {
+        AxxMediaWidget widget = new AxxMediaWidget();
+        View root = inflate(widget.views(context));
+        assertClickable(root, widget.ids());
+        assertEquals(6, widget.ids().length);
+        assertEquals(widget.ids().length, widget.ops().length);
+        JSONObject playing = AxxStatusWidget.sanitize(new JSONObject("{\"pc_name\":\"Mi PC\",\"media\":{\"state\":\"playing\",\"title\":\"Otra Noche\",\"app\":\"Spotify.exe\"}}"), false).put("saved_at", System.currentTimeMillis());
+        assertEquals("Otra Noche", AxxMediaWidget.headline(playing));
+        assertTrue(AxxMediaWidget.detail(playing).startsWith("Suena · Spotify · "));
+        assertEquals("Música oculta", AxxMediaWidget.headline(AxxStatusWidget.sanitize(new JSONObject("{\"media\":{\"state\":\"playing\",\"title\":\"x\"}}"), true)));
+        assertEquals("Música no disponible", AxxMediaWidget.headline(AxxStatusWidget.sanitize(new JSONObject("{}"), false)));
+        assertEquals("Abre Axx para cargar la música", AxxMediaWidget.headline(null));
+        for (JSONObject state : new JSONObject[]{null, playing}) assertEquals(330, AxxMediaWidget.render(context, state, 330, 56).getWidth());
+    }
+
+    @Test public void telegramWidgetExplainsEveryStateWithoutShowingAnyChat() throws Exception {
+        String[][] cases = {{"on", "true", "Funcionando"}, {"on", "false", "Activo, sin proceso"}, {"off", "false", "Apagado"}, {"not_configured", "false", "Sin configurar"}, {"unavailable", "false", "No disponible"}};
+        for (String[] c : cases) {
+            JSONObject state = AxxStatusWidget.sanitize(new JSONObject("{\"telegram\":{\"state\":\"" + c[0] + "\",\"worker_running\":" + c[1] + ",\"account_enabled\":true,\"messages_admitted\":true}}"), false).put("saved_at", System.currentTimeMillis());
+            assertEquals(c[2], AxxTelegramWidget.chip(state));
+            assertNotNull(AxxTelegramWidget.description(state));
+            assertEquals(400, AxxTelegramWidget.render(context, state, 400, 200).getWidth());
+        }
+        assertNotNull(AxxTelegramWidget.render(context, null, 400, 200));
+        assertNotNull(AxxTelegramWidget.views(context, AppWidgetManager.getInstance(context), 0));
     }
 }

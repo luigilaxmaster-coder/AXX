@@ -79,6 +79,18 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_avatar_widget" />
         </receiver>
 
+        <service android:name=".AxxAvatarGridService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <receiver android:name=".AxxTelegramWidget" android:exported="false" android:label="@string/axx_telegram_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_telegram_widget" />
+        </receiver>
+
+        <receiver android:name=".AxxMediaWidget" android:exported="false" android:label="@string/axx_media_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_media_widget" />
+        </receiver>
+
         <receiver android:name=".AxxStatusWidget" android:exported="false" android:label="@string/axx_status_widget_label">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_status_widget" />

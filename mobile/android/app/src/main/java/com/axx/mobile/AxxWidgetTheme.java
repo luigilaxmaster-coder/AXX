@@ -54,9 +54,10 @@ final class AxxWidgetTheme {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         AxxAgentsWidget.refreshAll(context);
         AxxStatusWidget.refreshAll(context);
+        AxxTelegramWidget.refreshAll(context);
         AxxChatWidget.refreshAll(context);
         AxxAvatarWidget.refreshAll(context);
-        for (AxxRemoteWidget remote : new AxxRemoteWidget[]{new AxxTouchpadWidget(), new AxxKeyboardWidget()}) {
+        for (AxxRemoteWidget remote : new AxxRemoteWidget[]{new AxxTouchpadWidget(), new AxxKeyboardWidget(), new AxxMediaWidget()}) {
             int[] ids = manager.getAppWidgetIds(new ComponentName(context, remote.getClass()));
             if (ids.length > 0) manager.updateAppWidget(ids, remote.views(context));
         }

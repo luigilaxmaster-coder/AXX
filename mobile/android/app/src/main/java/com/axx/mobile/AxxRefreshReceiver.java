@@ -37,7 +37,7 @@ public class AxxRefreshReceiver extends BroadcastReceiver {
         }
         if (!ACTION.equals(action)) return;
         String what = intent.getStringExtra(EXTRA_WHAT), step = intent.getStringExtra(EXTRA_STEP);
-        boolean tick = "tick".equals(what), avatar = "avatar".equals(what) && java.util.Arrays.asList(AxxAvatarClient.STEPS).contains(step);
+        boolean tick = "tick".equals(what), avatar = "avatar".equals(what) && AxxAvatarClient.validStep(step);
         if (!tick && !avatar && !"chat".equals(what) && !"agents".equals(what)) return;
         PendingResult pending = goAsync();
         if (!tick) toast(app, avatar ? ("sync".equals(step) ? "Actualizando la forma…" : "Cambiando la forma de Axx…") : "chat".equals(what) ? "Actualizando el chat…" : "Actualizando agentes…");
@@ -73,20 +73,20 @@ public class AxxRefreshReceiver extends BroadcastReceiver {
     }
 
     static int dynamicWidgets(Context context) {
-        return AxxAgentsWidget.count(context) + AxxStatusWidget.count(context) + AxxChatWidget.count(context) + AxxAvatarWidget.count(context);
+        return AxxAgentsWidget.count(context) + AxxStatusWidget.count(context) + AxxTelegramWidget.count(context) + AxxMediaWidget.count(context) + AxxChatWidget.count(context) + AxxAvatarWidget.count(context);
     }
 
     /** One pass of the tick: each widget the user placed is fetched on its own, so one failing route never blocks the others. */
     static void tick(Context context) {
         String[] kinds = {"agents", "chat", "avatar"};
-        int[] placed = {AxxAgentsWidget.count(context) + AxxStatusWidget.count(context), AxxChatWidget.count(context), AxxAvatarWidget.count(context)};
+        int[] placed = {AxxAgentsWidget.count(context) + AxxStatusWidget.count(context) + AxxTelegramWidget.count(context) + AxxMediaWidget.count(context), AxxChatWidget.count(context), AxxAvatarWidget.count(context)};
         for (int i = 0; i < kinds.length; i++) {
             if (placed[i] == 0) continue;
             try { refresh(context, kinds[i]); }
             catch (Exception offline) { /* keep the stored data; the repaint below ages it honestly */ }
         }
         AxxAgentsWidget.refreshAll(context);
-        AxxStatusWidget.refreshAll(context);
+        AxxStatusWidget.refreshAll(context);   // also repaints the Telegram and music widgets
         AxxChatWidget.refreshAll(context);
         AxxAvatarWidget.refreshAll(context);
     }

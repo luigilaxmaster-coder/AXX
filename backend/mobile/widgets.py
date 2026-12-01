@@ -80,15 +80,18 @@ def project_agent(provider, raw, *, stale=False):
             'available': bool(windows), 'windows': windows}
 
 
-def project_telegram(raw):
+def project_telegram(raw, service=None):
+    """`raw` is the desktop management status (account/bot); `service` is the channel's own status (worker, admitted messages)."""
     if not isinstance(raw, dict) or raw.get('state') == 'unavailable' or 'error' in raw:
-        return {'state': 'unavailable', 'account_enabled': False, 'bot_enabled': False}
+        return {'state': 'unavailable', 'account_enabled': False, 'bot_enabled': False, 'worker_running': False, 'messages_admitted': False}
     account, bot = raw.get('account'), raw.get('bot')
     account_on = isinstance(account, dict) and account.get('enabled') is True
     bot_on = isinstance(bot, dict) and bot.get('enabled') is True
     configured = (isinstance(account, dict) and account.get('configured') is True) or (isinstance(bot, dict) and bot.get('configured') is True)
+    service = service if isinstance(service, dict) else {}
     return {'state': 'on' if account_on or bot_on else 'off' if configured else 'not_configured',
-            'account_enabled': account_on, 'bot_enabled': bot_on}
+            'account_enabled': account_on, 'bot_enabled': bot_on,
+            'worker_running': service.get('worker_running') is True, 'messages_admitted': service.get('messages') == 'admitted'}
 
 
 MEDIA_TTL = 30.0  # the PC republishes every few seconds; silence means the Notch is closed or offline
@@ -174,7 +177,7 @@ class WidgetBoard:
                     if refresh:
                         self._refreshed_at = now
                     self._cached = {'agents': self._agents(refresh),
-                                    'telegram': project_telegram(self._query('/axx-api/telegram/status'))}
+                                    'telegram': project_telegram(self._query('/axx-api/telegram/desktop/status'), self._query('/axx-api/telegram/status'))}
                     self._cached_at = now
             cached = self._cached
         finally:

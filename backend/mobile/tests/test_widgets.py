@@ -37,6 +37,8 @@ class Desktop:
         if '/connect/subscriptions' in path:
             return subscription(re.search(r'provider=(\w+)', path)[1])
         if path.endswith('/telegram/status'):
+            return {'state': 'configured', 'worker_running': True, 'messages': 'admitted', 'pc_commands': 'not_verified', 'conversation_message': 'private text'}
+        if path.endswith('/telegram/desktop/status'):
             return {'app_configured': True, 'account': {'configured': True, 'enabled': True, 'owner_id': 777000, 'grants': {}},
                     'bot': {'configured': True, 'enabled': False, 'public_url': 'https://private.example', 'username': 'private_bot'}, 'qr': {'image': 'AAAA'}}
         raise AssertionError(path)
@@ -57,7 +59,8 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(claude['windows'][0]['remaining_percent'], 62.5)
         self.assertEqual(claude['windows'][1]['remaining_amount'], 1200)
         self.assertTrue(claude['available'])
-        self.assertEqual(snapshot['telegram'], {'state': 'on', 'account_enabled': True, 'bot_enabled': False})
+        self.assertEqual(snapshot['telegram'], {'state': 'on', 'account_enabled': True, 'bot_enabled': False, 'worker_running': True, 'messages_admitted': True})
+        self.assertNotIn('private text', encoded)
         self.assertEqual(snapshot['widgets_version'], 1)
         self.assertEqual({item['id'] for item in snapshot['catalog']},
                          {'agent:claude', 'agent:codex', 'agent:antigravity', 'agents', 'music', 'telegram', 'approvals', 'pc'})
@@ -98,6 +101,9 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(widgets.project_telegram({'account': {'configured': True, 'enabled': False}, 'bot': {}})['state'], 'off')
         self.assertEqual(widgets.project_telegram({'account': {'configured': False}, 'bot': {'configured': False}})['state'], 'not_configured')
         self.assertEqual(widgets.project_telegram(None)['state'], 'unavailable')
+        self.assertFalse(widgets.project_telegram({'account': {'enabled': True}}, {'worker_running': 'yes', 'messages': 'x'})['worker_running'])
+        desktop = Desktop(); board(desktop).snapshot('phone')
+        self.assertTrue(any(call[1] == '/axx-api/telegram/desktop/status' for call in desktop.calls))   # the one that carries account and bot
 
     def test_approvals_count_only_this_device(self):
         pending = [{'device_id': 'phone'}, {'device_id': 'other'}, {'device_id': 'phone'}, 'junk']
@@ -172,13 +178,13 @@ class ColourContractTests(unittest.TestCase):
         combos = {m[0]: (m[1], m[2]) for m in re.findall(r'\{"([a-z+]+)", "(\w+)", "(\w+)"\}', re.search(r'COMBOS = \{(.*?)\};', receiver, re.S)[1])}
         ops = []
         op_pattern = r'"((?:mv|click|dbl|scroll|key|combo):[\w+]+)"'
-        for name in ('AxxTouchpadWidget', 'AxxKeyboardWidget'):
+        for name in ('AxxTouchpadWidget', 'AxxKeyboardWidget', 'AxxMediaWidget'):
             java = (base / f'java/com/axx/mobile/{name}.java').read_text(encoding='utf-8')
             op_block = re.search(r'String\[\] ops\(\) \{.*?\}', java, re.S)[0]
             ops += re.findall(op_pattern, op_block)
             ids = re.findall(r'R\.id\.(\w+)', re.search(r'int\[\] ids\(\) \{.*?\}', java, re.S)[0])
             self.assertEqual(len(ids), len(re.findall(op_pattern, op_block)), name)
-            layout = (base / 'res/layout' / ('axx_remote_pad_widget.xml' if 'Touchpad' in name else 'axx_remote_keys_widget.xml')).read_text(encoding='utf-8')
+            layout = (base / 'res/layout' / {'AxxTouchpadWidget': 'axx_remote_pad_widget.xml', 'AxxKeyboardWidget': 'axx_remote_keys_widget.xml', 'AxxMediaWidget': 'axx_remote_media_widget.xml'}[name]).read_text(encoding='utf-8')
             for view in ids + re.findall(r'R\.id\.(pad_full|key_type)', java):
                 self.assertIn('@+id/' + view + '"', layout, f'{name} binds a view its layout lacks: {view}')
         self.assertTrue(ops)
@@ -265,6 +271,35 @@ class ColourContractTests(unittest.TestCase):
         for view in set(re.findall(r'R\.id\.(axx_agents_\w+)', status)):
             self.assertIn('@+id/' + view + '"', agents_layout, view)
 
+    def test_forma_widget_picks_any_of_the_24_forms_directly_with_validated_absolute_steps(self):
+        base = ROOT / 'mobile/android/app/src/main'
+        service = (base / 'java/com/axx/mobile/AxxAvatarGridService.java').read_text(encoding='utf-8')
+        self.assertIn('"form=" + position', service)
+        self.assertIn('getCount() { return AxxAvatarClient.FORMS; }', service)
+        client = (base / 'java/com/axx/mobile/AxxAvatarClient.java').read_text(encoding='utf-8')
+        self.assertIn('static boolean validStep', client)
+        receiver = (base / 'java/com/axx/mobile/AxxRefreshReceiver.java').read_text(encoding='utf-8')
+        self.assertIn('AxxAvatarClient.validStep(step)', receiver)   # the receiver never forwards an unvalidated step
+        widget = (base / 'java/com/axx/mobile/AxxAvatarWidget.java').read_text(encoding='utf-8')
+        self.assertIn('setPendingIntentTemplate(R.id.avatar_grid', widget)
+        self.assertIn('FLAG_MUTABLE', widget)   # the fill-in carries only the step; the component stays fixed
+        layout = (base / 'res/layout/axx_avatar_widget.xml').read_text(encoding='utf-8')
+        self.assertIn('<GridView android:id="@+id/avatar_grid"', layout)
+        self.assertEqual(9, len(re.findall(r'@\+id/avatar_pal_\d"', layout)))
+
+    def test_media_widget_only_sends_the_six_media_keys_and_the_pc_accepts_exactly_those(self):
+        base = ROOT / 'mobile/android/app/src/main'
+        media = (base / 'java/com/axx/mobile/AxxMediaWidget.java').read_text(encoding='utf-8')
+        keys = set(re.findall(r'"key:(\w+)"', media))
+        self.assertEqual({'MediaPrevious', 'MediaPlayPause', 'MediaNext', 'VolumeDown', 'VolumeMute', 'VolumeUp'}, keys)
+        control = (ROOT / 'backend/mobile/control.py').read_text(encoding='utf-8')
+        native = (ROOT / 'backend/mobile/windows_input.py').read_text(encoding='utf-8')
+        for key in ('MediaPlayPause', 'MediaNext', 'MediaPrevious', 'VolumeUp', 'VolumeDown', 'VolumeMute'):
+            self.assertIn(f"'{key}'", control)
+            self.assertIn(f"'{key}':0x", native.replace(' ', ''))
+        for forbidden in ('MediaStop', 'LaunchApp', 'Sleep', 'Power', 'BrowserBack'):
+            self.assertNotIn(forbidden, control)
+
     def test_periodic_refresh_is_armed_by_every_dynamic_widget_and_survives_reboot_privately(self):
         base = ROOT / 'mobile/android/app/src/main'
         manifest = (base / 'AndroidManifest.xml').read_text(encoding='utf-8')
@@ -272,9 +307,12 @@ class ColourContractTests(unittest.TestCase):
         receiver = re.search(r'<receiver android:name=".AxxRefreshReceiver".*?</receiver>', manifest, re.S)[0]
         self.assertIn('android:exported="false"', receiver)
         self.assertEqual({'android.intent.action.BOOT_COMPLETED', 'android.intent.action.MY_PACKAGE_REPLACED'}, set(re.findall(r'<action android:name="([^"]+)"', receiver)))
-        for name in ('AxxAvatarWidget', 'AxxStatusWidget'):
+        for name in ('AxxAvatarWidget', 'AxxStatusWidget', 'AxxTelegramWidget', 'AxxMediaWidget'):
             self.assertIn('android:exported="false"', re.search(r'<receiver android:name=".%s"[^>]*>' % name, manifest)[0], name)
-        for name in ('AxxAgentsWidget', 'AxxChatWidget', 'AxxAvatarWidget', 'AxxStatusWidget'):
+        service = re.search(r'<service android:name=".AxxAvatarGridService"[^>]*>', manifest)[0]
+        self.assertIn('android:exported="false"', service)
+        self.assertIn('android.permission.BIND_REMOTEVIEWS', service)   # only the system can bind the picker's adapter
+        for name in ('AxxAgentsWidget', 'AxxChatWidget', 'AxxAvatarWidget', 'AxxStatusWidget', 'AxxTelegramWidget', 'AxxMediaWidget'):
             java = (base / f'java/com/axx/mobile/{name}.java').read_text(encoding='utf-8')
             self.assertIn('AxxRefreshReceiver.schedule(context', java, name)
             self.assertIn('onEnabled', java, name)

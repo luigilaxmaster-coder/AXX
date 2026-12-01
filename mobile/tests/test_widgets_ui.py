@@ -240,7 +240,7 @@ class WidgetsUI(unittest.TestCase):
         self.assertEqual(['auto', 'light', 'dark'], select.locator('option').evaluate_all('o=>o.map(x=>x.value)'))
         select.select_option('light')
         page.wait_for_function("()=>nativeCalls.some(c=>c.theme?.mode==='light')")
-        for kind in ('agents', 'touchpad', 'keyboard', 'chat', 'avatar', 'status'):
+        for kind in ('agents', 'touchpad', 'keyboard', 'chat', 'avatar', 'status', 'telegram', 'media'):
             page.locator(f'[data-pin={kind}]').click()
             page.wait_for_function('(k)=>nativeCalls.some(c=>c.pin?.kind===k)', arg=kind)
         self.assertIn('Confirma el widget', page.locator('.widgets-home .hint').last.inner_text())

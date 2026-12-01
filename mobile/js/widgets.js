@@ -302,7 +302,9 @@
     ['keyboard', 'Añadir teclado al inicio', 'Teclas, atajos (copiar, pegar, deshacer, Alt+Tab, escritorio) y un botón para escribir texto en el PC con el teclado o el dictado del teléfono.'],
     ['chat', 'Añadir chat al inicio', 'Los últimos mensajes: escribe o dicta desde el inicio, sin abrir la app, y mira la respuesta de Axx en el widget.'],
     ['avatar', 'Añadir la forma de Axx al inicio', 'Mira su forma, color y acabado y cámbialos desde el inicio; la PC aplica y confirma cada cambio.'],
-    ['status', 'Añadir «Ahora» al inicio', 'Qué suena en tu PC, si Telegram está activo y cuántas aprobaciones esperan, con su antigüedad.']];
+    ['status', 'Añadir «Ahora» al inicio', 'Qué suena en tu PC, si Telegram está activo y cuántas aprobaciones esperan, con su antigüedad.'],
+    ['telegram', 'Añadir Telegram al inicio', 'Estado del canal de Telegram de Axx: cuenta, bot, proceso y mensajes. No muestra chats.'],
+    ['media', 'Añadir la música al inicio', 'Qué suena en tu PC con anterior, pausa, siguiente y volumen (usa el control aprobado del teléfono).']];
   function openEditor() {
     if (!dialog) {
       dialog = el('dialog', 'widgets-dialog'); dialog.setAttribute('aria-labelledby', 'widgets-dialog-title');
@@ -327,7 +329,7 @@
           const pin = el('button', '', label); pin.type = 'button'; pin.dataset.pin = kind;
           pin.addEventListener('click', async () => {
             pin.disabled = true;
-            try { const result = await transport.pinWidget({kind}); if (kind === 'agents' || kind === 'status') pushNative(true); homeNote.textContent = result?.requested ? 'Confirma el widget en tu pantalla de inicio.' : 'Ya está en tu inicio; se actualizó.'; }
+            try { const result = await transport.pinWidget({kind}); if (kind === 'agents' || kind === 'status' || kind === 'telegram' || kind === 'media') pushNative(true); homeNote.textContent = result?.requested ? 'Confirma el widget en tu pantalla de inicio.' : 'Ya está en tu inicio; se actualizó.'; }
             catch (error) { homeNote.textContent = error?.message || 'Tu pantalla de inicio no permite añadirlo desde Axx.'; }
             finally { pin.disabled = false; }
           });

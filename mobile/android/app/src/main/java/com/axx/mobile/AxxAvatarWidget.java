@@ -97,7 +97,9 @@ public class AxxAvatarWidget extends AppWidgetProvider {
     static void refreshAll(Context context) {
         AppWidgetManager manager = context.getSystemService(AppWidgetManager.class);
         if (manager == null) return;
-        for (int id : manager.getAppWidgetIds(new ComponentName(context, AxxAvatarWidget.class))) manager.updateAppWidget(id, views(context, manager, id));
+        int[] ids = manager.getAppWidgetIds(new ComponentName(context, AxxAvatarWidget.class));
+        for (int id : ids) manager.updateAppWidget(id, views(context, manager, id));
+        if (ids.length > 0) manager.notifyAppWidgetViewDataChanged(ids, R.id.avatar_grid);   // the picker redraws in the new palette and marks the chosen form
     }
 
     // ---- rendering ----
@@ -190,26 +192,43 @@ public class AxxAvatarWidget extends AppWidgetProvider {
             .putExtra(AxxRefreshReceiver.EXTRA_WHAT, "avatar").putExtra(AxxRefreshReceiver.EXTRA_STEP, step), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
+    private static final int[] PALETTE_IDS = {R.id.avatar_pal_0, R.id.avatar_pal_1, R.id.avatar_pal_2, R.id.avatar_pal_3, R.id.avatar_pal_4, R.id.avatar_pal_5, R.id.avatar_pal_6, R.id.avatar_pal_7, R.id.avatar_pal_8};
+    private static final int[] FINISH_IDS = {R.id.avatar_fin_0, R.id.avatar_fin_1, R.id.avatar_fin_2};
+
     static RemoteViews views(Context context, AppWidgetManager manager, int id) {
         Bundle options = manager.getAppWidgetOptions(id);
         float density = context.getResources().getDisplayMetrics().density;
         int widthDp = options == null ? 250 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250);
-        int heightDp = options == null ? 260 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180);
-        float width = Math.max(150, widthDp) * density, height = Math.max(60, heightDp - 112) * density;   // two key rows take the rest
+        float width = Math.max(150, widthDp) * density, height = 96 * density;   // the picker, palettes and finishes take the rest
         float shrink = (float) Math.min(1.0, Math.sqrt(MAX_PIXELS / (double) (width * height)));
         JSONObject state = read(context);
+        boolean dark = AxxWidgetTheme.dark(context);
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.axx_avatar_widget);
         views.setImageViewBitmap(R.id.avatar_image, render(context, state, Math.round(width * shrink), Math.round(height * shrink)));
         views.setContentDescription(R.id.avatar_image, description(state));
         views.setViewVisibility(R.id.avatar_placeholder, View.GONE);
         views.setOnClickPendingIntent(R.id.avatar_image, step(context, 30, "sync"));
-        views.setOnClickPendingIntent(R.id.avatar_form_prev, step(context, 31, "form-"));
-        views.setOnClickPendingIntent(R.id.avatar_form_next, step(context, 32, "form+"));
-        views.setOnClickPendingIntent(R.id.avatar_palette_prev, step(context, 33, "palette-"));
-        views.setOnClickPendingIntent(R.id.avatar_palette_next, step(context, 34, "palette+"));
-        views.setOnClickPendingIntent(R.id.avatar_finish, step(context, 35, "finish"));
         views.setOnClickPendingIntent(R.id.avatar_sync, step(context, 36, "sync"));
-        AxxWidgetTheme.style(context, views, new int[]{R.id.avatar_form_prev, R.id.avatar_form_next, R.id.avatar_palette_prev, R.id.avatar_palette_next, R.id.avatar_sync}, new int[]{R.id.avatar_finish});
+        // All 24 forms at once; a tap on one is an absolute pick (form=N), filled into this template by AxxAvatarGridService.
+        views.setRemoteAdapter(R.id.avatar_grid, new Intent(context, AxxAvatarGridService.class).setData(android.net.Uri.parse("axx://avatar-grid/" + id)));
+        views.setPendingIntentTemplate(R.id.avatar_grid, PendingIntent.getBroadcast(context, 31, new Intent(context, AxxRefreshReceiver.class)
+            .setAction(AxxRefreshReceiver.ACTION).putExtra(AxxRefreshReceiver.EXTRA_WHAT, "avatar"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE));
+        int palette = state == null ? -1 : state.optInt("palette", -1), finish = state == null ? -1 : java.util.Arrays.asList(AxxAvatarClient.FINISHES).indexOf(state.optString("finish"));
+        int keyFace = dark ? R.drawable.axx_key_bg_dark : R.drawable.axx_key_bg_light, ink = dark ? AxxWidgetTheme.INK_DARK : AxxWidgetTheme.INK_LIGHT;
+        for (int i = 0; i < PALETTE_IDS.length; i++) {
+            views.setTextColor(PALETTE_IDS[i], Color.parseColor(PALETTE_COLORS[i][dark ? 1 : 0]));
+            views.setInt(PALETTE_IDS[i], "setBackgroundResource", i == palette ? keyFace : 0);   // the chosen palette sits on a key face
+            views.setOnClickPendingIntent(PALETTE_IDS[i], step(context, 40 + i, "palette=" + i));
+        }
+        for (int i = 0; i < FINISH_IDS.length; i++) {
+            boolean chosen = i == finish;
+            views.setInt(FINISH_IDS[i], "setBackgroundResource", chosen ? R.drawable.axx_key_accent_bg : keyFace);
+            views.setTextColor(FINISH_IDS[i], chosen ? 0xFFFFFFFF : ink);
+            views.setOnClickPendingIntent(FINISH_IDS[i], step(context, 60 + i, "finish=" + AxxAvatarClient.FINISHES[i]));
+        }
+        views.setInt(R.id.avatar_sync, "setBackgroundResource", keyFace);
+        views.setTextColor(R.id.avatar_sync, ink);
+        AxxWidgetTheme.style(context, views, new int[0], new int[0]);   // the surface
         return views;
     }
 
