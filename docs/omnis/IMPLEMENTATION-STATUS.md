@@ -1,11 +1,12 @@
 # OMNIS: estado de implementación
 
-Checkpoint de código consolidado: `c70cadc`; incluye `4d4a4bd`, `ff53672`, `37b293f`, `a01fd38`, `0a53267` y `5781836`. Base anterior: `10292f1583be1e4a7e8f56390fd5132077508ab8`. Rama `codex/axx-omnis`.
-Escritorio 0.23.10, Android de la rama 0.2.15 / 36. Ninguna instalación o publicación estable.
+Checkpoint de código consolidado: `4615de6`+ (Incremento 05 Antigravity sobre `codex/axx-omnis`, continuando `e3bd828` y `c70cadc`).
+Escritorio 0.23.15 (fuente), Android de la rama reconciliado a **0.2.30 / code 51** (widgets de Claude recuperados). Ninguna instalación o publicación estable sustituida.
 
 ## Incremento actual
 
-En desarrollo: [incremento 04 — integración operativa](INCREMENT-04-ACTIVE-INTELLIGENCE.md).
+En desarrollo: [incremento 05 — consolidación Antigravity, proveedores reales y Android 0.2.30](INCREMENT-05-ANTIGRAVITY-CONSOLIDATION.md).
+Incremento anterior: [incremento 04 — integración operativa](INCREMENT-04-ACTIVE-INTELLIGENCE.md).
 Recuperación y conciliación actual: [RECOVERY-20261201.md](RECOVERY-20261201.md).
 Percepción, DPAPI, presupuestos y aceptación Claude real: [informe técnico](RECOVERY-PERFORMANCE-PROVIDERS-20261201.md).
 Invalidación por WinEvents, frescura estricta y límites por aplicación: [evidencia](WINDOW-EVENTS-20261201.md).
