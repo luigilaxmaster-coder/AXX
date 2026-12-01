@@ -288,6 +288,7 @@ class WidgetsUI(unittest.TestCase):
     def stage_png(self, page, style, t):
         return page.evaluate("""([style,t])=>{const S=window.AxxLyricStudio,c=document.querySelector('.ms-canvas'),st=S.stage;
           document.querySelector('.ms-panel select').value=style;document.querySelector('.ms-panel select').dispatchEvent(new Event('change'));
+          st.govern=()=>{};st.quality=0;   // a loaded machine must not make the governor shed effects while we compare styles
           st.source.position=()=>t;st.draw(t);return c.toDataURL('image/png');}""", [style, t])
 
     def test_motion_studio_renders_every_style_persists_and_respects_reduced_motion(self):
