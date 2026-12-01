@@ -52,7 +52,7 @@ Capacitor.Plugins.AxxTransport.request=async args=>{
  return beforeLyrics(args);
 };
 Capacitor.Plugins.AxxTransport.setLyricsEnabled=async args=>{nativeCalls.push({lyrics:args});return args;};
-Capacitor.Plugins.AxxTransport.updateWidgets=async args=>{nativeCalls.push(structuredClone(args));};
+Capacitor.Plugins.AxxTransport.updateWidgets=async args=>{nativeCalls.push(structuredClone(args));return args.lyricsLook?{lyricsLook:window.nativeLyricsOff?'lyrics_off':'applied',placed:window.placedWidgets??1}:{};};
 Capacitor.Plugins.AxxTransport.pinWidget=async args=>{nativeCalls.push({pin:args});return {requested:pinRequested};};
 Capacitor.Plugins.AxxTransport.getWidgetTheme=async()=>({mode:'dark'});
 Capacitor.Plugins.AxxTransport.setWidgetTheme=async args=>{nativeCalls.push({theme:args});return args;};
@@ -300,14 +300,14 @@ class WidgetsUI(unittest.TestCase):
         dark = page.evaluate("""()=>{const c=document.querySelector('.ms-canvas'),x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.height).data;let lit=0;for(let i=0;i<d.length;i+=16)if(d[i]+d[i+1]+d[i+2]>300)lit++;return lit}""")
         self.assertGreater(dark, 20)   # real glyphs are on the canvas, not an empty rectangle
         hashes = {}
-        for style in ['adaptive', 'architectural', 'typo-stack', 'cascade', 'beat-impact', 'echo', 'minimal']:
+        for style in ['adaptive', 'architectural', 'typo-stack', 'cascade', 'beat-impact', 'echo', 'minimal', 'swiss', 'brutalist', 'karaoke', 'elastic', 'fragment', 'orbital', 'ribbon', 'liquid', 'chromatic', 'oversized']:
             for label, t in (('a', 14300), ('b', 16200), ('c', 23000)):
                 url = self.stage_png(page, style, t)
                 png = base64.b64decode(url.split(',', 1)[1])
                 (out / f'{style}-{label}.png').write_bytes(png)
                 hashes[(style, label)] = hashlib.sha256(png).hexdigest()
         for label in 'abc':
-            self.assertGreater(len({hashes[(s, label)] for s in ('architectural', 'typo-stack', 'cascade', 'beat-impact', 'echo', 'minimal')}), 4, 'styles really draw differently')
+            self.assertGreater(len({hashes[(s, label)] for s in ('architectural', 'typo-stack', 'cascade', 'beat-impact', 'echo', 'minimal', 'swiss', 'brutalist', 'karaoke', 'elastic', 'fragment', 'orbital', 'ribbon', 'liquid', 'chromatic', 'oversized')}), 12, 'styles really draw differently')
         self.assertNotEqual(hashes[('architectural', 'a')], hashes[('architectural', 'c')], 'the composition changes over time')
         # a seek: the same timestamp always draws the same pixels, whatever came before
         first = self.stage_png(page, 'architectural', 16200)
@@ -355,7 +355,7 @@ class WidgetsUI(unittest.TestCase):
         page.locator('.ms-canvas').click()
         self.assertEqual(page.evaluate('AxxLyricStudio.config.style'), 'typo-stack')
         self.assertEqual(page.locator('.ms-panel select').first.input_value(), 'typo-stack')   # the selector follows
-        for _ in range(5):
+        for _ in range(15):
             page.locator('.ms-canvas').click()
         self.assertEqual(page.evaluate('AxxLyricStudio.config.style'), 'adaptive')   # it wraps around
         self.assertEqual(page.evaluate('JSON.parse(localStorage["axx.mobile.lyricmotion.v1"]).style'), 'adaptive')
@@ -379,6 +379,38 @@ class WidgetsUI(unittest.TestCase):
         self.assertEqual(look['palette']['active'], '#fff1ec')
         # the widget itself has no way to change the style: no launch target exists for it
         self.assertNotIn('lyrics-style', page.evaluate('fetch("js/widgets.js").then(r=>r.text())'))
+
+    def test_the_studio_says_whether_the_widget_took_the_style_and_reconciles_a_native_switch_that_was_off(self):
+        page = self.open(init='localStorage.setItem("axx.mobile.widgets.v1",JSON.stringify(["agents"]));localStorage.setItem("axx.mobile.widgets.lyrics","true");window.nativeLyricsOff=true;Capacitor.Plugins.AxxTransport.getLyricsEnabled=async()=>({enabled:false});Capacitor.Plugins.AxxTransport.setLyricsEnabled=async a=>{nativeCalls.push({lyrics:a});window.nativeLyricsOff=!a.enabled;return a;};', wait_data=False)
+        # the lyrics widget is not on the board at all: the lyric is still fetched and the look still reaches the phone
+        page.wait_for_function('()=>lyricCalls.length>0')
+        page.wait_for_function('()=>nativeCalls.some(c=>c.lyrics?.enabled===true)')   # the app's switch was on, the phone's was off: they are brought together
+        page.wait_for_function('()=>nativeCalls.filter(c=>c.lyricsLook).length>=2')    # and the look is sent again after reconciling
+        page.locator('[data-pane=pc]').click()
+        page.evaluate('()=>AxxLyricStudio.open({getData:()=>lyricsData,getPosition:()=>12000})')
+        page.locator('.ms-widget').wait_for()
+        page.locator('.ms-panel select').first.select_option('swiss')
+        page.wait_for_function('()=>/estilo aplicado a 1 widget/.test(document.querySelector(".ms-widget").textContent)')
+        page.evaluate('()=>{window.placedWidgets=0}')
+        page.locator('.ms-panel select').first.select_option('brutalist')
+        page.wait_for_function('()=>/no hay ningún widget/.test(document.querySelector(".ms-widget").textContent)')
+        self.assertIn('Bloques', page.locator('.ms-blurb').inner_text())   # the chosen style is described
+
+    def test_the_studio_says_whether_the_widget_took_the_style_and_reconciles_a_native_switch_that_was_off(self):
+        page = self.open(init='localStorage.setItem("axx.mobile.widgets.v1",JSON.stringify(["agents"]));localStorage.setItem("axx.mobile.widgets.lyrics","true");window.nativeLyricsOff=true;Capacitor.Plugins.AxxTransport.getLyricsEnabled=async()=>({enabled:false});Capacitor.Plugins.AxxTransport.setLyricsEnabled=async a=>{nativeCalls.push({lyrics:a});window.nativeLyricsOff=!a.enabled;return a;};', wait_data=False)
+        # the lyrics widget is not on the board at all: the lyric is still fetched and the look still reaches the phone
+        page.wait_for_function('()=>lyricCalls.length>0')
+        page.wait_for_function('()=>nativeCalls.some(c=>c.lyrics?.enabled===true)')   # the app's switch was on, the phone's was off: they are brought together
+        page.wait_for_function('()=>nativeCalls.filter(c=>c.lyricsLook).length>=2')    # and the look is sent again after reconciling
+        page.locator('[data-pane=pc]').click()
+        page.evaluate('()=>AxxLyricStudio.open({getData:()=>lyricsData,getPosition:()=>12000})')
+        page.locator('.ms-widget').wait_for()
+        page.locator('.ms-panel select').first.select_option('swiss')
+        page.wait_for_function('()=>/estilo aplicado a 1 widget/.test(document.querySelector(".ms-widget").textContent)')
+        page.evaluate('()=>{window.placedWidgets=0}')
+        page.locator('.ms-panel select').first.select_option('brutalist')
+        page.wait_for_function('()=>/no hay ningún widget/.test(document.querySelector(".ms-widget").textContent)')
+        self.assertIn('Bloques', page.locator('.ms-blurb').inner_text())   # the chosen style is described
 
     def test_motion_studio_reduced_motion_draws_no_turns_or_echoes(self):
         page = self.open_studio(reduced=True)

@@ -461,9 +461,12 @@ public class AxxWidgetsInstrumentedTest {
             String key = "0123456789abcdef";
             JSONObject palette = new JSONObject().put("bg", "#1a0f0f").put("text", "#d99b8e").put("dim", "#8a5d55").put("active", "#fff1ec");
             JSONArray words = new JSONArray().put(new JSONObject().put("t", "Cada").put("x", 10).put("y", 10).put("w", 120).put("h", 50).put("p", 55).put("r", 0).put("a", 0))
-                .put(new JSONObject().put("t", "palabra").put("x", 140).put("y", 10).put("w", 50).put("h", 150).put("p", 50).put("r", 90).put("a", 1));
+                .put(new JSONObject().put("t", "palabra").put("x", 140).put("y", 10).put("w", 50).put("h", 150).put("p", 50).put("r", 90).put("a", 1).put("o", 1).put("b", "#ff6b57"));
             JSONObject look = new JSONObject().put("version", 1).put("font", "serif").put("style", "architectural").put("W", 320).put("H", 190).put("weight", 700).put("palette", palette).put("trackKey", key)
-                .put("chunks", new JSONArray().put(new JSONObject().put("s", 0).put("e", 100000).put("style", "architectural").put("words", words)));
+                .put("chunks", new JSONArray().put(new JSONObject().put("s", 0).put("e", 100000).put("style", "swiss").put("words", words)
+                    .put("d", new JSONArray().put(new JSONObject().put("k", "rule").put("x1", 10).put("y1", 8).put("x2", 300).put("y2", 8).put("c", "#8a5d55").put("a", 0.6).put("w", 2))
+                        .put(new JSONObject().put("k", "frame").put("x1", 4).put("y1", 4).put("x2", 316).put("y2", 186).put("c", "#d99b8e").put("a", 1).put("w", 3))
+                        .put(new JSONObject().put("k", "poly").put("x1", 1).put("y1", 1).put("x2", 2).put("y2", 2).put("c", "#ffffff").put("a", 1).put("w", 1)))));
             JSONObject state = AxxLyricsStore.merge(new JSONObject().put("state", "synced").put("track_key", key).put("title", "T").put("artist", "A").put("duration", 200).put("position", 10).put("playing", false)
                 .put("lines", new JSONArray().put(new JSONObject().put("at", 0).put("text", "Cada palabra"))), null, System.currentTimeMillis());
             AxxLyricsStore.write(context, state);
@@ -484,6 +487,10 @@ public class AxxWidgetsInstrumentedTest {
             try { AxxLyricsStore.writeLook(context, evilColour); fail("bad colour accepted"); } catch (IllegalArgumentException expected) { /* validated */ }
             JSONObject badRotation = new JSONObject(look.toString());
             badRotation.getJSONArray("chunks").getJSONObject(0).getJSONArray("words").getJSONObject(0).put("r", 45);
+            assertEquals(2, AxxLyricsStore.sanitizeLook(look).getJSONArray("chunks").getJSONObject(0).getJSONArray("d").length());   // the unknown decoration kind is dropped, rule and frame stay
+            JSONObject badBlock = new JSONObject(look.toString());
+            badBlock.getJSONArray("chunks").getJSONObject(0).getJSONArray("words").getJSONObject(1).put("b", "url(evil)");
+            assertEquals(0, AxxLyricsStore.sanitizeLook(badBlock).getJSONArray("chunks").length());   // a bad block colour drops the whole chunk
             assertEquals(0, AxxLyricsStore.sanitizeLook(badRotation).getJSONArray("chunks").length());   // a chunk with an unsupported turn is dropped, not drawn
             assertEquals("Cada", AxxLyricsStore.sanitizeLook(look).getJSONArray("chunks").getJSONObject(0).getJSONArray("words").getJSONObject(0).getString("t"));
             drawToFile(inflate(AxxLyricsWidget.views(context, AppWidgetManager.getInstance(context), 0)), 305, 190, "lyrics_poster.png");

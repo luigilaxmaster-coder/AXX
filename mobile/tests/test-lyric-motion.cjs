@@ -72,6 +72,7 @@ for (const styleId of ['beat-impact', 'echo', 'minimal', 'cascade']) for (const 
   for (const r of plan.layouts.at(-1).layout.values()) assert.ok(r.x >= -1 && r.x + r.w <= w + 1, `${styleId} ${w}: a word leaves the width`);
 }
 
+const est2 = L.buildTrack(L.DEMO_LINES, {trackId: 'demo2'});
 // --- scenes: pure function of time (seek == sequential), continuity and end of phrase
 const engine = new L.Engine({measure}), cfg = {...L.DEFAULTS, style: 'architectural'};
 const at = t => JSON.stringify(engine.frame(est, cfg, W, H, t));
@@ -97,7 +98,7 @@ for (const styleId of Object.keys(L.STYLES)) {
 const picks = L.direct(est, cfg);
 assert.deepEqual(picks, L.direct(est, cfg));
 assert.equal(picks.length, est.lines.length);
-assert.equal(picks[2], 'beat-impact', 'a one-word line hits');
+assert.ok(['beat-impact', 'oversized'].includes(picks[2]), 'a one-word line is an accent');
 assert.ok(picks.includes('architectural'));
 const flicker = L.direct(L.buildTrack(Array.from({length: 8}, (_, i) => ({at: i * 3, text: i % 2 ? 'uno dos tres cuatro cinco seis siete' : 'uno dos tres cuatro'})), {trackId: 'f'}), cfg);
 assert.ok(flicker.filter((s, i) => i && s !== flicker[i - 1]).length <= 2, 'the look does not flicker on alternating phrases');
@@ -124,4 +125,53 @@ assert.equal(poster.chunks.find(c => c.style === 'beat-impact') !== undefined, t
 assert.notDeepEqual(L.snapshot(est, {...L.DEFAULTS, style: 'cascade'}, 320, 190, measure).chunks[3], L.snapshot(est, {...L.DEFAULTS, style: 'architectural'}, 320, 190, measure).chunks[3], 'the chosen style changes the poster');
 assert.equal(L.snapshot(est, {...L.DEFAULTS, palette: 'coral'}, 320, 190, measure).palette.bg, L.PALETTES.coral.bg);
 assert.ok(JSON.stringify(poster).length < 90000, 'small enough to hand to the widget');
+// --- v2 styles: each one is a program of its own, finite, pure in time, inside the width where it should be
+const cfgFor = styleId => ({...L.DEFAULTS, style: styleId});
+const allFinite = obj => JSON.stringify(obj, (k, v) => typeof v === 'number' && !Number.isFinite(v) ? '__BAD__' : v).indexOf('__BAD__') === -1;
+for (const styleId of Object.keys(L.STYLES)) {
+  const e = new L.Engine({measure}), c = cfgFor(styleId), seen = new Set();
+  const times = [900, 3000, 5200, 9500, 14100, 15800, 18000, 23100, 31500, 36000, 40500, 44500];
+  const first = times.map(t => JSON.stringify(e.frame(est2, c, W, H, t)));
+  const again = [...times].reverse().map(t => JSON.stringify(new L.Engine({measure}).frame(est2, c, W, H, t))).reverse();
+  assert.deepEqual(first, again, `${styleId}: scenes depend only on the timestamp`);
+  let drew = 0;
+  for (const t of times) { const nodes = e.frame(est2, c, W, H, t); assert.ok(allFinite(nodes) && allFinite(nodes.deco), `${styleId} @${t}: finite nodes and decoration`); drew += nodes.length; for (const n of nodes) { if (!n.aria) assert.ok(n.layer < 0, 'decorative copies are layered behind'); seen.add(JSON.stringify(Object.keys(n.fx || {}))); } }
+  assert.ok(drew > 0, `${styleId} draws something`);
+  assert.ok(allFinite(e.frame(est2, {...c, intensity: 0}, W, H, 14100)), `${styleId}: reduced motion is finite`);
+}
+const fxKinds = new Set(); const e2 = new L.Engine({measure});
+for (const styleId of Object.keys(L.STYLES)) for (const t of [5200, 14100, 15800, 23100, 40500]) for (const n of e2.frame(est2, cfgFor(styleId), W, H, t)) Object.keys(n.fx || {}).forEach(k => fxKinds.add(k));
+for (const kind of ['upper', 'track', 'weight', 'mode', 'block', 'chars', 'wave', 'chroma', 'curve', 'p']) assert.ok(fxKinds.has(kind), `some style uses the ${kind} effect`);
+const decoKinds = new Set(); for (const styleId of Object.keys(L.STYLES)) for (const t of [5200, 14100, 23100, 40500]) for (const d of e2.frame(est2, cfgFor(styleId), W, H, t).deco) decoKinds.add(d.t);
+for (const kind of ['rule', 'bar', 'frame', 'poly', 'flash', 'ellipse', 'curve', 'text']) assert.ok(decoKinds.has(kind), `some style draws a ${kind}`);
+// the styles do not look alike: compare the set of (font effect, decoration) signatures
+const signature = styleId => { const nodes = new L.Engine({measure}).frame(est2, cfgFor(styleId), W, H, 14100); return JSON.stringify([nodes.map(n => Object.keys(n.fx || {}).sort().join('+')).sort(), nodes.deco.map(d => d.t).sort()]); };
+const signatures = new Set(Object.keys(L.STYLES).map(signature));
+assert.ok(signatures.size >= 12, `styles have distinct looks (${signatures.size} distinct signatures)`);
+// flowed, grid and stacked styles keep every word inside the width at any size
+for (const styleId of ['swiss', 'brutalist', 'karaoke', 'elastic', 'fragment', 'liquid', 'chromatic']) for (const w of [200, 320, 390, 900]) {
+  const tr = L.buildTrack([{at: 0, text: 'Supercalifragilistico empezar hoy mismo'}], {trackId: 'f'}), plan = L.planPhrase(tr.lines[0], {W: w, H: 420, styleId, seed: 1, measure, rotation: false})[0];
+  for (const r of plan.layouts.at(-1).layout.values()) assert.ok(r.x >= -1 && r.x + r.w <= w + 1 && r.y >= -1 && r.y + r.h <= 421, `${styleId} ${w}: a word leaves the box`);
+}
+// signature chorus: a repeated line is composed identically; a different line is not
+const chorus = new L.Engine({measure}), c3 = cfgFor('architectural'), plansC = chorus.prepare(est2, c3, W, H).plans;
+const lineIdx = est2.lines.map(l => l.norm), firstIdx = lineIdx.indexOf('no quiero que esto tenga fin'), repeatIdx = lineIdx.lastIndexOf('no quiero que esto tenga fin');
+assert.notEqual(firstIdx, repeatIdx);
+const finalOf = i => JSON.stringify([...plansC.find(p => p.id === `l${i}.0`).layouts.at(-1).layout.values()].map(r => [r.rot, Math.round(r.px), Math.round(r.x), Math.round(r.y)]));
+assert.equal(finalOf(firstIdx), finalOf(repeatIdx), 'a returning chorus keeps its composition');
+// the director uses the richer vocabulary and still does not flicker
+const picks2 = L.direct(est2, cfgFor('adaptive')); const used = new Set(picks2);
+for (const want of ['beat-impact', 'oversized', 'brutalist', 'elastic', 'chromatic', 'architectural']) assert.ok(used.has(want), `the director reaches ${want}`);
+assert.equal(picks2[lineIdx.lastIndexOf('ahora')], 'brutalist', 'capitals are a brutalist accent');
+// widget poster: settled scene with flags, bounded and validated shape
+const poster2 = L.snapshot(est2, cfgFor('adaptive'), 320, 190, measure);
+assert.ok(poster2.chunks.length >= est2.lines.length && allFinite(poster2));
+const flat = poster2.chunks.flatMap(c => c.words);
+assert.ok(flat.some(w => w.o === 1) || flat.some(w => w.b), 'the poster carries outline or block flags');
+assert.ok(poster2.chunks.every(c => c.words.length <= 14 && c.d.length <= 8 && c.d.every(s => /^#[0-9a-f]{6}$/i.test(s.c))));
+assert.ok(flat.every(w => /^(#[0-9a-f]{6})?$/i.test(w.b)));
+assert.ok(JSON.stringify(poster2).length < 140000, 'the poster stays small');
+// graphemes are never split
+assert.deepEqual(L.graphemes('ñandú 👍🏽 é'), ['ñ', 'a', 'n', 'd', 'ú', ' ', '👍🏽', ' ', 'é']);
+
 console.log(`PASS: lyric motion engine (${layouts} layouts, ${Object.keys(L.STYLES).length} styles, spring, clock, timeline, director, presets)`);

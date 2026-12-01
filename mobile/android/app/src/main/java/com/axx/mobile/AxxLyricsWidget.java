@@ -117,23 +117,56 @@ public class AxxLyricsWidget extends AppWidgetProvider {
         return Typeface.create("serif".equals(font) ? Typeface.SERIF : "mono".equals(font) ? Typeface.MONOSPACE : Typeface.SANS_SERIF, style);
     }
 
+    private static int hex(String value, int fallback) {
+        try { return android.graphics.Color.parseColor(value); } catch (IllegalArgumentException | NullPointerException invalid) { return fallback; }
+    }
+
     /** The finished composition of the current phrase, in the style the owner chose in the app's Motion Studio (a poster: a widget cannot animate). */
-    private static boolean poster(Canvas canvas, JSONObject look, JSONObject chunk, int width, int height, float density, int ink, int dim, int accent) {
+    private static boolean poster(Canvas canvas, JSONObject look, JSONObject chunk, int width, int height, float density, int ink, int dim, int accent, int background) {
         double bw = look.optDouble("W", 320), bh = look.optDouble("H", 190);
         float pad = 8 * density, scale = (float) Math.min((width - 2 * pad) / bw, (height - 2 * pad) / bh), ox = (float) ((width - bw * scale) / 2), oy = (float) ((height - bh * scale) / 2);
+        Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        JSONArray deco = chunk.optJSONArray("d");
+        for (int i = 0; deco != null && i < deco.length(); i++) {                       // structure first: rules, bars and frames sit behind the words
+            JSONObject shape = deco.optJSONObject(i);
+            line.setColor(hex(shape.optString("c"), dim));
+            line.setAlpha(Math.round(255 * (float) shape.optDouble("a", 1)));
+            float x1 = ox + (float) shape.optDouble("x1") * scale, y1 = oy + (float) shape.optDouble("y1") * scale, x2 = ox + (float) shape.optDouble("x2") * scale, y2 = oy + (float) shape.optDouble("y2") * scale;
+            switch (shape.optString("k")) {
+                case "bar": line.setStyle(Paint.Style.FILL); canvas.drawRect(x1, y1, x2, y2, line); break;
+                case "frame": line.setStyle(Paint.Style.STROKE); line.setStrokeWidth(Math.max(1f, (float) shape.optDouble("w", 3) * scale)); canvas.drawRect(x1, y1, x2, y2, line); break;
+                default: line.setStyle(Paint.Style.STROKE); line.setStrokeWidth(Math.max(1f, (float) shape.optDouble("w", 1) * scale * 0.8f)); canvas.drawLine(x1, y1, x2, y2, line);
+            }
+        }
         JSONArray words = chunk.optJSONArray("words");
         TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         paint.setTextAlign(Paint.Align.CENTER);
         paint.setTypeface(face(look, false));
         for (int i = 0; i < words.length(); i++) {
             JSONObject w = words.optJSONObject(i);
-            paint.setTextSize(Math.max(6f, (float) (w.optDouble("p") * scale)));
-            paint.setColor(w.optInt("a") == 1 ? accent : ink);
-            if (w.optInt("a") != 1 && i < words.length() - 3) paint.setAlpha(190);
-            float cx = ox + (float) ((w.optDouble("x") + w.optDouble("w") / 2) * scale), cy = oy + (float) ((w.optDouble("y") + w.optDouble("h") / 2) * scale);
+            float size = Math.max(6f, (float) (w.optDouble("p") * scale)), cx = ox + (float) ((w.optDouble("x") + w.optDouble("w") / 2) * scale), cy = oy + (float) ((w.optDouble("y") + w.optDouble("h") / 2) * scale);
+            paint.setTextSize(size);
+            boolean active = w.optInt("a") == 1, outline = w.optInt("o") == 1;
+            String block = w.optString("b", "");
             canvas.save();
             canvas.translate(cx, cy);
             canvas.rotate((float) w.optDouble("r"));
+            if (!block.isEmpty()) {                                                      // a solid block with the word knocked out of it
+                Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+                fill.setColor(hex(block, accent));
+                float hw = (float) (w.optDouble("w") * scale) / 2 + size * 0.12f, hh = (float) (w.optDouble("h") * scale) / 2 + size * 0.04f;
+                canvas.drawRect(-hw, -hh, hw, hh, fill);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(background);
+            } else if (outline) {
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(Math.max(1f, size * 0.035f));
+                paint.setColor(active ? accent : ink);
+            } else {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(active ? accent : ink);
+                if (!active && i < words.length() - 3) paint.setAlpha(190);
+            }
             canvas.drawText(w.optString("t"), 0, -(paint.ascent() + paint.descent()) / 2f, paint);
             canvas.restore();
         }
@@ -170,7 +203,7 @@ public class AxxLyricsWidget extends AppWidgetProvider {
         JSONArray lines = state.optJSONArray("lines");
         double positionNow = AxxLyricsStore.positionNow(state, System.currentTimeMillis());
         JSONObject chunk = look != null && !look.optBoolean("reduced", false) ? AxxLyricsStore.chunkAt(look, state.optString("track_key", ""), positionNow * 1000) : null;
-        if (chunk != null && poster(canvas, look, chunk, width, height, density, ink, muted, accent)) return bitmap;
+        if (chunk != null && poster(canvas, look, chunk, width, height, density, ink, muted, accent, background)) return bitmap;
         int index = AxxLyricsStore.indexAt(lines, positionNow);
         // header: the song, small
         words.setTypeface(face(look, false));

@@ -233,10 +233,10 @@
     lyricsOn = value === true; write(KEYS.lyrics, lyricsOn);
     if (typeof transport?.setLyricsEnabled === 'function') Promise.resolve(transport.setLyricsEnabled({enabled: lyricsOn})).catch(() => {});
     if (!lyricsOn) lyr = {data: null, at: 0, loading: false};
-    paint(); if (lyricsOn) { void refreshLyrics(true); pushLook(); }
+    paint(); if (lyricsOn) { void refreshLyrics(true); pushLook(true); } else say('Widget: las letras están desactivadas.');
   }
   async function refreshLyrics(force = false) {
-    if (!lyricsOn || !online || !binding || lyr.loading || !layout.includes('lyrics') || document.hidden || (!force && Date.now() - lyr.at < 4500)) return;
+    if (!lyricsOn || !online || !binding || lyr.loading || document.hidden || (!force && Date.now() - lyr.at < 4500)) return;
     const mine = epoch, have = lyr.data?.lines?.length && lyr.data.track_key ? '?have=' + lyr.data.track_key : ''; lyr.loading = true;
     try {
       const response = await transport.request({path: '/v1/lyrics' + have, method: 'GET', expected_device_id: binding.device_id, expected_fingerprint: binding.fingerprint});
@@ -249,20 +249,41 @@
     finally { lyr.loading = false; if (mine === epoch) paint(); }
   }
   let lookKey = '', lookTimer = 0;
-  function pushLook() {
+  const say = text => window.AxxLyricStudio?.setWidgetStatus?.(text);
+  /** Hands the chosen look (style, palette, typeface and the poster of every phrase) to the home-screen widget, and tells the Studio what happened. */
+  function pushLook(force = false) {
     clearTimeout(lookTimer);
-    lookTimer = setTimeout(() => {
-      if (typeof transport?.updateWidgets !== 'function' || !lyricsOn || !binding || !window.AxxLyricStudio) return;
+    lookTimer = setTimeout(async () => {
+      if (typeof transport?.updateWidgets !== 'function') { say('Widget: esta versión de la app no controla el widget.'); return; }
+      if (!lyricsOn) { say('Widget: las letras están desactivadas. Actívalas en «Tus widgets».'); return; }
+      if (!binding || !window.AxxLyricStudio) { say('Widget: enlaza tu PC para recibir la letra.'); return; }
       const poster = window.AxxLyricStudio.snapshot(lyr.data), look = poster || window.AxxLyricStudio.snapshot({lines: [{at: 0, text: 'x'}]});
       const payload = look && {...look, trackKey: poster && lyr.data?.track_key ? lyr.data.track_key : '', chunks: poster ? look.chunks : []};
       if (!payload) return;
       const key = JSON.stringify([payload.trackKey, payload.style, payload.palette, payload.font, payload.weight, payload.chunks.length, payload.reduced]);
-      if (key === lookKey) return;
-      lookKey = key; Promise.resolve(transport.updateWidgets({lyricsLook: payload})).catch(() => { lookKey = ''; });
-    }, 400);
+      if (key === lookKey && !force) return;
+      lookKey = key;
+      try {
+        let result = await transport.updateWidgets({lyricsLook: payload});
+        if (result?.lyricsLook === 'lyrics_off') {                    // the phone's own switch was off while the app's was on: bring them together and send again
+          await transport.setLyricsEnabled?.({enabled: true}); result = await transport.updateWidgets({lyricsLook: payload});
+        }
+        if (result?.lyricsLook !== 'applied') { lookKey = ''; say('Widget: no se pudo aplicar el estilo.'); return; }
+        const when = new Date().toLocaleTimeString('es', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+        say(!result.placed ? `Widget: estilo guardado (${when}), pero no hay ningún widget «Axx · Letra» en tu pantalla de inicio.`
+          : payload.chunks.length ? `Widget: estilo aplicado a ${result.placed} widget${result.placed > 1 ? 's' : ''} (${when}).`
+          : `Widget: paleta y tipografía aplicadas (${when}); el cartel de estilo llega cuando suene una canción con letra sincronizada en la PC.`);
+      } catch (error) { lookKey = ''; say('Widget: ' + (error?.message || 'no se pudo aplicar el estilo.')); }
+    }, force ? 0 : 250);
   }
+  // the phone's native switch follows the app's: a look is never silently dropped because the two disagreed
+  function syncNativeLyrics() {
+    if (typeof transport?.getLyricsEnabled !== 'function' || typeof transport?.setLyricsEnabled !== 'function') return;
+    Promise.resolve(transport.getLyricsEnabled()).then(r => { if (r && r.enabled !== lyricsOn) return transport.setLyricsEnabled({enabled: lyricsOn}); }).then(() => { if (lyricsOn) pushLook(true); }).catch(() => {});
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && lyricsOn) { void refreshLyrics(true); pushLook(); } });
   window.addEventListener('axxLyricLook', pushLook);
-  setInterval(() => { if (!document.hidden && layout.includes('lyrics')) { void refreshLyrics(); paintLyricsLines(); } }, 600);
+  setInterval(() => { if (!document.hidden && lyricsOn) { void refreshLyrics(); paintLyricsLines(); } }, 600);
 
   const RENDER = {lyrics: renderLyrics, agents: renderAgents, music: renderMusic, telegram: renderTelegram, approvals: renderApprovals, pc: renderPc, touchpad: renderTouchpad, chat: renderChat, tasks: renderTasks, files: renderFiles};
 
@@ -439,6 +460,7 @@
   Promise.resolve(transport?.profile?.()).then(profile => {
     if (!profile?.paired) return;
     binding = {device_id: profile.device_id, fingerprint: profile.fingerprint};
+    syncNativeLyrics();
     if (cached?.device_id === binding.device_id && cached?.fingerprint === binding.fingerprint && validBoard(cached.board) && Number.isFinite(cached.at)) { board = cached.board; boardAt = cached.at; }
     paint();
   }).catch(() => {}).finally(() => void takeLaunchTarget());

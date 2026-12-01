@@ -200,13 +200,23 @@ public class AxxTransportPlugin extends Plugin {
     @PluginMethod public void updateWidgets(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             try {
+                JSObject result = new JSObject();
                 if (call.getBoolean("clear", false)) { AxxAgentsWidget.clear(getContext()); AxxChatStore.clear(getContext()); AxxChatWidget.refreshAll(getContext()); }
                 else {
                     if (call.getObject("snapshot") != null) AxxAgentsWidget.store(getContext(), call.getObject("snapshot"));
-                    if (call.getObject("lyricsLook") != null && AxxLyricsWidget.enabled(getContext())) { AxxLyricsStore.writeLook(getContext(), call.getObject("lyricsLook")); AxxLyricsWidget.refreshAll(getContext()); }
+                    if (call.getObject("lyricsLook") != null) {
+                        // the answer says what happened, so the app can show whether the style reached the widget instead of failing silently
+                        if (!AxxLyricsWidget.enabled(getContext())) result.put("lyricsLook", "lyrics_off");
+                        else {
+                            AxxLyricsStore.writeLook(getContext(), call.getObject("lyricsLook"));
+                            AxxLyricsWidget.refreshAll(getContext());
+                            result.put("lyricsLook", "applied");
+                            result.put("placed", AxxLyricsWidget.count(getContext()));
+                        }
+                    }
                     if (call.getObject("chat") != null) { AxxChatStore.write(getContext(), call.getObject("chat")); AxxChatWidget.refreshAll(getContext()); }
                 }
-                call.resolve();
+                call.resolve(result);
             } catch (Exception error) { call.reject(error.getMessage() == null ? "Could not update the Axx widget" : error.getMessage()); }
         });
     }

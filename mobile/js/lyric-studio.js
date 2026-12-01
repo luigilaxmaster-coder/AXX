@@ -29,25 +29,86 @@
       const w = Math.max(160, Math.round(r.width)), h = Math.max(120, Math.round(r.height));
       if (this.W !== w || this.H !== h || this.dpr !== dpr) { this.W = w; this.H = h; this.dpr = dpr; this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr); }
     }
+    /** Paints one frame: background, decoration behind, nodes (each with its own typography effects), decoration in front. */
     draw(t) {
       this.resize();
-      const c = this.effective(), ctx = this.ctx, target = L.PALETTES[c.palette];
-      for (const k of Object.keys(target)) this.palette[k] = L.mix(this.palette[k], target[k], 0.08);       // palette changes glide instead of cutting
+      const c = this.effective(), ctx = this.ctx, target = L.PALETTES[c.palette], pal = this.palette;
+      for (const k of Object.keys(target)) pal[k] = L.mix(pal[k], target[k], 0.08);                           // palette changes glide instead of cutting
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      ctx.fillStyle = this.palette.bg; ctx.fillRect(0, 0, this.W, this.H);
-      const track = this.source.track(c), nodes = track ? this.engine.frame(track, c, this.W, this.H, t) : [];
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = pal.bg; ctx.fillRect(0, 0, this.W, this.H);
+      const track = this.source.track(c), nodes = track ? this.engine.frame(track, c, this.W, this.H, t) : [], deco = nodes.deco || [];
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      for (const n of nodes) {
-        ctx.save(); ctx.translate(n.x + n.w / 2, n.y + n.h / 2); ctx.rotate(n.rot * Math.PI / 180); ctx.scale(n.scale, n.scale);
-        ctx.globalAlpha = Math.max(0, Math.min(1, n.alpha)); ctx.font = fontOf(n.px, c);
-        ctx.fillStyle = n.layer < 0 ? this.palette.echo : n.active ? this.palette.active : this.palette.text;
-        ctx.fillText(n.text, 0, 0); ctx.restore();
-      }
-      if (!nodes.length) {                                                                                // silence breathes
-        ctx.globalAlpha = 0.25 + 0.2 * Math.sin(t / 700); ctx.fillStyle = this.palette.dim; ctx.font = fontOf(Math.min(this.W, this.H) * 0.12, c); ctx.fillText('♪', this.W / 2, this.H / 2); ctx.globalAlpha = 1;
+      for (const d of deco) if (d.t === 'bar' && d.role === 'ambient' || d.t === 'flash') this.deco(d);        // full-bleed layers sit behind the words
+      for (const d of deco) if (!(d.t === 'bar' && d.role === 'ambient') && d.t !== 'flash') this.deco(d);
+      for (const n of nodes) this.node(n, c);
+      if (!nodes.length) {                                                                                  // silence breathes
+        ctx.globalAlpha = 0.25 + 0.2 * Math.sin(t / 700); ctx.fillStyle = pal.dim; ctx.font = fontOf(Math.min(this.W, this.H) * 0.12, c); ctx.fillText('♪', this.W / 2, this.H / 2); ctx.globalAlpha = 1;
       }
       const live = nodes.filter(n => n.aria && n.active).map(n => n.text).join(' ');
       if (live && this.onLine) { const line = nodes.filter(n => n.aria).map(n => n.text).join(' '); if (line !== this.lastLine) { this.lastLine = line; this.onLine(line); } }
+    }
+    colour(role, fallback) { return this.palette[role] || this.palette[fallback]; }
+    deco(d) {
+      const ctx = this.ctx; ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, d.a ?? 1));
+      const col = this.colour(d.role, 'text');
+      if (d.t === 'rule') { ctx.strokeStyle = col; ctx.lineWidth = d.w || 1; ctx.beginPath(); ctx.moveTo(d.x1, d.y1); ctx.lineTo(d.x2, d.y2); ctx.stroke(); }
+      else if (d.t === 'bar') { ctx.fillStyle = this.colour(d.role, 'accent'); ctx.fillRect(d.x, d.y, d.w, d.h); }
+      else if (d.t === 'frame') { ctx.strokeStyle = col; ctx.lineWidth = d.lw || 3; ctx.strokeRect(d.x, d.y, d.w, d.h); }
+      else if (d.t === 'flash') { ctx.fillStyle = this.palette.accent; ctx.fillRect(0, 0, this.W, this.H); }
+      else if (d.t === 'poly') { ctx.strokeStyle = this.palette.accent; ctx.lineWidth = 1; ctx.setLineDash([4, 5]); ctx.beginPath(); d.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); }
+      else if (d.t === 'ellipse') { ctx.strokeStyle = this.palette.text; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(d.cx, d.cy, d.rx, d.ry, 0, 0, Math.PI * 2); ctx.stroke(); }
+      else if (d.t === 'curve') { ctx.strokeStyle = this.palette.accent; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(...d.p0); ctx.quadraticCurveTo(d.p1[0], d.p1[1], d.p2[0], d.p2[1]); ctx.stroke(); }
+      else if (d.t === 'text') { ctx.fillStyle = col; ctx.font = fontOf(d.px, {...cfg, weight: d.fx?.weight ?? cfg.weight}); ctx.textAlign = d.align || 'left'; if ('letterSpacing' in ctx) ctx.letterSpacing = ((d.fx?.track || 0) * d.px) + 'px'; ctx.fillText(d.t === 'text' ? d.text : '', d.x, d.y); }
+      ctx.restore();
+    }
+    /** One word with its effects: case, tracking, weight, outline, wipe, knocked-out block, per-character motion, wave, chromatic split, curved path. */
+    node(n, c) {
+      const ctx = this.ctx, fx = n.fx || {}, px = Math.max(4, n.px), text = fx.upper ? n.text.toUpperCase() : n.text, weight = fx.weight ?? c.weight, pal = this.palette;
+      const fill = fx.role === 'echo' ? pal.echo : n.active ? pal.active : pal.text;
+      ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, n.alpha)); ctx.font = fontOf(px, {...c, weight}); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if ('letterSpacing' in ctx) ctx.letterSpacing = ((fx.track || 0) * px) + 'px';
+      const outline = (color, width) => { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'; };
+      if (fx.curve) { this.curved(n, text, fill, c, weight); ctx.restore(); return; }
+      ctx.translate(n.x + n.w / 2, n.y + n.h / 2); ctx.rotate(n.rot * Math.PI / 180); ctx.scale(n.scale, n.scale);
+      if (fx.block) {                                                                                      // a solid block with the word knocked out of it
+        const padX = px * 0.12, padY = px * 0.04; ctx.fillStyle = pal[fx.block] || pal.accent; ctx.fillRect(-n.w / 2 - padX, -n.h / 2 - padY, n.w + 2 * padX, n.h + 2 * padY);
+        ctx.fillStyle = pal.bg; ctx.fillText(text, 0, 0);
+      } else if (fx.chars) {
+        const chars = L.graphemes(text), widths = chars.map(ch => ctx.measureText(ch).width), total = widths.reduce((a, b) => a + b, 0); let x = -total / 2;
+        chars.forEach((ch, i) => { const f = fx.chars[i] || {}; ctx.save(); ctx.globalAlpha *= f.a ?? 1; ctx.translate(x + widths[i] / 2 + (f.dx || 0), f.dy || 0); ctx.rotate((f.r || 0) * Math.PI / 180); ctx.scale((f.sx ?? f.s ?? 1), (f.sy ?? f.s ?? 1)); ctx.fillStyle = fill; ctx.fillText(ch, 0, 0); ctx.restore(); x += widths[i]; });
+      } else if (fx.wave) {
+        this.waved(text, px, fill, fx.wave, n, c, weight);
+      } else if (fx.chroma) {
+        const light = L.contrast(pal.bg, '#ffffff') < 3, dx = fx.chroma;
+        ctx.globalCompositeOperation = light ? 'multiply' : 'lighter';
+        for (const [col, off] of [[pal.accent, -dx], [pal.active, 0], [pal.echo, dx]]) { ctx.fillStyle = col; ctx.globalAlpha = Math.max(0, Math.min(1, n.alpha)) * (light ? 0.9 : 0.7); ctx.fillText(text, off, 0); }
+      } else if (fx.mode === 'outline') {
+        outline(fill, Math.max(1.5, px * 0.035)); ctx.strokeText(text, 0, 0);
+      } else if (fx.mode === 'wipe') {
+        outline(pal.dim, Math.max(1.5, px * 0.03)); ctx.strokeText(text, 0, 0);
+        const w = ctx.measureText(text).width; ctx.save(); ctx.beginPath(); ctx.rect(-w / 2, -px, w * (fx.p || 0), px * 2); ctx.clip(); ctx.fillStyle = n.active ? pal.active : pal.accent; ctx.fillText(text, 0, 0); ctx.restore();
+        if ((fx.p || 0) >= 1) { ctx.fillStyle = pal.text; ctx.fillText(text, 0, 0); }
+      } else { ctx.fillStyle = fill; ctx.fillText(text, 0, 0); }
+      ctx.restore();
+    }
+    /** Vertical strips of the word shifted by a travelling sine: a liquid ripple that is cheap on a 2D canvas. */
+    waved(text, px, fill, wave, n, c, weight) {
+      const ctx = this.ctx, w = Math.ceil(ctx.measureText(text).width + px * 0.4), h = Math.ceil(px * 1.6);
+      const off = this.wave || (this.wave = document.createElement('canvas')); off.width = w; off.height = h; const o = off.getContext('2d');
+      o.font = ctx.font; o.textAlign = 'center'; o.textBaseline = 'middle'; o.fillStyle = fill; o.fillText(text, w / 2, h / 2);
+      const strip = 3; for (let x = 0; x < w; x += strip) ctx.drawImage(off, x, 0, strip, h, -w / 2 + x, -h / 2 + Math.sin(x / wave.len * Math.PI * 2 + wave.phase) * wave.amp, strip, h);
+    }
+    /** Characters set along a quadratic Bézier ribbon, each turned to the tangent. */
+    curved(n, text, fill, c, weight) {
+      const ctx = this.ctx, {p0, p1, p2, u, pathLen} = n.fx.curve, pt = s => { const m = 1 - s; return [m * m * p0[0] + 2 * m * s * p1[0] + s * s * p2[0], m * m * p0[1] + 2 * m * s * p1[1] + s * s * p2[1]]; };
+      const samples = 48, lens = [0]; let prev = pt(0); for (let i = 1; i <= samples; i++) { const q = pt(i / samples); lens.push(lens[i - 1] + Math.hypot(q[0] - prev[0], q[1] - prev[1])); prev = q; }
+      const total = lens[samples], at = dist => { const d = Math.max(0, Math.min(total, dist)); let i = 1; while (i < samples && lens[i] < d) i++; return (i - 1 + (d - lens[i - 1]) / Math.max(1e-6, lens[i] - lens[i - 1])) / samples; };
+      const chars = L.graphemes(text), widths = chars.map(ch => ctx.measureText(ch).width); let run = u * total;
+      chars.forEach((ch, i) => {
+        const mid = run + widths[i] / 2; run += widths[i]; if (mid < 0 || mid > total) return;
+        const s = at(mid), q = pt(s), q2 = pt(Math.min(1, s + 0.01)), q1 = pt(Math.max(0, s - 0.01));
+        ctx.save(); ctx.translate(q[0], q[1]); ctx.rotate(Math.atan2(q2[1] - q1[1], q2[0] - q1[0])); ctx.fillStyle = fill; ctx.fillText(ch, 0, 0); ctx.restore();
+      });
     }
     start() {
       if (this.raf) return;
@@ -83,7 +144,9 @@
   }
 
   // ---------- Motion Studio ----------
-  let dialog = null, stage = null;
+  let dialog = null, stage = null, widgetNote = null;
+  const setWidgetStatus = text => { if (widgetNote) widgetNote.textContent = text; lastWidgetStatus = text; };
+  let lastWidgetStatus = '';
   function control(parent, label, node) { const row = el('label', 'ms-row'); row.append(el('span', '', label), node); parent.append(row); return node; }
   function select(options, value, onChange) { const s = el('select'); for (const [v, t] of options) { const o = el('option', '', t); o.value = String(v); s.append(o); } s.value = String(value); s.addEventListener('change', () => onChange(s.value)); return s; }
   function checkbox(value, onChange) { const c = el('input'); c.type = 'checkbox'; c.checked = value; c.addEventListener('change', () => onChange(c.checked)); return c; }
@@ -101,13 +164,17 @@
     const panel = el('div', 'ms-panel');
     stage = new Stage(canvas, live); stage.onLine = text => { sr.textContent = text; };
     const apply = (key, value) => { cfg = {...cfg, [key]: value}; save(); };
-    const styleSelect = control(panel, 'Estilo', select([['adaptive', 'Adaptativo (director)'], ...Object.entries(L.STYLES).map(([id, s]) => [id, s.label])], cfg.style, v => apply('style', v)));
+    const describe = () => { blurb.textContent = cfg.style === 'adaptive' ? 'El director elige el estilo frase a frase según su longitud, su duración y su puntuación.' : L.STYLES[cfg.style]?.blurb || ''; };
+    const blurb = el('p', 'hint ms-blurb');
+    const styleSelect = control(panel, 'Estilo', select([['adaptive', 'Adaptativo (director)'], ...Object.entries(L.STYLES).map(([id, s]) => [id, s.label])], cfg.style, v => { apply('style', v); describe(); }));
+    panel.append(blurb); describe();
     // quick switch: the button, or a tap on the canvas, moves to the next style (adaptive → each style → adaptive)
     const order = ['adaptive', ...Object.keys(L.STYLES)];
-    const next = () => { const to = order[(order.indexOf(cfg.style) + 1) % order.length]; apply('style', to); styleSelect.value = to; sr.textContent = 'Estilo: ' + (to === 'adaptive' ? 'Adaptativo' : L.STYLES[to].label); };
+    const next = () => { const to = order[(order.indexOf(cfg.style) + 1) % order.length]; apply('style', to); styleSelect.value = to; describe(); sr.textContent = 'Estilo: ' + (to === 'adaptive' ? 'Adaptativo' : L.STYLES[to].label); };
     const nextButton = el('button', 'ms-next', 'Siguiente estilo'); nextButton.type = 'button'; nextButton.addEventListener('click', next);
     canvas.addEventListener('click', next); canvas.setAttribute('title', 'Toca para cambiar de estilo');
     panel.prepend(nextButton);
+    widgetNote = el('p', 'hint ms-widget'); widgetNote.setAttribute('role', 'status'); widgetNote.textContent = lastWidgetStatus || 'Widget: el estilo se aplica solo al widget «Axx · Letra» al elegirlo.'; panel.prepend(widgetNote);
     const intensity = control(panel, 'Intensidad de movimiento', el('input')); intensity.type = 'range'; intensity.min = 0; intensity.max = 100; intensity.value = cfg.intensity; intensity.addEventListener('input', () => apply('intensity', Number(intensity.value)));
     const speed = control(panel, 'Velocidad de transición', el('input')); speed.type = 'range'; speed.min = 0.5; speed.max = 2; speed.step = 0.1; speed.value = cfg.speed; speed.addEventListener('input', () => apply('speed', Number(speed.value)));
     control(panel, 'Paleta', select(Object.keys(L.PALETTES).map(id => [id, id.replace('-', ' ')]), cfg.palette, v => apply('palette', v)));
@@ -139,9 +206,9 @@
     panel.append(el('div', 'ms-actions'), presetBox);
     panel.querySelector('.ms-actions').append(reset, ...(restart ? [restart] : []));
     dialog.append(head, canvas, sr, note, panel); document.body.append(dialog);
-    const shut = () => { stage?.stop(); stage = null; dialog?.close(); dialog?.remove(); dialog = null; onClose?.(); };
+    const shut = () => { stage?.stop(); stage = null; widgetNote = null; dialog?.close(); dialog?.remove(); dialog = null; onClose?.(); };
     close.addEventListener('click', shut); dialog.addEventListener('cancel', event => { event.preventDefault(); shut(); });
-    dialog.showModal(); stage.start();
+    dialog.showModal(); stage.start(); window.dispatchEvent(new Event('axxLyricLook'));   // opening the studio re-sends the saved look, so the widget and the app agree
     window.AxxLyricStudio.stage = stage;
   }
 
@@ -151,5 +218,5 @@
     const c = {...cfg}, track = L.buildTrack(data.lines, {trackId: data.track_key || 'live', durationMs: (data.duration || 0) * 1000, estimate: c.estimate});
     return L.snapshot(track, c, 320, 190, measure);
   }
-  window.AxxLyricStudio = {snapshot, open, get config() { return {...cfg}; }, stage: null, Stage};
+  window.AxxLyricStudio = {setWidgetStatus, snapshot, open, get config() { return {...cfg}; }, stage: null, Stage};
 })();

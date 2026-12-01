@@ -1,8 +1,9 @@
-/* Lyric Motion Engine (LME) v1 — kinetic typography for the synchronized lyric.
+/* Lyric Motion Engine (LME) v2 — kinetic typography for the synchronized lyric.
  * Pure, deterministic and evaluable at any timestamp: sceneAt(plan, t) never depends on earlier frames, so a seek rebuilds the scene
- * at once. Layout is procedural (candidate search over a rectangle packer with real text measurement), motion is a damped spring
- * (m·x'' + c·x' + k·(x − xt) = 0, closed form). No network, no audio analysis, no provider: it consumes a lyric track and a clock.
- * Works in node (tests) and in the phone app (Canvas 2D stage + Motion Studio). */
+ * at once. Layout is procedural (rectangle packing with real text measurement), motion is a damped spring (m·x″ + c·x′ + k(x − xt) = 0,
+ * closed form). Every style is a program of its own: a layout strategy, an entry choreography, per-word typography (case, tracking, weight,
+ * outline, wipe, knocked-out blocks, per-character motion, waves, chromatic split, curved paths) and structural decoration (rules, bars,
+ * frames, ghost numerals). No network, no audio analysis. Works in node (tests) and in the phone app (Canvas 2D stage + Motion Studio). */
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api; else root.AxxLyricMotion = api;
@@ -10,10 +11,13 @@
   'use strict';
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const finite = v => typeof v === 'number' && Number.isFinite(v);
+  const lerp = (a, b, p) => a + (b - a) * p;
+  const pad2 = n => String(n).padStart(2, '0');
 
   // ---------- determinism ----------
   const hash = text => { let h = 2166136261 >>> 0; for (const ch of String(text)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h; };
   const prng = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+  const unit = (seed, i) => prng(seed ^ Math.imul(i + 1, 2654435761))();   // one stable random number per (seed, index)
 
   // ---------- motion physics ----------
   /** Progress (0 → 1) of a mass on a damped spring released at rest, after t seconds. Under-, critically and over-damped, closed form. */
@@ -27,7 +31,6 @@
   }
   const overshootPercent = ({k = 180, c = 14, m = 1} = {}) => { const z = c / (2 * Math.sqrt(k * m)); return z >= 1 ? 0 : 100 * Math.exp(-Math.PI * z / Math.sqrt(1 - z * z)); };
   const easeOut = p => 1 - Math.pow(1 - clamp(p, 0, 1), 3);
-  const lerp = (a, b, p) => a + (b - a) * p;
 
   // ---------- playback clock ----------
   /** position = anchor + (now − anchorAt) × rate while playing; frozen while paused. A small drift is absorbed gradually, a seek snaps. */
@@ -37,8 +40,8 @@
     set({positionMs, rate = 1, playing}, now) {
       if (!finite(positionMs) || positionMs < 0) return;
       const predicted = this.position(now), diff = positionMs - predicted;
-      if (!this.at || Math.abs(diff) > this.snapMs || playing !== this.playing) this.error = 0;     // first sample, a seek or a pause/resume: no blending
-      else { this.error = -diff; this.errorAt = now; }                                               // small drift: start from where the viewer is and glide to the truth
+      if (!this.at || Math.abs(diff) > this.snapMs || playing !== this.playing) this.error = 0;
+      else { this.error = -diff; this.errorAt = now; }
       this.anchor = positionMs; this.at = now; this.rate = finite(rate) && rate > 0 && rate <= 8 ? rate : 1; this.playing = !!playing;
     }
     position(now) {
@@ -48,26 +51,29 @@
   }
 
   // ---------- lyric model ----------
-  const VOWELS = /[aeiouyáéíóúüàèìòùâêîôûäëïöå]+/gi;
+  const VOWELS = /[aeiouyáéíóúüàèìòùâêîôûäëïöå]+/gi, VOWEL = /[aeiouyáéíóúüàèìòùâêîôûäëïöå]/i;
   const syllables = word => Math.max(1, (word.match(VOWELS) || []).length);
   const STOP = new Set('a al ante con de del e el en la las lo los o u un una unos unas y que se su sus por para sin no ni mi tu me te es ya the of to and in on at an or is it i you'.split(' '));
   const splitWords = text => String(text).split(/\s+/).filter(Boolean);
   const importance = (w, i, n) => { const bare = w.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase(); return STOP.has(bare) ? 0 : Math.min(1, 0.35 + bare.length / 10) + (i === n - 1 ? 0.15 : 0); };
+  const normal = text => String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  /** Graphemes, so accents, emoji and combined marks are never split. */
+  const graphemes = text => typeof Intl !== 'undefined' && Intl.Segmenter ? Array.from(new Intl.Segmenter(undefined, {granularity: 'grapheme'}).segment(text), s => s.segment) : Array.from(text);
 
   /** Lines `[{at:seconds,text}]` → a typed track. Line-synchronized sources are LINE_EXACT; inner word times are estimated and say so (or all words share the line start). */
   function buildTrack(lines, {trackId = 'track', durationMs = 0, estimate = true} = {}) {
     const clean = [];
     for (const row of Array.isArray(lines) ? lines : []) {
-      if (!row || typeof row.text !== 'string' || !finite(row.at) || row.at < 0 || row.at > 36000) continue;      // invalid timestamps are dropped, never guessed
+      if (!row || typeof row.text !== 'string' || !finite(row.at) || row.at < 0 || row.at > 36000) continue;
       const startMs = Math.round(row.at * 1000);
-      if (clean.length && startMs < clean[clean.length - 1].startMs) continue;                                    // out of order
+      if (clean.length && startMs < clean[clean.length - 1].startMs) continue;
       clean.push({text: row.text.trim().slice(0, 240), startMs});
     }
     const out = [];
     clean.forEach((row, i) => {
       const next = clean[i + 1], endMs = next ? Math.max(row.startMs + 400, next.startMs) : Math.max(row.startMs + 4000, durationMs || 0);
       const words = splitWords(row.text);
-      if (!words.length) return;                                                                                  // an instrumental gap: nothing to draw
+      if (!words.length) return;
       const weights = words.map(w => syllables(w) + (/[,;:.!?…]$/.test(w) ? 0.6 : 0)), total = weights.reduce((a, b) => a + b, 0), span = (endMs - row.startMs) * 0.9;
       let acc = 0;
       const tokens = words.map((text, k) => {
@@ -75,7 +81,7 @@
         acc += weights[k];
         return {id: `l${i}w${k}`, text, startMs, endMs: estimate ? Math.round(row.startMs + span * acc / total) : endMs, timingOrigin: estimate ? 'ESTIMATED' : 'LINE', confidence: estimate ? 0.5 : 1, emphasis: importance(text, k, words.length)};
       });
-      out.push({id: `l${i}`, text: row.text, startMs: row.startMs, endMs, tokens});
+      out.push({id: `l${i}`, text: row.text, norm: normal(row.text), startMs: row.startMs, endMs, tokens});
     });
     return {trackId, durationMs: durationMs || (out.length ? out[out.length - 1].endMs : 0), timingQuality: estimate ? 'WORD_ESTIMATED' : 'LINE_EXACT', source: 'line-synchronized', lines: out};
   }
@@ -86,7 +92,6 @@
     const contains = (a, b) => b.x >= a.x - 1e-6 && b.y >= a.y - 1e-6 && b.x + b.w <= a.x + a.w + 1e-6 && b.y + b.h <= a.y + a.h + 1e-6;
     return {
       free: () => free,
-      /** Best free slot for w×h, scoring slots by leftover short side; `bias` (0..1) pulls toward the slot after the previous word in reading order. */
       place(w, h, prev) {
         let best = null;
         for (const f of free) {
@@ -110,41 +115,58 @@
     };
   }
 
-  // ---------- styles ----------
+  // ---------- style registry ----------
+  // kind: how the words are laid out (pack | flow | cascade | grid | stack); scene: a custom scene function; preshow: the whole phrase is on screen from its start.
   const STYLES = {
-    architectural: {label: 'Architectural', maxWords: 12, tiers: [1, 0.58, 0.36], rotate: true, candidates: 24, pack: true, enter: [180, 480], reflow: [180, 480], visible: [4, 12]},
-    'typo-stack': {label: 'Typo Stack', maxWords: 8, tiers: [1, 0.78, 0.62], rotate: true, candidates: 10, pack: true, enter: [220, 480], reflow: [180, 350], visible: [3, 8]},
-    cascade: {label: 'Word Cascade', maxWords: 10, tiers: [1, 0.7, 0.5], rotate: false, candidates: 1, pack: false, enter: [180, 350], reflow: [180, 350], visible: [4, 10]},
-    'beat-impact': {label: 'Beat Impact', maxWords: 4, tiers: [1, 0.4], rotate: false, candidates: 1, pack: false, enter: [100, 240], reflow: [100, 240], visible: [1, 4]},
-    echo: {label: 'Typographic Echo', maxWords: 6, tiers: [1, 0.8], rotate: false, candidates: 1, pack: false, enter: [150, 450], reflow: [150, 300], visible: [2, 6]},
-    minimal: {label: 'Minimal Cinematic', maxWords: 8, tiers: [1, 0.9], rotate: false, candidates: 1, pack: false, enter: [500, 900], reflow: [400, 700], visible: [1, 8]}
+    architectural: {metrics: 1.1, label: 'Architectural', kind: 'pack', maxWords: 12, tiers: [1, 0.58, 0.36], rotate: true, candidates: 24, enter: [180, 480], reflow: [180, 480], visible: [4, 12], blurb: 'Bloques editoriales que se encajan, giran y se alinean'},
+    'typo-stack': {metrics: 1.12, label: 'Typo Stack', kind: 'pack', maxWords: 8, tiers: [1, 0.78, 0.62], rotate: true, candidates: 10, enter: [220, 480], reflow: [180, 350], visible: [3, 8], blurb: 'Palabras que entran de pie, giran y se apilan'},
+    cascade: {label: 'Word Cascade', kind: 'cascade', maxWords: 10, tiers: [1, 0.7, 0.5], enter: [180, 350], reflow: [180, 350], visible: [4, 10], blurb: 'Escalera diagonal; lo cantado queda en contorno'},
+    'beat-impact': {metrics: 1.1, label: 'Beat Impact', kind: 'flow', maxWords: 4, tiers: [1, 0.4], enter: [100, 240], reflow: [100, 240], visible: [1, 4], blurb: 'Golpe de palabra a pantalla completa'},
+    echo: {label: 'Typographic Echo', kind: 'flow', maxWords: 6, tiers: [1, 0.8], enter: [150, 450], reflow: [150, 300], visible: [2, 6], blurb: 'Ondas de contorno que se expanden'},
+    minimal: {label: 'Minimal Cinematic', kind: 'flow', maxWords: 8, tiers: [1, 0.9], enter: [500, 900], reflow: [400, 700], visible: [1, 8], blurb: 'Letterbox, trazo fino y mucho aire'},
+    swiss: {label: 'Swiss Grid', kind: 'grid', maxWords: 10, tiers: [1, 0.62, 0.42], enter: [220, 420], reflow: [200, 380], visible: [4, 10], blurb: 'Rejilla suiza: bandera a la izquierda, filetes y numeral'},
+    brutalist: {metrics: 1.1, label: 'Brutalist Blocks', kind: 'stack', maxWords: 6, tiers: [1], enter: [60, 140], reflow: [60, 140], visible: [2, 6], blurb: 'Bloques justificados a ancho completo, corte seco'},
+    karaoke: {label: 'Karaoke Fill', kind: 'flow', maxWords: 10, tiers: [1, 0.9], enter: [200, 300], reflow: [200, 300], visible: [4, 10], preshow: true, blurb: 'Frase en contorno que se rellena palabra a palabra'},
+    elastic: {label: 'Elastic', kind: 'flow', maxWords: 5, tiers: [1, 0.8], enter: [200, 600], reflow: [200, 400], visible: [1, 5], blurb: 'Cada letra se estira y rebota como un resorte'},
+    fragment: {label: 'Fragment & Assemble', kind: 'flow', maxWords: 4, tiers: [1, 0.8], enter: [150, 500], reflow: [150, 400], visible: [1, 4], blurb: 'Las letras se ensamblan y se dispersan'},
+    orbital: {label: 'Orbital Flow', kind: 'flow', maxWords: 8, tiers: [1, 0.7], enter: [350, 900], reflow: [350, 900], visible: [3, 8], blurb: 'Las palabras orbitan alrededor de la activa'},
+    ribbon: {label: 'Ribbon Flow', kind: 'flow', maxWords: 8, tiers: [1, 0.85], enter: [300, 700], reflow: [300, 700], visible: [3, 8], blurb: 'Texto sobre una cinta curva que avanza'},
+    liquid: {label: 'Liquid Lyrics', kind: 'flow', maxWords: 4, tiers: [1, 0.9], enter: [250, 800], reflow: [250, 600], visible: [1, 4], blurb: 'Ondulaciones líquidas que se calman'},
+    chromatic: {label: 'Chromatic Split', kind: 'flow', maxWords: 4, tiers: [1, 0.85], enter: [120, 380], reflow: [120, 300], visible: [1, 4], blurb: 'Separación cromática RGB que se asienta'},
+    oversized: {metrics: 1.1, label: 'Oversized', kind: 'flow', maxWords: 3, tiers: [1], enter: [300, 700], reflow: [300, 700], visible: [1, 3], blurb: 'Palabras más grandes que la pantalla y cámara que las recorre'}
   };
   const FONTS = {system: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: 'ui-monospace, "Cascadia Mono", Consolas, monospace'};
-
-  /** Axis-aligned box of a rect of size w×h turned by 0/90/−90 degrees (the only turns the layout makes). */
   const turned = (w, h, rot) => rot === 0 ? [w, h] : [h, w];
 
+  // ---------- layouts ----------
   function sizeCandidates(words, style, rng, active, count) {
     const out = [];
-    for (let c = 0; c < count; c++) {
-      out.push(words.map((w, i) => {
-        const tier = style.tiers[Math.min(style.tiers.length - 1, w.emphasis >= 0.75 ? 0 : w.emphasis >= 0.45 ? 1 : 2)];
-        const jitter = c === 0 ? 1 : 0.88 + rng() * 0.24;
-        return clamp(tier * (i === active ? 1.12 : 1) * jitter, 0.2, 1.3);
-      }));
-    }
+    for (let c = 0; c < count; c++) out.push(words.map((w, i) => {
+      const tier = style.tiers[Math.min(style.tiers.length - 1, w.emphasis >= 0.75 ? 0 : w.emphasis >= 0.45 ? 1 : 2)];
+      return clamp(tier * (i === active ? 1.12 : 1) * (c === 0 ? 1 : 0.88 + rng() * 0.24), 0.2, 1.3);
+    }));
     return out;
   }
-
-  /** Layout of the first `count` words in a W×H region. Returns Map id → {x,y,w,h,rot,px} (rect = turned box, centre-anchored drawing). */
+  function scoreLayout(placed, region, prev, words) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, area = 0, cx = 0, cy = 0, tot = 0;
+    for (const r of placed.values()) { x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); area += r.w * r.h; cx += (r.x + r.w / 2) * r.w * r.h; cy += (r.y + r.h / 2) * r.w * r.h; tot += r.w * r.h; }
+    const box = (x1 - x0) * (y1 - y0) || 1, coverage = area / box, spread = Math.min(1, box / (region.w * region.h)), balance = 1 - Math.hypot(cx / tot - (x0 + x1) / 2, cy / tot - (y0 + y1) / 2) / Math.hypot(x1 - x0, y1 - y0 || 1);
+    const sizes = [...placed.values()].map(r => r.px), hierarchy = (Math.max(...sizes) - Math.min(...sizes)) / Math.max(...sizes);
+    let order = 0, n = 0;
+    const list = words.map(w => placed.get(w.id)).filter(Boolean);
+    for (let i = 1; i < list.length; i++) { n++; if (list[i].y + list[i].h / 2 >= list[i - 1].y + list[i - 1].h / 2 - 1 || list[i].x >= list[i - 1].x) order++; }
+    let move = 0;
+    if (prev) { let m = 0, c = 0; for (const [id, r] of placed) { const p = prev.get(id); if (p) { m += Math.hypot(r.x - p.x, r.y - p.y) / Math.hypot(region.w, region.h) + (r.rot !== p.rot ? 0.15 : 0); c++; } } move = c ? m / c : 0; }
+    return coverage * 1.4 + spread * 0.9 + balance * 0.6 + hierarchy * 0.5 + (n ? order / n : 1) * 0.8 - move * 1.1;
+  }
+  /** Rectangle-packed layout of the first `count` words (rotations, size tiers, continuity). Returns Map id → {x,y,w,h,rot,px}. */
   function layoutWords(words, count, {W, H, styleId, seed, prev, measure, rotation = true, density = 'balanced'}) {
     const style = STYLES[styleId] || STYLES.architectural, active = count - 1, subset = words.slice(0, count);
     const margin = Math.min(W, H) * 0.05, region = {w: W - 2 * margin, h: H - 2 * margin};
     const rng = prng(seed ^ hash(styleId) ^ (count * 2654435761)), gap = Math.min(W, H) * (density === 'compact' ? 0.012 : density === 'loose' ? 0.045 : 0.025);
     const longest = Math.max(...subset.map(w => w.text.length), 1), base = clamp(Math.min(region.h * 0.34, region.w / Math.max(3, longest * 0.62)), 14, 0.5 * Math.min(W, H) * 1.6);
     let best = null;
-    const candidates = sizeCandidates(subset, style, rng, active, style.candidates);
-    for (const sizes of candidates) {
+    for (const sizes of sizeCandidates(subset, style, rng, active, style.candidates)) {
       let shrink = 1;
       for (let attempt = 0; attempt < 10; attempt++, shrink *= 0.9) {
         const placed = new Map(), pk = packer(region.w, region.h);
@@ -164,16 +186,15 @@
         }
         if (!ok) continue;
         const score = scoreLayout(placed, region, prev, subset);
-        if (!best || score > best.score) best = {score, placed, region};
+        if (!best || score > best.score) best = {score, placed};
         break;
       }
     }
-    if (!best) {                                                       // nothing fitted: the tiniest centred stack (always legible)
+    if (!best) {
       const placed = new Map(), px = Math.max(10, base * 0.3);
       subset.forEach((w, i) => placed.set(w.id, {x: region.w / 2 - measure(w.text, px) / 2, y: i * px, w: measure(w.text, px), h: px * 0.9, rot: 0, px}));
-      best = {placed, region};
+      best = {placed};
     }
-    // centre the composition in the region, then move to canvas coordinates
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const r of best.placed.values()) { x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); }
     const dx = margin + (region.w - (x1 - x0)) / 2 - x0, dy = margin + (region.h - (y1 - y0)) / 2 - y0, out = new Map();
@@ -181,21 +202,7 @@
     return out;
   }
 
-  function scoreLayout(placed, region, prev, words) {
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, area = 0, cx = 0, cy = 0, tot = 0;
-    for (const r of placed.values()) { x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); area += r.w * r.h; cx += (r.x + r.w / 2) * r.w * r.h; cy += (r.y + r.h / 2) * r.w * r.h; tot += r.w * r.h; }
-    const box = (x1 - x0) * (y1 - y0) || 1, coverage = area / box, spread = Math.min(1, box / (region.w * region.h)), balance = 1 - Math.hypot(cx / tot - (x0 + x1) / 2, cy / tot - (y0 + y1) / 2) / Math.hypot(x1 - x0, y1 - y0 || 1);
-    const sizes = [...placed.values()].map(r => r.px), hierarchy = (Math.max(...sizes) - Math.min(...sizes)) / Math.max(...sizes);
-    // reading order: later words should not sit above-left of earlier ones
-    let order = 0, n = 0;
-    const list = words.map(w => placed.get(w.id)).filter(Boolean);
-    for (let i = 1; i < list.length; i++) { n++; if (list[i].y + list[i].h / 2 >= list[i - 1].y + list[i - 1].h / 2 - 1 || list[i].x >= list[i - 1].x) order++; }
-    let move = 0;
-    if (prev) { let m = 0, c = 0; for (const [id, r] of placed) { const p = prev.get(id); if (p) { m += Math.hypot(r.x - p.x, r.y - p.y) / Math.hypot(region.w, region.h) + (r.rot !== p.rot ? 0.15 : 0); c++; } } move = c ? m / c : 0; }
-    return coverage * 1.4 + spread * 0.9 + balance * 0.6 + hierarchy * 0.5 + (n ? order / n : 1) * 0.8 - move * 1.1;
-  }
-
-  /** Non-packing layouts: cascade (staggered diagonal), impact / echo / minimal (centred, flowed). */
+  /** Cascade (staggered diagonal) and the centred, flowed layouts shared by most styles. */
   function flowLayout(words, count, {W, H, styleId, measure}) {
     const subset = words.slice(0, count), out = new Map(), margin = Math.min(W, H) * 0.06;
     if (styleId === 'cascade') {
@@ -209,14 +216,19 @@
       return out;
     }
     const lead = styleId === 'beat-impact' ? 1.25 : 1, base = clamp(Math.min(H * 0.34, W / Math.max(3, Math.max(...subset.map(w => w.text.length)) * 0.62)) * lead, 14, 200);
-    const sized = subset.map((w, i) => { const px = base * (styleId === 'beat-impact' ? (i === count - 1 ? 1 : 0.4) : styleId === 'echo' ? 1 : (i === count - 1 ? 1 : 0.8)); return {w, px, width: measure(w.text, px)}; });
-    // measured, not estimated: if the widest word does not fit the width, every size shrinks by the same factor
-    const widest = Math.max(...sized.map(s => s.width)), fit = widest > W - 2 * margin ? (W - 2 * margin) / widest : 1;
-    if (fit < 1) for (const s of sized) { s.px *= fit; s.width *= fit; }
-    const rows = []; let row = [], rowW = 0;
-    for (const s of sized) { if (row.length && rowW + s.width + s.px * 0.3 > W - 2 * margin) { rows.push(row); row = []; rowW = 0; } row.push(s); rowW += s.width + s.px * 0.3; }
-    if (row.length) rows.push(row);
-    const heights = rows.map(r => Math.max(...r.map(s => s.px)) * 0.95), total = heights.reduce((a, b) => a + b, 0);
+    const baseSized = subset.map((w, i) => ({w, px: base * (styleId === 'beat-impact' ? (i === count - 1 ? 1 : 0.4) : styleId === 'echo' || styleId === 'karaoke' ? 1 : (i === count - 1 ? 1 : 0.8))}));
+    let scale = 1, rows = [], heights = [], total = 0;
+    for (let attempt = 0; attempt < 12; attempt++) {                       // shrink everything until the wrapped phrase fits both the width and the height
+      const sized = baseSized.map(s => ({w: s.w, px: s.px * scale, width: measure(s.w.text, s.px * scale)}));
+      const widest = Math.max(...sized.map(s => s.width));
+      if (widest > W - 2 * margin) { scale *= (W - 2 * margin) / widest * 0.995; continue; }
+      rows = []; let row = [], rowW = 0;
+      for (const s of sized) { if (row.length && rowW + s.width + s.px * 0.3 > W - 2 * margin) { rows.push(row); row = []; rowW = 0; } row.push(s); rowW += s.width + s.px * 0.3; }
+      if (row.length) rows.push(row);
+      heights = rows.map(r => Math.max(...r.map(s => s.px)) * 0.95); total = heights.reduce((a, b) => a + b, 0);
+      if (total <= H - 2 * margin) break;
+      scale *= (H - 2 * margin) / total * 0.97;
+    }
     let y = (H - total) / 2;
     rows.forEach((r, ri) => {
       const width = r.reduce((a, s) => a + s.width, 0) + (r.length - 1) * r[0].px * 0.3; let x = (W - width) / 2;
@@ -226,73 +238,307 @@
     return out;
   }
 
+  /** Swiss grid: a narrow left column for the numeral, then flush-left ragged-right setting in the main column, hierarchy by size tier. */
+  function gridLayout(words, count, {W, H, measure}) {
+    const subset = words.slice(0, count), out = new Map(), margin = Math.min(W, H) * 0.06, colX = margin + (W - 2 * margin) * (W > H ? 0.14 : 0.1), colW = W - colX - margin;
+    const longest = Math.max(...subset.map(w => w.text.length), 1), base = clamp(Math.min(H * 0.26, colW / Math.max(2.4, longest * 0.62)), 14, 150);
+    const sized = subset.map(w => { const tier = w.emphasis >= 0.75 ? 1 : w.emphasis >= 0.45 ? 0.62 : 0.42; let px = base * tier, width = measure(w.text, px); if (width > colW) { px *= colW / width; width = colW; } return {w, px, width}; });
+    const rows = []; let row = [], rowW = 0;
+    for (const s of sized) { if (row.length && rowW + s.width + s.px * 0.28 > colW) { rows.push(row); row = []; rowW = 0; } row.push(s); rowW += s.width + s.px * 0.28; }
+    if (row.length) rows.push(row);
+    const heights = rows.map(r => Math.max(...r.map(s => s.px)) * 0.98), total = heights.reduce((a, b) => a + b, 0), scale = total > H - 2 * margin ? (H - 2 * margin) / total : 1;
+    let y = (H - total * scale) / 2;
+    rows.forEach((r, ri) => { let x = colX; const rh = heights[ri] * scale; for (const s of r) { const px = s.px * scale, w = s.width * scale; out.set(s.w.id, {x, y: y + (rh - px * 0.9) / 2, w, h: px * 0.9, rot: 0, px}); x += w + px * 0.28; } y += rh; });
+    return out;
+  }
+
+  /** Brutalist stack: every word becomes a full-width row (justified by scaling its size), rows are packed tight and centred. */
+  function stackLayout(words, count, {W, H, measure}) {
+    const subset = words.slice(0, count), out = new Map(), margin = Math.min(W, H) * 0.05, usable = W - 2 * margin;
+    let rows = subset.map(w => { const probe = 100, px = probe * usable / Math.max(1, measure(w.text, probe)); return {w, px}; });
+    const cap = (H - 2 * margin) / (rows.length * 0.98);
+    rows = rows.map(r => ({...r, px: Math.min(r.px, cap * 1.15)}));
+    const heights = rows.map(r => r.px * 0.98), total = heights.reduce((a, b) => a + b, 0), scale = total > H - 2 * margin ? (H - 2 * margin) / total : 1;
+    let y = (H - total * scale) / 2;
+    rows.forEach((r, i) => { const px = r.px * scale, w = Math.min(usable, measure(r.w.text, px)), h = heights[i] * scale; out.set(r.w.id, {x: (W - w) / 2, y: y + (h - px * 0.9) / 2, w, h: px * 0.9, rot: 0, px}); y += h; });
+    return out;
+  }
+
   // ---------- phrase plans ----------
-  /** Everything needed to evaluate one phrase at any time: the word list, its enter times and the layout after each word arrived. */
-  function planPhrase(line, {W, H, styleId, seed, measure, rotation, density, maxVisible}) {
+  function planPhrase(line, {W, H, styleId, seed, measure: rawMeasure, rotation, density, maxVisible}) {
     const style = STYLES[styleId] || STYLES.architectural;
+    // heavy, upper-cased styles are measured with those metrics, so a box is never narrower than its glyphs (no overlaps)
+    const measure = style.metrics ? (text, px) => rawMeasure(text.toUpperCase(), px) * style.metrics : rawMeasure;
     const chunks = [];
     for (let i = 0; i < line.tokens.length; i += style.maxWords) chunks.push(line.tokens.slice(i, i + style.maxWords));
     return chunks.map((tokens, ci) => {
-      const words = tokens.map(t => ({id: t.id, text: t.text, emphasis: t.emphasis, enterMs: t.startMs, origin: t.timingOrigin}));
+      const words = tokens.map(t => ({id: t.id, text: t.text, emphasis: t.emphasis, enterMs: t.startMs, endMs: t.endMs, origin: t.timingOrigin}));
+      const opts = {W, H, styleId, seed: seed ^ hash(':' + ci), measure, rotation, density};
+      const lay = view => style.kind === 'pack' ? layoutWords(view, view.length, {...opts, prev}) : style.kind === 'grid' ? gridLayout(view, view.length, opts) : style.kind === 'stack' ? stackLayout(view, view.length, opts) : flowLayout(view, view.length, opts);
       const layouts = []; let prev = null;
-      for (let j = 0; j < words.length; j++) {
-        const from = Math.max(0, j + 1 - Math.min(maxVisible || style.visible[1], style.visible[1]));   // older words beyond the visible limit stay out of the composition
-        const view = words.slice(from, j + 1);
-        const opts = {W, H, styleId, seed: seed ^ hash(line.id + ':' + ci), prev, measure, rotation, density};
-        const layout = style.pack ? layoutWords(view, view.length, opts) : flowLayout(view, view.length, opts);
-        layouts.push({layout, from}); prev = layout;
+      if (style.preshow) {                                                      // the whole phrase is visible from its start: one composition
+        const full = lay(words); for (let j = 0; j < words.length; j++) layouts.push({layout: full, from: 0});
+      } else {
+        for (let j = 0; j < words.length; j++) {
+          const from = Math.max(0, j + 1 - Math.min(maxVisible || style.visible[1], style.visible[1])), layout = lay(words.slice(from, j + 1));
+          layouts.push({layout, from}); prev = layout;
+        }
       }
       const startMs = words[0].enterMs, endMs = ci === chunks.length - 1 ? line.endMs : tokens[tokens.length - 1].endMs;
-      return {id: `${line.id}.${ci}`, styleId, words, layouts, startMs, endMs};
+      return {id: `${line.id}.${ci}`, phrase: Number(String(line.id).replace(/\D/g, '')) + 1, styleId, words, layouts, startMs, endMs, W, H, seed: seed ^ hash(':' + ci)};
     });
   }
 
   // ---------- scene evaluation ----------
-  const rotationDeg = (r, p, intensity) => r.rot + (1 - p) * 90 * (intensity > 0 ? 1 : 0);
-  /** The visible nodes of a phrase plan at time t. Pure function of (plan, t, cfg): seeking needs no history. */
-  function sceneAt(plan, t, cfg) {
-    const nodes = [], k = clamp((cfg.intensity ?? 75) / 100, 0, 1), style = STYLES[plan.styleId] || STYLES.architectural;
-    let j = -1;
-    for (let i = 0; i < plan.words.length; i++) if (plan.words[i].enterMs <= t) j = i; else break;
-    if (j < 0) return nodes;
-    const exit = clamp((t - (plan.endMs - 320)) / 320, 0, 1), speed = cfg.speed || 1;
+  const node = (w, target, over) => ({id: w.id, text: w.text, x: target.x, y: target.y, w: target.w, h: target.h, rot: target.rot, scale: 1, alpha: 1, px: target.px, active: false, layer: 0, aria: true, fx: {}, ...over});
+  const bounds = nodes => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const n of nodes) { if (n.layer < 0) continue; x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + n.w); y1 = Math.max(y1, n.y + n.h); } return Number.isFinite(x0) ? {x0, y0, x1, y1} : null; };
+  const wordOf = (plan, i) => plan.words[i];
+
+  /** Index of the word being sung at t (the last whose start has passed). */
+  const activeIndex = (plan, t) => { let j = -1; for (let i = 0; i < plan.words.length; i++) if (plan.words[i].enterMs <= t) j = i; else break; return j; };
+
+  /** The generic scene: reflow by spring between consecutive layouts, an entry choreography for the newest word, then style typography and decoration. */
+  function genericScene(plan, t, cfg, ctx) {
+    const {k, j, exit, style, W, H} = ctx, nodes = [], speed = cfg.speed || 1;
     const reflowMs = lerp(style.reflow[1], style.reflow[0], k) / speed, enterMs = lerp(style.enter[1], style.enter[0], k) / speed;
     const cur = plan.layouts[j], before = j > 0 ? plan.layouts[j - 1] : null, sinceEnter = t - plan.words[j].enterMs;
-    const reflow = k === 0 ? 1 : spring(sinceEnter / reflowMs * 0.9, {k: 180, c: 24, m: 1});
+    const reflow = k === 0 || style.preshow ? 1 : spring(sinceEnter / reflowMs * 0.9, {k: 180, c: 24, m: 1});
+    let maxPx = 0; for (const r of cur.layout.values()) maxPx = Math.max(maxPx, r.px);
     for (let i = cur.from; i <= j; i++) {
       const w = plan.words[i], target = cur.layout.get(w.id); if (!target) continue;
-      const origin = before && before.layout.get(w.id), isNew = i === j;
+      const origin = before && before.layout.get(w.id), isNew = i === j, rank = j - i;
       let x = target.x, y = target.y, rot = target.rot, scale = 1, alpha = 1;
       if (origin && !isNew) { x = lerp(origin.x, target.x, reflow); y = lerp(origin.y, target.y, reflow); rot = lerp(origin.rot, target.rot, easeOut(reflow)); }
-      if (isNew) {
-        const mass = clamp(target.px / 60, 0.7, 2.2), p = k === 0 ? 1 : spring(sinceEnter / enterMs * 0.8, {k: 180, c: 14 * Math.sqrt(mass), m: mass});
-        const fade = clamp(sinceEnter / Math.max(60, enterMs * 0.5), 0, 1);
-        alpha = k === 0 ? clamp(sinceEnter / 300, 0, 1) : fade;
+      let p = 1;
+      if (isNew && !style.preshow) {
+        const mass = clamp(target.px / 60, 0.7, 2.2);
+        p = k === 0 ? 1 : spring(sinceEnter / enterMs * 0.8, {k: 180, c: 14 * Math.sqrt(mass), m: mass});
+        alpha = k === 0 ? clamp(sinceEnter / 300, 0, 1) : clamp(sinceEnter / Math.max(60, enterMs * 0.5), 0, 1);
         if (k > 0) {
-          if (plan.styleId === 'typo-stack' || plan.styleId === 'architectural') { rot = target.rot + (1 - p) * 90 * (i % 2 ? -1 : 1) * k; y = target.y - (1 - p) * target.h * 1.3 * k; scale = lerp(0.75, 1, Math.min(1.12, p)); }
-          else if (plan.styleId === 'beat-impact') { scale = lerp(0.4, 1, p); }
-          else if (plan.styleId === 'cascade') { x = target.x + (i % 2 ? 1 : -1) * (1 - p) * target.w * 0.6 * k; }
-          else { y = target.y + (1 - p) * target.h * 0.6 * k; }
+          const id = plan.styleId;
+          if (id === 'typo-stack' || id === 'architectural') { rot = target.rot + (1 - p) * 90 * (i % 2 ? -1 : 1) * k; y = target.y - (1 - p) * target.h * 1.3 * k; scale = lerp(0.75, 1, Math.min(1.12, p)); }
+          else if (id === 'cascade') x = target.x + (i % 2 ? 1 : -1) * (1 - p) * target.w * 0.6 * k;
+          else if (id === 'swiss') x = target.x - (1 - p) * target.px * 0.9 * k;
+          else if (id === 'minimal') { y = target.y + (1 - p) * target.h * 0.25 * k; }
+          else if (id === 'brutalist') { x = target.x + (sinceEnter < 110 ? (unit(plan.seed, i) - 0.5) * 22 * k : 0); }
+          else y = target.y + (1 - p) * target.h * 0.6 * k;
         }
       }
-      const active = isNew, rank = j - i;
-      nodes.push({id: w.id, text: w.text, x, y, w: target.w, h: target.h, rot, scale, alpha: alpha * (1 - exit) * (active ? 1 : clamp(1 - rank * 0.12, 0.35, 1)), px: target.px, active, layer: 0, aria: true});
-      if ((cfg.echoes || plan.styleId === 'echo') && active && k > 0) {
-        for (let e = 1; e <= 3; e++) nodes.push({id: w.id + '~' + e, text: w.text, x: x + e * target.px * 0.12 * k, y: y + e * target.px * 0.1 * k, w: target.w, h: target.h, rot, scale, alpha: alpha * (1 - exit) * 0.32 / e, px: target.px, active: false, layer: -e, aria: false});
-      }
+      const n = node(w, target, {x, y, rot, scale, alpha: alpha * (1 - exit) * (isNew || style.preshow ? 1 : clamp(1 - rank * 0.12, 0.35, 1)), active: isNew, i, rank, p, tier: target.px / (maxPx || 1), sinceEnter, token: w});
+      nodes.push(n);
     }
-    return nodes.sort((a, b) => a.layer - b.layer);
+    return nodes;
+  }
+
+  // per-style typography, motion extras and decoration, applied on top of the generic scene
+  const SCENES = {
+    architectural(nodes, ctx) {
+      for (const n of nodes) {
+        n.fx = n.tier > 0.8 ? {upper: true, weight: 800, track: -0.02} : n.tier < 0.5 ? {weight: 400, track: 0.05} : {weight: 600};
+        if (n.active && n.tier > 0.8) { n.fx.block = 'accent'; n.fx.upper = true; }
+      }
+      const bb = bounds(nodes), deco = [];
+      if (bb) { const a = ctx.alpha; deco.push({t: 'rule', x1: bb.x0 - 6, y1: bb.y0 - 10, x2: bb.x1 + 6, y2: bb.y0 - 10, a: 0.55 * a}, {t: 'rule', x1: bb.x0 - 6, y1: bb.y1 + 10, x2: bb.x1 + 6, y2: bb.y1 + 10, a: 0.55 * a},
+        {t: 'rule', x1: bb.x0 - 10, y1: bb.y0 - 10, x2: bb.x0 - 10, y2: bb.y0 + 18, a: 0.9 * a, w: 2}, {t: 'text', text: pad2(ctx.plan.phrase), x: bb.x0 - 6, y: bb.y0 - 24, px: 11, role: 'dim', a: a, align: 'left', fx: {track: 0.2}}); }
+      return deco;
+    },
+    'typo-stack'(nodes, ctx) {
+      for (const n of nodes) n.fx = {upper: true, weight: 900, track: -0.03};
+      const bb = bounds(nodes);
+      return bb ? [{t: 'bar', x: bb.x0 - 14, y: bb.y0, w: 5, h: (bb.y1 - bb.y0) * clamp(nodes.length / 6, 0.25, 1), role: 'accent', a: ctx.alpha}] : [];
+    },
+    cascade(nodes, ctx) {
+      const deco = [], pts = [];
+      for (const n of nodes) { if (!n.active) { n.fx = {mode: 'outline'}; n.alpha *= 0.85; } else n.fx = {weight: 800}; pts.push([n.x + n.w / 2, n.y + n.h / 2]); }
+      if (pts.length > 1) deco.push({t: 'poly', pts, a: 0.28 * ctx.alpha});
+      return deco;
+    },
+    'beat-impact'(nodes, ctx) {
+      const deco = [];
+      for (const n of nodes) {
+        n.fx = {upper: true, weight: 900, track: -0.03};
+        if (n.active && ctx.k > 0) {
+          const p = n.p, slam = lerp(1.7, 1, clamp(p, 0, 1.2)), shake = Math.exp(-n.sinceEnter / 90) * Math.sin(n.sinceEnter / 11) * 5 * ctx.k;
+          n.scale = slam; n.x += shake; n.y += shake * 0.6;
+          deco.push({t: 'flash', a: 0.26 * Math.exp(-n.sinceEnter / 110) * ctx.alpha * ctx.k});
+        } else if (!n.active) n.fx.mode = 'outline';
+      }
+      return deco;
+    },
+    echo(nodes, ctx) {
+      const extra = [];
+      for (const n of nodes) {
+        n.fx = {weight: 800, track: -0.01};
+        if (n.active && ctx.k > 0) for (let e = 1; e <= 4; e++) { const grow = clamp(n.sinceEnter / 520, 0, 1); extra.push({...n, id: n.id + '~' + e, scale: n.scale * (1 + e * 0.16 * grow), alpha: n.alpha * 0.34 / e * (1 - grow * 0.4), layer: -e, active: false, aria: false, fx: {mode: 'outline', weight: 800, role: 'echo'}}); }
+        else if (!n.active) n.fx.mode = 'outline';
+      }
+      nodes.push(...extra);
+      return [];
+    },
+    minimal(nodes, ctx) {
+      for (const n of nodes) n.fx = {weight: 300, track: 0.28};
+      const prog = clamp((ctx.t - ctx.plan.startMs) / Math.max(1, ctx.plan.endMs - ctx.plan.startMs), 0, 1), W = ctx.W, H = ctx.H, bar = H * 0.1;
+      return [{t: 'bar', x: 0, y: 0, w: W, h: bar, role: 'ambient', a: 1}, {t: 'bar', x: 0, y: H - bar, w: W, h: bar, role: 'ambient', a: 1}, {t: 'rule', x1: W * 0.2, y1: H - bar * 0.5, x2: W * (0.2 + 0.6 * prog), y2: H - bar * 0.5, a: 0.7 * ctx.alpha}];
+    },
+    swiss(nodes, ctx) {
+      for (const n of nodes) n.fx = {weight: 700, track: -0.025};
+      const bb = bounds(nodes), W = ctx.W, H = ctx.H, margin = Math.min(W, H) * 0.06, deco = [];
+      deco.push({t: 'text', text: pad2(ctx.plan.phrase), x: margin, y: margin * 0.9 + H * 0.12, px: H * 0.2, role: 'dim', a: 0.55 * ctx.alpha, align: 'left', fx: {weight: 800, track: -0.05}});
+      if (bb) {
+        deco.push({t: 'rule', x1: bb.x0, y1: bb.y0 - 12, x2: Math.min(W - margin, bb.x1 + 12), y2: bb.y0 - 12, a: 0.6 * ctx.alpha, w: 2}, {t: 'rule', x1: bb.x0, y1: bb.y1 + 12, x2: Math.min(W - margin, bb.x1 + 12), y2: bb.y1 + 12, a: 0.35 * ctx.alpha});
+        const act = nodes.find(n => n.active); if (act) deco.push({t: 'bar', x: act.x - act.px * 0.34, y: act.y + act.h * 0.3, w: act.px * 0.18, h: act.px * 0.18, role: 'accent', a: ctx.alpha});
+      }
+      return deco;
+    },
+    brutalist(nodes, ctx) {
+      const W = ctx.W, H = ctx.H, m = Math.min(W, H) * 0.02;
+      nodes.forEach((n, idx) => { n.fx = {upper: true, weight: 900, track: -0.04, block: n.active ? 'accent' : idx % 2 ? 'text' : null}; });
+      return [{t: 'frame', x: m, y: m, w: W - 2 * m, h: H - 2 * m, lw: Math.max(3, Math.min(W, H) * 0.012), role: 'text', a: 0.9 * ctx.alpha}];
+    },
+    karaoke(nodes, ctx) {
+      const deco = [];
+      for (const n of nodes) {
+        const tok = n.token, dur = Math.max(1, tok.endMs - tok.enterMs), p = clamp((ctx.t - tok.enterMs) / dur, 0, 1);
+        n.fx = {weight: 800, mode: 'wipe', p}; n.active = p > 0 && p < 1; n.alpha = 1 - ctx.exit; n.scale = 1;
+      }
+      const bb = bounds(nodes), prog = clamp((ctx.t - ctx.plan.startMs) / Math.max(1, ctx.plan.endMs - ctx.plan.startMs), 0, 1);
+      if (bb) deco.push({t: 'rule', x1: bb.x0, y1: bb.y1 + 14, x2: lerp(bb.x0, bb.x1, prog), y2: bb.y1 + 14, a: 0.9 * ctx.alpha, w: 3, role: 'accent'}, {t: 'rule', x1: bb.x0, y1: bb.y1 + 14, x2: bb.x1, y2: bb.y1 + 14, a: 0.2 * ctx.alpha});
+      return deco;
+    },
+    elastic(nodes, ctx) {
+      for (const n of nodes) {
+        n.fx = {weight: 800};
+        if (ctx.k === 0) continue;
+        const dur = Math.max(1, n.token.endMs - n.token.enterMs), sung = clamp((ctx.t - n.token.enterMs) / dur, 0, 1), long = clamp(dur / 700, 1, 2.2), chars = graphemes(n.text);
+        n.fx.chars = chars.map((c, i) => {
+          const since = (ctx.t - n.token.enterMs) / 1000 - i * 0.045, wob = since > 0 ? Math.exp(-since * 4.2) * Math.cos(since * 26) : 0, vowel = VOWEL.test(c) && sung > 0 && sung < 1 ? 1 + 0.35 * (long - 1) * Math.sin(Math.PI * sung) : 1;
+          return {sx: (1 - 0.24 * wob) * vowel, sy: 1 + 0.4 * wob, dy: -wob * n.px * 0.1, a: since < 0 ? 0 : 1};
+        });
+      }
+      return [];
+    },
+    fragment(nodes, ctx) {
+      const out = ctx.exit, enterMs = ctx.enterMs;
+      for (const n of nodes) {
+        n.fx = {weight: 800};
+        if (ctx.k === 0) continue;
+        const chars = graphemes(n.text), seed = hash(ctx.plan.seed + ':' + n.i);
+        const gather = n.active ? spring((ctx.t - n.token.enterMs) / enterMs * 0.9, {k: 150, c: 15, m: 1}) : 1, free = clamp(Math.max(1 - gather, out), 0, 1.2);
+        n.fx.chars = chars.map((c, i) => ({dx: (unit(seed, i * 3) - 0.5) * n.px * 5 * free, dy: (unit(seed, i * 3 + 1) - 0.5) * n.px * 5 * free, r: (unit(seed, i * 3 + 2) - 0.5) * 360 * free, a: clamp(1 - free * 0.9, 0, 1), s: 1 - free * 0.35}));
+        n.alpha = Math.max(n.alpha, 0) ; if (out > 0) n.alpha = 1;
+      }
+      return [];
+    },
+    liquid(nodes, ctx) {
+      for (const n of nodes) {
+        n.fx = {weight: 700};
+        if (ctx.k === 0) continue;
+        const calm = n.active ? Math.exp(-n.sinceEnter / 900) : 0.18;
+        n.fx.wave = {amp: n.px * (0.035 + 0.11 * calm) * ctx.k, len: n.px * 1.5, phase: ctx.t / 170};
+      }
+      return [];
+    },
+    chromatic(nodes, ctx) {
+      for (const n of nodes) {
+        n.fx = {weight: 900, track: -0.03};
+        const calm = n.active ? Math.exp(-n.sinceEnter / 320) : 0;
+        n.fx.chroma = ctx.k === 0 ? 0 : n.px * (0.012 + 0.07 * calm) * ctx.k;
+      }
+      return [];
+    }
+  };
+
+  /** Orbital: the active word sits at the centre, earlier words travel on ellipses whose speed falls with the radius. */
+  function orbitalScene(plan, t, cfg, ctx) {
+    const {j, k, W, H, exit} = ctx, cx = W / 2, cy = H / 2, cur = plan.layouts[j], nodes = [], deco = [], base = Math.min(W, H);
+    const act = plan.words[j], tgt = cur.layout.get(act.id), sinceEnter = t - act.enterMs;
+    const grow = k === 0 ? 1 : spring(sinceEnter / 600, {k: 140, c: 16, m: 1});
+    for (let i = cur.from; i <= j; i++) {
+      const w = plan.words[i], target = cur.layout.get(w.id); if (!target) continue;
+      const rank = j - i, rec = clamp(rank / 6, 0, 1);
+      if (rank === 0) { nodes.push(node(w, target, {x: cx - target.w / 2, y: cy - target.h / 2, scale: lerp(0.7, 1.12, grow), alpha: (1 - exit) * clamp(sinceEnter / 120, 0, 1), active: true, px: target.px, fx: {weight: 800}, i, rank, p: grow, sinceEnter, token: w})); continue; }
+      const a = base * (0.2 + rank * 0.075) * (W > H ? 1.5 : 1), b = a * 0.58, om = (0.75 / (1 + rank * 0.55)) * (k === 0 ? 0 : 1), th = unit(plan.seed, i) * Math.PI * 2 + (t / 1000) * om * (i % 2 ? 1 : -1);
+      const sc = clamp(0.62 - rec * 0.25, 0.3, 0.7), x = cx + a * Math.cos(th) - target.w * sc / 2, y = cy + b * Math.sin(th) - target.h * sc / 2;
+      nodes.push(node(w, {...target, x, y}, {scale: sc, alpha: (1 - exit) * clamp(1 - rec * 0.55, 0.25, 1), fx: {weight: 600, mode: rank > 3 ? 'outline' : undefined}, i, rank, token: w}));
+      deco.push({t: 'ellipse', cx, cy, rx: a, ry: b, a: 0.1 * (1 - exit)});
+    }
+    ctx.deco = deco; return nodes;
+  }
+
+  /** Ribbon: the lyric rides a curved ribbon that scrolls so the active word crosses the centre. Characters follow the curve (renderer). */
+  function ribbonScene(plan, t, cfg, ctx) {
+    const {j, k, W, H, exit} = ctx, cur = plan.layouts[j], nodes = [], margin = Math.min(W, H) * 0.06;
+    const p0 = [margin, H * 0.74], p1 = [W / 2, H * 0.02], p2 = [W - margin, H * 0.74];
+    const vis = []; let total = 0;
+    for (let i = cur.from; i <= j; i++) { const w = plan.words[i], target = cur.layout.get(w.id); if (target) { vis.push({w, target, i, start: total}); total += target.w + target.px * 0.35; } }
+    let pathLen = 0, qa = p0;                                              // real arc length of the ribbon (the renderer measures the same curve)
+    for (let i = 1; i <= 48; i++) { const s = i / 48, m = 1 - s, q = [m * m * p0[0] + 2 * m * s * p1[0] + s * s * p2[0], m * m * p0[1] + 2 * m * s * p1[1] + s * s * p2[1]]; pathLen += Math.hypot(q[0] - qa[0], q[1] - qa[1]); qa = q; }
+    const last = vis[vis.length - 1], act = last ? last.start + last.target.w / 2 : 0;
+    const sinceEnter = t - plan.words[j].enterMs, glide = k === 0 ? 1 : spring(sinceEnter / 700, {k: 120, c: 18, m: 1});
+    const prevAct = vis.length > 1 ? vis[vis.length - 2].start + vis[vis.length - 2].target.w / 2 : act, centre = lerp(prevAct, act, glide);
+    for (const v of vis) {
+      const rank = j - v.i, off = (v.start - centre) / pathLen + 0.5;
+      nodes.push(node(v.w, v.target, {alpha: (1 - exit) * clamp(1 - Math.abs(off - 0.5) * 1.6, 0.15, 1) * (rank === 0 ? clamp(sinceEnter / 120, 0, 1) : 1), active: rank === 0, i: v.i, rank, token: v.w, sinceEnter,
+        fx: {weight: 800, curve: {p0, p1, p2, u: off, len: v.target.w, pathLen}}}));
+    }
+    ctx.deco = [{t: 'curve', p0, p1, p2, a: 0.12 * (1 - exit)}];
+    return nodes;
+  }
+
+  /** Oversized: each word is wider than the screen; the camera pans across it while it is sung. The cut-off is intentional (the pan always ends on the last letters). */
+  function oversizedScene(plan, t, cfg, ctx) {
+    const {j, k, W, H, exit} = ctx, cur = plan.layouts[j], w = plan.words[j], target = cur.layout.get(w.id), nodes = [];
+    const dur = Math.max(1, w.endMs - w.enterMs), prog = clamp((t - w.enterMs) / dur, 0, 1), sinceEnter = t - w.enterMs;
+    const px = Math.min(H * 0.8, (W * 1.7) / Math.max(0.5, target.w / target.px) ), width = target.w / target.px * px, over = Math.max(0, width - W * 0.92);
+    const pan = k === 0 ? 0.5 : easeOut(prog) * 0.9 + 0.05, zoom = k === 0 ? 1 : lerp(0.96, 1.06, easeOut(prog));
+    const x = (W - width) / 2 + (over > 0 ? (0.5 - pan) * over * 2 * 0.5 + 0 : 0), enter = k === 0 ? 1 : easeOut(clamp(sinceEnter / 220, 0, 1));
+    nodes.push(node(w, {...target, x, y: (H - px * 0.9) / 2, w: width, h: px * 0.9, px}, {scale: zoom * lerp(1.12, 1, enter), alpha: (1 - exit) * enter, active: true, fx: {upper: true, weight: 900, track: -0.04}, token: w, sinceEnter}));
+    const prev = j > 0 ? plan.words[j - 1] : null;
+    if (prev && sinceEnter < 260) { const pt = cur.layout.get(prev.id); if (pt) nodes.push(node(prev, {...pt, x: (W - pt.w) / 2, y: (H - pt.h) / 2}, {scale: 1 + sinceEnter / 260 * 0.5, alpha: (1 - sinceEnter / 260) * 0.5 * (1 - exit), layer: -1, aria: false, fx: {mode: 'outline', upper: true, weight: 900}})); }
+    ctx.deco = [{t: 'rule', x1: W * 0.08, y1: H * 0.93, x2: W * (0.08 + 0.84 * prog), y2: H * 0.93, a: 0.7 * (1 - exit), w: 3, role: 'accent'}];
+    return nodes;
+  }
+
+  const CUSTOM = {orbital: orbitalScene, ribbon: ribbonScene, oversized: oversizedScene};
+
+  /** The visible nodes of a phrase plan at time t, plus its decoration. Pure function of (plan, t, cfg): seeking needs no history. */
+  function sceneAt(plan, t, cfg) {
+    const nodes = [], k = clamp((cfg.intensity ?? 75) / 100, 0, 1), style = STYLES[plan.styleId] || STYLES.architectural;
+    nodes.deco = [];
+    const j = style.preshow ? Math.min(plan.words.length - 1, Math.max(0, activeIndex(plan, t) < 0 && t >= plan.startMs ? 0 : activeIndex(plan, t))) : activeIndex(plan, t);
+    if (j < 0 || (style.preshow && t < plan.startMs)) return nodes;
+    const exit = clamp((t - (plan.endMs - 320)) / 320, 0, 1), speed = cfg.speed || 1;
+    const ctx = {plan, t, cfg, k, j, exit, style, W: plan.W, H: plan.H, alpha: 1 - exit, enterMs: lerp(style.enter[1], style.enter[0], k) / speed, deco: []};
+    let out = CUSTOM[plan.styleId] ? CUSTOM[plan.styleId](plan, t, cfg, ctx) : genericScene(plan, t, cfg, ctx);
+    const decorate = SCENES[plan.styleId];
+    if (decorate) ctx.deco = decorate(out, ctx) || ctx.deco;
+    if (cfg.echoes && k > 0 && plan.styleId !== 'echo') {
+      const act = out.find(n => n.active);
+      if (act) for (let e = 1; e <= 3; e++) out.push({...act, id: act.id + '~' + e, x: act.x + e * act.px * 0.12 * k, y: act.y + e * act.px * 0.1 * k, alpha: act.alpha * 0.32 / e, active: false, layer: -e, aria: false, fx: {...act.fx, mode: 'outline', role: 'echo'}});
+    }
+    if (cfg.intensity === 0) for (const n of out) { n.fx = {...n.fx, chars: undefined, wave: undefined, chroma: 0}; }
+    out.sort((a, b) => a.layer - b.layer);
+    out.deco = ctx.deco.filter(Boolean);
+    return out;
   }
 
   // ---------- adaptive style director ----------
-  /** Picks a style per phrase from facts the lyric itself provides (word count, duration, preceding gap). A style is kept unless the evidence says otherwise twice, so the look does not flicker. */
+  /** Picks a style per phrase from facts the lyric itself provides: size, duration, gap, repetition, punctuation and capitals. One-shot accents do not change the dominant look;
+   *  the dominant style changes only after two phrases of evidence unless a long gap starts a new section, so the look does not flicker. */
   function direct(track, cfg) {
-    const choice = []; let current = null, pending = null, pendingN = 0;
+    const choice = [], seen = new Map(); let current = null, pending = null, pendingN = 0;
     track.lines.forEach((line, i) => {
-      const n = line.tokens.length, dur = line.endMs - line.startMs, gap = i ? line.startMs - track.lines[i - 1].endMs : 99999;
-      let want = n <= 2 && dur < 4500 ? 'beat-impact' : n >= 6 ? 'architectural' : dur > 5500 && n <= 4 ? 'minimal' : gap > 6000 ? 'cascade' : 'typo-stack';
-      if (want === 'beat-impact' && current) { choice.push('beat-impact'); return; }                  // a one-word hit is a one-shot accent: the dominant style stays
-      if (gap > 6000 || i === 0) { current = want; pending = null; }                                  // a new section may change the look at once
+      const n = line.tokens.length, dur = line.endMs - line.startMs, gap = i ? line.startMs - track.lines[i - 1].endMs : 99999, letters = line.text.replace(/[^\p{L}]/gu, ''), caps = letters.length >= 4 && letters === letters.toUpperCase();
+      const repeated = (seen.get(line.norm) || 0) >= 1; seen.set(line.norm, (seen.get(line.norm) || 0) + 1);
+      let accent = null;
+      if (caps || (repeated && n >= 3)) accent = 'brutalist';
+      else if (n <= 2 && dur < 4500) accent = line.text.length >= 7 ? 'oversized' : 'beat-impact';
+      else if (/\?/.test(line.text) && n <= 6) accent = 'elastic';
+      else if (/!/.test(line.text) && n <= 5) accent = 'chromatic';
+      else if (dur > 7000 && n <= 5) accent = 'liquid';
+      const want = n >= 8 ? 'architectural' : n >= 6 ? 'swiss' : dur > 5500 && n <= 4 ? 'minimal' : gap > 6000 ? 'cascade' : n >= 4 ? 'typo-stack' : 'karaoke';
+      if (accent && current) { choice.push(accent); return; }
+      if (gap > 6000 || i === 0) { current = want; pending = null; }
       else if (want === current) pending = null;
       else if (want === pending) { if (++pendingN >= 2) { current = want; pending = null; } }
       else { pending = want; pendingN = 1; }
@@ -307,7 +553,9 @@
     midnight: {bg: '#0a1020', text: '#8fa3c7', dim: '#52627f', active: '#eaf1ff', accent: '#6ea8ff', echo: '#6ea8ff', ambient: '#101a33'},
     'cream-editorial': {bg: '#f2ecdf', text: '#4a4741', dim: '#8b867b', active: '#14120f', accent: '#c4411f', echo: '#c4411f', ambient: '#e8e0cf'},
     coral: {bg: '#1a0f0f', text: '#d99b8e', dim: '#8a5d55', active: '#fff1ec', accent: '#ff6b57', echo: '#ff6b57', ambient: '#2a1616'},
-    'acid-green': {bg: '#0a0d08', text: '#9fb58a', dim: '#58694b', active: '#c6ff3d', accent: '#c6ff3d', echo: '#c6ff3d', ambient: '#111a0c'}
+    'acid-green': {bg: '#0a0d08', text: '#9fb58a', dim: '#58694b', active: '#c6ff3d', accent: '#c6ff3d', echo: '#c6ff3d', ambient: '#111a0c'},
+    'black-red': {bg: '#0a0a0a', text: '#bdbdbd', dim: '#6b6b6b', active: '#ffffff', accent: '#ff2a2a', echo: '#ff2a2a', ambient: '#150a0a'},
+    lavender: {bg: '#14101f', text: '#b5a8d9', dim: '#6f6490', active: '#f3eeff', accent: '#b48cff', echo: '#b48cff', ambient: '#1d1730'}
   };
   const luminance = hex => { const v = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
   const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
@@ -329,46 +577,55 @@
   // ---------- engine ----------
   const DEMO_LINES = [
     {at: 0.5, text: 'No quiero que esto tenga fin'}, {at: 4.5, text: 'La luz se dobla sobre la ciudad'}, {at: 8.5, text: 'Respira'},
-    {at: 12.5, text: 'Cada palabra encuentra su lugar entre el ruido y el silencio'}, {at: 17.5, text: 'Y todo encaja'}, {at: 21.5, text: 'Volvemos a empezar desde el centro del mundo'},
-    {at: 26.5, text: 'Luz'}, {at: 30.5, text: 'Se construye una casa con las palabras que nos quedan'}];
+    {at: 12.5, text: 'Cada palabra encuentra su lugar entre el ruido y el silencio'}, {at: 17.5, text: '¿Y todo encaja?'}, {at: 21.5, text: 'Volvemos a empezar desde el centro del mundo'},
+    {at: 26.5, text: 'Luz'}, {at: 30.5, text: 'Se construye una casa con las palabras que nos quedan'}, {at: 35.5, text: 'No quiero que esto tenga fin'}, {at: 39.5, text: 'AHORA'}, {at: 43.5, text: '¡Todo se enciende!'}];
 
   class Engine {
     constructor({measure}) { this.measure = measure; this.cache = null; }
-    /** Rebuilds plans only when the track, size or look-defining settings change. */
     prepare(track, cfg, W, H) {
       const key = [track.trackId, track.lines.length, W | 0, H | 0, cfg.style, cfg.rotation, cfg.density, cfg.font, cfg.weight, cfg.estimate, cfg.echoes].join('|');
       if (this.cache && this.cache.key === key) return this.cache;
       const dir = cfg.style === 'adaptive' ? direct(track, cfg) : null, plans = [];
       track.lines.forEach((line, i) => {
         const styleId = dir ? dir[i] : cfg.style;
-        plans.push(...planPhrase(line, {W, H, styleId, seed: hash(track.trackId), measure: (text, px) => this.measure(text, px, cfg), rotation: cfg.rotation, density: cfg.density}));
+        // the seed comes from the text, so a repeated line (a chorus) is composed identically every time it returns
+        plans.push(...planPhrase(line, {W, H, styleId, seed: hash(track.trackId) ^ hash(line.norm), measure: (text, px) => this.measure(text, px, cfg), rotation: cfg.rotation, density: cfg.density}));
       });
       return (this.cache = {key, plans});
     }
     frame(track, cfg, W, H, t) {
-      const {plans} = this.prepare(track, cfg, W, H), nodes = [];
+      const {plans} = this.prepare(track, cfg, W, H), nodes = [], deco = [];
       let lo = 0, hi = plans.length;
       while (lo < hi) { const mid = (lo + hi) >> 1; if (plans[mid].startMs <= t) lo = mid + 1; else hi = mid; }
-      for (let i = Math.max(0, lo - 2); i < Math.min(plans.length, lo + 1); i++) if (t >= plans[i].startMs && t <= plans[i].endMs + 400) nodes.push(...sceneAt(plans[i], t, cfg));
+      for (let i = Math.max(0, lo - 2); i < Math.min(plans.length, lo + 1); i++) if (t >= plans[i].startMs && t <= plans[i].endMs + 400) { const s = sceneAt(plans[i], t, cfg); nodes.push(...s); deco.push(...(s.deco || [])); }
+      nodes.deco = deco;
       return nodes;
     }
   }
 
-  /** The finished composition of every phrase, for a surface that cannot animate (the home-screen widget). Same planner and seeds as the live
-   * stage, so the poster is what the stage ends up showing; each chunk carries the style the director chose for it. Coordinates are in a W×H box. */
+  /** The finished composition of every phrase, for a surface that cannot animate (the home-screen widget): the scene at its settled moment, same planner and seeds as the live
+   * stage, in the style the director chose per phrase. Flags carry what a plain painter can draw: upper-case, outline, a knocked-out block, rules/bars/frames. */
   function snapshot(track, cfg, W, H, measure) {
-    const dir = cfg.style === 'adaptive' ? direct(track, cfg) : null, chunks = [], r1 = v => Math.round(v * 10) / 10;
+    const dir = cfg.style === 'adaptive' ? direct(track, cfg) : null, chunks = [], r1 = v => Math.round(v * 10) / 10, pal = PALETTES[cfg.palette];
+    const colorOf = role => role === 'accent' ? pal.accent : role === 'text' ? pal.text : role === 'dim' ? pal.dim : role === 'ambient' ? pal.ambient : pal.active;
     track.lines.forEach((line, i) => {
       const styleId = dir ? dir[i] : cfg.style;
-      for (const plan of planPhrase(line, {W, H, styleId, seed: hash(track.trackId), measure: (text, px) => measure(text, px, cfg), rotation: cfg.rotation, density: cfg.density})) {
-        const last = plan.layouts[plan.layouts.length - 1], words = [];
-        plan.words.forEach((w, k) => { const r = k >= last.from && last.layout.get(w.id); if (r) words.push({t: w.text, x: r1(r.x), y: r1(r.y), w: r1(r.w), h: r1(r.h), r: r.rot, p: r1(r.px), a: k === plan.words.length - 1 ? 1 : 0}); });
-        if (words.length) chunks.push({s: plan.startMs, e: plan.endMs, style: styleId, words});
+      for (const plan of planPhrase(line, {W, H, styleId, seed: hash(track.trackId) ^ hash(line.norm), measure: (text, px) => measure(text, px, cfg), rotation: cfg.rotation, density: cfg.density})) {
+        const last = plan.words[plan.words.length - 1], settle = Math.min(plan.endMs - 330, last.enterMs + 1400);
+        let scene = sceneAt(plan, Math.max(plan.startMs, settle), {...cfg, intensity: 0});
+        if (['orbital', 'ribbon', 'oversized'].includes(styleId)) {         // their geometry is a function of time (orbits, a curve, a camera): the poster is the plain composition of the same words
+          const fin = plan.layouts[plan.layouts.length - 1];
+          scene = plan.words.slice(fin.from).map((w, idx) => { const r = fin.layout.get(w.id); return r && {text: w.text, x: r.x, y: r.y, w: r.w, h: r.h, rot: 0, scale: 1, px: r.px, active: idx === plan.words.length - fin.from - 1, layer: 0, alpha: 1, fx: {}}; }).filter(Boolean);
+          scene.deco = [];
+        }
+        const words = scene.filter(n => n.layer >= 0 && n.alpha > 0.05).slice(0, 14).map(n => ({t: n.fx.upper ? n.text.toUpperCase() : n.text, x: r1(n.x), y: r1(n.y), w: r1(n.w * n.scale), h: r1(n.h * n.scale), r: n.rot === 90 || n.rot === -90 ? n.rot : 0, p: r1(n.px * n.scale), a: n.active ? 1 : 0,
+          o: n.fx.mode === 'outline' ? 1 : 0, b: n.fx.block ? colorOf(n.fx.block) : ''}));
+        const d = (scene.deco || []).filter(s => ['rule', 'bar', 'frame'].includes(s.t)).slice(0, 8).map(s => s.t === 'rule' ? {k: 'rule', x1: r1(s.x1), y1: r1(s.y1), x2: r1(s.x2), y2: r1(s.y2), c: colorOf(s.role || 'dim'), a: r1((s.a || 1) * 10) / 10, w: s.w || 1} : {k: s.t, x1: r1(s.x), y1: r1(s.y), x2: r1(s.x + s.w), y2: r1(s.y + s.h), c: colorOf(s.role || 'dim'), a: r1((s.a ?? 1) * 10) / 10, w: s.lw || 0});
+        if (words.length) chunks.push({s: plan.startMs, e: plan.endMs, style: styleId, words, d});
       }
     });
-    const pal = PALETTES[cfg.palette];
     return {version: 1, trackId: track.trackId, W, H, style: cfg.style, font: cfg.font, weight: cfg.weight, palette: {bg: pal.bg, text: pal.text, dim: pal.dim, active: pal.active}, reduced: cfg.intensity === 0, chunks};
   }
 
-  return {snapshot, STYLES, PALETTES, FONTS, DEFAULTS, DEMO_LINES, PlaybackClock, Engine, buildTrack, spring, overshootPercent, layoutWords, flowLayout, planPhrase, sceneAt, direct, validatePreset, contrast, mix, hash, prng, packer, easeOut};
+  return {snapshot, STYLES, PALETTES, FONTS, DEFAULTS, DEMO_LINES, PlaybackClock, Engine, buildTrack, spring, overshootPercent, layoutWords, flowLayout, gridLayout, stackLayout, planPhrase, sceneAt, direct, validatePreset, contrast, mix, hash, prng, packer, easeOut, graphemes};
 });

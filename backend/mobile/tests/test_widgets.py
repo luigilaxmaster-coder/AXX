@@ -407,7 +407,7 @@ class ColourContractTests(unittest.TestCase):
         styles = re.findall(r'"([a-z-]+)"', re.search(r'LOOK_STYLES = \{(.*?)\}', store, re.S)[1])
         engine = (ROOT / 'mobile/js/lyric-motion.js').read_text(encoding='utf-8')
         for style in styles:
-            self.assertTrue(style == 'adaptive' or re.search(r"'?%s'?:\s*\{label" % re.escape(style), engine), style)   # native allows exactly the engine's styles
+            self.assertTrue(style == 'adaptive' or re.search(r"'?%s'?:\s*\{[^}]*label" % re.escape(style), engine), style)   # native allows exactly the engine's styles
 
     def test_periodic_refresh_is_armed_by_every_dynamic_widget_and_survives_reboot_privately(self):
         base = ROOT / 'mobile/android/app/src/main'

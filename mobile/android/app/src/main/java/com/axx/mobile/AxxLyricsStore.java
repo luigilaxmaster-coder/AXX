@@ -107,7 +107,8 @@ final class AxxLyricsStore {
     // ---- the look (palette, typeface, style) and the finished composition of each phrase, computed by the app's engine ----
     static final String LOOK_FILE = "lyrics-look.json";
     private static final String[] FONTS = {"system", "serif", "mono"};
-    private static final String[] LOOK_STYLES = {"adaptive", "architectural", "typo-stack", "cascade", "beat-impact", "echo", "minimal"};
+    private static final String[] LOOK_STYLES = {"adaptive", "architectural", "typo-stack", "cascade", "beat-impact", "echo", "minimal", "swiss", "brutalist", "karaoke", "elastic", "fragment", "orbital", "ribbon", "liquid", "chromatic", "oversized"};
+    private static final String[] DECO_KINDS = {"rule", "bar", "frame"};
     static final int MAX_CHUNKS = 1500, MAX_WORDS = 14;
 
     private static boolean oneOf(String[] list, String value) {
@@ -147,10 +148,21 @@ final class AxxLyricsStore {
                 double x = w == null ? -1 : number(w, "x", -2000, 4000, Double.NaN), y = w == null ? -1 : number(w, "y", -2000, 4000, Double.NaN), ww = w == null ? -1 : number(w, "w", 1, 4000, -1),
                     h = w == null ? -1 : number(w, "h", 1, 4000, -1), p = w == null ? -1 : number(w, "p", 4, 800, -1), r = w == null ? 1 : w.optDouble("r", 1);
                 if (text == null || text.isEmpty() || Double.isNaN(x) || Double.isNaN(y) || ww < 0 || h < 0 || p < 0 || !(r == 0 || r == 90 || r == -90)) { ok = false; break; }
-                keep.put(new JSONObject().put("t", text).put("x", x).put("y", y).put("w", ww).put("h", h).put("p", p).put("r", (int) r).put("a", w.optInt("a", 0) == 1 ? 1 : 0));
+                String block = w.optString("b", "");
+                if (!block.isEmpty() && !colour(block)) { ok = false; break; }
+                keep.put(new JSONObject().put("t", text).put("x", x).put("y", y).put("w", ww).put("h", h).put("p", p).put("r", (int) r).put("a", w.optInt("a", 0) == 1 ? 1 : 0)
+                    .put("o", w.optInt("o", 0) == 1 ? 1 : 0).put("b", block));
             }
             if (!ok) continue;
-            chunks.put(clean.put("s", start).put("e", end).put("style", chunk.optString("style")).put("words", keep));
+            JSONArray decoration = new JSONArray(), rawDeco = chunk.optJSONArray("d");
+            for (int d = 0; rawDeco != null && d < Math.min(rawDeco.length(), 8); d++) {
+                JSONObject shape = rawDeco.optJSONObject(d);
+                if (shape == null || !oneOf(DECO_KINDS, shape.optString("k", "")) || !colour(shape.optString("c", ""))) continue;
+                double x1 = number(shape, "x1", -4000, 4000, Double.NaN), y1 = number(shape, "y1", -4000, 4000, Double.NaN), x2 = number(shape, "x2", -4000, 4000, Double.NaN), y2 = number(shape, "y2", -4000, 4000, Double.NaN);
+                if (Double.isNaN(x1) || Double.isNaN(y1) || Double.isNaN(x2) || Double.isNaN(y2)) continue;
+                decoration.put(new JSONObject().put("k", shape.optString("k")).put("x1", x1).put("y1", y1).put("x2", x2).put("y2", y2).put("c", shape.optString("c")).put("a", number(shape, "a", 0, 1, 1)).put("w", number(shape, "w", 0, 24, 1)));
+            }
+            chunks.put(clean.put("s", start).put("e", end).put("style", chunk.optString("style")).put("words", keep).put("d", decoration));
         }
         return out.put("chunks", chunks);
     }
