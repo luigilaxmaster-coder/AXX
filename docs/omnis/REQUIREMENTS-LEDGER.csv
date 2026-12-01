@@ -25,13 +25,15 @@ DIR-23,G0,Compilacion CUA desde fuente,BLOCKED,msvc_spectre_libs no instalado,co
 DIR-24,G0,Licencias y dependencias CUA,PARTIAL,release fijada source SHA y hashes binarios,inventario SBOM final y avisos al empaquetar
 DIR-25,G11,Auditoria independiente integral,PARTIAL,defectos reales corregidos y pruebas focales,revision final de componentes y ciclos completos
 DIR-26,G0,Continuidad del desarrollo,IMPLEMENTED,checkpoints docs recibos y este ledger,actualizar con cada evidencia sin eliminar alcance
-REC-01,G2,REFLEX y latencia por etapa,PARTIAL_PASS_NATIVE,native-reflex-combined.json,streaming eventos OCR regiones distribucion fria
+REC-01,G2,REFLEX y latencia por etapa,PARTIAL_PASS_NATIVE,native-c70cadc-reflex.json; 40 calientes 32 concurrentes cero upstream,streaming eventos OCR regiones distribucion fria
 REC-02,G11,Custodia DPAPI persistente ligada a conexion,PARTIAL_PASS_SOURCE,vault.py y test_credential_vault.py,OAuth migracion general y reversibilidad instalada
 REC-03,G11,Reserva atomica de costes y capacidad humana,PARTIAL_PASS_SOURCE,budget.py y test_inference_budget.py,UI limites vision factura y politica estable
 REC-04,G5,Handoff real Claude Console,PARTIAL_PASS_PROVIDER,receipt-remaining-claude.json,transferencia mutable y otros proveedores
 REC-05,G5,Ollama Cloud inferencia,BLOCKED_AUTH,HTTP 401 una solicitud; outbox unknown preservado,clave autorizada de inferencia funcional sin repetir solicitud
-REC-06,G5,Recuperacion durable tras reiniciar host,PARTIAL_PASS_NATIVE,native-durable-restart.json,ciclo general y bloqueo retorno de foco
+REC-06,G5,Recuperacion durable tras reiniciar host,PARTIAL_PASS_NATIVE,native-c70cadc-final.json y native-c70cadc-restart.json; fingerprints vigentes,ciclo general y bloqueo retorno de foco
 REC-07,G2,Invalidacion por eventos Windows,PARTIAL_PASS_NATIVE_INSTRUMENTED,native-reflex-event-stable.json y event-invalidation-tests.log,eventos naturales por aplicacion UIA DOM y distribuciones amplias
 REC-08,G6,Forgotten Work basado en requisitos originales,PARTIAL_PASS_SOURCE,requirement_findings.py; 58 tests focales una omision,requisitos de software generales extraccion de instrucciones y reparaciones
-REC-09,G5,Prefijo confirmado protegido durante continuacion,PARTIAL_PASS_COMPONENT_WINDOWS,requirements-guide-repair-tests.log; leases y criterio independiente,aceptacion nativa final y transferencias mutables generales
-REC-10,G3,Recuperar guia ante lectura invalidada,PARTIAL_PASS_SOURCE,SOURCE_OBSERVATION_INVALIDATED separado de revocacion; test negativo,consultar native-requirements-guide-fixed.json antes de aceptar
+REC-09,G5,Prefijo confirmado protegido durante continuacion,PARTIAL_PASS_NATIVE,native-c70cadc-final.json y native-c70cadc-restart.json; fingerprints vigentes,aceptacion nativa final y transferencias mutables generales
+REC-10,G3,Recuperar guia ante lectura invalidada,PARTIAL_PASS_NATIVE,native-c70cadc-final.json; guia sigue movimiento sin reinicio manual,otras aplicaciones scroll DPI mixto y modalidades generales
+REC-11,G10,Compatibilidad final de fuentes PC movil,PASS_SOURCE_ONLY,companion-4d4a4bd-final.json; 198 fingerprints coincidentes,instalador Windows y aceptacion fisica del candidato
+REC-12,G10,Dispositivo Android actual,BLOCKED_INSTALLED_GATEWAY,Samsung SM-A217M 0.2.30 code51; PC_TIMEOUT puerto sin listener,reconciliar gateway estable y version movil posterior sin degradar ni cambiar pairing

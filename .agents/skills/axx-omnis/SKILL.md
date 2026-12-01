@@ -29,6 +29,7 @@ Usar para tareas del dominio indicado. La skill orienta la ingeniería; no conce
 Informe conciso: objetivo, SHA, cambios, evidencias, PASS_SOURCE/PASS_FIXTURE/PASS_NATIVE/BLOCKED/FAIL/NOT_RUN, regresiones, riesgos, rollback y trabajo restante. Consultar `references/RUNBOOK.md` para recuperación y criterios.
 
 ## Mantenimiento del incremento 04
+- Recuperar primero `RECOVERY-ACCEPTANCE-20261201.md`: c70cadc, recibos nativos finales sin drift y PC/móvil 198 fingerprints. Android conectado tiene 0.2.30/code 51, posterior a la rama 0.2.15/code 36; no degradarlo. Gateway instalado sin listener; no confundir host aislado aceptado con instalación estable funcional.
 - `REQUIREMENT-INTELLIGENCE-20261201.md` conserva hallazgos tipados y leases de prefijo. No retransmitir una misión cuyo prefijo confirmado perdió evidencia; revisar primero. SOURCE_OBSERVATION_INVALIDATED permite relectura acotada en LiveGuide; SOURCE_CONTEXT_STALE por revocación sigue retirando la sesión. Nunca repetir el efecto unknown para recuperar una guía.
 - `WINDOW-EVENTS-20261201.md` distingue avisos nativos de una fuente instrumentada y ausencia de avisos naturales WPF. Mantener sondeo acotado y no aceptar una escena source_dirty como fresca. Cerrar hooks al revocar, nunca recolectar contenido en callbacks.
 - Recuperar también `RECOVERY-PERFORMANCE-PROVIDERS-20261201.md`: recibos REFLEX sin modelo, captura combinada y handoff Claude API real. Un catálogo no acredita una clave de inferencia; Ollama Cloud recibió 401 y conserva outbox/reserva sin reenvío.

@@ -81,6 +81,12 @@ en su runtime aislado; no cambia el backend estable. Captura el estado de guía
 antes de cerrar WebView al fallar. Consultar el recibo nativo posterior y su hash
 antes de aceptar el arreglo; una prueba focal no acredita su funcionamiento visual.
 
+Aceptación posterior: `native-c70cadc-final.json` pasó la ventana movida sin reinicio
+manual, postcondición persistida y handoff ACT local. `native-c70cadc-restart.json`
+pasó el reinicio sin efectos repetidos. La ruta de observación compartida también
+necesitó distinguir lectura invalidada de fuente no disponible; se agregó su prueba
+concurrente. Detalle y hashes en RECOVERY-ACCEPTANCE-20261201.md.
+
 ## Límites y trabajo vigente
 
 Este avance cubre requisitos tipados existentes (tres tipos, máximo ocho criterios
