@@ -27,6 +27,7 @@ def audit_forgotten_work(
     requirements: list[dict[str, Any]],
     *,
     confirmed_artifacts: dict[str, str] | None = None,
+    runtime_checks: list[Callable[[Path], dict[str, Any]]] | None = None,
     model_auditor: Callable[[list[dict[str, Any]], list[dict[str, Any]]], list[dict[str, Any]]] | None = None,
 ) -> dict[str, Any]:
     """Run deterministic software audits and optional model-assisted hypothesis checks."""
@@ -146,6 +147,35 @@ def audit_forgotten_work(
                     'path': test_rel or '',
                     'evidence': f'Required test file {test_rel} is missing',
                 })
+
+        if kind == 'route_wired':
+            route_path = req.get('route')
+            router_file = req.get('router_file')
+            if router_file and route_path:
+                rf = root / router_file
+                text = rf.read_text(encoding='utf-8', errors='replace') if rf.is_file() else ''
+                if route_path not in text:
+                    findings.append({
+                        'kind': 'unwired_route',
+                        'severity': 'high',
+                        'classification': 'verified_omission',
+                        'requirement_id': req_id,
+                        'path': router_file,
+                        'evidence': f'Required route {route_path} is not registered in {router_file}',
+                    })
+
+    # 2b. Optional deterministic runtime behavior checks
+    for check_fn in (runtime_checks or []):
+        res = check_fn(root)
+        if not res.get('passed'):
+            findings.append({
+                'kind': 'runtime_behavior_failure',
+                'severity': str(res.get('severity', 'high')),
+                'classification': 'verified_omission',
+                'requirement_id': str(res.get('requirement_id', 'runtime')),
+                'path': str(res.get('path', '')),
+                'evidence': str(res.get('evidence', 'Runtime check failed'))[:500],
+            })
 
     # 3. Optional model-assisted review: strictly stored as hypotheses unless verified
     if model_auditor is not None:

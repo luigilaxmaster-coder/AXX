@@ -95,7 +95,7 @@ SCOPED_ROUTES = {
         '/axx-api/commands/resolve', '/axx-api/commands/prepare', '/axx-api/commands/execute', '/axx-api/commands/cancel'},
     ('mobile', 'GET'): {'/axx-api/status', '/axx-api/actions', '/axx-api/providers', '/axx-api/commands/operations',
         '/axx-api/commands/executable', '/axx-api/chat/conversations', '/axx-api/learning/plan',
-        '/axx-api/learning/plans', '/axx-api/connect/task'},
+        '/axx-api/learning/plans', '/axx-api/connect/task', '/axx-api/agents/v1/omnis/overview'},
     ('mobile', 'POST'): {'/axx-api/chat', '/axx-api/commands/resolve', '/axx-api/commands/prepare',
         '/axx-api/commands/execute', '/axx-api/commands/cancel', '/axx-api/connect/execute',
         '/axx-api/learning/prepare', '/axx-api/learning/propose',
@@ -1849,6 +1849,7 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
         services.append(server.evolution_runtime)
         server.evolution_runtime.routines.reconcile_on_startup(recover_running=True)
         server.evolution_runtime.routines.start_scheduler()
+        server.evolution_runtime.autopilot.start_resident()
         from backend.mobile.gateway import MobileGateway
         server.mobile = MobileGateway.for_backend(server, state_path, state_dir)
         executor.input_control = server.mobile.control

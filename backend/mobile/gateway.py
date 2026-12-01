@@ -944,6 +944,7 @@ class MobileGateway:
                             "/v1/catalog": ("/axx-api/actions", "query"),
                             "/v1/providers": ("/axx-api/providers", "query"),
                             "/v1/tasks": ("/axx-api/commands/operations", "query"),
+                            "/v1/omnis/overview": ("/axx-api/agents/v1/omnis/overview", "query"),
                         }
                         path = urllib.parse.urlsplit(self.path).path
                         if path == '/v1/work/omnis-status':
