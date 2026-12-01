@@ -392,4 +392,65 @@ public class AxxWidgetsInstrumentedTest {
         assertNotNull(AxxTelegramWidget.render(context, null, 400, 200));
         assertNotNull(AxxTelegramWidget.views(context, AppWidgetManager.getInstance(context), 0));
     }
+
+    @Test public void lyricsAreOffByDefaultKeepOnlyValidatedLinesAndFollowTheSong() throws Exception {
+        boolean before = AxxLyricsWidget.enabled(context);
+        try {
+            AxxLyricsWidget.setEnabled(context, false);
+            assertTrue(!AxxLyricsWidget.enabled(context));
+            assertNull(AxxLyricsStore.read(context));   // turning it off deletes the held lyric
+            StringBuilder longText = new StringBuilder();
+            for (int i = 0; i < 400; i++) longText.append('x');
+            String long160 = longText.toString();
+            JSONObject answer = new JSONObject().put("state", "synced").put("track_key", "0123456789abcdef").put("title", "Canción").put("artist", "Artista").put("duration", 200)
+                .put("position", 10).put("playing", true).put("advancing", true).put("rate", 1).put("lines", new JSONArray()
+                    .put(new JSONObject().put("at", 0).put("text", "Intro")).put(new JSONObject().put("at", 5).put("text", "Primera")).put(new JSONObject().put("at", 12).put("text", "Segunda"))
+                    .put(new JSONObject().put("at", 4).put("text", "fuera de orden")).put(new JSONObject().put("at", -1).put("text", "negativa")).put(new JSONObject().put("at", 20).put("text", long160))
+                    .put(new JSONObject().put("at", 25).put("text", 7)).put("texto suelto"));
+            long now = 1_000_000L;
+            JSONObject state = AxxLyricsStore.merge(answer, null, now);
+            JSONArray lines = state.getJSONArray("lines");
+            assertEquals(4, lines.length());   // out-of-order, negative, non-text and non-object rows are dropped
+            assertEquals(160, lines.getJSONArray(3).getString(1).length());
+            assertEquals(10.0, AxxLyricsStore.positionNow(state, now), 0.01);
+            assertEquals(13.0, AxxLyricsStore.positionNow(state, now + 3000), 0.01);   // the phone's own clock moves it on
+            assertEquals(1, AxxLyricsStore.indexAt(lines, 10.0));
+            assertEquals(2, AxxLyricsStore.indexAt(lines, 13.0));
+            assertEquals(2150L, AxxLyricsStore.msToNextLine(state, now));   // 2 s to the next line, plus a short margin
+            JSONObject paused = AxxLyricsStore.merge(new JSONObject(answer.toString()).put("playing", false), null, now);
+            assertEquals(10.0, AxxLyricsStore.positionNow(paused, now + 60_000), 0.01);   // paused: it does not move
+            assertEquals(8000L, AxxLyricsStore.msToNextLine(paused, now));
+            JSONObject same = AxxLyricsStore.merge(new JSONObject().put("state", "same").put("track_key", "0123456789abcdef").put("position", 40).put("playing", true).put("duration", 200), state, now + 5000);
+            assertEquals("synced", same.getString("state"));
+            assertEquals(4, same.getJSONArray("lines").length());   // the lines are not resent
+            assertEquals(40.0, same.getDouble("position"), 0.01);
+            try { AxxLyricsStore.merge(new JSONObject().put("state", "same").put("track_key", "ffffffffffffffff"), state, now); fail("assumed lines accepted"); } catch (IllegalStateException expected) { /* the caller asks again */ }
+            try { AxxLyricsStore.merge(new JSONObject().put("state", "evil"), null, now); fail("unknown state accepted"); } catch (IllegalArgumentException expected) { /* closed list */ }
+            assertEquals("missing", AxxLyricsStore.merge(new JSONObject().put("state", "synced").put("lines", new JSONArray()), null, now).getString("state"));
+            AxxLyricsStore.write(context, state);
+            assertEquals("Canción", AxxLyricsStore.read(context).getString("title"));
+            AxxLyricsStore.clear(context);
+            assertNull(AxxLyricsStore.read(context));
+            // every state paints, with the widget off and on
+            String[] states = {"plain", "missing", "instrumental", "busy", "unavailable", "no_media", "hidden", "disabled", "metadata_required"};
+            for (boolean on : new boolean[]{false, true}) {
+                AxxLyricsWidget.setEnabled(context, on);
+                for (String name : states) {
+                    JSONObject other = AxxLyricsStore.merge(new JSONObject().put("state", name), null, now);
+                    assertEquals(400, AxxLyricsWidget.render(context, other, 400, 220).getWidth());
+                    assertTrue(AxxLyricsWidget.description(context, other).startsWith("Axx · Letra."));
+                }
+                assertEquals(900, AxxLyricsWidget.render(context, state, 900, 500).getWidth());
+                assertEquals(300, AxxLyricsWidget.render(context, state, 300, 110).getWidth());
+                assertNotNull(AxxLyricsWidget.render(context, null, 400, 220));
+            }
+            assertNotNull(AxxLyricsWidget.views(context, AppWidgetManager.getInstance(context), 0));
+            AxxLyricsWidget.setEnabled(context, true);
+            AxxLyricsStore.write(context, state);
+            drawToFile(inflate(AxxLyricsWidget.views(context, AppWidgetManager.getInstance(context), 0)), 305, 190, "lyrics.png");
+        } finally {
+            AxxLyricsStore.clear(context);
+            AxxLyricsWidget.setEnabled(context, before);
+        }
+    }
 }

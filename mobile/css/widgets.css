@@ -53,3 +53,9 @@
 .widgets-home button{width:100%}
 @media(min-width:520px){.widgets-board{grid-template-columns:repeat(3,minmax(0,1fr))}.widget{grid-column:span 2}.widget[data-size="compact"]{grid-column:span 1}.widget-agents,.widget-pc{grid-column:1/-1}}
 @media(forced-colors:active){.widget,.widget-pick{border-color:CanvasText}.widget-dot{background:CanvasText}}
+.widget[data-kind="lyrics"]{--widget-color:#7C5CFF}
+.widget-lyrics{display:grid;gap:6px;margin-top:4px}
+.widget-lyrics .lyr-line{margin:0;font-size:.82rem;line-height:1.25;opacity:.45;min-height:1.1em;overflow-wrap:anywhere}
+.widget-lyrics .lyr-line[data-role="current"]{font-size:1.15rem;font-weight:700;opacity:1;color:var(--widget-color)}
+.widget-lyrics .lyr-line[data-role="next"]{opacity:.7}
+@media (prefers-reduced-motion:no-preference){.widget-lyrics .lyr-line{transition:opacity .25s,font-size .25s}}

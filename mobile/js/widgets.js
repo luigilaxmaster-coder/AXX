@@ -5,10 +5,10 @@
   'use strict';
   const transport = window.Capacitor?.Plugins?.AxxTransport, host = document.getElementById('widgets-board');
   if (!host) return;
-  const KEYS = {layout: 'axx.mobile.widgets.v1', cache: 'axx.mobile.widgets.cache.v1', hidden: 'axx.mobile.widgets.hidden', sizes: 'axx.mobile.widgets.size.v1', acquire: 'axx.mobile.widgets.acquire'};
+  const KEYS = {layout: 'axx.mobile.widgets.v1', cache: 'axx.mobile.widgets.cache.v1', hidden: 'axx.mobile.widgets.hidden', sizes: 'axx.mobile.widgets.size.v1', acquire: 'axx.mobile.widgets.acquire', lyrics: 'axx.mobile.widgets.lyrics'};
   const DEFAULT_LAYOUT = ['touchpad', 'agents', 'chat', 'approvals'], MAX_WIDGETS = 16, FRESH_MS = 45000, ID = /^[a-z]+(:[a-z]+)?$/;
   const PROVIDERS = ['claude', 'codex', 'antigravity'], LAUNCH_TARGETS = ['touchpad', 'chat', 'pc'];
-  const LOCAL = [['touchpad', 'Touchpad'], ['chat', 'Chat con Axx'], ['tasks', 'Tareas'], ['files', 'Archivos']];
+  const LOCAL = [['touchpad', 'Touchpad'], ['chat', 'Chat con Axx'], ['tasks', 'Tareas'], ['files', 'Archivos'], ['lyrics', 'Letra']];
   const FALLBACK = [['agent:claude', 'Claude Code'], ['agent:codex', 'Codex'], ['agent:antigravity', 'Antigravity'], ['agents', 'Mis agentes'], ['music', 'Música'], ['telegram', 'Telegram'], ['approvals', 'Aprobaciones'], ['pc', 'Mi PC']];
   const asItem = ([id, title]) => ({id, title, kind: id.split(':')[0], provider: id.split(':')[1]});
   const STATE_TEXT = {connected: 'Conectado', reachable: 'CLI disponible', reported: 'Estado recibido', disconnected: 'Sin sesión', unknown: 'Sin sincronizar'};
@@ -17,7 +17,8 @@
   const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
   const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* quota: the preference stays in memory */ } };
   const status = document.getElementById('widgets-status');
-  let layout = cleanLayout(read(KEYS.layout, DEFAULT_LAYOUT)), sizes = cleanSizes(read(KEYS.sizes, {})), hideBalances = read(KEYS.hidden, false) === true, acquireOnOpen = read(KEYS.acquire, true) !== false;
+  let layout = cleanLayout(read(KEYS.layout, DEFAULT_LAYOUT)), sizes = cleanSizes(read(KEYS.sizes, {})), hideBalances = read(KEYS.hidden, false) === true, acquireOnOpen = read(KEYS.acquire, true) !== false, lyricsOn = read(KEYS.lyrics, false) === true;
+  let lyr = {data: null, at: 0, loading: false};
   let board = null, boardAt = 0, binding = null, supported = false, online = false, loading = false, epoch = 0, scopes = [];
   let summary = {chat: null, tasks: null}, files = null, filesAt = 0, filesLoading = false, inputActive = false, pendingTarget = '', launchTimer = 0;
   let nativeKey = '', nativeAt = 0, chatKey = '', chatAt = 0, dialog = null;
@@ -193,7 +194,61 @@
     card.append(action(card, 'Abrir archivos', () => goTo('work')));
     return card;
   }
-  const RENDER = {agents: renderAgents, music: renderMusic, telegram: renderTelegram, approvals: renderApprovals, pc: renderPc, touchpad: renderTouchpad, chat: renderChat, tasks: renderTasks, files: renderFiles};
+  // ---- Letra: the lyric the PC's Notch is showing, line by line. The PC looks it up; this only receives the lines, never the whole text of an unsynchronized song. ----
+  const LYRICS_CHIP = {synced: 'Sincronizada', plain: 'Sin sincronizar', missing: 'Sin letra', instrumental: 'Instrumental', busy: 'Buscando…', unavailable: 'No disponible', no_media: 'Sin música', hidden: 'Privado', disabled: 'Desactivada en el Notch', metadata_required: 'Faltan datos'};
+  const LYRICS_NOTE = {plain: 'Solo hay una letra sin sincronizar; no se muestra.', missing: 'No hay letra para esta canción.', instrumental: 'Tema instrumental.', busy: 'Buscando la letra…', unavailable: 'No se pudo consultar la letra.',
+    no_media: 'No suena nada en la PC.', hidden: 'Oculto por la privacidad del Notch.', disabled: 'Activa “Buscar letras automáticamente” en el Notch de la PC.', metadata_required: 'La canción no informa su artista.'};
+  function lyricsPosition() {
+    const d = lyr.data; if (!d) return 0;
+    const moved = d.playing && d.advancing !== false ? (Date.now() - lyr.at) / 1000 * (d.rate || 1) : 0;
+    return Math.min(d.duration || 3600, Math.max(0, (d.position || 0) + moved));
+  }
+  function lyricsIndex(lines, at) { let lo = 0, hi = lines.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (lines[mid].at <= at) lo = mid + 1; else hi = mid; } return lo - 1; }
+  function paintLyricsLines() {
+    const box = host.querySelector('[data-kind="lyrics"] .widget-lyrics'); if (!box || !lyr.data?.lines?.length) return;
+    const lines = lyr.data.lines, now = lyricsIndex(lines, lyricsPosition());
+    if (box.dataset.index === String(now)) return;
+    box.dataset.index = String(now);
+    [...box.children].forEach((node, i) => { const line = lines[now + i - 1]; node.textContent = line ? line.text || '·' : ''; });
+  }
+  function renderLyrics() {
+    const card = widgetShell('lyrics', 'Letra'), d = lyr.data;
+    head(card, 'Letra', !lyricsOn ? 'Desactivada' : d && LYRICS_CHIP[d.state]);
+    if (!lyricsOn) {
+      note(card, 'La letra viene de la PC y se muestra aquí línea a línea. Está desactivada.');
+      card.append(action(card, 'Activar letras', () => setLyrics(true), {primary: true}));
+    } else if (!d) note(card, online ? 'Consultando la letra…' : 'Sin conexión con la PC.');
+    else if (d.lines?.length && ['synced', 'same'].includes(d.state)) {
+      card.append(el('strong', 'widget-track', d.title));
+      note(card, d.artist, true);
+      const box = el('div', 'widget-lyrics'); box.setAttribute('role', 'log'); box.setAttribute('aria-live', 'off');
+      for (const role of ['previous', 'current', 'next', 'later']) { const line = el('p', 'lyr-line'); line.dataset.role = role; box.append(line); }
+      card.append(box);
+      queueMicrotask(paintLyricsLines);
+    } else note(card, LYRICS_NOTE[d.state] || 'No hay letra.');
+    return card;
+  }
+  function setLyrics(value) {
+    lyricsOn = value === true; write(KEYS.lyrics, lyricsOn);
+    if (typeof transport?.setLyricsEnabled === 'function') Promise.resolve(transport.setLyricsEnabled({enabled: lyricsOn})).catch(() => {});
+    if (!lyricsOn) lyr = {data: null, at: 0, loading: false};
+    paint(); if (lyricsOn) void refreshLyrics(true);
+  }
+  async function refreshLyrics(force = false) {
+    if (!lyricsOn || !online || !binding || lyr.loading || !layout.includes('lyrics') || document.hidden || (!force && Date.now() - lyr.at < 4500)) return;
+    const mine = epoch, have = lyr.data?.lines?.length && lyr.data.track_key ? '?have=' + lyr.data.track_key : ''; lyr.loading = true;
+    try {
+      const response = await transport.request({path: '/v1/lyrics' + have, method: 'GET', expected_device_id: binding.device_id, expected_fingerprint: binding.fingerprint});
+      const data = response?.data;
+      if (mine !== epoch || !data || typeof data.state !== 'string') return;
+      const keep = data.state === 'same' && lyr.data?.lines;
+      lyr.data = keep ? {...lyr.data, ...data, state: 'synced', lines: lyr.data.lines} : data; lyr.at = Date.now();
+    } catch { if (mine === epoch && !lyr.data) lyr.data = {state: 'unavailable'}; }
+    finally { lyr.loading = false; if (mine === epoch) paint(); }
+  }
+  setInterval(() => { if (!document.hidden && layout.includes('lyrics')) { void refreshLyrics(); paintLyricsLines(); } }, 600);
+
+  const RENDER = {lyrics: renderLyrics, agents: renderAgents, music: renderMusic, telegram: renderTelegram, approvals: renderApprovals, pc: renderPc, touchpad: renderTouchpad, chat: renderChat, tasks: renderTasks, files: renderFiles};
 
   function paint() {
     const known = new Set(catalog().map(item => item.id));
@@ -227,7 +282,7 @@
     Promise.resolve(transport.updateWidgets({chat: payload})).catch(() => { chatKey = ''; });
   }
   function clearAll() {
-    epoch++; board = null; boardAt = 0; nativeKey = ''; chatKey = ''; summary = {chat: null, tasks: null}; files = null; filesAt = 0; inputActive = false;
+    epoch++; lyr = {data: null, at: 0, loading: false}; board = null; boardAt = 0; nativeKey = ''; chatKey = ''; summary = {chat: null, tasks: null}; files = null; filesAt = 0; inputActive = false;
     try { localStorage.removeItem(KEYS.cache); } catch { /* nothing cached */ }
     if (typeof transport?.updateWidgets === 'function') Promise.resolve(transport.updateWidgets({clear: true})).catch(() => {});
     paint();
@@ -304,6 +359,7 @@
     ['avatar', 'Añadir la forma de Axx al inicio', 'Mira su forma, color y acabado y cámbialos desde el inicio; la PC aplica y confirma cada cambio.'],
     ['status', 'Añadir «Ahora» al inicio', 'Qué suena en tu PC, si Telegram está activo y cuántas aprobaciones esperan, con su antigüedad.'],
     ['telegram', 'Añadir Telegram al inicio', 'Estado del canal de Telegram de Axx: cuenta, bot, proceso y mensajes. No muestra chats.'],
+    ['lyrics', 'Añadir la letra al inicio', 'La letra sincronizada de lo que suena en el Notch de la PC, línea a línea. Solo si activas «Mostrar la letra» y el Notch tiene sus letras activadas.'],
     ['media', 'Añadir la música al inicio', 'Qué suena en tu PC con anterior, pausa, siguiente y volumen (usa el control aprobado del teléfono).']];
   function openEditor() {
     if (!dialog) {
@@ -316,6 +372,7 @@
       const option = (text, checked, onChange) => { const label = el('label', 'widgets-hide'), box = el('input'); box.type = 'checkbox'; box.checked = checked; box.addEventListener('change', () => onChange(box.checked)); label.append(box, ' ' + text); options.append(label); };
       option('Tomar control al abrir el touchpad', acquireOnOpen, value => { acquireOnOpen = value; write(KEYS.acquire, value); });
       option('Ocultar saldos y mensajes en los widgets de inicio', hideBalances, value => { hideBalances = value; write(KEYS.hidden, value); pushNative(true); pushChat(true); });
+      option('Mostrar la letra de la canción que suena en la PC (widget Letra)', lyricsOn, value => setLyrics(value));
       if (typeof transport?.setWidgetTheme === 'function') {
         const label = el('label', 'widgets-hide'), select = el('select'); select.setAttribute('aria-label', 'Aspecto de los widgets de inicio');
         for (const [value, text] of [['auto', 'Automático (como el teléfono)'], ['light', 'Claro'], ['dark', 'Oscuro']]) { const item = el('option', '', text); item.value = value; select.append(item); }

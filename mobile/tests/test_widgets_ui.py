@@ -43,6 +43,15 @@ Capacitor.Plugins.AxxTransport.request=async args=>{
  if(failBoard)throw Error('PC offline');
  return {data:structuredClone(board)};
 };
+window.lyricCalls=[];window.lyricsData={state:'synced',track_key:'0123456789abcdef',title:'Canción',artist:'Artista',duration:200,position:10,playing:true,advancing:true,rate:1,
+ lines:[{at:0,text:'Intro'},{at:5,text:'Primera línea'},{at:12,text:'Segunda línea'},{at:20,text:'Tercera línea'},{at:30,text:'Cuarta línea'}]};
+const beforeLyrics=Capacitor.Plugins.AxxTransport.request;
+Capacitor.Plugins.AxxTransport.request=async args=>{
+ if(args.path.startsWith('/v1/lyrics')){lyricCalls.push(args);if(args.expected_device_id!=='device')throw Error('Unbound lyrics request');
+  return {data:args.path.includes('have=')?{state:'same',track_key:lyricsData.track_key,title:'Canción',artist:'Artista',duration:200,position:lyricsData.position,playing:true,advancing:true,rate:1}:structuredClone(lyricsData)};}
+ return beforeLyrics(args);
+};
+Capacitor.Plugins.AxxTransport.setLyricsEnabled=async args=>{nativeCalls.push({lyrics:args});return args;};
 Capacitor.Plugins.AxxTransport.updateWidgets=async args=>{nativeCalls.push(structuredClone(args));};
 Capacitor.Plugins.AxxTransport.pinWidget=async args=>{nativeCalls.push({pin:args});return {requested:pinRequested};};
 Capacitor.Plugins.AxxTransport.getWidgetTheme=async()=>({mode:'dark'});
@@ -244,6 +253,29 @@ class WidgetsUI(unittest.TestCase):
             page.locator(f'[data-pin={kind}]').click()
             page.wait_for_function('(k)=>nativeCalls.some(c=>c.pin?.kind===k)', arg=kind)
         self.assertIn('Confirma el widget', page.locator('.widgets-home .hint').last.inner_text())
+
+    def test_lyrics_widget_asks_nothing_until_enabled_then_follows_the_song_with_a_local_clock(self):
+        page = self.open(init='localStorage.setItem("axx.mobile.widgets.v1",JSON.stringify(["lyrics","agents"]));', wait_data=False)
+        page.locator('.widget[data-kind="lyrics"]').wait_for()
+        self.assertIn('desactivada', page.locator('.widget[data-kind="lyrics"]').inner_text().lower())
+        page.wait_for_timeout(1500)
+        self.assertEqual(page.evaluate('lyricCalls.length'), 0)   # off by default: the phone never asks the PC for a lyric
+        page.get_by_role('button', name='Activar letras').click()
+        page.wait_for_function('()=>nativeCalls.some(c=>c.lyrics?.enabled===true)')
+        page.wait_for_function('()=>lyricCalls.length>=1')
+        page.locator('.widget-lyrics .lyr-line[data-role="current"]').wait_for()
+        card = page.locator('.widget[data-kind="lyrics"]')
+        self.assertIn('Canción', card.inner_text())
+        # position 10 s: the line that started at 5 s is current, 12 s is next
+        self.assertEqual(card.locator('.lyr-line[data-role="current"]').inner_text(), 'Primera línea')
+        self.assertEqual(card.locator('.lyr-line[data-role="next"]').inner_text(), 'Segunda línea')
+        page.wait_for_timeout(3500)   # the local clock moves the position on from 10 s to about 13 s
+        page.wait_for_function('()=>document.querySelector(".lyr-line[data-role=current]").textContent==="Segunda línea"')
+        # a refresh with the track key already held asks without resending the lines
+        page.wait_for_function('()=>lyricCalls.some(c=>c.path.includes("have=0123456789abcdef"))', timeout=9000)
+        self.assertNotIn('Tercera', json.dumps(page.evaluate('lyricCalls')))
+        page.evaluate('()=>{lyricsData={state:"disabled"}}')
+        self.assertEqual(page.evaluate('localStorage.getItem("axx.mobile.widgets.lyrics")'), 'true')
 
     def test_chat_summary_reaches_the_home_widget_with_only_short_user_and_assistant_messages(self):
         page = self.open(init='snapshot.messages=[{id:"a",role:"system",text:"interno"},{id:"b",role:"user",text:"Hola\\n  Axx",at:5},{id:"c",role:"assistant",text:"x".repeat(400),at:6},{id:"d",role:"user",text:"  "}];')

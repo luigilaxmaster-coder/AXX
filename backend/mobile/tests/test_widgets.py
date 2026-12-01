@@ -154,6 +154,75 @@ class MediaTests(unittest.TestCase):
         self.assertEqual(instance.snapshot('phone')['media']['title'], 'Uno')
 
 
+class LyricsTests(unittest.TestCase):
+    SYNCED = {'state': 'synced', 'retry_after': 30, 'lines': [{'at': 1.0, 'text': 'Primera'}, {'at': 5.5, 'text': ' Segunda ' + 'x' * 400}, {'at': 4.0, 'text': 'fuera de orden'}]}
+
+    def desktop(self, result=None):
+        calls = []
+
+        def call(method, path, body):
+            calls.append((method, path, body))
+            if path == '/axx-api/media/lyrics':
+                return result if result is not None else self.SYNCED
+            return Desktop()(method, path, body)
+        call.calls = calls
+        return call
+
+    MEDIA = {'title': 'Canción', 'artist': 'Artista', 'album': 'Álbum', 'duration': 200, 'position': 10, 'rate': 1, 'advancing': True, 'lyrics': True, 'app': 'Spotify', 'playing': True}
+
+    def test_only_a_playing_track_with_the_notch_switch_on_gets_lines_and_the_position_advances(self):
+        now = [1_900_000_000.0]
+        call = self.desktop()
+        instance = board(call, clock=lambda: now[0])
+        self.assertEqual(instance.lyrics('phone')['state'], 'no_media')
+        instance.set_media({**self.MEDIA, 'lyrics': False})
+        self.assertEqual(instance.lyrics('phone'), {'state': 'disabled'})
+        self.assertFalse([c for c in call.calls if c[1] == '/axx-api/media/lyrics'])   # nothing is looked up while the owner's switch is off
+        instance.set_media(self.MEDIA)
+        now[0] += 4
+        result = instance.lyrics('phone')
+        self.assertEqual(result['state'], 'synced')
+        self.assertEqual(result['position'], 14.0)   # reported position plus the time since it was reported
+        self.assertEqual([line['at'] for line in result['lines']], [1.0, 5.5])   # an out-of-order line is dropped
+        self.assertLessEqual(len(result['lines'][1]['text']), 160)
+        self.assertEqual(call.calls[-1][2], {'title': 'Canción', 'artist': 'Artista', 'album': 'Álbum', 'duration': 200})   # nothing else reaches the lyrics service
+        again = instance.lyrics('phone', have=result['track_key'])
+        self.assertEqual((again['state'], 'lines' in again), ('same', False))
+        self.assertEqual(len([c for c in call.calls if c[1] == '/axx-api/media/lyrics']), 1)   # cached: no second lookup
+        instance.set_media({**self.MEDIA, 'playing': False})
+        now[0] += 30
+        self.assertEqual(instance.lyrics('phone')['position'], 10.0)   # paused: it does not move
+
+    def test_privacy_curtain_missing_artist_and_transient_failures(self):
+        now = [1_900_000_000.0]
+        instance = board(self.desktop({'state': 'busy', 'retry_after': 9}), clock=lambda: now[0])
+        instance.set_media({**self.MEDIA, 'hidden': True})
+        self.assertEqual(instance.lyrics('phone'), {'state': 'hidden'})
+        self.assertNotIn('Canción', json.dumps(instance.lyrics('phone')))
+        instance.set_media({**self.MEDIA, 'artist': None})
+        self.assertEqual(instance.lyrics('phone')['state'], 'metadata_required')
+        instance.set_media(self.MEDIA)
+        self.assertEqual(instance.lyrics('phone')['state'], 'busy')
+        calls_before = len(instance._call.calls)
+        instance.lyrics('phone')
+        self.assertEqual(len(instance._call.calls), calls_before + 1)   # 'busy' is asked again, never cached
+        instance._call = self.desktop(None)
+        for hostile in ({'state': 'nonsense'}, {'state': 'synced', 'lines': [{'at': -1, 'text': 'x'}, 'x', {'at': 1, 'text': 5}]}):
+            instance._lyrics_cache.clear()
+            instance._call = self.desktop(hostile)
+            self.assertIn(instance.lyrics('phone')['state'], ('unavailable', 'missing'))
+
+    def test_media_input_stays_bounded_and_rejects_unknown_fields(self):
+        for bad in ({**LyricsTests.MEDIA, 'duration': 99999}, {**LyricsTests.MEDIA, 'position': -1}, {**LyricsTests.MEDIA, 'rate': 99},
+                    {**LyricsTests.MEDIA, 'lyrics': 'yes'}, {**LyricsTests.MEDIA, 'artist': 'x' * 301}, {**LyricsTests.MEDIA, 'path': 'C:/x'}):
+            with self.assertRaises(ValueError):
+                widgets.checked_media(bad)
+        hidden = widgets.checked_media({**LyricsTests.MEDIA, 'hidden': True})
+        self.assertEqual((hidden['title'], hidden['artist'], hidden['lyrics'], hidden['position']), (None, None, False, None))
+        self.assertEqual(widgets.project_media(widgets.checked_media(LyricsTests.MEDIA), 1.0, 1.0)['title'], 'Canción')
+        self.assertNotIn('Artista', json.dumps(widgets.project_media(widgets.checked_media(LyricsTests.MEDIA), 1.0, 1.0)))   # /v1/widgets stays as small as before
+
+
 class ColourContractTests(unittest.TestCase):
     def test_notch_and_phone_css_mirror_backend_colours(self):
         for relative in ('1.AXX/scripts/notch/notch.css', 'mobile/css/widgets.css'):
@@ -300,6 +369,29 @@ class ColourContractTests(unittest.TestCase):
         for forbidden in ('MediaStop', 'LaunchApp', 'Sleep', 'Power', 'BrowserBack'):
             self.assertNotIn(forbidden, control)
 
+    def test_lyrics_widget_is_opt_in_private_and_never_wakes_the_device_to_repaint(self):
+        base = ROOT / 'mobile/android/app/src/main'
+        widget = (base / 'java/com/axx/mobile/AxxLyricsWidget.java').read_text(encoding='utf-8')
+        self.assertIn('getBoolean(ENABLED, false)', widget)   # off until the owner turns it on
+        self.assertIn('AxxLyricsStore.clear(context)', widget)   # turning it off deletes the held lyric
+        store = (base / 'java/com/axx/mobile/AxxLyricsStore.java').read_text(encoding='utf-8')
+        self.assertIn('MAX_TEXT = 160', store)
+        self.assertIn('Unknown lyrics state', store)
+        receiver = (base / 'java/com/axx/mobile/AxxRefreshReceiver.java').read_text(encoding='utf-8')
+        chain = receiver[receiver.index('static void scheduleLyrics'):receiver.index('static int dynamicWidgets')]
+        self.assertIn('AlarmManager.ELAPSED_REALTIME,', chain)   # not the _WAKEUP variant
+        self.assertNotIn('WAKEUP', chain)
+        self.assertNotIn('setExact', chain)
+        self.assertIn('isInteractive()', chain)   # the chain sleeps with the screen
+        self.assertIn('lyrics_tick', receiver)
+        agents = (base / 'java/com/axx/mobile/AxxAgentsWidget.java').read_text(encoding='utf-8')
+        self.assertIn('AxxLyricsStore.clear(context)', agents)   # forgetting the PC removes the lyric
+        manifest = (base / 'AndroidManifest.xml').read_text(encoding='utf-8')
+        self.assertIn('android:exported="false"', re.search(r'<receiver android:name=".AxxLyricsWidget"[^>]*>', manifest)[0])
+        plugin = (base / 'java/com/axx/mobile/AxxTransportPlugin.java').read_text(encoding='utf-8')
+        self.assertIn('void setLyricsEnabled', plugin)
+        self.assertIn('AxxLyricsWidget.class', plugin)
+
     def test_periodic_refresh_is_armed_by_every_dynamic_widget_and_survives_reboot_privately(self):
         base = ROOT / 'mobile/android/app/src/main'
         manifest = (base / 'AndroidManifest.xml').read_text(encoding='utf-8')
@@ -409,6 +501,20 @@ class RouteTests(unittest.TestCase):
                 self.assertEqual(bad.exception.code, 400)
                 bad.exception.close()
                 self.assertTrue(get('/v1/snapshot', device['credential'])['data']['capabilities']['widgets'])
+                self.assertTrue(get('/v1/snapshot', device['credential'])['data']['capabilities']['lyrics'])
+                for token in (None, 'forged'):
+                    with self.assertRaises(urllib.error.HTTPError) as denied:
+                        get('/v1/lyrics', token)
+                    self.assertEqual(denied.exception.code, 403)
+                    denied.exception.close()
+                self.assertEqual(get('/v1/lyrics', device['credential'])['data'], {'state': 'no_media'})
+                for bad_query in ('?have=zz', '?have=0123456789abcdeg', '?x=1', '?have=0123456789abcdef&have=0123456789abcdef'):
+                    with self.assertRaises(urllib.error.HTTPError) as bad:
+                        get('/v1/lyrics' + bad_query, device['credential'])
+                    self.assertEqual(bad.exception.code, 400)
+                    bad.exception.close()
+                gateway.widgets.set_media({**LyricsTests.MEDIA, 'hidden': True})
+                self.assertEqual(get('/v1/lyrics', device['credential'])['data'], {'state': 'hidden'})
             finally:
                 gateway.close()
 

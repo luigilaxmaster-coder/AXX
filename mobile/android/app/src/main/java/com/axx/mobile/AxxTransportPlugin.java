@@ -223,6 +223,22 @@ public class AxxTransportPlugin extends Plugin {
         call.resolve(result);
     }
 
+    /** The lyrics widget is off until the owner turns it on; turning it off also deletes the stored lyric. */
+    @PluginMethod public void getLyricsEnabled(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("enabled", AxxLyricsWidget.enabled(getContext()));
+        call.resolve(result);
+    }
+
+    @PluginMethod public void setLyricsEnabled(PluginCall call) {
+        Boolean value = call.getBoolean("enabled");
+        if (value == null) { call.reject("Falta el valor"); return; }
+        AxxLyricsWidget.setEnabled(getContext(), value);
+        JSObject result = new JSObject();
+        result.put("enabled", value);
+        call.resolve(result);
+    }
+
     /** The home-screen widgets' look: "auto" follows the phone, "light" and "dark" force one. Presentation only. */
     @PluginMethod public void getWidgetTheme(PluginCall call) {
         JSObject result = new JSObject();
@@ -245,7 +261,7 @@ public class AxxTransportPlugin extends Plugin {
         getActivity().runOnUiThread(() -> {
             try {
                 String kind = call.getString("kind");
-                Class<?> widget = "agents".equals(kind) ? AxxAgentsWidget.class : "touchpad".equals(kind) ? AxxTouchpadWidget.class : "chat".equals(kind) ? AxxChatWidget.class : "keyboard".equals(kind) ? AxxKeyboardWidget.class : "avatar".equals(kind) ? AxxAvatarWidget.class : "status".equals(kind) ? AxxStatusWidget.class : "telegram".equals(kind) ? AxxTelegramWidget.class : "media".equals(kind) ? AxxMediaWidget.class : null;
+                Class<?> widget = "agents".equals(kind) ? AxxAgentsWidget.class : "touchpad".equals(kind) ? AxxTouchpadWidget.class : "chat".equals(kind) ? AxxChatWidget.class : "keyboard".equals(kind) ? AxxKeyboardWidget.class : "avatar".equals(kind) ? AxxAvatarWidget.class : "status".equals(kind) ? AxxStatusWidget.class : "telegram".equals(kind) ? AxxTelegramWidget.class : "media".equals(kind) ? AxxMediaWidget.class : "lyrics".equals(kind) ? AxxLyricsWidget.class : null;
                 if (widget == null) throw new IllegalArgumentException("Unknown widget");
                 AppWidgetManager manager = getContext().getSystemService(AppWidgetManager.class);
                 if (manager == null || !manager.isRequestPinAppWidgetSupported())

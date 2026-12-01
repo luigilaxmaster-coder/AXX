@@ -130,6 +130,7 @@ public class AxxAgentsWidget extends AppWidgetProvider {
         new AtomicFile(new File(context.getFilesDir(), STATE_FILE)).delete();
         AxxStatusWidget.clear(context);
         AxxAvatarWidget.clear(context);
+        AxxLyricsStore.clear(context);
         refreshAll(context);
     }
 

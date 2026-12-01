@@ -38,8 +38,18 @@ public class AxxRefreshReceiver extends BroadcastReceiver {
         if (!ACTION.equals(action)) return;
         String what = intent.getStringExtra(EXTRA_WHAT), step = intent.getStringExtra(EXTRA_STEP);
         boolean tick = "tick".equals(what), avatar = "avatar".equals(what) && AxxAvatarClient.validStep(step);
-        if (!tick && !avatar && !"chat".equals(what) && !"agents".equals(what)) return;
+        boolean lyricsTap = "lyrics".equals(what), lyricsTick = "lyrics_tick".equals(what);
+        if (!tick && !avatar && !lyricsTap && !lyricsTick && !"chat".equals(what) && !"agents".equals(what)) return;
         PendingResult pending = goAsync();
+        if (lyricsTap || lyricsTick) {
+            try {
+                WORK.execute(() -> {
+                    try { lyricsTick(app, lyricsTap); } catch (Exception ignored) { /* offline: the held lyric stays and is repainted */ }
+                    finally { pending.finish(); }
+                });
+            } catch (RejectedExecutionException busy) { pending.finish(); }
+            return;
+        }
         if (!tick) toast(app, avatar ? ("sync".equals(step) ? "Actualizando la forma…" : "Cambiando la forma de Axx…") : "chat".equals(what) ? "Actualizando el chat…" : "Actualizando agentes…");
         try {
             WORK.execute(() -> {
@@ -72,8 +82,42 @@ public class AxxRefreshReceiver extends BroadcastReceiver {
         }
     }
 
+    private static final int LYRICS_CODE = 71;
+
+    private static PendingIntent lyricsIntent(Context context) {
+        return PendingIntent.getBroadcast(context, LYRICS_CODE, new Intent(context, AxxRefreshReceiver.class).setAction(ACTION).putExtra(EXTRA_WHAT, "lyrics_tick"),
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Arm the next lyric repaint, or cancel the chain when the lyrics are off or no lyrics widget is placed. Inexact and not waking the device. */
+    static void scheduleLyrics(Context context, long delayMs) {
+        AlarmManager alarms = context.getSystemService(AlarmManager.class);
+        if (alarms == null) return;
+        PendingIntent chain = lyricsIntent(context);
+        if (!AxxLyricsWidget.enabled(context) || AxxLyricsWidget.count(context) == 0) { alarms.cancel(chain); return; }
+        alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + delayMs, chain);
+    }
+
+    /**
+     * One step of the lyric chain: refresh from the PC when the held data is old (only while the phone is awake), repaint, and arm
+     * the next step just before the next line. With the screen off the chain stops; a tap or the 10-minute tick starts it again.
+     */
+    static void lyricsTick(Context context, boolean forced) {
+        if (!AxxLyricsWidget.enabled(context) || AxxLyricsWidget.count(context) == 0) return;
+        android.os.PowerManager power = context.getSystemService(android.os.PowerManager.class);
+        boolean awake = power != null && power.isInteractive();
+        JSONObject state = AxxLyricsStore.read(context);
+        long now = System.currentTimeMillis(), age = state == null ? Long.MAX_VALUE : now - state.optLong("fetched", 0);
+        boolean playing = state != null && state.optBoolean("playing");
+        if (forced || (awake && age > (playing ? 12_000L : 20_000L))) {
+            try { state = AxxLyricsWidget.fetch(context); } catch (Exception offline) { /* keep what is held */ }
+        }
+        AxxLyricsWidget.refreshAll(context);
+        if (awake || forced) scheduleLyrics(context, AxxLyricsStore.msToNextLine(state, System.currentTimeMillis()));
+    }
+
     static int dynamicWidgets(Context context) {
-        return AxxAgentsWidget.count(context) + AxxStatusWidget.count(context) + AxxTelegramWidget.count(context) + AxxMediaWidget.count(context) + AxxChatWidget.count(context) + AxxAvatarWidget.count(context);
+        return AxxAgentsWidget.count(context) + AxxStatusWidget.count(context) + AxxTelegramWidget.count(context) + AxxMediaWidget.count(context) + AxxChatWidget.count(context) + AxxAvatarWidget.count(context) + AxxLyricsWidget.count(context);
     }
 
     /** One pass of the tick: each widget the user placed is fetched on its own, so one failing route never blocks the others. */
@@ -89,6 +133,7 @@ public class AxxRefreshReceiver extends BroadcastReceiver {
         AxxStatusWidget.refreshAll(context);   // also repaints the Telegram and music widgets
         AxxChatWidget.refreshAll(context);
         AxxAvatarWidget.refreshAll(context);
+        if (AxxLyricsWidget.count(context) > 0) scheduleLyrics(context, 800L);   // wakes the lyric chain if the screen was off
     }
 
     private static PendingIntent tickIntent(Context context) {

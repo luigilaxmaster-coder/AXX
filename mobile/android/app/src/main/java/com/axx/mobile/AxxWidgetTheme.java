@@ -55,6 +55,7 @@ final class AxxWidgetTheme {
         AxxAgentsWidget.refreshAll(context);
         AxxStatusWidget.refreshAll(context);
         AxxTelegramWidget.refreshAll(context);
+        AxxLyricsWidget.refreshAll(context);
         AxxChatWidget.refreshAll(context);
         AxxAvatarWidget.refreshAll(context);
         for (AxxRemoteWidget remote : new AxxRemoteWidget[]{new AxxTouchpadWidget(), new AxxKeyboardWidget(), new AxxMediaWidget()}) {

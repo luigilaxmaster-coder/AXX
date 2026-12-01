@@ -8,6 +8,8 @@ subscription and Telegram status routes the Notch already consumes.
 from __future__ import annotations
 
 import concurrent.futures
+import hashlib
+import json
 import math
 import threading
 import time
@@ -97,17 +99,33 @@ def project_telegram(raw, service=None):
 MEDIA_TTL = 30.0  # the PC republishes every few seconds; silence means the Notch is closed or offline
 
 
+MEDIA_EXTRA = {'artist', 'album', 'duration', 'position', 'rate', 'advancing', 'lyrics'}
+
+
 def checked_media(body):
-    """Host-only input from the desktop. Anything beyond title, app and playing flags is rejected."""
-    if not isinstance(body, dict) or set(body) - {'title', 'app', 'playing', 'hidden'} or type(body.get('playing')) is not bool \
+    """Host-only input from the desktop. Title, app and flags always; optional artist, album, duration and playback position only to
+    look up synchronized lyrics, and only while the owner's Notch lyrics switch is on (`lyrics`). Anything else is rejected."""
+    if not isinstance(body, dict) or set(body) - {'title', 'app', 'playing', 'hidden'} - MEDIA_EXTRA or type(body.get('playing')) is not bool \
             or type(body.get('hidden', False)) is not bool:
         raise ValueError('Invalid media state')
     title, app = body.get('title'), body.get('app')
     if (title is not None and _text(title, 120) is None) or (app is not None and _text(app, 80) is None):
         raise ValueError('Invalid media text')
+    for key in ('artist', 'album'):
+        if body.get(key) is not None and _text(body[key], 300) is None:
+            raise ValueError('Invalid media text')
+    for key, high in (('duration', 3600), ('position', 3600), ('rate', 8)):
+        if body.get(key) is not None and _number(body[key], 0, high) is None:
+            raise ValueError('Invalid media timeline')
+    if any(body.get(key) is not None and type(body[key]) is not bool for key in ('advancing', 'lyrics')):
+        raise ValueError('Invalid media flag')
     hidden = body.get('hidden', False)
-    return {'title': None if hidden or title is None else title.strip(), 'app': None if hidden or app is None else app.strip(),
-            'playing': body['playing'], 'hidden': hidden}
+    clean = lambda value: None if hidden or value is None else value.strip()
+    return {'title': clean(title), 'app': clean(app), 'playing': body['playing'], 'hidden': hidden,
+            'artist': clean(body.get('artist')), 'album': clean(body.get('album')),
+            'duration': None if hidden else body.get('duration'), 'position': None if hidden else body.get('position'),
+            'rate': 1.0 if hidden or body.get('rate') is None else float(body['rate']), 'advancing': False if hidden else body.get('advancing') is not False,
+            'lyrics': False if hidden else body.get('lyrics') is True}
 
 
 def project_media(stored, received_at, now):
@@ -136,11 +154,19 @@ class WidgetBoard:
         self._cached = None
         self._cached_at = 0.0
         self._refreshed_at = 0.0
+        self._lyrics_cache = {}
         self._media = (None, 0.0)  # replaced as one tuple, so it never waits for a slow provider rebuild
 
     def set_media(self, body):
         self._media = (checked_media(body), self._clock())
         return {'updated': True}
+
+    def _post(self, path, body):
+        try:
+            value = self._call('POST', path, body)
+            return value if isinstance(value, dict) else None
+        except Exception:
+            return None
 
     def _query(self, path):
         try:
@@ -165,6 +191,53 @@ class WidgetBoard:
                 self._last_agent[provider] = row
             agents.append(row)
         return agents
+
+    LYRICS_STATES = ('synced', 'plain', 'missing', 'instrumental', 'metadata_required', 'unavailable', 'busy')
+
+    def lyrics(self, device_id, have=None):
+        """The synchronized lyric of what the Notch is playing, for the phone's lyrics widget. The PC does the lookup (the same bounded
+        LRCLIB service and rules as the Notch); the phone only gets the lines when the owner's Notch lyrics switch is on, never under the
+        privacy curtain, and never the unsynchronized full text. `have` (the track key the phone already holds) saves resending the lines."""
+        now = self._clock()
+        stored, received = self._media
+        if not stored or now - received > MEDIA_TTL:
+            return {'state': 'no_media'}
+        if stored['hidden']:
+            return {'state': 'hidden'}
+        if not stored['lyrics']:
+            return {'state': 'disabled'}
+        title, artist = stored['title'], stored['artist']
+        if not title or not artist:
+            return {'state': 'metadata_required'}
+        duration = stored['duration'] or 0
+        key = hashlib.sha256(json.dumps([title, artist, stored['album'] or '', round(duration)], ensure_ascii=False).encode()).hexdigest()[:16]
+        position = stored['position'] or 0
+        if stored['playing'] and stored['advancing']:
+            position += (now - received) * stored['rate']
+        position = min(duration or 3600, max(0, position))
+        head = {'track_key': key, 'title': title, 'artist': artist, 'duration': duration, 'position': round(position, 2),
+                'playing': stored['playing'], 'advancing': stored['advancing'], 'rate': stored['rate']}
+        if have == key and key in self._lyrics_cache:
+            return {'state': 'same', **head}
+        cached = self._lyrics_cache.get(key)
+        if cached is None:
+            raw = self._post('/axx-api/media/lyrics', {'title': title, 'artist': artist, 'album': stored['album'] or '', 'duration': duration})
+            state = raw.get('state') if raw and raw.get('state') in self.LYRICS_STATES else 'unavailable'
+            lines = []
+            if state == 'synced':
+                for row in (raw.get('lines') or [])[:1500]:
+                    at = _number(row.get('at'), 0, 3600) if isinstance(row, dict) else None
+                    text = row.get('text') if isinstance(row, dict) else None
+                    if at is not None and isinstance(text, str) and len(text) <= 1500 and (not lines or at >= lines[-1]['at']):
+                        lines.append({'at': at, 'text': text.strip()[:160]})
+                if not lines:
+                    state = 'missing'
+            cached = {'state': state, 'lines': lines, 'retry_after': _number(raw.get('retry_after') if raw else None, 2, 3600) or 30}
+            if state in ('synced', 'plain', 'instrumental', 'missing'):   # transient states ('busy', 'unavailable') are asked again
+                self._lyrics_cache[key] = cached
+                while len(self._lyrics_cache) > 8:
+                    self._lyrics_cache.pop(next(iter(self._lyrics_cache)))
+        return {'state': cached['state'], **head, 'lines': cached['lines'], 'retry_after': cached['retry_after']}
 
     def snapshot(self, device_id, refresh=False):
         now = self._clock()

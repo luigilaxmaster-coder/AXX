@@ -15,6 +15,8 @@
     <string name="axx_telegram_widget_description">El estado del canal de Telegram de Axx: cuenta, bot, proceso y si llegan mensajes, con su antigüedad. No muestra chats ni textos.</string>
     <string name="axx_media_widget_label">Axx · Música</string>
     <string name="axx_media_widget_description">Qué suena en tu PC con anterior, pausa, siguiente y volumen. La PC debe haber aprobado el control para este teléfono.</string>
+    <string name="axx_lyrics_widget_label">Axx · Letra</string>
+    <string name="axx_lyrics_widget_description">La letra sincronizada de lo que suena en tu PC, como la muestra el Notch, con la línea actual destacada. Está desactivada hasta que la actives en Axx Mobile.</string>
     <string name="axx_keyboard_widget_label">Axx · Teclado</string>
     <string name="axx_keyboard_widget_description">Esc, Tab, flechas, Copiar, Pegar, Deshacer, Alt+Tab, Escritorio y un botón para escribir texto en tu PC con el teclado o el dictado del teléfono. La PC debe haber aprobado el control para este teléfono.</string>
 </resources>

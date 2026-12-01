@@ -91,6 +91,11 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_media_widget" />
         </receiver>
 
+        <receiver android:name=".AxxLyricsWidget" android:exported="false" android:label="@string/axx_lyrics_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_lyrics_widget" />
+        </receiver>
+
         <receiver android:name=".AxxStatusWidget" android:exported="false" android:label="@string/axx_status_widget_label">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_status_widget" />

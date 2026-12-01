@@ -6,6 +6,7 @@ import json
 import logging
 import math
 import os
+import re
 import socket
 import ssl
 import threading
@@ -880,7 +881,7 @@ class MobileGateway:
                     keepalive = status == 200 and not client_close and req_path in (
                         '/v1/control/events', '/v1/control/status', '/v1/control/renew',
                         '/v1/status', '/v1/snapshot', '/v1/tasks', '/v1/events',
-                        '/v1/voice/poll', '/v1/files/status', '/v1/widgets',
+                        '/v1/voice/poll', '/v1/files/status', '/v1/widgets', '/v1/lyrics',
                     )
                     self.send_header("Connection", "keep-alive" if keepalive else "close")
                     self.end_headers()
@@ -1007,6 +1008,13 @@ class MobileGateway:
                                 raise ValueError('Only refresh=1 is accepted')
                             self._send(200, {'ok': True, 'data': gateway.widgets.snapshot(self.device_id, refresh=bool(query))})
                             return
+                        if path == '/v1/lyrics':
+                            if not self._authorize('query'): return
+                            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                            if set(query) - {'have'} or any(len(v) != 1 or not re.fullmatch(r'[0-9a-f]{16}', v[0]) for v in query.values()):
+                                raise ValueError('Only have=<track key> is accepted')
+                            self._send(200, {'ok': True, 'data': gateway.widgets.lyrics(self.device_id, query.get('have', [None])[0])})
+                            return
                         if path == '/v1/appearance':
                             if self._authorize('query'):
                                 self._send(200, {'ok':True,'data':{'appearance':gateway.appearance}})
@@ -1032,6 +1040,7 @@ class MobileGateway:
                                                     'live_sync': True,
                                                     'action_brain': True,
                                                     'widgets': True,
+                                                    'lyrics': True,
                                                     **({'mission_continuity':True} if gateway.share_history else {})}}})
                             return
                         if path not in routes:
