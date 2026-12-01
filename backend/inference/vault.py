@@ -5,16 +5,20 @@ API-key blobs remain readable; new writes bind ciphertext to a connection,
 without binding to its selected model. No plaintext fallback on other systems.
 """
 from __future__ import annotations
+import base64
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import threading
+import time
 import uuid
 from backend.auth.chatgpt_auth import _dpapi_encrypt, _dpapi_decrypt
 
 MAGIC = b'AXXVAULT1\x00'
+PORTABLE_VERSION = 1
+PORTABLE_KDF_ITERATIONS = 600_000
 LOCK = threading.RLock()
 REFERENCE = re.compile(r'AXX_(?:API|OAUTH)_[A-Za-z0-9_]{1,100}')
 
@@ -123,3 +127,101 @@ class CredentialVault:
             return {'state': 'STORED_PROTECTED', 'stored': True, 'connection_verified': False}
         except (ValueError, OSError, KeyError):
             return {'state': 'INVALID_CREDENTIAL', 'stored': True, 'connection_verified': False}
+
+    def revoke(self, reference):
+        """Remove a stored credential record cleanly without exposing its contents."""
+        with LOCK:
+            path = self._path(reference)
+            existed = path.is_file()
+            if existed:
+                path.unlink()
+            return {'revoked': existed, 'reference': reference}
+
+    def quarantine_corrupt(self, entry):
+        """Move an unreadable credential record aside for explicit recovery without deleting forensics."""
+        with LOCK:
+            reference = entry['api_key_env']
+            path = self._path(reference)
+            if not path.is_file():
+                return {'quarantined': False, 'reason': 'NOT_CONFIGURED'}
+            try:
+                self.api_key(entry)
+                return {'quarantined': False, 'reason': 'VALID'}
+            except ValueError:
+                quarantine = self.root / f'{reference}.corrupt.{int(time.time())}.bin'
+                path.replace(quarantine)
+                return {'quarantined': True, 'quarantine_name': quarantine.name}
+
+    @staticmethod
+    def _derive_portable_key(passphrase: str, salt: bytes) -> bytes:
+        from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+        from cryptography.hazmat.primitives import hashes
+        if not isinstance(passphrase, str) or len(passphrase) < 12:
+            raise ValueError('Portable vault export requires a passphrase of at least 12 characters')
+        kdf = PBKDF2HMAC(
+            algorithm=hashes.SHA256(),
+            length=32,
+            salt=salt,
+            iterations=PORTABLE_KDF_ITERATIONS,
+        )
+        return kdf.derive(passphrase.encode('utf-8'))
+
+    def export_portable(self, entries: list[dict], passphrase: str) -> dict:
+        """Export DPAPI-protected credentials into a password-encrypted portable bundle (AES-256-GCM)."""
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        with LOCK:
+            records = []
+            for entry in entries:
+                ref = entry.get('api_key_env')
+                if not ref or not REFERENCE.fullmatch(ref):
+                    continue
+                if not self._path(ref).is_file():
+                    continue
+                secret = self.get(ref, connection_binding(entry))
+                records.append({
+                    'name': entry.get('name'),
+                    'kind': entry.get('kind'),
+                    'base_url': entry.get('base_url'),
+                    'protocol': entry.get('protocol'),
+                    'secret': secret,
+                })
+            salt = os.urandom(16)
+            nonce = os.urandom(12)
+            key = self._derive_portable_key(passphrase, salt)
+            plaintext = json.dumps({'version': PORTABLE_VERSION, 'records': records}, ensure_ascii=False).encode('utf-8')
+            ciphertext = AESGCM(key).encrypt(nonce, plaintext, b'AXXPORTABLE1')
+            return {
+                'format': 'AXXPORTABLE1',
+                'version': PORTABLE_VERSION,
+                'kdf': 'PBKDF2-HMAC-SHA256',
+                'iterations': PORTABLE_KDF_ITERATIONS,
+                'salt_b64': base64.b64encode(salt).decode('ascii'),
+                'nonce_b64': base64.b64encode(nonce).decode('ascii'),
+                'ciphertext_b64': base64.b64encode(ciphertext).decode('ascii'),
+                'count': len(records),
+            }
+
+    def import_portable(self, bundle: dict, passphrase: str, entries: list[dict]) -> dict:
+        """Import a portable AES-256-GCM bundle and re-encrypt each matching connection into local DPAPI."""
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        if not isinstance(bundle, dict) or bundle.get('format') != 'AXXPORTABLE1' or bundle.get('version') != PORTABLE_VERSION:
+            raise ValueError('Unsupported portable vault bundle')
+        salt = base64.b64decode(bundle['salt_b64'])
+        nonce = base64.b64decode(bundle['nonce_b64'])
+        ciphertext = base64.b64decode(bundle['ciphertext_b64'])
+        key = self._derive_portable_key(passphrase, salt)
+        try:
+            plaintext = AESGCM(key).decrypt(nonce, ciphertext, b'AXXPORTABLE1')
+        except Exception:
+            raise ValueError('Invalid passphrase or corrupted portable vault bundle') from None
+        payload = json.loads(plaintext.decode('utf-8'))
+        imported, skipped = [], []
+        by_key = {(e.get('name'), e.get('base_url'), e.get('protocol')): e for e in entries}
+        for rec in payload.get('records', []):
+            match = by_key.get((rec.get('name'), rec.get('base_url'), rec.get('protocol')))
+            if not match or not match.get('api_key_env'):
+                skipped.append(rec.get('name'))
+                continue
+            self.put(match['api_key_env'], rec['secret'], connection_binding(match))
+            imported.append(match['name'])
+        return {'imported': imported, 'skipped': skipped}

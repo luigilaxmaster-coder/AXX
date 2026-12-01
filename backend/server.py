@@ -1038,6 +1038,11 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
             elif path == '/axx-api/providers/discover':
                 connection = self.freellmapi._body(body) if self.freellmapi and body.get('provider') == 'freellmapi' else body
                 self._send_json(200, provider_settings.discover(connection, self.adapter.config))
+            elif path == '/axx-api/providers/verify-auth':
+                self._send_json(200, provider_settings.verify_auth(body, self.adapter.config))
+            elif path == '/axx-api/providers/revoke':
+                cfg_path = getattr(self, 'config_path', None) or Path(self.adapter.state_path).parent / 'providers.json'
+                self._send_json(200, provider_settings.revoke(body.get('name'), self.adapter, cfg_path))
             elif path == '/axx-api/keyless/start':
                 if set(body) - {'refresh'}: raise ValueError('Campos de preparación inválidos')
                 if not self.keyless:

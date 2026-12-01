@@ -75,6 +75,34 @@ class CredentialVaultTests(unittest.TestCase):
         self.assertNotEqual(profile_id(current), profile_id(previous))
         self.assertEqual(self.vault.api_key(current), 'SYNTHETIC_NEW')
 
+    def test_revoke_quarantine_and_portable_encrypted_roundtrip(self):
+        marker = 'SYNTHETIC_PORTABLE_SECRET_VALUE'
+        self.vault.put(self.ref, {'api_key': marker}, self.binding)
+        bundle = self.vault.export_portable([self.entry], 'strong-passphrase-1234')
+        self.assertEqual(bundle['format'], 'AXXPORTABLE1')
+        self.assertEqual(bundle['count'], 1)
+        self.assertNotIn(marker, str(bundle))
+        with self.assertRaises(ValueError):
+            self.vault.export_portable([self.entry], 'short')
+
+        revoked = self.vault.revoke(self.ref)
+        self.assertTrue(revoked['revoked'])
+        self.assertEqual(self.vault.status(self.entry)['state'], 'NOT_CONFIGURED')
+
+        with self.assertRaises(ValueError):
+            self.vault.import_portable(bundle, 'wrong-passphrase-9999', [self.entry])
+        restored = self.vault.import_portable(bundle, 'strong-passphrase-1234', [self.entry])
+        self.assertEqual(restored['imported'], ['Fixture'])
+        self.assertEqual(self.vault.api_key(self.entry), marker)
+
+        path = self.vault._path(self.ref)
+        raw = bytearray(path.read_bytes())
+        raw[-5] ^= 1
+        path.write_bytes(raw)
+        q = self.vault.quarantine_corrupt(self.entry)
+        self.assertTrue(q['quarantined'])
+        self.assertEqual(self.vault.status(self.entry)['state'], 'NOT_CONFIGURED')
+
 
 class WorkerCredentialIsolationTests(unittest.TestCase):
     def test_manual_worker_gets_only_selected_profile_key_and_no_host_or_cloud_secrets(self):
