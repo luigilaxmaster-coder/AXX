@@ -77,6 +77,17 @@ public class AxxWidgetsInstrumentedTest {
             AxxAvatarWidget.sanitize(new JSONObject("{\"version\":1,\"form\":14,\"palette\":3,\"finish\":\"prism\"}")).put("saved_at", System.currentTimeMillis()), Math.round(305 * density), Math.round(96 * density)));
         avatar.findViewById(R.id.avatar_placeholder).setVisibility(View.GONE);
         drawToFile(avatar, 305, 320, "avatar.png");
+        // the picker's 24 cells, built the way the factory builds them (a collection cannot be applied without a launcher host)
+        android.widget.GridLayout grid = new android.widget.GridLayout(context);
+        grid.setColumnCount(6);
+        AxxAvatarGridService.Factory factory = new AxxAvatarGridService.Factory(context);
+        factory.onCreate();
+        for (int i = 0; i < factory.getCount(); i++) {
+            View cell = inflate(factory.getViewAt(i));
+            cell.setLayoutParams(new android.widget.GridLayout.LayoutParams());
+            grid.addView(cell, Math.round(46 * density), Math.round(46 * density));
+        }
+        drawToFile(grid, 290, 190, "avatar_grid.png");
         View status = inflate(new RemoteViews(context.getPackageName(), R.layout.axx_agents_widget));
         ((ImageView) status.findViewById(R.id.axx_agents_image)).setImageBitmap(AxxStatusWidget.render(context, AxxStatusWidget.sanitize(new JSONObject(
             "{\"pc_name\":\"Mi PC\",\"media\":{\"state\":\"playing\",\"title\":\"Canción de ejemplo\",\"app\":\"Spotify\"},\"telegram\":{\"state\":\"on\"},\"approvals\":{\"pending\":2}}"), false)
