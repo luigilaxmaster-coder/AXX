@@ -29,6 +29,7 @@ Usar para tareas del dominio indicado. La skill orienta la ingeniería; no conce
 Informe conciso: objetivo, SHA, cambios, evidencias, PASS_SOURCE/PASS_FIXTURE/PASS_NATIVE/BLOCKED/FAIL/NOT_RUN, regresiones, riesgos, rollback y trabajo restante. Consultar `references/RUNBOOK.md` para recuperación y criterios.
 
 ## Mantenimiento del incremento 04
+- `REQUIREMENT-INTELLIGENCE-20261201.md` conserva hallazgos tipados y leases de prefijo. No retransmitir una misión cuyo prefijo confirmado perdió evidencia; revisar primero. SOURCE_OBSERVATION_INVALIDATED permite relectura acotada en LiveGuide; SOURCE_CONTEXT_STALE por revocación sigue retirando la sesión. Nunca repetir el efecto unknown para recuperar una guía.
 - `WINDOW-EVENTS-20261201.md` distingue avisos nativos de una fuente instrumentada y ausencia de avisos naturales WPF. Mantener sondeo acotado y no aceptar una escena source_dirty como fresca. Cerrar hooks al revocar, nunca recolectar contenido en callbacks.
 - Recuperar también `RECOVERY-PERFORMANCE-PROVIDERS-20261201.md`: recibos REFLEX sin modelo, captura combinada y handoff Claude API real. Un catálogo no acredita una clave de inferencia; Ollama Cloud recibió 401 y conserva outbox/reserva sin reenvío.
 - Vault reutiliza DPAPI existente; no migrar credenciales estables al ejecutar tests. No mostrar secretos. Presupuestos son límites de admisión con precios revisados y caducidad; no saldos bancarios. Unknown conserva coste/propietario. Reconciliar el error anidado del adaptador antes de liberar una reserva.

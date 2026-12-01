@@ -1,6 +1,6 @@
 # OMNIS: estado de implementación
 
-Checkpoint Git consolidado: `37b293f`; checkpoints previos `a01fd38`, `0a53267` y `5781836`. Base anterior: `10292f1583be1e4a7e8f56390fd5132077508ab8`. Rama `codex/axx-omnis`.
+Checkpoint Git consolidado: `ff53672`; checkpoints previos `37b293f`, `a01fd38`, `0a53267` y `5781836`. Base anterior: `10292f1583be1e4a7e8f56390fd5132077508ab8`. Rama `codex/axx-omnis`.
 Escritorio 0.23.10, Android 0.2.15 / 36. Cambios locales sin commit; ninguna instalación o publicación estable.
 
 ## Incremento actual
@@ -9,6 +9,7 @@ En desarrollo: [incremento 04 — integración operativa](INCREMENT-04-ACTIVE-IN
 Recuperación y conciliación actual: [RECOVERY-20261201.md](RECOVERY-20261201.md).
 Percepción, DPAPI, presupuestos y aceptación Claude real: [informe técnico](RECOVERY-PERFORMANCE-PROVIDERS-20261201.md).
 Invalidación por WinEvents, frescura estricta y límites por aplicación: [evidencia](WINDOW-EVENTS-20261201.md).
+Guardian, hallazgos de requisitos y protección del prefijo confirmado: [integración](REQUIREMENT-INTELLIGENCE-20261201.md).
 Incluye escena semántica, auditoría independiente, continuidad ejecutable tipada,
 handoff ACT, guía nativa y evaluación de capacidades; validación final pendiente.
 La directiva integral G0–G12 permanece vigente. No se sustituyó la instalación estable.

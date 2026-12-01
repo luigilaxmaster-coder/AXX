@@ -717,13 +717,24 @@
       content.append(el('button',{type:'button',textContent:'Verificar requisitos',onclick:attempt(async()=>{
         const result=await api('POST','intelligence/audit',{conversation_id:run.conversation_id,run_id:run.run_id});
         content.replaceChildren(el('p',{textContent:result.goal_verified?'Objetivo comprobado por lectura independiente.':
+          result.recovery_disposition==='cancelled_no_reactivation'?'Misión cancelada. No se preparará una reactivación automática.':
           result.coverage==='no_typed_goal_verifier'?'El equipo respondió. El objetivo completo aún requiere criterios verificables.':
           `${result.missing_requirement_ids.length} requisitos sin comprobar · ${result.pending_task_ids.length} tareas pendientes.`}));
-        for(const requirement of result.requirements)content.append(el('p',{textContent:`${requirement.id}: ${requirement.status} · ${requirement.reason_code}`}));
+        const findingNames={pending_requirement:'Pendiente',in_progress_requirement:'En curso',owner_reconciliation_required:'Reconciliar propietario',
+          reported_completion_gap:'Resultado previo sin confirmar',verification_unavailable:'Verificación no disponible',
+          artifact_conflict:'Archivo existente diferente',unmapped_original_requirement:'Requisito sin productor',
+          interrupted_requirement:'Continuación por revisar'};
+        for(const requirement of result.requirements){
+          const finding=(result.findings||[]).find(f=>f.requirement_id===requirement.id);
+          content.append(el('p',{textContent:`${requirement.id} · ${finding?findingNames[finding.category]||finding.category:requirement.status} · ${requirement.reason_code}`}));
+        }
+        if(result.recovery_disposition==='cancelled_no_reactivation')return;
         content.append(el('button',{type:'button',textContent:'Preparar continuidad',onclick:attempt(async()=>{
           const prepared=await api('POST','intelligence/prepare',{conversation_id:run.conversation_id,run_id:run.run_id});
           content.append(el('p',{textContent:'Revisa los comandos originales pendientes. El prefijo verificado se conserva.'}),el('pre',{textContent:JSON.stringify(prepared.commands_to_review,null,2)}));
-          if(!prepared.can_request_resume){content.append(el('p',{textContent:prepared.proposal.blocking_reasons.join(', ')||'La continuación necesita una ruta tipada del objetivo original.'}));return;}
+          if(!prepared.can_request_resume){content.append(el('p',{textContent:prepared.proposal.blocking_reasons.join(', ')||
+            (prepared.producer_blockers?.length?'La evidencia original cambió o falta un productor verificable. Revisa el requisito antes de continuar.':
+              'La continuación necesita una ruta tipada del objetivo original.')}));return;}
           content.append(el('button',{type:'button',textContent:'Autorizar y ejecutar solo lo pendiente',onclick:attempt(async()=>{
             const receipt=await api('POST','intelligence/resume',{conversation_id:run.conversation_id,
               checkpoint_id:prepared.checkpoint.checkpoint_id,expected_checkpoint_sha256:prepared.checkpoint.checkpoint_sha256,confirmed:true});

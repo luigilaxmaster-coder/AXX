@@ -14,6 +14,7 @@ import time
 import uuid
 from backend import goal_criteria
 from backend.agents import context
+from backend.agents.requirement_findings import project as requirement_findings
 
 LOG = logging.getLogger(__name__)
 
@@ -116,6 +117,9 @@ class MissionIntelligence:
                 'goal_hash': graph['goal_hash'], 'graph_version': graph['graph_version'],
                 'reported_state': graph['status'], 'verified_task_ids': completed, 'pending_task_ids': pending,
                 'requirements': outcomes, 'missing_requirement_ids': [r['id'] for r in deficits],
+                'findings': requirement_findings(graph, outcomes),
+                'recovery_disposition': ('cancelled_no_reactivation' if graph['status'] in ('cancelled', 'cancelled_with_effects')
+                    else 'verified' if bool(criteria) and not deficits and not pending else 'review_required'),
                 'goal_verified': bool(criteria) and not deficits and not pending,
                 'coverage': 'declared_typed_requirements_only' if criteria else 'no_typed_goal_verifier',
                 'original_objective': str(graph['goal_spec'].get('objective', ''))[:320],
@@ -178,6 +182,9 @@ class MissionIntelligence:
                 item.update(pending_task_ids=audit['pending_task_ids'][:32],
                     pending_task_count=len(audit['pending_task_ids']),
                     pending_task_ids_truncated=len(audit['pending_task_ids']) > 32)
+                item['attention_findings'] = [{k: f[k] for k in ('finding_id', 'requirement_id', 'category', 'priority', 'authority')}
+                    for f in audit.get('findings', [])[:16]]
+                item['recovery_disposition'] = audit.get('recovery_disposition', 'review_required')
                 if len(context.canonical([*result, item]).encode()) > 16000: break
                 result.append(item)
             except ValueError: continue
@@ -204,7 +211,7 @@ class MissionIntelligence:
             run_id=run_id, expected_goal_hash=graph['goal_hash'], expected_graph_version=graph['graph_version'])
         proposal = self.rt.event_hub.reconcile_checkpoint(cid, event_context=binding, checkpoint_id=checkpoint_id,
             expected_checkpoint_sha256=checkpoint['checkpoint_sha256'])
-        commands, blockers = [], []
+        commands, blockers = [], self._finding_blockers(audit)
         guard = _ContextCancellation([lambda: self.rt.event_hub.validate_context(cid, binding)])
         for node in graph['nodes']:
             if node['task_id'] not in proposal['pending_task_ids']: continue
@@ -222,6 +229,13 @@ class MissionIntelligence:
         return {'audit': audit, 'checkpoint': checkpoint, 'proposal': proposal, 'commands_to_review': commands,
                 'can_request_resume': bool(commands and not blockers and proposal['resume_eligible']),
                 'producer_blockers': blockers, 'effects_dispatched': 0}
+
+    @staticmethod
+    def _finding_blockers(audit):
+        return [{'requirement_id': finding['requirement_id'], 'reason': 'REQUIREMENT_REVIEW_REQUIRED:' + finding['category'],
+                 'reason_code': finding['evidence']['reason_code']}
+            for finding in audit['findings'] if finding['category'] in (
+                'reported_completion_gap', 'verification_unavailable', 'artifact_conflict', 'unmapped_original_requirement')]
 
     def handoff(self, cid, *, checkpoint_id, expected_checkpoint_sha256, target_act_id,
                 target_revision, operation_id, confirmed, infer, resolve):
@@ -255,6 +269,8 @@ class MissionIntelligence:
             proposal = self.rt.event_hub.reconcile_checkpoint(cid, event_context=binding,
                 checkpoint_id=checkpoint_id, expected_checkpoint_sha256=expected_checkpoint_sha256)
             if not proposal['resume_eligible']: raise ValueError('Handoff blocked: ' + ','.join(proposal['blocking_reasons']))
+            if self._finding_blockers(self.audit(cid, proposal['run_id'])):
+                raise ValueError('Handoff blocked: independent requirement evidence changed before transport')
             graph = self.rt.task_graph.get_graph(proposal['run_id'])
             # Every recipient continuation remains within deterministic typed producers.
             guard = _ContextCancellation([lambda: self.rt.event_hub.validate_context(cid, binding)])
@@ -332,7 +348,12 @@ class MissionIntelligence:
         if not proposal['resume_eligible']: raise ValueError('CONTINUATION_BLOCKED: ' + ','.join(proposal['blocking_reasons']))
         run_id = proposal['run_id']
         before = self.audit(cid, run_id)
+        if self._finding_blockers(before):
+            raise ValueError('CONTINUATION_BLOCKED: independent requirement evidence changed; review without replaying confirmed effects; ' +
+                ','.join(item['reason_code'] for item in self._finding_blockers(before)))
         graph = self.rt.task_graph.get_graph(run_id)
+        prefix_versions = {row['path'].casefold(): row for requirement in before['requirements'] if requirement['status'] == 'satisfied'
+            for row in requirement.get('output_versions', [])}
         original_goal_hash = graph['goal_hash']
         receipts = []
         # At most the original 256 nodes, each at most once. Unknown and approvals stop the loop.
@@ -357,7 +378,12 @@ class MissionIntelligence:
                 memory_context_id=binding['memory_context_id'], _memory_dependencies=binding['memory_dependencies'])
             # Reuse the approved producer's Windows read leases. Version checking
             # alone leaves a race while the existing executor waits for its turn.
-            with goal_criteria.input_version_lease(proposed['input_versions'], self.rt.action_executor.workspace_root, guard):
+            versions = dict(prefix_versions)
+            for row in proposed['input_versions']:
+                previous = versions.get(row['path'].casefold())
+                if previous is not None and previous != row: raise ValueError('INPUT_CHANGED: verified prefix changed')
+                versions[row['path'].casefold()] = row
+            with goal_criteria.input_version_lease(list(versions.values()), self.rt.action_executor.workspace_root, guard):
                 self.rt.event_hub.validate_context(cid, binding)
                 self.rt.task_graph.lease_and_start_task(node['task_id'], lease_id=uuid.uuid4().hex, operation_id=operation_id)
                 try:
@@ -379,6 +405,13 @@ class MissionIntelligence:
                 current = self.rt.command_service.get(operation_id)
                 if current['state'] != 'succeeded' or current.get('postconditions_passed') is not True:
                     raise ValueError('Independent command receipt is unavailable')
+                criterion = next(row for row in graph['goal_spec']['criteria'] if row['id'] == criterion_id)
+                assessment = goal_criteria.evaluate_criteria(dict(graph['goal_spec'], criteria=[criterion]),
+                    self.rt.action_executor.workspace_root, guard)[0]
+                if assessment['status'] != 'satisfied':
+                    self.rt.task_graph.fail_task(node['task_id'], error='Original criterion not satisfied: ' + assessment['reason_code'])
+                    break
+                prefix_versions.update({row['path'].casefold(): row for row in assessment.get('output_versions', [])})
                 self.rt.task_graph.complete_verified_task(node['task_id'], verifier_evidence={
                     'verified': True, 'verifier_agent_id': 'axx-independent-command-receipt', 'operation_id': operation_id})
             elif result['state'] == 'unknown':
@@ -407,6 +440,8 @@ class MissionIntelligence:
                     self.rt.event_hub.validate_context(watch['origin'], watch['original'])
                     audit = self.audit(cid, run_id)
                     metadata = {k: audit[k] for k in ('run_id', 'goal_hash', 'pending_task_ids', 'missing_requirement_ids', 'goal_verified', 'reported_state')}
+                    metadata['findings'] = [{k: f[k] for k in ('finding_id', 'requirement_id', 'category', 'priority')}
+                        | {'reason_code': f['evidence']['reason_code']} for f in audit['findings']]
                     fingerprint = hashlib.sha256(json.dumps(metadata, sort_keys=True).encode()).hexdigest()
                     if fingerprint != watch['digest']:
                         self.rt.event_hub.publish_event(conversation_id=cid, run_id=('watch-' + run_id)[:160], agent_id='omnis-overseer',

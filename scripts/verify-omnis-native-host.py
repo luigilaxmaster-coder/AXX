@@ -34,6 +34,7 @@ def main():
     parser.add_argument('--restart', action='store_true', help='After I04, restart the owned host and verify durable mission state')
     parser.add_argument('--reflex-only', action='store_true', help='Separate real native REFLEX latency receipt, without model inference or input')
     parser.add_argument('--event-fixture', action='store_true', help='Owned WPF fixture explicitly emits real accessibility notifications')
+    parser.add_argument('--debug-stacks', action='store_true', help='Private stack-only watchdog for the isolated source backend')
     parser.add_argument('--cua-driver', type=Path)
     parser.add_argument('--output', type=Path, default=ROOT / 'build/omnis/increment-03/native-host.json')
     args = parser.parse_args()
@@ -58,6 +59,14 @@ def main():
     env = dict(os.environ, LOCALAPPDATA=str(runtime), AXX_DEV_SOURCE_BACKEND='1',
         WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f'--remote-debugging-port={port} --remote-debugging-address=127.0.0.1')
     env.pop('TAURI_CONFIG', None)
+    if args.debug_stacks:
+        diagnostics = runtime / 'private-stack-diagnostics'; diagnostics.mkdir()
+        (diagnostics / 'sitecustomize.py').write_text(
+            'import faulthandler,os\n'
+            + '_axx_stack_file=open(' + repr(str(diagnostics)) + '+"/"+str(os.getpid())+".log","a",encoding="utf-8")\n'
+            + 'faulthandler.enable(file=_axx_stack_file)\n'
+            + 'faulthandler.dump_traceback_later(120,repeat=False,file=_axx_stack_file)\n', encoding='utf-8')
+        env['PYTHONPATH'] = os.pathsep.join((str(diagnostics), str(ROOT)))
     if args.cua_driver:
         from backend.agents.cua_reader import CuaReader
         CuaReader(args.cua_driver, runtime).verify()
@@ -183,7 +192,18 @@ def main():
             if args.operational_only:
                 from omnis_operational_acceptance import run
                 report['not_tested'].append('Sentinel VS01 in this separate I04 run')
-                report['operational'] = run(page, request, appdata, args.output, args.model, cua=bool(args.cua_driver))
+                try:
+                    report['operational'] = run(page, request, appdata, args.output, args.model, cua=bool(args.cua_driver))
+                except Exception:
+                    # Preserve diagnostics while the owned WebView still exists;
+                    # the outer Playwright context closes it during unwinding.
+                    try:
+                        report['guide_failure'] = page.evaluate('''()=>{const g=Axx.magicPen.guide;
+                            return {running:!!g?.running,message:String(g?.message||'').slice(0,1000),
+                                step_id:g?.stepId,guide_id:g?.liveId};}''')
+                        page.screenshot(path=str(args.output.with_suffix('.failure.png')), full_page=True)
+                    except Exception: pass
+                    raise
                 if args.restart: verify_restart()
                 report.update(result='PASS_NATIVE_I04_PARTIAL', source_hashes=source_before)
                 assert source_before == {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in source_files}

@@ -1040,7 +1040,7 @@
                 }
             }
             catch(e){if(token===g.token){g.mark=null;
-                if(g.liveId&&/GEOMETRY_CHANGED|geometría cambió|SOURCE_BUSY/.test(String(e.message||e))&&(g.retries||0)<3){g.retries=(g.retries||0)+1;g.message='Actualizando la posición del control…';g.timer=setTimeout(()=>void this.guideStep('verify'),750);}
+                if(g.liveId&&/GEOMETRY_CHANGED|geometría cambió|SOURCE_BUSY|SOURCE_OBSERVATION_INVALIDATED/.test(String(e.message||e))&&(g.retries||0)<3){g.retries=(g.retries||0)+1;g.message='Actualizando la posición del control…';g.timer=setTimeout(()=>void this.guideStep('verify'),750);}
                 else{g.running=false;g.message=String(e.message||e);}
                 this.render();this.renderAnswers();}return;}
             if(token!==g.token||!this.active)return;

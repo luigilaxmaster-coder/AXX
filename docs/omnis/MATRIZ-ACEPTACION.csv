@@ -98,3 +98,6 @@ G2,REC-REFLEX-01,pregunta determinista,40 calientes y 32 concurrentes,cero upstr
 G5,REC-CLAUDE-01,handoff API real,solo requisito original pendiente,ACK modelo y objetivo independientes; replay sin envio,provider,PASS_PROVIDER,cloud-intelligence/receipt-remaining-claude.json
 G5,REC-RESTART-01,reinicio host,runtime propio con objetivo confirmado,nueva instancia relee objetivo sin repetir efectos,native,PASS_NATIVE,native-durable-restart.json
 G11,REC-BUDGET-01,presupuesto atomico,concurrencia y ACK incierto,retener dinero y propietario sin repetir ID,fixture,PASS_FIXTURE,test_inference_budget.py; no prueba factura
+G6,REC-FINDING-01,brecha en prefijo confirmado,borrar archivo tras confirmacion,hallazgo con procedencia; cero efectos y cero envios,component,PASS_COMPONENT_WINDOWS,test_omnis_intelligence.py; temporal propio
+G5,REC-PREFIX-01,edicion concurrente de prefijo,intentar escribir durante efecto pendiente,lease Windows deniega edicion; objetivo comprobado,component,PASS_COMPONENT_WINDOWS,test_omnis_intelligence.py; sin UI fisica
+G3,REC-GUIDE-INVALIDATED-01,lectura invalidada vs revocacion,evento durante lectura y despues revocar,mantener sesion para relectura; retirar al revocar,fixture,PASS_FIXTURE,test_omnis_live_guide.py; aceptacion nativa separada

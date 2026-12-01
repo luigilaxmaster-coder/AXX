@@ -4,9 +4,9 @@ DIR-02,G1,Contexto cognitivo persistente,PARTIAL,EventHub TaskGraph generaciones
 DIR-03,G2,Sentinel y Live Context,PARTIAL,native-host-fixed.json y escenas acotadas,DOM OCR grounding voz fisica y cobertura ampliada
 DIR-04,G3,CUA profundo e hibrido,PARTIAL,cua_reader.py y Driver oficial 0.70.2,mutacion CUA bajo broker y selector hibrido completo
 DIR-05,G3,Magic Pen Live,PARTIAL,native-guide-act-4.json,scroll menus DPI mixto explicacion generada y aplicaciones adicionales
-DIR-06,G4,Supervision principal de agentes,PARTIAL,journals existentes auditoria TaskGraph y ACT local real,Codex Claude Antigravity sesiones externas reales
+DIR-06,G4,Supervision principal de agentes,PARTIAL,TaskGraph journals y handoffs Codex y Claude Console API reales,Claude Code Antigravity cobertura externa general y auditoria final
 DIR-07,G5,Continuidad y handoff,PARTIAL,comandos tipados prefijo conservado ACK perdido bloqueado,worktrees externos recursos mutables y handoff por cada conector
-DIR-08,G6,Requirement Guardian y Verifier,PARTIAL,lectura independiente de tres tipos de criterios,tests builds contratos regresiones y criterios de software adicionales
+DIR-08,G6,Requirement Guardian y Verifier,PARTIAL,requirement_findings y verificador de tres criterios; prefijo bajo lease,Guardian general de codigo contratos tests y reparacion supervisada
 DIR-09,G7,Swarm y espacios aislados,PARTIAL,orquestador TaskGraph leases Code Studio existentes,concurrencia nativa y aislamiento amplio aceptados
 DIR-10,G8,Anticipation Discreto Copiloto Full,PARTIAL,Anticipation existente conservado,M15 evaluacion nativa y union prospectiva completa con OMNIS
 DIR-11,G8,SOURCE_PLANNING_READY,NOT_RUN,permanece False,no abrir sin evidencia requerida
@@ -31,3 +31,7 @@ REC-03,G11,Reserva atomica de costes y capacidad humana,PARTIAL_PASS_SOURCE,budg
 REC-04,G5,Handoff real Claude Console,PARTIAL_PASS_PROVIDER,receipt-remaining-claude.json,transferencia mutable y otros proveedores
 REC-05,G5,Ollama Cloud inferencia,BLOCKED_AUTH,HTTP 401 una solicitud; outbox unknown preservado,clave autorizada de inferencia funcional sin repetir solicitud
 REC-06,G5,Recuperacion durable tras reiniciar host,PARTIAL_PASS_NATIVE,native-durable-restart.json,ciclo general y bloqueo retorno de foco
+REC-07,G2,Invalidacion por eventos Windows,PARTIAL_PASS_NATIVE_INSTRUMENTED,native-reflex-event-stable.json y event-invalidation-tests.log,eventos naturales por aplicacion UIA DOM y distribuciones amplias
+REC-08,G6,Forgotten Work basado en requisitos originales,PARTIAL_PASS_SOURCE,requirement_findings.py; 58 tests focales una omision,requisitos de software generales extraccion de instrucciones y reparaciones
+REC-09,G5,Prefijo confirmado protegido durante continuacion,PARTIAL_PASS_COMPONENT_WINDOWS,requirements-guide-repair-tests.log; leases y criterio independiente,aceptacion nativa final y transferencias mutables generales
+REC-10,G3,Recuperar guia ante lectura invalidada,PARTIAL_PASS_SOURCE,SOURCE_OBSERVATION_INVALIDATED separado de revocacion; test negativo,consultar native-requirements-guide-fixed.json antes de aceptar

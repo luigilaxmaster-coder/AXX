@@ -258,7 +258,7 @@ class SentinelService:
         with self.lock:
             self._valid(grant)
             self._poll_changes(grant)
-            if grant.get('source_dirty'): raise ValueError('SOURCE_CONTEXT_STALE: la fuente cambió durante la lectura.')
+            if grant.get('source_dirty'): raise ValueError('SOURCE_OBSERVATION_INVALIDATED: la fuente cambió durante la lectura.')
             result = copy.deepcopy(grant['evidence']['scene'])
             result['age_ms'] = max(0, round((self.clock() - grant['evidence']['at']) * 1000))
             return result
@@ -291,7 +291,10 @@ class SentinelService:
             if not inflight.wait(12): raise ValueError('SOURCE_BUSY: la observación autorizada sigue en curso.')
             with self.lock:
                 self._valid(grant)
-                if not grant['evidence'] or grant['state'] not in ('READY', 'DEGRADED'):
+                self._poll_changes(grant)
+                if grant.get('source_dirty') or grant['state'] == 'STALE':
+                    raise ValueError('SOURCE_OBSERVATION_INVALIDATED: la lectura compartida cambió; vuelve a observar.')
+                if not grant['evidence'] or grant['state'] not in ('READY', 'DEGRADED', 'OBSERVING'):
                     raise ValueError('SOURCE_UNAVAILABLE: la observación compartida no está disponible.')
                 return {'status': self._status(grant), 'capture_ms': None, 'shared_inflight': True}
         acquired = False

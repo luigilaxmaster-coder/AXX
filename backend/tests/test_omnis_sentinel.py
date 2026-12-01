@@ -262,8 +262,32 @@ class SentinelTests(unittest.TestCase):
         def changed(_):
             watch.revision += 1; return copy.deepcopy(self.observed)
         self.svc.observer = changed
-        with self.assertRaisesRegex(ValueError, 'STALE'): self.svc.scene(self.cid, gid, fresh=True)
+        with self.assertRaisesRegex(ValueError, 'SOURCE_OBSERVATION_INVALIDATED'): self.svc.scene(self.cid, gid, fresh=True)
         self.assertTrue(self.svc.status(self.cid)['source_dirty'])
+
+    def test_shared_reader_receives_transient_invalidation_instead_of_source_revocation(self):
+        watch = SimpleNamespace(revision=0, close=lambda: None)
+        watch.snapshot = lambda: {'state': 'active', 'revision': watch.revision, 'last_event_monotonic': self.now}
+        self.svc.event_factory = lambda *_: watch; self.body['mode'] = 'ADAPTIVE'
+        gid = self.begin(); entered, release, joined = threading.Event(), threading.Event(), threading.Event()
+        def changed(_):
+            entered.set()
+            if not release.wait(5): raise ValueError('Controlled observation timeout')
+            watch.revision += 1
+            return copy.deepcopy(self.observed)
+        self.svc.observer = changed
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            owner = pool.submit(self.svc.observe, self.cid, gid)
+            self.assertTrue(entered.wait(3))
+            done = self.svc.grants[self.cid]['capture_inflight']; wait = done.wait
+            def sharing(timeout): joined.set(); return wait(timeout)
+            with patch.object(done, 'wait', side_effect=sharing):
+                reader = pool.submit(self.svc.observe, self.cid, gid)
+                try: self.assertTrue(joined.wait(3))
+                finally: release.set()
+                owner.result(5)
+                with self.assertRaisesRegex(ValueError, 'SOURCE_OBSERVATION_INVALIDATED'): reader.result(5)
+        self.assertTrue(self.svc.status(self.cid)['active'])
 
 
 if __name__ == '__main__': unittest.main()

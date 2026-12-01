@@ -5,6 +5,9 @@ Las rutas `docs/omnis/` se resuelven desde la raíz Git, no desde el directorio 
 | Caso | Lecturas y primera acción |
 |---|---|
 | Sentinel no responde | 02 y 05: comprobar flag, grant, lock, fuente, freshness, queue depth; no activar otra fuente silenciosamente |
+| Lectura invalidada durante guía | Releer hasta el límite existente solo ante SOURCE_OBSERVATION_INVALIDATED; ocultar anchor. Revocación real retira sesión. No repetir input |
+| Archivo confirmado desaparece | REQUIREMENT-INTELLIGENCE-20261201: bloquear handoff y sufijo; preservar journal original y revisar artefacto sin replay |
+| Proveedor devuelve 401 | Conservar identidad y recibo; distinguir catálogo de inferencia. No cambiar cuenta ni repetir automáticamente. Revisar conexión en UI sin mostrar clave |
 | Señalamiento incorrecto | 02: reproducir DPI/rect/transform, validar token/identidad/observación, ocultar anchor stale |
 | CUA roba foco | 02 y 05: deshabilitar ruta mutate, certificar modo y broker; no cambiar a foreground |
 | Agente pierde conexión | 03: estado partial, checkpoint, reconciliación de operación original, handoff preparado |

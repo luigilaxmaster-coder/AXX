@@ -12,6 +12,7 @@ CHECKS = {'contract', 'renderer_build', 'backend_tests', 'browser_tests'}
 SHARED_MEMORY_INPUTS = ('backend/memory/task_memory.py', 'backend/chat_store.py', 'backend/session_memory.py',
     'backend/agents/reflex.py', 'backend/inference/vault.py', 'backend/inference/budget.py',
     'backend/actions/window_events.py', 'backend/tests/test_window_events.py',
+    'backend/agents/requirement_findings.py', 'backend/tests/test_requirement_findings.py',
     'backend/inference/adapter.py', 'backend/inference/router.py', 'backend/inference/provider_settings.py',
     'backend/tests/test_credential_vault.py', 'backend/tests/test_inference_budget.py',
     'backend/agents/scene.py', 'backend/agents/intelligence.py', 'backend/agents/live_guide.py', 'backend/agents/cua_reader.py',

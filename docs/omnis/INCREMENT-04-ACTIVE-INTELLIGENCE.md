@@ -1,5 +1,8 @@
 # Incremento 04 — integración operativa
 
+Continuación de recuperación: [rendimiento y proveedores](RECOVERY-PERFORMANCE-PROVIDERS-20261201.md),
+[WinEvents](WINDOW-EVENTS-20261201.md) y [Guardian/continuidad protegida](REQUIREMENT-INTELLIGENCE-20261201.md).
+
 Checkpoint de partida: `5781836` sobre `codex/axx-omnis`. Desarrollo aislado,
 sin cambio de versión, instalación estable o publicación. Este documento es un
 registro de continuidad; sus resultados deben contrastarse con los fingerprints

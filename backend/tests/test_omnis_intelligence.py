@@ -59,10 +59,13 @@ class MissionIntelligenceTests(unittest.TestCase):
         audit = self.rt.intelligence.audit(self.cid, 'mission')
         self.assertEqual(audit['missing_requirement_ids'], ['second'])
         self.assertFalse(audit['goal_verified'])
+        self.assertEqual(audit['findings'][0]['requirement_id'], 'second')
+        self.assertEqual(audit['findings'][0]['category'], 'pending_requirement')
         result = self.resume(self.checkpoint())
         self.assertEqual(result['effects_dispatched'], 1)
         self.assertEqual([r['task_id'] for r in result['receipts']], ['second'])
         self.assertTrue(result['after']['goal_verified'])
+        self.assertEqual(result['after']['findings'], [])
         self.assertEqual(self.rt.task_graph.get_task('first'), before)
         self.assertEqual((self.executor.workspace_root / 'second.txt').read_text(), 'second')
         self.assertFalse(result['verified_prefix_replayed'])
@@ -135,6 +138,45 @@ class MissionIntelligenceTests(unittest.TestCase):
         with self.rt.task_graph._connect() as db, db:
             db.execute("UPDATE task_graph_runs SET goal_hash=? WHERE run_id='mission'", ('f' * 64,))
         with self.assertRaisesRegex(ValueError, 'BLOCKED'): self.resume(checkpoint)
+
+    def test_missing_confirmed_prefix_is_detected_without_replaying_or_dispatching_suffix(self):
+        self.complete_first(); checkpoint = self.checkpoint()
+        before = self.rt.task_graph.get_task('first')
+        (self.executor.workspace_root / 'first.txt').unlink()
+        audit = self.rt.intelligence.audit(self.cid, 'mission')
+        finding = next(f for f in audit['findings'] if f['requirement_id'] == 'first')
+        self.assertEqual(finding['category'], 'reported_completion_gap')
+        prepared = self.rt.intelligence.prepare_continuation(self.cid, 'mission')
+        self.assertFalse(prepared['can_request_resume']); self.assertTrue(prepared['producer_blockers'])
+        with self.assertRaisesRegex(ValueError, 'independent requirement evidence changed'): self.resume(checkpoint)
+        self.assertFalse((self.executor.workspace_root / 'second.txt').exists())
+        self.assertEqual(self.rt.task_graph.get_task('first'), before)
+        self.assertEqual(len(self.executor.list_operations()), 1)
+        args = self.handoff_args(checkpoint); calls = []
+        with self.assertRaisesRegex(ValueError, 'before transport'):
+            self.rt.intelligence.handoff(self.cid, infer=lambda *a, **k: calls.append(True), **args)
+        self.assertEqual(calls, [])
+
+    def test_confirmed_prefix_bytes_are_leased_during_pending_effect(self):
+        import os
+        if os.name != 'nt': self.skipTest('Windows file leases required')
+        self.complete_first(); execute = self.commands.execute; checked = []
+        def with_concurrent_edit(operation_id, **kwargs):
+            with self.assertRaises(OSError):
+                (self.executor.workspace_root / 'first.txt').write_text('concurrent user edit', encoding='utf-8')
+            checked.append(True)
+            return execute(operation_id, **kwargs)
+        self.commands.execute = with_concurrent_edit
+        result = self.resume(self.checkpoint())
+        self.assertEqual(checked, [True]); self.assertTrue(result['after']['goal_verified'])
+        self.assertEqual((self.executor.workspace_root / 'first.txt').read_text(), 'first')
+
+    def test_cancelled_requirement_is_not_suggested_for_reactivation(self):
+        self.rt.task_graph.cancel_task('first', reason='Explicit user cancellation')
+        audit = self.rt.intelligence.audit(self.cid, 'mission')
+        self.assertEqual(audit['findings'], [])
+        self.assertEqual(audit['recovery_disposition'], 'cancelled_no_reactivation')
+        self.assertFalse(self.rt.intelligence.prepare_continuation(self.cid, 'mission')['can_request_resume'])
 
     def test_watch_restores_original_generation_and_forget_erases_selection(self):
         self.rt.intelligence.watch(self.cid, 'mission')

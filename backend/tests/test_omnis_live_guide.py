@@ -70,5 +70,18 @@ class LiveGuideTests(unittest.TestCase):
         self.current['age_ms'] = 2001
         self.assertIsNone(self.tick()['bounds'])
 
+    def test_invalidated_read_keeps_session_but_revoked_context_retires_it(self):
+        self.tick(); reader = self.guide.sentinel.scene
+        def invalid(*a, **k): raise ValueError('SOURCE_OBSERVATION_INVALIDATED')
+        self.guide.sentinel.scene = invalid
+        with self.assertRaisesRegex(ValueError, 'SOURCE_OBSERVATION_INVALIDATED'): self.tick()
+        self.assertIn('chat', self.guide.sessions)
+        self.guide.sentinel.scene = reader
+        self.assertEqual(self.tick()['state'], 'WAITING_USER')
+        def revoked(*a, **k): raise ValueError('SOURCE_CONTEXT_STALE: revoked grant')
+        self.guide.sentinel.scene = revoked
+        with self.assertRaisesRegex(ValueError, 'revoked'): self.tick()
+        self.assertEqual(self.guide.sessions, {})
+
 
 if __name__ == '__main__': unittest.main()

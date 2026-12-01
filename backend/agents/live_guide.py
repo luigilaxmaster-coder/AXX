@@ -60,7 +60,7 @@ class LiveGuide:
             except ValueError as exc:
                 # Geometry/capture contention can be reobserved under the same
                 # grant; revocations, changed identities and other errors retire it.
-                if not any(code in str(exc) for code in ('GEOMETRY_CHANGED', 'geometría cambió', 'SOURCE_BUSY')):
+                if not any(code in str(exc) for code in ('GEOMETRY_CHANGED', 'geometría cambió', 'SOURCE_BUSY', 'SOURCE_OBSERVATION_INVALIDATED')):
                     self.sessions.pop(cid, None)
                 raise
             original, current = session['window'], scene['window']
