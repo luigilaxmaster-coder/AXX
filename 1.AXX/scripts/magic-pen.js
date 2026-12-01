@@ -154,8 +154,8 @@
             // «Explicación señalizada»: when on, the question alone decides drawing guides, a real-window tutorial, or a guided 2D/3D explanation.
             const signaled=document.createElement('button');signaled.type='button';signaled.id='mp-signaled';signaled.className='mp-signaled-toggle';
             this.signaled=localStorage.getItem('axx.magicPen.signaled')==='1';
-            const syncSignaled=()=>{signaled.setAttribute('aria-pressed',String(this.signaled));signaled.textContent='Explicación señalizada: '+(this.signaled?'ACTIVADO':'DESACTIVADO');
-                signaled.title=this.signaled?'AXX elige cómo señalar: guías de dibujo, tutorial sobre la ventana real o explicación 2D/3D anclada':'Activa para que AXX señale y guíe automáticamente';};
+            const syncSignaled=()=>{signaled.setAttribute('aria-pressed',String(this.signaled));signaled.textContent='Guía automática al preguntar: '+(this.signaled?'ACTIVADA':'DESACTIVADA');
+                signaled.title='Elegir automáticamente entre guía de dibujo, tutorial de ventana y explicación 2D/3D para nuevas preguntas';};
             signaled.onclick=()=>{this.signaled=!this.signaled;localStorage.setItem('axx.magicPen.signaled',this.signaled?'1':'0');syncSignaled();if(!this.signaled){this.drawingGuide=null;this.player?.scene?.stopMotions?.();this.player?.scene?.setGuide?.({});if(this.ctx)this.render();}};
             syncSignaled();
             chatDock.append(modeCaption,signaled,spatialActions,this.view.querySelector('.mp-composer'),this.view.querySelector('#mp-question-help'));
@@ -1005,7 +1005,9 @@
             if(!done)controls.append(g.running?button('Detener la guía','Detener',()=>{this.stopGuide();this.renderAnswers();}):button('Continuar la guía','Continuar',()=>this.startGuide(false)),
                 button('Volver a señalar el paso actual','Volver a señalar',()=>this.startGuide(true)));
             const message=el('p',g.message||(done?'Guía completada: todos los pasos están comprobados.':''),'mp-guide-status');message.setAttribute('role','status');
-            card.append(head,list,message,controls);return card;
+            const caption=$('mp-history-preview')?.querySelector('figcaption');
+            if(caption)caption.textContent=g.liveId&&g.running?'Imagen de referencia · guía sobre la ventana autorizada':'Captura guardada · no es el escritorio actual';
+            card.append(head,message,list,controls);return card;
         }
         startGuide(retarget){
             const q=this.guideQuery(),g=this.guide;if(!q||g?.queryId!==q.id)return;
@@ -1013,22 +1015,44 @@
             const step=q.guide.steps.find(s=>q.guide_progress?.[s.id]?.state!=='VERIFIED');
             void this.guideStep(!retarget&&step&&['WAITING_USER','UNKNOWN'].includes(q.guide_progress?.[step.id]?.state)?'verify':'target');
         }
-        stopGuide(){const g=this.guide;if(!g)return;g.token++;clearTimeout(g.timer);g.running=false;g.mark=null;if(this.ctx)this.render();}
+        stopGuide(){const g=this.guide;if(!g)return;g.token++;clearTimeout(g.timer);g.running=false;g.mark=null;
+            if(g.liveSource){const source=g.liveSource;g.liveSource=null;g.liveId=null;this.liveGuideStopChain=Promise.allSettled([A.nativeInvoke('magic_pen_live_guide',{body:null}),A.backendRequest('POST','/axx-api/agents/v1/sentinel/guide/stop',source)]);}
+            if(this.ctx)this.render();}
         async guideStep(phase){
             const g=this.guide,q=this.guideQuery();if(!g?.running||!q||q.id!==g.queryId)return;
             const token=++g.token,step=q.guide.steps.find(s=>q.guide_progress?.[s.id]?.state!=='VERIFIED');
             if(!step){g.running=false;g.mark=null;g.message='Guía completada: todos los pasos están comprobados.';this.render();this.renderAnswers();return;}
             g.stepId=step.id;
-            let r;try{r=await api('guide_check',{id:q.source_id,query_id:q.id,step_id:step.id,phase});}
-            catch(e){if(token===g.token){g.running=false;g.mark=null;g.message=String(e.message||e);this.render();this.renderAnswers();}return;}
+            let r;try{
+                const source=A.sentinel?.sourceForGuidance?.(q.guide_window);
+                if(source){
+                    await this.liveGuideStopChain;
+                    if(!g.liveId){const started=await A.backendRequest('POST','/axx-api/agents/v1/sentinel/guide/start',{...source,id:q.source_id,query_id:q.id});
+                        if(token!==g.token){await A.backendRequest('POST','/axx-api/agents/v1/sentinel/guide/stop',{conversation_id:source.conversation_id,guide_id:started.guide_id});return;}
+                        g.liveId=started.guide_id;g.liveSource={conversation_id:source.conversation_id,guide_id:g.liveId};}
+                    const live=await A.nativeInvoke('magic_pen_live_guide',{body:g.liveSource});
+                    if(token!==g.token)return;
+                    r={...live,state:live.state==='STEP_VERIFIED'?'VERIFIED':live.state,
+                        live_anchor:!!live.bounds,record:{state:live.state==='STEP_VERIFIED'||live.state==='VERIFIED'?'VERIFIED':live.state,observation_id:live.scene_id},bounds:null};
+                }else{
+                    if(g.liveId)throw Error('La fuente autorizada cambió. Vuelve a autorizar la guía.');
+                    r=await api('guide_check',{id:q.source_id,query_id:q.id,step_id:step.id,phase});
+                }
+            }
+            catch(e){if(token===g.token){g.mark=null;
+                if(g.liveId&&/GEOMETRY_CHANGED|geometría cambió|SOURCE_BUSY/.test(String(e.message||e))&&(g.retries||0)<3){g.retries=(g.retries||0)+1;g.message='Actualizando la posición del control…';g.timer=setTimeout(()=>void this.guideStep('verify'),750);}
+                else{g.running=false;g.message=String(e.message||e);}
+                this.render();this.renderAnswers();}return;}
             if(token!==g.token||!this.active)return;
+            g.retries=0;
             (q.guide_progress||={})[step.id]=r.record;
             const stop=message=>{g.running=false;g.mark=null;g.message=message;};
             const mark=this.guideMark(r,step);
             if(mark==='stale')stop('La disposición de pantallas cambió desde la captura. Vuelve a capturar para seguir.');
             else if(r.state==='VERIFIED'){g.mark=null;g.message='Paso comprobado.';g.timer=setTimeout(()=>void this.guideStep('target'),600);}
             else if(r.state==='WAITING_USER'){
-                g.mark=mark;g.message=step.instruction+(mark?'':' (el control está fuera de la pantalla capturada)');
+                g.mark=mark;g.message=step.instruction+(mark||r.live_anchor?'':g.liveId?
+                    ' (sin señalamiento visible; trae al frente la ventana autorizada)':' (el control está fuera de la pantalla capturada)');
                 if(Date.now()-g.started>300000)stop('Sigo sin ver el cambio. Pulsa Continuar cuando lo hayas hecho.');
                 else g.timer=setTimeout(()=>void this.guideStep('verify'),1500);
             }

@@ -1,0 +1,27 @@
+id,gate,requisito,estado,implementacion_o_evidencia,pendiente
+DIR-01,G0,Auditoria y baseline,PARTIAL,G0-AUDIT-20261130.md y checkpoint 5781836,baseline instalado prolongado y auditoria final
+DIR-02,G1,Contexto cognitivo persistente,PARTIAL,EventHub TaskGraph generaciones checkpoints,memoria semantica general de proyectos y ensamblado multimodal completo
+DIR-03,G2,Sentinel y Live Context,PARTIAL,native-host-fixed.json y escenas acotadas,DOM OCR grounding voz fisica y cobertura ampliada
+DIR-04,G3,CUA profundo e hibrido,PARTIAL,cua_reader.py y Driver oficial 0.70.2,mutacion CUA bajo broker y selector hibrido completo
+DIR-05,G3,Magic Pen Live,PARTIAL,native-guide-act-4.json,scroll menus DPI mixto explicacion generada y aplicaciones adicionales
+DIR-06,G4,Supervision principal de agentes,PARTIAL,journals existentes auditoria TaskGraph y ACT local real,Codex Claude Antigravity sesiones externas reales
+DIR-07,G5,Continuidad y handoff,PARTIAL,comandos tipados prefijo conservado ACK perdido bloqueado,worktrees externos recursos mutables y handoff por cada conector
+DIR-08,G6,Requirement Guardian y Verifier,PARTIAL,lectura independiente de tres tipos de criterios,tests builds contratos regresiones y criterios de software adicionales
+DIR-09,G7,Swarm y espacios aislados,PARTIAL,orquestador TaskGraph leases Code Studio existentes,concurrencia nativa y aislamiento amplio aceptados
+DIR-10,G8,Anticipation Discreto Copiloto Full,PARTIAL,Anticipation existente conservado,M15 evaluacion nativa y union prospectiva completa con OMNIS
+DIR-11,G8,SOURCE_PLANNING_READY,NOT_RUN,permanece False,no abrir sin evidencia requerida
+DIR-12,G9,Aprender de fallos y correcciones,PARTIAL,SkillMemory y candidato Workshop con recibos reales,episodios generales de agentes Computer Use y Magic Pen
+DIR-13,G9,Champion Challenger,PARTIAL,comparacion pareada de transformaciones puras,benchmarks Windows estrategias generales costes y robustez
+DIR-14,G9,Adopcion canary y rollback,PARTIAL,revision activacion revocacion rollback Workshop existentes,monitorizacion canary integral y adopcion por resultados generales
+DIR-15,G9,Self Development,PARTIAL,Code Studio y propuestas de fuente existentes,ciclo automatico acotado deficiencia agente pruebas auditoria propuesta
+DIR-16,G10,Identidad visual Notch avatar,PARTIAL,estado Sentinel real en Notch y controles existentes,estados completos del personaje y revision visual integral
+DIR-17,G10,Mobile Companion,PARTIAL,DTO TLS OMNIS y modulo de misiones existente,APK y validacion fisica del candidato
+DIR-18,G11,Optimizacion y eficiencia,PARTIAL,escenas buffers dedup captura compartida sin inferencia por frame,medicion prolongada de todos los componentes integrados
+DIR-19,G11,Mil operaciones controladas,NOT_RUN,verify-omnis-stress.py,ejecutar y conservar recibo de la fuente final
+DIR-20,G11,Treinta minutos concurrentes,NOT_RUN,harness de componentes disponible,ejecucion temporal y cobertura nativa separada
+DIR-21,G11,Ocho horas residentes,NOT_RUN,harness de componentes disponible,ejecucion de ocho horas con fuente congelada y host completo
+DIR-22,G12,Entrega reproducible versionada reversible,PARTIAL,build debug aislado sin cambio estable,aceptacion final version SBOM instalador backup rollback y autorizacion
+DIR-23,G0,Compilacion CUA desde fuente,BLOCKED,msvc_spectre_libs no instalado,componentes MSVC Spectre; lectura nativa usa binario oficial verificado
+DIR-24,G0,Licencias y dependencias CUA,PARTIAL,release fijada source SHA y hashes binarios,inventario SBOM final y avisos al empaquetar
+DIR-25,G11,Auditoria independiente integral,PARTIAL,defectos reales corregidos y pruebas focales,revision final de componentes y ciclos completos
+DIR-26,G0,Continuidad del desarrollo,IMPLEMENTED,checkpoints docs recibos y este ledger,actualizar con cada evidencia sin eliminar alcance

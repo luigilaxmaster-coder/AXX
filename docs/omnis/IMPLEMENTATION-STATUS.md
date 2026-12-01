@@ -1,9 +1,17 @@
 # OMNIS: estado de implementación
 
-Base Git: `10292f1583be1e4a7e8f56390fd5132077508ab8`. Rama `codex/axx-omnis`.
+Checkpoint Git consolidado: `5781836`. Base anterior: `10292f1583be1e4a7e8f56390fd5132077508ab8`. Rama `codex/axx-omnis`.
 Escritorio 0.23.10, Android 0.2.15 / 36. Cambios locales sin commit; ninguna instalación o publicación estable.
 
 ## Incremento actual
+
+En desarrollo: [incremento 04 — integración operativa](INCREMENT-04-ACTIVE-INTELLIGENCE.md).
+Incluye escena semántica, auditoría independiente, continuidad ejecutable tipada,
+handoff ACT, guía nativa y evaluación de capacidades; validación final pendiente.
+La directiva integral G0–G12 permanece vigente. No se sustituyó la instalación estable.
+Los recibos del incremento 03 y pruebas intermedias son históricos; no certifican
+por sí solos las fuentes actuales. CUA read tiene binario oficial fijado y
+negociación MCP real; la compilación desde fuente sigue bloqueada por MSVC Spectre.
 
 El [informe técnico del incremento 03](INCREMENT-03-SENTINEL-LIVE-CONTEXT.md) documenta
 Sentinel por ventana y Live Context en el chat existente. El [contrato visual](SENTINEL-UI.md)

@@ -10,6 +10,7 @@
   const panel=element('details',undefined,'mission-continuity'),summary=element('summary','Misiones de la PC');
   const status=element('p','Abre una misión para revisar su objetivo y destino.','mission-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
   const list=element('div',undefined,'mission-list'),editor=element('section',undefined,'mission-editor');editor.hidden=true;
+  const omnis=element('section',undefined,'mission-omnis');omnis.hidden=true;
   const identity=element('p',undefined,'mission-identity'),destination=element('p',undefined,'mission-destination'),progress=element('p',undefined,'mission-progress');
   const goalLabel=element('label','Objetivo completo (JSON): revisa destino, comprobaciones y criterios');goalLabel.htmlFor='mission-goal';
   const goal=element('textarea',undefined,'mission-goal');goal.rows=10;goal.maxLength=32768;goal.spellcheck=false;
@@ -37,7 +38,7 @@
   const actions=element('div');actions.className='actions';actions.append(reviewButton,prepareButton,pcButton);
   const tracking=element('div');tracking.className='actions';tracking.append(checkButton,forgetButton);
   editor.append(identity,destination,progress,goalLabel,goal,reasonLabel,reason,reviewPanel,actions);
-  panel.append(summary,element('p','Mismo objetivo y operación de la PC. Una corrección prepara una revisión; sus efectos requieren revisión y aprobación en la PC.'),refreshButton,status,tracking,list,editor);host.append(panel);
+  panel.append(summary,element('p','Mismo objetivo y operación de la PC. Una corrección prepara una revisión; sus efectos requieren revisión y aprobación en la PC.'),refreshButton,status,omnis,tracking,list,editor);host.append(panel);
 
   const available=()=>online&&snapshot?.capabilities?.mission_continuity===true&&snapshot?.scopes?.includes('tools.control')&&snapshot?.conversation_id&&snapshot.conversation_id!=='main';
   const sameBinding=(a,b)=>!!a&&!!b&&a.device_id===b.device_id&&a.fingerprint===b.fingerprint;
@@ -161,6 +162,18 @@
         if(detail?.operation_id===mission.operation_id&&(mission.memory_forgotten||detail.plan_hash!==mission.plan_hash||detail.goal_revision!==mission.goal_revision)){if(!stale)epoch++;stale=true;review=null;reviewPanel.hidden=true;status.textContent='La revisión o memoria de la PC cambió. Abre la misión de nuevo; se conserva el borrador de la revisión anterior.';}
       }
       if(!result.missions.length)list.append(element('p','No hay misiones compartidas en este chat de la PC.'));
+      if(snapshot.capabilities?.omnis_status===true){
+        try{
+          const state=await api('omnis-status?conversation_id='+encodeURIComponent(snapshot.conversation_id),undefined,original,ticket);
+          if(!current(ticket,original))return;
+          if(state.executor!=='pc'||state.conversation_id!==snapshot.conversation_id)throw Error('context');
+          omnis.replaceChildren(element('h3','Contexto de la PC'),element('p',state.sentinel?.active?
+            `Sentinel · ${state.sentinel.state} · ${state.sentinel.observation_count||0} observaciones`:'Sentinel desactivado'));
+          for(const mission of state.missions||[])omnis.append(element('p',mission.original_objective||'Misión supervisada'),
+            element('small',mission.goal_verified?'Objetivo verificado':`${mission.pending_task_count} tareas pendientes · ${mission.missing_requirement_ids.length} requisitos sin comprobar`));
+          omnis.hidden=false;
+        }catch{if(current(ticket,original)){omnis.replaceChildren(element('p','Estado OMNIS no disponible. Revisa la PC.'));omnis.hidden=false;}}
+      }else{omnis.replaceChildren();omnis.hidden=true;}
       if(pending&&!stale)await reconcile();
     }catch(error){if(current(ticket,original))status.textContent=errorMessage(error);}
     finally{loading=false;paint();}
@@ -224,7 +237,7 @@
   panel.addEventListener('toggle',()=>{if(panel.open)void refresh();});
   window.addEventListener('axxSnapshot',event=>{
     const next=event.detail,key=canonical([next.device_id,next.fingerprint,next.conversation_id,next.scopes?.includes('tools.control')===true,next.capabilities?.mission_continuity===true]);
-    if(snapshotKey&&snapshotKey!==key){epoch++;selection++;selectedOperation='';review=null;detail=null;draftKey='';goal.value=reason.value=reviewed.value='';editor.hidden=true;list.replaceChildren();reviewPanel.hidden=true;status.textContent='Cambió el enlace o el chat compartido. Abre la misión de nuevo; se conservan borradores y seguimientos.';}
+    if(snapshotKey&&snapshotKey!==key){epoch++;selection++;selectedOperation='';review=null;detail=null;draftKey='';goal.value=reason.value=reviewed.value='';editor.hidden=true;list.replaceChildren();omnis.replaceChildren();omnis.hidden=true;reviewPanel.hidden=true;status.textContent='Cambió el enlace o el chat compartido. Abre la misión de nuevo; se conservan borradores y seguimientos.';}
     snapshot=next;snapshotKey=key;online=true;binding={device_id:next.device_id,fingerprint:next.fingerprint};
     if(!available())status.textContent='Comparte el historial de este chat y aprueba herramientas en la PC para ver sus misiones.';
     paint();if(panel.open&&available())void refresh();

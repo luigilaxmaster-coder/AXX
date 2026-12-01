@@ -27,3 +27,13 @@ Usar para tareas del dominio indicado. La skill orienta la ingeniería; no conce
 
 ## Salida
 Informe conciso: objetivo, SHA, cambios, evidencias, PASS_SOURCE/PASS_FIXTURE/PASS_NATIVE/BLOCKED/FAIL/NOT_RUN, regresiones, riesgos, rollback y trabajo restante. Consultar `references/RUNBOOK.md` para recuperación y criterios.
+
+## Mantenimiento del incremento 04
+- Leer `docs/omnis/INCREMENT-04-ACTIVE-INTELLIGENCE.md` e `IMPLEMENTATION-STATUS.md` al recuperar contexto. No convertir recibos intermedios en aceptación del candidato final.
+- `scene.py` mantiene escenas en RAM; `intelligence.py` audita TaskGraph y solo continúa productores de requisitos tipados mediante CommandService. Objetivos sin criterio independiente conservan `goal_verified=False`.
+- La selección de supervisión persiste 24 h con su generación original. Olvidar retira la selección; una restauración no recaptura permisos. Contexto de misiones hacia el modelo requiere autorización separada en Sentinel.
+- `cua_reader.py` usa el transporte MCP existente con binarios, protocolo y schema fijados. `AXX_CUA_DRIVER_PATH` es explícito y `omnis_cua_read_v1` inicia OFF. No relajar el rechazo genérico de regex remotas ni activar herramientas brutas de input.
+- CUA reporta marcos DWM; AXX captura GetWindowRect. Comparar ambos con sus APIs nativas. No corregir diferencias de coordenadas mediante tolerancias arbitrarias.
+- LiveGuide reutiliza GuidePlan y guarda postcondiciones observadas. Un Invoke entregado puede permanecer `unknown` en su journal aunque una lectura UIA separada pruebe el estado de la guía. No reinterpretar esa prueba como reconciliación automática ni repetir el clic.
+- Workshop permite incidentes con fallo/corrección comprobados y comparación de transformaciones puras con al menos tres casos nuevos. Esas pruebas no acreditan aprendizaje general, canary productivo o autodesarrollo instalado.
+- `scripts/verify-omnis-native-host.py --operational-only` genera un recibo separado de guía/handoff local; no certifica VS01 en esa ejecución. El GuidePlan de aceptación está rotulado como fixture de configuración, con ventana, overlay, broker, postcondición y transporte ACT reales.

@@ -361,6 +361,7 @@ public static class AxxClipboardRead {
             $items.Add($controlEntry)
         }
         $answer = [ordered]@{ success = $true; window_id = [long]$request.window_id; pid = [int]$request.pid;
+            process_name = [Diagnostics.Process]::GetProcessById([int]$request.pid).ProcessName;
             window_title = $windowTitle; controls = @($items); truncated = ($all.Count -gt $count); count = $count;
             verification = $(if ($scraping) { 'uia_app_tree_scraped' } else { 'uia_control_tree_observed' }) }
         if ($reading) {

@@ -82,3 +82,15 @@ G2,VS01-05,retención independiente,observar con retención OFF,RAM efímera sin
 G10,UI-SEN-01,inspector y conversación,activar responder y regresar,chat visible y revocación directa con IPC real,native,PASS_NATIVE,scripts/verify-omnis-native-host.py
 G10,UI-SEN-02,temas y geometría,claro oscuro y tres tamaños de fixture,sin desborde del inspector ni crecimiento del compositor,fixture,PASS_FIXTURE,1.AXX/scripts/test-sentinel-ui.py
 G10,UI-SEN-03,permisos y teclado,switches flechas Home End Escape,sin consentimiento implícito y foco restituido,fixture,PASS_FIXTURE,1.AXX/scripts/test-sentinel-ui.py
+G1,I04-SCENE-01,escena semántica,controles cambios relaciones y errores literales,procedencia y límites sin afirmar objetivo,fixture,PASS_FIXTURE,backend/tests/test_omnis_scene.py
+G2,I04-FLIGHT-01,captura compartida,dos lecturas simultáneas de una fuente,una captura y evidencia reciente sin inferencia extra,fixture,PASS_FIXTURE,backend/tests/test_omnis_sentinel.py
+G3,I04-CUA-READ-01,lectura CUA acotada,Driver oficial y ventana WPF autorizada,protocolo schema y binarios fijados sin input,native,PASS_NATIVE,build/omnis/increment-04/native-guide-act-4.json; aceptación parcial de fuente
+G3,I04-GUIDE-01,guía y postcondición,mover ventana e invocar Confirmar,reanclaje sin reinicio y prueba UIA persistida sin repetir unknown,native,PASS_NATIVE,build/omnis/increment-04/native-guide-act-4.json; plan de configuración explícito
+G3,I04-CUA-MUTATE-01,mutación CUA bajo broker,acción semántica autorizada,ejecutor único sin fallback silencioso,native,NOT_RUN,read-only implementado; mutación pendiente
+G4,I04-GUARD-01,omisión de requisito,reporte completed con artefacto faltante,goal_verified false y requisito original identificado,fixture,PASS_FIXTURE,backend/tests/test_omnis_intelligence.py
+G5,I04-RESUME-01,continuación exacta,prefijo completado y un entregable pendiente,solo pendiente ejecutado y prefix intacto,native,PASS_NATIVE,build/omnis/increment-04/native-guide-act-4.json; dos archivos tipados
+G5,I04-HANDOFF-01,handoff ACT local,transportar objetivo a receptor existente,modelo verificado y continuación coordinada sin nuevos permisos,native,PASS_NATIVE,build/omnis/increment-04/native-guide-act-4.json; no acredita conectores externos
+G5,I04-ACK-01,ACK perdido,repetir identificador y cambiar identificador,rechazo sin segundo envío ni efectos,fixture,PASS_FIXTURE,backend/tests/test_omnis_intelligence.py
+G9,I04-EVAL-01,Champion Challenger,casos nuevos pareados y regresión,retener campeón ante fallo sin activación automática,fixture,PASS_FIXTURE,backend/tests/test_omnis_evolution.py; transformaciones puras
+G9,I04-LESSON-01,incidente verificado,fallo y corrección reales del mismo comando,candidato único sin causa inventada ni aprobación,fixture,PASS_FIXTURE,backend/tests/test_omnis_evolution.py
+G10,I04-MOBILE-01,estado compartido móvil,TLS y chat original,rechazar otro chat y revocación sin compartir pantalla,fixture,PASS_FIXTURE,backend/tests/test_mobile_mission_flow.py; sin dispositivo físico

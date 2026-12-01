@@ -18,6 +18,14 @@ import time
 from typing import Any
 
 EVOLUTION_FLAG_SPECS: dict[str, dict[str, Any]] = {
+    'omnis_cua_read_v1': {
+        'phase': 4, 'gate': 'OMNIS-G3-READ', 'default': False,
+        'description': 'Pinned CUA Driver observation of one authorized window; no input tools.',
+    },
+    'omnis_active_v1': {
+        'phase': 4, 'gate': 'OMNIS-I04', 'default': False,
+        'description': 'Active mission audit, explicitly authorized continuation and live semantic guidance.',
+    },
     'omnis_sentinel_v1': {
         'phase': 2, 'gate': 'OMNIS-VS01', 'default': False,
         'description': 'Authorized window perception and Live Context; no input or automatic provider dispatch.',

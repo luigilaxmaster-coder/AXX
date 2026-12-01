@@ -68,7 +68,12 @@ class Transport:
         self.closed = False
         command = ([sys.executable, '--mcp-client-worker'] if getattr(sys, 'frozen', False)
                    else [sys.executable, '-m', 'backend.mcp_host.worker'])
-        self.process, self.job = spawn_managed_process(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        # Tauri starts the source backend in its private data directory. Resolve
+        # the Python worker from the code root without changing the host cwd or
+        # trusting PYTHONPATH. Frozen releases keep their existing entry point.
+        worker_options = {} if getattr(sys, 'frozen', False) else {'cwd': str(Path(__file__).resolve().parents[2])}
+        self.process, self.job = spawn_managed_process(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, **worker_options)
         def collect():
             try:
                 while not self.closed:

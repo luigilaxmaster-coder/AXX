@@ -328,6 +328,108 @@ class CapabilityWorkshop:
                          _memory_dependencies=_memory_dependencies, document_references=document_references)
         return self.get(key)
 
+    def learn_incident(self, lesson, definition, *, memory_scope=None, memory_context_id=None):
+        """Verified failure/correction -> one scoped, unapproved Workshop candidate.
+
+        A lesson stores a hypothesis, never an asserted cause. Existing SkillMemory
+        checks both journals, command, order, scope, generation and environment.
+        """
+        if not isinstance(lesson, dict) or not isinstance(lesson.get('verification_operation_id'), str):
+            raise ValueError('A verified incident and its later correction identity are required')
+        definition, _ = self._definition(definition)
+        with self.lock:
+            self._open()
+            incident = self.learning.skills.record_lesson(dict(lesson,
+                memory_scope=memory_scope, memory_context_id=memory_context_id))
+            if not incident.get('verification'):
+                raise ValueError('A later independently verified correction is required')
+            # A retry cannot silently create a second capability registry entry.
+            for raw, in self.db.execute("SELECT payload FROM capability_revisions WHERE json_extract(payload,'$.provenance.lesson_id')=?", (incident['id'],)):
+                item = json.loads(raw)
+                if item.get('provenance', {}).get('lesson_id') == incident['id']:
+                    if item['definition'] != definition: raise ValueError('Incident already has a candidate; revise it explicitly')
+                    self._assert_memory(item)
+                    return {'lesson': incident, 'candidate': self.get(item['id']), 'replayed': True}
+            candidate = self.create(definition, incident.get('project_id', ''),
+                memory_scope=memory_scope or incident.get('memory_scope'),
+                memory_context_id=memory_context_id or incident.get('memory_context_id'),
+                _memory_dependencies=incident.get('memory_dependencies', []),
+                document_references=incident.get('document_references'))
+            with self.db:
+                item, _ = self._current(candidate['id'], candidate['revision'], candidate['digest'])
+                item['provenance'] = {'source': 'verified_incident', 'lesson_id': incident['id'],
+                    'failure_operation_id': lesson['operation_id'],
+                    'verification_operation_id': lesson['verification_operation_id']}
+                self._save(item); self._event(item['id'], item['revision'], 'incident_candidate_created')
+            return {'lesson': incident, 'candidate': self.get(candidate['id']), 'replayed': False}
+
+    def compare(self, key, revision, digest, champion, holdout, *, memory_scope=None, memory_context_id=None):
+        """Paired, action-free holdout evaluation in the existing bounded interpreter.
+
+        Caller-supplied oracle cases must be independent of both self-test sets.
+        Results advise human review; they never activate or change a verifier.
+        """
+        holdout = bounded_object({'cases': holdout}, 32000)['cases']
+        if (not isinstance(champion, dict) or set(champion) != {'id', 'revision', 'digest'}
+                or not isinstance(holdout, list) or not 3 <= len(holdout) <= 32):
+            raise ValueError('An exact champion revision and 3..32 independent holdout cases are required')
+        with self.lock:
+            candidate, _ = self._current(key, revision, digest)
+            baseline, _ = self._current(champion['id'], champion['revision'], champion['digest'])
+            self._assert_memory(candidate); self._assert_memory(baseline)
+            request = self._request_memory(candidate, memory_scope, memory_context_id)
+            # Sharing a context is not implicit merely because the host can load it.
+            if candidate.get('memory_scope') != baseline.get('memory_scope'):
+                raise ValueError('Champion and challenger must share the same authorized memory scope')
+            if candidate['definition']['kind'] != 'python_transform' or baseline['definition']['kind'] != 'python_transform':
+                raise ValueError('This evaluator supports pure typed transforms only')
+            if candidate['digest'] == baseline['digest']: raise ValueError('A distinct challenger is required')
+            for field in ('schema', 'output_schema', 'objective'):
+                if candidate['definition'][field] != baseline['definition'][field]:
+                    raise ValueError('The challenger cannot change the task or evaluation contract')
+            training = {_hash(test['inputs']) for item in (candidate, baseline) for test in item['definition']['tests']}
+            if any(not isinstance(test, dict) or set(test) != {'inputs', 'expected'} for test in holdout):
+                raise ValueError('Holdout cases require typed inputs and expected outputs')
+            fingerprints = [_hash(test['inputs']) for test in holdout]
+            if len(set(fingerprints)) != len(fingerprints) or any(fp in training for fp in fingerprints):
+                raise ValueError('Holdout inputs must be unique and absent from both self-test sets')
+            results = {}
+            # Alternate execution order by case to reduce systematic warm-up bias.
+            for label in ('champion', 'challenger'):
+                results[label] = {'passed': 0, 'total': len(holdout), 'duration_ms': 0., 'tests': []}
+            deadline = time.monotonic() + TRANSFORM_LIMITS['tests_wall_seconds']
+            for index, case in enumerate(holdout):
+                for label in (('champion', 'challenger') if index % 2 == 0 else ('challenger', 'champion')):
+                    item = baseline if label == 'champion' else candidate
+                    if time.monotonic() >= deadline or self.transform_cancelled.is_set():
+                        results[label]['tests'].append({'index': index, 'passed': False, 'executed': False})
+                        continue
+                    self._assert_memory(item)
+                    task_memory.assert_context(self.db, request['memory_scope'], request['memory_context_id'])
+                    started = time.perf_counter()
+                    trial = run_tests(dict(item['definition'], tests=[case]), self.transform_cancelled)
+                    result = results[label]
+                    result['duration_ms'] += (time.perf_counter() - started) * 1000
+                    result['passed'] += int(trial['self_tests_passed'])
+                    result['tests'].append({'index': index, 'passed': trial['self_tests_passed'],
+                                            'executed': all(t['executed'] for t in trial['tests'])})
+            self._assert_memory(candidate); self._assert_memory(baseline)
+            for result in results.values(): result['duration_ms'] = round(result['duration_ms'], 3)
+            eligible = (results['challenger']['passed'] == len(holdout)
+                        and results['challenger']['passed'] > results['champion']['passed'])
+            receipt = {'schema_version': '1.0', 'mode': 'paired_pure_holdout',
+                'challenger': {'id': key, 'revision': revision, 'digest': digest}, 'champion': champion,
+                'holdout_sha256': _hash(holdout), 'case_count': len(holdout), 'results': results,
+                'recommendation': 'review_challenger' if eligible else 'retain_champion',
+                'coverage': 'supplied_pure_transform_cases_only', 'model_calls': 0, 'external_effects': 0,
+                'cost_usd': 0, 'cpu_ram_gpu': 'not_measured', 'automatically_activated': False,
+                'requires_review': True, 'created_at': time.time()}
+            with self.db:
+                self._current(key, revision, digest)
+                candidate['evaluation'] = receipt
+                self._save(candidate, request); self._event(key, revision, 'holdout_evaluated')
+            return copy.deepcopy(receipt)
+
     def revise(self, key, revision, digest, definition, *, memory_scope=None, memory_context_id=None, _memory_dependencies=(), document_references=None):
         definition, validation = self._definition(definition)
         with self.lock, self.db:

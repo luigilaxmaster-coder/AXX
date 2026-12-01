@@ -29,6 +29,9 @@ from backend.actions import windows_automation as uia
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--model', required=True)
+    parser.add_argument('--operational', action='store_true')
+    parser.add_argument('--operational-only', action='store_true', help='Separate I04 vertical receipt; does not certify VS01')
+    parser.add_argument('--cua-driver', type=Path)
     parser.add_argument('--output', type=Path, default=ROOT / 'build/omnis/increment-03/native-host.json')
     args = parser.parse_args()
     binary = ROOT / 'src-tauri/target/debug/Axx.exe'
@@ -50,6 +53,10 @@ def main():
     env = dict(os.environ, LOCALAPPDATA=str(runtime), AXX_DEV_SOURCE_BACKEND='1',
         WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f'--remote-debugging-port={port} --remote-debugging-address=127.0.0.1')
     env.pop('TAURI_CONFIG', None)
+    if args.cua_driver:
+        from backend.agents.cua_reader import CuaReader
+        CuaReader(args.cua_driver, runtime).verify()
+        env['AXX_CUA_DRIVER_PATH'] = str(args.cua_driver.resolve())
     source = args.output.parent.resolve() / 'SentinelWindow.exe'
     csc = Path(os.environ['SystemRoot']) / 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
     references = ['/reference:' + str(csc.parent / 'WPF' / (name + '.dll'))
@@ -97,6 +104,14 @@ def main():
             page.evaluate('''async model=>{const c=Axx.companion;Object.assign(c.data.prefs,{
                 provider:'bridge',apiConnection:'ollama-local',model,selection_mode:'manual',voiceRead:false,keepHistory:true});
                 c.save();c.syncPreferences();await c.connect();c.openChat();}''', args.model)
+            if args.operational_only:
+                from omnis_operational_acceptance import run
+                report['not_tested'].append('Sentinel VS01 in this separate I04 run')
+                report['operational'] = run(page, request, appdata, args.output, args.model, cua=bool(args.cua_driver))
+                report.update(result='PASS_NATIVE_I04_PARTIAL', source_hashes=source_before)
+                assert source_before == {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in source_files}
+                print('I04 separate native verticals passed', flush=True)
+                return
             page.evaluate("()=>Axx.sentinel.open('source')")
             page.wait_for_function("()=>document.getElementById('slc-refresh')&&!document.getElementById('slc-refresh').disabled")
             page.locator('#slc-refresh').evaluate('(button)=>button.click()')
@@ -145,7 +160,11 @@ def main():
             assert status.get('evidence') and status['evidence']['text_sha256'] != before, status
             report['change_detected_ms'] = round((time.monotonic() - changed) * 1000)
             report['interference'] = {'samples': len(samples), 'interval_ms': 10,
-                'focus_pointer_clipboard_changes': sum(s != samples[0] for s in samples)}
+                'focus_pointer_clipboard_changes': sum(s != samples[0] for s in samples),
+                'focus_changes': sum(s[0] != samples[0][0] for s in samples),
+                'pointer_changes': sum(s[1:3] != samples[0][1:3] for s in samples),
+                'clipboard_changes': sum(s[3] != samples[0][3] for s in samples),
+                'first': samples[0], 'last': samples[-1]}
             assert all(s == samples[0] for s in samples), report['interference']
             snapshot = request('GET', '/axx-api/agents/v1/context/snapshot?conversation_id=' + cid)
             assert any(r['context_source'] == 'sentinel' for r in snapshot['runs']), snapshot
@@ -196,6 +215,9 @@ def main():
             try: request('POST', '/axx-api/chat', stale_chat)
             except Exception as exc: rejected = 'SOURCE_DESTINATION_UNAUTHORIZED' in str(exc)
             assert rejected and attempts() == before_attempts, 'Revoked chat must not invoke the model'
+            if args.operational:
+                from omnis_operational_acceptance import run
+                report['operational'] = run(page, request, appdata, args.output, args.model, cua=bool(args.cua_driver))
             assert source_before == {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in source_files}, 'Source changed during native acceptance'
             report.update(result='PASS_NATIVE_HOST_VS01', revoked_source='blocked', source_hashes=source_before)
     except Exception as exc:

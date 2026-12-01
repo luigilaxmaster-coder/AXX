@@ -14,7 +14,7 @@ from typing import Any
 from backend.memory import task_memory
 
 ID_RE = re.compile(r'^[A-Za-z0-9_.:-]{1,160}$')
-SOURCES = frozenset({'act', 'codex', 'claude', 'antigravity', 'sentinel'})
+SOURCES = frozenset({'act', 'codex', 'claude', 'antigravity', 'sentinel', 'overseer', 'continuity', 'evolution'})
 BINDING_KEYS = frozenset({'memory_scope', 'memory_context_id', 'memory_dependencies'})
 
 
@@ -265,6 +265,11 @@ def retire(db: sqlite3.Connection, task_ids: list[str], *, legacy_dependents: li
     if table_exists(db, 'runtime_run_bindings'):
         db.execute('UPDATE runtime_run_bindings SET retired=1 WHERE retired=0 AND (' + where + ')', params)
     checkpoints = 0
+    if table_exists(db, 'runtime_mission_watches'):
+        db.execute('DELETE FROM runtime_mission_watches WHERE conversation_id IN (SELECT value FROM json_each(?)) '
+            "OR json_extract(binding_json,'$.memory_scope.task_id') IN (SELECT value FROM json_each(?)) "
+            "OR EXISTS (SELECT 1 FROM json_each(json_extract(binding_json,'$.memory_dependencies')) d "
+            "WHERE json_extract(d.value,'$.task_id') IN (SELECT value FROM json_each(?)))", params[:3])
     if table_exists(db, 'runtime_mission_checkpoints'):
         checkpoint_where = where.split('OR (context_source IS NULL')[0]
         checkpoints = db.execute("UPDATE runtime_mission_checkpoints SET invalidated=1,checkpoint_json='{}',checkpoint_sha256='' "

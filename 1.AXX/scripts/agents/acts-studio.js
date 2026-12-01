@@ -711,7 +711,29 @@
     go.dataset.flow = 'run';
     const stop = el('button', {type: 'button', textContent: 'Detener', hidden: !run?.active, onclick: () => run?.abort.abort()});
     const info = el('small', {className: 'axx-flow-runinfo', textContent: run ? (run.active ? `Ejecución en curso · ${fmtMs(performance.now() - run.t0)}` : run.summary || '') : 'El resultado consolidado también se envía al chat activo.'});
-    return el('div', {className: 'axx-flow-run'}, goal, go, stop, info);
+    const bar=el('div', {className: 'axx-flow-run'}, goal, go, stop, info);
+    if(run?.run_id){
+      const review=el('details'),content=el('div');review.append(el('summary',{textContent:'Requisitos y continuidad'}),content);
+      content.append(el('button',{type:'button',textContent:'Verificar requisitos',onclick:attempt(async()=>{
+        const result=await api('POST','intelligence/audit',{conversation_id:run.conversation_id,run_id:run.run_id});
+        content.replaceChildren(el('p',{textContent:result.goal_verified?'Objetivo comprobado por lectura independiente.':
+          result.coverage==='no_typed_goal_verifier'?'El equipo respondió. El objetivo completo aún requiere criterios verificables.':
+          `${result.missing_requirement_ids.length} requisitos sin comprobar · ${result.pending_task_ids.length} tareas pendientes.`}));
+        for(const requirement of result.requirements)content.append(el('p',{textContent:`${requirement.id}: ${requirement.status} · ${requirement.reason_code}`}));
+        content.append(el('button',{type:'button',textContent:'Preparar continuidad',onclick:attempt(async()=>{
+          const prepared=await api('POST','intelligence/prepare',{conversation_id:run.conversation_id,run_id:run.run_id});
+          content.append(el('p',{textContent:'Revisa los comandos originales pendientes. El prefijo verificado se conserva.'}),el('pre',{textContent:JSON.stringify(prepared.commands_to_review,null,2)}));
+          if(!prepared.can_request_resume){content.append(el('p',{textContent:prepared.proposal.blocking_reasons.join(', ')||'La continuación necesita una ruta tipada del objetivo original.'}));return;}
+          content.append(el('button',{type:'button',textContent:'Autorizar y ejecutar solo lo pendiente',onclick:attempt(async()=>{
+            const receipt=await api('POST','intelligence/resume',{conversation_id:run.conversation_id,
+              checkpoint_id:prepared.checkpoint.checkpoint_id,expected_checkpoint_sha256:prepared.checkpoint.checkpoint_sha256,confirmed:true});
+            content.replaceChildren(el('p',{textContent:receipt.after.goal_verified?'Objetivo comprobado.':
+              `Continuación detenida: ${receipt.after.missing_requirement_ids.length} requisitos pendientes.`}));
+          })}));
+        })}));
+      })}));bar.append(review);
+    }
+    return bar;
   }
 
   async function saveFlow() {
@@ -765,10 +787,11 @@
       }
     })();
     try {
-      const res = await runTeamFromChat(goal, d.team_id, abort.signal, id => { runId = id; });
+      const res = await runTeamFromChat(goal, d.team_id, abort.signal, id => { runId = id; run.run_id=id; run.conversation_id=conv; });
       for (const s of res.steps) { run.states[s.act_id] = 'completed'; run.outputs[s.act_id] = {text: s.text, model: s.model}; }
       for (const e of d.edges) run.edges[e.from + '>' + e.to] = 'done';
       run.summary = `Completado en ${fmtMs(performance.now() - run.t0)} · ${res.steps.length} Acts · ${(res.edges || []).length} handoffs verificados. Resultado enviado al chat.`;
+      run.goalAudit=res.goal_verification;
       say(`Equipo «${d.title}» completado. Selecciona un Act para leer su resultado.`);
     } catch (e) {
       for (const id of Object.keys(run.states)) if (run.states[id] === 'working') run.states[id] = abort.signal.aborted ? 'cancelled' : 'failed';

@@ -1082,6 +1082,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     'revise': identity | {'definition', 'document_references'}, 'validate': identity,
                     'approve': identity | {'confirmed'}, 'prepare': identity | {'conversation_id'},
                     'activate': identity, 'revoke': identity, 'rollback': identity | {'target_revision'},
+                    'compare': identity | {'champion', 'holdout'},
+                    'learn-incident': {'lesson', 'definition'},
                 }
                 fields={key:value|{'memory_scope','memory_context_id'} for key,value in fields.items()}
                 if action not in fields or set(body) - fields[action]: raise ValueError('Campos de capacidad inválidos')
@@ -1092,6 +1094,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     if not self.chats: raise ValueError('Conversaciones no disponibles')
                     self.chats.get(body['conversation_id'])
                 if action == 'create': result = self.workshop.create(body.get('definition'), body.get('project_id', ''),**memory_kwargs,**document_kwargs)
+                elif action == 'learn-incident': result = self.workshop.learn_incident(body.get('lesson'), body.get('definition'), **memory_kwargs)
                 elif action == 'generate':
                     result = self.workshop.generate(body.get('goal'), model=body.get('model', ''), provider_name=body.get('provider_name', ''),
                         selection_mode=body.get('selection_mode', 'manual'), kind=body.get('kind', 'workflow'), project_id=body.get('project_id', ''),
@@ -1104,6 +1107,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     elif action == 'prepare': result = self.workshop.prepare_validation(*args, conversation_id=body.get('conversation_id'),**memory_kwargs)
                     elif action == 'activate': result = self.workshop.activate(*args,**memory_kwargs)
                     elif action == 'revoke': result = self.workshop.revoke(*args)
+                    elif action == 'compare': result = self.workshop.compare(*args, body.get('champion'), body.get('holdout'), **memory_kwargs)
                     else: result = self.workshop.rollback(*args, body.get('target_revision'),**memory_kwargs)
                 if captured_memory:self._check_memory(captured_memory)
                 self._send_json(200, result)

@@ -19,7 +19,7 @@ class EvolutionFeatureFlagsTests(unittest.TestCase):
         flags = EvolutionFeatureFlags(':memory:')
         self.addCleanup(flags.close)
         items = flags.list_flags()
-        self.assertEqual(len(items), 16)
+        self.assertEqual(len(items), 18)
         self.assertEqual({item['flag_id'] for item in items}, set(EVOLUTION_FLAG_SPECS))
         for item in items:
             self.assertFalse(item['enabled'], f"{item['flag_id']} must default to OFF")

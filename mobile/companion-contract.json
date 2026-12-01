@@ -27,7 +27,8 @@
     "transfers",
     "voice",
     "remote_control",
-    "mission_continuity"
+    "mission_continuity",
+    "omnis_status"
   ],
   "required_routes": [
     "/v1/pair/claim",

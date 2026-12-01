@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import tempfile
@@ -23,6 +24,9 @@ from typing import Any
 from backend.agents.act_inference import CONNECT_PROVIDER_REF, ActInferenceError, ActInferenceService, persona_prompt
 from backend.agents.bindings import ConversationBindingService
 from backend.agents.events import EventHub
+from backend.agents.intelligence import MissionIntelligence
+from backend.agents.live_guide import LiveGuide
+from backend.agents.cua_reader import CuaReader
 from backend.sentinel import MODES as SENTINEL_MODES, SentinelService
 from backend.agents.continuity import ContinuityConflict
 from backend.agents.orchestrator import MultiAgentOrchestrator
@@ -117,6 +121,16 @@ class EvolutionHttpRuntime:
         self.verifier = IndependentVerifierService(action_executor=self.action_executor)
         self.event_hub = EventHub(self.db_path)
         self.sentinel = SentinelService(self.event_hub, self.flags, self.inference_adapter)
+        self.sentinel.cua_reader = CuaReader(os.environ.get('AXX_CUA_DRIVER_PATH'), self.base_dir)
+        self.intelligence = MissionIntelligence(self)
+        self.sentinel.context_supplier = self.intelligence.context_for
+        if self.chat_store is not None and hasattr(self.chat_store, 'register_forget_hook'):
+            self.chat_store.register_forget_hook(self.intelligence.forget)
+        self.live_guide = LiveGuide(self.sentinel, self.flags)
+        if self.chat_store is not None and hasattr(self.chat_store, 'register_forget_hook'):
+            self.chat_store.register_forget_hook(self.live_guide.forget)
+        if self.magic_pen is not None:
+            self.magic_pen.live_guide = self.live_guide
         self.governor = ResourceGovernor(self.db_path)
         context_enabled = lambda: self.flags.is_enabled('omnis_core_v1')
         self.acts = ActInferenceService(self.registry, self.event_hub, governor=self.governor,
@@ -194,6 +208,8 @@ class EvolutionHttpRuntime:
                     event.set()
 
     def close(self) -> None:
+        self.live_guide.close()
+        self.intelligence.close()
         self.sentinel.close()
         with self.team_lock:
             for event in self.team_cancellations.values():
@@ -262,15 +278,24 @@ class EvolutionHTTP:
         self.rt.sentinel.adapter = self.rt.inference_adapter
 
     def get(self, path: str) -> bool:
+        if path == '/axx-api/agents/v1/intelligence/status':
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
+            if set(query) != {'conversation_id'} or len(query['conversation_id']) != 1:
+                raise ValueError('Exact conversation required')
+            self.handler._send_json(200, self.rt.intelligence.status(query['conversation_id'][0]))
+            return True
         if path.startswith('/axx-api/agents/v1/sentinel/'):
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
             if path == '/axx-api/agents/v1/sentinel/capabilities' and not query:
                 self.handler._send_json(200, {'enabled': all(self.rt.flags.is_enabled(k) for k in
                     ('omnis_core_v1', 'omnis_sentinel_v1')), 'scope': 'window', 'input_allowed': False,
                     'modes': list(SENTINEL_MODES),
+                    'cua': {**self.rt.sentinel.cua_reader.status(), 'enabled': self.rt.flags.is_enabled('omnis_cua_read_v1')},
                     'destinations': self.rt.sentinel.destinations()})
             elif path == '/axx-api/agents/v1/sentinel/targets' and not query:
                 self.handler._send_json(200, self.rt.sentinel.targets())
+            elif path == '/axx-api/agents/v1/sentinel/scene' and set(query) == {'conversation_id', 'grant_id'} and all(len(v) == 1 for v in query.values()):
+                self.handler._send_json(200, self.rt.sentinel.scene(query['conversation_id'][0], query['grant_id'][0]))
             elif path == '/axx-api/agents/v1/sentinel/status' and set(query) == {'conversation_id'} and len(query['conversation_id']) == 1:
                 self.handler._send_json(200, self.rt.sentinel.status(query['conversation_id'][0]))
             else:
@@ -826,8 +851,10 @@ class EvolutionHTTP:
         """Execute a deterministic multi-Act TaskGraph pipeline from a single chat prompt (no fabricated concurrency)."""
         conversation_id = str(body.get('conversation_id') or 'team-conv')
         prompt_text = str(body.get('prompt') or '').strip()
-        if not prompt_text:
-            raise ValueError('prompt es obligatorio para ejecutar el equipo.')
+        if not isinstance(body.get('prompt'), str) or not 1 <= len(prompt_text) <= 16000:
+            raise ValueError('prompt requiere entre 1 y 16000 caracteres.')
+        from backend.goal_criteria import validate_criteria
+        original_criteria = validate_criteria(body.get('goal_criteria', []), [])
         participants = self._resolve_team_participants(body)
         if cancel_event.is_set():
             raise ActInferenceError('CANCELLED', 'Trabajo cancelado antes del despacho.')
@@ -873,9 +900,11 @@ class EvolutionHTTP:
             conversation_id=conversation_id,
             lead_agent_id=lead_id,
             nodes=nodes,
-            goal_spec={'objective': prompt_text[:500]},
+            goal_spec={'objective': prompt_text, 'criteria': original_criteria},
             budget_usd=float(body.get('budget_usd', 5.0)),
         )
+        if all(self.rt.flags.is_enabled(k) for k in ('omnis_core_v1', 'omnis_active_v1', 'omnis_overseer_v1')):
+            self.rt.intelligence.watch(conversation_id, run_id)
 
         # Optional authorized scene / code context (strictly read within grants, zero cross-chat leaks)
         scene_context = ''
@@ -1097,6 +1126,8 @@ class EvolutionHTTP:
             payload={'kind': 'team_run', 'steps': len(steps_output), 'artifact_ids': [a['artifact_id'] for a in artifacts]},
         )
         consolidated = '\n\n'.join(f"〔{s['act_name']} · {s['model']}〕\n{s['text']}" for s in steps_output)
+        goal_audit = (self.rt.intelligence.audit(conversation_id, run_id)
+            if all(self.rt.flags.is_enabled(k) for k in ('omnis_core_v1', 'omnis_active_v1', 'omnis_overseer_v1')) else None)
         return {
             'run_id': run_id,
             'conversation_id': conversation_id,
@@ -1104,6 +1135,8 @@ class EvolutionHTTP:
             'steps': steps_output,
             'artifacts': artifacts,
             'consolidated_text': consolidated,
+            'goal_verified': goal_audit['goal_verified'] if goal_audit else False,
+            'goal_verification': goal_audit or {'coverage': 'not_evaluated', 'goal_verified': False},
             'graph': self.rt.task_graph.get_graph(run_id),
             'edges': [{'from': p, 'to': a['agent_id'],
                        **({'label': edge_meta[(p, a['agent_id'])]['label']} if edge_meta.get((p, a['agent_id']), {}).get('label') else {}),
@@ -1180,9 +1213,45 @@ class EvolutionHTTP:
         return note
 
     def post(self, path: str, body: dict[str, Any]) -> bool:
+        if path.startswith('/axx-api/agents/v1/intelligence/'):
+            if path == '/axx-api/agents/v1/intelligence/unwatch' and set(body) == {'conversation_id', 'run_id'}:
+                result = self.rt.intelligence.unwatch(body['conversation_id'], body['run_id'])
+            elif path in ('/axx-api/agents/v1/intelligence/audit', '/axx-api/agents/v1/intelligence/watch', '/axx-api/agents/v1/intelligence/prepare') and set(body) == {'conversation_id', 'run_id'}:
+                method = (self.rt.intelligence.watch if path.endswith('/watch') else
+                          self.rt.intelligence.prepare_continuation if path.endswith('/prepare') else self.rt.intelligence.audit)
+                result = method(body['conversation_id'], body['run_id'])
+            elif path == '/axx-api/agents/v1/intelligence/resume' and set(body) == {'conversation_id', 'checkpoint_id', 'expected_checkpoint_sha256', 'confirmed'}:
+                result = self.rt.intelligence.resume(body['conversation_id'], **{k: v for k, v in body.items() if k != 'conversation_id'})
+            elif path == '/axx-api/agents/v1/intelligence/handoff' and set(body) == {'conversation_id', 'checkpoint_id', 'expected_checkpoint_sha256', 'target_act_id', 'target_revision', 'operation_id', 'confirmed'}:
+                result = self.rt.intelligence.handoff(body['conversation_id'],
+                    **{k: v for k, v in body.items() if k != 'conversation_id'}, infer=self._infer_act, resolve=self._resolve_act)
+            else:
+                raise ValueError('Invalid mission intelligence operation')
+            self.handler._send_json(200, result)
+            return True
         if path.startswith('/axx-api/agents/v1/sentinel/'):
-            if path == '/axx-api/agents/v1/sentinel/begin':
+            if path == '/axx-api/agents/v1/sentinel/guide/start' and set(body) == {'conversation_id', 'grant_id', 'id', 'query_id'}:
+                if self.rt.magic_pen is None: raise ValueError('Magic Pen unavailable')
+                query = self.rt.magic_pen.query({'id': body['id'], 'query_id': body['query_id']})
+                if query.get('state') != 'completed' or not query.get('guide'): raise ValueError('Validated guide unavailable')
+                scene = self.rt.sentinel.scene(body['conversation_id'], body['grant_id'], fresh=True)
+                original = query.get('guide_window') or {}
+                if any(scene['window'].get(k) != original.get(k) for k in ('window_id', 'pid', 'process_started')):
+                    raise ValueError('Guide and authorized window do not match')
+                prefix = []
+                for step in query['guide']['steps']:
+                    if query.get('guide_progress', {}).get(step['id'], {}).get('state') != 'VERIFIED': break
+                    prefix.append(step['id'])
+                result = self.rt.live_guide.start(body['conversation_id'], body['grant_id'], query['guide'],
+                    verified_step_ids=prefix, record=lambda step_id, record: self.rt.magic_pen._guide_record(
+                        body['id'], body['query_id'], step_id, record))
+            elif path in ('/axx-api/agents/v1/sentinel/guide/tick', '/axx-api/agents/v1/sentinel/guide/stop') and set(body) == {'conversation_id', 'guide_id'}:
+                method = self.rt.live_guide.stop if path.endswith('/stop') else self.rt.live_guide.tick
+                result = method(body['conversation_id'], body['guide_id'])
+            elif path == '/axx-api/agents/v1/sentinel/begin':
                 result = self.rt.sentinel.begin(body)
+            elif path == '/axx-api/agents/v1/sentinel/resolve' and set(body) == {'conversation_id', 'grant_id', 'selector'}:
+                result = self.rt.sentinel.resolve(body['conversation_id'], body['grant_id'], body['selector'])
             elif path in ('/axx-api/agents/v1/sentinel/stop', '/axx-api/agents/v1/sentinel/observe') and set(body) == {'conversation_id', 'grant_id'}:
                 cid, gid = body['conversation_id'], body['grant_id']
                 if not isinstance(gid, str):

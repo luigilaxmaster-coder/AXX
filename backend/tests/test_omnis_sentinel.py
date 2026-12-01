@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 from types import SimpleNamespace
 
@@ -56,6 +57,37 @@ class SentinelTests(unittest.TestCase):
         self.assertIsNone(self.svc.worker)
         for extra in ({'shell': 'ignored'}, {'mode': {}}, {'pid': True}, {'observe': False}):
             with self.assertRaises(ValueError): self.svc.begin({**self.body, **extra})
+
+    def test_concurrent_same_source_reads_share_one_inflight_capture(self):
+        gid = self.begin(); entered, release, joined = threading.Event(), threading.Event(), threading.Event()
+        calls = []
+        def observer(_):
+            calls.append(True); entered.set()
+            if not release.wait(5): raise ValueError('Controlled capture timed out')
+            return copy.deepcopy(self.observed)
+        self.svc.observer = observer
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            owner = pool.submit(self.svc.observe, self.cid, gid)
+            self.assertTrue(entered.wait(3))
+            done = self.svc.grants[self.cid]['capture_inflight']; wait = done.wait
+            def sharing(timeout): joined.set(); return wait(timeout)
+            with patch.object(done, 'wait', side_effect=sharing):
+                reader = pool.submit(self.svc.observe, self.cid, gid)
+                try: self.assertTrue(joined.wait(3))
+                finally: release.set()
+                self.assertTrue(reader.result(5)['shared_inflight'])
+                self.assertEqual(owner.result(5)['status']['observation_count'], 1)
+        self.assertEqual(calls, [True])
+
+    def test_question_reuses_recent_evidence_while_continuous_source_is_observing(self):
+        self.body['mode'] = 'FOCUSED'
+        # Disable the resident worker's clock schedule for this controlled concurrency case.
+        gid = self.begin(); self.svc.observe(self.cid, gid)
+        with self.svc.lock:
+            grant = self.svc.grants[self.cid]; grant['state'] = 'OBSERVING'; grant['next'] = float('inf')
+        with patch.object(self.svc, 'observe', side_effect=AssertionError('Duplicate capture')):
+            lease = self.svc.assemble(self.cid, gid, self.envelope())
+        self.assertEqual(lease['receipt']['observation_id'], 'obs1'); lease['release']()
 
     def test_window_discovery_requires_gate_and_interactive_session_without_control(self):
         from backend.actions import windows_automation as uia

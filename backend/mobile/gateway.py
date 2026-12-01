@@ -444,6 +444,22 @@ class MobileGateway:
                 'missions': [self._mission_dto(plan, context, brief=True) for plan in result['plans']
                              if isinstance(plan, dict) and plan.get('conversation_id') == context['task_id']]}
 
+    def omnis_status(self, device_id, conversation_id=None):
+        """Read-only DTO for the original shared chat; no screen text/input grants."""
+        context = self._mission_context(device_id, conversation_id)
+        encoded = urllib.parse.quote(context['task_id'], safe='')
+        missions = self.desktop_call('GET', '/axx-api/agents/v1/intelligence/status?conversation_id=' + encoded, None)
+        source = self.desktop_call('GET', '/axx-api/agents/v1/sentinel/status?conversation_id=' + encoded, None)
+        # A revocation during either host read must prevent the mobile response.
+        current = self._mission_context(device_id, context['conversation_id'], task_id=context['task_id'])
+        if any(current.get(k) != context.get(k) for k in ('memory_scope', 'memory_context_id')):
+            raise ValueError('El contexto compartido cambió durante la consulta')
+        return {'conversation_id': context['conversation_id'], 'executor': 'pc', 'input_allowed': False,
+            'missions_available': isinstance(missions, dict) and isinstance(missions.get('missions'), list),
+            'missions': missions.get('missions', []) if isinstance(missions, dict) else [],
+            'sentinel': {k: source[k] for k in ('active', 'state', 'mode', 'observation_count', 'change_count', 'expires_in') if k in source},
+            'raw_frames': 0, 'screen_content_shared': False, 'continuation_review': 'pc'}
+
     def work_mission(self, device_id, operation_id):
         self._mission_access(device_id)
         plan = self._mission_plan(operation_id)
@@ -926,6 +942,13 @@ class MobileGateway:
                             "/v1/tasks": ("/axx-api/commands/operations", "query"),
                         }
                         path = urllib.parse.urlsplit(self.path).path
+                        if path == '/v1/work/omnis-status':
+                            if not self._authorize('tools.control'): return
+                            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True)
+                            if set(query) - {'conversation_id'} or any(len(v) != 1 or not v[0] for v in query.values()):
+                                raise ValueError('Exact shared conversation required')
+                            self._send(200, {'ok': True, 'data': gateway.omnis_status(self.device_id, query.get('conversation_id', [None])[0])})
+                            return
                         if path == '/v1/events':
                             if not self._authorize('query'): return
                             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
@@ -1021,7 +1044,7 @@ class MobileGateway:
                                                     'events_stream': True,
                                                     'live_sync': True,
                                                     'action_brain': True,
-                                                    **({'mission_continuity':True} if gateway.share_history else {})}}})
+                                                    **({'mission_continuity':True,'omnis_status':True} if gateway.share_history else {})}}})
                             return
                         if path not in routes:
                             self._send(404, {"ok": False, "error": {"code": "NOT_FOUND", "message": "Unknown route"}})

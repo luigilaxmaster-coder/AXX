@@ -87,6 +87,7 @@ def observe(grant,event,*,overview=False,hidden=(),on_observation=None):
     output={'observation_id':shot['id'],'window_id':grant['window_id'],'pid':grant['pid'],'title':observed['window_title'],
         'image_width':shot['width'],'image_height':shot['height'],'image_bounds':shot['image_bounds'],'image_scope':'desktop' if overview else 'window',
         'window_bounds':identity['window_bounds'],'truncated':bool(observed.get('truncated')),'focused_control_id':observed.get('focused_control_id'),
-        'controls':[{k:r.get(k) for k in ('control_id','name','value','text','control_type','bounds','enabled','offscreen','patterns','state','read_only')} for r in observed['controls']],
+        'controls':[{k:r.get(k) for k in ('control_id','automation_id','name','value','text','control_type','bounds','enabled','offscreen','patterns','state','read_only')} for r in observed['controls']],
+        'foreground_window_id':identity.get('foreground_window_id'), 'process_name':observed.get('process_name'),
         'image_sha256':shot['hash'],'accessibility_warning':warning}
     return shot,output

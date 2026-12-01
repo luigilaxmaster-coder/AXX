@@ -82,6 +82,8 @@ class MobileMissionFlowTests(unittest.TestCase):
         self.backend.shutdown()
         self.backend.server_close()
         self.backend_thread.join(3)
+        runtime = getattr(self.backend, 'evolution_runtime', None)
+        if runtime is not None: runtime.close()
         self.chats.close()
         self.learning.close()
         self.commands.close()
@@ -214,6 +216,37 @@ class MobileMissionFlowTests(unittest.TestCase):
         self.assertEqual(len(self.model.calls), 2)
         current = self.learning.get(original_id)
         self.assertEqual(current['step_records'][0], original_receipt)
+
+
+    def test_omnis_status_crosses_tls_and_stays_with_original_shared_chat(self):
+        code, flags = self.request('/axx-api/agents/v1/flags')
+        self.assertEqual(code, 200, flags)
+        for flag in ('omnis_core_v1', 'omnis_active_v1', 'omnis_overseer_v1', 'team_chat_v1'):
+            current = next(row for row in flags['flags'] if row['flag_id'] == flag)
+            code, changed = self.request('/axx-api/agents/v1/flags/set', {'flag_id': flag, 'enabled': True,
+                'expected_revision': current['revision'], 'reason': 'Temporary TLS read-only OMNIS acceptance',
+                'gate_receipt_ref': 'fixture'})
+            self.assertEqual(code, 200, changed)
+        code, graph = self.request('/axx-api/agents/v1/runs/start', {'run_id': 'shared-omnis',
+            'conversation_id': self.chat['id'], 'lead_agent_id': 'lead',
+            'goal_spec': {'objective': 'Only the shared original output', 'criteria': [
+                {'id': 'shared-output', 'kind': 'text_exact', 'parameters': {'path': 'shared.txt', 'text': 'expected'}}]},
+            'nodes': [{'task_id': 'shared-node'}]})
+        self.assertEqual(code, 200, graph)
+        code, watch = self.request('/axx-api/agents/v1/intelligence/watch',
+            {'conversation_id': self.chat['id'], 'run_id': 'shared-omnis'})
+        self.assertEqual(code, 200, watch)
+        route = '/v1/work/omnis-status?conversation_id=' + urllib.parse.quote(self.chat['shared_id'], safe='')
+        code, state = self.request(route, phone=True)
+        self.assertEqual(code, 200, state)
+        self.assertEqual(state['executor'], 'pc')
+        self.assertFalse(state['input_allowed']); self.assertFalse(state['screen_content_shared'])
+        self.assertEqual(state['missions'][0]['missing_requirement_ids'], ['shared-output'])
+        self.assertFalse(state['missions'][0]['goal_verified'])
+        self.assertFalse(state['sentinel']['active'])
+        self.assertNotEqual(self.request('/v1/work/omnis-status?conversation_id=unknown', phone=True)[0], 200)
+        self.gateway.store.set_tool_permission(self.device['device_id'], False)
+        self.assertEqual(self.request(route, phone=True)[0], 403)
 
 
 if __name__ == '__main__':
