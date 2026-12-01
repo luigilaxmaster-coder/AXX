@@ -9,6 +9,7 @@ import time
 import uuid
 from contextlib import contextmanager
 from .memory import task_memory
+from .agents import context as runtime_context
 
 TTL = 90 * 86400 * 1000
 MODES = {'ask', 'auto_safe', 'unrestricted'}
@@ -128,6 +129,8 @@ class ChatStore:
             affected = {r[0] for r in db.execute('SELECT DISTINCT conversation_id FROM chat_messages WHERE at<=?', (cutoff,))}
             affected.update(r[0] for r in db.execute('SELECT DISTINCT conversation_id FROM chat_link_messages WHERE at<=?', (cutoff,)))
             affected.update(r[0] for r in db.execute('SELECT conversation_id FROM chat_links WHERE source_id NOT IN (SELECT id FROM chat_conversations WHERE updated>?)', (cutoff,)))
+            expired = [r[0] for r in db.execute('SELECT id FROM chat_conversations WHERE updated<=?', (cutoff,))]
+            runtime_context.retire(db, expired)
             groups = [r[0] for r in db.execute('SELECT DISTINCT group_id FROM chat_context WHERE at<=?', (cutoff,))]
             for group in groups:
                 affected.update(r[0] for r in db.execute('SELECT id FROM chat_conversations WHERE group_id=?', (group,)))
@@ -464,6 +467,7 @@ class ChatStore:
                 'legacy_messages_review': 0,
                 'legacy_snapshots_review': 0,
             }
+            counts.update(runtime_context.retire(db, [task_id], legacy_dependents=sorted(affected)))
             for cid in affected - {task_id}:
                 counts['legacy_messages_review'] += db.execute("UPDATE chat_messages SET requires_review=1 WHERE conversation_id=? AND memory_generation=? AND invalidated=0 AND requires_review=0 AND memory_dependencies='[]' AND json_extract(payload,'$.role') IN ('assistant','notice')", (cid,task_memory.state(db,cid)['generation'])).rowcount
             for legacy in legacy_links:
@@ -551,6 +555,7 @@ class ChatStore:
                                 break
                     db.execute('UPDATE chat_conversations SET draft=?,draft_at=?,title=?,updated=? WHERE id=?', (draft,draft_at,title,self.clock(),cid))
                 elif action == 'delete':
+                    runtime_context.retire(db, [cid])
                     db.execute('DELETE FROM chat_messages WHERE conversation_id=?', (cid,))
                     db.execute('DELETE FROM chat_attachments WHERE conversation_id=?', (cid,))
                     db.execute('DELETE FROM chat_conversations WHERE id=?', (cid,))

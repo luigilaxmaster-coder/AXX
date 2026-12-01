@@ -1,0 +1,59 @@
+# OMNIS: estado de implementación
+
+Base Git: `10292f1583be1e4a7e8f56390fd5132077508ab8`. Rama `codex/axx-omnis`.
+Escritorio 0.23.10, Android 0.2.15 / 36. Cambios locales sin commit; ninguna instalación o publicación estable.
+
+## Incremento actual
+
+El [informe técnico del incremento 03](INCREMENT-03-SENTINEL-LIVE-CONTEXT.md) documenta
+Sentinel por ventana y Live Context en el chat existente. El [contrato visual](SENTINEL-UI.md)
+registra el rediseño solicitado por el usuario en este chat.
+
+- Captura dirigida real con HWND/PID/inicio del proceso, escritorio interactivo y geometría.
+- Modos al preguntar, adaptativo, enfocado y guía activa; no se consulta un modelo por frame.
+- Permisos separados de observación, retención y envío; destinatario exacto y política de admisión por intento.
+- Evidencia textual efímera, metadata en el EventHub existente, proyección contextual y respuesta con procedencia.
+- Revocación, olvido, caducidad y cambios de perfil impiden reutilizar una autorización antigua.
+- Inspector visual de Fuente / Permisos / Evidencia, temas compartidos, teclado y barra compacta en el chat.
+- Gates OMNIS OFF por defecto. `SOURCE_PLANNING_READY=False` conservado.
+
+## Evidencia
+
+`build/omnis/increment-03/acceptance.json` concentra los recibos y hashes finales.
+No confundir un recibo anterior con el candidato actual. La regresión backend de
+235 pruebas pasó; su recibo combinado se invalidó por cambios posteriores de UI.
+Los 66 fingerprints backend del momento de esa ejecución se contrastan aparte:
+no cambiaron con el rediseño visual. La aceptación de UI y host nativo pasó
+contra sus fuentes finales. Compatibilidad PC/teléfono PASS: 202 pruebas, una
+omisión y recibo final sin drift. Cuatro pruebas de UI aprobadas más comprobación
+de pausa; matriz de 83 criterios. La revisión visual es propia.
+
+El harness nativo utiliza un Tauri de desarrollo con identificador y datos propios,
+IPC real, dos ventanas WPF desechables y un modelo local existente. Distingue su
+resultado del harness de navegador que sustituye únicamente el transporte IPC.
+No acredita instalación estable, micrófono físico, transición a lock ni visión de
+contenido sin accesibilidad. El detalle concreto del resultado está en los recibos.
+
+## Continuidad del alcance
+
+El [incremento 02](INCREMENT-02-CONTEXT-CONTINUITY.md) conserva el EventHub,
+proyecciones, supervisión de journals Connect, checkpoints y preparación local de
+handoffs. Sus evidencias son históricas para aquel candidato.
+
+| Gate | Situación |
+|---|---|
+| G0 | Auditoría y fixtures; baseline instalado prolongado pendiente |
+| G1 | Journal, generaciones, proyección y barreras implementados |
+| G2 | Vertical Sentinel/Live Context implementada; aceptación general parcial |
+| G3 | CUA, grounding y Magic Pen dinámico pendientes |
+| G4 | Lectura de journals seleccionados; aceptación real por conector pendiente |
+| G5 | Checkpoints y propuestas; recuperación ejecutable y reconciliación externa pendientes |
+| G6 | Barreras de verificación; criterios generales y repair loop pendientes |
+| G7–G9 | Aislamiento, anticipación y Evolution conservan sus gates |
+| G10 | UI Sentinel en validación; Notch/móvil y otros dominios pendientes |
+| G11 | Regresiones focales; soak/consumo y estrés nativo pendientes |
+| G12 | Sin instalación/publicación de este experimento |
+
+Detener Sentinel y desactivar su flag revoca fuentes sin borrar bases, pairing o
+credenciales. Los datos de prueba se aíslan de la instalación estable. Las respuestas
+previas del historial manual siguen las reglas de olvido existentes.

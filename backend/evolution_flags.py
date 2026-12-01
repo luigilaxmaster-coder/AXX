@@ -18,6 +18,28 @@ import time
 from typing import Any
 
 EVOLUTION_FLAG_SPECS: dict[str, dict[str, Any]] = {
+    'omnis_sentinel_v1': {
+        'phase': 2, 'gate': 'OMNIS-VS01', 'default': False,
+        'description': 'Authorized window perception and Live Context; no input or automatic provider dispatch.',
+    },
+    'omnis_core_v1': {
+        'phase': 1,
+        'gate': 'OMNIS-G1',
+        'default': False,
+        'description': 'Scoped runtime context projections and bounded read API; grants no sensing or effects.',
+    },
+    'omnis_overseer_v1': {
+        'phase': 4,
+        'gate': 'OMNIS-G4',
+        'default': False,
+        'description': 'Read-only supervision of selected AXX Connect turns from their existing journal.',
+    },
+    'omnis_continuity_v1': {
+        'phase': 5,
+        'gate': 'OMNIS-G5',
+        'default': False,
+        'description': 'Checkpoint indexes and reconciliation/handoff proposals; never dispatches effects.',
+    },
     'agent_profiles_v1': {
         'phase': 8,
         'gate': 'G8',

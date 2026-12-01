@@ -477,13 +477,15 @@ def find_control(window_id, expected_pid, name, cancelled=None):
             'verification': 'semantic_control_selection', 'effect_executed': False}
 
 
-def read_window_content(window_id, expected_pid, expected_title, cancelled=None, *, full_window=False, timeout=None):
+def read_window_content(window_id, expected_pid, expected_title, cancelled=None, *, full_window=False, timeout=None, native_title=False):
     if not isinstance(expected_title, str) or not 1 <= len(expected_title) <= 2048:
         raise ValueError('Indica el título observado de la ventana.')
     if type(full_window) is not bool:raise ValueError('Alcance de ventana inválido.')
+    if type(native_title) is not bool:raise ValueError('Tipo de título inválido.')
     payload={'operation': 'read_content', 'window_id': _positive_int(window_id, 'window_id'),
              'pid': _positive_int(expected_pid, 'pid'), 'expected_title': expected_title}
     if full_window:payload['include_browser_chrome']=True
+    if native_title:payload['expected_native_title']=expected_title
     if timeout is not None and (type(timeout) not in (int,float) or not 0.25<=timeout<=15):raise ValueError('Tiempo de lectura inválido.')
     result = _uia(payload, cancelled=cancelled, timeout=timeout)
     return summarize_window_content(result)

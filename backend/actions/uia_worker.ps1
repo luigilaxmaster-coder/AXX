@@ -5,7 +5,7 @@ $ProgressPreference = 'SilentlyContinue'
 $effectStarted = $false
 
 try {
-    Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class AxxUiNative { [DllImport("kernel32.dll")] public static extern ulong GetTickCount64(); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect); [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; } }'
+    Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; using System.Text; public static class AxxUiNative { [DllImport("kernel32.dll")] public static extern ulong GetTickCount64(); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowTextLengthW(IntPtr hwnd); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr hwnd, StringBuilder text, int count); [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; } }'
     if ([AxxUiNative]::SetThreadDpiAwarenessContext([IntPtr]::new(-4)) -eq [IntPtr]::Zero) { throw 'No se pudo establecer geometría física en el worker UIA.' }
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
@@ -81,6 +81,14 @@ public static class AxxClipboardRead {
     if ($request.window_id -le 0 -or $request.pid -le 0) { throw 'Identidad de ventana inválida.' }
 
     $hwnd = [IntPtr]::new([long]$request.window_id)
+    function Get-BoundedNativeTitle {
+        $length = [AxxUiNative]::GetWindowTextLengthW($hwnd)
+        if ($length -lt 0 -or $length -gt 2048) { throw 'Título nativo fuera del límite.' }
+        $buffer = [Text.StringBuilder]::new($length + 1)
+        $copied = [AxxUiNative]::GetWindowTextW($hwnd, $buffer, $length + 1)
+        if ($copied -ne $length -or [AxxUiNative]::GetWindowTextLengthW($hwnd) -ne $copied) { throw 'El título nativo cambió durante la lectura.' }
+        return $buffer.ToString()
+    }
     $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
     if ($null -eq $root -or $root.Current.ProcessId -ne [int]$request.pid) {
         throw 'La ventana observada ya no existe o pertenece a otro proceso.'
@@ -234,7 +242,15 @@ public static class AxxClipboardRead {
         $remaining = 24000
         $contentLimited = $false
         $windowTitle = $root.Current.Name
-        if ($reading -and $windowTitle -cne $request.expected_title) { throw 'Cambió la ventana o página desde la preparación. Vuelve a seleccionarla y aprobar la lectura.' }
+        # A WPF UIA Window.Name may come from its content, independently of its
+        # Win32 title. Native title callers retain exact before/after checks.
+        if ($reading) {
+            if ($null -ne $request.expected_native_title) {
+                if ((Get-BoundedNativeTitle) -cne $request.expected_native_title) { throw 'Cambió el título nativo autorizado.' }
+            } elseif ($windowTitle -cne $request.expected_title) {
+                throw 'Cambió la ventana o página desde la preparación. Vuelve a seleccionarla y aprobar la lectura.'
+            }
+        }
         $scope = $root
         $browserProcess = [Diagnostics.Process]::GetProcessById([int]$request.pid).ProcessName -in @('chrome','msedge','brave','firefox','opera','vivaldi')
         if ($reading -and $browserProcess -and -not $request.include_browser_chrome) {
@@ -348,6 +364,7 @@ public static class AxxClipboardRead {
             window_title = $windowTitle; controls = @($items); truncated = ($all.Count -gt $count); count = $count;
             verification = $(if ($scraping) { 'uia_app_tree_scraped' } else { 'uia_control_tree_observed' }) }
         if ($reading) {
+            if ($null -ne $request.expected_native_title -and (Get-BoundedNativeTitle) -cne $request.expected_native_title) { throw 'Cambió el título nativo durante la lectura.' }
             if ($root.Current.Name -ne $windowTitle) { throw 'La ventana cambió durante la lectura. Vuelve a leerla.' }
             $answer.verification = 'uia_window_content_observed'
             $answer.truncated = $answer.truncated -or $remaining -le 0 -or $contentLimited

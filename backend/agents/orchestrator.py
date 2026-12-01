@@ -40,11 +40,13 @@ class MultiAgentOrchestrator:
         event_hub: EventHub,
         verifier: IndependentVerifierService,
         bindings: ConversationBindingService | None = None,
+        context_enabled=None,
     ):
         self.task_graph = task_graph
         self.event_hub = event_hub
         self.verifier = verifier
         self.bindings = bindings
+        self.context_enabled = context_enabled or (lambda: False)
         self.handoffs: dict[str, dict[str, Any]] = {}
         self.pending_approvals: dict[str, dict[str, Any]] = {}
         self.active_runs: dict[str, dict[str, Any]] = {}
@@ -59,6 +61,7 @@ class MultiAgentOrchestrator:
         goal_spec: dict[str, Any] | None = None,
         budget_usd: float = 5.0,
     ) -> dict[str, Any]:
+        event_context = self.event_hub.run_context(conversation_id, run_id)
         graph = self.task_graph.create_graph(
             run_id=run_id,
             conversation_id=conversation_id,
@@ -74,6 +77,7 @@ class MultiAgentOrchestrator:
             'draining': False,
             'status': 'running',
             'graph': graph,
+            'event_context': event_context,
         }
         self.event_hub.publish_event(
             conversation_id=conversation_id,
@@ -81,6 +85,8 @@ class MultiAgentOrchestrator:
             agent_id=lead_agent_id,
             event_type='run.started',
             payload={'lead_agent_id': lead_agent_id, 'budget_usd': budget_usd},
+            event_context=event_context,
+            context_source='act' if self.context_enabled() else None,
         )
         return self.active_runs[run_id]
 
@@ -254,6 +260,10 @@ class MultiAgentOrchestrator:
             raise ApprovalRequiredPendingError(
                 f"Cannot dispatch operation {operation_id!r}: approval status is {card['status']!r}"
             )
+
+        # Reject revoked admission before even leasing or recording dispatch
+        # intent. A historical approval cannot refresh its original memory.
+        self.event_hub.run_context(card['conversation_id'], card['run_id'])
 
         self.task_graph.lease_and_start_task(
             card['task_id'],

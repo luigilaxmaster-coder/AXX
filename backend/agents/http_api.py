@@ -23,6 +23,8 @@ from typing import Any
 from backend.agents.act_inference import CONNECT_PROVIDER_REF, ActInferenceError, ActInferenceService, persona_prompt
 from backend.agents.bindings import ConversationBindingService
 from backend.agents.events import EventHub
+from backend.sentinel import MODES as SENTINEL_MODES, SentinelService
+from backend.agents.continuity import ContinuityConflict
 from backend.agents.orchestrator import MultiAgentOrchestrator
 from backend.agents.profiles import validate_agent_profile
 from backend.agents.recovery import MultiAgentRecoveryService
@@ -114,14 +116,18 @@ class EvolutionHttpRuntime:
         self.task_graph = TaskGraphEngine(self.db_path, action_executor=self.action_executor)
         self.verifier = IndependentVerifierService(action_executor=self.action_executor)
         self.event_hub = EventHub(self.db_path)
+        self.sentinel = SentinelService(self.event_hub, self.flags, self.inference_adapter)
         self.governor = ResourceGovernor(self.db_path)
-        self.acts = ActInferenceService(self.registry, self.event_hub, governor=self.governor)
+        context_enabled = lambda: self.flags.is_enabled('omnis_core_v1')
+        self.acts = ActInferenceService(self.registry, self.event_hub, governor=self.governor,
+                                        context_enabled=context_enabled)
         self.recovery = MultiAgentRecoveryService(self.task_graph, self.event_hub)
         self.orchestrator = MultiAgentOrchestrator(
             task_graph=self.task_graph,
             event_hub=self.event_hub,
             verifier=self.verifier,
             bindings=self.bindings,
+            context_enabled=context_enabled,
         )
         self.routines = AutonomousRoutineService(
             self.db_path,
@@ -188,6 +194,7 @@ class EvolutionHttpRuntime:
                     event.set()
 
     def close(self) -> None:
+        self.sentinel.close()
         with self.team_lock:
             for event in self.team_cancellations.values():
                 event.set()
@@ -252,12 +259,79 @@ class EvolutionHTTP:
         self.rt: EvolutionHttpRuntime = self.handler.server.evolution_runtime
         self.rt.inference_adapter = getattr(handler, 'adapter', self.rt.inference_adapter)
         self.rt.inference_provider = getattr(handler, 'provider', self.rt.inference_provider)
+        self.rt.sentinel.adapter = self.rt.inference_adapter
 
     def get(self, path: str) -> bool:
+        if path.startswith('/axx-api/agents/v1/sentinel/'):
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
+            if path == '/axx-api/agents/v1/sentinel/capabilities' and not query:
+                self.handler._send_json(200, {'enabled': all(self.rt.flags.is_enabled(k) for k in
+                    ('omnis_core_v1', 'omnis_sentinel_v1')), 'scope': 'window', 'input_allowed': False,
+                    'modes': list(SENTINEL_MODES),
+                    'destinations': self.rt.sentinel.destinations()})
+            elif path == '/axx-api/agents/v1/sentinel/targets' and not query:
+                self.handler._send_json(200, self.rt.sentinel.targets())
+            elif path == '/axx-api/agents/v1/sentinel/status' and set(query) == {'conversation_id'} and len(query['conversation_id']) == 1:
+                self.handler._send_json(200, self.rt.sentinel.status(query['conversation_id'][0]))
+            else:
+                raise ValueError('Invalid Sentinel query')
+            return True
         if not path.startswith(('/axx-api/agents/v1/', '/axx-api/workspaces/v1/', '/axx-api/code/v1/', '/axx-api/spatial/v2/')):
             return False
 
         query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
+        if path == '/axx-api/agents/v1/context/status':
+            if query:
+                raise ValueError('Context status does not accept query parameters')
+            self.handler._send_json(200, {'schema_version': '1.0',
+                'enabled': self.rt.flags.is_enabled('omnis_core_v1'), 'coverage': 'partial',
+                'overseer_enabled': self.rt.flags.is_enabled('omnis_overseer_v1'),
+                'continuity_enabled': self.rt.flags.is_enabled('omnis_continuity_v1'),
+                'projection': 'runtime_events', 'contains_frames': False, 'grants_permissions': False,
+                'verification': 'provider_reports_are_unverified', 'sentinel': 'window_live_context_gated'})
+            return True
+        if path == '/axx-api/agents/v1/context/checkpoints':
+            if set(query) != {'conversation_id', 'checkpoint_id'} or any(len(values) != 1 for values in query.values()):
+                raise ValueError('Invalid checkpoint query')
+            if not all(self.rt.flags.is_enabled(flag) for flag in ('omnis_core_v1', 'omnis_continuity_v1')):
+                self.handler._send_json(503, {'error': {'code': 'CONTINUITY_DISABLED'}})
+                return True
+            cid = query['conversation_id'][0]
+            binding = self.rt.event_hub.capture_context(cid)
+            try:
+                result = self.rt.event_hub.load_checkpoint(cid, event_context=binding,
+                                                           checkpoint_id=query['checkpoint_id'][0])
+            except ContinuityConflict as exc:
+                self.handler._send_json(409, {'error': {'code': str(exc)}})
+                return True
+            self.handler._send_json(200, result)
+            return True
+        if path in {'/axx-api/agents/v1/context/snapshot', '/axx-api/agents/v1/context/events',
+                    '/axx-api/agents/v1/context/supervision'}:
+            if set(query) - {'conversation_id', 'limit', 'cursor'} or any(len(values) != 1 for values in query.values()):
+                raise ValueError('Invalid context query')
+            if 'cursor' in query and not path.endswith('/events'):
+                raise ValueError('This context endpoint does not accept a cursor')
+            if not self.rt.flags.is_enabled('omnis_core_v1'):
+                self.handler._send_json(503, {'error': {'code': 'OMNIS_DISABLED',
+                    'message': 'La proyección de contexto está desactivada.'}})
+                return True
+            if path.endswith('/supervision') and not self.rt.flags.is_enabled('omnis_overseer_v1'):
+                self.handler._send_json(503, {'error': {'code': 'OVERSEER_DISABLED',
+                    'message': 'La supervisión de turnos está desactivada.'}})
+                return True
+            conversation_id = query.get('conversation_id', [''])[0]
+            captured = self.rt.event_hub.capture_context(conversation_id)
+            limit = int(query.get('limit', ['32' if path.endswith('/snapshot') else '50'])[0])
+            if path.endswith('/supervision'):
+                result = self.rt.event_hub.supervision_snapshot(conversation_id, event_context=captured, limit=limit)
+            elif path.endswith('/snapshot'):
+                result = self.rt.event_hub.context_snapshot(conversation_id, event_context=captured, limit=limit)
+            else:
+                result = self.rt.event_hub.context_events_page(conversation_id, event_context=captured, limit=limit,
+                    cursor=query.get('cursor', [None])[0])
+            self.handler._send_json(200, result)
+            return True
         if path == '/axx-api/agents/v1/teams/result':
             run_id = query.get('run_id', [''])[0]
             with self.rt.team_lock, self.rt.registry._connect() as db:
@@ -539,6 +613,7 @@ class EvolutionHTTP:
 
     def _infer_act(self, act: dict[str, Any], envelope: dict[str, Any], conversation_id: str | None, cancel_event=None):
         """Use the Act's existing transport. Codex proposal calls are action-free and model-verified by its provider."""
+        captured = self.rt.event_hub.run_context(conversation_id, envelope['request_id']) if conversation_id else None
         if act['transport'] == 'connect':
             provider = getattr(self.handler, 'provider', None)
             if provider is None:
@@ -551,6 +626,8 @@ class EvolutionHTTP:
                                     {'role': 'user', 'content': '\n\n'.join(users)}]}
             if conversation_id:
                 request['conversation_id'] = conversation_id
+            if captured is not None:
+                request.update(captured)
             result = provider.generate_capability(request, purpose='act_inference', cancel_event=cancel_event)
             route = result.get('route') or {}
             receipt = {'act_id': act['act_id'], 'revision': act['revision'], 'transport': 'connect',
@@ -566,6 +643,8 @@ class EvolutionHTTP:
             result = self.handler.adapter.route(envelope, **({'cancel_event': cancel_event}
                 if cancel_event is not None and getattr(self.handler.adapter, 'supports_cancel_event', False) is True else {}))
             receipt = self.rt.acts.verify_router(act, result.get('route')) if result.get('ok') else None
+        if captured is not None:
+            self.rt.event_hub.validate_context(conversation_id, captured)
         # A profile revision changed during inference cannot authorize a subsequent patch or review.
         self.rt.acts.resolve(act['act_id'], transport=act['transport'], expected_revision=act['revision'])
         if cancel_event is not None and cancel_event.is_set():
@@ -1101,6 +1180,19 @@ class EvolutionHTTP:
         return note
 
     def post(self, path: str, body: dict[str, Any]) -> bool:
+        if path.startswith('/axx-api/agents/v1/sentinel/'):
+            if path == '/axx-api/agents/v1/sentinel/begin':
+                result = self.rt.sentinel.begin(body)
+            elif path in ('/axx-api/agents/v1/sentinel/stop', '/axx-api/agents/v1/sentinel/observe') and set(body) == {'conversation_id', 'grant_id'}:
+                cid, gid = body['conversation_id'], body['grant_id']
+                if not isinstance(gid, str):
+                    raise ValueError('Invalid Sentinel grant')
+                result = (self.rt.sentinel.stop(cid, gid) if path.endswith('/stop')
+                          else self.rt.sentinel.observe(cid, gid))
+            else:
+                raise ValueError('Invalid Sentinel operation')
+            self.handler._send_json(200, result)
+            return True
         if not path.startswith(('/axx-api/agents/v1/', '/axx-api/workspaces/v1/', '/axx-api/code/v1/', '/axx-api/spatial/v2/')):
             return False
 
@@ -1129,6 +1221,33 @@ class EvolutionHTTP:
                 required.append('computer_vm_v1')
             for flag in required:
                 self.rt.flags.require_enabled_for_new_dispatch(flag)
+        if path in {'/axx-api/agents/v1/context/checkpoints/save',
+                    '/axx-api/agents/v1/context/checkpoints/reconcile',
+                    '/axx-api/agents/v1/context/handoff/prepare'}:
+            if not all(self.rt.flags.is_enabled(flag) for flag in ('omnis_core_v1', 'omnis_continuity_v1')):
+                self.handler._send_json(503, {'error': {'code': 'CONTINUITY_DISABLED'}})
+                return True
+            required = {'conversation_id', 'event_context', 'checkpoint_id'}
+            required |= {'run_id', 'expected_goal_hash', 'expected_graph_version'} if path.endswith('/save') else {'expected_checkpoint_sha256'}
+            if path.endswith('/prepare'):
+                required.add('target')
+            if set(body) != required:
+                raise ValueError('Invalid checkpoint request fields')
+            cid, captured = body['conversation_id'], body['event_context']
+            args = {key: body[key] for key in required - {'conversation_id', 'event_context'}}
+            try:
+                if path.endswith('/save'):
+                    result = self.rt.event_hub.save_checkpoint(cid, event_context=captured, **args)
+                elif path.endswith('/reconcile'):
+                    result = self.rt.event_hub.reconcile_checkpoint(cid, event_context=captured, **args)
+                else:
+                    result = self.rt.event_hub.prepare_context_handoff(cid, event_context=captured, **args)
+            except ContinuityConflict as exc:
+                self.handler._send_json(409, {'error': {'code': str(exc)}})
+                return True
+            self.handler._send_json(200, result)
+            return True
+
         if path == '/axx-api/agents/v1/flags/set':
             if type(body.get('enabled')) is not bool or type(body.get('expected_revision')) is not int:
                 raise ValueError('enabled and expected_revision must be boolean and integer respectively')

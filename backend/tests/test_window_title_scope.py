@@ -165,6 +165,7 @@ class TargetedVisionTests(unittest.TestCase):
         inventory.assert_called_once_with(include_untitled=True, include_titles=False)
         self.assertEqual(title.call_args.args, (10, 20, 'birth'))
         self.assertEqual(content.call_args.args, (10, 20, 'Selected title'))
+        self.assertIs(content.call_args.kwargs['native_title'], True)
         self.assertEqual(emitted, ['selected-snapshot'])
         self.assertNotIn('FOREIGN_PRIVATE_TITLE', json.dumps(output))
         self.assertNotIn('IGNORED_INVENTORY_TITLE', json.dumps(output))

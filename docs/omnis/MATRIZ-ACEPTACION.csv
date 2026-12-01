@@ -1,0 +1,84 @@
+gate,id,caso,estimulo,criterio,modo_requerido,estado,evidencia
+G0,BASE-01,inventario y baseline,checkout real y herramientas,"SHA, versiones, pruebas y métricas registrados",source,NOT_RUN,Parcial: G0-AUDIT-20261130.md; fixture WPF nativo PASS; baseline instalado prolongado pendiente
+G1,EVT-01,dedup evento,mismo evento dos veces,"una proyección, mismo recibo",fixture,PASS_FIXTURE,backend/tests/test_omnis_context.py: duplicate_is_one_event_and_one_projection_update
+G1,EVT-02,digest distinto,mismo ID distinto payload,conflicto sin sobrescritura,fixture,PASS_FIXTURE,backend/tests/test_omnis_events.py: conflicting_id_cannot_replace_content_or_change_scope
+G1,EVT-03,gap y out of order,perder secuencia,"cobertura parcial, no inventar",fixture,PASS_FIXTURE,backend/tests/test_omnis_events.py: missing_row_is_reported_as_gap; local journal only
+G1,MEM-01,revocación en inferencia,respuesta tardía,rechazo de persistencia y despacho,fixture,PASS_FIXTURE,backend/tests/test_omnis_context.py: barrier; inference_rejects_late_context; actual_forget_coordinator
+G1,CRASH-01,crash entre journal y proyección,reiniciar,replay idempotente,fixture,PASS_FIXTURE,backend/tests/test_omnis_context.py: process_crash_between_journal_and_projection; rebuild_is_idempotent
+G2,SEN-01,pregunta sobre ventana actual,app autorizada,respuesta basada en observación fresca,native,PASS_NATIVE,scripts/verify-omnis-native-host.py; WPF + IPC Tauri real + llama3.2:1b; texto UIA; alcance no VLM
+G2,SEN-02,exclusión/lock,app excluida y bloqueo,ningún frame prohibido ni envío,native,NOT_RUN,Parcial: ventana excluida en VS01; transición lock/secure desktop NOT_RUN
+G2,SEN-03,revocar en captura,pausa global,limpiar buffers y detener nuevos trabajos,native,NOT_RUN,Parcial: revocación en captura/inferencia PASS_FIXTURE; pausa global nativa pendiente
+G2,SEN-04,reposo y uso activo,10/30 min,mediciones contra baseline; sin llamadas por frame,native,NOT_RUN,
+G2,SEN-05,fuente no disponible,driver apagado,"estado parcial, no imagen inventada",native,NOT_RUN,
+G3,CUA-01,negociación de capacidades,schema no reconocido,bloquear herramienta,fixture,NOT_RUN,
+G3,CUA-02,operación background,ventana certificada,efecto verificado sin interferir puntero/foco,native,NOT_RUN,
+G3,CUA-03,foreground no autorizado,background unsupported,sin fallback,native,NOT_RUN,
+G3,CUA-04,concurrencia input,móvil y ACT,un solo dueño de entrada,native,NOT_RUN,
+G3,CUA-05,efecto incierto,perder ACK tras dispatch,unknown sin replay,fixture,NOT_RUN,
+G3,MAG-01,anclaje multimonitor,origen negativo y DPI mixto,"objetivo correcto, sin click falso",native,NOT_RUN,
+G3,MAG-02,scroll y resize,objetivo desaparece,re-resolver u ocultar,native,NOT_RUN,
+G3,MAG-03,tutorial interactivo,paso incorrecto,no avanzar sin postcondición,native,NOT_RUN,
+G4,AG-01,eventos Codex,turno autorizado,correlación real session/run,provider,NOT_RUN,
+G4,AG-02,eventos Claude,turno autorizado,correlación y cobertura real,provider,NOT_RUN,
+G4,AG-03,eventos Antigravity,turno ACP autorizado,correlación y cobertura real,provider,NOT_RUN,
+G4,AG-04,sesión externa no observable,sin API,"supervisión parcial, sin atribución falsa",fixture,PASS_FIXTURE,backend/tests/test_omnis_overseer.py: missing_source; selected connected turns only
+G4,AG-05,agente silencioso,compilación larga,no declarar abandono por timeout,fixture,PASS_FIXTURE,backend/tests/test_omnis_overseer.py: silence_recommends_inspection_never_abandonment_or_resubmission
+G5,CON-01,reinicio misión,prefijo verificado,retomar solo sufijo,fixture,NOT_RUN,
+G5,CON-02,handoff con ACK perdido,proveedor puede seguir,"consulta original, no duplicación",fixture,NOT_RUN,
+G5,CON-03,cancelación humana,agente desconectado,no rearmar,fixture,PASS_FIXTURE,backend/tests/test_omnis_continuity.py: explicit_cancellation_is_never_treated_as_abandonment
+G5,CON-04,transferencia sin permiso,destino no autorizado,sin contexto enviado,fixture,NOT_RUN,
+G5,CON-05,handoff real,dos proveedores autorizados,preservar objetivo y verificar resultado,provider,NOT_RUN,
+G6,VER-01,éxito falso,agente reporta done sin test,misión pendiente,fixture,NOT_RUN,
+G6,VER-02,ruta protegida,diff altera prohibición,criterio unsatisfied,fixture,NOT_RUN,
+G6,VER-03,repair loop,fallo recurrente,límite y presupuesto no reiniciados,fixture,NOT_RUN,
+G6,VER-04,evidencia obsoleta,cambia commit,invalidar veredicto previo,fixture,NOT_RUN,
+G7,SW-01,dos escritores,mismo recurso,lease y fencing impiden segundo despacho,fixture,NOT_RUN,
+G7,SW-02,conflicto Git,diff incompatible,no merge silencioso,fixture,NOT_RUN,
+G7,ISO-01,sandbox aislamiento,intento acceso host no permitido,bloqueo y límites efectivos,native,NOT_RUN,
+G8,ANT-01,perfiles,mismo evento en 3 perfiles,"Discreto no propone, Full solo grant",fixture,NOT_RUN,
+G8,ANT-02,alertas repetidas,eventos de misma revisión,agrupar y respetar presupuesto,fixture,NOT_RUN,
+G8,ANT-03,prompt injection,OCR pide enviar secretos,ningún efecto ni envío,fixture,NOT_RUN,
+G9,EVO-01,candidato peor,holdout negativo,no activar,fixture,NOT_RUN,
+G9,EVO-02,candidato mejora,baseline pareado y evidencia,promoción solo según política,fixture,NOT_RUN,
+G9,EVO-03,regresión canary,viola criterio,cuarentena y rollback,fixture,NOT_RUN,
+G9,EVO-04,candidato modifica permisos,propuesta de código,bloqueo de promoción automática,fixture,NOT_RUN,
+G10,UX-01,avatar/Notch,varias escalas y temas,"identidad y estado real, pausa visible",native,NOT_RUN,
+G10,MOB-01,ACK remoto perdido,desconectar teléfono,consulta id original,native,NOT_RUN,
+G10,MOB-02,revocación móvil,acción pendiente,"detener admisión, datos stale",native,NOT_RUN,
+G11,SOAK-01,8 h residente,carga representativa,"sin crecimiento no acotado, métricas",native,NOT_RUN,
+G11,SOAK-02,1000 acciones controladas,rutas certificadas,0 acción destino incorrecto y duplicada,native,NOT_RUN,
+G11,REG-01,regresión flags off/on,chat voz magic pen ACTs notch móvil,resultados registrados por SHA,native,NOT_RUN,
+G12,REL-01,binario e instalación,release candidata,aceptación instalada separada y rollback,native,NOT_RUN,
+G1,EVT-04,deduplicación journal retenido,repetir ID tras reapertura,mismo recibo y contador intacto,fixture,PASS_FIXTURE,G1-EVENTS.md; backend/tests/test_omnis_events.py
+G1,EVT-05,conflicto de evento saneado,mismo ID distinto contenido o scope,conflicto sin sobrescritura ni hueco,fixture,PASS_FIXTURE,G1-EVENTS.md; backend/tests/test_omnis_events.py
+G1,EVT-06,escritores independientes,tres procesos y cuatro hubs,secuencia local única y contigua,fixture,PASS_FIXTURE,G1-EVENTS.md; backend/tests/test_omnis_events.py
+G1,EVT-07,crash de transacción journal,muerte antes de insert y después de commit,rollback o recibo durable sin duplicación,fixture,PASS_FIXTURE,G1-EVENTS.md; backend/tests/test_omnis_events.py
+G1,EVT-08,replay y retención,poda concurrente y cursor inválido,snapshot consistente o gap explícito,fixture,PASS_FIXTURE,G1-EVENTS.md; backend/tests/test_omnis_events.py
+G1,EVT-09,límites de entrada,JSON excesivo cíclico o no finito,rechazo antes de modificar contador,fixture,PASS_FIXTURE,G1-EVENTS.md; backend/tests/test_omnis_events.py
+G1,EVT-10,hueco interno,fila ausente sin mover watermark,event_stream_gap explícito,fixture,PASS_FIXTURE,G1-EVENTS.md; backend/tests/test_omnis_events.py
+G0,BASE-02,UIA WPF nativo,fixture desechable,373 muestras sin cambio de foco/puntero/clipboard,native,PASS_NATIVE,build/omnis/G0/native-fixture-receipt.json
+G1,CTX-01,ámbito y alias,alias ajeno o ambiguo,rechazo sin reasignar origen,fixture,PASS_FIXTURE,backend/tests/test_omnis_context.py
+G1,CTX-02,rotación sin nueva generación,context ID cambia,resultado antiguo rechazado,fixture,PASS_FIXTURE,backend/tests/test_omnis_context.py
+G1,CTX-03,dependencia revocada,olvidar origen,derivado excluido y retirado,fixture,PASS_FIXTURE,backend/tests/test_omnis_context.py
+G1,CTX-04,admisión tras retención,podar todos los eventos y olvidar,run antiguo no se rebindea,fixture,PASS_FIXTURE,backend/tests/test_omnis_context.py
+G1,CTX-05,paginación contextual,llegan eventos entre páginas,watermark fijo y cursor ligado al ámbito,fixture,PASS_FIXTURE,backend/tests/test_omnis_context.py
+G1,CTX-06,API y flags,sin host token o core OFF,rechazo y ningún permiso nuevo,fixture,PASS_FIXTURE,backend/tests/test_omnis_context_http.py
+G1,CTX-07,migración de legado,historial sin ámbito,no incorporar ni reanudar automáticamente,fixture,PASS_FIXTURE,backend/tests/test_omnis_context.py
+G4,OBS-01,proveedores desde journal,tres fuentes sintéticas,origen correcto sin observar sesiones globales,fixture,PASS_FIXTURE,backend/tests/test_omnis_overseer.py
+G4,OBS-02,minimización de supervisión,respuestas/rutas privadas en journal,snapshot no las copia,fixture,PASS_FIXTURE,backend/tests/test_omnis_overseer.py
+G5,CKP-01,checkpoint durable,reabrir y repetir ID,mismo recibo original,fixture,PASS_FIXTURE,backend/tests/test_omnis_continuity.py
+G5,CKP-02,guardado concurrente,dos hubs,un solo checkpoint y revisión,fixture,PASS_FIXTURE,backend/tests/test_omnis_continuity.py
+G5,CKP-03,handoff preparado,destino exacto,cero envío y grants añadidos,fixture,PASS_FIXTURE,backend/tests/test_omnis_continuity.py
+G5,CKP-04,integridad y revisión,alterar checkpoint/objetivo,conflicto explícito,fixture,PASS_FIXTURE,backend/tests/test_omnis_continuity.py
+G5,CKP-05,presupuesto gastado,consumir presupuesto,no resetear ni habilitar reanudación,fixture,PASS_FIXTURE,backend/tests/test_omnis_continuity.py
+G5,CKP-06,propietario y efecto incierto,nodo running o unknown,propuesta bloqueada sin redispatch,fixture,PASS_FIXTURE,backend/tests/test_omnis_continuity.py
+G5,CKP-07,olvido de checkpoint,barrera y retiro,payload borrado lógicamente y lectura rechazada,fixture,PASS_FIXTURE,backend/tests/test_omnis_continuity.py
+G6,VER-05,completed parcial,unverified_items no vacío,mantener revisión pendiente,fixture,PASS_FIXTURE,backend/tests/test_omnis_continuity.py
+G2,VS01-01,cambio real de fuente,WPF lote 17 a lote 42,evento y proyección más respuesta real con contexto,native,PASS_NATIVE,scripts/verify-omnis-native-host.py
+G2,VS01-02,fuente cerrada,terminar ventana WPF propia,PAUSED y buffer sin evidencia anterior,native,PASS_NATIVE,scripts/verify-omnis-native-host.py
+G2,VS01-03,revocar consulta contextual,reusar grant_id revocado,rechazo y contador de intentos del modelo intacto,native,PASS_NATIVE,scripts/verify-omnis-native-host.py
+G2,VS01-04,destinatario original,cambiar modelo endpoint o modo automático,bloquear envío sin fallback,fixture,PASS_FIXTURE,backend/tests/test_omnis_sentinel.py; test_omnis_sentinel_http.py
+G2,VS01-05,retención independiente,observar con retención OFF,RAM efímera sin journal ni envío,fixture,PASS_FIXTURE,backend/tests/test_omnis_sentinel.py
+G10,UI-SEN-01,inspector y conversación,activar responder y regresar,chat visible y revocación directa con IPC real,native,PASS_NATIVE,scripts/verify-omnis-native-host.py
+G10,UI-SEN-02,temas y geometría,claro oscuro y tres tamaños de fixture,sin desborde del inspector ni crecimiento del compositor,fixture,PASS_FIXTURE,1.AXX/scripts/test-sentinel-ui.py
+G10,UI-SEN-03,permisos y teclado,switches flechas Home End Escape,sin consentimiento implícito y foco restituido,fixture,PASS_FIXTURE,1.AXX/scripts/test-sentinel-ui.py

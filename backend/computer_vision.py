@@ -70,7 +70,7 @@ def observe(grant,event,*,overview=False,hidden=(),on_observation=None):
     title=uia.read_window_title(grant['window_id'],grant['pid'],grant['birth'],cancelled=event)
     warning=None
     try:
-        if title:observed=uia.read_window_content(grant['window_id'],grant['pid'],title,cancelled=event,full_window=True,timeout=5)
+        if title:observed=uia.read_window_content(grant['window_id'],grant['pid'],title,cancelled=event,full_window=True,timeout=5,native_title=True)
         else:observed=uia._uia({'operation':'inspect','window_id':grant['window_id'],'pid':grant['pid']},cancelled=event,timeout=5)
     except ValueError as exc:
         if 'UI Automation excedió el límite' not in str(exc) or event.is_set():raise

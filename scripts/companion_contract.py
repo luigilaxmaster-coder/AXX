@@ -15,7 +15,20 @@ SHARED_MEMORY_INPUTS = ('backend/memory/task_memory.py', 'backend/chat_store.py'
     'backend/commands.py', 'backend/procedure_library.py', 'backend/anticipation.py',
     '1.AXX/scripts/capability-workshop.js', '1.AXX/scripts/command-library.js', '1.AXX/scripts/anticipation.js', 'resources/procedure-library.zip',
     '1.AXX/scripts/skill-library.js', 'backend/goal_criteria.py', 'backend/memory/procedural_memory.py',
-    'backend/actions/cli_blender.py', 'backend/actions/blender_scene.py', 'backend/actions/process_runner.py')
+    'backend/actions/cli_blender.py', 'backend/actions/blender_scene.py', 'backend/actions/process_runner.py',
+    'backend/agents/context.py', 'backend/agents/events.py', 'backend/agents/overseer.py',
+    'backend/agents/continuity.py', 'backend/agents/act_inference.py', 'backend/agents/http_api.py',
+    'backend/sentinel.py', '1.AXX/scripts/sentinel.js', '1.AXX/scripts/sentinel.css',
+    '1.AXX/scripts/test-sentinel-ui.py',
+    'backend/computer_vision.py', 'backend/actions/windows_automation.py', 'backend/actions/uia_worker.ps1',
+    'backend/tests/test_window_title_scope.py',
+    'backend/tests/test_omnis_sentinel.py', 'backend/tests/test_omnis_sentinel_http.py',
+    'backend/agents/orchestrator.py', 'backend/evolution_flags.py',
+    'backend/tests/test_omnis_context.py', 'backend/tests/test_omnis_context_http.py',
+    'backend/tests/test_omnis_events.py', 'backend/tests/test_omnis_overseer.py',
+    'backend/tests/test_omnis_continuity.py',
+    'docs/omnis/contracts/runtime-context-binding.schema.json',
+    'docs/omnis/fixtures/runtime-context-binding.example.json')
 
 def read(path):
     return json.loads(path.read_text(encoding='utf-8-sig'))
