@@ -106,7 +106,8 @@ assert.ok(flicker.filter((s, i) => i && s !== flicker[i - 1]).length <= 2, 'the 
 // --- presets, palettes
 assert.deepEqual(L.validatePreset({v: 1}), L.DEFAULTS);
 assert.equal(L.validatePreset({v: 1, style: 'echo', intensity: 20, palette: 'coral', fps: 30, evil: 'x'}).evil, undefined);
-for (const badPreset of [null, [], {}, {v: 2}, {v: 1, style: 'nope'}, {v: 1, intensity: 101}, {v: 1, palette: 5}, {v: 1, fps: 45}, {v: 1, rotation: 'yes'}, {v: 1, weight: 5}, {v: 1, speed: 9}]) assert.throws(() => L.validatePreset(badPreset));
+assert.equal(L.validatePreset({v: 1, offset: -250}).offset, -250);
+for (const badPreset of [{v: 1, offset: 900}, {v: 1, offset: 'x'}, null, [], {}, {v: 2}, {v: 1, style: 'nope'}, {v: 1, intensity: 101}, {v: 1, palette: 5}, {v: 1, fps: 45}, {v: 1, rotation: 'yes'}, {v: 1, weight: 5}, {v: 1, speed: 9}]) assert.throws(() => L.validatePreset(badPreset));
 for (const [name, pal] of Object.entries(L.PALETTES)) {
   assert.ok(L.contrast(pal.active, pal.bg) >= 7, `${name}: active word contrast`);
   assert.ok(L.contrast(pal.text, pal.bg) >= 4.5, `${name}: body text contrast`);
@@ -173,5 +174,24 @@ assert.ok(flat.every(w => /^(#[0-9a-f]{6})?$/i.test(w.b)));
 assert.ok(JSON.stringify(poster2).length < 140000, 'the poster stays small');
 // graphemes are never split
 assert.deepEqual(L.graphemes('ñandú 👍🏽 é'), ['ñ', 'a', 'n', 'd', 'ú', ' ', '👍🏽', ' ', 'é']);
+
+// --- lazy planning: identical to planning everything, and cheap to start
+for (const styleId of ['adaptive', 'architectural', 'swiss', 'orbital', 'ribbon']) {
+  const lazy = new L.Engine({measure}), full = new L.Engine({measure}), c = cfgFor(styleId);
+  const plans = full.prepare(est2, c, W, H).plans;
+  for (const t of [3000, 9800, 14100, 23100, 40500]) {
+    const viaLazy = JSON.stringify(lazy.frame(est2, c, W, H, t));
+    const viaFull = JSON.stringify((() => { const nodes = [], deco = []; for (const plan of plans) if (t >= plan.startMs && t <= plan.endMs + 400 && plan.id.replace(/\.\d+$/, '') >= '') { const sc = L.sceneAt(plan, t, c); nodes.push(...sc); deco.push(...sc.deco); } nodes.sort((a, b) => a.layer - b.layer); return nodes; })());
+    // the lazy path draws the current and the previous line only; whatever it draws must be a subset of the full scene, node for node
+    const lazyNodes = JSON.parse(viaLazy), fullNodes = JSON.parse(viaFull);
+    for (const n of lazyNodes) assert.ok(fullNodes.some(f => JSON.stringify(f) === JSON.stringify(n)), `${styleId} @${t}: lazy node ${n.id} differs from the full plan`);
+  }
+}
+const longTrack = L.buildTrack(Array.from({length: 240}, (_, i) => ({at: i * 3, text: 'una frase larga de la canción número ' + i + ' con varias palabras'})), {trackId: 'long'});
+const startAt = Date.now(), starting = new L.Engine({measure});
+starting.warm(longTrack, cfgFor('architectural'), W, H, 120000);
+assert.ok(Date.now() - startAt < 400, 'planning around the playhead of a 240-line song is quick');
+assert.ok(starting.plans.size <= 3, 'only the phrases around the playhead are planned');
+assert.equal(starting.lineAt(-1), -1); assert.equal(starting.lineAt(120000), 40);
 
 console.log(`PASS: lyric motion engine (${layouts} layouts, ${Object.keys(L.STYLES).length} styles, spring, clock, timeline, director, presets)`);

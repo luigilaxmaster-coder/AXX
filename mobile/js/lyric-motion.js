@@ -561,7 +561,7 @@
   const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   const mix = (a, b, p) => '#' + [1, 3, 5].map(i => Math.round(lerp(parseInt(a.slice(i, i + 2), 16), parseInt(b.slice(i, i + 2), 16), clamp(p, 0, 1))).toString(16).padStart(2, '0')).join('');
 
-  const DEFAULTS = {v: 1, style: 'adaptive', intensity: 75, speed: 1, palette: 'midnight', rotation: true, echoes: false, estimate: true, reduced: 'auto', fps: 60, density: 'balanced', font: 'system', weight: 700};
+  const DEFAULTS = {v: 1, style: 'adaptive', intensity: 75, speed: 1, palette: 'midnight', rotation: true, echoes: false, estimate: true, reduced: 'auto', fps: 60, density: 'balanced', font: 'system', weight: 700, offset: 0};
   /** Versioned schema: unknown keys are dropped, wrong types or ranges are rejected. Used for presets and for saved settings. */
   function validatePreset(input) {
     if (!input || typeof input !== 'object' || Array.isArray(input) || input.v !== 1) throw new Error('Preset no válido: versión desconocida');
@@ -570,7 +570,7 @@
     pick('style', v => v === 'adaptive' || v in STYLES); pick('intensity', v => finite(v) && v >= 0 && v <= 100); pick('speed', v => finite(v) && v >= 0.5 && v <= 2);
     pick('palette', v => v in PALETTES); pick('rotation', v => typeof v === 'boolean'); pick('echoes', v => typeof v === 'boolean'); pick('estimate', v => typeof v === 'boolean');
     pick('reduced', v => v === 'auto' || typeof v === 'boolean'); pick('fps', v => v === 30 || v === 60); pick('density', v => ['compact', 'balanced', 'loose'].includes(v));
-    pick('font', v => v in FONTS); pick('weight', v => finite(v) && v >= 300 && v <= 900);
+    pick('font', v => v in FONTS); pick('weight', v => finite(v) && v >= 300 && v <= 900); pick('offset', v => finite(v) && v >= -500 && v <= 500);
     return out;
   }
 
@@ -580,24 +580,39 @@
     {at: 12.5, text: 'Cada palabra encuentra su lugar entre el ruido y el silencio'}, {at: 17.5, text: '¿Y todo encaja?'}, {at: 21.5, text: 'Volvemos a empezar desde el centro del mundo'},
     {at: 26.5, text: 'Luz'}, {at: 30.5, text: 'Se construye una casa con las palabras que nos quedan'}, {at: 35.5, text: 'No quiero que esto tenga fin'}, {at: 39.5, text: 'AHORA'}, {at: 43.5, text: '¡Todo se enciende!'}];
 
+  /** Plans each phrase on demand and keeps them: opening a long song costs nothing up front, a phrase is planned once, and `warm` prepares the next ones ahead of the playhead
+   *  (call it from idle time) so a phrase change never stalls a frame. Results are identical to planning the whole track at once (asserted). */
   class Engine {
-    constructor({measure}) { this.measure = measure; this.cache = null; }
-    prepare(track, cfg, W, H) {
+    constructor({measure}) { this.measure = measure; this.key = ''; this.plans = new Map(); this.dir = null; this.starts = []; this.spent = 0; }
+    reset(track, cfg, W, H) {
       const key = [track.trackId, track.lines.length, W | 0, H | 0, cfg.style, cfg.rotation, cfg.density, cfg.font, cfg.weight, cfg.estimate, cfg.echoes].join('|');
-      if (this.cache && this.cache.key === key) return this.cache;
-      const dir = cfg.style === 'adaptive' ? direct(track, cfg) : null, plans = [];
-      track.lines.forEach((line, i) => {
-        const styleId = dir ? dir[i] : cfg.style;
-        // the seed comes from the text, so a repeated line (a chorus) is composed identically every time it returns
-        plans.push(...planPhrase(line, {W, H, styleId, seed: hash(track.trackId) ^ hash(line.norm), measure: (text, px) => this.measure(text, px, cfg), rotation: cfg.rotation, density: cfg.density}));
-      });
-      return (this.cache = {key, plans});
+      if (key === this.key) return;
+      this.key = key; this.plans = new Map(); this.dir = cfg.style === 'adaptive' ? direct(track, cfg) : null; this.starts = track.lines.map(l => l.startMs);
     }
+    /** The plans of line `i` (a long line is split into several), computed once. */
+    phrase(track, cfg, W, H, i) {
+      this.reset(track, cfg, W, H);
+      let plans = this.plans.get(i);
+      if (!plans) {
+        const line = track.lines[i], began = typeof performance !== 'undefined' ? performance.now() : 0, styleId = this.dir ? this.dir[i] : cfg.style;
+        // the seed comes from the text, so a repeated line (a chorus) is composed identically every time it returns
+        plans = planPhrase(line, {W, H, styleId, seed: hash(track.trackId) ^ hash(line.norm), measure: (text, px) => this.measure(text, px, cfg), rotation: cfg.rotation, density: cfg.density});
+        this.plans.set(i, plans); if (began) this.spent += performance.now() - began;
+      }
+      return plans;
+    }
+    /** Index of the line whose phrase is current at t (the last line that started), or -1. */
+    lineAt(t) { let lo = 0, hi = this.starts.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (this.starts[mid] <= t) lo = mid + 1; else hi = mid; } return lo - 1; }
+    /** Plans the lines around t ahead of time. Cheap when they exist already. */
+    warm(track, cfg, W, H, t, ahead = 2) { this.reset(track, cfg, W, H); const at = Math.max(0, this.lineAt(t)); for (let i = at; i <= Math.min(track.lines.length - 1, at + ahead); i++) this.phrase(track, cfg, W, H, i); }
+    /** Every plan of the track (tests and tools; the stage never needs it). */
+    prepare(track, cfg, W, H) { this.reset(track, cfg, W, H); const plans = []; track.lines.forEach((_, i) => plans.push(...this.phrase(track, cfg, W, H, i))); return {key: this.key, plans}; }
     frame(track, cfg, W, H, t) {
-      const {plans} = this.prepare(track, cfg, W, H), nodes = [], deco = [];
-      let lo = 0, hi = plans.length;
-      while (lo < hi) { const mid = (lo + hi) >> 1; if (plans[mid].startMs <= t) lo = mid + 1; else hi = mid; }
-      for (let i = Math.max(0, lo - 2); i < Math.min(plans.length, lo + 1); i++) if (t >= plans[i].startMs && t <= plans[i].endMs + 400) { const s = sceneAt(plans[i], t, cfg); nodes.push(...s); deco.push(...(s.deco || [])); }
+      this.reset(track, cfg, W, H);
+      const nodes = [], deco = [], at = this.lineAt(t);
+      for (let i = Math.max(0, at - 1); i <= at; i++) {
+        for (const plan of this.phrase(track, cfg, W, H, i)) if (t >= plan.startMs && t <= plan.endMs + 400) { const sc = sceneAt(plan, t, cfg); nodes.push(...sc); deco.push(...(sc.deco || [])); }
+      }
       nodes.deco = deco;
       return nodes;
     }

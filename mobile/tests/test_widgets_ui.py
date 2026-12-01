@@ -48,7 +48,7 @@ window.lyricCalls=[];window.lyricsData={state:'synced',track_key:'0123456789abcd
 const beforeLyrics=Capacitor.Plugins.AxxTransport.request;
 Capacitor.Plugins.AxxTransport.request=async args=>{
  if(args.path.startsWith('/v1/lyrics')){lyricCalls.push(args);if(args.expected_device_id!=='device')throw Error('Unbound lyrics request');
-  return {data:args.path.includes('have=')?{state:'same',track_key:lyricsData.track_key,title:'Canción',artist:'Artista',duration:200,position:lyricsData.position,playing:true,advancing:true,rate:1}:structuredClone(lyricsData)};}
+  return {data:args.path.includes('have='+lyricsData.track_key)?{state:'same',track_key:lyricsData.track_key,title:'Canción',artist:'Artista',duration:200,position:lyricsData.position,playing:true,advancing:true,rate:1}:structuredClone(lyricsData)};}
  return beforeLyrics(args);
 };
 Capacitor.Plugins.AxxTransport.setLyricsEnabled=async args=>{nativeCalls.push({lyrics:args});return args;};
@@ -278,7 +278,7 @@ class WidgetsUI(unittest.TestCase):
         self.assertEqual(page.evaluate('localStorage.getItem("axx.mobile.widgets.lyrics")'), 'true')
 
     def open_studio(self, reduced=False):
-        page = self.open(init='localStorage.setItem("axx.mobile.widgets.v1",JSON.stringify(["lyrics"]));localStorage.setItem("axx.mobile.widgets.lyrics","true");lyricsData={state:"disabled"};', wait_data=False)
+        page = self.open(init='localStorage.setItem("axx.mobile.widgets.v1",JSON.stringify(["lyrics"]));localStorage.setItem("axx.mobile.widgets.lyrics","true");localStorage.setItem("axx.mobile.widgets.lyrics.auto","false");lyricsData={state:"disabled"};', wait_data=False)
         if reduced:
             page.emulate_media(reduced_motion='reduce')
         page.get_by_role('button', name='Abrir Motion Studio: letra animada').click()
@@ -363,7 +363,7 @@ class WidgetsUI(unittest.TestCase):
         page.get_by_role('button', name='Cerrar Motion Studio').click()
 
     def test_the_widget_receives_the_chosen_style_palette_and_typeface(self):
-        page = self.open(init='localStorage.setItem("axx.mobile.widgets.v1",JSON.stringify(["lyrics"]));localStorage.setItem("axx.mobile.widgets.lyrics","true");', wait_data=False)
+        page = self.open(init='localStorage.setItem("axx.mobile.widgets.v1",JSON.stringify(["lyrics"]));localStorage.setItem("axx.mobile.widgets.lyrics","true");localStorage.setItem("axx.mobile.widgets.lyrics.auto","false");', wait_data=False)
         page.wait_for_function('()=>nativeCalls.some(c=>c.lyricsLook)')
         first = page.evaluate('nativeCalls.find(c=>c.lyricsLook).lyricsLook')
         self.assertEqual((first['version'], first['trackKey']), (1, '0123456789abcdef'))
@@ -381,7 +381,7 @@ class WidgetsUI(unittest.TestCase):
         self.assertNotIn('lyrics-style', page.evaluate('fetch("js/widgets.js").then(r=>r.text())'))
 
     def test_the_studio_says_whether_the_widget_took_the_style_and_reconciles_a_native_switch_that_was_off(self):
-        page = self.open(init='localStorage.setItem("axx.mobile.widgets.v1",JSON.stringify(["agents"]));localStorage.setItem("axx.mobile.widgets.lyrics","true");window.nativeLyricsOff=true;Capacitor.Plugins.AxxTransport.getLyricsEnabled=async()=>({enabled:false});Capacitor.Plugins.AxxTransport.setLyricsEnabled=async a=>{nativeCalls.push({lyrics:a});window.nativeLyricsOff=!a.enabled;return a;};', wait_data=False)
+        page = self.open(init='localStorage.setItem("axx.mobile.widgets.v1",JSON.stringify(["agents"]));localStorage.setItem("axx.mobile.widgets.lyrics","true");localStorage.setItem("axx.mobile.widgets.lyrics.auto","false");window.nativeLyricsOff=true;Capacitor.Plugins.AxxTransport.getLyricsEnabled=async()=>({enabled:false});Capacitor.Plugins.AxxTransport.setLyricsEnabled=async a=>{nativeCalls.push({lyrics:a});window.nativeLyricsOff=!a.enabled;return a;};', wait_data=False)
         # the lyrics widget is not on the board at all: the lyric is still fetched and the look still reaches the phone
         page.wait_for_function('()=>lyricCalls.length>0')
         page.wait_for_function('()=>nativeCalls.some(c=>c.lyrics?.enabled===true)')   # the app's switch was on, the phone's was off: they are brought together
@@ -397,7 +397,7 @@ class WidgetsUI(unittest.TestCase):
         self.assertIn('Bloques', page.locator('.ms-blurb').inner_text())   # the chosen style is described
 
     def test_the_studio_says_whether_the_widget_took_the_style_and_reconciles_a_native_switch_that_was_off(self):
-        page = self.open(init='localStorage.setItem("axx.mobile.widgets.v1",JSON.stringify(["agents"]));localStorage.setItem("axx.mobile.widgets.lyrics","true");window.nativeLyricsOff=true;Capacitor.Plugins.AxxTransport.getLyricsEnabled=async()=>({enabled:false});Capacitor.Plugins.AxxTransport.setLyricsEnabled=async a=>{nativeCalls.push({lyrics:a});window.nativeLyricsOff=!a.enabled;return a;};', wait_data=False)
+        page = self.open(init='localStorage.setItem("axx.mobile.widgets.v1",JSON.stringify(["agents"]));localStorage.setItem("axx.mobile.widgets.lyrics","true");localStorage.setItem("axx.mobile.widgets.lyrics.auto","false");window.nativeLyricsOff=true;Capacitor.Plugins.AxxTransport.getLyricsEnabled=async()=>({enabled:false});Capacitor.Plugins.AxxTransport.setLyricsEnabled=async a=>{nativeCalls.push({lyrics:a});window.nativeLyricsOff=!a.enabled;return a;};', wait_data=False)
         # the lyrics widget is not on the board at all: the lyric is still fetched and the look still reaches the phone
         page.wait_for_function('()=>lyricCalls.length>0')
         page.wait_for_function('()=>nativeCalls.some(c=>c.lyrics?.enabled===true)')   # the app's switch was on, the phone's was off: they are brought together
@@ -411,6 +411,45 @@ class WidgetsUI(unittest.TestCase):
         page.locator('.ms-panel select').first.select_option('brutalist')
         page.wait_for_function('()=>/no hay ningún widget/.test(document.querySelector(".ms-widget").textContent)')
         self.assertIn('Bloques', page.locator('.ms-blurb').inner_text())   # the chosen style is described
+
+    def test_the_animated_lyric_opens_by_itself_when_a_song_plays_once_per_song(self):
+        page = self.open(init='localStorage.setItem("axx.mobile.widgets.v1",JSON.stringify(["agents"]));localStorage.setItem("axx.mobile.widgets.lyrics","true");', wait_data=False)
+        page.locator('dialog.motion-studio.ms-live[open]').wait_for(timeout=9000)   # nobody clicked anything: a synchronized song is playing
+        self.assertEqual(page.locator('.ms-canvas').evaluate('(c)=>Math.round(c.getBoundingClientRect().height)'), 844)   # live mode fills the screen
+        self.assertEqual(page.locator('.ms-more summary').inner_text(), 'Ajustes de la letra animada')
+        page.get_by_role('button', name='Cerrar Motion Studio').click()
+        calls = page.evaluate('lyricCalls.length')
+        page.wait_for_function('(n)=>lyricCalls.length>n', arg=calls, timeout=9000)
+        self.assertEqual(page.locator('dialog.motion-studio').count(), 0, 'closed for this song: it does not reopen')
+        page.evaluate('()=>{lyricsData={...lyricsData,track_key:"fedcba9876543210",title:"Otra"}}')
+        page.locator('dialog.motion-studio.ms-live[open]').wait_for(timeout=12000)   # a new song opens it again
+        page.get_by_role('button', name='Cerrar Motion Studio').click()
+        page.evaluate('()=>{lyricsData={...lyricsData,track_key:"1111111111111111",playing:false}}')
+        page.wait_for_timeout(5500)
+        self.assertEqual(page.locator('dialog.motion-studio').count(), 0, 'a paused song does not open it')
+
+    def test_the_automatic_opening_can_be_turned_off_and_stays_off(self):
+        page = self.open(init='localStorage.setItem("axx.mobile.widgets.v1",JSON.stringify(["agents"]));localStorage.setItem("axx.mobile.widgets.lyrics","true");localStorage.setItem("axx.mobile.widgets.lyrics.auto","false");', wait_data=False)
+        page.wait_for_function('()=>lyricCalls.length>=1')
+        page.wait_for_timeout(1200)
+        self.assertEqual(page.locator('dialog.motion-studio').count(), 0)
+        page.locator('#widgets-edit').click()
+        self.assertFalse(page.get_by_label('Abrir la letra animada sola cuando suene una canción').is_checked())
+
+    def test_stage_governor_sheds_costly_effects_under_load_and_recovers_and_the_offset_persists(self):
+        page = self.open_studio()
+        page.wait_for_timeout(300)
+        self.assertEqual(page.evaluate('AxxLyricStudio.stage.quality'), 0)
+        page.evaluate('()=>{for(let i=0;i<90;i++)AxxLyricStudio.stage.govern(25)}')
+        self.assertEqual(page.evaluate('AxxLyricStudio.stage.quality'), 1)
+        self.assertEqual(page.evaluate('AxxLyricStudio.stage.effective().echoes'), False)
+        page.evaluate('()=>{for(let i=0;i<90;i++)AxxLyricStudio.stage.govern(25)}')
+        self.assertEqual(page.evaluate('AxxLyricStudio.stage.quality'), 2)
+        self.assertIn('ahorro', page.locator('.ms-quality').inner_text())
+        page.evaluate('()=>{for(let i=0;i<90*9;i++)AxxLyricStudio.stage.govern(1)}')
+        self.assertEqual(page.evaluate('AxxLyricStudio.stage.quality'), 0, 'it recovers when calm')
+        page.locator('.ms-row', has_text='Compensación de tiempo').locator('input').fill('-150')
+        self.assertEqual(page.evaluate('JSON.parse(localStorage["axx.mobile.lyricmotion.v1"]).offset'), -150)
 
     def test_motion_studio_reduced_motion_draws_no_turns_or_echoes(self):
         page = self.open_studio(reduced=True)

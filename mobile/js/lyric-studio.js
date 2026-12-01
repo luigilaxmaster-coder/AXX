@@ -22,8 +22,8 @@
 
   /** The stage: draws engine nodes on a canvas at the clock's position. */
   class Stage {
-    constructor(canvas, source) { this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.source = source; this.engine = new L.Engine({measure}); this.raf = 0; this.last = 0; this.palette = {...L.PALETTES[cfg.palette]}; this.stats = {frames: 0, ms: 0, worst: 0}; this.lastLine = ''; }
-    effective() { const reduced = cfg.reduced === 'auto' ? reducedPref() : cfg.reduced === true; return reduced ? {...cfg, intensity: 0, echoes: false} : cfg; }
+    constructor(canvas, source) { this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.source = source; this.engine = new L.Engine({measure}); this.raf = 0; this.last = 0; this.palette = {...L.PALETTES[cfg.palette]}; this.stats = {frames: 0, ms: 0, worst: 0}; this.lastLine = ''; this.quality = 0; this.ring = []; this.calm = 0; this.warmAt = 0; }
+    effective() { const reduced = cfg.reduced === 'auto' ? reducedPref() : cfg.reduced === true; if (reduced) return {...cfg, intensity: 0, echoes: false}; return this.quality >= 1 ? {...cfg, echoes: false} : cfg; }
     resize() {
       const dpr = Math.min(2, window.devicePixelRatio || 1), r = this.canvas.getBoundingClientRect();
       const w = Math.max(160, Math.round(r.width)), h = Math.max(120, Math.round(r.height));
@@ -36,7 +36,8 @@
       for (const k of Object.keys(target)) pal[k] = L.mix(pal[k], target[k], 0.08);                           // palette changes glide instead of cutting
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = pal.bg; ctx.fillRect(0, 0, this.W, this.H);
-      const track = this.source.track(c), nodes = track ? this.engine.frame(track, c, this.W, this.H, t) : [], deco = nodes.deco || [];
+      const track = this.source.track(c), tt = t + (c.offset || 0), nodes = track ? this.engine.frame(track, c, this.W, this.H, tt) : [], deco = nodes.deco || [];
+      if (track && performance.now() - this.warmAt > 500) { this.warmAt = performance.now(); const w = () => this.engine.warm(track, c, this.W, this.H, tt, 2); (window.requestIdleCallback || (f => setTimeout(f, 0)))(w); }   // the next phrases are planned in idle time
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (const d of deco) if (d.t === 'bar' && d.role === 'ambient' || d.t === 'flash') this.deco(d);        // full-bleed layers sit behind the words
       for (const d of deco) if (!(d.t === 'bar' && d.role === 'ambient') && d.t !== 'flash') this.deco(d);
@@ -76,9 +77,9 @@
       } else if (fx.chars) {
         const chars = L.graphemes(text), widths = chars.map(ch => ctx.measureText(ch).width), total = widths.reduce((a, b) => a + b, 0); let x = -total / 2;
         chars.forEach((ch, i) => { const f = fx.chars[i] || {}; ctx.save(); ctx.globalAlpha *= f.a ?? 1; ctx.translate(x + widths[i] / 2 + (f.dx || 0), f.dy || 0); ctx.rotate((f.r || 0) * Math.PI / 180); ctx.scale((f.sx ?? f.s ?? 1), (f.sy ?? f.s ?? 1)); ctx.fillStyle = fill; ctx.fillText(ch, 0, 0); ctx.restore(); x += widths[i]; });
-      } else if (fx.wave) {
+      } else if (fx.wave && this.quality < 1) {
         this.waved(text, px, fill, fx.wave, n, c, weight);
-      } else if (fx.chroma) {
+      } else if (fx.chroma && this.quality < 1) {
         const light = L.contrast(pal.bg, '#ffffff') < 3, dx = fx.chroma;
         ctx.globalCompositeOperation = light ? 'multiply' : 'lighter';
         for (const [col, off] of [[pal.accent, -dx], [pal.active, 0], [pal.echo, dx]]) { ctx.fillStyle = col; ctx.globalAlpha = Math.max(0, Math.min(1, n.alpha)) * (light ? 0.9 : 0.7); ctx.fillText(text, off, 0); }
@@ -115,12 +116,22 @@
       const tick = now => {
         this.raf = requestAnimationFrame(tick);
         if (document.hidden || !this.canvas.isConnected) return;
-        if (now - this.last < (cfg.fps === 30 ? 33 : 15)) return;
+        if (now - this.last < (cfg.fps === 30 || this.quality >= 2 ? 33 : 15)) return;
         this.last = now; const began = performance.now();
         this.draw(this.source.position(performance.now()));
         const spent = performance.now() - began; this.stats.frames++; this.stats.ms += spent; this.stats.worst = Math.max(this.stats.worst, spent);
+        this.govern(spent);
       };
       this.raf = requestAnimationFrame(tick);
+    }
+    /** Performance governor: when frames get expensive the stage sheds its costliest effects (strips, split, echoes), then halves the frame rate; it recovers when calm. */
+    govern(spent) {
+      this.ring.push(spent); if (this.ring.length < 90) return;
+      const avg = this.ring.reduce((a, b) => a + b, 0) / this.ring.length; this.ring = [];
+      const before = this.quality;
+      if (avg > 9 && this.quality < 2) { this.quality++; this.calm = 0; } else if (avg < 3.5 && this.quality > 0 && ++this.calm >= 4) { this.quality--; this.calm = 0; }
+      if (avg <= 9) this.calm = avg < 3.5 ? this.calm : 0;
+      if (this.quality !== before) this.onQuality?.(this.quality);
     }
     stop() { cancelAnimationFrame(this.raf); this.raf = 0; }
   }
@@ -133,9 +144,18 @@
       track: c => cache[c.estimate] || (cache[c.estimate] = L.buildTrack(L.DEMO_LINES, {trackId: 'demo', durationMs: 36000, estimate: c.estimate})),
       restart: () => clock.set({positionMs: 0, rate: 1, playing: true}, performance.now())};
   }
-  function liveSource(getData, getPosition) {
-    const cache = {};
-    return {demo: false, position: () => getPosition(),
+  function liveSource(getData) {
+    const clock = new L.PlaybackClock({snapMs: 900, blendMs: 700}), cache = {}; let seen = null;
+    return {demo: false, clock,
+      // each PC answer re-anchors the clock (a small drift is absorbed over 0.7 s, a seek or a pause snaps); in between, the clock runs on its own
+      position: now => {
+        const d = getData();
+        if (d && d !== seen && Number.isFinite(d.position)) {
+          seen = d; const rate = d.rate || 1, playing = !!d.playing && d.advancing !== false, late = playing && d._at ? Math.max(0, Date.now() - d._at) * rate : 0;
+          clock.set({positionMs: d.position * 1000 + late, rate, playing}, now);
+        }
+        return clock.position(now);
+      },
       track: c => {
         const d = getData(); if (!d?.lines?.length) return null;
         const key = d.track_key + c.estimate;
@@ -151,9 +171,9 @@
   function select(options, value, onChange) { const s = el('select'); for (const [v, t] of options) { const o = el('option', '', t); o.value = String(v); s.append(o); } s.value = String(value); s.addEventListener('change', () => onChange(s.value)); return s; }
   function checkbox(value, onChange) { const c = el('input'); c.type = 'checkbox'; c.checked = value; c.addEventListener('change', () => onChange(c.checked)); return c; }
 
-  function open({getData, getPosition, onClose} = {}) {
+  function open({getData, onClose, live: liveMode = false} = {}) {
     if (dialog) return;
-    const live = getData && getData()?.lines?.length ? liveSource(getData, getPosition) : demoSource();
+    const live = getData && getData()?.lines?.length ? liveSource(getData) : demoSource();
     dialog = el('dialog', 'motion-studio'); dialog.setAttribute('aria-labelledby', 'ms-title');
     const head = el('header', 'sheet-heading'), title = el('h2', '', 'Motion Studio'); title.id = 'ms-title';
     const close = el('button', '', '×'); close.type = 'button'; close.setAttribute('aria-label', 'Cerrar Motion Studio');
@@ -163,6 +183,7 @@
     const note = el('p', 'hint', live.demo ? 'Letra de demostración (original). Cuando suene una canción con letra sincronizada en tu PC, se usa esa.' : 'Letra en vivo de tu PC.');
     const panel = el('div', 'ms-panel');
     stage = new Stage(canvas, live); stage.onLine = text => { sr.textContent = text; };
+    const qualityNote = el('p', 'hint ms-quality'); qualityNote.textContent = 'Calidad automática: alta.'; stage.onQuality = q => { qualityNote.textContent = 'Calidad automática: ' + (q === 0 ? 'alta.' : q === 1 ? 'media (sin ondas ni separación de color ni ecos).' : 'ahorro (30 fps).'); };
     const apply = (key, value) => { cfg = {...cfg, [key]: value}; save(); };
     const describe = () => { blurb.textContent = cfg.style === 'adaptive' ? 'El director elige el estilo frase a frase según su longitud, su duración y su puntuación.' : L.STYLES[cfg.style]?.blurb || ''; };
     const blurb = el('p', 'hint ms-blurb');
@@ -181,6 +202,7 @@
     control(panel, 'Densidad', select([['compact', 'Compacta'], ['balanced', 'Equilibrada'], ['loose', 'Aireada']], cfg.density, v => apply('density', v)));
     control(panel, 'Tipografía', select([['system', 'Sistema'], ['serif', 'Serif editorial'], ['mono', 'Monoespaciada']], cfg.font, v => apply('font', v)));
     const weight = control(panel, 'Peso', el('input')); weight.type = 'range'; weight.min = 300; weight.max = 900; weight.step = 100; weight.value = cfg.weight; weight.addEventListener('input', () => apply('weight', Number(weight.value)));
+    const offsetInput = control(panel, 'Compensación de tiempo (ms)', el('input')); offsetInput.type = 'range'; offsetInput.min = -500; offsetInput.max = 500; offsetInput.step = 25; offsetInput.value = cfg.offset; offsetInput.setAttribute('aria-valuetext', cfg.offset + ' milisegundos'); offsetInput.addEventListener('input', () => { apply('offset', Number(offsetInput.value)); offsetInput.setAttribute('aria-valuetext', offsetInput.value + ' milisegundos'); });
     control(panel, 'Rotaciones de palabras', checkbox(cfg.rotation, v => apply('rotation', v)));
     control(panel, 'Ecos', checkbox(cfg.echoes, v => apply('echoes', v)));
     control(panel, 'Estimar el tiempo de cada palabra', checkbox(cfg.estimate, v => apply('estimate', v)));
@@ -194,7 +216,7 @@
     const textarea = el('textarea'); textarea.rows = 4; textarea.setAttribute('aria-label', 'JSON del preset'); textarea.placeholder = 'Pega aquí un preset para importarlo';
     const msg = el('p', 'hint'); msg.setAttribute('role', 'status');
     const button = (text, fn) => { const b = el('button', '', text); b.type = 'button'; b.addEventListener('click', fn); return b; };
-    function rebuild() { dialog.remove(); dialog = null; stage.stop(); open({getData, getPosition, onClose}); }
+    function rebuild() { dialog.remove(); dialog = null; stage.stop(); open({getData, onClose, live: liveMode}); }
     presetBox.append(presetSelect, presetName,
       button('Guardar', () => { const name = presetName.value.trim(); if (!name) { msg.textContent = 'Escribe un nombre.'; return; } presets[name] = cfg; write(PRESETS, presets); msg.textContent = `Guardado «${name}».`; presetSelect.append(Object.assign(el('option', '', name), {value: name})); }),
       button('Cargar', () => { const p = presets[presetSelect.value]; if (!p) return; try { cfg = L.validatePreset(p); save(); rebuild(); } catch (e) { msg.textContent = e.message; } }),
@@ -205,7 +227,11 @@
       textarea, msg);
     panel.append(el('div', 'ms-actions'), presetBox);
     panel.querySelector('.ms-actions').append(reset, ...(restart ? [restart] : []));
-    dialog.append(head, canvas, sr, note, panel); document.body.append(dialog);
+    if (liveMode) {                                                                                   // live mode: the lyric fills the screen, the settings fold away
+      dialog.classList.add('ms-live'); const more = el('details', 'ms-more'); more.append(el('summary', '', 'Ajustes de la letra animada'), note, qualityNote, panel);
+      dialog.append(head, canvas, sr, more);
+    } else dialog.append(head, canvas, sr, note, qualityNote, panel);
+    document.body.append(dialog);
     const shut = () => { stage?.stop(); stage = null; widgetNote = null; dialog?.close(); dialog?.remove(); dialog = null; onClose?.(); };
     close.addEventListener('click', shut); dialog.addEventListener('cancel', event => { event.preventDefault(); shut(); });
     dialog.showModal(); stage.start(); window.dispatchEvent(new Event('axxLyricLook'));   // opening the studio re-sends the saved look, so the widget and the app agree
@@ -218,5 +244,5 @@
     const c = {...cfg}, track = L.buildTrack(data.lines, {trackId: data.track_key || 'live', durationMs: (data.duration || 0) * 1000, estimate: c.estimate});
     return L.snapshot(track, c, 320, 190, measure);
   }
-  window.AxxLyricStudio = {setWidgetStatus, snapshot, open, get config() { return {...cfg}; }, stage: null, Stage};
+  window.AxxLyricStudio = {isOpen: () => !!dialog, setWidgetStatus, snapshot, open, get config() { return {...cfg}; }, stage: null, Stage};
 })();

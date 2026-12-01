@@ -113,7 +113,8 @@ public class AxxRefreshReceiver extends BroadcastReceiver {
             try { state = AxxLyricsWidget.fetch(context); } catch (Exception offline) { /* keep what is held */ }
         }
         AxxLyricsWidget.refreshAll(context);
-        if (awake || forced) scheduleLyrics(context, AxxLyricsStore.msToNextLine(state, System.currentTimeMillis()));
+        // Awake: right before the next line. Asleep: a slow, non-waking alarm only fires once the phone is awake again, so the chain resumes by itself when the screen turns on.
+        scheduleLyrics(context, awake || forced ? AxxLyricsStore.msToNextLine(state, System.currentTimeMillis()) : 60_000L);
     }
 
     static int dynamicWidgets(Context context) {

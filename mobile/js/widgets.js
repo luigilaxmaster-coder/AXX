@@ -5,7 +5,7 @@
   'use strict';
   const transport = window.Capacitor?.Plugins?.AxxTransport, host = document.getElementById('widgets-board');
   if (!host) return;
-  const KEYS = {layout: 'axx.mobile.widgets.v1', cache: 'axx.mobile.widgets.cache.v1', hidden: 'axx.mobile.widgets.hidden', sizes: 'axx.mobile.widgets.size.v1', acquire: 'axx.mobile.widgets.acquire', lyrics: 'axx.mobile.widgets.lyrics'};
+  const KEYS = {layout: 'axx.mobile.widgets.v1', cache: 'axx.mobile.widgets.cache.v1', hidden: 'axx.mobile.widgets.hidden', sizes: 'axx.mobile.widgets.size.v1', acquire: 'axx.mobile.widgets.acquire', lyrics: 'axx.mobile.widgets.lyrics', auto: 'axx.mobile.widgets.lyrics.auto'};
   const DEFAULT_LAYOUT = ['touchpad', 'agents', 'chat', 'approvals'], MAX_WIDGETS = 16, FRESH_MS = 45000, ID = /^[a-z]+(:[a-z]+)?$/;
   const PROVIDERS = ['claude', 'codex', 'antigravity'], LAUNCH_TARGETS = ['touchpad', 'chat', 'pc'];
   const LOCAL = [['touchpad', 'Touchpad'], ['chat', 'Chat con Axx'], ['tasks', 'Tareas'], ['files', 'Archivos'], ['lyrics', 'Letra']];
@@ -226,7 +226,7 @@
       card.append(box);
       queueMicrotask(paintLyricsLines);
     } else note(card, LYRICS_NOTE[d.state] || 'No hay letra.');
-    if (window.AxxLyricStudio) card.append(action(card, 'Motion Studio', () => window.AxxLyricStudio.open({getData: () => lyr.data, getPosition: () => lyricsPosition() * 1000}), {label: 'Abrir Motion Studio: letra animada'}));
+    if (window.AxxLyricStudio) card.append(action(card, 'Motion Studio', () => window.AxxLyricStudio.open({getData: () => lyr.data}), {label: 'Abrir Motion Studio: letra animada'}));
     return card;
   }
   function setLyrics(value) {
@@ -243,8 +243,9 @@
       const data = response?.data;
       if (mine !== epoch || !data || typeof data.state !== 'string') return;
       const keep = data.state === 'same' && lyr.data?.lines;
-      lyr.data = keep ? {...lyr.data, ...data, state: 'synced', lines: lyr.data.lines} : data; lyr.at = Date.now();
+      lyr.at = Date.now(); lyr.data = keep ? {...lyr.data, ...data, state: 'synced', lines: lyr.data.lines, _at: lyr.at} : {...data, _at: lyr.at};
       if (!keep) pushLook();
+      maybeAutoOpen();
     } catch { if (mine === epoch && !lyr.data) lyr.data = {state: 'unavailable'}; }
     finally { lyr.loading = false; if (mine === epoch) paint(); }
   }
@@ -283,6 +284,15 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && lyricsOn) { void refreshLyrics(true); pushLook(); } });
   window.addEventListener('axxLyricLook', pushLook);
+  // Automatic: when a song with a synchronized lyric starts playing and the app is in front, the animated lyric opens by itself (once per song; closing it keeps it closed for that song).
+  let autoOn = read(KEYS.auto, true) !== false, autoShown = '';
+  function maybeAutoOpen() {
+    const d = lyr.data;
+    if (!autoOn || !lyricsOn || document.hidden || !window.AxxLyricStudio || window.AxxLyricStudio.isOpen() || !d || d.state !== 'synced' || !d.lines?.length || !d.playing || d.track_key === autoShown) return;
+    if (document.querySelector('dialog[open]')) return;                                 // never on top of another dialog the person is using
+    autoShown = d.track_key;
+    window.AxxLyricStudio.open({getData: () => lyr.data, live: true});
+  }
   setInterval(() => { if (!document.hidden && lyricsOn) { void refreshLyrics(); paintLyricsLines(); } }, 600);
 
   const RENDER = {lyrics: renderLyrics, agents: renderAgents, music: renderMusic, telegram: renderTelegram, approvals: renderApprovals, pc: renderPc, touchpad: renderTouchpad, chat: renderChat, tasks: renderTasks, files: renderFiles};
@@ -410,6 +420,7 @@
       option('Tomar control al abrir el touchpad', acquireOnOpen, value => { acquireOnOpen = value; write(KEYS.acquire, value); });
       option('Ocultar saldos y mensajes en los widgets de inicio', hideBalances, value => { hideBalances = value; write(KEYS.hidden, value); pushNative(true); pushChat(true); });
       option('Mostrar la letra de la canción que suena en la PC (widget Letra)', lyricsOn, value => setLyrics(value));
+      option('Abrir la letra animada sola cuando suene una canción', autoOn, value => { autoOn = value; write(KEYS.auto, value); if (value) maybeAutoOpen(); });
       if (typeof transport?.setWidgetTheme === 'function') {
         const label = el('label', 'widgets-hide'), select = el('select'); select.setAttribute('aria-label', 'Aspecto de los widgets de inicio');
         for (const [value, text] of [['auto', 'Automático (como el teléfono)'], ['light', 'Claro'], ['dark', 'Oscuro']]) { const item = el('option', '', text); item.value = value; select.append(item); }
