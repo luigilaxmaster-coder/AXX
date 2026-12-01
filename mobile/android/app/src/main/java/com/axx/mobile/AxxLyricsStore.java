@@ -101,6 +101,91 @@ final class AxxLyricsStore {
 
     static void clear(Context context) {
         new AtomicFile(new File(context.getFilesDir(), FILE)).delete();
+        new AtomicFile(new File(context.getFilesDir(), LOOK_FILE)).delete();
+    }
+
+    // ---- the look (palette, typeface, style) and the finished composition of each phrase, computed by the app's engine ----
+    static final String LOOK_FILE = "lyrics-look.json";
+    private static final String[] FONTS = {"system", "serif", "mono"};
+    private static final String[] LOOK_STYLES = {"adaptive", "architectural", "typo-stack", "cascade", "beat-impact", "echo", "minimal"};
+    static final int MAX_CHUNKS = 1500, MAX_WORDS = 14;
+
+    private static boolean oneOf(String[] list, String value) {
+        for (String candidate : list) if (candidate.equals(value)) return true;
+        return false;
+    }
+
+    private static boolean colour(String value) { return value != null && value.matches("#[0-9a-fA-F]{6}"); }
+
+    /** Re-validates what the app sent, field by field; anything outside the allowed shapes and ranges is rejected as a whole. */
+    static JSONObject sanitizeLook(JSONObject in) throws Exception {
+        if (in == null || in.optInt("version", 0) != 1) throw new IllegalArgumentException("Invalid lyrics look");
+        String font = in.optString("font", ""), style = in.optString("style", "");
+        double box = number(in, "W", 100, 2000, -1), boxH = number(in, "H", 100, 2000, -1), weight = number(in, "weight", 300, 900, -1);
+        JSONObject pal = in.optJSONObject("palette");
+        if (!oneOf(FONTS, font) || !oneOf(LOOK_STYLES, style) || box < 0 || boxH < 0 || weight < 0 || pal == null) throw new IllegalArgumentException("Invalid lyrics look");
+        JSONObject palette = new JSONObject();
+        for (String key : new String[]{"bg", "text", "dim", "active"}) {
+            String value = pal.optString(key, "");
+            if (!colour(value)) throw new IllegalArgumentException("Invalid lyrics palette");
+            palette.put(key, value);
+        }
+        String key = in.optString("trackKey", "");
+        JSONObject out = new JSONObject().put("version", 1).put("font", font).put("style", style).put("W", box).put("H", boxH).put("weight", weight).put("palette", palette)
+            .put("reduced", in.optBoolean("reduced", false)).put("trackKey", key.matches("[0-9a-f]{16}") ? key : "");
+        JSONArray chunks = new JSONArray(), source = in.optJSONArray("chunks");
+        for (int i = 0; source != null && i < Math.min(source.length(), MAX_CHUNKS); i++) {
+            JSONObject chunk = source.optJSONObject(i), clean = new JSONObject();
+            JSONArray words = chunk == null ? null : chunk.optJSONArray("words"), keep = new JSONArray();
+            if (words == null || words.length() == 0 || words.length() > MAX_WORDS) continue;
+            double start = number(chunk, "s", 0, 36_000_000, -1), end = number(chunk, "e", 0, 36_000_000, -1);
+            if (start < 0 || end < start || !oneOf(LOOK_STYLES, chunk.optString("style", ""))) continue;
+            boolean ok = true;
+            for (int k = 0; k < words.length() && ok; k++) {
+                JSONObject w = words.optJSONObject(k);
+                String text = w == null ? null : text(w.opt("t"), 60);
+                double x = w == null ? -1 : number(w, "x", -2000, 4000, Double.NaN), y = w == null ? -1 : number(w, "y", -2000, 4000, Double.NaN), ww = w == null ? -1 : number(w, "w", 1, 4000, -1),
+                    h = w == null ? -1 : number(w, "h", 1, 4000, -1), p = w == null ? -1 : number(w, "p", 4, 800, -1), r = w == null ? 1 : w.optDouble("r", 1);
+                if (text == null || text.isEmpty() || Double.isNaN(x) || Double.isNaN(y) || ww < 0 || h < 0 || p < 0 || !(r == 0 || r == 90 || r == -90)) { ok = false; break; }
+                keep.put(new JSONObject().put("t", text).put("x", x).put("y", y).put("w", ww).put("h", h).put("p", p).put("r", (int) r).put("a", w.optInt("a", 0) == 1 ? 1 : 0));
+            }
+            if (!ok) continue;
+            chunks.put(clean.put("s", start).put("e", end).put("style", chunk.optString("style")).put("words", keep));
+        }
+        return out.put("chunks", chunks);
+    }
+
+    static void writeLook(Context context, JSONObject look) throws Exception {
+        AtomicFile file = new AtomicFile(new File(context.getFilesDir(), LOOK_FILE));
+        FileOutputStream output = null;
+        try {
+            output = file.startWrite();
+            output.write(sanitizeLook(look).toString().getBytes(StandardCharsets.UTF_8));
+            file.finishWrite(output);
+        } catch (Exception error) {
+            if (output != null) file.failWrite(output);
+            throw error;
+        }
+    }
+
+    static JSONObject readLook(Context context) {
+        try {
+            return sanitizeLook(new JSONObject(new String(new AtomicFile(new File(context.getFilesDir(), LOOK_FILE)).readFully(), StandardCharsets.UTF_8)));
+        } catch (Exception missingOrCorrupt) {
+            return null;
+        }
+    }
+
+    /** The chunk of the poster that covers `positionMs`, or null (no poster for this song, or between phrases). */
+    static JSONObject chunkAt(JSONObject look, String trackKey, double positionMs) {
+        JSONArray chunks = look == null ? null : look.optJSONArray("chunks");
+        if (chunks == null || trackKey == null || trackKey.isEmpty() || !trackKey.equals(look.optString("trackKey"))) return null;
+        JSONObject best = null;
+        for (int i = 0; i < chunks.length(); i++) {
+            JSONObject chunk = chunks.optJSONObject(i);
+            if (chunk.optDouble("s") <= positionMs) best = chunk; else break;
+        }
+        return best != null && positionMs <= best.optDouble("e") + 400 ? best : null;
     }
 
     /** Where the song is now: the position the PC reported plus the time since this phone received it. */

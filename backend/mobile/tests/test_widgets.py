@@ -392,16 +392,22 @@ class ColourContractTests(unittest.TestCase):
         self.assertIn('void setLyricsEnabled', plugin)
         self.assertIn('AxxLyricsWidget.class', plugin)
 
-    def test_lyrics_widget_has_a_style_key_that_opens_the_studio_through_an_allowlisted_target(self):
+    def test_lyrics_widget_has_no_style_control_and_follows_the_look_chosen_in_the_app(self):
         base = ROOT / 'mobile/android/app/src/main'
         widget = (base / 'java/com/axx/mobile/AxxLyricsWidget.java').read_text(encoding='utf-8')
-        layout = (base / 'res/layout/axx_lyrics_widget.xml').read_text(encoding='utf-8')
-        for view in set(re.findall(r'R\.id\.(lyr_\w+)', widget)):
-            self.assertIn('@+id/' + view + '"', layout, view)
-        self.assertIn('"lyrics-style"', widget)
+        self.assertFalse((base / 'res/layout/axx_lyrics_widget.xml').exists())   # image only: the style is changed from the app
+        self.assertNotIn('lyrics-style', widget)
         plugin = (base / 'java/com/axx/mobile/AxxTransportPlugin.java').read_text(encoding='utf-8')
-        self.assertIn('"lyrics-style".equals(target)', plugin)   # the only way a tile reaches the web app is this closed list
-        self.assertIn("'lyrics-style'", (ROOT / 'mobile/js/widgets.js').read_text(encoding='utf-8'))
+        self.assertNotIn('lyrics-style', plugin)
+        self.assertIn('"lyricsLook"', plugin)
+        self.assertIn('AxxLyricsWidget.enabled(getContext())', plugin)   # a look is only stored while the owner has the lyrics on
+        store = (base / 'java/com/axx/mobile/AxxLyricsStore.java').read_text(encoding='utf-8')
+        self.assertIn('sanitizeLook', store)
+        self.assertIn('#[0-9a-fA-F]{6}', store)   # colours are validated, never trusted
+        styles = re.findall(r'"([a-z-]+)"', re.search(r'LOOK_STYLES = \{(.*?)\}', store, re.S)[1])
+        engine = (ROOT / 'mobile/js/lyric-motion.js').read_text(encoding='utf-8')
+        for style in styles:
+            self.assertTrue(style == 'adaptive' or re.search(r"'?%s'?:\s*\{label" % re.escape(style), engine), style)   # native allows exactly the engine's styles
 
     def test_periodic_refresh_is_armed_by_every_dynamic_widget_and_survives_reboot_privately(self):
         base = ROOT / 'mobile/android/app/src/main'

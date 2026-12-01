@@ -203,6 +203,7 @@ public class AxxTransportPlugin extends Plugin {
                 if (call.getBoolean("clear", false)) { AxxAgentsWidget.clear(getContext()); AxxChatStore.clear(getContext()); AxxChatWidget.refreshAll(getContext()); }
                 else {
                     if (call.getObject("snapshot") != null) AxxAgentsWidget.store(getContext(), call.getObject("snapshot"));
+                    if (call.getObject("lyricsLook") != null && AxxLyricsWidget.enabled(getContext())) { AxxLyricsStore.writeLook(getContext(), call.getObject("lyricsLook")); AxxLyricsWidget.refreshAll(getContext()); }
                     if (call.getObject("chat") != null) { AxxChatStore.write(getContext(), call.getObject("chat")); AxxChatWidget.refreshAll(getContext()); }
                 }
                 call.resolve();
@@ -218,7 +219,7 @@ public class AxxTransportPlugin extends Plugin {
         if (target != null) {
             intent.removeExtra(AxxShortcutWidget.EXTRA_TARGET);
             boolean fromHistory = (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
-            if (!fromHistory && ("touchpad".equals(target) || "chat".equals(target) || "pc".equals(target) || "lyrics-style".equals(target))) result.put("target", target);
+            if (!fromHistory && ("touchpad".equals(target) || "chat".equals(target) || "pc".equals(target))) result.put("target", target);
         }
         call.resolve(result);
     }

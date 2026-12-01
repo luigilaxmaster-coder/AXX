@@ -354,5 +354,21 @@
     }
   }
 
-  return {STYLES, PALETTES, FONTS, DEFAULTS, DEMO_LINES, PlaybackClock, Engine, buildTrack, spring, overshootPercent, layoutWords, flowLayout, planPhrase, sceneAt, direct, validatePreset, contrast, mix, hash, prng, packer, easeOut};
+  /** The finished composition of every phrase, for a surface that cannot animate (the home-screen widget). Same planner and seeds as the live
+   * stage, so the poster is what the stage ends up showing; each chunk carries the style the director chose for it. Coordinates are in a W×H box. */
+  function snapshot(track, cfg, W, H, measure) {
+    const dir = cfg.style === 'adaptive' ? direct(track, cfg) : null, chunks = [], r1 = v => Math.round(v * 10) / 10;
+    track.lines.forEach((line, i) => {
+      const styleId = dir ? dir[i] : cfg.style;
+      for (const plan of planPhrase(line, {W, H, styleId, seed: hash(track.trackId), measure: (text, px) => measure(text, px, cfg), rotation: cfg.rotation, density: cfg.density})) {
+        const last = plan.layouts[plan.layouts.length - 1], words = [];
+        plan.words.forEach((w, k) => { const r = k >= last.from && last.layout.get(w.id); if (r) words.push({t: w.text, x: r1(r.x), y: r1(r.y), w: r1(r.w), h: r1(r.h), r: r.rot, p: r1(r.px), a: k === plan.words.length - 1 ? 1 : 0}); });
+        if (words.length) chunks.push({s: plan.startMs, e: plan.endMs, style: styleId, words});
+      }
+    });
+    const pal = PALETTES[cfg.palette];
+    return {version: 1, trackId: track.trackId, W, H, style: cfg.style, font: cfg.font, weight: cfg.weight, palette: {bg: pal.bg, text: pal.text, dim: pal.dim, active: pal.active}, reduced: cfg.intensity === 0, chunks};
+  }
+
+  return {snapshot, STYLES, PALETTES, FONTS, DEFAULTS, DEMO_LINES, PlaybackClock, Engine, buildTrack, spring, overshootPercent, layoutWords, flowLayout, planPhrase, sceneAt, direct, validatePreset, contrast, mix, hash, prng, packer, easeOut};
 });

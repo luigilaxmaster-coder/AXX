@@ -111,4 +111,17 @@ for (const [name, pal] of Object.entries(L.PALETTES)) {
   assert.ok(L.contrast(pal.text, pal.bg) >= 4.5, `${name}: body text contrast`);
 }
 assert.equal(L.mix('#000000', '#ffffff', 0.5), '#808080');
+// --- widget poster: the finished composition of every phrase, same planner as the stage
+const poster = L.snapshot(est, {...L.DEFAULTS, style: 'adaptive'}, 320, 190, (t, px) => measure(t, px));
+assert.equal(poster.version, 1); assert.equal(poster.chunks.length >= est.lines.length, true);
+assert.ok(poster.chunks.every(c => c.words.length >= 1 && c.words.length <= 14 && c.e >= c.s && c.words.filter(w => w.a === 1).length <= 1));
+assert.ok(poster.chunks.every((c, i) => !i || c.s >= poster.chunks[i - 1].s), 'chunks in time order');
+for (const c of poster.chunks) for (let i = 0; i < c.words.length; i++) {
+  const a = c.words[i]; assert.ok([0, 90, -90].includes(a.r) && a.x >= -1 && a.y >= -1 && a.x + a.w <= 321 && a.y + a.h <= 191, 'inside the box');
+  for (let j = i + 1; j < c.words.length; j++) { const b = c.words[j]; assert.ok(!(a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5), 'poster words do not collide'); }
+}
+assert.equal(poster.chunks.find(c => c.style === 'beat-impact') !== undefined, true, 'the director\'s per-phrase style is carried into the poster');
+assert.notDeepEqual(L.snapshot(est, {...L.DEFAULTS, style: 'cascade'}, 320, 190, measure).chunks[3], L.snapshot(est, {...L.DEFAULTS, style: 'architectural'}, 320, 190, measure).chunks[3], 'the chosen style changes the poster');
+assert.equal(L.snapshot(est, {...L.DEFAULTS, palette: 'coral'}, 320, 190, measure).palette.bg, L.PALETTES.coral.bg);
+assert.ok(JSON.stringify(poster).length < 90000, 'small enough to hand to the widget');
 console.log(`PASS: lyric motion engine (${layouts} layouts, ${Object.keys(L.STYLES).length} styles, spring, clock, timeline, director, presets)`);

@@ -347,7 +347,7 @@ class WidgetsUI(unittest.TestCase):
         page.get_by_role('button', name='Abrir Motion Studio: letra animada').click()
         self.assertEqual(page.evaluate('AxxLyricStudio.config.palette'), 'coral')
 
-    def test_style_changes_with_a_tap_on_the_canvas_the_button_and_the_widget_launch_target(self):
+    def test_style_changes_with_a_tap_on_the_canvas_or_the_button_and_the_look_reaches_the_widget(self):
         page = self.open_studio()
         self.assertEqual(page.evaluate('AxxLyricStudio.config.style'), 'adaptive')
         page.get_by_role('button', name='Siguiente estilo').click()
@@ -359,10 +359,26 @@ class WidgetsUI(unittest.TestCase):
             page.locator('.ms-canvas').click()
         self.assertEqual(page.evaluate('AxxLyricStudio.config.style'), 'adaptive')   # it wraps around
         self.assertEqual(page.evaluate('JSON.parse(localStorage["axx.mobile.lyricmotion.v1"]).style'), 'adaptive')
+        # with real lyrics the look is handed to the native widget: palette, typeface and the poster of every phrase in the chosen style
         page.get_by_role('button', name='Cerrar Motion Studio').click()
-        # the widget's "Cambiar estilo" key arrives as a launch target and opens the studio without needing the PC
-        page.evaluate('()=>{launchValue="lyrics-style";window.dispatchEvent(new Event("axxLaunchTarget"));}')
-        page.locator('dialog.motion-studio[open]').wait_for()
+
+    def test_the_widget_receives_the_chosen_style_palette_and_typeface(self):
+        page = self.open(init='localStorage.setItem("axx.mobile.widgets.v1",JSON.stringify(["lyrics"]));localStorage.setItem("axx.mobile.widgets.lyrics","true");', wait_data=False)
+        page.wait_for_function('()=>nativeCalls.some(c=>c.lyricsLook)')
+        first = page.evaluate('nativeCalls.find(c=>c.lyricsLook).lyricsLook')
+        self.assertEqual((first['version'], first['trackKey']), (1, '0123456789abcdef'))
+        self.assertGreater(len(first['chunks']), 3)
+        page.get_by_role('button', name='Abrir Motion Studio: letra animada').click()
+        select = page.locator('.ms-panel select').first
+        select.select_option('cascade')
+        page.locator('.ms-row', has_text='Paleta').locator('select').select_option('coral')
+        page.locator('.ms-row', has_text='Tipografía').locator('select').select_option('serif')
+        page.wait_for_function('()=>nativeCalls.some(c=>c.lyricsLook&&c.lyricsLook.style==="cascade"&&c.lyricsLook.font==="serif"&&c.lyricsLook.palette.bg==="#1a0f0f")')
+        look = page.evaluate('nativeCalls.filter(c=>c.lyricsLook).at(-1).lyricsLook')
+        self.assertTrue(all(chunk['style'] == 'cascade' for chunk in look['chunks']))
+        self.assertEqual(look['palette']['active'], '#fff1ec')
+        # the widget itself has no way to change the style: no launch target exists for it
+        self.assertNotIn('lyrics-style', page.evaluate('fetch("js/widgets.js").then(r=>r.text())'))
 
     def test_motion_studio_reduced_motion_draws_no_turns_or_echoes(self):
         page = self.open_studio(reduced=True)

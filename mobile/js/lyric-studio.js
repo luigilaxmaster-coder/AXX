@@ -10,7 +10,7 @@
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
   const reducedPref = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
   let cfg; try { cfg = L.validatePreset({...read(KEY, {v: 1}), v: 1}); } catch { cfg = {...L.DEFAULTS}; }
-  const save = () => write(KEY, cfg);
+  const save = () => { write(KEY, cfg); window.dispatchEvent(new Event('axxLyricLook')); };
 
   const measureCache = new Map(), ctx0 = document.createElement('canvas').getContext('2d');
   const fontOf = (px, c) => `${c.weight} ${Math.max(6, Math.round(px))}px ${L.FONTS[c.font]}`;
@@ -145,5 +145,11 @@
     window.AxxLyricStudio.stage = stage;
   }
 
-  window.AxxLyricStudio = {open, get config() { return {...cfg}; }, stage: null, Stage};
+  /** The widget poster for a lyric (`data` is the /v1/lyrics answer): the same engine, the saved look, a 320×190 box. Null when there is no synchronized lyric. */
+  function snapshot(data) {
+    if (!data?.lines?.length) return null;
+    const c = {...cfg}, track = L.buildTrack(data.lines, {trackId: data.track_key || 'live', durationMs: (data.duration || 0) * 1000, estimate: c.estimate});
+    return L.snapshot(track, c, 320, 190, measure);
+  }
+  window.AxxLyricStudio = {snapshot, open, get config() { return {...cfg}; }, stage: null, Stage};
 })();

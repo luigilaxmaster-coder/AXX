@@ -16,6 +16,7 @@ import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
+import android.view.View;
 import android.widget.RemoteViews;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -106,10 +107,46 @@ public class AxxLyricsWidget extends AppWidgetProvider {
 
     static Bitmap render(Context context, JSONObject state, int width, int height) { return render(context, state, width, height, true); }
 
+    private static int colourOf(JSONObject palette, String key, int fallback) {
+        try { return palette == null ? fallback : android.graphics.Color.parseColor(palette.optString(key, "")); } catch (IllegalArgumentException invalid) { return fallback; }
+    }
+
+    private static Typeface face(JSONObject look, boolean bold) {
+        String font = look == null ? "system" : look.optString("font", "system");
+        int style = bold || (look != null && look.optDouble("weight", 700) >= 600) ? Typeface.BOLD : Typeface.NORMAL;
+        return Typeface.create("serif".equals(font) ? Typeface.SERIF : "mono".equals(font) ? Typeface.MONOSPACE : Typeface.SANS_SERIF, style);
+    }
+
+    /** The finished composition of the current phrase, in the style the owner chose in the app's Motion Studio (a poster: a widget cannot animate). */
+    private static boolean poster(Canvas canvas, JSONObject look, JSONObject chunk, int width, int height, float density, int ink, int dim, int accent) {
+        double bw = look.optDouble("W", 320), bh = look.optDouble("H", 190);
+        float pad = 8 * density, scale = (float) Math.min((width - 2 * pad) / bw, (height - 2 * pad) / bh), ox = (float) ((width - bw * scale) / 2), oy = (float) ((height - bh * scale) / 2);
+        JSONArray words = chunk.optJSONArray("words");
+        TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTypeface(face(look, false));
+        for (int i = 0; i < words.length(); i++) {
+            JSONObject w = words.optJSONObject(i);
+            paint.setTextSize(Math.max(6f, (float) (w.optDouble("p") * scale)));
+            paint.setColor(w.optInt("a") == 1 ? accent : ink);
+            if (w.optInt("a") != 1 && i < words.length() - 3) paint.setAlpha(190);
+            float cx = ox + (float) ((w.optDouble("x") + w.optDouble("w") / 2) * scale), cy = oy + (float) ((w.optDouble("y") + w.optDouble("h") / 2) * scale);
+            canvas.save();
+            canvas.translate(cx, cy);
+            canvas.rotate((float) w.optDouble("r"));
+            canvas.drawText(w.optString("t"), 0, -(paint.ascent() + paint.descent()) / 2f, paint);
+            canvas.restore();
+        }
+        return true;
+    }
+
     /** `surface` false when the widget's own layout already paints the rounded background. */
     static Bitmap render(Context context, JSONObject state, int width, int height, boolean surface) {
+        JSONObject look = AxxLyricsStore.readLook(context), palette = look == null ? null : look.optJSONObject("palette");
         boolean dark = AxxWidgetTheme.dark(context);
-        int background = dark ? 0xFF151922 : 0xFFFFFFFF, ink = dark ? 0xFFEDF0F6 : 0xFF202127, muted = dark ? 0xFFA7B0BF : 0xFF666A75;
+        // the owner's palette wins over the phone's day/night look; without one the widget keeps its normal colours
+        int background = colourOf(palette, "bg", dark ? 0xFF151922 : 0xFFFFFFFF), ink = colourOf(palette, "text", dark ? 0xFFEDF0F6 : 0xFF202127),
+            muted = colourOf(palette, "dim", dark ? 0xFFA7B0BF : 0xFF666A75), accent = colourOf(palette, "active", ACCENT);
         float density = context.getResources().getDisplayMetrics().density;
         float font = Math.min(1.3f, Math.max(0.85f, context.getResources().getConfiguration().fontScale));
         Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
@@ -123,6 +160,7 @@ public class AxxLyricsWidget extends AppWidgetProvider {
         float pad = 14 * density, room = width - 2 * pad;
         String message = message(context, state);
         if (message != null) {
+            words.setTypeface(face(look, false));
             words.setTextSize(14 * density * font);
             words.setColor(muted);
             StaticLayout layout = wrap(message, words, (int) room, 4);
@@ -130,9 +168,12 @@ public class AxxLyricsWidget extends AppWidgetProvider {
             return bitmap;
         }
         JSONArray lines = state.optJSONArray("lines");
-        int index = AxxLyricsStore.indexAt(lines, AxxLyricsStore.positionNow(state, System.currentTimeMillis()));
+        double positionNow = AxxLyricsStore.positionNow(state, System.currentTimeMillis());
+        JSONObject chunk = look != null && !look.optBoolean("reduced", false) ? AxxLyricsStore.chunkAt(look, state.optString("track_key", ""), positionNow * 1000) : null;
+        if (chunk != null && poster(canvas, look, chunk, width, height, density, ink, muted, accent)) return bitmap;
+        int index = AxxLyricsStore.indexAt(lines, positionNow);
         // header: the song, small
-        words.setTypeface(Typeface.DEFAULT);
+        words.setTypeface(face(look, false));
         words.setTextSize(11 * density * font);
         words.setColor(muted);
         String head = state.optString("title") + " · " + state.optString("artist");
@@ -141,10 +182,10 @@ public class AxxLyricsWidget extends AppWidgetProvider {
         String previous = index >= 1 ? lines.optJSONArray(index - 1).optString(1) : "", current = index >= 0 ? lines.optJSONArray(index).optString(1) : "♪",
             next1 = index + 1 < lines.length() ? lines.optJSONArray(index + 1).optString(1) : "", next2 = index + 2 < lines.length() ? lines.optJSONArray(index + 2).optString(1) : "";
         if (current.isEmpty()) current = "♪";
-        // the current line is as large as fits; the others are small context
         TextPaint big = new TextPaint(Paint.ANTI_ALIAS_FLAG), side = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        big.setTypeface(Typeface.DEFAULT_BOLD);
-        big.setColor(ACCENT);
+        big.setTypeface(face(look, true));
+        big.setColor(accent);
+        side.setTypeface(face(look, false));
         side.setTextSize(13 * density * font);
         StaticLayout up = previous.isEmpty() ? null : wrap(previous, withColor(side, muted, 0.55f), (int) room, 1);
         StaticLayout down1 = next1.isEmpty() ? null : wrap(next1, withColor(side, ink, 0.8f), (int) room, 2);
@@ -176,20 +217,16 @@ public class AxxLyricsWidget extends AppWidgetProvider {
         float density = context.getResources().getDisplayMetrics().density;
         int widthDp = options == null ? 250 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250);
         int heightDp = options == null ? 160 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 160);
-        float width = Math.max(150, widthDp) * density, height = Math.max(60, heightDp - 52) * density;   // the key row takes the rest
+        float width = Math.max(150, widthDp) * density, height = Math.max(100, heightDp) * density;
         float shrink = (float) Math.min(1.0, Math.sqrt(MAX_PIXELS / (double) (width * height)));
         JSONObject state = AxxLyricsStore.read(context);
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.axx_lyrics_widget);
-        views.setImageViewBitmap(R.id.lyr_image, render(context, state, Math.round(width * shrink), Math.round(height * shrink), false));
-        views.setContentDescription(R.id.lyr_image, description(context, state));
-        // the image and ↻ ask the PC again (and restart the self-repaint); "Cambiar estilo" opens the app's Motion Studio
-        PendingIntent refresh = PendingIntent.getBroadcast(context, 72, new Intent(context, AxxRefreshReceiver.class).setAction(AxxRefreshReceiver.ACTION)
-            .putExtra(AxxRefreshReceiver.EXTRA_WHAT, "lyrics"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        views.setOnClickPendingIntent(R.id.lyr_image, refresh);
-        views.setOnClickPendingIntent(R.id.lyr_sync, refresh);
-        views.setOnClickPendingIntent(R.id.lyr_style, PendingIntent.getActivity(context, 73, new Intent(context, MainActivity.class).setAction(Intent.ACTION_MAIN)
-            .putExtra(AxxShortcutWidget.EXTRA_TARGET, "lyrics-style").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-        AxxWidgetTheme.style(context, views, new int[]{R.id.lyr_sync}, new int[]{R.id.lyr_style});
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.axx_agents_widget);
+        views.setImageViewBitmap(R.id.axx_agents_image, render(context, state, Math.round(width * shrink), Math.round(height * shrink), true));
+        views.setViewVisibility(R.id.axx_agents_placeholder, View.GONE);
+        views.setContentDescription(R.id.axx_agents_image, description(context, state));
+        // one tap asks the PC again and (re)starts the self-repaint; the style, palette and typeface are chosen in the app's Motion Studio
+        views.setOnClickPendingIntent(R.id.axx_agents_root, PendingIntent.getBroadcast(context, 72,
+            new Intent(context, AxxRefreshReceiver.class).setAction(AxxRefreshReceiver.ACTION).putExtra(AxxRefreshReceiver.EXTRA_WHAT, "lyrics"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         return views;
     }
 

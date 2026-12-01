@@ -7,7 +7,7 @@
   if (!host) return;
   const KEYS = {layout: 'axx.mobile.widgets.v1', cache: 'axx.mobile.widgets.cache.v1', hidden: 'axx.mobile.widgets.hidden', sizes: 'axx.mobile.widgets.size.v1', acquire: 'axx.mobile.widgets.acquire', lyrics: 'axx.mobile.widgets.lyrics'};
   const DEFAULT_LAYOUT = ['touchpad', 'agents', 'chat', 'approvals'], MAX_WIDGETS = 16, FRESH_MS = 45000, ID = /^[a-z]+(:[a-z]+)?$/;
-  const PROVIDERS = ['claude', 'codex', 'antigravity'], LAUNCH_TARGETS = ['touchpad', 'chat', 'pc', 'lyrics-style'];
+  const PROVIDERS = ['claude', 'codex', 'antigravity'], LAUNCH_TARGETS = ['touchpad', 'chat', 'pc'];
   const LOCAL = [['touchpad', 'Touchpad'], ['chat', 'Chat con Axx'], ['tasks', 'Tareas'], ['files', 'Archivos'], ['lyrics', 'Letra']];
   const FALLBACK = [['agent:claude', 'Claude Code'], ['agent:codex', 'Codex'], ['agent:antigravity', 'Antigravity'], ['agents', 'Mis agentes'], ['music', 'Música'], ['telegram', 'Telegram'], ['approvals', 'Aprobaciones'], ['pc', 'Mi PC']];
   const asItem = ([id, title]) => ({id, title, kind: id.split(':')[0], provider: id.split(':')[1]});
@@ -233,7 +233,7 @@
     lyricsOn = value === true; write(KEYS.lyrics, lyricsOn);
     if (typeof transport?.setLyricsEnabled === 'function') Promise.resolve(transport.setLyricsEnabled({enabled: lyricsOn})).catch(() => {});
     if (!lyricsOn) lyr = {data: null, at: 0, loading: false};
-    paint(); if (lyricsOn) void refreshLyrics(true);
+    paint(); if (lyricsOn) { void refreshLyrics(true); pushLook(); }
   }
   async function refreshLyrics(force = false) {
     if (!lyricsOn || !online || !binding || lyr.loading || !layout.includes('lyrics') || document.hidden || (!force && Date.now() - lyr.at < 4500)) return;
@@ -244,9 +244,24 @@
       if (mine !== epoch || !data || typeof data.state !== 'string') return;
       const keep = data.state === 'same' && lyr.data?.lines;
       lyr.data = keep ? {...lyr.data, ...data, state: 'synced', lines: lyr.data.lines} : data; lyr.at = Date.now();
+      if (!keep) pushLook();
     } catch { if (mine === epoch && !lyr.data) lyr.data = {state: 'unavailable'}; }
     finally { lyr.loading = false; if (mine === epoch) paint(); }
   }
+  let lookKey = '', lookTimer = 0;
+  function pushLook() {
+    clearTimeout(lookTimer);
+    lookTimer = setTimeout(() => {
+      if (typeof transport?.updateWidgets !== 'function' || !lyricsOn || !binding || !window.AxxLyricStudio) return;
+      const poster = window.AxxLyricStudio.snapshot(lyr.data), look = poster || window.AxxLyricStudio.snapshot({lines: [{at: 0, text: 'x'}]});
+      const payload = look && {...look, trackKey: poster && lyr.data?.track_key ? lyr.data.track_key : '', chunks: poster ? look.chunks : []};
+      if (!payload) return;
+      const key = JSON.stringify([payload.trackKey, payload.style, payload.palette, payload.font, payload.weight, payload.chunks.length, payload.reduced]);
+      if (key === lookKey) return;
+      lookKey = key; Promise.resolve(transport.updateWidgets({lyricsLook: payload})).catch(() => { lookKey = ''; });
+    }, 400);
+  }
+  window.addEventListener('axxLyricLook', pushLook);
   setInterval(() => { if (!document.hidden && layout.includes('lyrics')) { void refreshLyrics(); paintLyricsLines(); } }, 600);
 
   const RENDER = {lyrics: renderLyrics, agents: renderAgents, music: renderMusic, telegram: renderTelegram, approvals: renderApprovals, pc: renderPc, touchpad: renderTouchpad, chat: renderChat, tasks: renderTasks, files: renderFiles};
@@ -414,9 +429,6 @@
     let target = '';
     try { target = (await transport.launchTarget())?.target; } catch { return; }
     if (!LAUNCH_TARGETS.includes(target)) return;
-    if (target === 'lyrics-style') {   // the Letra widget's "Estilo" key: the studio needs no connection (it falls back to the demo song)
-      goTo('pc'); window.AxxLyricStudio?.open({getData: () => lyr.data, getPosition: () => lyricsPosition() * 1000}); return;
-    }
     pendingTarget = target; clearTimeout(launchTimer);
     // Wait for the first authenticated snapshot; if the PC is unreachable, land on the PC pane and say why.
     launchTimer = setTimeout(() => { if (pendingTarget && !online) { pendingTarget = ''; goTo('pc'); status.textContent = 'Sin conexión con la PC: el widget no pudo abrir su función.'; } }, 8000);

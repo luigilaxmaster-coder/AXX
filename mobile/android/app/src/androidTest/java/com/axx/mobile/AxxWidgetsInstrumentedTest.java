@@ -444,10 +444,51 @@ public class AxxWidgetsInstrumentedTest {
                 assertEquals(300, AxxLyricsWidget.render(context, state, 300, 110).getWidth());
                 assertNotNull(AxxLyricsWidget.render(context, null, 400, 220));
             }
-            assertClickable(inflate(AxxLyricsWidget.views(context, AppWidgetManager.getInstance(context), 0)), new int[]{R.id.lyr_image, R.id.lyr_style, R.id.lyr_sync});
+            assertClickable(inflate(AxxLyricsWidget.views(context, AppWidgetManager.getInstance(context), 0)), new int[]{R.id.axx_agents_root});
             AxxLyricsWidget.setEnabled(context, true);
             AxxLyricsStore.write(context, state);
             drawToFile(inflate(AxxLyricsWidget.views(context, AppWidgetManager.getInstance(context), 0)), 305, 190, "lyrics.png");
+        } finally {
+            AxxLyricsStore.clear(context);
+            AxxLyricsWidget.setEnabled(context, before);
+        }
+    }
+
+    @Test public void lyricsLookIsValidatedAndPaintsAPosterInTheChosenStyleOrFallsBackHonestly() throws Exception {
+        boolean before = AxxLyricsWidget.enabled(context);
+        try {
+            AxxLyricsWidget.setEnabled(context, true);
+            String key = "0123456789abcdef";
+            JSONObject palette = new JSONObject().put("bg", "#1a0f0f").put("text", "#d99b8e").put("dim", "#8a5d55").put("active", "#fff1ec");
+            JSONArray words = new JSONArray().put(new JSONObject().put("t", "Cada").put("x", 10).put("y", 10).put("w", 120).put("h", 50).put("p", 55).put("r", 0).put("a", 0))
+                .put(new JSONObject().put("t", "palabra").put("x", 140).put("y", 10).put("w", 50).put("h", 150).put("p", 50).put("r", 90).put("a", 1));
+            JSONObject look = new JSONObject().put("version", 1).put("font", "serif").put("style", "architectural").put("W", 320).put("H", 190).put("weight", 700).put("palette", palette).put("trackKey", key)
+                .put("chunks", new JSONArray().put(new JSONObject().put("s", 0).put("e", 100000).put("style", "architectural").put("words", words)));
+            JSONObject state = AxxLyricsStore.merge(new JSONObject().put("state", "synced").put("track_key", key).put("title", "T").put("artist", "A").put("duration", 200).put("position", 10).put("playing", false)
+                .put("lines", new JSONArray().put(new JSONObject().put("at", 0).put("text", "Cada palabra"))), null, System.currentTimeMillis());
+            AxxLyricsStore.write(context, state);
+            AxxLyricsStore.writeLook(context, look);
+            Bitmap poster = AxxLyricsWidget.render(context, state, 600, 400, true);
+            assertEquals(0xFF1A0F0F, poster.getPixel(300, 4));   // the owner's palette, not the phone's day/night colours
+            assertEquals(key, AxxLyricsStore.readLook(context).getString("trackKey"));
+            assertNotNull(AxxLyricsStore.chunkAt(AxxLyricsStore.readLook(context), key, 5000));
+            assertNull(AxxLyricsStore.chunkAt(AxxLyricsStore.readLook(context), "ffffffffffffffff", 5000));   // another song: no poster, the plain view is used
+            assertNull(AxxLyricsStore.chunkAt(AxxLyricsStore.readLook(context), key, 500000));
+            assertEquals(600, AxxLyricsWidget.render(context, AxxLyricsStore.merge(new JSONObject().put("state", "synced").put("track_key", "ffffffffffffffff").put("lines", new JSONArray().put(new JSONObject().put("at", 0).put("text", "x"))), null, 1), 600, 400, true).getWidth());
+            // hostile looks are rejected as a whole
+            for (String bad : new String[]{"{\"version\":2}", "{\"version\":1,\"font\":\"comic\",\"style\":\"echo\",\"W\":320,\"H\":190,\"weight\":700,\"palette\":{}}"}) {
+                try { AxxLyricsStore.writeLook(context, new JSONObject(bad)); fail("invalid look accepted"); } catch (IllegalArgumentException expected) { /* closed shapes */ }
+            }
+            JSONObject evilColour = new JSONObject(look.toString());
+            evilColour.getJSONObject("palette").put("bg", "red; drop table");
+            try { AxxLyricsStore.writeLook(context, evilColour); fail("bad colour accepted"); } catch (IllegalArgumentException expected) { /* validated */ }
+            JSONObject badRotation = new JSONObject(look.toString());
+            badRotation.getJSONArray("chunks").getJSONObject(0).getJSONArray("words").getJSONObject(0).put("r", 45);
+            assertEquals(0, AxxLyricsStore.sanitizeLook(badRotation).getJSONArray("chunks").length());   // a chunk with an unsupported turn is dropped, not drawn
+            assertEquals("Cada", AxxLyricsStore.sanitizeLook(look).getJSONArray("chunks").getJSONObject(0).getJSONArray("words").getJSONObject(0).getString("t"));
+            drawToFile(inflate(AxxLyricsWidget.views(context, AppWidgetManager.getInstance(context), 0)), 305, 190, "lyrics_poster.png");
+            AxxLyricsWidget.setEnabled(context, false);
+            assertNull(AxxLyricsStore.readLook(context));   // turning the lyrics off deletes the look and the song
         } finally {
             AxxLyricsStore.clear(context);
             AxxLyricsWidget.setEnabled(context, before);

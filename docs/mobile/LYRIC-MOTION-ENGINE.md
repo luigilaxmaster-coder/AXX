@@ -37,7 +37,7 @@ Headless Chromium with a software canvas at 390×844: **0.13 ms average, 0.8 ms 
 ## Evidence
 `build/lyric-motion/*.png` (six styles × three timestamps) are written by the browser test from the real canvas. Recorded video was not produced.
 
-## Cómo cambiar el estilo (Android 0.2.26)
-- **Desde el widget «Axx · Letra»:** la tecla **Cambiar estilo** abre la app directamente en el Motion Studio (sin necesitar la PC: sin letra en vivo usa la demostración).
-- **Dentro del Studio:** toca el lienzo, o el botón **Siguiente estilo**, para pasar a Adaptativo → Architectural → Typo Stack → Word Cascade → Beat Impact → Echo → Minimal; el selector «Estilo» lo sigue y la elección se guarda.
-- **Desde la tarjeta Letra** del tablero: botón «Motion Studio».
+## Estilo, paleta y tipografía: se eligen solo en la app (Android 0.2.27)
+- **Dónde se cambia:** únicamente en el **Motion Studio** de la app (botón en la tarjeta «Letra»). Toca el lienzo o «Siguiente estilo» para recorrer Adaptativo → Architectural → Typo Stack → Word Cascade → Beat Impact → Echo → Minimal; el selector, la paleta y la tipografía también están ahí. El widget **no tiene** ningún control de estilo.
+- **Cómo lo aplica el widget:** un widget no puede animarse, pero sí dibujar el **cartel de la frase actual**. La app calcula con el mismo motor la composición final de cada frase (el estilo que elegiste, o el que el director elige frase a frase) y se la entrega al widget con la paleta y la tipografía; el widget la dibuja y la cambia al avanzar la canción. Los datos se validan (colores, rangos, solo giros de 0°/±90°, solo los estilos del motor) y viven en almacenamiento privado; apagar las letras los borra.
+- **Límite honesto:** el cartel de una canción lo calcula la app, así que existe cuando la app ha recibido esa letra al menos una vez. Si la canción cambia con la app cerrada, el widget muestra su vista de líneas normal, ya con tu paleta y tu tipografía, hasta que abras la app. Con «reducir movimiento» activado en el Studio, el widget también usa la vista de líneas.
