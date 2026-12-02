@@ -172,14 +172,48 @@ def _prepare_http_request(provider: dict, body: dict):
         system = []
         converted = []
         for message in messages:
-            if message['role'] == 'system':
+            role = message['role']
+            if role == 'system':
                 if not isinstance(message['content'], str):
                     raise RequestError('Anthropic system content must be text')
                 system.append(message['content'])
                 continue
+            if role == 'tool':
+                tool_use_id = message.get('tool_call_id')
+                if not isinstance(tool_use_id, str) or not tool_use_id:
+                    raise RequestError('Anthropic tool message requires tool_call_id')
+                tool_content = message.get('content', '')
+                if not isinstance(tool_content, str):
+                    tool_content = json.dumps(tool_content, ensure_ascii=False)
+                block = {'type': 'tool_result', 'tool_use_id': tool_use_id, 'content': tool_content}
+                if converted and converted[-1]['role'] == 'user' and isinstance(converted[-1]['content'], list) and all(
+                        isinstance(item, dict) and item.get('type') == 'tool_result' for item in converted[-1]['content']):
+                    converted[-1]['content'].append(block)
+                else:
+                    converted.append({'role': 'user', 'content': [block]})
+                continue
+            if role == 'assistant' and message.get('tool_calls'):
+                blocks = []
+                if isinstance(message.get('content'), str) and message['content']:
+                    blocks.append({'type': 'text', 'text': message['content']})
+                for tc in message['tool_calls']:
+                    fn = tc.get('function') if isinstance(tc, dict) else None
+                    if not isinstance(fn, dict) or not isinstance(fn.get('name'), str):
+                        continue
+                    raw_args = fn.get('arguments', '{}')
+                    try:
+                        parsed_input = json.loads(raw_args) if isinstance(raw_args, str) else (raw_args if isinstance(raw_args, dict) else {})
+                    except Exception:
+                        parsed_input = {}
+                    if not isinstance(parsed_input, dict):
+                        parsed_input = {}
+                    blocks.append({'type': 'tool_use', 'id': str(tc.get('id') or 'tool_call'),
+                                   'name': fn['name'], 'input': parsed_input})
+                converted.append({'role': 'assistant', 'content': blocks})
+                continue
             content = message['content']
             if isinstance(content, str):
-                converted.append(message)
+                converted.append({'role': role, 'content': content})
                 continue
             blocks = []
             for part in content:
@@ -199,7 +233,7 @@ def _prepare_http_request(provider: dict, body: dict):
                     blocks.append({'type': 'image', 'source': {'type': 'base64', 'media_type': match.group(1), 'data': match.group(2)}})
                 else:
                     raise RequestError('Unsupported Anthropic message content block')
-            converted.append({'role': message['role'], 'content': blocks})
+            converted.append({'role': role, 'content': blocks})
         body['system'] = '\n\n'.join(system)
         if body['system'] and provider.get('prompt_caching', True) is not False:
             ttl = provider.get('cache_ttl')

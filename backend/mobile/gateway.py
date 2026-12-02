@@ -783,9 +783,12 @@ class MobileGateway:
                     t_cmd = tool_receipt.get('command_id') or 'herramienta'
                     t_op = tool_receipt.get('operation_id') or task_id
                     if t_state == 'succeeded' and tool_receipt.get('postconditions_passed') is True:
-                        out_str = json.dumps(tool_receipt.get('output'), ensure_ascii=False)[:8000]
-                        receipt_note = f'Ejecutado y verificado en la PC ({t_cmd}):\n{out_str}'
                         self.emit_event('operation.changed', {'_device_id': device_id, 'operation_id': t_op, 'state': 'succeeded', 'phase': 'succeeded', 'summary': t_cmd})
+                        if result.get('axx_tool_continuation') is True and isinstance(answer, str) and answer.strip():
+                            receipt_note = ''
+                        else:
+                            out_str = json.dumps(tool_receipt.get('output'), ensure_ascii=False)[:8000]
+                            receipt_note = f'Ejecutado y verificado en la PC ({t_cmd}):\n{out_str}'
                     elif t_state == 'awaiting_approval':
                         receipt_note = f'Acción preparada en la PC ({t_cmd}). Requiere aprobación en la PC. Operación: {t_op}.'
                         self.emit_event('operation.changed', {'_device_id': device_id, 'operation_id': t_op, 'state': 'awaiting_approval', 'phase': 'awaiting_approval', 'summary': t_cmd})
@@ -793,7 +796,8 @@ class MobileGateway:
                         err_text = (tool_receipt.get('error') or {}).get('message') or f'Estado: {t_state}'
                         receipt_note = f'La herramienta no se confirmó ({t_cmd}): {err_text}.'
                         self.emit_event('operation.changed', {'_device_id': device_id, 'operation_id': t_op, 'state': t_state, 'phase': 'failed', 'summary': t_cmd})
-                    answer = (answer.strip() + '\n\n' + receipt_note).strip() if isinstance(answer, str) and answer.strip() else receipt_note
+                    if receipt_note:
+                        answer = (answer.strip() + '\n\n' + receipt_note).strip() if isinstance(answer, str) and answer.strip() else receipt_note
                 if not isinstance(answer, str):
                     raise ValueError('The engine did not return a conversation response')
                 ans_msg = {'id':task_id+':assistant', 'role':'assistant', 'text':answer, 'at':time.time()*1000}

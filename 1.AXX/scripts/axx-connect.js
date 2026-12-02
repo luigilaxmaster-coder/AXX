@@ -362,6 +362,25 @@
             else if (i.action === 'size') c.setSize(i.size, true);
             output = {settings:{...Axx.app.store.data.settings},canonical:JSON.parse(localStorage.getItem('axx-studio-v2') || 'null'),finish:Axx.app.renderer.getFinish(),size:c.bodySizePreference};
             verified = i.action === 'settings' ? ['form','palette','motionStyle'].every(k => !Object.hasOwn(i,k) || (output.settings[k] === i[k] && output.canonical?.[k] === i[k])) : i.action === 'finish' ? output.finish === i.finish : i.action === 'size' ? output.size === i.size : true;
+        } else if (task.command_id === 'axx.ui.magic_pen') {
+            const mp = Axx.magicPen;
+            if (!mp) throw new Error('Magic Pen no está inicializado en la interfaz nativa.');
+            if (i.action === 'close') {
+                mp.close?.();
+            } else if (i.action === 'open') {
+                if (!mp.active) await mp.open?.();
+            } else if (['explain', 'diagram', 'scene_3d', 'guide'].includes(i.action)) {
+                if (!mp.active) await mp.open?.();
+                const promptText = (i.question || '').trim() || (i.action === 'scene_3d' ? 'Genera una escena 3D editable explicativa.' : i.action === 'diagram' ? 'Explica esto con un diagrama claro.' : i.action === 'guide' ? 'Señala paso a paso dónde debo pulsar.' : 'Explica visualmente el contenido seleccionado.');
+                const format = i.action === 'guide' ? 'guide' : 'presentation';
+                const qInput = document.getElementById('mp-question');
+                if (qInput) qInput.value = promptText;
+                if (mp.doc && typeof mp.ask === 'function') {
+                    void mp.ask(promptText, { format });
+                }
+            }
+            output = {active: Boolean(mp.active), has_document: Boolean(mp.doc), analysis_pending: Boolean(mp.analysisPending), action: i.action, question: i.question || ''};
+            verified = i.action === 'close' ? !output.active : i.action === 'status' ? true : output.active;
         } else {
             throw new Error('Este control requiere intervención en el panel de Axx; no se ha ejecutado.');
         }
@@ -381,7 +400,8 @@
                 'axx.ui.stopwatch': typeof Axx.utilities?.toggleWatch === 'function',
                 'axx.ui.dictation': typeof Axx.voice13?.stop === 'function',
                 'axx.ui.screen': typeof Axx.actions?.screen?.stop === 'function',
-                'axx.ui.identity': typeof Axx.stability20?.updateSettings === 'function' && typeof Axx.symbiosis?.applyFinish20 === 'function'
+                'axx.ui.identity': typeof Axx.stability20?.updateSettings === 'function' && typeof Axx.symbiosis?.applyFinish20 === 'function',
+                'axx.ui.magic_pen': typeof Axx.magicPen?.open === 'function'
             };
             const batch = await api('POST', 'ui/claim', {handlers:Object.keys(available).filter(key => available[key])});
             for (const task of batch.tasks || []) {

@@ -1017,7 +1017,15 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                     'tool_call_id': cid_tool,
                                     'content': json.dumps(r_item, ensure_ascii=False, default=str)[:8000],
                                 })
-                            allow_more_tools = tool_rounds < chat_tools.MAX_TOOL_ROUNDS and total_calls < chat_tools.MAX_TOOL_CALLS_PER_TURN
+                            has_uncertain_or_approval = any(
+                                isinstance(r_item, dict) and r_item.get('state') in ('unknown', 'awaiting_approval', 'cancelled')
+                                for r_item in round_receipts
+                            )
+                            allow_more_tools = (
+                                not has_uncertain_or_approval
+                                and tool_rounds < chat_tools.MAX_TOOL_ROUNDS
+                                and total_calls < chat_tools.MAX_TOOL_CALLS_PER_TURN
+                            )
                             cont_gen = dict(envelope.get('generation', {}))
                             if not allow_more_tools:
                                 cont_gen.pop('tools', None)
