@@ -4,15 +4,19 @@ param(
     [string]$OutputDir = "C:\Users\luigi\.codex\worktrees\axx-omnis\axx2\build\omnis\increment-09"
 )
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Continue"
 $env:NO_PROXY = "127.0.0.1,localhost"
 $log = Join-Path $OutputDir "stage-de-chain.log"
 "=== STAGE D (30m) + STAGE E (2h) CHAIN STARTED $(Get-Date -Format o) ===" | Out-File -FilePath $log -Append -Encoding utf8
 
-# Stop any lingering 0.23.15 process so the single-instance mutex is free for 0.23.16 candidate testing
+# Stop any lingering Axx process so the single-instance mutex is free for 0.23.16 candidate testing
 # (installed 0.23.15 files on disk are NEVER modified)
 Get-Process -Name "Axx" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 3
+
+Remove-Item (Join-Path $OutputDir "stage-d-1800s-telemetry.jsonl") -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $OutputDir "stage-d-1800s-probes.jsonl") -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $OutputDir "stage-d-1800s-receipt.json") -ErrorAction SilentlyContinue
 
 "--- Launching Stage D (1800s) on $CandidateExe ---" | Out-File -FilePath $log -Append -Encoding utf8
 & python "$Worktree\scripts\run-omnis-stage-de.py" `

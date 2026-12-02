@@ -145,7 +145,7 @@ def main() -> int:
         env["AXX_ISOLATED_ACCEPTANCE"] = "1"
         launched_proc = subprocess.Popen([str(args.candidate_exe)], env=env)
         target_pid = launched_proc.pid
-        time.sleep(8.0)
+        time.sleep(15.0)
 
     t0 = time.monotonic()
     last_sample_t = t0
