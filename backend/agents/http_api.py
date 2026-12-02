@@ -32,6 +32,7 @@ from backend.agents.forgotten_work import audit_forgotten_work
 from backend.agents.mutable_handoff import MutableHandoffCoordinator
 from backend.agents.evolution_engine import EvolutionEngine
 from backend.agents.self_development import SelfDevelopmentPipeline
+from backend.agents.engineering_supervisor import EngineeringSupervisor
 from backend.agents.magic_pen_live import generate_live_guide_plan, reanchor_guide_step
 from backend.agents.anticipation_m15 import evaluate_anticipation, evaluate_m15_source_planning_ready
 from backend.inference.tier_router import IntelligenceTierRouter
@@ -195,6 +196,7 @@ class EvolutionHttpRuntime:
         self.mutable_handoff = MutableHandoffCoordinator(omnis_db)
         self.evolution = EvolutionEngine(omnis_db)
         self.self_dev = SelfDevelopmentPipeline(omnis_db)
+        self.supervisor = EngineeringSupervisor(self.base_dir / 'infinity_supervisor.db')
 
     def omnis_overview(self) -> dict[str, Any]:
         """Unified live snapshot of OMNIS cognitive state for Desktop, Notch, Avatar, and Mobile."""
@@ -266,6 +268,7 @@ class EvolutionHttpRuntime:
         self.code_lsp.close()
         self.code_dap.close()
         for svc in (
+            self.supervisor,
             self.autopilot,
             self.mutable_handoff,
             self.evolution,
@@ -573,6 +576,15 @@ class EvolutionHTTP:
             return True
         if path == '/axx-api/agents/v1/omnis/evolution/status':
             self.handler._send_json(200, self.rt.evolution.summary())
+            return True
+        if path == '/axx-api/agents/v1/supervisor/status':
+            self.handler._send_json(200, self.rt.supervisor.status())
+            return True
+        if path == '/axx-api/agents/v1/supervisor/tasks':
+            self.handler._send_json(200, {'tasks': self.rt.supervisor.list_tasks()})
+            return True
+        if path == '/axx-api/agents/v1/supervisor/agents':
+            self.handler._send_json(200, {'agents': self.rt.supervisor.list_agents()})
             return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution GET endpoint: {path}'}})
@@ -2337,6 +2349,28 @@ class EvolutionHTTP:
                 assigned_agent=body.get('assigned_agent'),
             )
             self.handler._send_json(200, {'proposal': res})
+            return True
+        if path == '/axx-api/agents/v1/supervisor/tasks/create':
+            res = self.rt.supervisor.create_task(
+                body['task_id'],
+                body['objective'],
+                body.get('requirements') or [],
+                dependencies=body.get('dependencies'),
+                priority=int(body.get('priority', 50)),
+                worktree_path=body.get('worktree_path'),
+                branch_name=body.get('branch_name'),
+                budget_usd=float(body.get('budget_usd', 0.25)),
+                requires_llm=bool(body.get('requires_llm', True)),
+            )
+            self.handler._send_json(200, {'task': res})
+            return True
+        if path == '/axx-api/agents/v1/supervisor/tasks/control':
+            res = self.rt.supervisor.control_task(body['task_id'], body['action'])
+            self.handler._send_json(200, {'task': res})
+            return True
+        if path == '/axx-api/agents/v1/supervisor/tasks/assign':
+            res = self.rt.supervisor.assign_task(body['task_id'], body['agent_id'])
+            self.handler._send_json(200, {'task': res})
             return True
         if path == '/axx-api/spatial/v2/diorama/qa':
             qa = evaluate_diorama_qa(body['scene'])

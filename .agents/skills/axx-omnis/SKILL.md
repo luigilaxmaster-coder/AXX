@@ -44,3 +44,8 @@ Informe conciso: objetivo, SHA, cambios, evidencias, PASS_SOURCE/PASS_FIXTURE/PA
 - LiveGuide reutiliza GuidePlan y guarda postcondiciones observadas. Un Invoke entregado puede permanecer `unknown` en su journal aunque una lectura UIA separada pruebe el estado de la guía. No reinterpretar esa prueba como reconciliación automática ni repetir el clic.
 - Workshop permite incidentes con fallo/corrección comprobados y comparación de transformaciones puras con al menos tres casos nuevos. Esas pruebas no acreditan aprendizaje general, canary productivo o autodesarrollo instalado.
 - `scripts/verify-omnis-native-host.py --operational-only` genera un recibo separado de guía/handoff local; no certifica VS01 en esa ejecución. El GuidePlan de aceptación está rotulado como fixture de configuración, con ventana, overlay, broker, postcondición y transporte ACT reales.
+
+## Project Infinity y Ensayo Compartido de 8 Horas
+- Consultar `docs/omnis/PROJECT-INFINITY.md`, `ENGINEERING-SUPERVISOR.md`, `MULTI-AGENT-HANDOFF.md`, `OFFLINE-OPERATION.md` y `CODEX-SOAK-HANDOFF.md`.
+- Antes de iniciar un soak test de 8 h, comprobar SIEMPRE si ya existe un proceso `run-omnis-8h-soak.py` activo o `build/omnis/soak-8h/soak-status.json` (`active: true`); nunca duplicar ensayos ni modificar el candidato congelado durante la prueba.
+- El supervisor residente `AXX-Engineering-Supervisor` (`scripts/supervisor-service.ps1`, `scripts/axx-supervisor.py`) sincroniza atómicamente `build/omnis/soak-8h/` y las 8 vistas derivadas en `build/omnis/infinity-views/` desde `%LOCALAPPDATA%\Axx\evolution3\infinity_supervisor.db` sin consumir créditos de pago.
