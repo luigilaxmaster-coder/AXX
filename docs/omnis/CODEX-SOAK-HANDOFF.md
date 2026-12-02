@@ -11,24 +11,43 @@
 - **Flags OMNIS activos en `%LOCALAPPDATA%\Axx\state.db`**: `omnis_core_v1`, `omnis_sentinel_v1`, `omnis_active_v1`, `omnis_overseer_v1`, `omnis_continuity_v1` (`omnis_cua_read_v1=False`).
 - **Credenciales DPAPI**: `axx 11` (Ollama Cloud `gemma4:31b`) y `axx1` (Claude Console `claude-sonnet-5-5`) en `STORED_PROTECTED`.
 
-## 2. Comandos exactos para Codex (ejecución desatendida)
-- **Iniciar soak test de 8 horas reales** (con `Axx.exe` instalado en ejecución):
-  ```powershell
-  Start-Process pythonw -ArgumentList "C:\Users\luigi\.codex\worktrees\axx-omnis\axx2\scripts\run-omnis-8h-soak.py", "--hours", "8", "--interval-seconds", "60", "--mobile-host", "192.168.7.218", "--mobile-port", "51598"
-  ```
-- **Consultar progreso en vivo**:
-  ```powershell
-  Get-Content C:\Users\luigi\.codex\worktrees\axx-omnis\axx2\build\omnis\increment-07\soak-8h-native.jsonl -Tail 5
-  ```
-- **Detener limpiamente**:
-  ```powershell
-  Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'run-omnis-8h-soak\.py' } | ForEach-Object { Stop-Process -Id $_.ProcessId }
-  ```
+## 2. Comandos del monitor independiente
 
-## 3. Presupuesto, criterios de aceptación y evidencia
-- **Consumo de créditos de pago durante las 8 h**: `$0.00` (solo monitoreo del host nativo, backend, Mobile Gateway y cargas deterministas). Presupuestos de aceptación conservados: Ollama `$0.25` (gastado `$0.000077` + reserva `axxx3` `$0.000413`), Claude `$0.50` (gastado `$0.001874` + previo `$0.003456`).
-- **Ruta de evidencia durable**: `build/omnis/increment-07/soak-8h-native.jsonl`.
-- **Criterios de aprobación**: `elapsed_hours >= 8.0`, `cumulative_errors == 0`, `host_alive == true`, `backend_alive == true`, `backend_tcp_ok == true`, sin fuga sostenida de RAM/handles ni corrupción de `state.db` / `omnis_cognitive.db`.
+Desde la raíz del worktree, con el candidato instalado abierto. Para cada ensayo use un nombre de archivo nuevo.
+
+```powershell
+$script = (Resolve-Path scripts/run-omnis-8h-soak.py).Path
+$out = Join-Path (Get-Location).Path 'build/omnis/increment-07/codex-soak-8h-native.jsonl'
+$argList = @('"' + $script + '"','--hours','8','--interval-seconds','60',
+  '--expected-host-sha256','2bf992fb8ef753ed39c8bfced310c4ac3d4de44fa933cb53adaf9519cbd0c0ad',
+  '--expected-backend-sha256','e4fb70a7bd1315ea1ed65acc370d0f765a8f38f45dcad443140be240783c7ec4',
+  '--out','"' + $out + '"')
+Start-Process -FilePath (Get-Command python).Source -ArgumentList $argList -WindowStyle Hidden `
+  -RedirectStandardOutput "$out.stdout" -RedirectStandardError "$out.stderr" -PassThru
+```
+
+Consulta y detención cooperativa del ensayo actual.
+
+```powershell
+Get-Content -LiteralPath $out -Tail 3
+$monitor = (Get-Content -LiteralPath $out -TotalCount 1 | ConvertFrom-Json).monitor_pid
+Get-CimInstance Win32_Process -Filter "ProcessId=$monitor" | Select-Object ProcessId,CreationDate,CommandLine
+New-Item -ItemType File -Path ([IO.Path]::ChangeExtension($out, '.stop'))
+```
+
+El marcador solicita detener solo el monitor. Un archivo sin evento terminal requiere
+comprobar su PID y stderr. Conserve el recibo y use otro nombre al iniciar un ensayo nuevo.
+
+## 3. Evidencia y alcance
+
+El monitor verifica ambos hashes al iniciar, exige los dueños reales de los listeners
+del backend y gateway, comprueba PID, fecha de creación y UUID de backend, detecta
+huecos de muestreo y comprueba las dos bases SQLite al principio y al cierre.
+Registra CPU acumulada, RSS, hilos y handles de host, backend y WebView.
+`PASS_8H_HOST_MONITOR` exige 28.800 segundos medidos y cero fallos del monitor.
+Las cargas funcionales, el tráfico autenticado del teléfono, GPU y el análisis
+de tendencia de memoria/handles requieren evidencia adicional. El monitor genera
+cero llamadas de inferencia y cero efectos de aplicación.
 
 ## 4. Recuperación y pendientes G0–G12
 - **Backup completo**: `%LOCALAPPDATA%\Axx\backups\pre-omnis-0.23.15-full-20261201\` (11 bases SQLite con `PRAGMA integrity_check = ok`) + binarios previos en `%LOCALAPPDATA%\Programs\Axx.pre-0.23.15-20261201\`.
