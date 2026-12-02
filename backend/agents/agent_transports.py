@@ -48,11 +48,19 @@ class CodexTransportAdapter:
             cmd = ['powershell', '-NoProfile', '-Command', f'& "{self.binary}" --version'] if self.binary.lower().endswith('.ps1') else [self.binary, '--version']
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
             ver = (proc.stdout or proc.stderr).strip().splitlines()[0] if (proc.stdout or proc.stderr).strip() else None
+            auth_cmd = ['powershell', '-NoProfile', '-Command', f'& "{self.binary}" login status'] if self.binary.lower().endswith('.ps1') else [self.binary, 'login', 'status']
+            auth_proc = subprocess.run(auth_cmd, capture_output=True, text=True, timeout=10)
+            auth_text = (auth_proc.stdout or auth_proc.stderr).strip()
+            auth_ok = auth_proc.returncode == 0 and 'logged in' in auth_text.lower()
+            state = 'AVAILABLE' if (proc.returncode == 0 and auth_ok) else ('AUTH_REQUIRED' if proc.returncode == 0 else _classify_cli_error(proc.stderr, proc.returncode))
             return {
                 'agent_id': 'codex',
-                'state': 'AVAILABLE' if proc.returncode == 0 else _classify_cli_error(proc.stderr, proc.returncode),
+                'state': state,
                 'binary': self.binary,
                 'version': ver,
+                'cli_installed': proc.returncode == 0,
+                'auth_verified': auth_ok,
+                'auth_detail': auth_text[:120],
                 'capabilities': ['codex_exec', 'git_worktree', 'structured_output'],
             }
         except Exception as exc:
