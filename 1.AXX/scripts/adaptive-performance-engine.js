@@ -1,7 +1,9 @@
-/* AXX Adaptive Performance Engine (`Axx.performance`) — Incremento 08
- * Dynamically adapts render cadence, pixel ratio cap, and background telemetry
- * across ACTIVE, AMBIENT, BACKGROUND, IDLE, and RECOVERY profiles without
- * degrading Optical Glass, tentacles, 3D visual quality, or cognitive services.
+/* AXX Adaptive Performance Engine 2.0 (`Axx.performance`) — Incremento 09
+ * Adapts render cadence, pixel ratio cap, and background telemetry across
+ * ACTIVE, AMBIENT, IDLE, BACKGROUND, and RECOVERY profiles with hysteresis,
+ * native window/overlay effective visibility (not just document.hidden),
+ * visual guidance protection, scene complexity awareness, and zero visual
+ * degradation of Optical Glass, tentacles, or 3D quality.
  */
 (function (root, factory) {
   const api = factory(root);
@@ -71,45 +73,87 @@
     const activeWindowMs = Number(opts.activeWindowMs) || 3500;
     const idleWindowMs = Number(opts.idleWindowMs) || 45000;
     const recoveryHeapMb = Number(opts.recoveryHeapMb) || 380;
+    const downgradeHysteresisMs = Number(opts.downgradeHysteresisMs ?? 1500);
     const nowFn = typeof opts.now === 'function' ? opts.now : () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const hiddenFn = typeof opts.isHidden === 'function' ? opts.isHidden : () => (typeof document !== 'undefined' ? Boolean(document.hidden) : false);
 
     let lastInteraction = nowFn();
+    let lastTransitionAt = nowFn();
     let surfaceHidden = false;
-    let activeMotionLocks = new Set();
+    let nativeWindowVisible = true;
+    let guidanceOverlayActive = false;
+    let sceneComplexity = 'normal'; // 'low' | 'normal' | 'high'
+    let interactionLatencyMs = 0;
+    const activeMotionLocks = new Set();
     let currentProfile = PROFILES.ACTIVE;
     let recoveryActive = false;
     let recoveryCount = 0;
+    let transitionsCount = 0;
     const listeners = new Set();
-    const managedIntervals = new Map(); // id -> { handle, ownerId, paused }
+    const managedIntervals = new Map();
 
-    function setProfile(next) {
+    const RANK = { BACKGROUND: 0, IDLE: 1, RECOVERY: 2, AMBIENT: 3, ACTIVE: 4 };
+
+    function setProfile(next, forceImmediate = false) {
       if (currentProfile.name === next.name) return currentProfile;
+      const now = nowFn();
+      const isDowngrade = RANK[next.name] < RANK[currentProfile.name];
+      // Hysteresis prevents rapid oscillation when stepping down, while upgrades to ACTIVE/BACKGROUND are immediate.
+      if (isDowngrade && !forceImmediate && next.name !== 'BACKGROUND' && (now - lastTransitionAt) < downgradeHysteresisMs) {
+        return currentProfile;
+      }
       const prev = currentProfile;
       currentProfile = next;
+      lastTransitionAt = now;
+      transitionsCount++;
       for (const fn of listeners) {
         try { fn(currentProfile, prev); } catch {}
       }
       return currentProfile;
     }
 
-    function markInteraction(reason = 'input') {
+    function isEffectivelyHidden() {
+      // Never suspend a surface providing active visual guidance (e.g., Magic Pen live overlay).
+      if (guidanceOverlayActive) return false;
+      return Boolean(hiddenFn() || surfaceHidden || !nativeWindowVisible);
+    }
+
+    function markInteraction(reason = 'input', latencyMs = null) {
       lastInteraction = nowFn();
-      if (!hiddenFn() && !surfaceHidden) {
-        evaluate();
+      if (Number.isFinite(latencyMs) && latencyMs >= 0) {
+        interactionLatencyMs = Math.round(latencyMs * 10) / 10;
+      }
+      if (!isEffectivelyHidden()) {
+        evaluate(true);
       }
       return reason;
     }
 
     function setSurfaceHidden(hidden) {
       surfaceHidden = Boolean(hidden);
-      evaluate();
+      evaluate(true);
+    }
+
+    function setNativeWindowVisible(visible) {
+      nativeWindowVisible = Boolean(visible);
+      evaluate(true);
+    }
+
+    function setGuidanceOverlayActive(active) {
+      guidanceOverlayActive = Boolean(active);
+      evaluate(true);
+    }
+
+    function setSceneComplexity(level) {
+      if (['low', 'normal', 'high'].includes(level)) {
+        sceneComplexity = level;
+      }
     }
 
     function setMotionLock(key, active) {
       if (active) activeMotionLocks.add(String(key));
       else activeMotionLocks.delete(String(key));
-      evaluate();
+      evaluate(true);
     }
 
     function checkMemoryPressure() {
@@ -138,21 +182,21 @@
       return recoveryActive;
     }
 
-    function evaluate() {
-      if (hiddenFn() || surfaceHidden) {
-        return setProfile(PROFILES.BACKGROUND);
+    function evaluate(forceImmediate = false) {
+      if (isEffectivelyHidden()) {
+        return setProfile(PROFILES.BACKGROUND, true);
       }
       if (checkMemoryPressure()) {
-        return setProfile(PROFILES.RECOVERY);
+        return setProfile(PROFILES.RECOVERY, true);
       }
       const elapsed = Math.max(0, nowFn() - lastInteraction);
-      if (elapsed < activeWindowMs || activeMotionLocks.size > 0) {
-        return setProfile(PROFILES.ACTIVE);
+      if (elapsed < activeWindowMs || activeMotionLocks.size > 0 || guidanceOverlayActive) {
+        return setProfile(PROFILES.ACTIVE, true);
       }
       if (elapsed < idleWindowMs) {
-        return setProfile(PROFILES.AMBIENT);
+        return setProfile(PROFILES.AMBIENT, forceImmediate);
       }
-      return setProfile(PROFILES.IDLE);
+      return setProfile(PROFILES.IDLE, forceImmediate);
     }
 
     function getTargetFps(quality = 'balanced', isInteractingOverride = false) {
@@ -161,7 +205,11 @@
       if (isInteractingOverride && profile.name !== 'RECOVERY') {
         return quality === 'eco' ? PROFILES.ACTIVE.ecoFps : PROFILES.ACTIVE.targetFps;
       }
-      return quality === 'eco' ? profile.ecoFps : profile.targetFps;
+      let fps = quality === 'eco' ? profile.ecoFps : profile.targetFps;
+      if (sceneComplexity === 'high' && profile.name === 'AMBIENT') {
+        fps = Math.min(fps, 24);
+      }
+      return fps;
     }
 
     function shouldPoll(allowWhenHidden = false) {
@@ -210,25 +258,34 @@
     function getStatus() {
       const profile = evaluate();
       return {
+        version: '2.0',
         profile: profile.name,
         targetFps: profile.targetFps,
         pixelRatioCap: profile.pixelRatioCap,
         telemetryMultiplier: profile.telemetryMultiplier,
         pauseRender: profile.pauseRender,
+        nativeWindowVisible,
+        guidanceOverlayActive,
+        sceneComplexity,
+        interactionLatencyMs,
         recoveryCount,
+        transitionsCount,
         activeMotionLocks: [...activeMotionLocks],
         managedIntervals: managedIntervals.size,
       };
     }
 
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-      document.addEventListener('visibilitychange', () => evaluate());
+      document.addEventListener('visibilitychange', () => evaluate(true));
     }
 
     return {
       PROFILES,
       markInteraction,
       setSurfaceHidden,
+      setNativeWindowVisible,
+      setGuidanceOverlayActive,
+      setSceneComplexity,
       setMotionLock,
       evaluate,
       getProfile: () => evaluate(),
