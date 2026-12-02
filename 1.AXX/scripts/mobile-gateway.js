@@ -142,5 +142,11 @@
         catch{lastMediaKey='';}
         finally{mediaSyncing=false;}
     }
-    setInterval(()=>void refresh(),2000);setInterval(()=>void syncAppearance(),1000);setInterval(()=>void syncMedia(),2000);void refresh();
+    const _pollIds=[
+    setInterval(()=>{if(!document.hidden)void refresh();},2000),
+    setInterval(()=>{if(!document.hidden)void syncAppearance();},1000),
+    setInterval(()=>{if(!document.hidden)void syncMedia();},2000),
+  ];
+  window.addEventListener('beforeunload',()=>_pollIds.forEach(clearInterval),{once:true});
+  void refresh();
 })(window.Axx);
