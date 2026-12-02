@@ -204,7 +204,9 @@ def discover(body, config):
                 continue
             model = item.get('name', item.get('id')) if ollama else item.get('id')
             if isinstance(model, str) and 0 < len(model) <= 200:
-                if kind == 'gemini':
+                if protocol == 'anthropic' and 'tools' not in entry['capabilities']:
+            entry['capabilities'].append('tools')
+        if kind == 'gemini':
                     model = model.removeprefix('models/')
                 models.append(model)
         return {'models': list(dict.fromkeys(models))[:300]}
@@ -257,6 +259,8 @@ def save(body, adapter, config_path):
         entry.update(name=name, kind=kind, base_url=url, protocol=protocol, model=model, api_key_env=env,
                      capabilities=capabilities)
         if key: entry['credential_revision'] = int((old or {}).get('credential_revision', 0)) + 1
+        if protocol == 'anthropic' and 'tools' not in entry['capabilities']:
+            entry['capabilities'].append('tools')
         if kind == 'gemini':
             if entry['model'].startswith('models/'):
                 entry['model'] = entry['model'].removeprefix('models/')
