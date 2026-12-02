@@ -1810,7 +1810,7 @@ body.axx-resident :is(.panel-head,.flow-library-head,.organic-satellite-head,.v1
 <script>"use strict";
 var Axx;
 (function (Axx) {
-    Axx.VERSION = '0.23.15';
+    Axx.VERSION = '0.23.16';
     function newId() {
         if (typeof crypto.randomUUID === 'function')
             return crypto.randomUUID();
@@ -4361,7 +4361,7 @@ var Axx;
             else
                 this.transition.to(id, Axx.MOTION_PROFILES[this.activeState].entryDuration);
         }
-        setState(state, energy = 0) { this.lastInteraction = performance.now(); this.activeState = state; this.energy = Axx.clamp(energy, 0, 1); this.motion.setState(state, energy); }
+        setState(state, energy = 0) { if (state !== this.activeState || state !== 'idle' || (Number.isFinite(energy) && energy > 0.02)) this.lastInteraction = performance.now(); this.activeState = state; this.energy = Axx.clamp(energy, 0, 1); this.motion.setState(state, energy); }
         setPointer(x, y) { this.lastInteraction = performance.now(); this.pointerTarget = [Axx.clamp(x, -1, 1), Axx.clamp(y, -1, 1)]; this.motion.setPointer(x, y, Math.abs(x) + Math.abs(y) > .0001 && Math.hypot(x * this.canvas.width / this.canvas.height, y) < .88); }
         setPressed(down) { this.lastInteraction = performance.now(); this.down = down; if (down) {
             this.motion.stopRotation();

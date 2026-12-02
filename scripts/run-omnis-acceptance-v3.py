@@ -40,12 +40,15 @@ def _check_mobile_gateway_tls() -> dict:
             port = parsed.port or port
     ctx = ssl._create_unverified_context()
     t0 = time.perf_counter()
-    with socket.create_connection((host, port), timeout=4.0) as raw:
-        with ctx.wrap_socket(raw, server_hostname=host) as tls:
-            tls.sendall(b"GET /v1/status HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
-            resp = tls.recv(512).decode("latin1", errors="replace")
-            status_line = resp.splitlines()[0] if resp else ""
-            tls_ver = tls.version()
+    try:
+        with socket.create_connection((host, port), timeout=4.0) as raw:
+            with ctx.wrap_socket(raw, server_hostname=host) as tls:
+                tls.sendall(b"GET /v1/status HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                resp = tls.recv(512).decode("latin1", errors="replace")
+                status_line = resp.splitlines()[0] if resp else ""
+                tls_ver = tls.version()
+    except OSError as exc:
+        return {"ok": False, "scope": "NATIVE_EXEC+INDEPENDENT_POSTCONDITION", "error": f"{type(exc).__name__}: {exc}"}
     latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     ok = ("401" in status_line or "403" in status_line) and bool(tls_ver)
     return {
