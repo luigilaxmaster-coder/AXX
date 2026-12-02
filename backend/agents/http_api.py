@@ -205,7 +205,12 @@ class EvolutionHttpRuntime:
         evo = self.evolution.summary()
         cfg = self.inference_adapter.config if self.inference_adapter is not None else {'providers': []}
         tiers = self.tier_router.snapshot(cfg)
-        sentinel_active = bool(getattr(self.sentinel, 'sources', {}))
+        with self.sentinel.lock:
+            active_grants = [
+                gid for gid, g in self.sentinel.grants.items()
+                if not g.get('revoked') and not (g.get('cancel') and g['cancel'].is_set())
+            ]
+        sentinel_active = bool(active_grants)
         activity = (
             'executing' if any(m['state'] == 'running' for m in active_missions)
             else 'observing' if sentinel_active
@@ -214,7 +219,12 @@ class EvolutionHttpRuntime:
         return {
             'schema_version': '1.0',
             'activity_state': activity,
-            'sentinel': {'active': sentinel_active, 'omnis_core_enabled': self.flags.is_enabled('omnis_core_v1')},
+            'sentinel': {
+                'active': sentinel_active,
+                'active_grants_count': len(active_grants),
+                'omnis_core_enabled': self.flags.is_enabled('omnis_core_v1'),
+                'omnis_sentinel_enabled': self.flags.is_enabled('omnis_sentinel_v1'),
+            },
             'autopilot': {
                 'total_missions': len(missions),
                 'active_missions': len(active_missions),
