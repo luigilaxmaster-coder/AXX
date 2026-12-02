@@ -316,15 +316,20 @@ export function explodeVectors(objects){
 }
 
 export function mountScene(container, scene, {reducedMotion = false, onPick = () => {}, onLost = () => {}, onChange = () => {}, initialView = null} = {}) {
+    const gfx = globalThis.Axx?.graphics || null;
+    const ownerId = `spatial-scene-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    gfx?.setOwnerState(ownerId, 'INITIALIZE');
     const canvas = document.createElement('canvas');
     const renderer = new THREE.WebGLRenderer({canvas, antialias: true, alpha: true}); // Throws when WebGL is unavailable.
     renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.3;
     canvas.className = 'mp-scene-canvas'; canvas.tabIndex = 0; canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', 'Escena 3D conceptual. Arrastra o usa las flechas para girar; rueda, + o − para acercar.');
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    const perfCap = globalThis.Axx?.performance?.getProfile?.().pixelRatioCap || 1.5;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, perfCap));
     const annotations=document.createElement('div');annotations.className='mp-scene-annotations';
     const tooltip=document.createElement('div');tooltip.className='mp-scene-tooltip';tooltip.hidden=true;tooltip.setAttribute('aria-hidden','true');
     container.append(canvas,annotations,tooltip); live++;
+    gfx?.setOwnerState(ownerId, 'ACTIVE');
 
     const world = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1, .1, 200), meshes = new Map(), arrows = [];
     const glbRoots=new Map(),glbMetadata=new Map();let glbBytes=0,glbTexturePixels=0;
@@ -473,15 +478,22 @@ export function mountScene(container, scene, {reducedMotion = false, onPick = ()
     };
 
     // Illustrative motion (not a physics simulation): rotation about the part's own axis or a back-and-forth stroke.
+    // Pauses RAF scheduling completely when hidden/offscreen and resumes on visibilitychange.
     let motionFrame=0,motionLast=0;
     const AXES={x:new THREE.Vector3(1,0,0),y:new THREE.Vector3(0,1,0),z:new THREE.Vector3(0,0,1)};
-    const motionTick=now=>{motionFrame=0;if(disposed||!guide.motions.size)return;
+    const canRunMotion=()=>!disposed&&guide.motions.size>0&&!document.hidden&&canvas.isConnected&&canvas.getClientRects().length>0;
+    const motionTick=now=>{motionFrame=0;if(!canRunMotion())return;
         const dt=Math.min(.05,(now-(motionLast||now))/1000);motionLast=now;
-        if(!document.hidden&&canvas.isConnected&&canvas.getClientRects().length){for(const [id,m] of guide.motions){const mesh=meshes.get(id);if(!mesh)continue;m.t+=dt;
+        for(const [id,m] of guide.motions){const mesh=meshes.get(id);if(!mesh)continue;m.t+=dt;
             if(m.kind==='rotate')mesh.quaternion.copy(m.baseQuat).multiply(new THREE.Quaternion().setFromAxisAngle(AXES[m.axis],m.t*m.speed));
             else mesh.position.copy(goal(mesh)).addScaledVector(new THREE.Vector3(...m.axisVector),m.amplitude*Math.sin(m.t*2*Math.PI/m.period));}
-            render();}
-        motionFrame=requestAnimationFrame(motionTick);};
+        render();
+        if(canRunMotion())motionFrame=requestAnimationFrame(motionTick);};
+    document.addEventListener('visibilitychange',()=>{
+        if(disposed)return;
+        if(document.hidden){cancelAnimationFrame(motionFrame);motionFrame=0;gfx?.setOwnerState(ownerId,'SUSPENDED');}
+        else{gfx?.setOwnerState(ownerId,'ACTIVE');if(canRunMotion()&&!motionFrame){motionLast=0;motionFrame=requestAnimationFrame(motionTick);}}
+    },{signal});
     const stopMotion=id=>{const m=guide.motions.get(id),mesh=meshes.get(id);if(!m)return;guide.motions.delete(id);
         if(mesh){mesh.quaternion.copy(m.baseQuat);mesh.position.copy(goal(mesh));}};
 
@@ -618,19 +630,24 @@ export function mountScene(container, scene, {reducedMotion = false, onPick = ()
                 releaseGlb(root);glbBytes-=glbMetadata.get(id).size_bytes;glbTexturePixels-=glbMetadata.get(id).texture_pixels;glbMetadata.delete(id);glbRoots.delete(id);}
         },
         qa(){render();return {objects:meshes.size,triangles:renderer.info.render.triangles,webgl:!renderer.getContext().isContextLost(),finite:[...camera.position.toArray(),...view.target.toArray()].every(Number.isFinite)};},
+        getResourceStats(){return {ownerId,liveScenes:live,objects:meshes.size,glbAssets:glbRoots.size,glbBytes,glbTexturePixels,memory:{geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures},programs:renderer.info.programs?.length??0,render:{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles}};},
         snapshot(options={}) {
             render();if(!options.maxWidth)return canvas.toDataURL('image/png');
             const scale=Math.min(1,options.maxWidth/canvas.width,(options.maxHeight||1080)/canvas.height),out=document.createElement('canvas');
             out.width=Math.max(2,Math.floor(canvas.width*scale/2)*2);out.height=Math.max(2,Math.floor(canvas.height*scale/2)*2);
-            out.getContext('2d').drawImage(canvas,0,0,out.width,out.height);return out.toDataURL('image/png');
+            out.getContext('2d').drawImage(canvas,0,0,out.width,out.height);
+            const dataUrl=out.toDataURL('image/png');
+            out.width=0;out.height=0;
+            return dataUrl;
         },
         getView() { return {target: view.target.toArray(), theta: view.theta, phi: view.phi, distance: view.distance}; },
         getSeparated(){return [...separated];},
         dispose() {
             if (disposed) return;
             disposed = true; live--; abort.abort(); observer.disconnect(); cancelAnimationFrame(frame);
-            Object.values(animations).forEach(cancelAnimationFrame);cancelAnimationFrame(motionFrame);guide.motions.clear();guide.onFrame=null;guideLayer.remove();
-            cancelAnimationFrame(hoverFrame);meshes.forEach(releaseObject);glbRoots.forEach(releaseGlb);glbRoots.clear();arrows.forEach(a=>a?.dispose());environment.dispose();renderer.dispose(); renderer.forceContextLoss(); canvas.remove();annotations.remove();tooltip.remove();
+            Object.values(animations).forEach(cancelAnimationFrame);cancelAnimationFrame(motionFrame);motionFrame=0;guide.motions.clear();guide.onFrame=null;guideLayer.innerHTML='';guideLayer.remove();
+            cancelAnimationFrame(hoverFrame);hoverFrame=0;meshes.forEach(releaseObject);meshes.clear();glbRoots.forEach(releaseGlb);glbRoots.clear();glbMetadata.clear();arrows.forEach(a=>a?.dispose());arrows.length=0;world.environment=null;environment.dispose();renderer.renderLists?.dispose?.();renderer.dispose(); renderer.forceContextLoss(); canvas.width=0;canvas.height=0;canvas.remove();labels.clear();annotations.replaceChildren();annotations.remove();tooltip.remove();
+            gfx?.setOwnerState(ownerId, 'DISPOSED');
         },
     };
 }

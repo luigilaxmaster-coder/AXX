@@ -880,7 +880,14 @@ class MobileGateway:
                         self.request.close()
 
                 def log_message(self, format, *args):
-                    LOG.info("%s %s", self.command, self.path.split("?", 1)[0])
+                    req_path = self.path.split("?", 1)[0]
+                    if req_path in (
+                        '/v1/lyrics', '/v1/status', '/v1/widgets', '/v1/control/events',
+                        '/v1/control/status', '/v1/voice/poll', '/v1/events', '/v1/snapshot',
+                    ):
+                        LOG.debug("%s %s", self.command, req_path)
+                    else:
+                        LOG.info("%s %s", self.command, req_path)
 
                 def _send(self, status, data, extra_headers=None):
                     body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
