@@ -6865,14 +6865,18 @@ var Axx;
                         const msgObj = data.choices?.[0]?.message;
                         const toolCalls = Array.isArray(msgObj?.tool_calls) ? msgObj.tool_calls : null;
                         let text = msgObj?.content;
-                        if (toolCalls?.length) {
+                        if (toolCalls?.length && !data.axx_tool_continuation) {
                             const receipt = data.axx_tool_receipt;
                             let status;
                             if (!receipt) status = 'La solicitud de herramienta no fue ejecutada.';
                             else if (receipt.state === 'awaiting_approval') status = 'La herramienta requiere revisión en Axx.';
                             else if (receipt.state === 'succeeded' && receipt.postconditions_passed === true)
-                                status = 'Acción verificada en Axx. Consulta sus detalles en Comandos.'; // output is shown in the receipt card, never copied into chat history
-                            else status = 'Resultado de herramienta sin confirmar. Estado ' + receipt.state + '.';
+                                status = receipt.consultative && receipt.output ? JSON.stringify(receipt.output, null, 2) : 'Acción verificada en Axx. Consulta sus detalles en Comandos.';
+                            else {
+                                const errMsg = receipt.error?.message ? ' ' + receipt.error.message : '';
+                                const altMsg = receipt.error?.alternative ? ' Alternativa: ' + receipt.error.alternative : '';
+                                status = 'Resultado de herramienta sin confirmar (estado ' + receipt.state + ').' + errMsg + altMsg;
+                            }
                             text = [text, status].filter(Boolean).join('\n\n');
                         }
                         if (data.axx_tools_status === 'unsupported') text = (text || '') + '\nHerramientas no disponibles para este modelo o modo de conexión.';

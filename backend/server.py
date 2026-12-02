@@ -904,7 +904,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                             raise ValueError('Las herramientas requieren una conversación local vigente y su catálogo.')
                         chat_tools.operation_id(body.get('request_id'))
                         tool_chat = self.chats.get(captured_memory['task_id'])
-                        provider_name, tool_catalog = chat_tools.catalog(self.commands, self.adapter.config, envelope)
+                        provider_name, tool_catalog = chat_tools.catalog(self.commands, self.adapter.config, envelope, include_omnis=True)
                         if act is not None and not act['tools_allowed']:
                             tool_catalog = {}  # Act without an active axx.commands grant never receives tools.
                         if tool_catalog and not tool_chat['archived']:
@@ -916,6 +916,15 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         else:
                             tool_catalog = {}
                             tool_status = 'unsupported'
+                    omnis_rt = getattr(self.server, 'evolution_runtime', None)
+                    if act is None and envelope.get('task') == 'chat':
+                        op_ctx = chat_tools.build_operational_context(
+                            self.adapter.config,
+                            envelope,
+                            omnis_runtime=omnis_rt,
+                            tool_names=list(tool_catalog.keys()),
+                        )
+                        envelope['messages'] = [{'role': 'system', 'content': op_ctx}, *envelope['messages']]
                     if 'live_context' in body:
                         context_lease = EvolutionHTTP(self).rt.sentinel.assemble(captured_memory['task_id'],
                             body['live_context']['grant_id'], envelope)
@@ -957,6 +966,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         return
                     message = result['message']
                     tool_receipt = None
+                    tool_continuation = False
                     if tool_catalog and message.get('tool_calls'):
                         current = self.chats.get(tool_chat['id'])
                         if act is not None and not acts.resolve(act['act_id'], transport='router')['tools_allowed']:
@@ -970,7 +980,36 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                 self.connect, message['tool_calls'], tool_catalog, body['request_id'],
                                 {'conversation_id': tool_chat['id'], 'command_mode': current['mode'],
                                  'memory_scope': captured_memory['memory_scope'],
-                                 'memory_context_id': captured_memory['memory_context_id']})
+                                 'memory_context_id': captured_memory['memory_context_id']},
+                                config=self.adapter.config, envelope=envelope, omnis_runtime=omnis_rt)
+                        # Model continuation loop: feed structured tool result back so the model interprets it in natural language.
+                        if tool_receipt is not None and act is None:
+                            try:
+                                first_call = message['tool_calls'][0]
+                                call_id = tool_receipt.get('tool_call_id') or first_call.get('id') or 'call_1'
+                                receipt_json = json.dumps(tool_receipt, ensure_ascii=False, default=str)[:8000]
+                                cont_messages = [
+                                    *envelope['messages'],
+                                    {'role': 'assistant', 'content': message.get('content') or '', 'tool_calls': message['tool_calls']},
+                                    {'role': 'tool', 'tool_call_id': call_id, 'content': receipt_json},
+                                ]
+                                cont_envelope = {
+                                    **envelope,
+                                    'messages': cont_messages,
+                                    'generation': {k: v for k, v in envelope.get('generation', {}).items() if k != 'tools'},
+                                }
+                                cont_res = self.adapter.route(
+                                    cont_envelope,
+                                    **({'cancel_event': context_lease['cancel_event'], 'source_policy': context_lease['source_policy']} if context_lease else {}),
+                                    **({'budget_context': {'priority': 'human', 'subsystem': 'chat',
+                                        **({'mission_id': captured_memory['task_id']} if captured_memory['task_id'] else {})}}
+                                        if getattr(self.adapter, 'cost_gate', None) is not None else {}),
+                                )
+                                if cont_res.get('ok') and isinstance(cont_res.get('message', {}).get('content'), str) and cont_res['message']['content'].strip():
+                                    message = cont_res['message']
+                                    tool_continuation = True
+                            except Exception:
+                                LOG.debug('Tool continuation failed; falling back to receipt summary', exc_info=True)
                     # Compatibility SSE carries one complete response; providers always stream=false.
                     if body.get('stream') is True:
                         sse_obj = {'delta': message.get('content', ''), 'done': True,
@@ -999,6 +1038,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                              **({'axx_live_context': context_lease['receipt']} if context_lease else {}),
                                              **({'axx_act': act_receipt} if act_receipt else {}),
                                              **({'axx_tools_status': tool_status} if tool_status else {}),
+                                             **({'axx_tool_continuation': True} if tool_continuation else {}),
                                              **({'axx_tool_receipt': tool_receipt} if tool_receipt is not None else {})})
                 finally:
                     if context_lease:
