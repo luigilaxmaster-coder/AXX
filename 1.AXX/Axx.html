@@ -7063,11 +7063,11 @@ var Axx;
             el('boot').hidden = true;
             this.renderer.startLoop();
             this.tick();
-            window.setInterval(() => this.tick(), 100);
+            window.setInterval(() => { if (!document.hidden) this.tick(); }, 200);
             this.initializeNative().catch(e => this.toast(this.errorText(e), 9000));
             document.addEventListener('visibilitychange', () => { this.tick(); });
             window.addEventListener('beforeunload', () => { this.store.save(); this.stopAudio(); });
-            window.setInterval(() => this.updateHitMap(), 220);
+            window.setInterval(() => { if (!document.hidden) this.updateHitMap(); }, 350);
             window.addEventListener('keydown', e => {
                 if (e.ctrlKey && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
                     e.preventDefault();
@@ -7904,8 +7904,9 @@ var Axx;
         }
         tick() {
             const now = Date.now();
-            if (now >= this.toastUntil)
-                el('toast').hidden = true;
+            const toastEl = el('toast');
+            if (now >= this.toastUntil && !toastEl.hidden)
+                toastEl.hidden = true;
             let task = this.store.data.timer;
             if (task) {
                 const next = Axx.reconcileTimer(task, now);
@@ -7916,9 +7917,11 @@ var Axx;
                 if (task.status === 'completed' && !task.notified)
                     this.finishTimer(task);
             }
-            const ongoing = task && ['running', 'paused'].includes(task.status);
-            el('task-chip').hidden = !ongoing;
-            document.body.classList.toggle('has-task', Boolean(ongoing));
+            const ongoing = Boolean(task && ['running', 'paused'].includes(task.status));
+            const chipEl = el('task-chip');
+            if (chipEl.hidden !== !ongoing) chipEl.hidden = !ongoing;
+            if (document.body.classList.contains('has-task') !== ongoing)
+                document.body.classList.toggle('has-task', ongoing);
             if (ongoing && task) {
                 const time = Axx.formatTime(Axx.remaining(task, now));
                 if (time !== this.timerDisplay) {
