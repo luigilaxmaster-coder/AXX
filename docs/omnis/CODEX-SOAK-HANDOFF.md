@@ -49,6 +49,32 @@ Las cargas funcionales, el tráfico autenticado del teléfono, GPU y el análisi
 de tendencia de memoria/handles requieren evidencia adicional. El monitor genera
 cero llamadas de inferencia y cero efectos de aplicación.
 
+## Vista compartida del ensayo activo
+
+El PID 14456 inició el ensayo del candidato `c1a53cc` el 1 de diciembre de
+2026 a las 20:33:49 (Santo Domingo). El journal original es la autoridad de
+muestreo. El checkpoint de Antigravity apunta al mismo journal. La vista Codex
+se actualiza en `build/omnis/soak-8h/codex-monitor/` con su propio bloqueo de
+escritura. La vista Codex y los registros de coordinación de Antigravity tienen
+directorios de escritura separados.
+
+```powershell
+Get-Content build/omnis/soak-8h/codex-monitor/heartbeat.json
+Get-Content build/omnis/soak-8h/codex-monitor/metrics.csv -Tail 5
+```
+
+Para recuperar la vista, compruebe que su publicador anterior terminó y vuelva
+a ejecutar el mismo script en proceso independiente con `--supervise-existing`,
+el journal original, `--candidate-revision c1a53cc` y los dos hashes de inicio.
+La interrupción de la vista no detiene el muestreo. Pausar tareas funcionales
+deja el monitor activo. Pausar la medición requiere una detención cooperativa
+con el marcador `.stop`; después hace falta un ensayo nuevo de 28.800 segundos.
+
+La prueba física del Samsung sigue pendiente. El host instalado sirvió TLS 1.3
+con el certificado público esperado y rechazó solicitudes sin autorización
+(401 en el backend y 403 SCOPE_DENIED en Mobile Gateway). Esto cubre el límite
+de acceso, no la reconexión autenticada del dispositivo.
+
 ## 4. Recuperación y pendientes G0–G12
 - **Backup completo**: `%LOCALAPPDATA%\Axx\backups\pre-omnis-0.23.15-full-20261201\` (11 bases SQLite con `PRAGMA integrity_check = ok`) + binarios previos en `%LOCALAPPDATA%\Programs\Axx.pre-0.23.15-20261201\`.
 - **Pendientes para cerrar G0–G12**: completar el soak test de 8 h (G11), aceptación CUA mutante real sobre apps externas (G3), firma Authenticode de distribución y publicación oficial autorizada (G12).

@@ -15,6 +15,14 @@ guardada y el recibo SQLite están presentes. Falta identificar un instalador
 previo compatible, ensayar la restauración completa sobre una copia aislada y
 demostrar cobertura del perfil del renderer, widgets y configuración musical.
 
+Reensayo posterior `build/omnis/increment-07/preinstall-restore-rehearsal.json`.
+Las 11 bases pasan hash, restauración SQLite a copias temporales, equivalencia
+lógica e integridad. Los hashes de las tres configuraciones también coinciden.
+`evolution3` está presente en el perfil actual y ausente en la copia previa.
+Esto deja incompleta la cobertura histórica de los datos de OMNIS. DPAPI sigue
+en su ubicación original. Para restaurar una base del manifiesto se usa la
+instantánea verificada y se evitan los archivos auxiliares `-wal` y `-shm`.
+
 El monitor de ocho horas se inició como proceso independiente PID 14456 con
 los hashes instalados de 0.23.15. Su recibo es
 `build/omnis/increment-07/codex-soak-8h-native.jsonl`. La prueba corta original
