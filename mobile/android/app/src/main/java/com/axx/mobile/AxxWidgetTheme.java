@@ -53,6 +53,8 @@ final class AxxWidgetTheme {
     static void refreshAll(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         AxxAgentsWidget.refreshAll(context);
+        AxxSingleAgentWidget.refreshAll(context);
+        AxxUsageWidget.refreshAll(context);
         AxxStatusWidget.refreshAll(context);
         AxxTelegramWidget.refreshAll(context);
         AxxLyricsWidget.refreshAll(context);

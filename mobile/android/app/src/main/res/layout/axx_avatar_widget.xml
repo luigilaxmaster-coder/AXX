@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:id="@+id/axx_root" android:padding="6dp" android:background="@drawable/axx_widget_bg">
     <FrameLayout android:layout_width="match_parent" android:layout_height="96dp">
-        <ImageView android:id="@+id/avatar_image" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@string/axx_avatar_widget_label" />
+        <ImageView android:id="@+id/avatar_image" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@string/axx_avatar_widget_label" />
         <TextView android:id="@+id/avatar_placeholder" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:text="Axx · Forma" android:textSize="14sp" android:textColor="@color/axx_key_text" android:importantForAccessibility="no" />
     </FrameLayout>
     <GridView android:id="@+id/avatar_grid" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:numColumns="6"

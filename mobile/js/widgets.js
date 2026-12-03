@@ -7,11 +7,18 @@
   const localMedia = window.Capacitor?.Plugins?.AxxLocalMedia;
   const ambientAudio = window.Capacitor?.Plugins?.AxxAmbientAudio;
   if (!host) return;
-  const KEYS = {layout: 'axx.mobile.widgets.v1', cache: 'axx.mobile.widgets.cache.v1', hidden: 'axx.mobile.widgets.hidden', sizes: 'axx.mobile.widgets.size.v1', acquire: 'axx.mobile.widgets.acquire', lyrics: 'axx.mobile.widgets.lyrics', auto: 'axx.mobile.widgets.lyrics.auto', localLookup: 'axx.mobile.widgets.lyrics.local-lookup'};
+  const KEYS = {layout: 'axx.mobile.widgets.v1', cache: 'axx.mobile.widgets.cache.v1', hidden: 'axx.mobile.widgets.hidden', sizes: 'axx.mobile.widgets.size.v1', custom: 'axx.mobile.widgets.custom.v1', acquire: 'axx.mobile.widgets.acquire', lyrics: 'axx.mobile.widgets.lyrics', auto: 'axx.mobile.widgets.lyrics.auto', localLookup: 'axx.mobile.widgets.lyrics.local-lookup'};
   const DEFAULT_LAYOUT = ['touchpad', 'agents', 'chat', 'approvals'], MAX_WIDGETS = 16, FRESH_MS = 45000, ID = /^[a-z]+(:[a-z]+)?$/;
-  const PROVIDERS = ['claude', 'codex', 'antigravity'], LAUNCH_TARGETS = ['touchpad', 'chat', 'pc'];
-  const LOCAL = [['touchpad', 'Touchpad'], ['chat', 'Chat con Axx'], ['tasks', 'Tareas'], ['files', 'Archivos'], ['lyrics', 'Letra'], ['usage', 'Consumo de IA'], ['ambient', 'Audio entre dispositivos']];
-  const FALLBACK = [['agent:claude', 'Claude Code'], ['agent:codex', 'Codex'], ['agent:antigravity', 'Antigravity'], ['agents', 'Mis agentes'], ['music', 'Música'], ['telegram', 'Telegram'], ['approvals', 'Aprobaciones'], ['pc', 'Mi PC']];
+  const PROVIDERS = ['claude', 'codex', 'antigravity'], ALL_AGENTS = ['codex', 'claude', 'antigravity', 'omnis'], LAUNCH_TARGETS = ['touchpad', 'chat', 'pc'];
+  const AGENT_META = {
+    codex: {name: 'Codex', mono: 'CX', color: '#10A37F'},
+    claude: {name: 'Claude Code', mono: 'CL', color: '#D97757'},
+    antigravity: {name: 'Antigravity', mono: 'AG', color: '#4285F4'},
+    omnis: {name: 'OMNIS', mono: 'OM', color: '#8AD4FF'}
+  };
+  const AGENT_COLORS = [['', 'Por defecto'], ['#10A37F', 'Verde'], ['#D97757', 'Terracota'], ['#4285F4', 'Azul'], ['#8AD4FF', 'Cian'], ['#7C5CFF', 'Violeta'], ['#E0A83A', 'Ámbar'], ['#FF7B8E', 'Rosa']];
+  const LOCAL = [['touchpad', 'Touchpad'], ['chat', 'Chat con Axx'], ['tasks', 'Tareas'], ['files', 'Archivos'], ['lyrics', 'Letra'], ['usage', 'Consumo de IA'], ['ambient', 'Audio entre dispositivos'], ['agent:omnis', 'OMNIS']];
+  const FALLBACK = [['agent:claude', 'Claude Code'], ['agent:codex', 'Codex'], ['agent:antigravity', 'Antigravity'], ['agent:omnis', 'OMNIS'], ['agents', 'Mis agentes'], ['music', 'Música'], ['telegram', 'Telegram'], ['approvals', 'Aprobaciones'], ['pc', 'Mi PC']];
   const asItem = ([id, title]) => ({id, title, kind: id.split(':')[0], provider: id.split(':')[1]});
   const STATE_TEXT = {connected: 'Conectado', reachable: 'CLI disponible', reported: 'Estado recibido', disconnected: 'Sin sesión', unknown: 'Sin sincronizar'};
   const ACTIVE_TASKS = ['running', 'queued', 'awaiting_approval', 'pending', 'prepared'];
@@ -19,7 +26,7 @@
   const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
   const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* quota: the preference stays in memory */ } };
   const status = document.getElementById('widgets-status');
-  let layout = cleanLayout(read(KEYS.layout, DEFAULT_LAYOUT)), sizes = cleanSizes(read(KEYS.sizes, {})), hideBalances = read(KEYS.hidden, false) === true, acquireOnOpen = read(KEYS.acquire, true) !== false, lyricsOn = read(KEYS.lyrics, false) === true;
+  let layout = cleanLayout(read(KEYS.layout, DEFAULT_LAYOUT)), sizes = cleanSizes(read(KEYS.sizes, {})), customPrefs = read(KEYS.custom, {}), usageWindow = 'month', hideBalances = read(KEYS.hidden, false) === true, acquireOnOpen = read(KEYS.acquire, true) !== false, lyricsOn = read(KEYS.lyrics, false) === true;
   let lyr = {data: null, at: 0, loading: false};
   let board = null, boardAt = 0, binding = null, supported = false, online = false, loading = false, epoch = 0, scopes = [];
   let summary = {chat: null, tasks: null}, files = null, filesAt = 0, filesLoading = false, inputActive = false, pendingTarget = '', launchTimer = 0;
@@ -68,14 +75,44 @@
     return card;
   }
 
-  function agentRows(card, agent) {
+  function agentPref(provider) {
+    const raw = customPrefs && typeof customPrefs === 'object' ? customPrefs['agent:' + provider] : null;
+    const base = AGENT_META[provider] || {name: provider, mono: 'AX', color: '#8AD4FF'};
+    return {
+      color: raw && typeof raw.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.color) ? raw.color : '',
+      density: raw && (raw.density === 'compact' || raw.density === 'detailed') ? raw.density : 'regular',
+      showPlan: raw ? raw.showPlan !== false : true,
+      showReset: raw ? raw.showReset !== false : true,
+      showAge: raw ? raw.showAge !== false : true,
+      effectiveColor: raw && typeof raw.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.color) ? raw.color : base.color
+    };
+  }
+  function saveAgentPref(provider, patch) {
+    if (!customPrefs || typeof customPrefs !== 'object') customPrefs = {};
+    const cur = agentPref(provider);
+    const next = {
+      color: patch.color !== undefined ? patch.color : cur.color,
+      density: patch.density !== undefined ? patch.density : cur.density,
+      showPlan: patch.showPlan !== undefined ? patch.showPlan : cur.showPlan,
+      showReset: patch.showReset !== undefined ? patch.showReset : cur.showReset,
+      showAge: patch.showAge !== undefined ? patch.showAge : cur.showAge
+    };
+    customPrefs['agent:' + provider] = next;
+    write(KEYS.custom, customPrefs);
+    if (typeof transport?.setAgentWidgetPrefs === 'function') {
+      Promise.resolve(transport.setAgentWidgetPrefs({prefs: customPrefs})).catch(() => {});
+    }
+    paint();
+  }
+  function agentRows(card, agent, pref) {
     if (!agent.windows.length) {
       note(card, agent.connection === 'disconnected' ? 'Sin sesión iniciada en la PC.' : agent.connection === 'unknown' ? 'Sin datos del cliente todavía.' : 'El cliente no informó cuotas numéricas.');
       return;
     }
-    agent.windows.forEach((win, index) => {
+    const maxWins = pref?.density === 'compact' ? 1 : agent.windows.length;
+    agent.windows.slice(0, maxWins).forEach((win, index) => {
       const hasPercent = Number.isFinite(win.remaining_percent), suffix = win.disabled ? 'deshabilitada' : win.expired ? 'último saldo' : 'disponible';
-      const extra = index > 0 ? ' widget-extra' : '';
+      const extra = index > 0 && pref?.density !== 'detailed' ? ' widget-extra' : '';
       const line = el('div', 'widget-line' + extra);
       line.append(el('span', '', win.label), el('strong', '', hasPercent ? `${percent(win.remaining_percent)} · ${suffix}` : `${Number(win.remaining_amount).toLocaleString('es')} · ${suffix}`));
       card.append(line);
@@ -83,17 +120,45 @@
         const meter = el('meter', extra.trim()); meter.min = 0; meter.max = 100; meter.value = win.remaining_percent;
         meter.setAttribute('aria-label', `${agent.name} · ${win.label}`); card.append(meter);
       }
-      if (Number.isFinite(win.resets_at)) note(card, 'Reinicia ' + new Date(win.resets_at * 1000).toLocaleString('es', {weekday: 'short', hour: '2-digit', minute: '2-digit'}), true);
+      if ((pref ? pref.showReset : true) && Number.isFinite(win.resets_at)) note(card, 'Reinicia ' + new Date(win.resets_at * 1000).toLocaleString('es', {weekday: 'short', hour: '2-digit', minute: '2-digit'}), pref?.density !== 'detailed');
     });
   }
   function renderAgent(provider) {
-    const agent = board?.agents.find(item => item.provider === provider), id = 'agent:' + provider;
-    const card = widgetShell('agent', agent?.name || provider, id, provider);
-    if (!agent) { head(card, provider === 'claude' ? 'Claude Code' : provider === 'codex' ? 'Codex' : 'Antigravity'); note(card, 'Esperando datos de la PC.'); return card; }
-    head(card, agent.name, agent.stale ? 'Dato anterior' : STATE_TEXT[agent.connection] || STATE_TEXT.unknown);
-    if (agent.plan) note(card, `Plan ${agent.plan}`, true);
-    agentRows(card, agent);
-    if (Number.isFinite(agent.checked_at)) note(card, `Cliente · ${age(agent.checked_at * 1000)}`, true);
+    const meta = AGENT_META[provider] || {name: provider, mono: 'AX', color: '#8AD4FF'};
+    const pref = agentPref(provider);
+    const id = 'agent:' + provider;
+    const card = widgetShell('agent', meta.name, id, provider);
+    card.style.setProperty('--agent-accent', pref.effectiveColor);
+    if (pref.density === 'compact') card.dataset.size = 'compact';
+    if (provider === 'omnis') {
+      const omnis = board?.omnis;
+      const chip = !omnis || omnis.state !== 'available' ? 'Sin datos' : omnis.autopilot ? 'Autopilot' : omnis.supervisor ? 'Supervisor' : 'Listo';
+      const h = el('div', 'widget-head');
+      h.append(el('span', 'widget-badge', meta.mono), el('strong', 'widget-title', meta.name), el('span', 'widget-chip', chip));
+      card.append(h);
+      if (!omnis || omnis.state !== 'available') {
+        note(card, 'Esperando estado de OMNIS en la PC.');
+      } else {
+        if (pref.showPlan) note(card, `Perfil ${omnis.profile || 'ahorro'}`, false);
+        const line = el('div', 'widget-line');
+        line.append(el('span', '', 'Misiones activas'), el('strong', '', String(omnis.active_missions || 0)));
+        card.append(line);
+        if (pref.density !== 'compact') {
+          note(card, `Supervisor: ${omnis.supervisor ? 'activo' : 'inactivo'} · Autopilot: ${omnis.autopilot ? 'activo' : 'reposo'}`, false);
+        }
+      }
+      if (pref.showAge && Number.isFinite(board?.generated_at)) note(card, `PC · ${age(board.generated_at * 1000)}`, true);
+      return card;
+    }
+    const agent = board?.agents.find(item => item.provider === provider);
+    const h = el('div', 'widget-head');
+    h.append(el('span', 'widget-badge', meta.mono), el('strong', 'widget-title', agent?.name || meta.name));
+    if (agent) h.append(el('span', 'widget-chip', agent.stale ? 'Dato anterior' : STATE_TEXT[agent.connection] || STATE_TEXT.unknown));
+    card.append(h);
+    if (!agent) { note(card, 'Esperando datos de la PC.'); return card; }
+    if (pref.showPlan && agent.plan) note(card, `Plan ${agent.plan}`, pref.density !== 'detailed');
+    agentRows(card, agent, pref);
+    if (pref.showAge && Number.isFinite(agent.checked_at)) note(card, `Cliente · ${age(agent.checked_at * 1000)}`, true);
     return card;
   }
   function renderAgents() {
@@ -102,8 +167,10 @@
     const grid = el('div', 'widget-trio');
     for (const provider of PROVIDERS) {
       const agent = board?.agents.find(item => item.provider === provider), first = agent?.windows.find(win => Number.isFinite(win.remaining_percent));
+      const pref = agentPref(provider), meta = AGENT_META[provider] || {mono: 'AX'};
       const cell = el('div', 'widget-cell'); cell.dataset.provider = provider;
-      const name = el('span', 'widget-cell-name'); name.append(el('span', 'widget-dot'), agent?.name || provider);
+      cell.style.setProperty('--agent-accent', pref.effectiveColor);
+      const name = el('span', 'widget-cell-name'); name.append(el('span', 'widget-badge', meta.mono), agent?.name || provider);
       cell.append(name, el('strong', 'widget-big', first ? percent(first.remaining_percent) : '—'));
       if (first) { const meter = el('meter'); meter.min = 0; meter.max = 100; meter.value = first.remaining_percent; meter.setAttribute('aria-label', `${agent.name} · ${first.label}`); cell.append(meter); }
       cell.append(el('small', 'widget-note widget-extra', agent ? (agent.stale ? 'Dato anterior' : first ? first.label : STATE_TEXT[agent.connection]) : 'Sin datos'));
@@ -175,20 +242,30 @@
   }
   function renderUsage() {
     const card = widgetShell('usage', 'Consumo de IA'), data = board?.provider_usage;
-    head(card, 'Consumo de IA', !online && board ? 'Dato anterior' : undefined);
+    head(card, 'Consumo de IA', !online && board ? 'Dato anterior' : 'Router');
     if (!data || data.state === 'unavailable') { note(card, 'Datos de consumo no disponibles.'); return card; }
     if (data.state === 'not_configured') { note(card, 'Configura presupuestos en la PC para registrar este consumo.'); return card; }
-    if (data.state !== 'available' || !Array.isArray(data.windows?.month?.providers)) { note(card, 'Datos de consumo no disponibles.'); return card; }
-    const providers = data.windows.month.providers;
-    if (!providers.length) note(card, 'Sin solicitudes registradas en los últimos 30 días.');
-    for (const item of providers.slice(0, 5)) {
+    if (data.state !== 'available' || !data.windows) { note(card, 'Datos de consumo no disponibles.'); return card; }
+    const tabs = el('div', 'widget-tabs');
+    for (const [key, label] of [['day', '24h'], ['week', '7d'], ['month', '30d']]) {
+      const btn = el('button', 'widget-tab' + (usageWindow === key ? ' active' : ''), label);
+      btn.type = 'button'; btn.setAttribute('aria-pressed', String(usageWindow === key));
+      btn.addEventListener('click', () => { usageWindow = key; paint(); });
+      tabs.append(btn);
+    }
+    card.append(tabs);
+    const providers = data.windows?.[usageWindow]?.providers || [];
+    if (!providers.length) note(card, 'Sin solicitudes registradas en esta ventana.');
+    for (const item of providers.slice(0, 6)) {
       if (typeof item.provider !== 'string' || !Number.isFinite(item.estimated_cost_usd)) continue;
       const line = el('div', 'widget-line');
-      line.append(el('span', '', item.provider), el('strong', '', `$${item.estimated_cost_usd.toFixed(4)} USD`)); card.append(line);
+      const tokens = (item.reported_input_tokens || 0) + (item.reported_output_tokens || 0);
+      const tokLabel = tokens > 0 ? ` · ${tokens.toLocaleString('es')} tok` : '';
+      line.append(el('span', '', `${item.provider} (${item.requests || 0}${tokLabel})`), el('strong', '', `$${item.estimated_cost_usd.toFixed(4)} USD`)); card.append(line);
       if (Number.isFinite(item.held_or_uncertain_usd) && item.held_or_uncertain_usd > 0) note(card, `Reserva o importe incierto: $${item.held_or_uncertain_usd.toFixed(4)} USD`, true);
     }
-    if (data.windows.month.truncated || providers.length > 5) note(card, 'Se muestran los primeros proveedores.', true);
-    note(card, 'Importe liquidado estimado de los últimos 30 días para solicitudes con presupuesto. No es el saldo ni el gasto total de la cuenta.');
+    if (data.windows?.[usageWindow]?.truncated || providers.length > 6) note(card, 'Se muestran los primeros proveedores.', true);
+    note(card, 'Importe liquidado estimado para solicitudes con presupuesto. No es el saldo ni el gasto total de la cuenta.');
     if (Number.isFinite(data.generated_at_ms)) note(card, `Actualizado ${age(data.generated_at_ms)}`, true);
     return card;
   }
@@ -478,7 +555,10 @@
 
   function pushNative(force) {
     if (typeof transport?.updateWidgets !== 'function' || !board || !binding) return;
-    const payload = {version: 1, hidden: hideBalances, pc_name: board.pc_name || '', agents: board.agents.map(agent => ({
+    const payload = {version: 1, hidden: hideBalances, pc_name: board.pc_name || '',
+      omnis: board.omnis || undefined,
+      provider_usage: board.provider_usage || undefined,
+      agents: board.agents.map(agent => ({
       provider: agent.provider, name: agent.name, color: agent.color, plan: agent.plan, connection: agent.connection, stale: agent.stale === true, checked_at: agent.checked_at,
       windows: agent.windows.map(win => ({label: win.label, remaining_percent: win.remaining_percent, remaining_amount: win.remaining_amount, resets_at: win.resets_at, expired: win.expired === true}))}))};
     const key = JSON.stringify(payload);
@@ -564,10 +644,35 @@
           row.append(move);
         }
       }
+      if (item.id.startsWith('agent:')) {
+        const prov = item.id.slice(6), pref = agentPref(prov);
+        const customBox = el('details', 'widget-customizer');
+        customBox.append(el('summary', '', 'Personalizar ' + item.title));
+        const colSel = el('select'); colSel.setAttribute('aria-label', 'Color de ' + item.title);
+        for (const [hex, name] of AGENT_COLORS) { const o = el('option', '', name); o.value = hex; colSel.append(o); }
+        colSel.value = pref.color;
+        colSel.addEventListener('change', () => saveAgentPref(prov, {color: colSel.value}));
+        const denSel = el('select'); denSel.setAttribute('aria-label', 'Densidad de ' + item.title);
+        for (const [val, name] of [['regular', 'Normal'], ['compact', 'Compacto'], ['detailed', 'Detallado']]) { const o = el('option', '', name); o.value = val; denSel.append(o); }
+        denSel.value = pref.density;
+        denSel.addEventListener('change', () => saveAgentPref(prov, {density: denSel.value}));
+        customBox.append(colSel, denSel);
+        for (const [k, txt] of [['showPlan', 'Plan'], ['showReset', 'Reinicio'], ['showAge', 'Antigüedad']]) {
+          const lb = el('label', 'widgets-hide'), cb = el('input'); cb.type = 'checkbox'; cb.checked = pref[k];
+          cb.addEventListener('change', () => saveAgentPref(prov, {[k]: cb.checked}));
+          lb.append(cb, ' ' + txt); customBox.append(lb);
+        }
+        row.append(customBox);
+      }
       list.append(row);
     }
   }
   const PINS = [['agents', 'Añadir widget de agentes al inicio', 'Planes de Claude, Codex y Antigravity con su antigüedad.'],
+    ['codex', 'Añadir Codex al inicio', 'Widget individual de Codex con su cuota, plan y color personalizado.'],
+    ['claude', 'Añadir Claude Code al inicio', 'Widget individual de Claude Code con su cuota, plan y color personalizado.'],
+    ['antigravity', 'Añadir Antigravity al inicio', 'Widget individual de Antigravity con su cuota, plan y color personalizado.'],
+    ['omnis', 'Añadir OMNIS al inicio', 'Widget individual de OMNIS con estado autónomo, misiones y perfil.'],
+    ['usage', 'Añadir Consumo de IA al inicio', 'Gasto estimado del router por proveedor en 30 días.'],
     ['touchpad', 'Añadir ratón al inicio', 'Cruceta, clics y scroll que funcionan sin abrir la app; incluye un botón al touchpad a pantalla completa.'],
     ['keyboard', 'Añadir teclado al inicio', 'Teclas, atajos (copiar, pegar, deshacer, Alt+Tab, escritorio) y un botón para escribir texto en el PC con el teclado o el dictado del teléfono.'],
     ['chat', 'Añadir chat al inicio', 'Los últimos mensajes: escribe o dicta desde el inicio, sin abrir la app, y mira la respuesta de Axx en el widget.'],

@@ -68,6 +68,31 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_agents_widget" />
         </receiver>
 
+        <receiver android:name=".AxxCodexWidget" android:exported="false" android:label="@string/axx_codex_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_codex_widget" />
+        </receiver>
+
+        <receiver android:name=".AxxClaudeWidget" android:exported="false" android:label="@string/axx_claude_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_claude_widget" />
+        </receiver>
+
+        <receiver android:name=".AxxAntigravityWidget" android:exported="false" android:label="@string/axx_antigravity_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_antigravity_widget" />
+        </receiver>
+
+        <receiver android:name=".AxxOmnisWidget" android:exported="false" android:label="@string/axx_omnis_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_omnis_widget" />
+        </receiver>
+
+        <receiver android:name=".AxxUsageWidget" android:exported="false" android:label="@string/axx_usage_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_usage_widget" />
+        </receiver>
+
         <receiver android:name=".AxxTouchpadWidget" android:exported="false" android:label="@string/axx_touchpad_widget_label">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_touchpad_widget" />

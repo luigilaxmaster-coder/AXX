@@ -19,4 +19,14 @@
     <string name="axx_lyrics_widget_description">La letra sincronizada de lo que suena en tu PC, como la muestra el Notch, con la línea actual destacada. Está desactivada hasta que la actives en Axx Mobile.</string>
     <string name="axx_keyboard_widget_label">Axx · Teclado</string>
     <string name="axx_keyboard_widget_description">Esc, Tab, flechas, Copiar, Pegar, Deshacer, Alt+Tab, Escritorio y un botón para escribir texto en tu PC con el teclado o el dictado del teléfono. La PC debe haber aprobado el control para este teléfono.</string>
+    <string name="axx_codex_widget_label">Axx · Codex</string>
+    <string name="axx_codex_widget_description">Cuota, plan y estado de Codex en tu pantalla de inicio.</string>
+    <string name="axx_claude_widget_label">Axx · Claude Code</string>
+    <string name="axx_claude_widget_description">Cuota, plan y estado de Claude Code en tu pantalla de inicio.</string>
+    <string name="axx_antigravity_widget_label">Axx · Antigravity</string>
+    <string name="axx_antigravity_widget_description">Cuota, plan y estado de Antigravity en tu pantalla de inicio.</string>
+    <string name="axx_omnis_widget_label">Axx · OMNIS</string>
+    <string name="axx_omnis_widget_description">Estado autónomo, misiones y perfil de OMNIS.</string>
+    <string name="axx_usage_widget_label">Axx · Consumo de IA</string>
+    <string name="axx_usage_widget_description">Gasto estimado del router por proveedor en 30 días.</string>
 </resources>

@@ -146,7 +146,7 @@ class WidgetsUI(unittest.TestCase):
         self.assertIn('título, artista, álbum y duración a LRCLIB', lyric.inner_text())
         lyric.get_by_role('button', name='Buscar letra').click()
         lyric.get_by_text('Verso local').wait_for()
-        page.wait_for_function("nativeCalls.some(c => c.lyricsLook?.trackKey === '0123456789abcdef' && c.lyricsLook.chunks.length > 0)")
+        page.wait_for_function("() => nativeCalls.some(c => c.lyricsLook?.trackKey === '0123456789abcdef' && c.lyricsLook.chunks.length > 0)")
         page.evaluate("window.dispatchEvent(new Event('axxOffline'))")
         self.assertIn('Tema local', card.inner_text())
         self.assertIn('Verso local', lyric.inner_text())

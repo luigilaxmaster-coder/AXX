@@ -178,13 +178,13 @@ public class AxxRefreshReceiver extends BroadcastReceiver {
     }
 
     static int dynamicWidgets(Context context) {
-        return AxxAgentsWidget.count(context) + AxxStatusWidget.count(context) + AxxTelegramWidget.count(context) + AxxMediaWidget.count(context) + AxxChatWidget.count(context) + AxxAvatarWidget.count(context) + AxxLyricsWidget.count(context);
+        return AxxAgentsWidget.count(context) + AxxSingleAgentWidget.countAll(context) + AxxUsageWidget.count(context) + AxxStatusWidget.count(context) + AxxTelegramWidget.count(context) + AxxMediaWidget.count(context) + AxxChatWidget.count(context) + AxxAvatarWidget.count(context) + AxxLyricsWidget.count(context);
     }
 
     /** One pass of the tick: each widget the user placed is fetched on its own, so one failing route never blocks the others. */
     static void tick(Context context) {
         String[] kinds = {"agents", "chat", "avatar"};
-        int[] placed = {AxxAgentsWidget.count(context) + AxxStatusWidget.count(context) + AxxTelegramWidget.count(context) + AxxMediaWidget.count(context), AxxChatWidget.count(context), AxxAvatarWidget.count(context)};
+        int[] placed = {AxxAgentsWidget.count(context) + AxxSingleAgentWidget.countAll(context) + AxxUsageWidget.count(context) + AxxStatusWidget.count(context) + AxxTelegramWidget.count(context) + AxxMediaWidget.count(context), AxxChatWidget.count(context), AxxAvatarWidget.count(context)};
         for (int i = 0; i < kinds.length; i++) {
             if (placed[i] == 0) continue;
             try { refresh(context, kinds[i]); }

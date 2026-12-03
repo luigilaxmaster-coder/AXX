@@ -204,6 +204,7 @@ public class AxxTransportPlugin extends Plugin {
                 if (call.getBoolean("clear", false)) { AxxAgentsWidget.clear(getContext()); AxxChatStore.clear(getContext()); AxxChatWidget.refreshAll(getContext()); }
                 else {
                     if (call.getObject("snapshot") != null) AxxAgentsWidget.store(getContext(), call.getObject("snapshot"));
+                    if (call.getObject("avatar") != null) AxxAvatarWidget.write(getContext(), call.getObject("avatar"));
                     if (call.getObject("lyricsLook") != null) {
                         // the answer says what happened, so the app can show whether the style reached the widget instead of failing silently
                         if (!AxxLyricsWidget.enabled(getContext())) result.put("lyricsLook", "lyrics_off");
@@ -268,11 +269,34 @@ public class AxxTransportPlugin extends Plugin {
         }
     }
 
+    @PluginMethod public void setAgentWidgetPrefs(PluginCall call) {
+        try {
+            AxxSingleAgentWidget.savePrefs(getContext(), call.getObject("prefs"));
+            call.resolve();
+        } catch (Exception error) {
+            call.reject(error.getMessage() == null ? "No se pudo guardar la personalización" : error.getMessage());
+        }
+    }
+
     @PluginMethod public void pinWidget(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             try {
                 String kind = call.getString("kind");
-                Class<?> widget = "agents".equals(kind) ? AxxAgentsWidget.class : "touchpad".equals(kind) ? AxxTouchpadWidget.class : "chat".equals(kind) ? AxxChatWidget.class : "keyboard".equals(kind) ? AxxKeyboardWidget.class : "avatar".equals(kind) ? AxxAvatarWidget.class : "status".equals(kind) ? AxxStatusWidget.class : "telegram".equals(kind) ? AxxTelegramWidget.class : "media".equals(kind) ? AxxMediaWidget.class : "lyrics".equals(kind) ? AxxLyricsWidget.class : "ambient".equals(kind) ? AxxAmbientWidget.class : null;
+                Class<?> widget = "agents".equals(kind) ? AxxAgentsWidget.class
+                    : "codex".equals(kind) ? AxxCodexWidget.class
+                    : "claude".equals(kind) ? AxxClaudeWidget.class
+                    : "antigravity".equals(kind) ? AxxAntigravityWidget.class
+                    : "omnis".equals(kind) ? AxxOmnisWidget.class
+                    : "usage".equals(kind) ? AxxUsageWidget.class
+                    : "touchpad".equals(kind) ? AxxTouchpadWidget.class
+                    : "chat".equals(kind) ? AxxChatWidget.class
+                    : "keyboard".equals(kind) ? AxxKeyboardWidget.class
+                    : "avatar".equals(kind) ? AxxAvatarWidget.class
+                    : "status".equals(kind) ? AxxStatusWidget.class
+                    : "telegram".equals(kind) ? AxxTelegramWidget.class
+                    : "media".equals(kind) ? AxxMediaWidget.class
+                    : "lyrics".equals(kind) ? AxxLyricsWidget.class
+                    : "ambient".equals(kind) ? AxxAmbientWidget.class : null;
                 if (widget == null) throw new IllegalArgumentException("Unknown widget");
                 AppWidgetManager manager = getContext().getSystemService(AppWidgetManager.class);
                 if (manager == null || !manager.isRequestPinAppWidgetSupported())

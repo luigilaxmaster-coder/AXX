@@ -97,7 +97,57 @@ public class AxxAgentsWidget extends AppWidgetProvider {
             clean.put("windows", windows);
             agents.put(clean);
         }
-        return new JSONObject().put("version", 1).put("hidden", input.optBoolean("hidden", false)).put("agents", agents);
+        JSONObject cleanRoot = new JSONObject().put("version", 1).put("hidden", input.optBoolean("hidden", false)).put("agents", agents);
+        JSONObject rawOmnis = input.optJSONObject("omnis");
+        if (rawOmnis != null) {
+            JSONObject omnis = new JSONObject();
+            String st = text(rawOmnis, "state", 24);
+            omnis.put("state", st != null ? st : "unavailable");
+            omnis.put("supervisor", rawOmnis.optBoolean("supervisor", false));
+            omnis.put("autopilot", rawOmnis.optBoolean("autopilot", false));
+            Double missions = number(rawOmnis, "active_missions", 0, 1000);
+            omnis.put("active_missions", missions != null ? missions.intValue() : 0);
+            String prof = text(rawOmnis, "profile", 32);
+            if (prof != null) omnis.put("profile", prof);
+            cleanRoot.put("omnis", omnis);
+        }
+        JSONObject rawUsage = input.optJSONObject("provider_usage");
+        if (rawUsage != null) {
+            JSONObject usage = new JSONObject();
+            String st = text(rawUsage, "state", 24);
+            usage.put("state", st != null ? st : "unavailable");
+            Double genAt = number(rawUsage, "generated_at_ms", 1, 1e15);
+            if (genAt != null) usage.put("generated_at_ms", genAt.longValue());
+            JSONObject rawWin = rawUsage.optJSONObject("windows");
+            if (rawWin != null) {
+                JSONObject wins = new JSONObject();
+                for (String period : new String[]{"day", "week", "month"}) {
+                    JSONObject w = rawWin.optJSONObject(period);
+                    if (w == null) continue;
+                    JSONArray provs = new JSONArray();
+                    JSONArray src = w.optJSONArray("providers");
+                    for (int k = 0; src != null && k < Math.min(src.length(), 12); k++) {
+                        JSONObject item = src.optJSONObject(k);
+                        if (item == null) continue;
+                        String pName = text(item, "provider", 60);
+                        Double cost = number(item, "estimated_cost_usd", 0, 1e9);
+                        Double reqs = number(item, "requests", 0, 1e9);
+                        if (pName == null || cost == null) continue;
+                        JSONObject pObj = new JSONObject().put("provider", pName).put("estimated_cost_usd", cost)
+                            .put("requests", reqs != null ? reqs.intValue() : 0);
+                        Double inTok = number(item, "reported_input_tokens", 0, 1e15);
+                        Double outTok = number(item, "reported_output_tokens", 0, 1e15);
+                        if (inTok != null) pObj.put("reported_input_tokens", inTok.longValue());
+                        if (outTok != null) pObj.put("reported_output_tokens", outTok.longValue());
+                        provs.put(pObj);
+                    }
+                    wins.put(period, new JSONObject().put("providers", provs));
+                }
+                usage.put("windows", wins);
+            }
+            cleanRoot.put("provider_usage", usage);
+        }
+        return cleanRoot;
     }
 
     static JSONObject readState(Context context) {
@@ -143,6 +193,8 @@ public class AxxAgentsWidget extends AppWidgetProvider {
         AppWidgetManager manager = context.getSystemService(AppWidgetManager.class);
         if (manager == null) return;
         for (int id : manager.getAppWidgetIds(new ComponentName(context, AxxAgentsWidget.class))) manager.updateAppWidget(id, views(context, manager, id));
+        AxxSingleAgentWidget.refreshAll(context);
+        AxxUsageWidget.refreshAll(context);
     }
 
     // ---- rendering ----
@@ -369,7 +421,10 @@ public class AxxAgentsWidget extends AppWidgetProvider {
         boolean hidden = old != null && old.optBoolean("hidden", false);
         try { AxxStatusWidget.store(context, data, hidden); }   // the same answer also feeds "Axx · Ahora"; it never blocks the plans
         catch (Exception unusableStatus) { /* the agents below are independent */ }
-        store(context, new JSONObject().put("version", 1).put("hidden", hidden).put("agents", data.getJSONArray("agents")));
+        JSONObject payload = new JSONObject().put("version", 1).put("hidden", hidden).put("agents", data.getJSONArray("agents"));
+        if (data.optJSONObject("omnis") != null) payload.put("omnis", data.optJSONObject("omnis"));
+        if (data.optJSONObject("provider_usage") != null) payload.put("provider_usage", data.optJSONObject("provider_usage"));
+        store(context, payload);
     }
 
     @Override public void onEnabled(Context context) { AxxRefreshReceiver.schedule(context, 5_000L); }

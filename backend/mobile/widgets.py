@@ -130,6 +130,28 @@ def project_provider_usage(raw):
             'generated_at_ms': _number(source.get('generated_at_ms'), 1, 10 ** 15), 'windows': windows}
 
 
+def project_omnis(raw):
+    """Allowlisted summary of OMNIS / Evolution runtime from /axx-api/status."""
+    details = raw.get('details') if isinstance(raw, dict) else None
+    if not isinstance(details, dict):
+        return {'state': 'unavailable'}
+    evo = details.get('evolution') if isinstance(details.get('evolution'), dict) else {}
+    budget = details.get('inference_budgets') if isinstance(details.get('inference_budgets'), dict) else {}
+    profile = _text(budget.get('profile') or details.get('budget_profile'), 32)
+    active_missions = _number(evo.get('active_missions'), 0, 1000)
+    if active_missions is None:
+        active_missions = 0
+    supervisor = evo.get('supervisor_running') is True or details.get('supervisor_running') is True
+    autopilot = evo.get('autopilot_resident') is True or evo.get('autopilot_active') is True
+    return {
+        'state': 'available',
+        'supervisor': supervisor,
+        'autopilot': autopilot,
+        'active_missions': int(active_missions),
+        'profile': profile or 'ahorro',
+    }
+
+
 MEDIA_TTL = 30.0  # the PC republishes every few seconds; silence means the Notch is closed or offline
 
 
@@ -283,8 +305,10 @@ class WidgetBoard:
                 if self._cached is None or refresh or now - self._cached_at >= CACHE_SECONDS:
                     if refresh:
                         self._refreshed_at = now
+                    status_raw = self._query('/axx-api/status')
                     self._cached = {'agents': self._agents(refresh),
-                                    'provider_usage': project_provider_usage(self._query('/axx-api/status')),
+                                    'omnis': project_omnis(status_raw),
+                                    'provider_usage': project_provider_usage(status_raw),
                                     'telegram': project_telegram(self._query('/axx-api/telegram/desktop/status'), self._query('/axx-api/telegram/status'))}
                     self._cached_at = now
             cached = self._cached
