@@ -150,6 +150,7 @@ class MobileGateway:
         self.server_epoch = str(uuid.uuid4())
         self._event_cond = threading.Condition()
         self._event_wait_timeout = 20.0
+        self._resume_stop = threading.Event()
         persisted = self.store.runtime_state()
         self.preferences = persisted['preferences']
         self.share_history = persisted['share_history']
@@ -1271,11 +1272,30 @@ class MobileGateway:
         return self.status()
 
     def resume(self):
-        if self.store.access_settings()['always_on']:
-            try:
-                self.start(create_pairing=False)
-            except (OSError, RuntimeError):
-                LOG.exception('Persistent mobile access could not start')
+        if not self.store.access_settings()['always_on']:
+            return
+        self._resume_stop.clear()
+        try:
+            self.start(create_pairing=False)
+            return
+        except (OSError, RuntimeError):
+            LOG.warning('Persistent mobile access not ready at startup; retrying in background')
+
+        def _retry():
+            for delay in (3, 6, 12, 20, 30, 30):
+                if self._resume_stop.wait(delay):
+                    return
+                with self._lock:
+                    if self.httpd or not self.store.access_settings()['always_on']:
+                        return
+                try:
+                    self.start(create_pairing=False)
+                    return
+                except (OSError, RuntimeError):
+                    LOG.debug('Persistent mobile access retry deferred')
+            LOG.exception('Persistent mobile access could not start after retries')
+
+        threading.Thread(target=_retry, daemon=True, name='axx-mobile-resume').start()
 
     def pairing(self):
         with self._lock:
@@ -1311,6 +1331,7 @@ class MobileGateway:
         return self.store.revoke(device_id)
 
     def stop(self):
+        self._resume_stop.set()
         self.control.disconnect()
         self.voice.disconnect()
         self.ambient_audio.disconnect()
