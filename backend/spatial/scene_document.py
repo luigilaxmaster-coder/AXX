@@ -153,6 +153,7 @@ def validate_scene_document_v2(doc: Any) -> dict[str, Any]:
     seen_obj_ids = set()
     validated_objects: list[dict[str, Any]] = []
     has_verified_brep = False
+    procedural_triangles = procedural_instances = procedural_parts = 0
     for obj in raw_objects:
         if not isinstance(obj, dict):
             raise SceneDocumentError('Each object must be a dictionary')
@@ -212,6 +213,23 @@ def validate_scene_document_v2(doc: Any) -> dict[str, Any]:
             if 'color' in props and (not isinstance(props['color'], str)
                                      or not re.fullmatch(r'#[0-9a-fA-F]{6}', props['color'])):
                 raise SceneDocumentError('Primitive color must be #rrggbb')
+        if props.get('shape') == 'procedural' or any(k in props for k in ('geometry', 'instances', 'pbr')):
+            from backend.spatial.visual_intelligence import validate_geometry, validate_instances, validate_pbr
+            try:
+                recipe, count = (validate_geometry(props.get('geometry')) if props.get('shape') == 'procedural' or 'geometry' in props else (None, 3000))
+                inst = validate_instances(props.get('instances', []))
+                props = dict(props)
+                if recipe is not None:
+                    props['geometry'] = recipe
+                if inst:
+                    props['instances'] = inst
+                if 'pbr' in props:
+                    props['pbr'] = validate_pbr(props['pbr'])
+                procedural_parts += 1
+                procedural_instances += max(1, len(inst))
+                procedural_triangles += count*max(1, len(inst))
+            except ValueError as exc:
+                raise SceneDocumentError(f'Invalid procedural geometry on {oid}: {exc}') from None
         # Block scripts or big blobs inside properties
         props_str = json.dumps(props, ensure_ascii=False, allow_nan=False)
         if len(props_str) > 32768:
@@ -229,6 +247,9 @@ def validate_scene_document_v2(doc: Any) -> dict[str, Any]:
         if geom_id is not None:
             clean_obj['geometry_asset_id'] = geom_id
         validated_objects.append(clean_obj)
+
+    if procedural_parts and (len(raw_objects) > 768 or procedural_instances > 6144 or procedural_triangles > 3000000):
+        raise SceneDocumentError('Procedural scene exceeds maximum part/instance/triangle budgets')
 
     # Invariant I-07 document-level check
     if fidelity == 'cad_verified':
@@ -315,11 +336,11 @@ def import_presentation_plan_v1(
             'name': str(item.get('label') or oid)[:240],
             'representation': 'primitive',
             'fidelity': 'conceptual',
-            'measured_source': 'inferred',
+            'measured_source': item.get('basis', 'inferred'),
             'transform': {
                 'position': [float(x) for x in pos],
                 'rotation': [float(x) for x in rot],
-                'scale': [1.0, 1.0, 1.0],
+                'scale': [float(x) for x in item.get('scale', [1.0, 1.0, 1.0])],
             },
             'properties': {
                 'shape': item.get('shape', 'box'),
@@ -329,6 +350,8 @@ def import_presentation_plan_v1(
                 'explode': item.get('explode', [0.0, 0.0, 0.0]),
                 'param': item.get('param'),
                 'group': item.get('group'),
+                **({k: copy.deepcopy(item[k]) for k in ('geometry', 'instances', 'pbr', 'basis', 'assembly_path') if k in item}
+                   if plan_v1.get('schema_version') == '1.1' else {}),
             },
         })
 
@@ -396,9 +419,11 @@ def import_presentation_plan_v1(
         },
         'diagram': copy.deepcopy(diagram_v1) if diagram_v1 else {'nodes': [], 'edges': []},
         'metadata': {
-            'imported_from_schema': '1.0',
+            'imported_from_schema': str(plan_v1.get('schema_version', '1.0')),
             'title': str(plan_v1.get('title', '')),
             'summary': str(plan_v1.get('summary', '')),
+            **({'vie': {k: copy.deepcopy(scene_v1[k]) for k in ('profile', 'style', 'simulation', 'view', 'constraints', 'connections') if k in scene_v1},
+                'teaching_steps': copy.deepcopy(steps_v1)} if plan_v1.get('schema_version') == '1.1' else {}),
         },
     }
     return validate_scene_document_v2(doc_v2)

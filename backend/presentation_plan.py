@@ -287,7 +287,7 @@ def _clean_object(obj):
 
 def normalize_model_object_ids(plan):
     """Map unique model-named scene objects to the bounded IDs required by the renderer and clean nulls."""
-    if not isinstance(plan, dict):
+    if not isinstance(plan, dict) or plan.get('schema_version') == '1.1':
         return plan
     result = copy.deepcopy(plan)
     for opt in ('asset', 'diagram', 'overlays'):
@@ -443,7 +443,9 @@ def _closed(obj, required, optional=(), name='objeto'):
         raise PlanError(f'{name} debe ser un objeto JSON.')
     keys = set(obj)
     if not set(required) <= keys or keys - set(required) - set(optional):
-        raise PlanError(f'{name} tiene campos ausentes o no permitidos: {sorted(keys ^ set(required))}.')
+        missing = sorted(set(required)-keys)
+        unexpected = sorted(keys-set(required)-set(optional))
+        raise PlanError(f'{name} tiene campos ausentes: {missing}; campos no permitidos: {unexpected}.')
 
 
 def _vector(value, name, low, high):
@@ -532,10 +534,10 @@ def _normalized(value, count, name):
     return list(value)
 
 
-def _diagram(value, steps, object_ids=()):
+def _diagram(value, steps, object_ids=(), *, max_nodes=16, max_edges=24):
     _closed(value, ('nodes', 'edges'), name='Diagrama')
-    if not isinstance(value['nodes'], list) or not 2 <= len(value['nodes']) <= 16:
-        raise PlanError('El diagrama admite entre 2 y 16 nodos.')
+    if not isinstance(value['nodes'], list) or not 2 <= len(value['nodes']) <= max_nodes:
+        raise PlanError(f'El diagrama admite entre 2 y {max_nodes} nodos.')
     nodes, ids = [], set()
     for node in value['nodes']:
         _closed(node, ('id', 'label', 'step_id', 'bounds'), ('object_id',), name='Nodo')
@@ -548,8 +550,8 @@ def _diagram(value, steps, object_ids=()):
         if width < .03 or height < .03 or x + width > 1 or y + height > 1:
             raise PlanError('El nodo debe ocupar una región visible dentro del diagrama.')
         ids.add(node['id']); nodes.append({**node, 'label': _text(node['label'], 'label', 100), 'bounds': [x, y, width, height]})
-    if not isinstance(value['edges'], list) or len(value['edges']) > 24:
-        raise PlanError('El diagrama admite hasta 24 enlaces.')
+    if not isinstance(value['edges'], list) or len(value['edges']) > max_edges:
+        raise PlanError(f'El diagrama admite hasta {max_edges} enlaces.')
     edges = []
     for edge in value['edges']:
         _closed(edge, ('from', 'to', 'label'), name='Enlace')
@@ -584,6 +586,9 @@ def _overlays(values, steps):
 
 
 def validate_plan(plan, *, min_steps=2):
+    if isinstance(plan, dict) and plan.get('schema_version') == '1.1':
+        from backend.spatial.visual_intelligence import validate_presentation
+        return validate_presentation(plan, min_steps=min_steps)
     _closed(plan, ('schema_version', 'kind', 'title', 'summary', 'fidelity', 'steps'), ('scene', 'asset', 'diagram', 'overlays'), name='Plan')
     if plan['schema_version'] != SCHEMA_VERSION or plan['kind'] != 'presentation':
         raise PlanError('Versión o tipo de plan no compatible.')
@@ -688,6 +693,9 @@ def validate_2d_plan(plan):
 
 def apply_patch(plan, patch, *, min_steps=2, registry=None):
     """Apply a whitelisted patch to a valid plan; the result is revalidated as a whole."""
+    if isinstance(plan, dict) and plan.get('schema_version') == '1.1':
+        from backend.spatial.visual_intelligence import apply_vie_patch
+        return apply_vie_patch(plan, patch)
     _closed(patch, ('schema_version', 'kind', 'answer', 'ops'), name='Patch')
     if patch['schema_version'] != SCHEMA_VERSION or patch['kind'] != 'patch':
         raise PlanError('Versión o tipo de patch no compatible.')
@@ -822,6 +830,8 @@ def expand_components(plan, registry):
     Runs before validation. The original plan is never mutated. Raises PlanError for unknown components or when the
     expanded scene would exceed MAX_OBJECTS.
     """
+    if isinstance(plan, dict) and plan.get('schema_version') == '1.1':
+        return copy.deepcopy(plan)
     scene = plan.get('scene') if isinstance(plan, dict) else None
     objects = scene.get('objects') if isinstance(scene, dict) else None
     if not isinstance(objects, list) or not any(isinstance(o, dict) and 'component' in o for o in objects):
