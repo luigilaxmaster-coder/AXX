@@ -65,6 +65,7 @@ public class AxxVoicePlugin extends Plugin {
         catch(RuntimeException error){state="failed";reason="Could not finalize audio. Try again.";}
         finally{
             current.release();handler.removeCallbacks(watchdog);
+            AxxMicrophoneLease.release(this);
             getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             emit();
         }
@@ -91,6 +92,7 @@ public class AxxVoicePlugin extends Plugin {
             if(getPermissionState("microphone")!=PermissionState.GRANTED)throw new IllegalStateException("Explicitly allow microphone access in Axx Mobile.");
             if(sessionId.equals(requested)){call.resolve(snapshot());return;}
             if(!sessionId.isEmpty())throw new IllegalStateException("Review or discard the previous audio before starting another session.");
+            if(!AxxMicrophoneLease.acquire(this))throw new IllegalStateException("Another Axx session is using the microphone.");
             sessionId=requested;reason="";
             if(!getContext().getSharedPreferences("axx_voice",Context.MODE_PRIVATE).edit().putString("session",sessionId).commit())throw new IllegalStateException("Could not save the session");
             recorder=new MediaRecorder();
@@ -107,6 +109,7 @@ public class AxxVoicePlugin extends Plugin {
             handler.postDelayed(watchdog,500);emit();call.resolve(snapshot());
         }catch(Exception error){
             if(recorder!=null){recorder.release();recorder=null;}
+            AxxMicrophoneLease.release(this);
             handler.removeCallbacks(watchdog);
             getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             state=sessionId.isEmpty()?"idle":"failed";reason=error.getMessage();emit();call.reject(reason);

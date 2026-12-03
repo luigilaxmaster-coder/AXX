@@ -1,5 +1,6 @@
 """Desktop-only management routes, behind AxxBridgeHandler's host authentication."""
 import urllib.parse
+import base64
 import json
 from .pairing_qr import pairing_qr_base64
 
@@ -38,6 +39,8 @@ class MobileHTTP:
             self.h._send_json(200, self.gateway.shared.snapshot())
         elif path == '/axx-api/mobile/voice/status':
             self.h._send_json(200, self.gateway.voice.status())
+        elif path == '/axx-api/mobile/ambient/status':
+            self.h._send_json(200, self.gateway.ambient_audio.status())
         elif path == '/axx-api/mobile/control/status':
             self.h._send_json(200, self.gateway.control.status())
         elif path == '/axx-api/mobile/avatar/events':
@@ -114,6 +117,26 @@ class MobileHTTP:
             if set(body) != {'device_id'} or not isinstance(body['device_id'], str):
                 raise ValueError('device_id required')
             result = {'revoked': self.gateway.revoke(body['device_id'])}
+        elif path.startswith('/axx-api/mobile/ambient/'):
+            if not self.gateway.httpd or not self.h.server.host_owned:
+                raise ValueError('Ambient audio requires the active desktop host')
+            relay = self.gateway.ambient_audio
+            if path == '/axx-api/mobile/ambient/approve' and set(body) == {'session_id'}:
+                result = relay.approve_on_pc(body['session_id'])
+            elif path == '/axx-api/mobile/ambient/heartbeat' and set(body) == {'session_id'}:
+                result = relay.heartbeat(body['session_id'], 'pc')
+            elif path == '/axx-api/mobile/ambient/stop' and set(body) == {'session_id'}:
+                result = relay.stop(body['session_id'])
+            elif path == '/axx-api/mobile/ambient/audio' and set(body) == {'session_id', 'sequence', 'pcm'}:
+                if not isinstance(body['pcm'], str) or len(body['pcm']) > 43000: raise ValueError('Invalid audio chunk')
+                relay.write(body['session_id'], 'pc', body['sequence'], base64.b64decode(body['pcm'], validate=True))
+                result = {'accepted': True}
+            elif path == '/axx-api/mobile/ambient/read' and set(body) == {'session_id'}:
+                chunk = relay.read(body['session_id'], 'pc')
+                result = None if chunk is None else {'sequence': chunk[0], 'pcm': base64.b64encode(chunk[1]).decode('ascii')}
+            elif path == '/axx-api/mobile/ambient/transcript' and set(body) == {'session_id', 'text'}:
+                result = {'sequence': relay.publish_transcript(body['session_id'], body['text'])}
+            else: raise ValueError('Invalid ambient audio request')
         elif path == '/axx-api/mobile/voice/toggle':
             if not self.gateway.httpd:raise ValueError('Enable mobile access before using remote voice')
             result = self.gateway.voice.toggle(body)

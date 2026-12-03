@@ -272,7 +272,7 @@ public class AxxTransportPlugin extends Plugin {
         getActivity().runOnUiThread(() -> {
             try {
                 String kind = call.getString("kind");
-                Class<?> widget = "agents".equals(kind) ? AxxAgentsWidget.class : "touchpad".equals(kind) ? AxxTouchpadWidget.class : "chat".equals(kind) ? AxxChatWidget.class : "keyboard".equals(kind) ? AxxKeyboardWidget.class : "avatar".equals(kind) ? AxxAvatarWidget.class : "status".equals(kind) ? AxxStatusWidget.class : "telegram".equals(kind) ? AxxTelegramWidget.class : "media".equals(kind) ? AxxMediaWidget.class : "lyrics".equals(kind) ? AxxLyricsWidget.class : null;
+                Class<?> widget = "agents".equals(kind) ? AxxAgentsWidget.class : "touchpad".equals(kind) ? AxxTouchpadWidget.class : "chat".equals(kind) ? AxxChatWidget.class : "keyboard".equals(kind) ? AxxKeyboardWidget.class : "avatar".equals(kind) ? AxxAvatarWidget.class : "status".equals(kind) ? AxxStatusWidget.class : "telegram".equals(kind) ? AxxTelegramWidget.class : "media".equals(kind) ? AxxMediaWidget.class : "lyrics".equals(kind) ? AxxLyricsWidget.class : "ambient".equals(kind) ? AxxAmbientWidget.class : null;
                 if (widget == null) throw new IllegalArgumentException("Unknown widget");
                 AppWidgetManager manager = getContext().getSystemService(AppWidgetManager.class);
                 if (manager == null || !manager.isRequestPinAppWidgetSupported())

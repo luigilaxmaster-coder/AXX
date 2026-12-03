@@ -207,32 +207,37 @@
     const sr = el('div', 'ms-sr'); sr.setAttribute('role', 'log'); sr.setAttribute('aria-live', 'polite');                    // the lyric as plain text, once per line; echoes and fragments are never read
     const note = el('p', 'hint', live.demo ? 'Letra de demostración (original). Abre una canción con letra sincronizada para verla aquí.' : (getData()?.source_id === 'PHONE_LOCAL' ? 'Letra de la música del teléfono.' : 'Letra en vivo de tu PC.'));
     const panel = el('div', 'ms-panel');
+    const group = (title, description) => { const section = el('section', 'ms-group'); section.append(el('h3', 'ms-group-title', title)); if (description) section.append(el('p', 'hint ms-group-description', description)); panel.append(section); return section; };
+    const composition = group('Composición', 'Elige cómo se organiza cada frase.');
     stage = new Stage(canvas, live); stage.onLine = text => { sr.textContent = text; };
     const qualityNote = el('p', 'hint ms-quality'); qualityNote.textContent = 'Calidad automática: alta.'; stage.onQuality = q => { qualityNote.textContent = 'Calidad automática: ' + (q === 0 ? 'alta.' : q === 1 ? 'media (sin ondas ni separación de color ni ecos).' : 'ahorro (30 fps).'); };
     const apply = (key, value) => { cfg = {...cfg, [key]: value}; save(); };
     const describe = () => { blurb.textContent = cfg.style === 'adaptive' ? 'El director elige el estilo frase a frase según su longitud, su duración y su puntuación.' : L.STYLES[cfg.style]?.blurb || ''; };
     const blurb = el('p', 'hint ms-blurb');
-    const styleSelect = control(panel, 'Estilo', select([['adaptive', 'Adaptativo (director)'], ...Object.entries(L.STYLES).map(([id, s]) => [id, s.label])], cfg.style, v => { apply('style', v); describe(); }));
-    panel.append(blurb); describe();
+    const styleSelect = control(composition, 'Estilo', select([['adaptive', 'Adaptativo (director)'], ...Object.entries(L.STYLES).map(([id, s]) => [id, s.label])], cfg.style, v => { apply('style', v); describe(); }));
+    composition.append(blurb); describe();
     // quick switch: the button, or a tap on the canvas, moves to the next style (adaptive → each style → adaptive)
     const order = ['adaptive', ...Object.keys(L.STYLES)];
     const next = () => { const to = order[(order.indexOf(cfg.style) + 1) % order.length]; apply('style', to); styleSelect.value = to; describe(); sr.textContent = 'Estilo: ' + (to === 'adaptive' ? 'Adaptativo' : L.STYLES[to].label); };
     const nextButton = el('button', 'ms-next', 'Siguiente estilo'); nextButton.type = 'button'; nextButton.addEventListener('click', next);
     canvas.addEventListener('click', next); canvas.setAttribute('title', 'Toca para cambiar de estilo');
-    panel.prepend(nextButton);
-    widgetNote = el('p', 'hint ms-widget'); widgetNote.setAttribute('role', 'status'); widgetNote.textContent = lastWidgetStatus || 'Widget: el estilo se aplica solo al widget «Axx · Letra» al elegirlo.'; panel.prepend(widgetNote);
-    const intensity = control(panel, 'Intensidad de movimiento', el('input')); intensity.type = 'range'; intensity.min = 0; intensity.max = 100; intensity.value = cfg.intensity; intensity.addEventListener('input', () => apply('intensity', Number(intensity.value)));
-    const speed = control(panel, 'Velocidad de transición', el('input')); speed.type = 'range'; speed.min = 0.5; speed.max = 2; speed.step = 0.1; speed.value = cfg.speed; speed.addEventListener('input', () => apply('speed', Number(speed.value)));
-    control(panel, 'Paleta', select(Object.keys(L.PALETTES).map(id => [id, id.replace('-', ' ')]), cfg.palette, v => apply('palette', v)));
-    control(panel, 'Densidad', select([['compact', 'Compacta'], ['balanced', 'Equilibrada'], ['loose', 'Aireada']], cfg.density, v => apply('density', v)));
-    control(panel, 'Tipografía', select([['system', 'Sistema'], ['serif', 'Serif editorial'], ['mono', 'Monoespaciada']], cfg.font, v => apply('font', v)));
-    const weight = control(panel, 'Peso', el('input')); weight.type = 'range'; weight.min = 300; weight.max = 900; weight.step = 100; weight.value = cfg.weight; weight.addEventListener('input', () => apply('weight', Number(weight.value)));
-    const offsetInput = control(panel, 'Compensación de tiempo (ms)', el('input')); offsetInput.type = 'range'; offsetInput.min = -500; offsetInput.max = 500; offsetInput.step = 25; offsetInput.value = cfg.offset; offsetInput.setAttribute('aria-valuetext', cfg.offset + ' milisegundos'); offsetInput.addEventListener('input', () => { apply('offset', Number(offsetInput.value)); offsetInput.setAttribute('aria-valuetext', offsetInput.value + ' milisegundos'); });
-    control(panel, 'Rotaciones de palabras', checkbox(cfg.rotation, v => apply('rotation', v)));
-    control(panel, 'Ecos', checkbox(cfg.echoes, v => apply('echoes', v)));
-    control(panel, 'Estimar el tiempo de cada palabra', checkbox(cfg.estimate, v => apply('estimate', v)));
-    control(panel, 'Reducir movimiento', select([['auto', 'Como el sistema'], ['true', 'Siempre'], ['false', 'Nunca']], String(cfg.reduced), v => apply('reduced', v === 'auto' ? 'auto' : v === 'true')));
-    control(panel, 'Fotogramas', select([[60, '60 fps'], [30, '30 fps (ahorro)']], cfg.fps, v => apply('fps', Number(v))));
+    composition.append(nextButton);
+    widgetNote = el('p', 'hint ms-widget'); widgetNote.setAttribute('role', 'status'); widgetNote.textContent = lastWidgetStatus || 'Widget: el estilo se aplica solo al widget «Axx · Letra» al elegirlo.'; panel.append(widgetNote);
+    const appearance = group('Estilo visual', 'Personaliza color, tipografía y espacio.');
+    control(appearance, 'Paleta', select(Object.keys(L.PALETTES).map(id => [id, id.replace('-', ' ')]), cfg.palette, v => apply('palette', v)));
+    control(appearance, 'Densidad', select([['compact', 'Compacta'], ['balanced', 'Equilibrada'], ['loose', 'Aireada']], cfg.density, v => apply('density', v)));
+    control(appearance, 'Tipografía', select([['system', 'Sistema'], ['serif', 'Serif editorial'], ['mono', 'Monoespaciada']], cfg.font, v => apply('font', v)));
+    const weight = control(appearance, 'Peso', el('input')); weight.type = 'range'; weight.min = 300; weight.max = 900; weight.step = 100; weight.value = cfg.weight; weight.addEventListener('input', () => apply('weight', Number(weight.value)));
+    const motion = group('Movimiento', 'Ajusta el ritmo y la intensidad.');
+    const intensity = control(motion, 'Intensidad de movimiento', el('input')); intensity.type = 'range'; intensity.min = 0; intensity.max = 100; intensity.value = cfg.intensity; intensity.addEventListener('input', () => apply('intensity', Number(intensity.value)));
+    const speed = control(motion, 'Velocidad de transición', el('input')); speed.type = 'range'; speed.min = 0.5; speed.max = 2; speed.step = 0.1; speed.value = cfg.speed; speed.addEventListener('input', () => apply('speed', Number(speed.value)));
+    control(motion, 'Rotaciones de palabras', checkbox(cfg.rotation, v => apply('rotation', v)));
+    control(motion, 'Ecos', checkbox(cfg.echoes, v => apply('echoes', v)));
+    control(motion, 'Reducir movimiento', select([['auto', 'Como el sistema'], ['true', 'Siempre'], ['false', 'Nunca']], String(cfg.reduced), v => apply('reduced', v === 'auto' ? 'auto' : v === 'true')));
+    control(motion, 'Fotogramas', select([[60, '60 fps'], [30, '30 fps (ahorro)']], cfg.fps, v => apply('fps', Number(v))));
+    const timing = group('Sincronización', 'El tiempo por palabra puede ser estimado.');
+    const offsetInput = control(timing, 'Compensación de tiempo (ms)', el('input')); offsetInput.type = 'range'; offsetInput.min = -500; offsetInput.max = 500; offsetInput.step = 25; offsetInput.value = cfg.offset; offsetInput.setAttribute('aria-valuetext', cfg.offset + ' milisegundos'); offsetInput.addEventListener('input', () => { apply('offset', Number(offsetInput.value)); offsetInput.setAttribute('aria-valuetext', offsetInput.value + ' milisegundos'); });
+    control(timing, 'Estimar el tiempo de cada palabra', checkbox(cfg.estimate, v => apply('estimate', v)));
     const reset = el('button', '', 'Restablecer'); reset.type = 'button'; reset.addEventListener('click', () => { cfg = {...L.DEFAULTS}; save(); rebuild(); });
     const restart = live.demo ? (() => { const b = el('button', '', 'Reiniciar demostración'); b.type = 'button'; b.addEventListener('click', () => live.restart()); return b; })() : null;
     // presets: saved locally, exported as JSON and imported through the same schema check
@@ -250,7 +255,8 @@
       button('Exportar', () => { textarea.value = JSON.stringify(cfg, null, 1); msg.textContent = 'Copia este JSON para compartirlo.'; }),
       button('Importar', () => { try { cfg = L.validatePreset(JSON.parse(textarea.value)); save(); msg.textContent = 'Preset importado.'; rebuild(); } catch (e) { msg.textContent = e instanceof SyntaxError ? 'El JSON no es válido.' : e.message; } }),
       textarea, msg);
-    panel.append(el('div', 'ms-actions'), presetBox);
+    panel.append(el('div', 'ms-actions'));
+    const savedLooks = group('Estilos guardados', 'Guarda o comparte tu configuración.'); savedLooks.append(presetBox);
     panel.querySelector('.ms-actions').append(reset, ...(restart ? [restart] : []));
     if (liveMode) {                                                                                   // live mode: the lyric fills the screen, the settings fold away
       dialog.classList.add('ms-live'); const more = el('details', 'ms-more'); more.append(el('summary', '', 'Ajustes de la letra animada'), note, qualityNote, panel);

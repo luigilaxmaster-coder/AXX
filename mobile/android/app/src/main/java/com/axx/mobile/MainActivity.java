@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AxxVoicePlugin.class);
         registerPlugin(AxxFilesPlugin.class);
         registerPlugin(AxxLocalMediaPlugin.class);
+        registerPlugin(AxxAmbientAudioPlugin.class);
         super.onCreate(savedInstanceState);
         // App sizing is independent of Android; the system text option remains available in PC settings.
         boolean systemText = getSharedPreferences("axx_display", MODE_PRIVATE).getBoolean("system_text", false);

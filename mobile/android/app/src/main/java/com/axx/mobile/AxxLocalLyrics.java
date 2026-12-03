@@ -10,6 +10,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -56,6 +57,12 @@ final class AxxLocalLyrics {
             + norm(s.optString("title")) + "\u001f" + norm(s.optString("artist")) + "\u001f"
             + norm(s.optString("album")) + "\u001f" + s.optLong("duration_ms");
     }
+    private static String trackKey(JSONObject snapshot) throws Exception {
+        byte[] hash = MessageDigest.getInstance("SHA-256").digest(key(snapshot).getBytes(StandardCharsets.UTF_8));
+        StringBuilder out = new StringBuilder(16);
+        for (int i = 0; i < 8; i++) out.append(String.format(Locale.ROOT, "%02x", hash[i] & 0xff));
+        return out.toString();
+    }
     static void mediaChanged(Context context) {
         String next = "";
         try {
@@ -82,7 +89,7 @@ final class AxxLocalLyrics {
                 if (hit.expires <= SystemClock.elapsedRealtime()) return new JSONObject().put("state", "stale");
                 JSONObject result = new JSONObject(hit.value);
                 JSONObject state = new JSONObject().put("state", result.optString("state"))
-                    .put("source_id", AxxLocalMedia.PHONE).put("title", s.optString("title")).put("artist", s.optString("artist"));
+                    .put("source_id", AxxLocalMedia.PHONE).put("track_key", trackKey(s)).put("title", s.optString("title")).put("artist", s.optString("artist"));
                 if (!"synced".equals(result.optString("state"))) return state;
                 if (s.isNull("position_projected_ms") || !s.has("position_projected_ms"))
                     return state.put("state", "position_unknown");
@@ -244,6 +251,7 @@ final class AxxLocalLyrics {
     }
     private static JSONObject response(String state, JSONObject s) throws Exception {
         return new JSONObject().put("state", state).put("source", "LRCLIB").put("source_id", AxxLocalMedia.PHONE)
+            .put("track_key", trackKey(s))
             .put("session_id", s.optString("session_id")).put("track_id", s.optString("track_id"))
             .put("title", s.optString("title")).put("artist", s.optString("artist"))
             .put("duration_ms", s.optLong("duration_ms")).put("cached", false);

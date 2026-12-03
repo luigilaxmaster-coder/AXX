@@ -5,11 +5,12 @@
   'use strict';
   const transport = window.Capacitor?.Plugins?.AxxTransport, host = document.getElementById('widgets-board');
   const localMedia = window.Capacitor?.Plugins?.AxxLocalMedia;
+  const ambientAudio = window.Capacitor?.Plugins?.AxxAmbientAudio;
   if (!host) return;
-  const KEYS = {layout: 'axx.mobile.widgets.v1', cache: 'axx.mobile.widgets.cache.v1', hidden: 'axx.mobile.widgets.hidden', sizes: 'axx.mobile.widgets.size.v1', acquire: 'axx.mobile.widgets.acquire', lyrics: 'axx.mobile.widgets.lyrics', auto: 'axx.mobile.widgets.lyrics.auto'};
+  const KEYS = {layout: 'axx.mobile.widgets.v1', cache: 'axx.mobile.widgets.cache.v1', hidden: 'axx.mobile.widgets.hidden', sizes: 'axx.mobile.widgets.size.v1', acquire: 'axx.mobile.widgets.acquire', lyrics: 'axx.mobile.widgets.lyrics', auto: 'axx.mobile.widgets.lyrics.auto', localLookup: 'axx.mobile.widgets.lyrics.local-lookup'};
   const DEFAULT_LAYOUT = ['touchpad', 'agents', 'chat', 'approvals'], MAX_WIDGETS = 16, FRESH_MS = 45000, ID = /^[a-z]+(:[a-z]+)?$/;
   const PROVIDERS = ['claude', 'codex', 'antigravity'], LAUNCH_TARGETS = ['touchpad', 'chat', 'pc'];
-  const LOCAL = [['touchpad', 'Touchpad'], ['chat', 'Chat con Axx'], ['tasks', 'Tareas'], ['files', 'Archivos'], ['lyrics', 'Letra'], ['usage', 'Consumo de IA']];
+  const LOCAL = [['touchpad', 'Touchpad'], ['chat', 'Chat con Axx'], ['tasks', 'Tareas'], ['files', 'Archivos'], ['lyrics', 'Letra'], ['usage', 'Consumo de IA'], ['ambient', 'Audio entre dispositivos']];
   const FALLBACK = [['agent:claude', 'Claude Code'], ['agent:codex', 'Codex'], ['agent:antigravity', 'Antigravity'], ['agents', 'Mis agentes'], ['music', 'Música'], ['telegram', 'Telegram'], ['approvals', 'Aprobaciones'], ['pc', 'Mi PC']];
   const asItem = ([id, title]) => ({id, title, kind: id.split(':')[0], provider: id.split(':')[1]});
   const STATE_TEXT = {connected: 'Conectado', reachable: 'CLI disponible', reported: 'Estado recibido', disconnected: 'Sin sesión', unknown: 'Sin sincronizar'};
@@ -24,6 +25,8 @@
   let summary = {chat: null, tasks: null}, files = null, filesAt = 0, filesLoading = false, inputActive = false, pendingTarget = '', launchTimer = 0;
   let nativeKey = '', nativeAt = 0, chatKey = '', chatAt = 0, dialog = null;
   let mediaSource = 'PC_REMOTE', phoneMedia = null, mediaError = '', lyricsRevision = 0;
+  let localLookup = read(KEYS.localLookup, false) === true, autoLookupKey = '';
+  let ambient = null, ambientLines = [], ambientCursor = -1, ambientError = '', ambientBusy = false, ambientPolling = false;
   const phoneTrack = d => d?.status === 'available' ? JSON.stringify([d.session_id, d.track_id, d.title, d.artist, d.album, d.duration_ms]) : '';
 
   function cleanLayout(value) {
@@ -153,13 +156,18 @@
         lyricsRevision++; lyr = {data: null, at: 0, loading: false};
       }
       mediaSource = nextSource; phoneMedia = next;
-      if (lyr.data?.source_id === 'PHONE_LOCAL' && phoneTrack(next) === lyr.data.track_key) {
+      if (lyr.data?.source_id === 'PHONE_LOCAL' && phoneTrack(next) === lyr.data.phone_key) {
         lyr.at = Date.now(); lyr.clockAt = performance.now(); lyr.data = {...lyr.data, position: (next.position_projected_ms ?? next.position_ms ?? 0) / 1000,
           playing: next.playback_state === 'playing', rate: next.playback_rate || 1, _at: lyr.at};
       }
       mediaError = '';
     } catch { mediaError = 'No se pudo consultar la música del teléfono.'; }
     paint();
+    const track = phoneTrack(phoneMedia);
+    if (!mediaError && localLookup && lyricsOn && mediaSource === 'PHONE_LOCAL' && track && !document.hidden && autoLookupKey !== track && !lyr.loading) {
+      autoLookupKey = track;
+      void lookupPhoneLyrics();
+    }
   }
   async function selectMediaSource(source) {
     try { await localMedia.setSource({source}); await refreshPhoneMedia(); }
@@ -183,6 +191,81 @@
     note(card, 'Importe liquidado estimado de los últimos 30 días para solicitudes con presupuesto. No es el saldo ni el gasto total de la cuenta.');
     if (Number.isFinite(data.generated_at_ms)) note(card, `Actualizado ${age(data.generated_at_ms)}`, true);
     return card;
+  }
+  function renderAmbient() {
+    const card = widgetShell('ambient', 'Audio entre dispositivos');
+    const labels = {requested: 'Esperando aprobación en la PC', approved: 'Listo para iniciar', active: 'Sesión activa', stopped: 'Sesión detenida'};
+    head(card, 'Audio entre dispositivos', ambient && labels[ambient.state]);
+    if (!ambientAudio || !transport) { note(card, 'Disponible en la aplicación Android actualizada.'); return card; }
+    if (!binding || !online || !scopes.includes('voice')) {
+      note(card, 'Conecta la PC y concede a este teléfono el permiso de voz.'); return card;
+    }
+    if (!ambient || ambient.state === 'stopped') {
+      note(card, 'Solicita una sesión de hasta 10 minutos y apruébala también en la PC.');
+      card.append(action(card, 'Escuchar la PC', () => void requestAmbient('pc_to_phone'), {disabled: ambientBusy}));
+      card.append(action(card, 'Compartir micrófono del teléfono', () => void requestAmbient('phone_to_pc'), {disabled: ambientBusy}));
+    } else {
+      note(card, ambient.direction === 'pc_to_phone' ? 'Audio del micrófono de la PC en el teléfono.' : 'Audio del micrófono del teléfono en la PC.');
+      if (ambient.state === 'approved') card.append(action(card, 'Iniciar sesión de audio', () => void startAmbient(), {primary: true, disabled: ambientBusy}));
+      if (ambient.state === 'active') note(card, 'La notificación de Android permite detener la sesión, incluso con la pantalla bloqueada.');
+      if (ambient.state === 'active') note(card, 'La transcripción necesita un motor local de voz disponible en la PC.', true);
+      card.append(action(card, 'Detener', () => void stopAmbient(), {disabled: ambientBusy}));
+    }
+    if (ambientLines.length) {
+      const transcript = el('div', 'widget-quote'); transcript.setAttribute('role', 'log'); transcript.setAttribute('aria-live', 'polite');
+      ambientLines.forEach(line => transcript.append(el('p', '', line))); card.append(transcript);
+    }
+    if (ambientError) note(card, ambientError);
+    return card;
+  }
+  async function ambientRequest(path, body) {
+    if (!binding) throw Error('Enlaza la PC primero.');
+    return (await transport.request({path: '/v1/ambient/' + path, method: body === undefined ? 'GET' : 'POST',
+      ...(body === undefined ? {} : {body}), expected_device_id: binding.device_id, expected_fingerprint: binding.fingerprint}))?.data;
+  }
+  async function refreshAmbient() {
+    if (ambientPolling || document.hidden || !ambientAudio || !binding || !online || !scopes.includes('voice') || !layout.includes('ambient')) return;
+    ambientPolling = true;
+    try {
+      const next = await ambientRequest('status');
+      if (next?.session_id !== ambient?.session_id) { ambientLines = []; ambientCursor = -1; }
+      if (next?.state === 'stopped') { ambientLines = []; ambientCursor = -1; }
+      ambient = next;
+      if (next?.state === 'active') {
+        const result = await ambientRequest('transcript', {session_id: next.session_id, after: ambientCursor});
+        for (const line of result?.lines || []) if (Number.isInteger(line.sequence) && line.sequence > ambientCursor && typeof line.text === 'string') {
+          ambientCursor = line.sequence; ambientLines.push(line.text.slice(0, 1000)); if (ambientLines.length > 20) ambientLines.shift();
+        }
+      }
+      ambientError = '';
+    } catch { ambientError = 'No se pudo consultar la sesión de audio.'; }
+    finally { ambientPolling = false; paint(); }
+  }
+  async function requestAmbient(direction) {
+    if (ambientBusy) return; ambientBusy = true;
+    try { ambient = await ambientRequest('request', {direction}); ambientError = ''; }
+    catch { ambientError = 'No se pudo solicitar la sesión. Revisa el permiso de voz y la conexión.'; }
+    finally { ambientBusy = false; paint(); }
+  }
+  async function startAmbient() {
+    if (ambientBusy || ambient?.state !== 'approved') return; ambientBusy = true;
+    try {
+      const p = await ambientAudio.requestAudioPermissions({direction: ambient.direction});
+      if (!p.notifications || (ambient.direction === 'phone_to_pc' && !p.microphone)) throw Error('Permisos necesarios no concedidos.');
+      await ambientAudio.start({session_id: ambient.session_id, direction: ambient.direction});
+      ambientError = ''; setTimeout(() => void refreshAmbient(), 500);
+    } catch (error) { ambientError = error?.message || 'No se pudo iniciar el audio.'; }
+    finally { ambientBusy = false; paint(); }
+  }
+  async function stopAmbient() {
+    if (ambientBusy || !ambient) return; ambientBusy = true;
+    const id = ambient.session_id;
+    const results = await Promise.allSettled([ambientAudio.stop(), ambientRequest('stop', {session_id: id})]);
+    const local = await ambientAudio.status().catch(() => null);
+    if (results.some(result => result.status === 'rejected') || !local || !['idle', 'error'].includes(local.state)) {
+      ambientError = 'No se confirmó el cierre completo; revisa la notificación de audio.';
+    } else { ambient = null; ambientLines = []; ambientCursor = -1; ambientError = ''; }
+    ambientBusy = false; paint();
   }
   function renderTelegram() {
     const card = widgetShell('telegram', 'Telegram'), data = board?.telegram;
@@ -303,7 +386,7 @@
     lyricsOn = value === true; write(KEYS.lyrics, lyricsOn);
     if (typeof transport?.setLyricsEnabled === 'function') Promise.resolve(transport.setLyricsEnabled({enabled: lyricsOn})).catch(() => {});
     if (!lyricsOn) { lyricsRevision++; void localMedia?.cancelLyrics?.().catch(() => {}); lyr = {data: null, at: 0, loading: false}; }
-    paint(); if (lyricsOn) { void refreshLyrics(true); pushLook(true); } else say('Widget: las letras están desactivadas.');
+    paint(); if (lyricsOn) { if (mediaSource === 'PHONE_LOCAL') void refreshPhoneMedia(); else void refreshLyrics(true); pushLook(true); } else say('Widget: las letras están desactivadas.');
   }
   async function refreshLyrics(force = false) {
     if (mediaSource === 'PHONE_LOCAL' || !lyricsOn || !online || !binding || lyr.loading || document.hidden || (!force && Date.now() - lyr.at < 4500)) return;
@@ -327,9 +410,10 @@
       const result = await localMedia.lookupLyrics();
       if (revision !== lyricsRevision || mediaSource !== 'PHONE_LOCAL' || track !== phoneTrack(phoneMedia)) return;
       lyr.at = Date.now(); lyr.clockAt = performance.now();
-      lyr.data = {...result, track_key: track, source_id: 'PHONE_LOCAL', duration: (phoneMedia.duration_ms || 0) / 1000,
+      lyr.data = {...result, phone_key: track, source_id: 'PHONE_LOCAL', duration: (phoneMedia.duration_ms || 0) / 1000,
         position: (phoneMedia.position_projected_ms ?? phoneMedia.position_ms ?? 0) / 1000,
         playing: phoneMedia.playback_state === 'playing', advancing: true, rate: phoneMedia.playback_rate || 1, _at: lyr.at};
+      if (result.state === 'synced') pushLook(true);
     } catch { if (revision === lyricsRevision) lyr.data = {state: 'unavailable'}; }
     finally { if (revision === lyricsRevision) { lyr.loading = false; paint(); } }
   }
@@ -341,8 +425,7 @@
     lookTimer = setTimeout(async () => {
       if (typeof transport?.updateWidgets !== 'function') { say('Widget: esta versión de la app no controla el widget.'); return; }
       if (!lyricsOn) { say('Widget: las letras están desactivadas. Actívalas en «Tus widgets».'); return; }
-      if (mediaSource === 'PHONE_LOCAL') { say('La letra local se muestra en el widget; su composición artística requiere la fuente del PC.'); return; }
-      if (!binding || !window.AxxLyricStudio) { say('Widget: enlaza tu PC para recibir la letra.'); return; }
+      if ((!binding && mediaSource !== 'PHONE_LOCAL') || !window.AxxLyricStudio) { say('Widget: enlaza tu PC para recibir la letra.'); return; }
       const poster = window.AxxLyricStudio.snapshot(lyr.data), look = poster || window.AxxLyricStudio.snapshot({lines: [{at: 0, text: 'x'}]});
       const payload = look && {...look, trackKey: poster && lyr.data?.track_key ? lyr.data.track_key : '', chunks: poster ? look.chunks : []};
       if (!payload) return;
@@ -358,7 +441,7 @@
         const when = new Date().toLocaleTimeString('es', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
         say(!result.placed ? `Widget: estilo guardado (${when}), pero no hay ningún widget «Axx · Letra» en tu pantalla de inicio.`
           : payload.chunks.length ? `Widget: estilo aplicado a ${result.placed} widget${result.placed > 1 ? 's' : ''} (${when}).`
-          : `Widget: paleta y tipografía aplicadas (${when}); el cartel de estilo llega cuando suene una canción con letra sincronizada en la PC.`);
+          : `Widget: paleta y tipografía aplicadas (${when}); el cartel llega cuando haya letra sincronizada.`);
       } catch (error) { lookKey = ''; say('Widget: ' + (error?.message || 'no se pudo aplicar el estilo.')); }
     }, force ? 0 : 250);
   }
@@ -380,7 +463,7 @@
   }
   setInterval(() => { if (!document.hidden && lyricsOn) { void refreshLyrics(); paintLyricsLines(); } }, 600);
 
-  const RENDER = {lyrics: renderLyrics, agents: renderAgents, music: renderMusic, usage: renderUsage, telegram: renderTelegram, approvals: renderApprovals, pc: renderPc, touchpad: renderTouchpad, chat: renderChat, tasks: renderTasks, files: renderFiles};
+  const RENDER = {lyrics: renderLyrics, agents: renderAgents, music: renderMusic, usage: renderUsage, ambient: renderAmbient, telegram: renderTelegram, approvals: renderApprovals, pc: renderPc, touchpad: renderTouchpad, chat: renderChat, tasks: renderTasks, files: renderFiles};
 
   function paint() {
     const known = new Set(catalog().map(item => item.id));
@@ -492,6 +575,7 @@
     ['status', 'Añadir «Ahora» al inicio', 'Qué suena en tu PC, si Telegram está activo y cuántas aprobaciones esperan, con su antigüedad.'],
     ['telegram', 'Añadir Telegram al inicio', 'Estado del canal de Telegram de Axx: cuenta, bot, proceso y mensajes. No muestra chats.'],
     ['lyrics', 'Añadir la letra al inicio', 'La letra sincronizada de lo que suena en el Notch de la PC, línea a línea. Solo si activas «Mostrar la letra» y el Notch tiene sus letras activadas.'],
+    ['ambient', 'Añadir transcripción al inicio', 'Muestra texto durante una sesión autorizada. El launcher podría conservar el último texto si la app se cierra inesperadamente.'],
     ['media', 'Añadir la música al inicio', 'Qué suena en tu PC con anterior, pausa, siguiente y volumen (usa el control aprobado del teléfono).']];
   function openEditor() {
     if (!dialog) {
@@ -504,7 +588,12 @@
       const option = (text, checked, onChange) => { const label = el('label', 'widgets-hide'), box = el('input'); box.type = 'checkbox'; box.checked = checked; box.addEventListener('change', () => onChange(box.checked)); label.append(box, ' ' + text); options.append(label); };
       option('Tomar control al abrir el touchpad', acquireOnOpen, value => { acquireOnOpen = value; write(KEYS.acquire, value); });
       option('Ocultar saldos y mensajes en los widgets de inicio', hideBalances, value => { hideBalances = value; write(KEYS.hidden, value); pushNative(true); pushChat(true); });
-      option('Mostrar la letra de la canción que suena en la PC (widget Letra)', lyricsOn, value => setLyrics(value));
+      option('Mostrar letras sincronizadas en el widget Letra', lyricsOn, value => setLyrics(value));
+      if (localMedia?.lookupLyrics) option('Buscar automáticamente letras del teléfono en LRCLIB (envía título, artista, álbum y duración)', localLookup, value => {
+        localLookup = value; write(KEYS.localLookup, value); autoLookupKey = '';
+        if (value) void refreshPhoneMedia();
+        else { lyricsRevision++; void localMedia.cancelLyrics?.().catch(() => {}); lyr.loading = false; paint(); }
+      });
       option('Abrir la letra animada sola cuando suene una canción', autoOn, value => { autoOn = value; write(KEYS.auto, value); if (value) maybeAutoOpen(); });
       if (typeof transport?.setWidgetTheme === 'function') {
         const label = el('label', 'widgets-hide'), select = el('select'); select.setAttribute('aria-label', 'Aspecto de los widgets de inicio');
@@ -585,5 +674,6 @@
     Promise.resolve(localMedia.addListener?.('mediaChanged', () => void refreshPhoneMedia())).catch(() => {});
   }
   setInterval(() => { if (!document.hidden && !document.getElementById('pane-pc')?.hidden) void refresh(); }, 30000);
+  setInterval(() => { if (!document.hidden) void refreshAmbient(); }, 2000);
   paint();
 })();

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ipaddress
+import base64
 import http.client
 import json
 import logging
@@ -119,6 +120,8 @@ class MobileGateway:
         self.shared = SharedState(state_path)
         from .voice import RemoteVoice
         self.voice = RemoteVoice(self.store, self.shared, backend_call)
+        from .ambient_audio import AmbientAudioRelay
+        self.ambient_audio = AmbientAudioRelay(self.store)
         from .control import RemoteControl
         self.control = RemoteControl(self.store)
         self.data_dir = Path(data_dir) / "mobile"
@@ -888,6 +891,7 @@ class MobileGateway:
                     if req_path in (
                         '/v1/lyrics', '/v1/status', '/v1/widgets', '/v1/control/events',
                         '/v1/control/status', '/v1/voice/poll', '/v1/events', '/v1/snapshot',
+                        '/v1/ambient/audio', '/v1/ambient/read', '/v1/ambient/transcript', '/v1/ambient/heartbeat', '/v1/ambient/status',
                     ):
                         LOG.debug("%s %s", self.command, req_path)
                     else:
@@ -958,6 +962,10 @@ class MobileGateway:
                             "/v1/omnis/overview": ("/axx-api/agents/v1/omnis/overview", "query"),
                         }
                         path = urllib.parse.urlsplit(self.path).path
+                        if path == '/v1/ambient/status':
+                            if self._authorize('voice'):
+                                self._send(200, {'ok': True, 'data': gateway.ambient_audio.phone_status(self.device_id)})
+                            return
                         if path == '/v1/work/omnis-status':
                             if not self._authorize('tools.control'): return
                             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True)
@@ -1173,6 +1181,28 @@ class MobileGateway:
                             result = gateway.admit_chat(self.device_id, body)
                             self._send(202, {'ok':True, 'data':result})
                             return
+                        if path.startswith('/v1/ambient/'):
+                            if not self._authorize('voice'): return
+                            relay = gateway.ambient_audio
+                            if path == '/v1/ambient/request' and set(body) == {'direction'}:
+                                result = relay.request(self.device_id, body['direction'])
+                            elif path == '/v1/ambient/activate' and set(body) == {'session_id'}:
+                                result = relay.activate_from_phone(body['session_id'], self.device_id)
+                            elif path == '/v1/ambient/heartbeat' and set(body) == {'session_id'}:
+                                result = relay.heartbeat(body['session_id'], 'phone', self.device_id)
+                            elif path == '/v1/ambient/stop' and set(body) == {'session_id'}:
+                                result = relay.stop(body['session_id'], self.device_id)
+                            elif path == '/v1/ambient/audio' and set(body) == {'session_id', 'sequence', 'pcm'}:
+                                if not isinstance(body['pcm'], str) or len(body['pcm']) > 43000: raise ValueError('Invalid audio chunk')
+                                relay.write(body['session_id'], 'phone', body['sequence'], base64.b64decode(body['pcm'], validate=True), self.device_id)
+                                result = {'accepted': True}
+                            elif path == '/v1/ambient/read' and set(body) == {'session_id'}:
+                                chunk = relay.read(body['session_id'], 'phone', self.device_id)
+                                result = None if chunk is None else {'sequence': chunk[0], 'pcm': base64.b64encode(chunk[1]).decode('ascii')}
+                            elif path == '/v1/ambient/transcript' and set(body) == {'session_id', 'after'}:
+                                result = {'lines': relay.transcript(body['session_id'], self.device_id, body['after'])}
+                            else: raise ValueError('Invalid ambient audio request')
+                            self._send(200, {'ok': True, 'data': result}); return
                         if path in ('/v1/voice/poll','/v1/voice/audio','/v1/voice/cancel','/v1/voice/action'):
                             if not self._authorize('voice'):return
                             if path.endswith('/poll'):result=gateway.voice.poll(self.device_id,body)
@@ -1276,12 +1306,14 @@ class MobileGateway:
     def revoke(self, device_id):
         self.control.disconnect(device_id)
         self.voice.disconnect(device_id)
+        self.ambient_audio.disconnect(device_id)
         self.clear_avatar_device(device_id)
         return self.store.revoke(device_id)
 
     def stop(self):
         self.control.disconnect()
         self.voice.disconnect()
+        self.ambient_audio.disconnect()
         with self._lock:
             self.store.invalidate_pairings()
             httpd, thread = self.httpd, self.thread

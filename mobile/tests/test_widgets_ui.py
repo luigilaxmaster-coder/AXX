@@ -130,7 +130,7 @@ class WidgetsUI(unittest.TestCase):
             permission:async()=>({source:mediaSource,granted:true}),
             setSource:async({source})=>{mediaSource=source;return {source}},
             snapshot:async()=>({status:'available',title:'Tema local',artist:'Artista',playback_state:'playing',supported_actions:['pause','next']}),
-            lookupLyrics:async()=>({state:'synced',title:'Tema local',artist:'Artista',lines:[{at:0,text:'Verso local'}]}),
+            lookupLyrics:async()=>({state:'synced',track_key:'0123456789abcdef',title:'Tema local',artist:'Artista',lines:[{at:0,text:'Verso local'}]}),
             cancelLyrics:async()=>{},control:async({action})=>{mediaControls.push(action)},openSpotify:async()=>{},addListener:async()=>({})
           };""")
         self.add(page, 'Música', 'Letra')
@@ -146,11 +146,60 @@ class WidgetsUI(unittest.TestCase):
         self.assertIn('título, artista, álbum y duración a LRCLIB', lyric.inner_text())
         lyric.get_by_role('button', name='Buscar letra').click()
         lyric.get_by_text('Verso local').wait_for()
+        page.wait_for_function("nativeCalls.some(c => c.lyricsLook?.trackKey === '0123456789abcdef' && c.lyricsLook.chunks.length > 0)")
         page.evaluate("window.dispatchEvent(new Event('axxOffline'))")
         self.assertIn('Tema local', card.inner_text())
         self.assertIn('Verso local', lyric.inner_text())
         card.get_by_role('button', name='Usar música del PC').click()
         card.get_by_role('button', name='Usar música del teléfono').wait_for()
+
+    def test_automatic_phone_lyrics_requires_opt_in_and_runs_once_per_track(self):
+        page = self.open(init="""localStorage.setItem('axx.mobile.widgets.lyrics','true');
+          window.trackTitle='Una'; window.lookupCount=0; window.mediaChange=null;
+          Capacitor.Plugins.AxxLocalMedia={
+            permission:async()=>({source:'PHONE_LOCAL',granted:true}),
+            snapshot:async()=>({status:'available',title:trackTitle,artist:'Artista',track_id:trackTitle,playback_state:'playing'}),
+            lookupLyrics:async()=>{lookupCount++;return {state:'missing'}},cancelLyrics:async()=>{},
+            addListener:async(_,cb)=>{mediaChange=cb;return {}}
+          };""")
+        page.wait_for_function('mediaChange !== null')
+        self.assertEqual(page.evaluate('lookupCount'), 0)
+        page.locator('#widgets-edit').click()
+        page.get_by_label('Buscar automáticamente letras del teléfono en LRCLIB (envía título, artista, álbum y duración)').check()
+        page.wait_for_function('lookupCount === 1')
+        page.evaluate('mediaChange()')
+        page.wait_for_timeout(150)
+        self.assertEqual(page.evaluate('lookupCount'), 1)
+        page.evaluate("trackTitle='Dos';mediaChange()")
+        page.wait_for_function('lookupCount === 2')
+
+    def test_ambient_audio_waits_for_both_approvals_and_can_stop(self):
+        page = self.open(init="""window.scopes=['query','voice']; window.ambientSession=null; window.ambientStarts=0;
+          const otherTransport=Capacitor.Plugins.AxxTransport.request;
+          Capacitor.Plugins.AxxTransport.request=async args=>{
+            if(!args.path.startsWith('/v1/ambient/'))return otherTransport(args);
+            const action=args.path.split('/').pop();
+            if(action==='status')return {data:ambientSession};
+            if(action==='request'){ambientSession={session_id:'a'.repeat(32),direction:args.body.direction,state:'requested'};return {data:ambientSession};}
+            if(action==='transcript')return {data:{lines:[]}};
+            if(action==='stop'){ambientSession=null;return {data:{state:'stopped'}};}
+            throw Error('unexpected');
+          };
+          Capacitor.Plugins.AxxAmbientAudio={requestAudioPermissions:async()=>({microphone:true,notifications:true}),
+            start:async()=>{ambientStarts++;ambientSession={...ambientSession,state:'active'}},
+            stop:async()=>{},status:async()=>({state:'idle'})};""")
+        self.add(page, 'Audio entre dispositivos')
+        card = page.locator('.widget-ambient')
+        card.get_by_role('button', name='Escuchar la PC').click()
+        card.get_by_text('Esperando aprobación en la PC').wait_for()
+        self.assertEqual(page.evaluate('ambientStarts'), 0)
+        page.evaluate("ambientSession={...ambientSession,state:'approved'}")
+        card.get_by_role('button', name='Iniciar sesión de audio').wait_for(timeout=6000)
+        self.assertEqual(page.evaluate('ambientStarts'), 0)
+        card.get_by_role('button', name='Iniciar sesión de audio').click()
+        page.wait_for_function('ambientStarts === 1')
+        card.get_by_role('button', name='Detener').click()
+        card.get_by_role('button', name='Escuchar la PC').wait_for()
 
     def test_touchpad_widget_opens_the_existing_touchpad_with_control_and_respects_the_pc_grant(self):
         page = self.open()
