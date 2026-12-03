@@ -179,6 +179,8 @@ class MagicPenService:
         from backend.evolution_flags import EvolutionFeatureFlags
         from backend.spatial.scene_document import SceneDocumentStore
         from backend.spatial.asset_registry import AssetRegistry
+        from backend.spatial.geometric_skill_registry import GeometricSkillRegistry
+        from backend.spatial.knowledge_library import GeometricKnowledgeLibrary
         self.evolution_flags = EvolutionFeatureFlags(self.index_path)
         self.scenes_v2 = SceneDocumentStore(self.index_path)
         self.asset_registry = AssetRegistry(
@@ -186,6 +188,8 @@ class MagicPenService:
             storage_root=self.root / 'assets-v2',
             shape_registry=self.shapes,
         )
+        self.skills = GeometricSkillRegistry()
+        self.knowledge = GeometricKnowledgeLibrary(self.root / 'geometric-knowledge.json')
         with closing(sqlite3.connect(self.index_path, timeout=10)) as db, db:
             db.execute('CREATE TABLE IF NOT EXISTS request_ids (id TEXT PRIMARY KEY, source_id TEXT NOT NULL, signature TEXT NOT NULL)')
         for path in self.root.glob('*/document.json'):
@@ -202,6 +206,37 @@ class MagicPenService:
     def _open(self):
         if self.closing or self.closed:
             raise ValueError('Magic Pen está cerrado.')
+
+    def list_geometric_skills(self):
+        self._open()
+        return self.skills.catalog()
+
+    def select_geometric_skills(self, requirements):
+        self._open()
+        return self.skills.select(requirements)
+
+    def execute_geometric_skill(self, skill_id, params, context=None):
+        self._open()
+        return self.skills.execute(skill_id, params, context)
+
+    def evaluate_plan_quality(self, plan, *, generation_id, scene_revision=1, requested_quality='professional', **kwargs):
+        self._open()
+        from backend.spatial.quality_floor import build_quality_receipt
+        receipt = build_quality_receipt(
+            plan,
+            generation_id=generation_id,
+            scene_revision=scene_revision,
+            requested_quality=requested_quality,
+            **kwargs,
+        )
+        receipts_dir = self.root / 'quality-receipts'
+        receipts_dir.mkdir(parents=True, exist_ok=True)
+        write_json(receipts_dir / f'{generation_id}-r{scene_revision}.json', receipt)
+        return receipt
+
+    def verify_quality_receipt(self, receipt, plan, scene_revision=None):
+        from backend.spatial.quality_floor import is_receipt_valid_for_plan
+        return is_receipt_valid_for_plan(receipt, plan, scene_revision=scene_revision)
 
     def close(self):
         with self.condition:

@@ -23,3 +23,11 @@
 - Keep desktop and Android versions independent. Rebuild phone assets from the current desktop renderer, preserve Android application ID/signing identity, and advance its versionCode for a new Android release. Source/browser checks do not replace APK hash/signature verification, installation or physical acceptance.
 - Use `docs/mobile/SCREEN-STUDY-20261029.md` when adding a device/window class. Extend the matrix and native acceptance for new panes and hardware; do not label untested iPhones, foldables, screen sizes or accessibility modes supported. Preserve the existing layout while adding adaptation rules.
 - During coordinated delivery, use one owner for version changes, builds, installation and publication. Do not stage, overwrite or publish another task's changes or private evidence indiscriminately.
+
+# Magic Pen universal quality
+
+- For changes to Magic Pen generation, geometry, component recipes, simulation, rendering or export, read `.agents/skills/magic-pen-universal-quality/SKILL.md` and its relevant specialized references. These development skills do not replace executable runtime capabilities.
+- Preserve the V10 regression baseline and its unresolved defects. Do not label fixed benchmark constructors or AI-generated titles as unseen object generation.
+- Keep reusable skills and recipes separate from complete object layouts. Bind quality receipts and visual/export evidence to the exact scene revision and hash; UNKNOWN is not PASS. A valid scene or GLB alone does not establish professional quality.
+- Maintain master geometry independently from hardware-specific display LOD. Preserve IDs, references, materials, connections, history and settings during edits.
+- The Universal Professional Quality preset remains a development candidate until generalization evidence and the user's visual acceptance exist. Do not install or publish it merely because source tests pass.

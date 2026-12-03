@@ -71,11 +71,12 @@ def methodology_candidate(category='product', *, version: int = 4):
     Supports version=2, 3 (rollback) and version=4 (current candidate). Never auto-activates."""
     if category not in VARIANTS:
         raise ValueError('Categoría de metodología desconocida.')
-    if version not in (2, 3, 4, 5, 6, 7, 8, 9, 10):
-        raise ValueError('Versión de preset candidata no soportada (usa 2..10).')
+    if version not in (2, 3, 4, 5, 6, 7, 8, 9, 10, 11):
+        raise ValueError('Versión de preset candidata no soportada (usa 2..11).')
     from backend.spatial.geometry_intelligence import GENERATOR_CATALOG, MATERIAL_LIBRARY, DETAIL_STAGES
     preset_name = (
-        'MAGIC PEN — MASTER FIDELITY ENGINE' if version == 10
+        'MAGIC PEN — UNIVERSAL PROFESSIONAL QUALITY' if version == 11
+        else 'MAGIC PEN — MASTER FIDELITY ENGINE' if version == 10
         else 'MAGIC PEN — HYBRID PROFESSIONAL FIDELITY V9' if version == 9
         else 'MAGIC PEN — HYBRID PROFESSIONAL FIDELITY' if version == 8
         else 'MAGIC PEN — HYBRID ULTRA FIDELITY' if version == 7
@@ -106,9 +107,19 @@ def methodology_candidate(category='product', *, version: int = 4):
             {'version': 8, 'summary': 'Professional Industrial Modeling & Photorealistic Finishing Engine: preserves V7 Hybrid Geometry Engine & reconciled Pay As You Go accounting (2 paid calls per object) while upgrading to filleted industrial profiles (v8_primitives), 9 procedural PBR surface finishes (anodized, brushed, braided, pcb, abs_matte, abs_satin, painted, knurl, silicon), segmented full-spectrum RGB diffusers + setRgbEnabled(true/false), decoupled Studio Capture Mode (pixelRatio=2) vs Intel Iris Xe Runtime Mode (480k tris @ 14.5ms p50), high-density ATX SMD/VRM/GPU/AIO/PSU/Chassis/Cable library, and unseen-domain generalization proof (3U Class-A Rackmount Power Amplifier).'},
             {'version': 9, 'summary': 'Reference Fidelity, Advanced Surface Modeling & Photorealistic Rendering: immutable SHA-256 Reference Lock preventing silent reference substitution, true cambered/twisted aerodynamic airfoil blades (op=blade), double-curvature Bezier & multi-section loft surface modeling (v9_surface_modeling), continuous radial/linear RGB diffusion maps + selective Studio V9 emissive bloom, Optical Glass Engine (MeshPhysicalMaterial transmission/IOR/thickness), procedural pcb_silkscreen + wood/organic/ceramic PBR finishes, >27% draw-call reduction via lazy technical contours (445k tris @ 12.1ms p50 / 14.8ms p95 on Intel Iris Xe), and 2 non-electronics generalization proofs (Planetary Gearbox + Organic Bezier Architectural Pavilion).'},
             {'version': 10, 'summary': 'Master Fidelity Engine: root-cause ablation & CadQuery/OCP capability audit, 100% neutral Clay mode fix (clears/restores map & emissiveMap cleanly), tile-seamless radial/soft-blade RGB diffusion with physically separated smoked-glass infinity mirror fan hub, stepped sculpted GPU armor + 45-deg optical glass corner seams, real unseen generalization across heavy machinery (Hydraulic Excavator) and educational anatomy (Sectioned Human Heart) alongside Planetary Gearbox & Organic Bezier Pavilion, and animated mechanism capture.'},
+            {'version': 11, 'summary': 'Universal Professional Quality Engine: converts V2-V10 engineering capabilities into permanent executable runtime infrastructure — GeometricSkillRegistry (17 bounded executable skills across mechanical/electronic/aerodynamic/organic/hard-surface/flexible domains), Persistent GeometricKnowledgeLibrary (approved/candidate/rejected recipe isolation + rollback), G0-G8 Revision-Bound Quality Floor & Quality Receipts (UNKNOWN != PASS, automatic invalidation on edits, anti-simplification detector), direct MagicPenService runtime integration, 9 Codex development skills in .agents/skills/, and V10 Golden Baseline regression lock.'},
         ][:version],
-        'rollback_to': 'version=9 (preset-hybrid-professional-fidelity-v9.json) or version=8..3 (refs/checkpoints/v3-ultra-fidelity-baseline)',
+        'rollback_to': 'version=10 (preset-master-fidelity-engine-v10.json) or version=9..3 (refs/checkpoints/v3-ultra-fidelity-baseline)',
         'benchmark': evaluate_benchmark(), 'activation': f'requires human visual approval of V{version} renders and native WebView2 shell acceptance'}
+    if version >= 11:
+        body['universal_quality_engine'] = {
+            'executable_skill_registry': 'backend.spatial.geometric_skill_registry (17 bounded skills, structural requirement selection, IR + anchors + provenance)',
+            'knowledge_library': 'backend.spatial.knowledge_library (persistent disk-backed approved/candidate/rejected recipe store with rollback)',
+            'quality_floor_and_receipts': 'backend.spatial.quality_floor (G0..G8 domain-adaptive gates, anti-simplification detector, scene_hash + scene_revision binding)',
+            'runtime_integration': 'backend.magic_pen.MagicPenService (skill catalog discovery, automatic quality_receipt attachment & revision invalidation on edits)',
+            'codex_dev_skills': '.agents/skills/magic-pen-{universal-quality,geometry-design,component-detail,reference-reconstruction,functional-mechanisms,material-rendering,quality-audit,recipe-learning,performance}/SKILL.md',
+            'golden_baseline': 'docs/magic-pen-vie/V10-BASELINE-RECOVERY.md + build/magic-pen-vie/v10-gaming-pc-plan.json (regression benchmark, unresolved defects preserved)',
+        }
     if version >= 10:
         body['master_v10'] = {
             'root_cause_audit': 'build/magic-pen-vie/v10-root-cause-and-cad-audit.json (CadQuery + OCP verified present; blender not required)',
