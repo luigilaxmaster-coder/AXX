@@ -46,7 +46,7 @@ def _works(binary: str) -> bool:
     if not exe:
         return False
     try:
-        return subprocess.run([exe, '--version'], capture_output=True, timeout=10, check=False).returncode == 0
+        return subprocess.run([exe, '--version'], capture_output=True, timeout=10, check=False, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
 

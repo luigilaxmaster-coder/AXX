@@ -8,10 +8,13 @@
     const heading = el('div', 'notch-row-between'); const refresh = el('button', 'notch-mode-link', 'Actualizar'); refresh.type = 'button'; refresh.setAttribute('aria-label', 'Actualizar planes de los agentes');
     const title=el('div','notch-agent-title');title.append(el('span','notch-eyebrow','TU EQUIPO'),el('h2','','Un espacio. Tres agentes.'));
     heading.append(title, refresh);
-    const list = el('div', 'notch-provider-list'); const status = el('p', 'notch-muted notch-subscription-status'); status.setAttribute('role', 'status');
-    root.append(heading, list, status);
+    const list = el('div', 'notch-provider-list');
+    const usageBox = el('section', 'notch-provider-card notch-usage-card');
+    usageBox.setAttribute('aria-label', 'Consumo de proveedores');
+    const status = el('p', 'notch-muted notch-subscription-status'); status.setAttribute('role', 'status');
+    root.append(heading, list, usageBox, status);
     const widgets=Axx.agentWidgets?.controls();if(widgets)root.append(widgets);
-    let data = [], at = 0, pending = false, visible = false, privacy = false, selectedProvider = 'codex';
+    let data = [], usage = null, usageWindow = 'month', at = 0, pending = false, visible = false, privacy = false, selectedProvider = 'codex';
     function render() {
       list.replaceChildren();
       if (privacy) { list.append(el('p', 'notch-muted', 'Los planes están ocultos por tu configuración de privacidad.')); return; }
@@ -73,6 +76,41 @@
         }
         const open = el('button', 'notch-mode-link', 'Abrir chat'); open.type = 'button'; open.setAttribute('aria-label', `Abrir chat de ${names[provider]}`); open.addEventListener('click', () => onOpen(provider)); actions.append(open); foot.append(actions); card.append(foot); list.append(card);
       }
+      renderUsage();
+    }
+    function renderUsage() {
+      usageBox.replaceChildren();
+      const head = el('div', 'notch-row-between');
+      head.append(el('strong', '', 'Consumo por proveedor'), el('span', 'notch-badge-chip', usage?.state === 'available' ? 'Router local' : usage?.state === 'not_configured' ? 'Sin presupuesto' : 'Sin datos'));
+      usageBox.append(head);
+      if (privacy) { usageBox.append(el('p', 'notch-muted', 'Oculto por privacidad.')); return; }
+      if (!usage || usage.state !== 'available') {
+        usageBox.append(el('p', 'notch-muted', usage?.state === 'not_configured' ? 'Configura presupuestos para registrar el gasto del router.' : 'Sin datos de consumo registrados todavía.'));
+        return;
+      }
+      const tabs = el('div', 'notch-actions-row');
+      for (const [key, label] of [['day', '24h'], ['week', '7d'], ['month', '30d']]) {
+        const btn = el('button', 'notch-mode-link' + (usageWindow === key ? ' active' : ''), label);
+        btn.type = 'button'; btn.setAttribute('aria-pressed', String(usageWindow === key));
+        btn.addEventListener('click', () => { usageWindow = key; renderUsage(); });
+        tabs.append(btn);
+      }
+      usageBox.append(tabs);
+      const rows = usage.windows?.[usageWindow]?.providers || [];
+      if (!rows.length) {
+        usageBox.append(el('p', 'notch-muted', 'Sin solicitudes registradas en esta ventana.'));
+      } else {
+        for (const item of rows.slice(0, 8)) {
+          const row = el('div', 'notch-row-between');
+          const tokens = (item.reported_input_tokens || 0) + (item.reported_output_tokens || 0);
+          const meta = `${item.requests || 0} req · ${tokens.toLocaleString()} tok`;
+          const cost = Number.isFinite(item.estimated_cost_usd) ? `$${item.estimated_cost_usd.toFixed(4)}` : '—';
+          const held = Number.isFinite(item.held_or_uncertain_usd) && item.held_or_uncertain_usd > 0 ? ` (+$${item.held_or_uncertain_usd.toFixed(4)} incierto)` : '';
+          row.append(el('span', '', `${item.provider} (${meta})`), el('strong', '', `${cost} USD${held}`));
+          usageBox.append(row);
+        }
+      }
+      usageBox.append(el('small', 'notch-muted', 'Estimación del router según tarifas configuradas; no equivale al saldo de tu cuenta.'));
     }
     window.addEventListener('axx-agent-widgets',()=>{const focused=document.activeElement?.closest('.notch-provider-card')?.dataset.provider;render();if(focused)root.querySelector(`[data-provider="${focused}"] .notch-provider-identity`)?.focus();});
     async function load(force = false) {
@@ -87,6 +125,11 @@
         }));
         if (results.every(result => result.status === 'rejected')) throw Error('Unavailable');
         for (let index = 0; index < results.length; index++) if (results[index].status === 'rejected') data = data.map(row => row.provider === Object.keys(names)[index] ? { ...row, stale: true } : row);
+        try {
+          const sys = await Axx.backendRequest('GET', '/axx-api/status');
+          const budgets = sys?.details?.inference_budgets;
+          usage = budgets?.provider_usage || (budgets === undefined ? { state: 'not_configured' } : { state: 'unavailable' });
+        } catch { /* keep last known usage */ }
         at = Date.now(); status.textContent = 'El saldo pertenece al plan; una ventana de 5 horas no equivale a horas de conversación.';
       } catch { at = Date.now(); data = data.map(row => ({ ...row, stale: true })); status.textContent = 'No se pudo actualizar. Los últimos datos se conservan como anteriores.'; }
       finally { pending = false; refresh.disabled = false; render(); }

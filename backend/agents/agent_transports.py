@@ -14,15 +14,18 @@ import urllib.request
 from typing import Any
 
 
+def _hidden_window_kwargs() -> dict[str, Any]:
+    if os.name != 'nt':
+        return {}
+    startupinfo = subprocess.STARTUPINFO()
+    startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    startupinfo.wShowWindow = subprocess.SW_HIDE
+    return {'startupinfo': startupinfo, 'creationflags': subprocess.CREATE_NO_WINDOW}
+
+
 def _probe_process(cmd: list[str]) -> subprocess.CompletedProcess:
     """Run a short, non-interactive health probe without a Windows console."""
-    options: dict[str, Any] = {}
-    if os.name == 'nt':
-        startupinfo = subprocess.STARTUPINFO()
-        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-        startupinfo.wShowWindow = subprocess.SW_HIDE
-        options.update(startupinfo=startupinfo, creationflags=subprocess.CREATE_NO_WINDOW)
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=10, **options)
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=10, **_hidden_window_kwargs())
 
 
 def _classify_cli_error(stderr: str, returncode: int) -> str:
@@ -86,7 +89,7 @@ class CodexTransportAdapter:
             else [self.binary, 'exec', '--json', prompt]
         )
         try:
-            proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, timeout=timeout_s)
+            proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, timeout=timeout_s, **_hidden_window_kwargs())
             if proc.returncode != 0:
                 return {
                     'ok': False,
@@ -143,7 +146,7 @@ class AntigravityTransportAdapter:
             '--mode', mode,
         ]
         try:
-            proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, timeout=timeout_s + 15)
+            proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, timeout=timeout_s + 15, **_hidden_window_kwargs())
             if proc.returncode != 0:
                 return {
                     'ok': False,

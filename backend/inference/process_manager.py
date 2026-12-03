@@ -152,12 +152,17 @@ def terminate_process_tree(proc: subprocess.Popen, job: WindowsJobObject | None 
     # 3. If still alive on Windows, invoke taskkill /T /F as fallback guarantee
     if proc.poll() is None and os.name == 'nt':
         try:
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            startupinfo.wShowWindow = subprocess.SW_HIDE
             subprocess.run(
                 ['taskkill', '/F', '/T', '/PID', str(pid)],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
+                startupinfo=startupinfo,
+                creationflags=subprocess.CREATE_NO_WINDOW,
                 timeout=timeout,
-                check=False
+                check=False,
             )
         except Exception as e:
             LOG.warning("taskkill fallback failed for PID %s: %s", pid, e)
