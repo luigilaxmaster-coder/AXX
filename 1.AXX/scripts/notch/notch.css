@@ -1547,6 +1547,9 @@ body.axx-notch-docked :is(#flow-pill,#flow-fan,#flow-all,#flow-sheet,#a11-action
 
 .notch-subscriptions { flex:0 0 auto; min-height:auto; }
 .notch-provider-card { flex-shrink:0; }
+.notch-usage-card { padding:12px 14px; border:1px solid var(--notch-border); border-radius:15px; background:var(--notch-bg-panel); display:flex; flex-direction:column; gap:8px; flex-shrink:0; }
+.notch-usage-card small { font-size:10px; line-height:1.5; }
+.notch-usage-card > p { margin:0; font-size:11px; }
 .notch-subscription-setup { display:flex; flex-direction:column; gap:10px; border-top:1px solid var(--notch-border); padding-top:10px; }
 .notch-subscription-setup > .notch-pill-btn { align-self:flex-start; }
 

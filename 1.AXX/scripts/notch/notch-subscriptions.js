@@ -9,11 +9,11 @@
     const title=el('div','notch-agent-title');title.append(el('span','notch-eyebrow','TU EQUIPO'),el('h2','','Un espacio. Tres agentes.'));
     heading.append(title, refresh);
     const list = el('div', 'notch-provider-list');
-    const usageBox = el('section', 'notch-provider-card notch-usage-card');
+    const usageBox = el('details', 'notch-usage-card');
     usageBox.setAttribute('aria-label', 'Consumo de proveedores');
     const status = el('p', 'notch-muted notch-subscription-status'); status.setAttribute('role', 'status');
-    root.append(heading, list, usageBox, status);
-    const widgets=Axx.agentWidgets?.controls();if(widgets)root.append(widgets);
+    root.append(heading, list, status);
+    const widgets=Axx.agentWidgets?.controls();if(widgets){widgets.querySelector('.notch-widget-editor-body')?.append(usageBox);root.append(widgets);}else{root.append(usageBox);}
     let data = [], usage = null, usageWindow = 'month', at = 0, pending = false, visible = false, privacy = false, selectedProvider = 'codex';
     function render() {
       list.replaceChildren();
@@ -80,7 +80,7 @@
     }
     function renderUsage() {
       usageBox.replaceChildren();
-      const head = el('div', 'notch-row-between');
+      const head = el('summary', 'notch-row-between');
       head.append(el('strong', '', 'Consumo por proveedor'), el('span', 'notch-badge-chip', usage?.state === 'available' ? 'Router local' : usage?.state === 'not_configured' ? 'Sin presupuesto' : 'Sin datos'));
       usageBox.append(head);
       if (privacy) { usageBox.append(el('p', 'notch-muted', 'Oculto por privacidad.')); return; }
