@@ -49,6 +49,22 @@ def board(desktop=None, pending=None, clock=None):
 
 
 class ProjectionTests(unittest.TestCase):
+    def test_provider_usage_is_allowlisted_and_does_not_invent_account_balance(self):
+        row = {'provider': 'Ollama Cloud', 'requests': 2, 'settled_requests': 1, 'released_requests': 0,
+               'estimated_cost_usd': .02, 'held_or_uncertain_usd': .01, 'reported_input_tokens': 100,
+               'reported_output_tokens': 25, 'last_request_at_ms': 1_900_000_000_000, 'secret': LEAK}
+        raw = {'details': {'inference_budgets': {'provider_usage': {'state': 'available',
+            'generated_at_ms': 1_900_000_000_000, 'account_balance': 999,
+            'windows': {p: {'providers': [row, {**row, 'provider': LEAK}]} for p in ('day', 'week', 'month')}}}}}
+        result = board(Desktop(**{'/axx-api/status': raw})).snapshot('phone')['provider_usage']
+        self.assertEqual(result['state'], 'available')
+        self.assertIsNone(result['account_balance'])
+        self.assertEqual(result['windows']['day']['providers'][0]['estimated_cost_usd'], .02)
+        self.assertEqual(len(result['windows']['day']['providers']), 1)
+        self.assertNotIn(LEAK, json.dumps(result))
+        self.assertEqual(widgets.project_provider_usage({'details': {}})['state'], 'not_configured')
+        self.assertEqual(widgets.project_provider_usage(None)['state'], 'unavailable')
+
     def test_projection_keeps_only_allowlisted_valid_fields(self):
         snapshot = board().snapshot('phone')
         encoded = json.dumps(snapshot)

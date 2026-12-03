@@ -114,6 +114,13 @@ public class AxxRefreshReceiver extends BroadcastReceiver {
         alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + (wait <= 10_000L ? Math.max(wait, 5_000L) : wait), chain);
     }
 
+    private static void cancelLyricsSchedule(Context context) {
+        MAIN.removeCallbacks(BEAT);
+        chainContext = null;
+        AlarmManager alarms = context.getSystemService(AlarmManager.class);
+        if (alarms != null) alarms.cancel(lyricsIntent(context));
+    }
+
     /**
      * One step of the lyric chain: refresh from the PC when the held data is old (only while the phone is awake), repaint, and arm
      * the next step just before the next line. With the screen off the chain stops; a tap or the 10-minute tick starts it again.
@@ -129,6 +136,18 @@ public class AxxRefreshReceiver extends BroadcastReceiver {
         if (!AxxLyricsWidget.enabled(context) || AxxLyricsWidget.count(context) == 0) return;
         android.os.PowerManager power = context.getSystemService(android.os.PowerManager.class);
         boolean awake = power != null && power.isInteractive();
+        if (AxxLocalMedia.PHONE.equals(AxxLocalMedia.source(context))) {
+            // No LRCLIB or PC request: only render the current cached lyric and local session.
+            JSONObject local = AxxLyricsStore.readForDisplay(context);
+            AxxLyricsWidget.refreshAll(context);
+            org.json.JSONArray lines = local == null ? null : local.optJSONArray("lines");
+            int at = lines == null ? -1 : AxxLyricsStore.indexAt(lines, AxxLyricsStore.positionShown(local, System.currentTimeMillis()));
+            if (AxxLyricsGeneration.shouldSchedule(awake, local != null && local.optBoolean("playing"),
+                local != null && "synced".equals(local.optString("state")), at, lines == null ? 0 : lines.length()))
+                scheduleLyrics(context, AxxLyricsStore.msToNextLine(local, System.currentTimeMillis()));
+            else cancelLyricsSchedule(context);
+            return;
+        }
         JSONObject state = AxxLyricsStore.read(context);
         long now = System.currentTimeMillis(), age = state == null ? Long.MAX_VALUE : now - state.optLong("fetched", 0);
         boolean playing = state != null && state.optBoolean("playing");

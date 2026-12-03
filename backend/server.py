@@ -979,15 +979,18 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                             and total_calls < chat_tools.MAX_TOOL_CALLS_PER_TURN
                         ):
                             current = self.chats.get(tool_chat['id'])
-                            if act is not None and not acts.resolve(act['act_id'], transport='router')['tools_allowed']:
-                                round_receipts = [{'state': 'blocked', 'postconditions_passed': False, 'error': {
-                                    'code': 'ACT_PERMISSION_REVOKED', 'message': 'El permiso del Act fue revocado.'}}]
-                            elif current['archived'] or current['mode'] != tool_chat['mode']:
-                                round_receipts = [{'state': 'blocked', 'postconditions_passed': False, 'error': {
-                                    'code': 'MODE_CHANGED', 'message': 'Cambió la autorización de la conversación.'}}]
-                            else:
-                                remaining_calls = max(1, chat_tools.MAX_TOOL_CALLS_PER_TURN - total_calls)
-                                round_receipts = chat_tools.dispatch_batch(
+                            def authorize_tool_step():
+                                latest = self.chats.get(tool_chat['id'])
+                                if latest['archived'] or latest['mode'] != tool_chat['mode']:
+                                    return ('MODE_CHANGED', 'Cambió la autorización de la conversación.')
+                                if act is not None and not acts.resolve(act['act_id'], transport='router')['tools_allowed']:
+                                    return ('ACT_PERMISSION_REVOKED', 'El permiso del Act fue revocado.')
+                                self._check_memory(captured_memory)
+                                if context_lease:
+                                    context_lease['validate']()
+                                return None
+                            remaining_calls = max(1, chat_tools.MAX_TOOL_CALLS_PER_TURN - total_calls)
+                            round_receipts = chat_tools.dispatch_batch(
                                     self.connect, message['tool_calls'], tool_catalog, body['request_id'],
                                     {'conversation_id': tool_chat['id'], 'command_mode': current['mode'],
                                      'memory_scope': captured_memory['memory_scope'],
@@ -998,9 +1001,11 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                     config=self.adapter.config,
                                     envelope=envelope,
                                     omnis_runtime=omnis_rt,
-                                )
+                                    authorization_guard=authorize_tool_step,
+                            )
                             tool_receipts.extend(round_receipts)
-                            tool_receipt = round_receipts[-1]
+                            tool_receipt = next((r for r in round_receipts if r.get('state') in chat_tools.TOOL_BATCH_STOP_STATES
+                                or (r.get('error') or {}).get('code') in ('ACT_PERMISSION_REVOKED', 'MODE_CHANGED', 'AUTHORIZATION_CHECK_FAILED')), round_receipts[-1])
                             total_calls += len(round_receipts)
                             tool_rounds += 1
                             if act is not None:
@@ -1018,7 +1023,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                     'content': json.dumps(r_item, ensure_ascii=False, default=str)[:8000],
                                 })
                             has_uncertain_or_approval = any(
-                                isinstance(r_item, dict) and r_item.get('state') in ('unknown', 'awaiting_approval', 'cancelled')
+                                isinstance(r_item, dict) and (r_item.get('state') in chat_tools.TOOL_BATCH_STOP_STATES
+                                    or (r_item.get('error') or {}).get('code') in ('ACT_PERMISSION_REVOKED', 'MODE_CHANGED', 'AUTHORIZATION_CHECK_FAILED'))
                                 for r_item in round_receipts
                             )
                             allow_more_tools = (

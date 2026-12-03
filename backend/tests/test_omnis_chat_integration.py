@@ -3,6 +3,10 @@ from __future__ import annotations
 
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
+import json
+
+import pytest
 
 from backend.actions.executor import ActionExecutor
 from backend.agents.autopilot import AutopilotEngine
@@ -145,3 +149,98 @@ def test_executive_autopilot_mission_distinct_from_consultative_status():
         commands.close()
         executor.close()
         tmp.cleanup()
+
+
+def _calls(n):
+    return [{'id': f'call_{i}', 'type': 'function', 'function': {'name': 'example', 'arguments': '{}'}} for i in range(n)]
+
+
+@pytest.mark.parametrize('state', ['unknown', 'awaiting_approval', 'cancelled', 'prepared', 'running'])
+def test_batch_stops_after_unresolved_operation_and_receipts_cover_all_calls(state):
+    calls = _calls(7)
+    with patch.object(chat_tools, 'dispatch_single', return_value={'tool_call_id': 'call_0', 'state': state}) as dispatch:
+        receipts = chat_tools.dispatch_batch(None, calls, {}, 'request', {}, max_calls=4)
+    assert dispatch.call_count == 1
+    assert [r['tool_call_id'] for r in receipts] == [c['id'] for c in calls]
+    assert receipts[0]['state'] == state
+    assert all(r['error']['code'] == 'PREVIOUS_TOOL_NOT_RESOLVED' for r in receipts[1:])
+
+
+@pytest.mark.parametrize('limit', [2, 4])
+def test_batch_limit_has_individual_results_and_anthropic_protocol_ids(limit):
+    from backend.inference.router import _prepare_http_request
+
+    calls = _calls(7)
+    def perform(_connect, call, *_args, **_kwargs):
+        return {'tool_call_id': call['id'], 'state': 'succeeded'}
+    with patch.object(chat_tools, 'dispatch_single', side_effect=perform) as dispatch:
+        receipts = chat_tools.dispatch_batch(None, calls, {}, 'request', {}, max_calls=limit)
+    assert dispatch.call_count == limit
+    assert [r['tool_call_id'] for r in receipts] == [c['id'] for c in calls]
+    assert all(r['error']['code'] == 'TOOL_CALL_LIMIT_EXCEEDED' for r in receipts[limit:])
+    body = {'model': 'fixture', 'messages': [
+        {'role': 'user', 'content': 'fixture'}, {'role': 'assistant', 'content': '', 'tool_calls': calls},
+        *[{'role': 'tool', 'tool_call_id': r['tool_call_id'], 'content': json.dumps(r)} for r in receipts],
+    ]}
+    _, _, _, payload = _prepare_http_request({'protocol': 'anthropic', 'base_url': 'https://example.invalid/v1', 'model': 'fixture'}, body)
+    messages = json.loads(payload)['messages']
+    assert [x['id'] for x in messages[-2]['content'] if x['type'] == 'tool_use'] == [c['id'] for c in calls]
+    assert [x['tool_use_id'] for x in messages[-1]['content']] == [c['id'] for c in calls]
+
+
+def test_revoked_batch_returns_a_blocked_receipt_for_each_call():
+    calls = _calls(7)
+    receipts = chat_tools.blocked_batch(calls, 'MODE_CHANGED', 'La autorización cambió')
+    assert [r['tool_call_id'] for r in receipts] == [c['id'] for c in calls]
+    assert all(r['state'] == 'blocked' and r['error']['code'] == 'MODE_CHANGED' for r in receipts)
+
+
+@pytest.mark.parametrize('denial', [('MODE_CHANGED', 'La conversación cambió'), ('ACT_PERMISSION_REVOKED', 'Permiso revocado')])
+def test_batch_rechecks_authorization_before_every_executed_call(denial):
+    calls = _calls(4)
+    guard = iter([None, denial])
+    with patch.object(chat_tools, 'dispatch_single', return_value={'tool_call_id': 'call_0', 'state': 'succeeded'}) as dispatch:
+        receipts = chat_tools.dispatch_batch(None, calls, {}, 'request', {}, authorization_guard=lambda: next(guard))
+    assert dispatch.call_count == 1
+    assert [r['tool_call_id'] for r in receipts] == [c['id'] for c in calls]
+    assert all(r['error']['code'] == denial[0] for r in receipts[1:])
+
+
+def test_authorization_check_error_blocks_all_following_calls():
+    def failed_check():
+        raise RuntimeError('private internal details')
+    calls = _calls(3)
+    with patch.object(chat_tools, 'dispatch_single') as dispatch:
+        receipts = chat_tools.dispatch_batch(None, calls, {}, 'request', {}, authorization_guard=failed_check)
+    dispatch.assert_not_called()
+    assert all(r['error']['code'] == 'AUTHORIZATION_CHECK_FAILED' for r in receipts)
+    assert 'private internal details' not in json.dumps(receipts)
+
+
+def test_unobserved_services_do_not_claim_availability_or_invent_records():
+    with patch.object(chat_tools, '_supervisor_summary', return_value={'status': 'CONFIG_REQUIRED'}):
+        matrix = {c['id']: c for c in chat_tools.build_capability_matrix({}, None, None)}
+        for name in ('autopilot', 'guardian', 'continuity', 'evolution', 'anticipation', 'magic_pen'):
+            assert matrix[name]['state'] == 'UNKNOWN'
+        def query(name):
+            return chat_tools._execute_omnis_tool(name, {}, connect=None, commands=None, policy={},
+                op_id='op', request_id='request', config={}, envelope={}, omnis_runtime=None)['output']
+        assert query('axx_missions_status')['autopilot_missions'] is None
+        assert query('axx_evolution_learnings')['active_candidate_strategies'] is None
+        assert query('axx_anticipation_opportunities')['pending_suggestions'] is None
+
+
+@pytest.mark.parametrize(('heartbeat', 'expected'), [
+    ({'state': 'STOPPED', 'pid': 123, 'last_heartbeat': 100}, 'STOPPED'),
+    ({'state': 'RUNNING', 'pid': 123, 'last_heartbeat': 100}, 'UNKNOWN'),
+    (None, 'UNKNOWN'),
+])
+def test_supervisor_database_does_not_prove_live_daemon(heartbeat, expected):
+    status = {'continuity': {'mode': 'fixture', 'level': 0}, 'last_supervisor_heartbeat': heartbeat}
+    with patch('pathlib.Path.is_file', return_value=True), patch('backend.agents.engineering_supervisor.EngineeringSupervisor') as supervisor:
+        supervisor.return_value.status.return_value = status
+        result = chat_tools._supervisor_summary()
+    assert result['status'] == expected
+    assert result['database_status'] == 'AVAILABLE'
+    assert result['status_basis'] == 'last_saved_heartbeat_process_not_verified'
+    supervisor.return_value.close.assert_called_once()

@@ -130,17 +130,24 @@
       });
     }
     start() {
-      if (this.raf) return;
-      const tick = now => {
-        this.raf = requestAnimationFrame(tick);
-        if (document.hidden || !this.canvas.isConnected) return;
+      if (this.running) return;
+      this.running = true;
+      this.visibility = () => {
+        if (document.hidden) { if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; }
+        else if (this.running && this.canvas.isConnected && !this.raf) this.raf = requestAnimationFrame(this.tick);
+      };
+      this.tick = now => {
+        this.raf = 0;
+        if (!this.running || document.hidden || !this.canvas.isConnected) return;
+        this.raf = requestAnimationFrame(this.tick);
         if (now - this.last < (cfg.fps === 30 || this.quality >= 2 ? 33 : 15)) return;
         this.last = now; const began = performance.now();
         this.draw(this.source.position(performance.now()));
         const spent = performance.now() - began; this.stats.frames++; this.stats.ms += spent; this.stats.worst = Math.max(this.stats.worst, spent);
         this.govern(spent);
       };
-      this.raf = requestAnimationFrame(tick);
+      document.addEventListener('visibilitychange', this.visibility);
+      this.visibility();
     }
     /** Performance governor: when frames get expensive the stage sheds its costliest effects (strips, split, echoes), then halves the frame rate; it recovers when calm. */
     govern(spent) {
@@ -151,7 +158,7 @@
       if (avg <= 9) this.calm = avg < 3.5 ? this.calm : 0;
       if (this.quality !== before) this.onQuality?.(this.quality);
     }
-    stop() { cancelAnimationFrame(this.raf); this.raf = 0; }
+    stop() { this.running = false; if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; if (this.visibility) document.removeEventListener('visibilitychange', this.visibility); this.visibility = null; }
   }
 
   // ---------- source: live lyric from the PC, or the demo song ----------
@@ -198,7 +205,7 @@
     head.append(title, close);
     const canvas = el('canvas', 'ms-canvas'); canvas.setAttribute('aria-hidden', 'true');
     const sr = el('div', 'ms-sr'); sr.setAttribute('role', 'log'); sr.setAttribute('aria-live', 'polite');                    // the lyric as plain text, once per line; echoes and fragments are never read
-    const note = el('p', 'hint', live.demo ? 'Letra de demostración (original). Cuando suene una canción con letra sincronizada en tu PC, se usa esa.' : 'Letra en vivo de tu PC.');
+    const note = el('p', 'hint', live.demo ? 'Letra de demostración (original). Abre una canción con letra sincronizada para verla aquí.' : (getData()?.source_id === 'PHONE_LOCAL' ? 'Letra de la música del teléfono.' : 'Letra en vivo de tu PC.'));
     const panel = el('div', 'ms-panel');
     stage = new Stage(canvas, live); stage.onLine = text => { sr.textContent = text; };
     const qualityNote = el('p', 'hint ms-quality'); qualityNote.textContent = 'Calidad automática: alta.'; stage.onQuality = q => { qualityNote.textContent = 'Calidad automática: ' + (q === 0 ? 'alta.' : q === 1 ? 'media (sin ondas ni separación de color ni ecos).' : 'ahorro (30 fps).'); };

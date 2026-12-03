@@ -1,8 +1,10 @@
 package com.axx.mobile;
 
 import android.appwidget.AppWidgetManager;
+import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -75,8 +77,31 @@ public class AxxMediaWidget extends AxxRemoteWidget {
 
     @Override void extras(Context context, RemoteViews views) {
         float density = context.getResources().getDisplayMetrics().density;
-        views.setImageViewBitmap(R.id.media_image, render(context, AxxStatusWidget.read(context), Math.round(330 * density), Math.round(56 * density)));
-        views.setContentDescription(R.id.media_image, headline(AxxStatusWidget.read(context)) + ". " + detail(AxxStatusWidget.read(context)));
+        JSONObject state = AxxStatusWidget.read(context);
+        if (AxxLocalMedia.PHONE.equals(AxxLocalMedia.source(context))) {
+            // Replace every PC command when phone mode is selected; never silently control the PC.
+            String[] operations = {"previous", "toggle", "next", "volume_down", "volume_mute", "volume_up"};
+            int[] keys = ids();
+            for (int i = 0; i < keys.length; i++) {
+                Intent send = new Intent(context, AxxLocalMediaReceiver.class).setAction(AxxLocalMediaReceiver.ACTION).putExtra("op", operations[i]);
+                views.setOnClickPendingIntent(keys[i], PendingIntent.getBroadcast(context, 1300 + i, send,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+            }
+            try {
+                JSONObject snapshot = AxxLocalMedia.snapshot(context);
+                if ("available".equals(snapshot.optString("status"))) {
+                    state = new JSONObject().put("title", snapshot.optString("title"))
+                        .put("media_state", snapshot.optString("playback_state"))
+                        .put("app", "Spotify · teléfono").put("saved_at", System.currentTimeMillis());
+                } else {
+                    state = new JSONObject().put("title", "permission_required".equals(snapshot.optString("status"))
+                        ? "Activa acceso multimedia" : "Spotify sin sesión")
+                        .put("media_state", "paused").put("app", "Teléfono").put("saved_at", System.currentTimeMillis());
+                }
+            } catch (Exception ignored) { state = null; }
+        }
+        views.setImageViewBitmap(R.id.media_image, render(context, state, Math.round(330 * density), Math.round(56 * density)));
+        views.setContentDescription(R.id.media_image, headline(state) + ". " + detail(state));
     }
 
     static void refreshAll(Context context) {

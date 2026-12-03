@@ -8,6 +8,7 @@
 
     <queries>
         <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
+        <package android:name="com.spotify.music" />
     </queries>
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
@@ -80,6 +81,12 @@
         </receiver>
 
         <service android:name=".AxxAvatarGridService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <service android:name=".AxxMediaListenerService" android:exported="true"
+            android:label="@string/axx_local_media_access"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+        <receiver android:name=".AxxLocalMediaReceiver" android:exported="false" />
 
         <receiver android:name=".AxxTelegramWidget" android:exported="false" android:label="@string/axx_telegram_widget_label">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>

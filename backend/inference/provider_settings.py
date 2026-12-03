@@ -204,9 +204,7 @@ def discover(body, config):
                 continue
             model = item.get('name', item.get('id')) if ollama else item.get('id')
             if isinstance(model, str) and 0 < len(model) <= 200:
-                if protocol == 'anthropic' and 'tools' not in entry['capabilities']:
-            entry['capabilities'].append('tools')
-        if kind == 'gemini':
+                if kind == 'gemini':
                     model = model.removeprefix('models/')
                 models.append(model)
         return {'models': list(dict.fromkeys(models))[:300]}

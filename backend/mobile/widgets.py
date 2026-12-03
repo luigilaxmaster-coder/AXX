@@ -27,7 +27,7 @@ CONNECTIONS = {'connected', 'reachable', 'reported', 'disconnected', 'unknown'}
 KNOWN_LABELS = {'gemini-5h': 'Gemini · 5 horas', 'gemini-weekly': 'Gemini · semanal',
                 '3p-5h': 'Claude y GPT · 5 horas', '3p-weekly': 'Claude y GPT · semanal'}
 CACHE_SECONDS = 10.0       # the phone may poll faster than the 30 s provider cache can change
-REFRESH_SECONDS = 15.0     # a forced refresh may reach the CLIs at most this often
+REFRESH_SECONDS = 90.0     # bound external refresh even when several widgets request it
 PROVIDER_DEADLINE = 8.0    # one slow CLI must not hold a phone request slot
 
 
@@ -94,6 +94,40 @@ def project_telegram(raw, service=None):
     return {'state': 'on' if account_on or bot_on else 'off' if configured else 'not_configured',
             'account_enabled': account_on, 'bot_enabled': bot_on,
             'worker_running': service.get('worker_running') is True, 'messages_admitted': service.get('messages') == 'admitted'}
+
+
+def project_provider_usage(raw):
+    """Expose only numeric, budgeted-router aggregates; never account credentials."""
+    details = raw.get('details') if isinstance(raw, dict) else None
+    budget = details.get('inference_budgets') if isinstance(details, dict) else None
+    if not isinstance(details, dict):
+        return {'state': 'unavailable', 'account_balance': None}
+    if not isinstance(budget, dict):
+        return {'state': 'not_configured', 'account_balance': None}
+    source = budget.get('provider_usage')
+    if not isinstance(source, dict) or source.get('state') != 'available' or not isinstance(source.get('windows'), dict):
+        return {'state': 'unavailable', 'account_balance': None}
+    windows = {}
+    for period in ('day', 'week', 'month'):
+        window = source['windows'].get(period)
+        if not isinstance(window, dict) or not isinstance(window.get('providers'), list):
+            return {'state': 'unavailable', 'account_balance': None}
+        providers = []
+        for row in window['providers'][:64]:
+            if not isinstance(row, dict):
+                continue
+            provider = _text(row.get('provider'), 80, ' ._+-')
+            numeric = {key: _number(row.get(key), 0, 10 ** 15) for key in
+                       ('requests', 'settled_requests', 'released_requests', 'estimated_cost_usd',
+                        'held_or_uncertain_usd', 'reported_input_tokens', 'reported_output_tokens', 'last_request_at_ms')}
+            if provider is None or any(value is None for value in numeric.values()):
+                continue
+            providers.append({'provider': provider, **numeric})
+        windows[period] = {'providers': providers, 'truncated': window.get('truncated') is True}
+    return {'state': 'available', 'coverage': 'budgeted_inference_router_only',
+            'cost_basis': 'configured_rates_not_provider_invoice', 'account_balance': None,
+            'time_basis': 'rolling_utc_request_creation',
+            'generated_at_ms': _number(source.get('generated_at_ms'), 1, 10 ** 15), 'windows': windows}
 
 
 MEDIA_TTL = 30.0  # the PC republishes every few seconds; silence means the Notch is closed or offline
@@ -250,6 +284,7 @@ class WidgetBoard:
                     if refresh:
                         self._refreshed_at = now
                     self._cached = {'agents': self._agents(refresh),
+                                    'provider_usage': project_provider_usage(self._query('/axx-api/status')),
                                     'telegram': project_telegram(self._query('/axx-api/telegram/desktop/status'), self._query('/axx-api/telegram/status'))}
                     self._cached_at = now
             cached = self._cached

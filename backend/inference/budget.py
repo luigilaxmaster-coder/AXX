@@ -63,7 +63,8 @@ class InferenceCostGate:
                 request_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL,
                 scopes_json TEXT NOT NULL, autonomous INTEGER NOT NULL, reserved_micro_usd INTEGER NOT NULL,
                 charged_micro_usd INTEGER NOT NULL, state TEXT NOT NULL, created_at_ms INTEGER NOT NULL);
-                CREATE INDEX IF NOT EXISTS inference_cost_state ON inference_cost_reservations(state);''')
+                CREATE INDEX IF NOT EXISTS inference_cost_state ON inference_cost_reservations(state);
+                CREATE INDEX IF NOT EXISTS inference_cost_created_provider ON inference_cost_reservations(created_at_ms, provider);''')
 
     def close(self): self.governor.close()
 
@@ -73,7 +74,47 @@ class InferenceCostGate:
                 for row in db.execute('SELECT state,COUNT(*),SUM(charged_micro_usd) FROM inference_cost_reservations GROUP BY state')}
         return {'configured_scopes': self.policy['scopes'], 'reservations': states,
             'account_balance': 'not_available', 'automatic_top_up': False,
-            'max_autonomous_concurrency': 1, 'uncertain_delivery_retains_reservation': True}
+            'max_autonomous_concurrency': 1, 'uncertain_delivery_retains_reservation': True,
+            'provider_usage': self.provider_usage()}
+
+    def provider_usage(self):
+        """Read-only projection of *budgeted* router requests, never account billing.
+
+        Reservation states and ledger entries overlap, so join by request identity
+        and count the reservation once. Pending/uncertain amounts are held estimates,
+        not settled spend. Windows use request creation time and rolling UTC durations.
+        """
+        now_ms = int(time.time() * 1000)
+        windows = {'day': 86400000, 'week': 604800000, 'month': 2592000000}
+        sql = '''SELECT r.provider,
+                   COUNT(*) AS requests,
+                   SUM(CASE WHEN r.state='settled' THEN r.charged_micro_usd ELSE 0 END) AS settled,
+                   SUM(CASE WHEN r.state NOT IN ('settled','released') THEN r.charged_micro_usd ELSE 0 END) AS held,
+                   SUM(CASE WHEN r.state='released' THEN 1 ELSE 0 END) AS released,
+                   SUM(CASE WHEN r.state='settled' THEN 1 ELSE 0 END) AS measured,
+                   COALESCE(SUM(l.input_tokens), 0) AS input_tokens,
+                   COALESCE(SUM(l.output_tokens), 0) AS output_tokens,
+                   MAX(r.created_at_ms) AS last_request_at_ms
+                 FROM inference_cost_reservations r
+                 LEFT JOIN cost_ledger l ON l.entry_id = 'inference:' || r.request_id
+                 WHERE r.created_at_ms >= ? AND r.created_at_ms <= ?
+                 GROUP BY r.provider ORDER BY r.provider LIMIT 65'''
+        result = {}
+        with self.governor._connect() as db:
+            db.execute('BEGIN')  # all three windows observe the same committed snapshot
+            for name, duration in windows.items():
+                rows = db.execute(sql, (now_ms - duration, now_ms)).fetchall()
+                result[name] = {'truncated': len(rows) > 64, 'providers': [
+                    {'provider': row['provider'], 'requests': row['requests'],
+                     'settled_requests': row['measured'], 'released_requests': row['released'],
+                     'estimated_cost_usd': row['settled'] / 1000000,
+                     'held_or_uncertain_usd': row['held'] / 1000000,
+                     'reported_input_tokens': row['input_tokens'], 'reported_output_tokens': row['output_tokens'],
+                     'last_request_at_ms': row['last_request_at_ms']}
+                    for row in rows[:64]]}
+        return {'state': 'available', 'coverage': 'budgeted_inference_router_only',
+                'cost_basis': 'configured_rates_not_provider_invoice', 'account_balance': None,
+                'time_basis': 'rolling_utc_request_creation', 'generated_at_ms': now_ms, 'windows': result}
 
     def reserve(self, request_id, provider, request, context):
         policy = self.policy['providers'].get(provider['name'])

@@ -1,5 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
+    <string name="axx_local_media_access">Axx: acceso multimedia local</string>
     <string name="app_name">Axx Mobile</string>
     <string name="title_activity_main">Axx Mobile</string>
     <string name="package_name">com.axx.mobile</string>

@@ -86,6 +86,12 @@ final class AxxLyricsStore {
         }
     }
 
+    /** The local path is derived from a live session and opt-in memory cache; PC data stays separate. */
+    static JSONObject readForDisplay(Context context) {
+        return AxxLocalMedia.PHONE.equals(AxxLocalMedia.source(context))
+            ? AxxLocalLyrics.widgetState(context) : read(context);
+    }
+
     static void write(Context context, JSONObject state) throws Exception {
         AtomicFile file = new AtomicFile(new File(context.getFilesDir(), FILE));
         FileOutputStream output = null;
@@ -207,7 +213,10 @@ final class AxxLyricsStore {
 
     /** Where the song is now: the position the PC reported plus the time since this phone received it. */
     static double positionNow(JSONObject state, long now) {
-        double moved = state.optBoolean("playing") && state.optBoolean("advancing", true) ? (now - state.optLong("anchor", now)) / 1000.0 * state.optDouble("rate", 1) : 0;
+        long elapsed = AxxLocalMedia.PHONE.equals(state.optString("source_id"))
+            ? Math.max(0, android.os.SystemClock.elapsedRealtime() - state.optLong("anchor_elapsed", android.os.SystemClock.elapsedRealtime()))
+            : Math.max(0, now - state.optLong("anchor", now));
+        double moved = state.optBoolean("playing") && state.optBoolean("advancing", true) ? elapsed / 1000.0 * state.optDouble("rate", 1) : 0;
         double duration = state.optDouble("duration", 0);
         return Math.min(duration > 0 ? duration : 3600, Math.max(0, state.optDouble("position", 0) + moved));
     }

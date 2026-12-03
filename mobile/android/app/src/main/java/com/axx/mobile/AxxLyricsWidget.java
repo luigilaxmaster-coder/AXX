@@ -54,6 +54,13 @@ public class AxxLyricsWidget extends AppWidgetProvider {
         for (int id : manager.getAppWidgetIds(new ComponentName(context, AxxLyricsWidget.class))) manager.updateAppWidget(id, views(context, manager, id));
     }
 
+    /** Session events and explicit lookup completions repaint; they never start a lookup. */
+    static void onLocalSessionChanged(Context context) {
+        if (!AxxLocalMedia.PHONE.equals(AxxLocalMedia.source(context)) || !enabled(context) || count(context) == 0) return;
+        refreshAll(context);
+        AxxRefreshReceiver.scheduleLyrics(context, 500L);
+    }
+
     /** Ask the PC for the current lyric (it answers without the lines when this phone already holds them) and keep it. */
     static JSONObject fetch(Context context) throws Exception {
         JSONObject profile = AxxPcClient.load(context);
@@ -81,8 +88,15 @@ public class AxxLyricsWidget extends AppWidgetProvider {
         if (!enabled(context)) return "Letras desactivadas. Actívalas en Axx Mobile › Tus widgets.";
         JSONObject agents = AxxAgentsWidget.readState(context);
         if (agents != null && agents.optBoolean("hidden", false)) return "Letra oculta por tu ajuste de privacidad.";
-        if (state == null) return "Toca para pedir la letra a tu PC.";
+        if (state == null) return AxxLocalMedia.PHONE.equals(AxxLocalMedia.source(context))
+            ? "Consulta la letra en Axx Mobile." : "Toca para pedir la letra a tu PC.";
         switch (state.optString("state")) {
+            case "permission_required": return "Activa el acceso multimedia para ver la letra del teléfono.";
+            case "no_session": return "Spotify no tiene una sesión disponible.";
+            case "lookup_required": return "Consulta esta letra en Axx Mobile.";
+            case "stale": return "Letra anterior. Vuelve a consultarla en Axx Mobile.";
+            case "position_unknown": return "Spotify no informa la posición de reproducción.";
+            case "rate_limited": return "Espera antes de volver a consultar la letra.";
             case "plain": return "Solo hay una letra sin sincronizar; no se muestra.";
             case "missing": return "No hay letra sincronizada para esta canción.";
             case "instrumental": return "Tema instrumental.";
@@ -283,12 +297,12 @@ public class AxxLyricsWidget extends AppWidgetProvider {
         int heightDp = options == null ? 160 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 160);
         float width = Math.max(150, widthDp) * density, height = Math.max(100, heightDp) * density;
         float shrink = (float) Math.min(1.0, Math.sqrt(MAX_PIXELS / (double) (width * height)));
-        JSONObject state = AxxLyricsStore.read(context);
+        JSONObject state = AxxLyricsStore.readForDisplay(context);
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.axx_agents_widget);
         views.setImageViewBitmap(R.id.axx_agents_image, render(context, state, Math.round(width * shrink), Math.round(height * shrink), true));
         views.setViewVisibility(R.id.axx_agents_placeholder, View.GONE);
         views.setContentDescription(R.id.axx_agents_image, description(context, state));
-        // one tap asks the PC again and (re)starts the self-repaint; the style, palette and typeface are chosen in the app's Motion Studio
+        // In local mode a tap only repaints: lookup is explicit inside the app.
         views.setOnClickPendingIntent(R.id.axx_agents_root, PendingIntent.getBroadcast(context, 72,
             new Intent(context, AxxRefreshReceiver.class).setAction(AxxRefreshReceiver.ACTION).putExtra(AxxRefreshReceiver.EXTRA_WHAT, "lyrics"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         return views;

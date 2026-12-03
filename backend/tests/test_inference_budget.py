@@ -58,6 +58,28 @@ class InferenceBudgetTests(unittest.TestCase):
         self.assertEqual(self.gate.settle(blocked, {'ok': False, 'upstream_attempted': False})['accounted_usd'], 0)
         self.assertIsNotNone(self.reserve('next'))
 
+    def test_provider_usage_counts_each_reservation_once_and_labels_uncertain_amounts(self):
+        known = self.reserve('known', priority='human')
+        self.gate.settle(known, {'ok': True, 'usage': {'input_tokens': 3, 'output_tokens': 2}})
+        unknown = self.reserve('unknown', priority='human')
+        self.gate.delivered(unknown)
+        self.gate.settle(unknown, {'ok': False, 'upstream_attempted': True})
+        released = self.reserve('released', priority='human')
+        self.gate.settle(released, {'ok': False, 'upstream_attempted': False})
+        data = self.gate.snapshot()['provider_usage']
+        self.assertEqual(data['coverage'], 'budgeted_inference_router_only')
+        self.assertIsNone(data['account_balance'])
+        row, = data['windows']['day']['providers']
+        self.assertEqual((row['requests'], row['settled_requests'], row['released_requests']), (3, 1, 1))
+        self.assertEqual((row['reported_input_tokens'], row['reported_output_tokens']), (3, 2))
+        self.assertEqual(row['estimated_cost_usd'], .000005)
+        self.assertEqual(row['held_or_uncertain_usd'], unknown['reserved_micro_usd'] / 1000000)
+        with self.gate.governor._connect() as db, db:
+            db.execute("UPDATE inference_cost_reservations SET created_at_ms=? WHERE request_id='known'", (int(time.time() * 1000) - 2 * 86400000,))
+        updated = self.gate.provider_usage()['windows']
+        self.assertEqual(updated['day']['providers'][0]['reported_input_tokens'], 0)
+        self.assertEqual(updated['week']['providers'][0]['reported_input_tokens'], 3)
+
     def test_concurrent_connections_cannot_overspend(self):
         self.gate.close(); self.policy['scopes']['global'] = {'limit_usd': .0015}
         self.gate = InferenceCostGate(self.path, self.policy)

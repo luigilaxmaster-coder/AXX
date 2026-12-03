@@ -79,3 +79,17 @@
 .motion-studio.ms-live .ms-canvas{height:100dvh;border-radius:0}
 .ms-more{position:absolute;left:0;right:0;bottom:0;max-height:70dvh;overflow:auto;background:rgba(10,10,14,.9);color:#eee;padding:8px 12px;z-index:2}
 .ms-more>summary{cursor:pointer;font-weight:700;padding:6px 0}
+
+/* Motion Studio has its own stage-like surface; the rest of the app keeps its theme. */
+.motion-studio:not(.ms-live){box-sizing:border-box;width:min(96vw,720px);max-height:94dvh;padding:18px;background:#11161e;color:#f3f5f8;border:1px solid #43505b;border-radius:22px;box-shadow:0 22px 70px #0009}
+.motion-studio:not(.ms-live)::backdrop{background:rgba(5,9,14,.76)}
+.motion-studio:not(.ms-live) .sheet-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.motion-studio:not(.ms-live) .sheet-heading h2{margin:0;font-size:1.3rem;letter-spacing:-.025em}
+.motion-studio:not(.ms-live) .sheet-heading button{min-width:44px;min-height:44px;border:1px solid #53606c;border-radius:50%;background:#26323d;color:#fff;font-size:1.25rem}
+.motion-studio:not(.ms-live) .ms-canvas{height:min(43dvh,360px);border:1px solid #43505b;border-radius:16px;box-sizing:border-box}
+.motion-studio:not(.ms-live) .hint{color:#c0cad3;line-height:1.45;font-size:.8rem}
+.motion-studio:not(.ms-live) .ms-panel{gap:12px;margin-top:18px;padding-top:16px;border-top:1px solid #43505b}
+.motion-studio:not(.ms-live) .ms-row{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:12px;font-size:.9rem;color:#e6ecf1}
+.motion-studio:not(.ms-live) select,.motion-studio:not(.ms-live) input:not([type=range]):not([type=checkbox]),.motion-studio:not(.ms-live) textarea{box-sizing:border-box;min-height:44px;background:#202b35;color:#fff;border:1px solid #566675;border-radius:10px;padding:9px}
+.motion-studio:not(.ms-live) button:not(.sheet-heading button){min-height:44px;padding:9px 14px;background:#263944;color:#f4fbff;border:1px solid #5f7982;border-radius:11px;font-weight:600}
+.motion-studio:not(.ms-live) :focus-visible{outline:3px solid #80d8d0;outline-offset:3px}

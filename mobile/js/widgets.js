@@ -4,11 +4,12 @@
 (() => {
   'use strict';
   const transport = window.Capacitor?.Plugins?.AxxTransport, host = document.getElementById('widgets-board');
+  const localMedia = window.Capacitor?.Plugins?.AxxLocalMedia;
   if (!host) return;
   const KEYS = {layout: 'axx.mobile.widgets.v1', cache: 'axx.mobile.widgets.cache.v1', hidden: 'axx.mobile.widgets.hidden', sizes: 'axx.mobile.widgets.size.v1', acquire: 'axx.mobile.widgets.acquire', lyrics: 'axx.mobile.widgets.lyrics', auto: 'axx.mobile.widgets.lyrics.auto'};
   const DEFAULT_LAYOUT = ['touchpad', 'agents', 'chat', 'approvals'], MAX_WIDGETS = 16, FRESH_MS = 45000, ID = /^[a-z]+(:[a-z]+)?$/;
   const PROVIDERS = ['claude', 'codex', 'antigravity'], LAUNCH_TARGETS = ['touchpad', 'chat', 'pc'];
-  const LOCAL = [['touchpad', 'Touchpad'], ['chat', 'Chat con Axx'], ['tasks', 'Tareas'], ['files', 'Archivos'], ['lyrics', 'Letra']];
+  const LOCAL = [['touchpad', 'Touchpad'], ['chat', 'Chat con Axx'], ['tasks', 'Tareas'], ['files', 'Archivos'], ['lyrics', 'Letra'], ['usage', 'Consumo de IA']];
   const FALLBACK = [['agent:claude', 'Claude Code'], ['agent:codex', 'Codex'], ['agent:antigravity', 'Antigravity'], ['agents', 'Mis agentes'], ['music', 'Música'], ['telegram', 'Telegram'], ['approvals', 'Aprobaciones'], ['pc', 'Mi PC']];
   const asItem = ([id, title]) => ({id, title, kind: id.split(':')[0], provider: id.split(':')[1]});
   const STATE_TEXT = {connected: 'Conectado', reachable: 'CLI disponible', reported: 'Estado recibido', disconnected: 'Sin sesión', unknown: 'Sin sincronizar'};
@@ -22,6 +23,8 @@
   let board = null, boardAt = 0, binding = null, supported = false, online = false, loading = false, epoch = 0, scopes = [];
   let summary = {chat: null, tasks: null}, files = null, filesAt = 0, filesLoading = false, inputActive = false, pendingTarget = '', launchTimer = 0;
   let nativeKey = '', nativeAt = 0, chatKey = '', chatAt = 0, dialog = null;
+  let mediaSource = 'PC_REMOTE', phoneMedia = null, mediaError = '', lyricsRevision = 0;
+  const phoneTrack = d => d?.status === 'available' ? JSON.stringify([d.session_id, d.track_id, d.title, d.artist, d.album, d.duration_ms]) : '';
 
   function cleanLayout(value) {
     const seen = new Set();
@@ -108,6 +111,26 @@
   }
   function renderMusic() {
     const card = widgetShell('music', 'Música'), data = board?.media;
+    if (localMedia && mediaSource === 'PHONE_LOCAL') {
+      head(card, 'Música del teléfono', phoneMedia?.status === 'available' ? ({playing: 'Reproduciendo', paused: 'En pausa', stopped: 'Detenida', unknown: 'Estado desconocido'}[phoneMedia.playback_state] || 'Estado desconocido') : undefined);
+      if (phoneMedia?.status === 'permission_required') {
+        note(card, 'Android solicita acceso a notificaciones para leer la sesión multimedia. Axx usa solo datos de la sesión de Spotify.');
+        card.append(action(card, 'Dar acceso', () => { void localMedia.openPermissionSettings().catch(() => { mediaError = 'No se pudo abrir ajustes.'; paint(); }); }));
+      } else if (phoneMedia?.status === 'available') {
+        card.append(el('strong', 'widget-track', phoneMedia.title || 'Sin título'));
+        note(card, [phoneMedia.artist, phoneMedia.album].filter(Boolean).join(' · ') || 'Spotify', true);
+        const actions = Array.isArray(phoneMedia.supported_actions) ? phoneMedia.supported_actions : [];
+        const controls = el('div', 'widget-actions');
+        for (const [key, label] of [['previous', 'Anterior'], [phoneMedia.playback_state === 'playing' ? 'pause' : 'play', phoneMedia.playback_state === 'playing' ? 'Pausar' : 'Reproducir'], ['next', 'Siguiente']]) {
+          controls.append(action(card, label, () => { void localMedia.control({action: key}).then(refreshPhoneMedia).catch(() => { mediaError = 'No se pudo enviar el control a Spotify.'; paint(); }); }, {disabled: !actions.includes(key)}));
+        }
+        card.append(controls);
+      } else note(card, 'Abre Spotify y reproduce una canción en el teléfono.');
+      if (mediaError) note(card, mediaError);
+      card.append(action(card, 'Abrir Spotify', () => { void localMedia.openSpotify().catch(() => { mediaError = 'No se pudo abrir Spotify.'; paint(); }); }));
+      card.append(action(card, 'Usar música del PC', () => void selectMediaSource('PC_REMOTE')));
+      return card;
+    }
     const chips = {playing: 'Reproduciendo', paused: 'En pausa', idle: 'Sin reproducción', hidden: 'Privado', unavailable: 'Sin datos del PC'};
     head(card, 'Música', data && chips[data.state]);
     if (!data) note(card, 'Esperando datos de la PC.');
@@ -116,6 +139,49 @@
       if (data.app) note(card, data.app, true);
       if (Number.isFinite(data.updated_at)) note(card, `Notch · ${age(data.updated_at * 1000)}`, true);
     } else note(card, data.state === 'hidden' ? 'Oculto por la privacidad del Notch.' : data.state === 'idle' ? 'Ningún reproductor activo en la PC.' : 'El Notch de la PC no está informando.');
+    if (localMedia) card.append(action(card, 'Usar música del teléfono', () => void selectMediaSource('PHONE_LOCAL')));
+    if (mediaError) note(card, mediaError);
+    return card;
+  }
+  async function refreshPhoneMedia() {
+    if (!localMedia) return;
+    try {
+      const permission = await localMedia.permission();
+      const nextSource = permission.source === 'PHONE_LOCAL' ? 'PHONE_LOCAL' : 'PC_REMOTE';
+      const next = nextSource === 'PHONE_LOCAL' ? await localMedia.snapshot() : null;
+      if (mediaSource !== nextSource || (mediaSource === 'PHONE_LOCAL' && phoneTrack(phoneMedia) !== phoneTrack(next))) {
+        lyricsRevision++; lyr = {data: null, at: 0, loading: false};
+      }
+      mediaSource = nextSource; phoneMedia = next;
+      if (lyr.data?.source_id === 'PHONE_LOCAL' && phoneTrack(next) === lyr.data.track_key) {
+        lyr.at = Date.now(); lyr.clockAt = performance.now(); lyr.data = {...lyr.data, position: (next.position_projected_ms ?? next.position_ms ?? 0) / 1000,
+          playing: next.playback_state === 'playing', rate: next.playback_rate || 1, _at: lyr.at};
+      }
+      mediaError = '';
+    } catch { mediaError = 'No se pudo consultar la música del teléfono.'; }
+    paint();
+  }
+  async function selectMediaSource(source) {
+    try { await localMedia.setSource({source}); await refreshPhoneMedia(); }
+    catch { mediaError = 'No se pudo cambiar la fuente de música.'; paint(); }
+  }
+  function renderUsage() {
+    const card = widgetShell('usage', 'Consumo de IA'), data = board?.provider_usage;
+    head(card, 'Consumo de IA', !online && board ? 'Dato anterior' : undefined);
+    if (!data || data.state === 'unavailable') { note(card, 'Datos de consumo no disponibles.'); return card; }
+    if (data.state === 'not_configured') { note(card, 'Configura presupuestos en la PC para registrar este consumo.'); return card; }
+    if (data.state !== 'available' || !Array.isArray(data.windows?.month?.providers)) { note(card, 'Datos de consumo no disponibles.'); return card; }
+    const providers = data.windows.month.providers;
+    if (!providers.length) note(card, 'Sin solicitudes registradas en los últimos 30 días.');
+    for (const item of providers.slice(0, 5)) {
+      if (typeof item.provider !== 'string' || !Number.isFinite(item.estimated_cost_usd)) continue;
+      const line = el('div', 'widget-line');
+      line.append(el('span', '', item.provider), el('strong', '', `$${item.estimated_cost_usd.toFixed(4)} USD`)); card.append(line);
+      if (Number.isFinite(item.held_or_uncertain_usd) && item.held_or_uncertain_usd > 0) note(card, `Reserva o importe incierto: $${item.held_or_uncertain_usd.toFixed(4)} USD`, true);
+    }
+    if (data.windows.month.truncated || providers.length > 5) note(card, 'Se muestran los primeros proveedores.', true);
+    note(card, 'Importe liquidado estimado de los últimos 30 días para solicitudes con presupuesto. No es el saldo ni el gasto total de la cuenta.');
+    if (Number.isFinite(data.generated_at_ms)) note(card, `Actualizado ${age(data.generated_at_ms)}`, true);
     return card;
   }
   function renderTelegram() {
@@ -200,7 +266,7 @@
     no_media: 'No suena nada en la PC.', hidden: 'Oculto por la privacidad del Notch.', disabled: 'Activa “Buscar letras automáticamente” en el Notch de la PC.', metadata_required: 'La canción no informa su artista.'};
   function lyricsPosition() {
     const d = lyr.data; if (!d) return 0;
-    const moved = d.playing && d.advancing !== false ? (Date.now() - lyr.at) / 1000 * (d.rate || 1) : 0;
+    const moved = d.playing && d.advancing !== false ? Math.max(0, performance.now() - (lyr.clockAt ?? performance.now())) / 1000 * (d.rate || 1) : 0;
     return Math.min(d.duration || 3600, Math.max(0, (d.position || 0) + moved));
   }
   function lyricsIndex(lines, at) { let lo = 0, hi = lines.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (lines[mid].at <= at) lo = mid + 1; else hi = mid; } return lo - 1; }
@@ -215,9 +281,9 @@
     const card = widgetShell('lyrics', 'Letra'), d = lyr.data;
     head(card, 'Letra', !lyricsOn ? 'Desactivada' : d && LYRICS_CHIP[d.state]);
     if (!lyricsOn) {
-      note(card, 'La letra viene de la PC y se muestra aquí línea a línea. Está desactivada.');
+      note(card, mediaSource === 'PHONE_LOCAL' ? 'Activa las letras para consultar la canción del teléfono.' : 'La letra viene de la PC y se muestra aquí línea a línea. Está desactivada.');
       card.append(action(card, 'Activar letras', () => setLyrics(true), {primary: true}));
-    } else if (!d) note(card, online ? 'Consultando la letra…' : 'Sin conexión con la PC.');
+    } else if (!d) note(card, mediaSource === 'PHONE_LOCAL' ? 'Busca la letra de la canción actual.' : online ? 'Consultando la letra…' : 'Sin conexión con la PC.');
     else if (d.lines?.length && ['synced', 'same'].includes(d.state)) {
       card.append(el('strong', 'widget-track', d.title));
       note(card, d.artist, true);
@@ -225,29 +291,47 @@
       for (const role of ['previous', 'current', 'next', 'later']) { const line = el('p', 'lyr-line'); line.dataset.role = role; box.append(line); }
       card.append(box);
       queueMicrotask(paintLyricsLines);
-    } else note(card, LYRICS_NOTE[d.state] || 'No hay letra.');
+    } else note(card, LYRICS_NOTE[d.state] || (d.state === 'rate_limited' ? 'El servicio pidió esperar antes de volver a consultar.' : 'No hay letra.'));
+    if (lyricsOn && mediaSource === 'PHONE_LOCAL' && localMedia?.lookupLyrics) {
+      note(card, 'Al buscar se envían título, artista, álbum y duración a LRCLIB.', true);
+      card.append(action(card, lyr.loading ? 'Buscando…' : 'Buscar letra', () => void lookupPhoneLyrics(), {disabled: lyr.loading || phoneMedia?.status !== 'available'}));
+    }
     if (window.AxxLyricStudio) card.append(action(card, 'Motion Studio', () => window.AxxLyricStudio.open({getData: () => lyr.data}), {label: 'Abrir Motion Studio: letra animada'}));
     return card;
   }
   function setLyrics(value) {
     lyricsOn = value === true; write(KEYS.lyrics, lyricsOn);
     if (typeof transport?.setLyricsEnabled === 'function') Promise.resolve(transport.setLyricsEnabled({enabled: lyricsOn})).catch(() => {});
-    if (!lyricsOn) lyr = {data: null, at: 0, loading: false};
+    if (!lyricsOn) { lyricsRevision++; void localMedia?.cancelLyrics?.().catch(() => {}); lyr = {data: null, at: 0, loading: false}; }
     paint(); if (lyricsOn) { void refreshLyrics(true); pushLook(true); } else say('Widget: las letras están desactivadas.');
   }
   async function refreshLyrics(force = false) {
-    if (!lyricsOn || !online || !binding || lyr.loading || document.hidden || (!force && Date.now() - lyr.at < 4500)) return;
-    const mine = epoch, have = lyr.data?.lines?.length && lyr.data.track_key ? '?have=' + lyr.data.track_key : ''; lyr.loading = true;
+    if (mediaSource === 'PHONE_LOCAL' || !lyricsOn || !online || !binding || lyr.loading || document.hidden || (!force && Date.now() - lyr.at < 4500)) return;
+    const mine = epoch, revision = lyricsRevision, have = lyr.data?.lines?.length && lyr.data.track_key ? '?have=' + lyr.data.track_key : ''; lyr.loading = true;
     try {
       const response = await transport.request({path: '/v1/lyrics' + have, method: 'GET', expected_device_id: binding.device_id, expected_fingerprint: binding.fingerprint});
       const data = response?.data;
-      if (mine !== epoch || !data || typeof data.state !== 'string') return;
+      if (mine !== epoch || revision !== lyricsRevision || mediaSource === 'PHONE_LOCAL' || !data || typeof data.state !== 'string') return;
       const keep = data.state === 'same' && lyr.data?.lines;
-      lyr.at = Date.now(); lyr.data = keep ? {...lyr.data, ...data, state: 'synced', lines: lyr.data.lines, _at: lyr.at} : {...data, _at: lyr.at};
+      lyr.at = Date.now(); lyr.clockAt = performance.now(); lyr.data = keep ? {...lyr.data, ...data, state: 'synced', lines: lyr.data.lines, _at: lyr.at} : {...data, _at: lyr.at};
       if (!keep) pushLook();
       maybeAutoOpen();
-    } catch { if (mine === epoch && !lyr.data) lyr.data = {state: 'unavailable'}; }
-    finally { lyr.loading = false; if (mine === epoch) paint(); }
+    } catch { if (mine === epoch && revision === lyricsRevision && !lyr.data) lyr.data = {state: 'unavailable'}; }
+    finally { if (mine === epoch && revision === lyricsRevision) { lyr.loading = false; paint(); } }
+  }
+  async function lookupPhoneLyrics() {
+    if (!lyricsOn || mediaSource !== 'PHONE_LOCAL' || !phoneTrack(phoneMedia) || lyr.loading) return;
+    const revision = ++lyricsRevision, track = phoneTrack(phoneMedia);
+    lyr.loading = true; paint();
+    try {
+      const result = await localMedia.lookupLyrics();
+      if (revision !== lyricsRevision || mediaSource !== 'PHONE_LOCAL' || track !== phoneTrack(phoneMedia)) return;
+      lyr.at = Date.now(); lyr.clockAt = performance.now();
+      lyr.data = {...result, track_key: track, source_id: 'PHONE_LOCAL', duration: (phoneMedia.duration_ms || 0) / 1000,
+        position: (phoneMedia.position_projected_ms ?? phoneMedia.position_ms ?? 0) / 1000,
+        playing: phoneMedia.playback_state === 'playing', advancing: true, rate: phoneMedia.playback_rate || 1, _at: lyr.at};
+    } catch { if (revision === lyricsRevision) lyr.data = {state: 'unavailable'}; }
+    finally { if (revision === lyricsRevision) { lyr.loading = false; paint(); } }
   }
   let lookKey = '', lookTimer = 0;
   const say = text => window.AxxLyricStudio?.setWidgetStatus?.(text);
@@ -257,6 +341,7 @@
     lookTimer = setTimeout(async () => {
       if (typeof transport?.updateWidgets !== 'function') { say('Widget: esta versión de la app no controla el widget.'); return; }
       if (!lyricsOn) { say('Widget: las letras están desactivadas. Actívalas en «Tus widgets».'); return; }
+      if (mediaSource === 'PHONE_LOCAL') { say('La letra local se muestra en el widget; su composición artística requiere la fuente del PC.'); return; }
       if (!binding || !window.AxxLyricStudio) { say('Widget: enlaza tu PC para recibir la letra.'); return; }
       const poster = window.AxxLyricStudio.snapshot(lyr.data), look = poster || window.AxxLyricStudio.snapshot({lines: [{at: 0, text: 'x'}]});
       const payload = look && {...look, trackKey: poster && lyr.data?.track_key ? lyr.data.track_key : '', chunks: poster ? look.chunks : []};
@@ -295,14 +380,14 @@
   }
   setInterval(() => { if (!document.hidden && lyricsOn) { void refreshLyrics(); paintLyricsLines(); } }, 600);
 
-  const RENDER = {lyrics: renderLyrics, agents: renderAgents, music: renderMusic, telegram: renderTelegram, approvals: renderApprovals, pc: renderPc, touchpad: renderTouchpad, chat: renderChat, tasks: renderTasks, files: renderFiles};
+  const RENDER = {lyrics: renderLyrics, agents: renderAgents, music: renderMusic, usage: renderUsage, telegram: renderTelegram, approvals: renderApprovals, pc: renderPc, touchpad: renderTouchpad, chat: renderChat, tasks: renderTasks, files: renderFiles};
 
   function paint() {
     const known = new Set(catalog().map(item => item.id));
     const cards = layout.filter(id => known.has(id)).map(id => id.startsWith('agent:') ? renderAgent(id.slice(6)) : RENDER[id]?.()).filter(Boolean);
     host.replaceChildren(...(cards.length ? cards : [el('p', 'widget-note', 'No hay widgets. Usa “Añadir o quitar widgets”.')]));
     const serverWidgets = layout.some(id => !LOCAL.some(([local]) => local === id));
-    status.textContent = !binding ? 'Enlaza tu PC para ver tus widgets.'
+    status.textContent = !binding ? (mediaSource === 'PHONE_LOCAL' ? 'La música del teléfono funciona sin PC; los demás widgets pueden necesitar enlace.' : 'Enlaza tu PC para ver tus widgets.')
       : !supported && online && serverWidgets ? 'Actualiza Axx en tu PC para ver los widgets con datos del PC.'
       : !online && boardAt ? `Sin conexión · datos de ${age(boardAt)}` : online && !board && supported ? (loading ? 'Consultando tu PC…' : 'Esperando datos de la PC…') : '';
     if (dialog?.open) paintEditor();
@@ -494,7 +579,11 @@
   document.getElementById('widgets-edit').addEventListener('click', openEditor);
   document.getElementById('widgets-refresh')?.addEventListener('click', () => void refresh(true));
   document.querySelector('[data-pane=pc]')?.addEventListener('click', () => void refresh());
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) void refresh(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { void refresh(); void refreshPhoneMedia(); } });
+  if (localMedia) {
+    void refreshPhoneMedia();
+    Promise.resolve(localMedia.addListener?.('mediaChanged', () => void refreshPhoneMedia())).catch(() => {});
+  }
   setInterval(() => { if (!document.hidden && !document.getElementById('pane-pc')?.hidden) void refresh(); }, 30000);
   paint();
 })();

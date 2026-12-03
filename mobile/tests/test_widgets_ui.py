@@ -113,6 +113,45 @@ class WidgetsUI(unittest.TestCase):
         self.add(page, 'Telegram')
         self.assertIn('Cuenta activa · Bot inactivo', page.locator('.widget-telegram').inner_text())
 
+    def test_usage_widget_distinguishes_estimate_uncertainty_and_balance(self):
+        page = self.open(init="""board.provider_usage = {state:'available', generated_at_ms: Date.now(),
+          windows:{month:{providers:[{provider:'Ollama Cloud', estimated_cost_usd:0.25,
+          held_or_uncertain_usd:0.04}], truncated:false}}};""")
+        self.add(page, 'Consumo de IA')
+        card = page.locator('.widget-usage')
+        self.assertIn('Ollama Cloud', card.inner_text())
+        self.assertIn('$0.2500 USD', card.inner_text())
+        self.assertIn('importe incierto: $0.0400', card.inner_text())
+        self.assertIn('No es el saldo ni el gasto total', card.inner_text())
+
+    def test_phone_music_requires_explicit_source_and_supported_actions(self):
+        page = self.open(init="""window.mediaSource='PC_REMOTE'; window.mediaControls=[];
+          Capacitor.Plugins.AxxLocalMedia={
+            permission:async()=>({source:mediaSource,granted:true}),
+            setSource:async({source})=>{mediaSource=source;return {source}},
+            snapshot:async()=>({status:'available',title:'Tema local',artist:'Artista',playback_state:'playing',supported_actions:['pause','next']}),
+            lookupLyrics:async()=>({state:'synced',title:'Tema local',artist:'Artista',lines:[{at:0,text:'Verso local'}]}),
+            cancelLyrics:async()=>{},control:async({action})=>{mediaControls.push(action)},openSpotify:async()=>{},addListener:async()=>({})
+          };""")
+        self.add(page, 'Música', 'Letra')
+        card = page.locator('.widget-music')
+        card.get_by_role('button', name='Usar música del teléfono').click()
+        card.get_by_text('Tema local').wait_for()
+        self.assertTrue(card.get_by_role('button', name='Anterior').is_disabled())
+        card.get_by_role('button', name='Pausar').click()
+        page.wait_for_function('mediaControls.length === 1')
+        self.assertEqual(page.evaluate('mediaControls'), ['pause'])
+        lyric = page.locator('.widget[data-kind=lyrics]')
+        lyric.get_by_role('button', name='Activar letras').click()
+        self.assertIn('título, artista, álbum y duración a LRCLIB', lyric.inner_text())
+        lyric.get_by_role('button', name='Buscar letra').click()
+        lyric.get_by_text('Verso local').wait_for()
+        page.evaluate("window.dispatchEvent(new Event('axxOffline'))")
+        self.assertIn('Tema local', card.inner_text())
+        self.assertIn('Verso local', lyric.inner_text())
+        card.get_by_role('button', name='Usar música del PC').click()
+        card.get_by_role('button', name='Usar música del teléfono').wait_for()
+
     def test_touchpad_widget_opens_the_existing_touchpad_with_control_and_respects_the_pc_grant(self):
         page = self.open()
         page.evaluate('()=>{window.openCalls=[];window.AxxControl.open=(mode,options)=>{openCalls.push([mode,options]);return true;};}')
@@ -347,6 +386,23 @@ class WidgetsUI(unittest.TestCase):
         page.locator('[data-pane=pc]').click()
         page.get_by_role('button', name='Abrir Motion Studio: letra animada').click()
         self.assertEqual(page.evaluate('AxxLyricStudio.config.palette'), 'coral')
+
+    def test_studio_suspends_frames_while_hidden_and_resumes(self):
+        page = self.open_studio()
+        page.evaluate("""() => {
+          Object.defineProperty(document, 'hidden', {configurable: true, value: true});
+          document.dispatchEvent(new Event('visibilitychange'));
+        }""")
+        self.assertEqual(page.evaluate('AxxLyricStudio.stage.raf'), 0)
+        frames = page.evaluate('AxxLyricStudio.stage.stats.frames')
+        page.wait_for_timeout(100)
+        self.assertEqual(page.evaluate('AxxLyricStudio.stage.stats.frames'), frames)
+        page.evaluate("""() => {
+          Object.defineProperty(document, 'hidden', {configurable: true, value: false});
+          document.dispatchEvent(new Event('visibilitychange'));
+        }""")
+        page.wait_for_function('(frames) => AxxLyricStudio.stage.stats.frames > frames', arg=frames)
+        page.get_by_role('button', name='Cerrar Motion Studio').click()
 
     def test_style_changes_with_a_tap_on_the_canvas_or_the_button_and_the_look_reaches_the_widget(self):
         page = self.open_studio()

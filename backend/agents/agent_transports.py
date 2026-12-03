@@ -14,6 +14,17 @@ import urllib.request
 from typing import Any
 
 
+def _probe_process(cmd: list[str]) -> subprocess.CompletedProcess:
+    """Run a short, non-interactive health probe without a Windows console."""
+    options: dict[str, Any] = {}
+    if os.name == 'nt':
+        startupinfo = subprocess.STARTUPINFO()
+        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startupinfo.wShowWindow = subprocess.SW_HIDE
+        options.update(startupinfo=startupinfo, creationflags=subprocess.CREATE_NO_WINDOW)
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=10, **options)
+
+
 def _classify_cli_error(stderr: str, returncode: int) -> str:
     low = (stderr or '').lower()
     if any(k in low for k in ('quota', 'usage limit', 'limit reached', 'credit', 'insufficient_quota')):
@@ -46,10 +57,10 @@ class CodexTransportAdapter:
             return {'agent_id': 'codex', 'state': 'OFFLINE', 'binary': None, 'version': None, 'capabilities': []}
         try:
             cmd = ['powershell', '-NoProfile', '-Command', f'& "{self.binary}" --version'] if self.binary.lower().endswith('.ps1') else [self.binary, '--version']
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            proc = _probe_process(cmd)
             ver = (proc.stdout or proc.stderr).strip().splitlines()[0] if (proc.stdout or proc.stderr).strip() else None
             auth_cmd = ['powershell', '-NoProfile', '-Command', f'& "{self.binary}" login status'] if self.binary.lower().endswith('.ps1') else [self.binary, 'login', 'status']
-            auth_proc = subprocess.run(auth_cmd, capture_output=True, text=True, timeout=10)
+            auth_proc = _probe_process(auth_cmd)
             auth_text = (auth_proc.stdout or auth_proc.stderr).strip()
             auth_ok = auth_proc.returncode == 0 and 'logged in' in auth_text.lower()
             state = 'AVAILABLE' if (proc.returncode == 0 and auth_ok) else ('AUTH_REQUIRED' if proc.returncode == 0 else _classify_cli_error(proc.stderr, proc.returncode))
@@ -109,7 +120,7 @@ class AntigravityTransportAdapter:
         if not self.binary:
             return {'agent_id': 'antigravity', 'state': 'OFFLINE', 'binary': None, 'version': None, 'capabilities': []}
         try:
-            proc = subprocess.run([self.binary, '--version'], capture_output=True, text=True, timeout=10)
+            proc = _probe_process([self.binary, '--version'])
             ver = (proc.stdout or proc.stderr).strip().splitlines()[0] if (proc.stdout or proc.stderr).strip() else None
             return {
                 'agent_id': 'antigravity',

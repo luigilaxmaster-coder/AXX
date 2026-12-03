@@ -14,6 +14,7 @@ from backend.connect.registry import legacy_schema, validate
 ROOT = Path(__file__).resolve().parents[2]
 MAX_TOOL_ROUNDS = 4
 MAX_TOOL_CALLS_PER_TURN = 8
+TOOL_BATCH_STOP_STATES = frozenset({'unknown', 'awaiting_approval', 'cancelled', 'prepared', 'running'})
 
 GUIDANCE = (
     'Axx ofrece herramientas estructuradas de OMNIS (consultivas y ejecutivas). Para consultar el estado del equipo '
@@ -240,10 +241,19 @@ def _supervisor_summary() -> dict[str, Any]:
         if not db_path.is_file():
             return {'status': 'CONFIG_REQUIRED', 'reason': 'Base de datos del supervisor aún no inicializada.'}
         sup = EngineeringSupervisor(db_path)
-        st = sup.status()
-        sup.close()
+        try:
+            st = sup.status()
+        finally:
+            sup.close()
+        heartbeat = st.get('last_supervisor_heartbeat') or {}
+        # The database may outlive its daemon. A saved PID or RUNNING heartbeat
+        # does not verify process identity or liveness.
+        observed_state = 'STOPPED' if heartbeat.get('state') == 'STOPPED' else 'UNKNOWN'
         return {
-            'status': 'AVAILABLE',
+            'status': observed_state,
+            'database_status': 'AVAILABLE',
+            'status_basis': 'last_saved_heartbeat_process_not_verified',
+            'heartbeat_at': heartbeat.get('last_heartbeat'),
             'continuity_mode': st['continuity']['mode'],
             'continuity_level': st['continuity']['level'],
             'agents': [
@@ -252,8 +262,8 @@ def _supervisor_summary() -> dict[str, Any]:
             ],
             'tasks': st.get('tasks_summary', {}),
             'incidents_recorded': st.get('incidents_recorded', 0),
-            'supervisor_pid': (st.get('last_supervisor_heartbeat') or {}).get('pid'),
-            'supervisor_state': (st.get('last_supervisor_heartbeat') or {}).get('state'),
+            'supervisor_pid': heartbeat.get('pid'),
+            'supervisor_state': heartbeat.get('state'),
         }
     except Exception as exc:
         return {'status': 'DEGRADED', 'error': str(exc)[:180]}
@@ -322,16 +332,16 @@ def build_capability_matrix(config: dict | None, commands: Any = None, omnis_run
     vault = _vault_profiles_summary(config)
     sent = _sentinel_grants_summary(omnis_runtime)
     matrix: list[dict[str, Any]] = [
-        {'id': 'sentinel', 'state': 'AVAILABLE', 'effect_class': 'observe', 'scope': f"grants activos={sent.get('active_grants', 0)}; observación bajo demanda con axx_sentinel_observe", 'tool': 'axx_sentinel_observe', 'executable': True, 'experimental': False},
+        {'id': 'sentinel', 'state': 'AVAILABLE' if sent.get('runtime_wired') else 'UNKNOWN', 'effect_class': 'observe', 'scope': f"grants activos={sent.get('active_grants', 0)}; observación bajo demanda con axx_sentinel_observe", 'tool': 'axx_sentinel_observe', 'executable': True, 'experimental': False},
         {'id': 'live_context', 'state': 'PERMISSION_REQUIRED' if sent.get('active_grants', 0) == 0 else 'AVAILABLE', 'effect_class': 'observe', 'scope': 'captura visual autorizada por sesión', 'tool': 'axx_sentinel_observe', 'executable': True, 'experimental': False},
-        {'id': 'autopilot', 'state': 'AVAILABLE', 'effect_class': 'write', 'scope': 'crear, pausar, reanudar y listar misiones', 'tool': 'axx_autopilot_mission', 'executable': True, 'experimental': False},
+        {'id': 'autopilot', 'state': 'AVAILABLE' if getattr(omnis_runtime, 'autopilot', None) is not None else 'UNKNOWN', 'effect_class': 'write', 'scope': 'crear, pausar, reanudar y listar misiones', 'tool': 'axx_autopilot_mission', 'executable': True, 'experimental': False},
         {'id': 'overseer', 'state': sup.get('status', 'AVAILABLE'), 'effect_class': 'read', 'scope': 'supervisión de Codex, Antigravity y agentes conectados', 'tool': 'axx_agents_overseer', 'executable': True, 'experimental': False},
-        {'id': 'guardian', 'state': 'AVAILABLE', 'effect_class': 'read', 'scope': 'verificación de requisitos y postcondiciones', 'tool': 'axx_missions_status', 'executable': True, 'experimental': False},
-        {'id': 'forgotten_work', 'state': 'AVAILABLE', 'effect_class': 'read', 'scope': 'detección de pendientes omitidos', 'tool': 'axx_missions_status', 'executable': True, 'experimental': False},
-        {'id': 'continuity', 'state': 'AVAILABLE', 'effect_class': 'read', 'scope': 'checkpoints SQLite y reanudación tras interrupciones', 'tool': 'axx_missions_status', 'executable': True, 'experimental': False},
-        {'id': 'evolution', 'state': 'AVAILABLE', 'effect_class': 'read', 'scope': 'aprendizaje de incidentes y estrategias pilot_candidate', 'tool': 'axx_evolution_learnings', 'executable': True, 'experimental': False},
-        {'id': 'anticipation', 'state': 'AVAILABLE', 'effect_class': 'read', 'scope': 'oportunidades M15 con abstención segura', 'tool': 'axx_anticipation_opportunities', 'executable': True, 'experimental': True},
-        {'id': 'magic_pen', 'state': 'AVAILABLE', 'effect_class': 'render', 'scope': 'señalar, anotar, diagramas y escenas 3D/CAD', 'tool': 'axx_magic_pen_guide', 'executable': True, 'experimental': False},
+        {'id': 'guardian', 'state': 'UNKNOWN', 'effect_class': 'read', 'scope': 'verificación de requisitos y postcondiciones', 'tool': 'axx_missions_status', 'executable': True, 'experimental': False},
+        {'id': 'forgotten_work', 'state': 'UNKNOWN', 'effect_class': 'read', 'scope': 'detección de pendientes omitidos', 'tool': 'axx_missions_status', 'executable': True, 'experimental': False},
+        {'id': 'continuity', 'state': 'UNKNOWN', 'effect_class': 'read', 'scope': 'checkpoints SQLite y reanudación tras interrupciones', 'tool': 'axx_missions_status', 'executable': True, 'experimental': False},
+        {'id': 'evolution', 'state': 'AVAILABLE' if getattr(omnis_runtime, 'evolution', None) is not None else 'UNKNOWN', 'effect_class': 'read', 'scope': 'aprendizaje de incidentes y estrategias pilot_candidate', 'tool': 'axx_evolution_learnings', 'executable': True, 'experimental': False},
+        {'id': 'anticipation', 'state': 'UNKNOWN', 'effect_class': 'read', 'scope': 'oportunidades M15 con abstención segura', 'tool': 'axx_anticipation_opportunities', 'executable': True, 'experimental': True},
+        {'id': 'magic_pen', 'state': 'UNKNOWN', 'effect_class': 'render', 'scope': 'señalar, anotar, diagramas y escenas 3D/CAD', 'tool': 'axx_magic_pen_guide', 'executable': True, 'experimental': False},
         {'id': 'computer_use', 'state': 'PERMISSION_REQUIRED', 'effect_class': 'input', 'scope': 'observación autorizada; control físico requiere allow_input=true explícito', 'tool': 'axx_computer_use_status', 'executable': True, 'experimental': True},
         {'id': 'project_infinity', 'state': sup.get('status', 'AVAILABLE'), 'effect_class': 'delegate', 'scope': 'coordinación persistente Codex ↔ Antigravity', 'tool': 'axx_agents_overseer', 'executable': True, 'experimental': False},
         {'id': 'secure_vault', 'state': 'AVAILABLE' if vault else 'CONFIG_REQUIRED', 'effect_class': 'read', 'scope': f"{len(vault)} perfiles DPAPI protegidos (sin exponer secretos)", 'tool': 'axx_omnis_status', 'executable': True, 'experimental': False},
@@ -475,16 +485,17 @@ def _execute_omnis_tool(
         }
     if tool_name == 'axx_missions_status':
         sup = _supervisor_summary()
-        missions = omnis_runtime.autopilot.list_missions() if omnis_runtime and getattr(omnis_runtime, 'autopilot', None) else []
+        autopilot = getattr(omnis_runtime, 'autopilot', None)
+        missions = autopilot.list_missions() if autopilot else None
         return {
             'consultative': True,
             'verification': 'consultative_read',
             'output': {
-                'autopilot_missions_count': len(missions),
-                'autopilot_missions': missions[:12],
-                'continuity_status': 'AVAILABLE',
-                'guardian_status': 'AVAILABLE',
-                'forgotten_work_status': 'AVAILABLE',
+                'autopilot_missions_count': len(missions) if missions is not None else None,
+                'autopilot_missions': missions[:12] if missions is not None else None,
+                'continuity_status': 'UNKNOWN',
+                'guardian_status': 'UNKNOWN',
+                'forgotten_work_status': 'UNKNOWN',
                 'supervisor_tasks': sup.get('tasks', {}),
             },
         }
@@ -520,34 +531,28 @@ def _execute_omnis_tool(
         return {'consultative': True, 'verification': 'consultative_read', 'output': _supervisor_summary()}
     if tool_name == 'axx_evolution_learnings':
         sup = _supervisor_summary()
-        evo = omnis_runtime.evolution.summary() if omnis_runtime and getattr(omnis_runtime, 'evolution', None) else {}
+        evo = omnis_runtime.evolution.summary() if omnis_runtime and getattr(omnis_runtime, 'evolution', None) else None
         return {
             'consultative': True,
             'verification': 'consultative_read',
             'output': {
                 'evolution_summary': evo,
-                'incidents_recorded': sup.get('incidents_recorded', 0),
-                'active_candidate_strategies': [
-                    {
-                        'strategy_id': 'candidate_perf_anomaly_detector_v1',
-                        'source_incident_id': 'inc-a1a944fdd545',
-                        'promotion_stage': 'pilot_candidate',
-                    }
-                ],
+                'incidents_recorded': sup.get('incidents_recorded'),
+                'active_candidate_strategies': None,
             },
         }
     if tool_name == 'axx_anticipation_opportunities':
         return {
             'consultative': True,
             'verification': 'consultative_read',
-            'output': {'anticipation_m15_status': 'AVAILABLE', 'experimental': True, 'abstention_policy': 'strict_confidence_gate', 'pending_suggestions': []},
+            'output': {'anticipation_m15_status': 'UNKNOWN', 'experimental': True, 'abstention_policy': 'unverified', 'pending_suggestions': None},
         }
     if tool_name == 'axx_magic_pen_guide':
         return {
             'consultative': True,
             'verification': 'consultative_read',
             'output': {
-                'magic_pen_status': 'AVAILABLE',
+                'magic_pen_status': 'UNKNOWN',
                 'capabilities': ['point', 'annotate', 'guide', 'diagram', '3d_scene_threejs_r162', 'cad_export'],
                 'how_to_activate': 'Usa el botón Magic Pen en la interfaz de AXX para seleccionar una región o ventana.',
             },
@@ -560,7 +565,7 @@ def _execute_omnis_tool(
                 'computer_use_status': 'PERMISSION_REQUIRED',
                 'experimental': True,
                 'allow_input': False,
-                'observation_available': True,
+                'observation_available': None,
                 'missing_permission': 'Autorización explícita de Computer Use (allow_input=true) en la sesión actual.',
                 'safe_alternative': 'Usa axx_sentinel_observe para consultar la ventana activa o Magic Pen para señalar sin clics físicos.',
             },
@@ -701,6 +706,15 @@ def dispatch(connect, calls, tools, request_id, policy, *, commands=None, config
     )
 
 
+def blocked_batch(calls, code: str, message: str) -> list[dict[str, Any]]:
+    """Produce one non-execution receipt for each requested tool call."""
+    return [{
+        'tool_call_id': call.get('id') if isinstance(call, dict) else None,
+        'state': 'blocked', 'postconditions_passed': False,
+        'error': {'code': code, 'message': message},
+    } for call in calls]
+
+
 def dispatch_batch(
     connect,
     calls,
@@ -714,27 +728,41 @@ def dispatch_batch(
     config=None,
     envelope=None,
     omnis_runtime=None,
+    authorization_guard=None,
 ) -> list[dict[str, Any]]:
     """Bounded multi-tool dispatch with unique per-step operation IDs and serialized execution."""
     if not isinstance(calls, list) or not calls:
         return [dispatch(connect, calls, tools, request_id, policy)]
     receipts = []
-    for idx, call in enumerate(calls[:max_calls]):
-        receipts.append(
-            dispatch_single(
+    stop_state = None
+    guard_denial = None
+    for idx, call in enumerate(calls):
+        if guard_denial is not None:
+            receipts.extend(blocked_batch([call], *guard_denial))
+        elif stop_state is not None:
+            receipts.extend(blocked_batch([call], 'PREVIOUS_TOOL_NOT_RESOLVED',
+                f'No se ejecutó: la herramienta anterior está en estado {stop_state}.'))
+        elif idx >= max_calls:
+            receipts.extend(blocked_batch([call], 'TOOL_CALL_LIMIT_EXCEEDED',
+                f'Se alcanzó el límite de {max_calls} llamadas por ronda.'))
+        else:
+            if authorization_guard is not None:
+                try:
+                    guard_denial = authorization_guard()
+                    if guard_denial is not None and (not isinstance(guard_denial, tuple) or len(guard_denial) != 2
+                            or not all(isinstance(value, str) and value for value in guard_denial)):
+                        raise ValueError('Invalid authorization guard result')
+                except Exception:
+                    guard_denial = ('AUTHORIZATION_CHECK_FAILED', 'No se pudo verificar la autorización de la conversación.')
+                if guard_denial is not None:
+                    receipts.extend(blocked_batch([call], *guard_denial))
+                    continue
+            receipt = dispatch_single(
                 connect, call, tools, request_id, policy,
                 round_index=round_index, call_index=idx,
                 commands=commands, config=config, envelope=envelope, omnis_runtime=omnis_runtime,
             )
-        )
-    if len(calls) > max_calls:
-        receipts.append({
-            'state': 'blocked',
-            'postconditions_passed': False,
-            'error': {
-                'code': 'TOOL_CALL_LIMIT_EXCEEDED',
-                'message': f'Se alcanzó el límite de {max_calls} llamadas por ronda.',
-                'alternative': 'Continúa en la siguiente ronda si aún queda presupuesto.',
-            },
-        })
+            receipts.append(receipt)
+            if receipt.get('state') in TOOL_BATCH_STOP_STATES:
+                stop_state = receipt['state']
     return receipts
