@@ -145,6 +145,126 @@
       "receipt_ref": "build/nexus-integration/companion-validation.json",
       "receipt_sha256": "31A40029D6CF0EB67190B8DBCB328DA5593F082E9ED3A14CD33CAD0B46BDB239",
       "limitations": "Source compatibility receipt with hashed inputs; physical validation explicitly separate. No install, Android APK/signature/device acceptance, provider-live, soak, performance, unseen-domain visual acceptance, or release."
+    },
+    {
+      "id": "G01-DELIVERY-BEFORE",
+      "command": "python -m unittest backend.tests.test_task_graph_and_superpowers.TaskGraphAndSuperpowersTests.test_unsupported_delivery_mode_preserves_the_first_dispatch_attempt -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "ccefbd2 source with new local regression",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home build 26300, Python 3.12.10, Node 24.14.1, Iris Xe driver 32.0.101.7092",
+      "level": "SOURCE_FIXTURE",
+      "status": "FAIL",
+      "counts": {
+        "ran": 1,
+        "errors": 1
+      },
+      "log_ref": "build/nexus-integration/taskgraph-delivery-before.log",
+      "log_sha256": "2f1d2719638645b03bb9628c33833d2da43b8559810ea6730d5103cb2ffef25b",
+      "limitations": "Regression test added locally on top of ccefbd2. The old route rejected the mode from ActionExecutor, after the TaskGraph had recorded dispatch intent."
+    },
+    {
+      "id": "G01-DELIVERY-FOCUSED",
+      "command": "python -m unittest backend.tests.test_task_graph_and_superpowers -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "e458b996d450fbbefa89b42eb7269298f0bcbc29",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home build 26300, Python 3.12.10, Node 24.14.1, Iris Xe driver 32.0.101.7092",
+      "level": "SOURCE_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 6
+      },
+      "log_ref": "build/nexus-integration/taskgraph-delivery-focused.log",
+      "log_sha256": "33dc647aa3456922881e1e5f8bb1333eda9bb8c05b6761ec8fd2782b257ccd68",
+      "limitations": "Focused validation of the diff before committing."
+    },
+    {
+      "id": "G01-CORE",
+      "command": "python -m unittest backend.tests.test_unified_execution backend.tests.test_task_graph_and_superpowers backend.tests.test_omnis_events backend.tests.test_omnis_continuity backend.tests.test_commands_remote_confirmation backend.tests.test_mobile_mission_flow backend.tests.test_requirement_findings -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "e458b996d450fbbefa89b42eb7269298f0bcbc29",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home build 26300, Python 3.12.10, Node 24.14.1, Iris Xe driver 32.0.101.7092",
+      "level": "SOURCE_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 64
+      },
+      "log_ref": "build/nexus-integration/g01-core.log",
+      "log_sha256": "758ca9514f6339cb0eb54249e42b680e4aef36b6d6227f009507593d425f0be9",
+      "limitations": "Local fixtures including TLS on loopback. No physical Android or installed Windows acceptance."
+    },
+    {
+      "id": "G01-SUBSYSTEMS",
+      "command": "python -m unittest backend.tests.test_omnis_sentinel backend.tests.test_omnis_scene backend.tests.test_omnis_live_guide backend.tests.test_task_memory backend.tests.test_session_memory backend.tests.test_code_studio_core backend.tests.test_phase13_routines_governor_remote_and_http backend.tests.test_dictation_models backend.tests.test_mission_dispatch backend.tests.test_provider_settings -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "e458b996d450fbbefa89b42eb7269298f0bcbc29",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home build 26300, Python 3.12.10, Node 24.14.1, Iris Xe driver 32.0.101.7092",
+      "level": "SOURCE_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 92
+      },
+      "log_ref": "build/nexus-integration/g01-subsystems.log",
+      "log_sha256": "ad2681cc098694551c4e1543bcbedb9563fc66d0b661c797870d2994cb36f56c",
+      "limitations": "Local fixtures of perception, Code Studio, scoped memory, admission, dictation and provider setup. Provider operations not exercised."
+    },
+    {
+      "id": "G01-AVATAR-CODE",
+      "command": "python -m unittest backend.tests.test_act_avatar_lifecycle backend.tests.test_code_studio_pro -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "e458b996d450fbbefa89b42eb7269298f0bcbc29",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home build 26300, Python 3.12.10, Node 24.14.1, Iris Xe driver 32.0.101.7092",
+      "level": "SOURCE_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 4
+      },
+      "log_ref": "build/nexus-integration/g01-avatar-code.log",
+      "log_sha256": "e0c56c6adf6217c8e23638c3cff37ad4d8bd016dff3de6b0927609fa608d82f0",
+      "limitations": "Local browser and Code Studio fixtures. No physical display or full native toolchain acceptance."
+    },
+    {
+      "id": "G01-UI",
+      "command": "Run node with each script: 1.AXX/scripts/notch/test-notch-core.cjs, 1.AXX/scripts/notch/test-notch-lyrics.cjs, 1.AXX/scripts/notch/test-notch-agent-widgets.cjs, 1.AXX/scripts/test-dictation-engine.cjs, 1.AXX/scripts/test-global-dictation-runtime.cjs",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "e458b996d450fbbefa89b42eb7269298f0bcbc29",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home build 26300, Python 3.12.10, Node 24.14.1, Iris Xe driver 32.0.101.7092",
+      "level": "SOURCE_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "suites": 5
+      },
+      "log_ref": "build/nexus-integration/g01-ui.log",
+      "log_sha256": "d0fc124082a6abfc77d7ac2730f9564821497275e8377d739ec8bf4dfa79939c",
+      "limitations": "JS fixtures for Notch and dictation. No live media, microphone or native accessibility assessment."
+    },
+    {
+      "id": "G01-COMPANION",
+      "command": "python scripts/validate_companion.py --output build/nexus-integration/companion-validation-g01.json",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "e458b996d450fbbefa89b42eb7269298f0bcbc29",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "level": "SOURCE_COMPATIBILITY",
+      "status": "PASS",
+      "counts": {
+        "contract_ran": 15,
+        "renderer_build_exit": 0,
+        "backend_ran": 155,
+        "backend_skipped": 1,
+        "browser_ran": 89,
+        "desktop_file_selector_ran": 8,
+        "hashed_inputs": 287
+      },
+      "receipt_ref": "docs/nexus-audit/evidence/companion-validation-g01.json",
+      "receipt_sha256": "31a40029d6cf0eb67190b8dbcb328da5593f082e9ed3a14cd33cad0b46bdb239",
+      "log_ref": "build/nexus-integration/companion-validation-g01.log",
+      "log_sha256": "bac7c51613fae5c2fdf09ef52f8e2778b7ca301d5fb6822f656400f7aa5d728d",
+      "limitations": "Source suite and hashed inputs. Physical validation is explicitly separate. TaskGraph is covered by G01-CORE in addition to the companion gate."
     }
   ]
 }

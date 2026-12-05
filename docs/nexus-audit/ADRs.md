@@ -11,3 +11,7 @@ CommandService/ActionExecutor efectúan; TaskGraph agenda; EventHub distribuye; 
 
 ## ADR-004 — Compatibilidad companion (restricción vigente)
 Preservar /v1, identidad TLS/device, scopes, IDs, drafts y receipts; versión Android independiente; migración aditiva y design baseline protegido.
+
+## ADR-005 — Validar modo antes de registrar intención de despacho
+
+Decisión aplicada en `e458b99`. TaskGraph valida el modo usando la política de `ActionExecutor` antes de tomar el lease. El ejecutor mantiene su propia validación al entrar. Un modo no disponible devuelve error de admisión y conserva el intento disponible. La prueba usa una escritura de ensayo y demuestra que el modo válido posterior verifica el artefacto con intento 1. Cambios revertibles con `git revert e458b99`, sin migración.

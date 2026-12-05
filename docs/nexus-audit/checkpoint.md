@@ -36,3 +36,11 @@ El usuario pidió continuar integración; este checkpoint es auditoría bloquead
 - Validaciones candidatas anteriores al commit final: core 108/108; three-pillars 5/5 tras corregir export `mountScene`; VIE quality/context 20/20; Magic Pen UI 20 checks. Ver comandos, limitaciones y hashes en `test-ledger.json`.
 - Estado de auditoría sigue BLOCKED y los 256 requisitos siguen UNASSESSED. No presentar el merge técnico como integración completa del producto ni como aprobación para release.
 - Próxima continuación: empezar por revisar status/HEAD y el recibo companion; hacer trazabilidad individual requisito→implementación→test→evidencia, comenzar G0/G1 y reconciliar APIs/ownership duplicados. Mantener OMNI preset inactivo, preservar el worktree original dirty, y no instalar/publicar sin autorización y gates de entrega.
+
+## Continuación G0/G1 · 5 de diciembre de 2026
+
+- Continuar en `codex/axx-nexus-core-convergence`. El commit de código `e458b996d450fbbefa89b42eb7269298f0bcbc29` valida el modo de entrega antes de registrar despacho en TaskGraph. La escritura de ensayo con modo válido usó el primer intento. El ledger conserva el fallo anterior y el resultado corregido.
+- La matriz y el handoff conservan los 256 IDs, con 37 `PARTIAL` y 219 `UNASSESSED`. Los dos formatos de matriz comparten los estados del handoff. La decisión sigue `BLOCKED`.
+- Pasaron 64 pruebas de core, 92 de subsistemas, 4 de avatar y Code Studio, y 5 suites Node de Notch y dictado. La prueba focal de TaskGraph también pasó y se solapa con el core. Los comandos, hashes, entorno y límites están en `test-ledger.json`.
+- Gate companion repetido sobre `e458b99`: PASS. [Recibo](./evidence/companion-validation-g01.json) con 287 entradas, contrato 15, backend 155 (1 omitida), navegador 89 y selector 8. El log de la repetición tiene su propio hash en el ledger. La validación física requiere un recibo aparte.
+- Abrir [Contratos G0 y G1](./g01-execution-contracts.md) para ver las entradas y el siguiente incremento. Primero alinear la admisión HTTP de Acts con el contexto vigente y documentar cómo se vincula el modo a la aprobación. Después verificar un estado común con journal y replay antes de pasar a G2.
