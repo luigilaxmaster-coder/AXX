@@ -6,3 +6,9 @@
 - Código de admisión Acts `2fb5505abf122f8cc12206c41bda51a6e2bdbf3e`. Matriz con 54 `PARTIAL` y 202 `UNASSESSED`. Evidencias del 5 de diciembre de 2026 archivadas en `C:\Users\luigi\Desktop\axx2-nexus-evidence\2026-12-05-2fb5505` y enlazadas por hash en el ledger. Consumo externo registrado para este incremento USD 0.
 - El detalle de código, pruebas, recibos, riesgos y recuperación queda en el [checkpoint de auditoría](../nexus-audit/checkpoint.md). Las decisiones se mantienen en los [ADR existentes](../nexus-audit/ADRs.md).
 - Continuar según el [backlog](./GENESIS_BACKLOG.json), [handoff](../nexus-audit/handoff.json) y [ledger](../nexus-audit/test-ledger.json). El objetivo de G0 a G9 permanece activo. Las dependencias de aceptación externa se resuelven por requisito.
+
+### Estado del incremento de cancelación
+
+- Código `12094f74941c2a659b27172865cd62b35ea08951`. TaskGraph conserva intentos, señal y recibos al cancelar y conciliar una salida de proceso. [Checkpoint técnico y alcance](../nexus-audit/checkpoint.md).
+- Inventario 67 `PARTIAL` y 189 `UNASSESSED`. Los resultados de este incremento se archivan en `C:\Users\luigi\Desktop\axx2-nexus-evidence\2026-12-05-12094f7`. Consumo externo USD 0.
+- El próximo trabajo de G1 se encuentra en `G1-CAPABILITY-AUTHORITY`. Empezar por compartir el contrato tipado de un artefacto local y comprobar la revisión y el permiso del Act antes de su lease. El replay general y la aceptación G2–G9 permanecen en el objetivo maestro.

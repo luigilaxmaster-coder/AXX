@@ -398,6 +398,143 @@
       "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-2fb5505\\genesis-g1-companion.log",
       "log_sha256": "a2423a28e15478722ab94fe6f1da69c9e72921ca370e86f5613c03b193b2586f",
       "limitations": "Paired source checks. Installed desktop, APK and phone physical acceptance require separate evidence."
+    },
+    {
+      "id": "GENESIS-CANCEL-REGRESSION",
+      "command": "python -m unittest backend.tests.test_acts_http_admission backend.tests.test_task_graph_and_superpowers backend.tests.test_multiagent_orchestration backend.tests.test_team_lifecycle backend.tests.test_omnis_continuity backend.tests.test_omnis_events backend.tests.test_commands_http backend.tests.test_mobile_mission_flow -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "12094f74941c2a659b27172865cd62b35ea08951",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "SOURCE_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 83,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g1-cancellation-final.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-12094f7\\genesis-g1-cancellation-final.log",
+      "log_sha256": "a10feebdf1a119b863cb475aa722b6362c419c43bccc95c00b6dcbb5d620c3e6",
+      "limitations": "Candidate implementation before the final two additional HTTP test cases. Real local executor where scoped; includes temporary gateway transport, no installed desktop or physical Android."
+    },
+    {
+      "id": "GENESIS-CANCEL-HTTP",
+      "command": "python -m unittest backend.tests.test_acts_http_admission -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "12094f74941c2a659b27172865cd62b35ea08951",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "HTTP_LOCAL_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 18,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g1-cancellation-http-final.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-12094f7\\genesis-g1-cancellation-http-final.log",
+      "log_sha256": "43558745fa3109b7e4ca227df7b0e436eb0a186173a91a85e828db6dd4d37226",
+      "limitations": "Includes seven cancellation/recovery fixtures and one child process exiting with a committed effect receipt. Local HTTP, SQLite and temporary artifact, no power-loss or distributed cancellation claim.",
+      "inputs_sha256": {
+        "backend/agents/task_graph.py": "1138a8058ca90e99a3a488e49f2b8cdd9f4e4a58d5643d0f58006f99252751a5",
+        "backend/agents/http_api.py": "f7c0050e7736667a0d9e029cbd8da0bdc94f56f07ea407cb6d4cf3db7b2ea07b",
+        "backend/tests/test_acts_http_admission.py": "4eca5eac17d2eeddfc07512effd2f078e7aa5e10ea10ce7db3c59c6dcbb89dfd"
+      }
+    },
+    {
+      "id": "GENESIS-CANCEL-MIGRATION",
+      "command": "Isolated Python rehearsal. Load TaskGraphEngine from git show 1032215:backend/agents/task_graph.py. Insert one task in a temporary SQLite DB, load current TaskGraphEngine to migrate and cancel, reopen with the old engine.",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "12094f74941c2a659b27172865cd62b35ea08951",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "SOURCE_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": null,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g1-cancel-migration.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-12094f7\\genesis-g1-cancel-migration.log",
+      "log_sha256": "438ea4c58cfa769fe4a1929aad75096e3483e38cbf0b64bcd8b957354d4ae3e0",
+      "limitations": "Quiescent local database only. The predecessor does not interpret pending cancellation flags, so pending outcomes must be reconciled before revert."
+    },
+    {
+      "id": "GENESIS-COGNITION",
+      "command": "python -m unittest backend.tests.test_goal_progress backend.tests.test_goal_progress_holdout backend.tests.test_goal_cycle backend.tests.test_goal_criteria backend.tests.test_anticipation_grants backend.tests.test_anticipation_context_sources backend.tests.test_phase13_routines_governor_remote_and_http backend.tests.test_requirement_findings -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "12094f74941c2a659b27172865cd62b35ea08951",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "SOURCE_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 88,
+        "skipped": 1
+      },
+      "log_ref": "build/nexus-integration/genesis-g0-cognition.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-12094f7\\genesis-g0-cognition.log",
+      "log_sha256": "75f2cc60032c29e8226b0befce7d8dbd45b80f8cd592cfca06fe62eed794fd3f",
+      "limitations": "Isolated source fixtures, some synthetic model transports and scoped inputs. Sealed ZIP holdout does not certify generalization across domains."
+    },
+    {
+      "id": "GENESIS-COGNITION-CONTEXT",
+      "command": "python -m unittest backend.tests.test_omnis_context backend.tests.test_omnis_context_http backend.tests.test_omnis_evolution backend.tests.test_mission_attention backend.tests.test_action_learning.ActionLearningTests.test_model_plan_writes_real_file_hashes_it_and_learns_only_after_execution backend.tests.test_skill_learning.SkillLearningTests.test_remember_only_verified_application_receipts -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "12094f74941c2a659b27172865cd62b35ea08951",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "SOURCE_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 53,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g0-cognition-context.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-12094f7\\genesis-g0-cognition-context.log",
+      "log_sha256": "9e15514f8d793baa73ac215793866ff2ea2ca34f7f11e236ac3a82e0745ab6bc",
+      "limitations": "Context and local policy fixtures. No real provider or native perception claims."
+    },
+    {
+      "id": "GENESIS-CAPABILITIES",
+      "command": "python -m unittest backend.tests.test_capability_discovery backend.tests.test_skill_learning.SkillLearningTests.test_parameter_variations_examples_and_exact_identity_are_zero_call backend.tests.test_skill_learning.SkillLearningTests.test_immutable_candidate_revision_and_goal_confirmation -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "12094f74941c2a659b27172865cd62b35ea08951",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "SOURCE_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 10,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g0-capabilities.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-12094f7\\genesis-g0-capabilities.log",
+      "log_sha256": "d9fdd4f355bb86dd0534354afff1153b4e074088e4ea73fab8ca74f8e41a0803",
+      "limitations": "Controlled windows and parameters. Does not prove cross-app native capability discovery."
+    },
+    {
+      "id": "GENESIS-CANCEL-COMPANION",
+      "command": "python scripts/validate_companion.py --output build/nexus-integration/genesis-g1-cancel-companion.json",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "12094f74941c2a659b27172865cd62b35ea08951",
+      "recorded_utc": "2026-12-05T19:48:48+00:00",
+      "level": "SOURCE_COMPATIBILITY",
+      "status": "PASS",
+      "counts": {
+        "contract_ran": 15,
+        "renderer_build_exit": 0,
+        "backend_ran": 155,
+        "backend_skipped": 1,
+        "browser_ran": 89,
+        "desktop_file_selector_ran": 8,
+        "hashed_inputs": 287
+      },
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-g1-cancel-companion.json",
+      "receipt_sha256": "1caf927df62e28f6ac686af62798f4539ddc19e57f91da6f2018eb677274dcdb",
+      "log_ref": "build/nexus-integration/genesis-g1-cancel-companion.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-12094f7\\genesis-g1-cancel-companion.log",
+      "log_sha256": "50be0860d0ed2ba25df2db5a43e1a2867ab1368adcfa28e6a615993329995faf",
+      "limitations": "Paired source checks. TaskGraph cancellation tests have a separate source hash. No installed client, APK or physical Android claim."
     }
   ]
 }

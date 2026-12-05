@@ -45,3 +45,17 @@ El TaskGraph registraba estado `running`, operación y número de intento antes 
 | Pantallas y consultas | Activity de Acts, `runs/status`, `actions/operations`, EventHub SSE | Prueba local de correlación. Proyección de cancelación y replay después de reinicio pendiente |
 
 La revisión independiente encontró dos casos abiertos tras la corrección. Las precondiciones de los adaptadores todavía pueden fallar después del lease. La ruta separada `/runs/cancel` todavía no comparte el token de cancelación del ejecutor. El incremento rechazó cambios de tarjeta después del lease y reutilización de IDs existentes. Queda pendiente comprobar resultado y estado para cancelación durante un efecto. G0 y G1 siguen abiertos.
+
+## Tercer incremento · Cancelación y recuperación de Acts HTTP
+
+En `12094f7`, `/runs/cancel` escribe la solicitud en TaskGraph y la comunica al ejecutor activo. Un lease pendiente de resultado conserva `running` con `cancel_requested: true`. `runs/status` mantiene el mismo ID del diario. La conciliación tras salida de proceso considera primero la cancelación y conserva la evidencia de un recibo real. Si falta recibo, `unknown` impide ejecutar de nuevo. Un veredicto tardío no reemplaza la cancelación que ya ganó la transición.
+
+| Caso probado | Observación |
+|---|---|
+| Cancelación antes del lease | Cero intentos, sin recibo y sin archivo |
+| Cancelación entre lease y efecto | Un intento administrativo, recibo `not_attempted` y sin archivo |
+| Cancelación después del efecto confirmado | Un recibo, archivo intacto y `cancelled_with_effects` |
+| Salida de proceso tras guardar efecto y solicitud | HTTP concilia el mismo ID sin volver a despachar |
+| Reapertura con solicitud y sin recibo | `unknown`, sin reintento automático |
+
+Revisión independiente de solo lectura: la respuesta de verificación negativa podía devolver un estado anterior. La corrección vuelve a leer el nodo y la suite HTTP cubre veredictos favorables y desfavorables. Los resultados están en `GENESIS-CANCEL-HTTP`. Permanece abierta la autoridad por recurso y versión, además del replay general de estados y eventos. El signal activo pertenece al TaskGraph del runtime del host. Los callbacks antiguos y otros workers requieren validación propia.

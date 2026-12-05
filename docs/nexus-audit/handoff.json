@@ -2,9 +2,9 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-05",
-  "summary": "G0 y G1 en curso. 54 requisitos PARTIAL, 202 UNASSESSED. El candidato vincula la aprobacion HTTP de Acts a la tarea, modo y contexto. Decision BLOCKED.",
+  "summary": "G0 y G1 en curso. 67 requisitos PARTIAL, 189 UNASSESSED. La ruta HTTP de Acts vincula la aprobacion a la tarea y concilia la cancelacion con el recibo. Decision BLOCKED.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Completar autoridad por adaptador, cancelacion posterior a admision y unificar journal/replay con la identidad de la operacion.",
+  "next_action": "Compartir validacion previa y autoridad por capacidad/recurso. Unificar journal y replay normal con la misma identidad, conservando UNKNOWN.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -13,7 +13,7 @@
     "environment": "Windows Python 3.12, 2026-12-05 America/Santo_Domingo",
     "flags": "No inspeccionados, secretos no leídos",
     "dirty_worktree": "Sí, preservado; ver checkpoint.md",
-    "candidate_base": "2fb5505abf122f8cc12206c41bda51a6e2bdbf3e (convergencia OMNIS/VIE y admision HTTP de Acts)"
+    "candidate_base": "12094f74941c2a659b27172865cd62b35ea08951 (convergencia OMNIS/VIE, admision y cancelacion HTTP de Acts)"
   },
   "branches": [
     "main/origin-main 10292f1583be1e4a7e8f56390fd5132077508ab8",
@@ -24,7 +24,8 @@
     "codex/nexus-audit-etapa-a desde 91208d0",
     "codex/axx-nexus-core-convergence 97a70f3fd49afa26edac016c06cd4001194c24d7 (main + audit + OMNIS + VIE; candidate, no release)",
     "codex/axx-nexus-core-convergence e458b996d450fbbefa89b42eb7269298f0bcbc29 (G1: modo de entrega validado antes del lease)",
-    "codex/axx-nexus-core-convergence 2fb5505abf122f8cc12206c41bda51a6e2bdbf3e"
+    "codex/axx-nexus-core-convergence 2fb5505abf122f8cc12206c41bda51a6e2bdbf3e",
+    "codex/axx-nexus-core-convergence 12094f74941c2a659b27172865cd62b35ea08951"
   ],
   "decisions": [
     "Reusar CommandService→ActionExecutor; no crear segundo executor.",
@@ -44,8 +45,8 @@
     "P2 31 benchmarks no prueban paridad."
   ],
   "blockers": [
-    "202 requisitos esperan evaluacion individual y 54 PARTIAL conservan brechas explicitas.",
-    "Faltan autoridad uniforme por adaptador, cancelacion coherente y replay correlacionado.",
+    "189 requisitos esperan evaluacion individual y 67 PARTIAL conservan brechas explicitas.",
+    "Faltan autoridad por adaptador, cancelacion entre procesos y replay correlacionado de todos los resultados.",
     "Sin recibo de binarios Windows/Android vinculado al candidato ni aceptacion fisica.",
     "Sin evidencia completa de proveedor, holdout visual, rendimiento y soak funcional."
   ],
@@ -61,7 +62,8 @@
     "docs/nexus-audit/evidence/companion-validation-g01.json",
     "docs/nexus/GENESIS_OBJECTIVE.md",
     "docs/nexus-audit/evidence/genesis-g1-companion.json",
-    "docs/nexus-audit/local-capability-contracts.md"
+    "docs/nexus-audit/local-capability-contracts.md",
+    "docs/nexus-audit/evidence/genesis-g1-cancel-companion.json"
   ],
   "added_requirements": [],
   "requirements": [
@@ -922,17 +924,24 @@
     },
     {
       "id": "F-060",
-      "status": "UNASSESSED",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/routines.py#AutonomousRoutineService",
+        "backend/agents/http_api.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_team_lifecycle.py",
+        "backend/tests/test_phase13_routines_governor_remote_and_http.py"
+      ],
       "evidence_refs": [
-        "AUDIT-BASELINE"
+        "GENESIS-CANCEL-REGRESSION",
+        "GENESIS-COGNITION"
       ],
       "dependencies": [],
-      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
-      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
-      "gap": "Evidencia individual insuficiente para clasificar.",
-      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+      "finding": "El scheduler dispara un slot horario persistido y no lo repite al pedirlo de nuevo. HTTP /routines/trigger y /routines/tick comparten el servicio.",
+      "permission_boundary": "Rutina y recursos autorizados. Mutación pendiente hasta revisión.",
+      "gap": "Faltan eventos arbitrarios bajo concurrencia y presupuesto/efecto en el mismo recibo.",
+      "next_step": "Ensayar repetición de evento y recuperación de un slot ejecutado antes de escribir su estado."
     },
     {
       "id": "F-061",
@@ -987,17 +996,22 @@
     },
     {
       "id": "F-064",
-      "status": "UNASSESSED",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/memory/skill_memory.py",
+        "backend/action_learning.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_skill_learning.py"
+      ],
       "evidence_refs": [
-        "AUDIT-BASELINE"
+        "GENESIS-CAPABILITIES"
       ],
       "dependencies": [],
-      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
-      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
-      "gap": "Evidencia individual insuficiente para clasificar.",
-      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+      "finding": "Fixtures prueban parametrización y revisiones inmutables de candidatos con verificación de objetivo.",
+      "permission_boundary": "El registro de una habilidad no concede permiso de ejecutar sus efectos.",
+      "gap": "Faltan demostraciones nativas de dominios inéditos y revalidación por plataforma.",
+      "next_step": "Comparar resultado de demostración y variante sellada con recibo del mismo contrato."
     },
     {
       "id": "F-065",
@@ -1010,16 +1024,18 @@
       "test_refs": [
         "backend/tests/test_unified_execution.py",
         "backend/tests/test_task_graph_and_superpowers.py",
-        "backend/tests/test_omnis_continuity.py"
+        "backend/tests/test_omnis_continuity.py",
+        "backend/tests/test_acts_http_admission.py"
       ],
       "evidence_refs": [
-        "G01-CORE"
+        "G01-CORE",
+        "GENESIS-CANCEL-HTTP"
       ],
       "dependencies": [
         "I-011",
         "I-022"
       ],
-      "finding": "Fixtures preservan el diario, bloquean redispatch de un efecto incierto y conservan recibos ya verificados.",
+      "finding": "Fixtures preservan el diario, bloquean redispatch de un efecto incierto y conservan recibos ya verificados. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo.",
       "permission_boundary": "Pedir conciliación del dueño antes de reintentar un efecto incierto.",
       "gap": "Falta recuperación tras caída del binario y de un proveedor real.",
       "next_step": "Ensayar cierre del runtime con un artefacto de prueba y verificar por ID."
@@ -1843,45 +1859,69 @@
     },
     {
       "id": "K-001",
-      "status": "UNASSESSED",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/overseer.py#snapshot",
+        "backend/agents/http_api.py",
+        "backend/anticipation.py#AnticipationService._mission_attention"
+      ],
+      "test_refs": [
+        "backend/tests/test_omnis_overseer.py",
+        "backend/tests/test_mission_attention.py"
+      ],
       "evidence_refs": [
-        "AUDIT-BASELINE"
+        "GENESIS-G0-SOURCE",
+        "GENESIS-COGNITION-CONTEXT"
       ],
       "dependencies": [],
-      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
-      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
-      "gap": "Evidencia individual insuficiente para clasificar.",
-      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+      "finding": "La vista OMNIS y la atención separan estados observados de alertas y agrupan actividad de una misión.",
+      "permission_boundary": "Metadatos del contexto autorizado. Proyección sin autoridad de efectos.",
+      "gap": "Falta arbitraje de varios objetivos activos, prioridad y pausa segura de efectos en vuelo.",
+      "next_step": "Ensayar dos objetivos con una pausa y verificar que los recibos previos se conservan."
     },
     {
       "id": "K-002",
-      "status": "UNASSESSED",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/anticipation.py#AnticipationService._attention_candidate_reason",
+        "backend/anticipation.py#AnticipationService._mission_attention",
+        "backend/agents/http_api.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_mission_attention.py",
+        "backend/tests/test_anticipation_context_sources.py"
+      ],
       "evidence_refs": [
-        "AUDIT-BASELINE"
+        "GENESIS-COGNITION-CONTEXT",
+        "GENESIS-COGNITION"
       ],
       "dependencies": [],
-      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
-      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
-      "gap": "Evidencia individual insuficiente para clasificar.",
-      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+      "finding": "El filtro de misión aplica alcance, cooldown y agrupación. Los fixtures conservan presupuesto y rechazan contexto viejo.",
+      "permission_boundary": "Opt-in por fuente. El aviso no concede permiso de ejecutar ni de transmitir.",
+      "gap": "Faltan medición nativa de frecuencia de inferencia y arbitraje entre estímulos heterogéneos.",
+      "next_step": "Medir tasa de observación y decisiones en un flujo de escritorio aislado."
     },
     {
       "id": "K-003",
-      "status": "UNASSESSED",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/context.py#capture",
+        "backend/agents/context.py#project",
+        "backend/agents/events.py#EventHub.context_snapshot",
+        "backend/agents/http_api.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_omnis_context.py",
+        "backend/tests/test_omnis_context_http.py"
+      ],
       "evidence_refs": [
-        "AUDIT-BASELINE"
+        "GENESIS-COGNITION-CONTEXT"
       ],
       "dependencies": [],
-      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
-      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
-      "gap": "Evidencia individual insuficiente para clasificar.",
-      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+      "finding": "GET context/snapshot proyecta eventos con generación, dependencias y fuentes parciales. Fixtures prueban revocación de dependencias.",
+      "permission_boundary": "Lectura limitada a conversación y generación vigentes. Supervisión tiene su propia puerta.",
+      "gap": "Falta detectar contradicciones de fuentes heterogéneas y federar contextos de aplicaciones.",
+      "next_step": "Ensayar dos fuentes versionadas en desacuerdo con retirada de una dependencia."
     },
     {
       "id": "K-004",
@@ -1955,31 +1995,48 @@
     },
     {
       "id": "K-009",
-      "status": "UNASSESSED",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/goal_contract.py#contract",
+        "backend/action_learning.py#ActionLearningService.assess_goal_progress",
+        "backend/action_learning.py#ActionLearningService.refresh_goal_progress"
+      ],
+      "test_refs": [
+        "backend/tests/test_goal_cycle.py",
+        "backend/tests/test_goal_progress.py",
+        "backend/tests/test_goal_criteria.py"
+      ],
       "evidence_refs": [
-        "AUDIT-BASELINE"
+        "GENESIS-COGNITION"
       ],
       "dependencies": [],
-      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
-      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
-      "gap": "Evidencia individual insuficiente para clasificar.",
-      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+      "finding": "Los objetivos revisados fijan criterios y el progreso vuelve a leer evidencia. Fixture reabre un objetivo en espera con la revisión exacta.",
+      "permission_boundary": "Aprobación por revisión/hash. La especificación de objetivo no autoriza efectos.",
+      "gap": "Faltan jerarquía general, prioridades entre objetivos y pausa coordinada.",
+      "next_step": "Ejecutar objetivos dependientes con cambios de prioridad y evidencia independiente."
     },
     {
       "id": "K-010",
-      "status": "UNASSESSED",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/task_graph.py#TaskGraphEngine.create_graph",
+        "backend/agents/task_graph.py#TaskGraphEngine.ready_tasks",
+        "backend/agents/continuity.py#reconcile"
+      ],
+      "test_refs": [
+        "backend/tests/test_task_graph_and_superpowers.py",
+        "backend/tests/test_omnis_continuity.py",
+        "backend/tests/test_goal_progress_holdout.py"
+      ],
       "evidence_refs": [
-        "AUDIT-BASELINE"
+        "GENESIS-CANCEL-REGRESSION",
+        "GENESIS-COGNITION"
       ],
       "dependencies": [],
-      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
-      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
-      "gap": "Evidencia individual insuficiente para clasificar.",
-      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+      "finding": "El DAG controla dependencias y los fixtures de continuidad y progreso conservan un prefijo verificado.",
+      "permission_boundary": "Lease y aprobación por acto. Conciliar UNKNOWN antes de seguir.",
+      "gap": "Falta replanificación general con condiciones, loops acotados y cambios de misión.",
+      "next_step": "Ensayar un plan revisado que preserve un archivo ya confirmado y bloquee el paso incierto."
     },
     {
       "id": "K-011",
@@ -1997,17 +2054,23 @@
     },
     {
       "id": "K-012",
-      "status": "UNASSESSED",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/actions/cli_anything_engine.py#CLIAnythingEngine",
+        "backend/actions/execution_contract.py#architecture_status",
+        "backend/actions/computer_tools.py#ADAPTERS"
+      ],
+      "test_refs": [
+        "backend/tests/test_capability_discovery.py"
+      ],
       "evidence_refs": [
-        "AUDIT-BASELINE"
+        "GENESIS-CAPABILITIES"
       ],
       "dependencies": [],
-      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
-      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
-      "gap": "Evidencia individual insuficiente para clasificar.",
-      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+      "finding": "Fixtures de ventana observada permiten solo propuestas tipadas del catálogo y excluyen targets ambiguos.",
+      "permission_boundary": "Observación y propuesta local no conceden control ni grants.",
+      "gap": "Faltan discovery federado, health por adaptador y elegibilidad de recursos desde el planner.",
+      "next_step": "Probar capacidades activas, denegadas y degradadas con un inventario común al ejecutar."
     },
     {
       "id": "K-013",
@@ -2025,17 +2088,25 @@
     },
     {
       "id": "K-014",
-      "status": "UNASSESSED",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/http_api.py",
+        "backend/action_learning.py",
+        "backend/memory/skill_memory.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_omnis_evolution.py",
+        "backend/tests/test_action_learning.py",
+        "backend/tests/test_skill_learning.py"
+      ],
       "evidence_refs": [
-        "AUDIT-BASELINE"
+        "GENESIS-COGNITION-CONTEXT"
       ],
       "dependencies": [],
-      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
-      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
-      "gap": "Evidencia individual insuficiente para clasificar.",
-      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+      "finding": "La ruta de experiencia recibe un outcome. Los fixtures de aprendizaje del catálogo guardan recetas solo después del efecto local comprobado.",
+      "permission_boundary": "Un outcome comunicado no prueba ejecución y no crea un grant. Conservar origen y revocación.",
+      "gap": "Falta separar preferencia de éxito y corroborar coste en un flujo transversal.",
+      "next_step": "Cruzar una preferencia declarada, un fallo y un efecto verificado con sus fuentes."
     },
     {
       "id": "K-015",
@@ -2081,17 +2152,24 @@
     },
     {
       "id": "K-018",
-      "status": "UNASSESSED",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/orchestrator.py#MultiAgentOrchestrator",
+        "backend/agents/task_graph.py#TaskGraphEngine.lease_and_start_task",
+        "backend/agents/http_api.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_multiagent_orchestration.py",
+        "backend/tests/test_mobile_mission_flow.py"
+      ],
       "evidence_refs": [
-        "AUDIT-BASELINE"
+        "GENESIS-CANCEL-REGRESSION"
       ],
       "dependencies": [],
-      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
-      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
-      "gap": "Evidencia individual insuficiente para clasificar.",
-      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+      "finding": "Fixtures locales de delegación y gateway TLS conservan el contexto, operación y resultado observado.",
+      "permission_boundary": "Dispositivo autorizado, scopes y lease propio. Conciliar efectos antes de transferir.",
+      "gap": "Falta probar autoridad única por misión y fencing ante partición de dispositivos reales.",
+      "next_step": "Ejecutar reconexión de un worker y demostrar que un propietario anterior no puede reactivar el efecto."
     },
     {
       "id": "K-019",
@@ -2109,17 +2187,24 @@
     },
     {
       "id": "K-020",
-      "status": "UNASSESSED",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/goal_contract.py#contract",
+        "backend/goal_criteria.py#evaluate_criteria",
+        "backend/action_learning.py#ActionLearningService.assess_goal_progress"
+      ],
+      "test_refs": [
+        "backend/tests/test_goal_cycle.py",
+        "backend/tests/test_goal_progress_holdout.py"
+      ],
       "evidence_refs": [
-        "AUDIT-BASELINE"
+        "GENESIS-COGNITION"
       ],
       "dependencies": [],
-      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
-      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
-      "gap": "Evidencia individual insuficiente para clasificar.",
-      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+      "finding": "El holdout local de ZIP verifica variantes, revisión y ausencia de replay. El criterio rechaza éxito declarado cuando el archivo discrepa.",
+      "permission_boundary": "Usar inputs sellados y efecto de ensayo bajo scope. La verificación es distinta de la aprobación.",
+      "gap": "Faltan dominios independientes y resultados ligados a un binario candidato.",
+      "next_step": "Validar otra familia de artefactos con evaluador distinto y métricas comparables."
     },
     {
       "id": "S-001",
@@ -2136,13 +2221,14 @@
       ],
       "evidence_refs": [
         "G01-CORE",
-        "GENESIS-G1-HTTP"
+        "GENESIS-G1-HTTP",
+        "GENESIS-CANCEL-HTTP"
       ],
       "dependencies": [
         "I-006",
         "I-022"
       ],
-      "finding": "El catálogo y TaskGraph usan el mismo ActionExecutor para su despacho local. La entrada HTTP de Acts fija dueño, revisión, parámetros y modo de la tarjeta y comprueba el contexto al tomar el lease.",
+      "finding": "El catálogo y TaskGraph usan el mismo ActionExecutor para su despacho local. La entrada HTTP de Acts fija dueño, revisión, parámetros y modo de la tarjeta y comprueba el contexto al tomar el lease. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo.",
       "permission_boundary": "Mantener aprobación y contexto vinculados a la operación en cada entrada.",
       "gap": "Faltan contrato común completo y unificación de admisión.",
       "next_step": "Aplicar G1 a la ruta HTTP de Acts y validar contrato junto al catálogo."
@@ -2263,17 +2349,25 @@
     },
     {
       "id": "S-008",
-      "status": "UNASSESSED",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/routines.py#AutonomousRoutineService.trigger_routine",
+        "backend/agents/resource_governor.py#ResourceGovernor",
+        "backend/agents/http_api.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_team_lifecycle.py",
+        "backend/tests/test_phase13_routines_governor_remote_and_http.py"
+      ],
       "evidence_refs": [
-        "AUDIT-BASELINE"
+        "GENESIS-CANCEL-REGRESSION",
+        "GENESIS-COGNITION"
       ],
       "dependencies": [],
-      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
-      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
-      "gap": "Evidencia individual insuficiente para clasificar.",
-      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+      "finding": "Existe scheduler por slots. Hay tests de pausa, consentimiento de rutina y presupuesto por separado.",
+      "permission_boundary": "Mantener grants, presupuesto y scope por ejecución de la rutina.",
+      "gap": "Falta unir límite y condición de disparo con resultado verificable de un evento real.",
+      "next_step": "Validar condición, dedupe y budget de una automatización aislada."
     },
     {
       "id": "S-009",
@@ -2775,10 +2869,11 @@
       ],
       "evidence_refs": [
         "GENESIS-G1-HTTP",
-        "GENESIS-G0-SOURCE"
+        "GENESIS-G0-SOURCE",
+        "GENESIS-CANCEL-HTTP"
       ],
       "dependencies": [],
-      "finding": "GET runs/status proyecta un grafo con la tarea y el mismo ID de la operación verificada. Overseer separa conclusión declarada de objetivo verificado en fixtures.",
+      "finding": "GET runs/status proyecta un grafo con la tarea y el mismo ID de la operación verificada. Overseer separa conclusión declarada de objetivo verificado en fixtures. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo.",
       "permission_boundary": "Estado y cancelación provienen del workflow y de sus guardas de admisión.",
       "gap": "Faltan una vista unificada por objetivos y validación de estado en todas las superficies.",
       "next_step": "Probar varias tareas y cancelación por revisión con la misma identidad de misión."
@@ -2897,8 +2992,8 @@
       "dependencies": [],
       "finding": "Casos de denegación, revocación y contexto antiguo cubren rutas concretas. La admisión HTTP de Acts y la del orquestador difieren. La entrada HTTP de Acts fija dueño, revisión, parámetros y modo de la tarjeta y comprueba el contexto al tomar el lease.",
       "permission_boundary": "Aprobación vigente ligada a parámetros y operación antes del efecto.",
-      "gap": "Faltan política de capacidades por recurso y revocación/cancelación coordinadas después del lease.",
-      "next_step": "Compartir preflight de capacidades con el ejecutor y sincronizar cancelación con el recibo."
+      "gap": "Faltan politica de capacidades por recurso y cancelacion entre propietarios de proceso y rutas antiguas.",
+      "next_step": "Compartir preflight de capacidades con el ejecutor y vincular permiso vigente a recurso y version."
     },
     {
       "id": "I-007",
@@ -2956,17 +3051,24 @@
     },
     {
       "id": "I-010",
-      "status": "UNASSESSED",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/routines.py#AutonomousRoutineService.tick_due_routines",
+        "backend/agents/routines.py#AutonomousRoutineService.reconcile_on_startup"
+      ],
+      "test_refs": [
+        "backend/tests/test_team_lifecycle.py",
+        "backend/tests/test_phase13_routines_governor_remote_and_http.py"
+      ],
       "evidence_refs": [
-        "AUDIT-BASELINE"
+        "GENESIS-CANCEL-REGRESSION",
+        "GENESIS-COGNITION"
       ],
       "dependencies": [],
-      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
-      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
-      "gap": "Evidencia individual insuficiente para clasificar.",
-      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+      "finding": "Fixture inicia el scheduler y verifica preservación de slot completado al repetir trigger. El servicio tiene conciliación de inicio.",
+      "permission_boundary": "Lease y autoridad de tarea controlan efecto. El horario no lo autoriza.",
+      "gap": "Falta corte de proceso durante un slot, causalidad de eventos y exclusión por recurso compartido.",
+      "next_step": "Ejecutar dos rutinas para un recurso de ensayo, con caída antes de guardar su resultado."
     },
     {
       "id": "I-011",
@@ -2979,16 +3081,18 @@
       "test_refs": [
         "backend/tests/test_task_graph_and_superpowers.py",
         "backend/tests/test_omnis_events.py",
-        "backend/tests/test_unified_execution.py"
+        "backend/tests/test_unified_execution.py",
+        "backend/tests/test_acts_http_admission.py"
       ],
       "evidence_refs": [
-        "G01-CORE"
+        "G01-CORE",
+        "GENESIS-CANCEL-HTTP"
       ],
       "dependencies": [
         "I-017",
         "I-022"
       ],
-      "finding": "Intención de despacho duradera y secuencia de eventos se probaron por separado. La reparación evita intención falsa para modos incompatibles.",
+      "finding": "Intención de despacho duradera y secuencia de eventos se probaron por separado. La reparación evita intención falsa para modos incompatibles. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo.",
       "permission_boundary": "Conciliar efecto incierto antes de reintentar.",
       "gap": "Falta probar outbox atómico y reconciliación entre dominios.",
       "next_step": "Inyectar fallos entre journal, eventos y confirmación en un fixture común."
@@ -3192,10 +3296,11 @@
       ],
       "evidence_refs": [
         "G01-CORE",
-        "GENESIS-G1-HTTP"
+        "GENESIS-G1-HTTP",
+        "GENESIS-CANCEL-HTTP"
       ],
       "dependencies": [],
-      "finding": "Se probaron escritura local, cancelación, UNKNOWN, verificación y primer intento intacto con modo inválido. La entrada HTTP de Acts fija dueño, revisión, parámetros y modo de la tarjeta y comprueba el contexto al tomar el lease.",
+      "finding": "Se probaron escritura local, cancelación, UNKNOWN, verificación y primer intento intacto con modo inválido. La entrada HTTP de Acts fija dueño, revisión, parámetros y modo de la tarjeta y comprueba el contexto al tomar el lease. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo.",
       "permission_boundary": "El adaptador opera tras admisión y las postcondiciones se comprueban por separado.",
       "gap": "Falta demostrar autoridad única frente a todas las rutas legacy y externas.",
       "next_step": "Completar inventario de adaptadores y ensayar efectos via catálogo y Acts."
@@ -3235,7 +3340,8 @@
         "COMPANION-CAND-01",
         "docs/omnis/INCREMENT-09-NATIVE-ACCEPTANCE.md",
         "G01-COMPANION",
-        "GENESIS-G1-COMPANION"
+        "GENESIS-G1-COMPANION",
+        "GENESIS-CANCEL-COMPANION"
       ],
       "dependencies": [],
       "finding": "Gate companion previo verificable. El documento histórico registra 90 de 120 minutos e identifica el monitor 8h por separado.",
@@ -3403,7 +3509,8 @@
         "G01-CORE",
         "COMPANION-CAND-01",
         "G01-COMPANION",
-        "GENESIS-G1-COMPANION"
+        "GENESIS-G1-COMPANION",
+        "GENESIS-CANCEL-COMPANION"
       ],
       "dependencies": [
         "I-005",
@@ -3441,7 +3548,8 @@
       "evidence_refs": [
         "COMPANION-CAND-01",
         "G01-COMPANION",
-        "GENESIS-G1-COMPANION"
+        "GENESIS-G1-COMPANION",
+        "GENESIS-CANCEL-COMPANION"
       ],
       "dependencies": [
         "I-005",
@@ -4122,7 +4230,7 @@
       ],
       "blockers": [
         "Admisiones de catalogo y Acts requieren autoridad de capacidad/recurso y precondiciones comunes.",
-        "Falta probar la cancelacion despues del lease y el replay conjunto de eventos y recibos."
+        "Falta replay conjunto de eventos y recibos, y cancelacion de efectos en procesos ajenos."
       ]
     },
     {

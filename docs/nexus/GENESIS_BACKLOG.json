@@ -184,6 +184,34 @@
       "acceptance": "Duplicate, uncertain, failed and verified outcomes preserve effects and expose one consistent state.",
       "evidence": "docs/nexus-audit/test-ledger.json",
       "rollback": "Keep journals and disable a projection only after comparing current consumers."
+    },
+    {
+      "id": "G1-ACTS-CANCELLATION",
+      "state": "DONE",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "G1-ACTS-ADMISSION"
+      ],
+      "requirements": [
+        "F-065",
+        "I-011",
+        "I-022",
+        "S-038"
+      ],
+      "files": [
+        "backend/agents/task_graph.py",
+        "backend/agents/http_api.py"
+      ],
+      "effect": "Preserve cancellation intent and decide task outcome from executor evidence in the local host runtime.",
+      "budget": "Local HTTP, SQLite and temporary artifact fixtures. No external usage.",
+      "acceptance": "Cancel before dispatch keeps attempt zero. Confirmed effects and ambiguous outcomes survive reconciliation without re-execution.",
+      "commit": "12094f74941c2a659b27172865cd62b35ea08951",
+      "evidence_ids": [
+        "GENESIS-CANCEL-HTTP",
+        "GENESIS-CANCEL-COMPANION",
+        "GENESIS-CANCEL-MIGRATION"
+      ],
+      "rollback": "Stop admissions and reconcile pending cancellation before reverting candidate code. Preserve additive columns and existing journals."
     }
   ]
 }
