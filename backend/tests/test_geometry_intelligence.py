@@ -1,0 +1,86 @@
+import json
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from backend.spatial.geometry_intelligence import (
+    GENERATOR_CATALOG, MATERIAL_LIBRARY, synthesize_detail_budget,
+    gen_spur_gear, gen_bearing, gen_shaft_stepped, gen_coil_spring,
+    gen_pcb_board, gen_heatsink_finned, gen_axial_fan_rotor,
+    gen_perforated_plate, gen_ribbed_housing, gen_bezier_shell, gen_tapered_conduit,
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class GeometryIntelligenceTests(unittest.TestCase):
+    def test_detail_synthesis_adapts_tolerance_and_never_subdivides_flat_surfaces(self):
+        hero = synthesize_detail_budget(surface_class='aerodynamic', bounding_size=[1, 1, 1], importance='hero', hardware_profile='maximum')
+        light = synthesize_detail_budget(surface_class='hard_surface', bounding_size=[1, 1, 1], importance='secondary', hardware_profile='light')
+        self.assertLess(hero['chord_tolerance'], light['chord_tolerance'])
+        self.assertFalse(hero['subdivide_flat_surfaces'])
+        self.assertFalse(light['subdivide_flat_surfaces'])
+
+    def test_ai_feature_contract_expands_natively_and_contextual_discovery_scopes_prompt(self):
+        from backend.presentation_plan import validate_plan
+        from backend.spatial.geometry_intelligence import contextual_geometry_contract, detect_oversimplified_parts
+        mech_prompt = contextual_geometry_contract('Modela un turbofán aeronáutico en corte')
+        self.assertIn('spur_gear', mech_prompt)
+        self.assertIn('axial_fan_rotor', mech_prompt)
+        self.assertNotIn('pcb_board', mech_prompt)
+        org_prompt = contextual_geometry_contract('Modela un corazón anatómico')
+        self.assertIn('bezier_shell', org_prompt)
+        self.assertNotIn('spur_gear', org_prompt)
+        plan = validate_plan({
+            'schema_version': '1.1', 'kind': 'presentation', 'title': 'AI Feature Test', 'summary': 'Uses feature generator.', 'fidelity': 'conceptual',
+            'steps': [
+                {'id': 's1', 'title': 'Gear', 'body': 'Gear', 'narration': 'Gear', 'basis': 'assumed', 'focus': ['o1']},
+                {'id': 's2', 'title': 'Box', 'body': 'Box', 'narration': 'Box', 'basis': 'assumed', 'focus': ['o2']},
+            ],
+            'scene': {'fidelity': 'conceptual', 'profile': 'balanced', 'style': 'studio', 'objects': [
+                {'id': 'o1', 'label': 'Engranaje principal', 'shape': 'procedural', 'position': [0, 0, 0], 'group': 'Transmisión',
+                 'feature': {'name': 'spur_gear', 'params': {'radius': 0.5, 'teeth': 12, 'thickness': 0.15}}},
+                {'id': 'o2', 'label': 'Tarjeta gráfica GPU', 'shape': 'box', 'size': [2, 0.5, 1], 'position': [2, 0, 0], 'color': '#222222'},
+            ]},
+        })
+        self.assertEqual(plan['scene']['objects'][0]['geometry']['op'], 'extrude')
+        self.assertEqual(len(plan['scene']['objects'][0]['geometry']['profile']), 48)
+        simple = detect_oversimplified_parts(plan)
+        self.assertEqual(len(simple), 1)
+        self.assertEqual(simple[0]['object_id'], 'o2')
+
+    @unittest.skipUnless(shutil.which('node'), 'Node.js required')
+    def test_every_parametric_generator_compiles_to_valid_geometry(self):
+        built = [
+            gen_spur_gear('o1', 'Gear', 'Mech', [0, 0, 0]),
+            gen_bearing('o2', 'Bearing', 'Mech', [0, 0, 0]),
+            gen_shaft_stepped('o3', 'Shaft', 'Mech', [0, 0, 0]),
+            gen_coil_spring('o4', 'Spring', 'Mech', [0, 0, 0]),
+            gen_pcb_board('o5', 'PCB', 'Elec', [0, 0, 0]),
+            gen_heatsink_finned('o6', 'Heatsink', 'Therm', [0, 0, 0]),
+            gen_axial_fan_rotor('o7', 'Rotor', 'Aero', [0, 0, 0]),
+            gen_perforated_plate('o8', 'Plate', 'Struct', [0, 0, 0]),
+            gen_ribbed_housing('o9', 'Housing', 'Struct', [0, 0, 0]),
+            gen_bezier_shell('o10', 'Shell', 'Org', [0, 0, 0]),
+            gen_tapered_conduit('o11', 'Nozzle', 'Hydr', [0, 0, 0], path=[[0, 0, 0], [0, 1, 0], [0.8, 1.5, 0]]),
+        ]
+        self.assertEqual(len(built), len(GENERATOR_CATALOG))
+        jobs = [{'name': b['object']['id'], 'recipe': b['object']['geometry'], 'size': b['object']['size']} for b in built]
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / 'gen.json'
+            p.write_text(json.dumps(jobs), encoding='utf-8')
+            run = subprocess.run(['node', '--no-warnings', str(ROOT / 'scripts' / 'compile-recipes.mjs'), str(p)],
+                                 capture_output=True, text=True, timeout=60, cwd=ROOT)
+        self.assertEqual(run.returncode, 0, run.stderr[-400:])
+        metrics = json.loads(run.stdout)
+        for name, m in metrics.items():
+            with self.subTest(name=name):
+                self.assertNotIn('error', m)
+                self.assertGreater(m['tri'], 0)
+                self.assertTrue(m['hasUV'] and m['unitNormals'])
+                self.assertEqual(m['degenerate'], 0)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -11,7 +11,13 @@ export function simulationState(simulation,t,overrides={}){
         const speed=(c.speed_parameter?valueOf(c.speed_parameter):c.speed)*(c.gain??1);
         const a=(c.phase||0)+speed*(enabled?t:0),axes={x:0,y:1,z:2},axis=axes[c.axis];
         const state=transforms.get(c.object_id)||{position:[0,0,0],rotation:[0,0,0]};let value;
-        if(c.kind==='rotate'||c.kind==='gear'){value=a*(c.kind==='gear'?c.ratio:1);state.rotation[axis]=value;}
+        if(c.kind==='open_differential'){
+            if(!['carrier','left','right'].includes(c.differential_role)||!c.speed_parameter||!c.difference_parameter)throw Error('Relación diferencial inválida.');
+            const carrier=valueOf(c.speed_parameter),difference=valueOf(c.difference_parameter);
+            const omega=carrier+(c.differential_role==='left'?-difference/2:c.differential_role==='right'?difference/2:0);
+            value=(c.phase||0)+(enabled?omega*t:0);state.rotation[axis]=value;
+        }
+        else if(c.kind==='rotate'||c.kind==='gear'){value=a*(c.kind==='gear'?c.ratio:1);state.rotation[axis]=value;}
         else if(c.kind==='slide'){value=c.amplitude*Math.sin(a);state.position[axis]=value;}
         else if(c.kind==='slider_crank'){
             const {radius:r,rod_length:l}=c;

@@ -260,9 +260,23 @@ def http_transport(provider: dict, body: dict, timeout: float, *, response_obser
                             and platform not in ('cache', 'idempotency', 'auto', 'fusion')):
                         data['provider'], data['model'] = platform, model
                 if anthropic:
+                    if isinstance(data.get('error'), dict):
+                        error = data['error']
+                        kind = str(error.get('type', 'upstream_error'))[:80]
+                        status = {'rate_limit_error': 429, 'authentication_error': 401,
+                                  'permission_error': 403, 'overloaded_error': 529,
+                                  'invalid_request_error': 400}.get(kind, 502)
+                        raise UpstreamError(status, message=f'Anthropic {kind}: {str(error.get("message", ""))[:500]}')
                     blocks = data.get('content', [])
                     if not isinstance(blocks, list) or any(not isinstance(part, dict) for part in blocks):
                         raise UpstreamError(502, message='Invalid Anthropic response blocks')
+                    if not blocks:
+                        # Diagnose protocol failures without logging bodies, images,
+                        # credentials or private reasoning. A valid HTTP status alone
+                        # does not establish a successful model response.
+                        reason = str(data.get('stop_reason', 'absent'))[:80]
+                        fmt = 'chat_completions' if isinstance(data.get('choices'), list) else str(data.get('type', 'unknown'))[:80]
+                        raise UpstreamError(502, message=f'Anthropic returned no content (format={fmt}, stop_reason={reason})')
                     message = {'role': 'assistant', 'content': ''.join(part.get('text', '') for part in blocks
                                                                         if part.get('type') == 'text' and isinstance(part.get('text'), str))}
                     calls = [{'type': 'function', 'id': part.get('id'),
@@ -273,6 +287,8 @@ def http_transport(provider: dict, body: dict, timeout: float, *, response_obser
                     usage = data.get('usage') if isinstance(data.get('usage'), dict) else {}
                     return {'model': data.get('model'), 'choices': [{'message': message,
                                          'finish_reason': 'tool_calls' if calls else 'length' if data.get('stop_reason') == 'max_tokens' else 'stop'}],
+                            'axx_response_diagnostics': {'stop_reason': str(data.get('stop_reason', 'absent'))[:80],
+                                                         'block_types': sorted({str(p.get('type', 'unknown'))[:40] for p in blocks})[:8]},
                             'usage': {k: usage[k] for k in ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens')
                                       if type(usage.get(k)) is int}}
                 return data
@@ -691,7 +707,16 @@ class Router:
         has_valid_tools = isinstance(tool_calls, list) and len(tool_calls) > 0
 
         if not has_valid_content and not has_valid_tools:
-            raise UpstreamError(502, message="Response message contains neither valid text content nor tool_calls")
+            reason = first_choice.get('finish_reason')
+            diagnostic = response.get('axx_response_diagnostics', {})
+            detail = f' (finish_reason={str(reason)[:40]}'
+            if isinstance(diagnostic, dict):
+                detail += ', stop_reason='+str(diagnostic.get('stop_reason', 'unknown'))[:80]
+                detail += ', block_types='+str(diagnostic.get('block_types', []))[:120]
+            error = UpstreamError(502, message='Response message contains neither valid text content nor tool_calls'+detail+')')
+            error.response_usage = response.get('usage') if isinstance(response.get('usage'), dict) else {}
+            error.finish_reason = reason
+            raise error
 
         # If tool_calls present, validate each call structure
         if has_valid_tools:

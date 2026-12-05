@@ -5,7 +5,7 @@ import tempfile
 from unittest.mock import patch
 
 from backend.presentation_plan import PlanError, apply_patch, validate_plan
-from backend.spatial.visual_intelligence import validate_geometry, structural_audit, validate_quality_review, PROFILES
+from backend.spatial.visual_intelligence import normalize_authored_shapes, validate_geometry, structural_audit, validate_quality_review, PROFILES
 from backend.spatial.scene_document import import_presentation_plan_v1, validate_scene_document_v2
 from backend.spatial.assembly_generation import validate_design, validate_subsystem, compose_assembly
 
@@ -24,6 +24,37 @@ def scene():
 
 
 class VisualIntelligenceTests(unittest.TestCase):
+    def test_authoring_geometry_wins_over_known_primitive_tag(self):
+        raw = scene()
+        expected = validate_plan(raw)
+        raw['scene']['objects'][0]['shape'] = 'cylinder'
+        with self.assertRaises(PlanError):
+            validate_plan(raw)
+        self.assertEqual(normalize_authored_shapes(raw['scene']), ['o1'])
+        self.assertEqual(validate_plan(raw), expected)
+        raw['scene']['objects'][0].update(shape='cylinder', geometry={'op': 'unknown'})
+        self.assertEqual(normalize_authored_shapes(raw['scene']), ['o1'])
+        with self.assertRaises(PlanError):
+            validate_plan(raw)
+
+    def test_contours_preserve_concavity_orientation_and_reject_unsafe_repairs(self):
+        profile = [[0, 0], [3, 0], [3, 2], [1, 1], [0, 2]]
+        for vertices in (profile, list(reversed(profile))):
+            with self.subTest(vertices=vertices):
+                result, _ = validate_geometry({'op': 'extrude', 'profile': vertices + [vertices[0]], 'depth': 1})
+                self.assertEqual(result['profile'], vertices)
+                self.assertEqual(vertices, profile if vertices == profile else list(reversed(profile)))
+        invalid = [
+            [[0, 0], [2, 0], [2, 0], [0, 2]],
+            [[0, 0], [2, 0], [2, 1e-10], [0, 2]],
+            [[0, 0], [3, 3], [0, 3], [2, 0]],
+            [[0, 0], [2, 0], [1, 0], [1, 2], [0, 2]],
+            [[0, 0], [float('inf'), 0], [0, 1]],
+        ]
+        for vertices in invalid:
+            with self.subTest(vertices=vertices), self.assertRaises(PlanError):
+                validate_geometry({'op': 'extrude', 'profile': vertices, 'depth': 1})
+
     def test_extended_storyboard_roundtrip_and_geometry_identity(self):
         raw = scene()
         raw['steps'][2]['view'] = {'theta': .3, 'phi': 1, 'distance': 7, 'section': 'x', 'explode': 1}
@@ -168,7 +199,7 @@ class VisualIntelligenceTests(unittest.TestCase):
         replies = [design]
         for i in range(2):
             obj = copy.deepcopy(scene()['scene']['objects'][0]); obj['id'] = f'o{i*100+1}'
-            replies.append({'objects': [obj]})
+            replies.append({'objects': [obj], 'component_bindings': {'Pieza': [obj['id']]}})
         replies.append({'schema_version': '1.0', 'kind': 'patch', 'answer': 'Ensamblaje inspeccionado; falta el render.', 'ops': []})
         with tempfile.TemporaryDirectory() as tmp:
             service = MagicPenService(tmp)

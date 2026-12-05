@@ -482,6 +482,21 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 if set(query) != {'feature_id'} or len(query['feature_id']) != 1 or not self.magic_pen:
                     raise ValueError('Consulta de preparación de función inválida.')
                 self._send_json(200, feature_readiness(query['feature_id'][0], self.magic_pen, root_dir))
+            elif path == '/axx-api/pen/skills':
+                if urllib.parse.urlsplit(self.path).query or not self.magic_pen:
+                    raise ValueError('Consulta de skills geométricos inválida.')
+                self._send_json(200, {'skills': self.magic_pen.list_geometric_skills()})
+            elif path == '/axx-api/pen/recipes':
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True)
+                if set(query) - {'state', 'offset', 'limit'} or any(len(v) != 1 for v in query.values()) or not self.magic_pen:
+                    raise ValueError('Consulta de biblioteca geométrica inválida.')
+                state = query.get('state', ['all'])[0]
+                try:
+                    offset = int(query.get('offset', ['0'])[0])
+                    limit = int(query.get('limit', ['50'])[0])
+                except ValueError:
+                    raise ValueError('El cursor y el límite deben ser enteros.') from None
+                self._send_json(200, self.magic_pen.list_geometric_recipes(state=state, offset=offset, limit=limit))
             elif path == '/axx-api/model-candidates':
                 if not self.model_candidates:
                     self._unsupported('Evaluación de modelos no disponible')
@@ -830,6 +845,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     result = self.magic_pen.budget.configure(limit_usd=body.get('limit_usd'), reset=body.get('reset') is True)
                 elif operation == 'get':
                     result = self.magic_pen.get(body.get('id'), image=True)
+                elif operation == 'recipe_preview':
+                    result = self.magic_pen.preview_geometric_recipe(body)
                 elif operation in {'capture', 'save', 'export', 'analyze', 'start', 'query', 'cancel', 'guide_check', 'guide_session', 'drawing_guide', 'diagram_edit'}:
                     try:
                         result = getattr(self.magic_pen, operation)(body)

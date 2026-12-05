@@ -21,6 +21,21 @@ from backend.presentation_plan import (
 VERSION = '1.1'
 CODEX_ENVELOPE_SCHEMA = {'type': 'object', 'additionalProperties': False,
                          'properties': {'plan_json': {'type': 'string'}}, 'required': ['plan_json']}
+
+
+def normalize_authored_shapes(scene):
+    """Keep a model's explicit geometry when it also supplied a primitive tag."""
+    normalized = []
+    if not isinstance(scene, dict) or not isinstance(scene.get('objects'), list):
+        return normalized
+    for obj in scene['objects']:
+        if not isinstance(obj, dict) or any(key in obj for key in ('component', 'construction', 'feature')):
+            continue
+        if (obj.get('shape') in ('box', 'cylinder', 'cone', 'sphere', 'ellipsoid', 'torus', 'tube', 'plane')
+                and ('geometry' in obj) != ('geometry_id' in obj)):
+            obj['shape'] = 'procedural'
+            normalized.append(obj.get('id'))
+    return normalized
 # Design budgets, not hardware/FPS claims. The master recipe is never decimated.
 PROFILES = {
     'light': {'triangles': 75000, 'parts': 96, 'instances': 256, 'segments': 24, 'pixel_ratio': 1.0},
@@ -99,8 +114,9 @@ nurbs: {"op":"nurbs","control_points":[[[x,y,z],…],…],"weights":[[1,1,…],�
   longitud controles+grado+1. thickness opcional genera pared sólida.
 shell: {"op":"shell","child":{geometría},"thickness":0.08,"open":"z+"}.
   Ahueca un sólido manteniendo espesor real; open opcional (x+|x-|y+|y-|z+|z-) abre una cara.
-pattern: {"op":"pattern","mode":"linear|radial","count":6,"step":[0.4,0,0],"child":{geometría}}.
-  Repite una geometría (linear con step; radial con axis, angle, center) en un solo sólido.
+pattern lineal: {"op":"pattern","mode":"linear","count":6,"step":[0.4,0,0],"child":{geometría}}.
+pattern radial: {"op":"pattern","mode":"radial","count":6,"axis":"y","angle":360,"center":[0,0,0],"child":{geometría}}.
+  En radial axis es una cadena "x", "y" o "z", nunca un vector; no incluyas step. En linear usa step y omite axis, angle y center.
 section: {"op":"section","axis":"x|y|z","offset":0,"keep":"below|above","child":{geometría}}.
   Corte booleano con tapa sólida en el plano de sección.
 csg: {"op":"csg","operation":"difference|union|intersection","left":{geometría},"right":{geometría},"right_position":[x,y,z]}.
@@ -136,6 +152,7 @@ SIMULACIÓN opcional dentro de scene:
 kind rotate: ángulo=phase+speed*t (radianes). kind slide: desplazamiento=amplitude*sin(speed*t+phase), eje x/y/z.
 kind gear: como rotate con "ratio":-0.5 y speed de la entrada; ratio debe reflejar los dientes.
 kind slider_crank: objeto pistón, eje y, "radius":0.5,"rod_length":2,"speed":1,"phase":0;
+kind open_differential: canales separados para carrier, left y right con el mismo speed_parameter y difference_parameter, axis alineado con cada eje. La velocidad del portador es la media de las velocidades de los semiejes. Es una cinemática ideal, no verifica contacto entre dientes.
 desplazamiento desde PMS=r+L-r*cos(a)-sqrt(L²-r²*sin(a)²). rod_length>radius.
 No inventes presión/temperatura/potencia a partir de la animación. No uses animaciones sin relación física.
 simulation puede incluir "parameters":{"rpm":{"label":"Velocidad","min":0,"max":2000,"value":600,"unit":"rpm"}}.
@@ -225,9 +242,43 @@ def points(value, name, dimensions, minimum, maximum):
 
 def contour(value, name='profile'):
     out = points(value, name, 2, 3, 64)
+    # Closed contours from CAD and model output often repeat their first point.
+    # Extrusion closes the path itself; keeping that point breaks rounded corners.
+    if len(out) > 3 and out[0] == out[-1]:
+        out.pop()
+    # Only exact explicit closure is repaired. Near-coincident vertices could
+    # represent intentional details, so reject rather than silently moving them.
+    scale = max(max(p[i] for p in out) - min(p[i] for p in out) for i in (0, 1))
+    tolerance = max(1e-10, scale * 1e-9)
+    edges = list(zip(out, out[1:] + out[:1]))
+    if any(math.dist(a, b) <= tolerance for a, b in edges):
+        raise PlanError(f'{name}: vértices consecutivos duplicados o segmento degenerado.')
     area = sum(a[0]*b[1]-b[0]*a[1] for a, b in zip(out, out[1:]+out[:1]))
     if abs(area) < 1e-8:
         raise PlanError(f'{name}: contorno sin área.')
+    def orientation(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+    def intersects(a, b, c, d):
+        # Expanded bounding boxes plus signed orientations also catch touching
+        # and overlapping non-adjacent segments; adjacent vertices are allowed.
+        if (max(a[0], b[0]) + tolerance < min(c[0], d[0]) or
+            max(c[0], d[0]) + tolerance < min(a[0], b[0]) or
+            max(a[1], b[1]) + tolerance < min(c[1], d[1]) or
+            max(c[1], d[1]) + tolerance < min(a[1], b[1])):
+            return False
+        eps = tolerance * max(math.dist(a, b), math.dist(c, d), tolerance)
+        ab_c, ab_d = orientation(a, b, c), orientation(a, b, d)
+        cd_a, cd_b = orientation(c, d, a), orientation(c, d, b)
+        return ((ab_c <= eps and ab_d >= -eps or ab_d <= eps and ab_c >= -eps) and
+                (cd_a <= eps and cd_b >= -eps or cd_b <= eps and cd_a >= -eps))
+
+    for i, (a, b) in enumerate(edges):
+        for j in range(i + 1, len(edges)):
+            if j == i + 1 or (i == 0 and j == len(edges) - 1):
+                continue
+            if intersects(a, b, *edges[j]):
+                raise PlanError(f'{name}: contorno autointersectado.')
     return out
 
 
@@ -541,11 +592,11 @@ def validate_simulation(raw, ids):
     seen = set()
     for ch in raw['channels']:
         _closed(ch, ('kind', 'object_id'), ('axis', 'speed', 'phase', 'ratio', 'amplitude', 'radius', 'rod_length', 'path',
-                'speed_parameter', 'value_parameter', 'enabled_parameter', 'gain'), name='channel')
+                'speed_parameter', 'value_parameter', 'enabled_parameter', 'gain', 'differential_role', 'difference_parameter'), name='channel')
         ch = {**ch, 'axis': ch.get('axis', 'y')}
-        if ch['kind'] not in ('rotate', 'slide', 'gear', 'slider_crank', 'flow', 'thermal', 'signal') or ch['object_id'] not in ids or ch['axis'] not in ('x', 'y', 'z'):
+        if ch['kind'] not in ('rotate', 'slide', 'gear', 'slider_crank', 'flow', 'thermal', 'signal', 'open_differential') or ch['object_id'] not in ids or ch['axis'] not in ('x', 'y', 'z'):
             raise PlanError('Canal de simulación o referencia no válido.')
-        kind_group = 'rotation' if ch['kind'] in ('rotate', 'gear') else ch['kind'] if ch['kind'] in ('thermal', 'signal') else 'position'
+        kind_group = 'rotation' if ch['kind'] in ('rotate', 'gear', 'open_differential') else ch['kind'] if ch['kind'] in ('thermal', 'signal') else 'position'
         key = (ch['object_id'], kind_group, 'all' if ch['kind'] == 'flow' else ch['axis'])
         if key in seen or kind_group == 'position' and (('all' == key[2] and any(k[:2] == key[:2] for k in seen)) or (ch['object_id'], 'position', 'all') in seen):
             raise PlanError('Dos canales no pueden controlar la misma transformación.')
@@ -556,6 +607,15 @@ def validate_simulation(raw, ids):
             c[k] = scalar(ch.get(k, default), 'channel.'+k, lo, hi)
         if c['kind'] == 'slider_crank' and c['rod_length'] <= c['radius']:
             raise PlanError('slider_crank: rod_length debe ser mayor que radius.')
+        if c['kind'] == 'open_differential':
+            if ch.get('differential_role') not in ('carrier', 'left', 'right'):
+                raise PlanError('open_differential requiere differential_role carrier, left o right.')
+            if ch.get('speed_parameter') not in clean_params or ch.get('difference_parameter') not in clean_params:
+                raise PlanError('open_differential requiere controles de velocidad y diferencia válidos.')
+            c['differential_role'] = ch['differential_role']
+            c['difference_parameter'] = ch['difference_parameter']
+        elif 'differential_role' in ch or 'difference_parameter' in ch:
+            raise PlanError('Los controles del diferencial requieren open_differential.')
         for k in ('speed_parameter', 'value_parameter', 'enabled_parameter'):
             if k in ch:
                 if ch[k] not in clean_params:
@@ -638,15 +698,44 @@ def validate_presentation(raw, *, min_steps=2):
         objects = scene['objects']
         if not isinstance(objects, list) or not 1 <= len(objects) <= budget['parts']:
             raise PlanError(f'VIE: presupuesto de {budget["parts"]} piezas excedido.')
+        # Execute model-authored feature calls through Part Factory before the
+        # ordinary closed PresentationPlan validator sees the resulting objects.
+        expanded_objects = []
+        for raw_obj in objects:
+            if isinstance(raw_obj, dict) and 'construction' in raw_obj:
+                from backend.spatial.construction_compiler import compile_construction
+                _closed(raw_obj, ('id', 'label', 'construction'), ('position', 'rotation', 'group', 'profile', 'basis', 'enrichment'), name='construction object')
+                try:
+                    generated, _executed = compile_construction(raw_obj)
+                except (TypeError, ValueError) as exc:
+                    raise PlanError(f'construction no válida: {exc}') from exc
+                for generated_obj in generated:
+                    if 'basis' in raw_obj:
+                        generated_obj['basis'] = raw_obj['basis']
+                    expanded_objects.append(generated_obj)
+            elif isinstance(raw_obj, dict) and 'feature' in raw_obj:
+                from backend.spatial.part_factory import compile_feature
+                try:
+                    generated, _record = compile_feature(raw_obj)
+                except (TypeError, ValueError) as exc:
+                    raise PlanError(f'feature no válida: {exc}') from exc
+                for generated_obj in generated:
+                    generated_obj = dict(generated_obj)
+                    for key in ('color', 'material', 'pbr', 'basis', 'explode', 'assembly_path', 'scale'):
+                        if key in raw_obj:
+                            generated_obj[key] = copy.deepcopy(raw_obj[key])
+                    expanded_objects.append(generated_obj)
+            else:
+                expanded_objects.append(raw_obj)
+        objects = expanded_objects
+        if not 1 <= len(objects) <= budget['parts']:
+            raise PlanError(f'Los skills geométricos exceden el presupuesto de {budget["parts"]} piezas.')
         out = {'fidelity': scene['fidelity'], 'profile': profile, 'style': style, 'objects': []}
         if 'view' in scene:
             out['view'] = validate_view(scene['view'])
         triangles = instances = 0
         part_triangles = {}
         for obj in objects:
-            if isinstance(obj, dict) and 'feature' in obj:
-                from backend.spatial.geometry_intelligence import expand_feature_generator
-                obj = expand_feature_generator(obj)
             if isinstance(obj, dict) and isinstance(obj.get('geometry'), dict) and 'geometry_id' in obj['geometry'] and 'geometry_id' not in obj:
                 obj = {**obj, 'geometry_id': obj['geometry']['geometry_id']}
                 obj.pop('geometry', None)
@@ -668,6 +757,8 @@ def validate_presentation(raw, *, min_steps=2):
                            'pbr': {**preset['pbr'], **(obj.get('pbr') or {})}}
             if isinstance(obj, dict) and 'color' not in obj:
                 obj = {**obj, 'color': '#b0b8c4'}
+            if isinstance(obj, dict) and 'shape' not in obj and isinstance(obj.get('geometry'), dict):
+                obj = {**obj, 'shape': 'procedural'}
             extra = ('geometry', 'geometry_id', 'instances', 'pbr', 'basis', 'assembly_path', 'scale', 'fit')
             _closed(obj, ('id', 'label', 'shape', 'size', 'position', 'color'), ('rotation', 'explode', 'material', 'param', 'group', *extra), name='VIE object')
             # Reuse the legacy validator for labels, IDs, materials and simple shapes.
@@ -763,7 +854,7 @@ def validate_presentation(raw, *, min_steps=2):
     if raw.get('diagram') is not None:
         # Preserve the proven layout/references validator; extended 1.1 diagram
         # budgets are applied by its explicit arguments, never global mutation.
-        result['diagram'] = _diagram(raw['diagram'], step_ids, ids, max_nodes=32, max_edges=48)
+        result['diagram'] = _diagram(raw['diagram'], step_ids, ids, max_nodes=32, max_edges=48, auto_layout=True)
     if raw.get('overlays') is not None:
         result['overlays'] = _overlays(raw['overlays'], step_ids)
     return result

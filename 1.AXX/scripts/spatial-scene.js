@@ -533,15 +533,33 @@ export function explodeVectors(objects){
     const center=lo.map((v,i)=>(v+hi[i])/2),ext=hi.map((v,i)=>v-lo[i]),span=Math.max(...ext,1),axis=ext.indexOf(Math.max(...ext));
     const norm=v=>{const l=Math.hypot(...v);return l>1e-6?v.map(x=>x/l):null;},alongAxis=sign=>{const a=[0,0,0];a[axis]=sign;return a;};
     const units=new Map();
-    for(const o of todo){const key=o.group?'g:'+o.group:'o:'+o.id,u=units.get(key)||{items:[],sum:[0,0,0]};u.items.push(o);for(let i=0;i<3;i++)u.sum[i]+=o.position[i];units.set(key,u);}
+    for(const o of todo){const key=Array.isArray(o.assembly_path)&&o.assembly_path.length?'p:'+JSON.stringify(o.assembly_path):o.group?'g:'+o.group:'o:'+o.id,u=units.get(key)||{items:[],sum:[0,0,0]};u.items.push(o);for(let i=0;i<3;i++)u.sum[i]+=o.position[i];units.set(key,u);}
+    // A shared axis can be inferred from at least two surfaces of revolution;
+    // place a concentric subassembly along that axis instead of giving all
+    // coincident pieces the same vector. This is a visual layout, not a
+    // mechanical assembly path or a claim that contact has been verified.
+    const axialSlots=items=>{
+        const revolved=items.filter(o=>o.geometry?.op==='revolve');if(revolved.length<2)return null;
+        const direction=o=>new THREE.Vector3(0,1,0).applyEuler(new THREE.Euler(...(o.rotation||[0,0,0]).map(THREE.MathUtils.degToRad))).normalize();
+        const av=direction(revolved[0]);if(revolved.some(o=>Math.abs(direction(o).dot(av))<.999))return null;
+        const origin=new THREE.Vector3(...revolved[0].position);
+        if(items.some(o=>{const p=new THREE.Vector3(...o.position).sub(origin);return p.addScaledVector(av,-p.dot(av)).length()>span*.025;}))return null;
+        const sorted=[...items].sort((a,b)=>{const d=new THREE.Vector3(...a.position).sub(new THREE.Vector3(...b.position)).dot(av);return Math.abs(d)>1e-6?d:String(a.id).localeCompare(String(b.id),undefined,{numeric:true});});
+        const widths=sorted.map(o=>{const d=dims(o);return Math.max(span*.025,Math.abs(av.x)*d[0]+Math.abs(av.y)*d[1]+Math.abs(av.z)*d[2]);});
+        const gap=span*.1,total=widths.reduce((a,b)=>a+b,0)+gap*(sorted.length-1);let cursor=-total/2;
+        const slots=new Map();sorted.forEach((o,i)=>{const current=new THREE.Vector3(...o.position).sub(origin).dot(av),target=cursor+widths[i]/2;slots.set(o.id,av.clone().multiplyScalar(target-current).toArray());cursor+=widths[i]+gap;});
+        return slots;
+    };
     let turn=0;
     for(const u of units.values()){
         const c=u.sum.map(v=>v/u.items.length),off=c.map((v,i)=>v-center[i]),dist=Math.hypot(...off);
         // A central sub-assembly opens up on itself without travelling; a lone central piece slides along the main axis.
         const central=dist<=span*.12,multi=u.items.length>1,dir=!central?norm(off):multi?[0,0,0]:alongAxis(turn++%2?-1:1),push=dir.map(v=>v*span*(.22+.5*Math.min(1,dist/span)));
+        const axial=axialSlots(u.items);
         for(const o of u.items){
             let local=[0,0,0];
-            if(u.items.length>1){const d=o.position.map((v,i)=>v-c[i]),n=norm(d)||alongAxis(1),k=central?1:.8,m=Math.min(span*(central?.3:.16),Math.hypot(...d)*k+span*(central?.05:.04));local=n.map(v=>v*m);}
+            if(axial)local=axial.get(o.id);
+            else if(u.items.length>1){const d=o.position.map((v,i)=>v-c[i]),n=norm(d)||alongAxis(1),k=central?1:.8,m=Math.min(span*(central?.3:.16),Math.hypot(...d)*k+span*(central?.05:.04));local=n.map(v=>v*m);}
             out.set(o.id,push.map((v,i)=>+(v+local[i]).toFixed(3)));
         }
     }

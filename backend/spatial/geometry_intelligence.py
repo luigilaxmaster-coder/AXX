@@ -356,29 +356,19 @@ def contextual_geometry_contract(question: str) -> str:
 
 
 def expand_feature_generator(raw_obj: dict[str, Any]) -> dict[str, Any]:
-    """Expand an AI-authored object carrying `"feature": {"name": ..., "params": ...}` into a standard procedural object."""
+    """Expand an AI-authored feature through the bounded Part Factory registry."""
     if not isinstance(raw_obj, dict) or 'feature' not in raw_obj:
         return raw_obj
     from backend.presentation_plan import PlanError
     feat = raw_obj['feature']
-    if not isinstance(feat, dict) or feat.get('name') not in GENERATOR_CATALOG:
-        raise PlanError('feature.name no pertenece al catálogo de generadores paramétricos.')
-    params = feat.get('params', {})
-    if not isinstance(params, dict):
-        raise PlanError('feature.params debe ser un objeto JSON.')
-    fn = GENERATOR_CATALOG[feat['name']]
     try:
-        built = fn(
-            raw_obj.get('id', 'o1'),
-            raw_obj.get('label', feat['name']),
-            raw_obj.get('group', 'General'),
-            raw_obj.get('position', [0, 0, 0]),
-            rotation=raw_obj.get('rotation'),
-            **params,
-        )
+        from backend.spatial.part_factory import compile_feature
+        objects, _record = compile_feature(raw_obj)
     except (TypeError, ValueError) as exc:
-        raise PlanError(f'feature {feat["name"]} parámetros inválidos: {exc}') from exc
-    out = dict(built['object'])
+        raise PlanError(f'feature no válida: {exc}') from exc
+    if len(objects) != 1:
+        raise PlanError('Este skill produce varios objetos; úsalo directamente en scene.objects y no en geometry_library.')
+    out = dict(objects[0])
     # Preserve explicit caller overrides (color, material, pbr, basis, explode, assembly_path) while dropping 'feature'.
     for k in ('color', 'material', 'pbr', 'basis', 'explode', 'assembly_path', 'scale'):
         if k in raw_obj:

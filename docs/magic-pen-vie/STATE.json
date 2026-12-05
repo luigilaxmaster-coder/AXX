@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-12-05",
+  "candidate": "Magic Pen — OMNI Professional",
+  "branch": "codex/magic-pen-vie",
+  "source_baseline": "aaec5d1058e35c9d51973c3657920cf7dcdf66df",
+  "checkpoint": "build/magic-pen-vie/checkpoint-semantic-enrichment-20261204",
+  "gates": {
+    "G01_recovery": "PASS",
+    "G02_v10_transfer": "PARTIAL",
+    "G03_construction": "PARTIAL",
+    "G04_recipe_rebuild": "PARTIAL",
+    "G05_mesh_and_assembly": "PARTIAL",
+    "G06_provider_parity": "PARTIAL",
+    "G07_explanation": "PARTIAL",
+    "G08_held_out_quality": "UNKNOWN",
+    "G09_native_runtime": "UNKNOWN",
+    "G10_remote_delivery": "PARTIAL",
+    "G11_human_acceptance": "PENDING"
+  },
+  "evidence": {
+    "local_only": true,
+    "gallery": "build/magic-pen-vie/omni-construction-gallery.html",
+    "ollama_baseline": "build/magic-pen-vie/omni-recovery/experimental-pump-retry-20261204.json",
+    "replay": "build/magic-pen-vie/omni-recovery/experimental-pump-curved-channel-replay.json",
+    "replay_plan_sha256": "3a13cb3b82827023608803a90971e93424c09f1c10515685a7ffc09fb8b9068d",
+    "replay_glb_sha256": "ba8e144b40b6fec45d352e4141db21a54813b8fd029cf46b05b0421c6c9a8030",
+    "replay_kind": "provider scene with locally authored dimensions for two replacement parts",
+    "replay_unchanged_object_count": 8,
+    "axx_connect_microscope": "build/magic-pen-vie/omni-recovery/omni-sol-microscope-preserve-shapes/provider-result.json",
+    "microscope_scene_sha256": "dcde164e39e29329c59e0d31783e0ac835bdb785a6fc53c1dca0465c006a9dbf",
+    "surface_intersection_pairs_before": 11,
+    "surface_intersection_pairs_after": 8
+  },
+  "remaining": [
+    "Check impeller and channel clearance, and align actual port openings with the flanges.",
+    "Test two held-out domains against a frozen build and review the exact renders.",
+    "Verify persistent cross-assembly reuse and synchronized explanations in WebView2.",
+    "Reconcile spend ledgers before treating either remaining balance as authoritative."
+  ],
+  "next_command": "python -m unittest backend.tests.test_channel_and_panel_skills backend.tests.test_semantic_enrichment backend.connect.tests.test_provider"
+}

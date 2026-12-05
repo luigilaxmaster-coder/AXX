@@ -172,6 +172,10 @@ def worker_main(state_path: str) -> int:
         response = {'ok': False, 'error': {'code': error_code, 'message': str(exc),
                     'retryable': error_code in ('UPSTREAM_TEMPORARY', 'NO_PROVIDER_AVAILABLE', 'STATE_UNAVAILABLE')}}
         response['error'].update(_attempt_details(exc) if dispatched else _attempt_details({'upstream_attempted': False}))
+        if normalize_usage(getattr(exc, 'response_usage', None)):
+            response['error']['usage'] = normalize_usage(exc.response_usage)
+        if isinstance(getattr(exc, 'finish_reason', None), str):
+            response['error']['finish_reason'] = exc.finish_reason[:40]
         code = 1
     finally:
         if router:
@@ -627,8 +631,13 @@ class InferenceAdapter:
                         if active.is_cancelled():
                             return self._error(request_id, 'CANCELLED', 'Request cancelled; late response discarded',
                                                **_attempt_details(error))
-                        return self._error(request_id, error.get('code', 'PROCESS_FAILURE'),
-                                           error.get('message', 'Inference failed'), bool(error.get('retryable')), **_attempt_details(error))
+                        failed = self._error(request_id, error.get('code', 'PROCESS_FAILURE'),
+                                             error.get('message', 'Inference failed'), bool(error.get('retryable')), **_attempt_details(error))
+                        if normalize_usage(error.get('usage')):
+                            failed['usage'] = normalize_usage(error['usage'])
+                        if isinstance(error.get('finish_reason'), str):
+                            failed['finish_reason'] = error['finish_reason'][:40]
+                        return failed
                 raw_result = worker['result']
             with active.lock:
                 if active.is_cancelled():

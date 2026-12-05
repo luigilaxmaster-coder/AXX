@@ -404,7 +404,9 @@ class MagicPenPresentationTests(unittest.TestCase):
         self.assertIn('ANÁLISIS PREVIO DE LA IMAGEN', plan['messages'][1]['content'][0]['text'])
         self.assertIn('Placa de circuitos', plan['messages'][1]['content'][0]['text'])
         self.assertEqual(result['blueprint']['objeto'], 'Placa de circuitos')
-        self.assertIn('scene', plan['generation']['output_schema']['required'])  # an explicit 3D request cannot be answered without a scene
+        self.assertIn('una respuesta sin scene se rechaza', plan['messages'][0]['content'])
+        if 'output_schema' in plan['generation']:
+            self.assertEqual(plan['generation']['output_schema']['required'], ['plan_json'])
 
     def test_a_failed_identification_never_blocks_the_plan(self):
         result = self.ask_3d('esto no es json', json.dumps(scene_plan()))
@@ -506,9 +508,9 @@ class MagicPenPresentationTests(unittest.TestCase):
                           question='Explícame este objeto en 3D')
         self.assertEqual(result['state'], 'completed', result.get('error'))
         contract = self.adapter.calls[-1]['messages'][0]['content']
-        self.assertIn('SOLICITUD 3D EXPLÍCITA', contract)
-        self.assertIn('DEBES usarla con "component"', contract)  # catalog parts are reused, not rebuilt from primitives
-        self.assertIn('DEBE llevar "group"', contract)  # new sub-assemblies get a name so Axx can learn them
+        self.assertIn('GEOMETRÍA tipada', contract)
+        self.assertIn('geometry_library', contract)
+        self.assertIn('Construye por subsistemas con group', contract)
         self.assertIn('scene', result['presentation'])
 
     def test_anthropic_3d_does_not_silently_turn_invalid_json_into_a_fake_model(self):
@@ -578,10 +580,13 @@ class MagicPenPresentationTests(unittest.TestCase):
         self.assertEqual(result['state'], 'completed', result.get('error'))
         self.assertNotIn('scene', result['presentation'])
         self.assertTrue(all('focus' not in step for step in result['presentation']['steps']))
-        for request in codex.calls:
+        for index, request in enumerate(codex.calls):
             schema = request['generation']['output_schema']
             self.assertEqual(set(schema['properties']), set(schema['required']))
-            self.assertEqual(schema['properties']['scene']['anyOf'][1], {'type': 'null'})
+            if index == 0:
+                self.assertEqual(schema['properties']['scene']['anyOf'][1], {'type': 'null'})
+            else:
+                self.assertEqual(schema['properties'], {'plan_json': {'type': 'string'}})
             self.assertFalse(request['allow_paid'])
 
     def test_auto_effort_uses_supported_levels_for_new_scene_and_followup(self):

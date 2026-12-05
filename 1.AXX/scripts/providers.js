@@ -103,6 +103,8 @@
       <p id="provider-catalog-status" class="micro-copy" role="status"></p>
       <label class="setting"><span><input id="provider-enabled" type="checkbox" checked /> Habilitar esta conexión</span></label>
       <label class="setting"><span><input id="provider-billing" type="checkbox" /> Autorizar el uso de mi cuota o saldo en este proveedor</span></label>
+      <label class="setting">Modalidad de consumo<select id="provider-budget-mode"><option value="fixed_budget">Fixed Budget (tope interno)</option><option value="pay_as_you_go">Pay As You Go (sin límite interno)</option><option value="free_only">Free Only (solo gratuitos)</option><option value="subscription">Subscription (cuota incluida)</option></select></label>
+      <label class="setting">Especialización<select id="provider-specialization"><option value="general">General</option><option value="magic_pen">Magic Pen Ultra Fidelity</option></select></label>
       <label class="setting"><span><input id="provider-sensitive" type="checkbox" /> Permitir contenido sensible en esta conexión</span></label>
       <p class="micro-copy">Este permiso no autoriza observar ni capturar fuentes. Cada fuente necesita sus propios destinos y permisos; el envío de contexto sigue sujeto a su disponibilidad.</p>
       <details><summary>Aptitud para Automático · gratuito</summary>
@@ -250,10 +252,12 @@
     const syncSensitive = () => {const input=$('provider-sensitive');if(input.dataset.consent!==sensitiveIdentity())clearSensitive();};
     $('provider-sensitive').onchange = event => {const input=$('provider-sensitive');if(event.isTrusted&&input.checked)input.dataset.consent=sensitiveIdentity();else clearSensitive();};
     for(const id of ['provider-kind','provider-name','provider-url','provider-model','provider-model-manual','provider-protocol','provider-route'])for(const event of ['input','change'])$(id).addEventListener(event,syncSensitive);
-    const payload = () => {syncSensitive();return ({ provider: $('provider-kind').value, name: $('provider-name').value.trim(),
+    const payload = () => {syncSensitive();const savedName=$('provider-saved').value;const nextName=$('provider-name').value.trim();return ({ provider: $('provider-kind').value, name: nextName,
+      ...(savedName&&savedName!==nextName?{rename_from:savedName}:{}),
       base_url: $('provider-url').value.trim(), model: ($('provider-model').value === '__manual__' ? $('provider-model-manual').value : $('provider-model').value).trim(),
       protocol: $('provider-protocol').value, api_key: $('provider-key').value.trim(),
       enabled: $('provider-enabled').checked, billing_allowed: $('provider-billing').checked, allow_sensitive: $('provider-sensitive').checked,
+      budget_mode: $('provider-budget-mode').value, specialization: $('provider-specialization').value,
       cost_evidence: $('provider-cost').value, route_kind: $('provider-route').value, free_confirmed: $('provider-free').checked,
       context_window: Number($('provider-context').value) || undefined, image_context_tokens: Number($('provider-image-context').value) || undefined,
       capabilities: [...$('provider-capabilities').selectedOptions].map(o => o.value), tasks: [...$('provider-tasks').selectedOptions].map(o => o.value),
@@ -351,8 +355,9 @@
       busy = true;
       const controls = [...$('view-ai').querySelectorAll('button,input,select')].map(control => [control, control.disabled]);
       controls.forEach(([control]) => control.disabled = true);
-      try { await fn(); } catch(e) { const message=e.message || String(e); status(message); if (!$('subpanel-local').hidden) $('ollama-quick-status').textContent=message; }
-      finally { busy = false; if (clearKey) { $('provider-key').value = ''; $('gateway-dashboard').value = ''; } controls.forEach(([control, disabled]) => control.disabled = disabled); renderConnection(); }
+      let succeeded=false;
+      try { await fn(); succeeded=true; } catch(e) { const message=e.message || String(e); status(message); if (!$('subpanel-local').hidden) $('ollama-quick-status').textContent=message; }
+      finally { busy = false; if (clearKey&&succeeded) { $('provider-key').value = ''; $('gateway-dashboard').value = ''; } controls.forEach(([control, disabled]) => control.disabled = disabled); renderConnection(); }
     };
     const platform = () => {
       clearSensitive();
@@ -408,6 +413,8 @@
       $('provider-name').value = p.name; $('provider-url').value = p.base_url;
       $('provider-model').add(new Option(p.model, p.model), 1); $('provider-model').value = p.model;
       $('provider-protocol').value = p.protocol || 'openai'; $('provider-billing').checked = !!p.billing_allowed;
+      $('provider-budget-mode').value = p.budget_mode || (p.free_confirmed ? 'free_only' : 'fixed_budget');
+      $('provider-specialization').value = p.specialization || 'general';
       $('provider-cost').value = p.cost_evidence || 'unknown'; $('provider-route').value = p.route_kind || 'unknown'; $('provider-free').checked = !!p.free_confirmed;
       $('provider-context').value = p.context_window || ''; $('provider-image-context').value = p.image_context_tokens || '';
       $('provider-priority').value = p.task_priority?.chat ?? Object.values(p.task_priority || {})[0] ?? 50;

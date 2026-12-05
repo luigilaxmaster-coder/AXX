@@ -14,8 +14,9 @@ import re
 from typing import Any
 
 from backend.spatial.geometry_intelligence import GENERATOR_CATALOG, MATERIAL_LIBRARY
-from backend.spatial.v8_primitives import Frame, Ids, V8_MATERIALS, screw_field, smd_field, braided_cable
-from backend.spatial.v9_surface_modeling import g_blade, g_loft, g_bezier
+from backend.spatial.v8_primitives import (Frame, Ids, V8_MATERIALS, screw_field, smd_field,
+                                            braided_cable, block, lathe, chamfer_profile, inst)
+from backend.spatial.v9_surface_modeling import g_blade, g_loft, g_bezier, build_aerodynamic_fan_v9
 from backend.spatial.visual_intelligence import PROFILES, validate_geometry, validate_presentation
 
 VERSION = '1.0'
@@ -23,13 +24,18 @@ _COMMON = {'oid', 'label', 'group', 'position', 'rotation'}
 _META = {
     'spur_gear': ('mechanical', ['toothed_profile', 'bore'], ['extrude']),
     'bearing': ('mechanical', ['annular_race', 'bore'], ['revolve']),
+    'bearing_assembly': ('mechanical', ['annular_race', 'bore', 'rolling_elements', 'cage'], ['revolve', 'radial_instances']),
     'shaft_stepped': ('mechanical', ['stepped_axis', 'journals'], ['revolve']),
     'coil_spring': ('mechanical', ['helical_wire'], ['helix']),
     'pcb_board': ('electronic', ['board_outline', 'mounting_holes'], ['extrude']),
     'heatsink_finned': ('mechanical', ['thermal_fins'], ['extrude']),
+    'finned_heat_exchanger_assembly': ('mechanical', ['thermal_fins', 'headers', 'inlet_outlet_ports', 'mounting_rails'], ['extrude', 'revolve', 'linear_instances']),
     'axial_fan_rotor': ('aerodynamic', ['twisted_blades', 'radial_instances'], ['blade']),
+    'aerodynamic_rotor_assembly': ('aerodynamic', ['twisted_blades', 'camber', 'rotor_hub', 'stator', 'mounting_frame', 'fasteners'], ['blade', 'revolve', 'extrude', 'radial_instances']),
     'perforated_plate': ('hard_surface', ['perforations'], ['extrude']),
+    'mounting_panel': ('hard_surface', ['panel_outline', 'mounting_holes'], ['extrude']),
     'ribbed_housing': ('thin_shell', ['hollow_enclosure'], ['shell', 'extrude']),
+    'curved_channel': ('thin_shell', ['curved_passage', 'variable_width', 'open_ports'], ['mesh']),
     'bezier_shell': ('organic', ['double_curvature'], ['bezier']),
     'tapered_conduit': ('flexible', ['variable_radius_route'], ['sweep']),
     'airfoil': ('aerodynamic', ['twisted_blades', 'camber'], ['blade']),
@@ -75,6 +81,37 @@ def validate_objects(objects: list[dict], profile: str = 'professional') -> list
 
 def _specs(name: str) -> dict[str, dict]:
     """Closed input descriptors, shared by the validator and planner catalog."""
+    if name == 'mounting_panel':
+        return {'outline': dict(type='points2', minItems=3, maxItems=32),
+                'holes': dict(type='points3', minItems=1, maxItems=12),
+                'depth': dict(type='number', minimum=.01, maximum=2),
+                'bevel': dict(type='number', minimum=0, maximum=.1, default=.01),
+                'material_key': dict(type='string', enum=list(MATERIAL_LIBRARY), default='aluminum_brushed')}
+    if name == 'curved_channel':
+        return {'bore': dict(type='number', minimum=.15, maximum=4),
+                'start_width': dict(type='number', minimum=.10, maximum=3),
+                'end_width': dict(type='number', minimum=.10, maximum=3),
+                'height': dict(type='number', minimum=.10, maximum=3),
+                'wall': dict(type='number', minimum=.01, maximum=.7),
+                'turn': dict(type='number', minimum=30, maximum=350, default=270),
+                'segments': dict(type='integer', minimum=16, maximum=48, default=36),
+                'material_key': dict(type='string', enum=list(MATERIAL_LIBRARY), default='aluminum_brushed')}
+    if name == 'finned_heat_exchanger_assembly':
+        return {'length': dict(type='number', minimum=.8, maximum=8, default=3.2),
+                'width': dict(type='number', minimum=.5, maximum=4, default=1.1),
+                'thickness': dict(type='number', minimum=.12, maximum=1.5, default=.3),
+                'fin_count': dict(type='integer', minimum=8, maximum=96, default=36),
+                'housing_finish': dict(type='string', enum=['anodized_graphite', 'steel_white'], default='anodized_graphite')}
+    if name == 'aerodynamic_rotor_assembly':
+        return {'size': dict(type='number', minimum=.5, maximum=4, default=1.2),
+                'depth': dict(type='number', minimum=.1, maximum=1, default=.25),
+                'blade_count': dict(type='integer', minimum=3, maximum=16, default=9)}
+    if name == 'bearing_assembly':
+        return {'outer_r': dict(type='number', minimum=.12, maximum=5, default=.6),
+                'inner_r': dict(type='number', minimum=.04, maximum=4, default=.3),
+                'width': dict(type='number', minimum=.08, maximum=3, default=.25),
+                'ball_count': dict(type='integer', minimum=6, maximum=24, default=10),
+                'material_key': dict(type='string', enum=list(MATERIAL_LIBRARY), default='steel_machined')}
     if name in GENERATOR_CATALOG:
         result = {}
         for key, p in inspect.signature(GENERATOR_CATALOG[name]).parameters.items():
@@ -172,6 +209,14 @@ def _parameters(name: str, params: Any) -> dict:
         raise ValueError('Route has duplicate consecutive points')
     if name == 'bearing' and out['outer_r'] - out['inner_r'] <= .08:
         raise ValueError('bearing race requires radial clearance > .08')
+    if name == 'bearing_assembly':
+        gap = out['outer_r'] - out['inner_r']
+        if gap < .14:
+            raise ValueError('bearing assembly requires radial thickness >= .14')
+        ball_r = min(gap * .22, out['width'] * .28)
+        pitch_radius = (out['outer_r'] + out['inner_r']) / 2
+        if 2 * ball_r >= 2 * pitch_radius * math.sin(math.pi / out['ball_count']):
+            raise ValueError('bearing rolling elements overlap at the selected count')
     if name == 'spur_gear' and out['bore'] >= out['radius'] * .75:
         raise ValueError('gear bore intersects tooth roots')
     if name == 'shaft_stepped' and out['journal_r'] > out['base_r']:
@@ -241,8 +286,9 @@ class GeometricSkillRegistry:
         reserved = c.get('reserved_ids', [])
         if not isinstance(reserved, list) or len(reserved) > 999 or any(not isinstance(v, str) or not re.fullmatch(r'o[1-9][0-9]{0,2}', v) for v in reserved):
             raise ValueError('Invalid reserved_ids')
-        # Builders here emit at most eight objects. Reserve their complete upper bound first.
-        count = p.get('strands', 1) if skill_id == 'braided_route' else 2 if skill_id in ('smd_field', 'fastener_field') else 1
+        # Reserve the full contiguous range before invoking a multi-object builder.
+        count = (9 if skill_id == 'aerodynamic_rotor_assembly' else 7 if skill_id == 'finned_heat_exchanger_assembly' else 5 if skill_id == 'bearing_assembly' else p.get('strands', 1) if skill_id == 'braided_route'
+                 else 2 if skill_id in ('smd_field', 'fastener_field') else 1)
         if start+count > 1000 or any(f'o{i}' in reserved for i in range(start, start+count)):
             raise ValueError('Object ID range exhausted or reserved')
         ids = Ids(start)
@@ -256,14 +302,149 @@ class GeometricSkillRegistry:
             item['object_id'] = obj['id']
             object_anchors[obj['id']] = copy.deepcopy(item.get('attachments', {}))
         digest = hashlib.sha256(json.dumps(p, sort_keys=True, allow_nan=False).encode()).hexdigest()
+        provenance = dict(skill_id=skill_id, version=VERSION, state='candidate', params=p,
+                          params_sha256=digest, basis='assumed', structural_validation=True,
+                          visual_approval=False, engineering_certified=False)
+        if skill_id == 'mounting_panel':
+            provenance['enrichment'] = copy.deepcopy(ir[0]['enrichment'])
         return dict(objects=objects, ir=ir, anchors=object_anchors,
-            component_anchors={'local': local_anchors, 'world': world_anchors},
-            provenance=dict(skill_id=skill_id, version=VERSION, state='candidate', params=p,
-                params_sha256=digest, basis='assumed', structural_validation=True,
-                visual_approval=False, engineering_certified=False), next_id=ids.n, units='unitless')
+                    component_anchors={'local': local_anchors, 'world': world_anchors},
+                    provenance=provenance, next_id=ids.n, units='unitless')
 
     @staticmethod
     def _build(name, p, ids, label, group):
+        if name == 'mounting_panel':
+            from backend.spatial.semantic_enrichment import enrich_mounting_holes
+
+            if p['bevel'] >= p['depth'] / 2:
+                raise ValueError('bevel must be less than half the panel depth')
+            outline = p['outline']
+            size = [max(v[i] for v in outline) - min(v[i] for v in outline) for i in (0, 1)] + [p['depth']]
+            obj = dict(id=ids.next(), label=label, group=group, shape='procedural', size=size,
+                       position=[0, 0, 0], rotation=[0, 0, 0],
+                       geometry=dict(op='extrude', profile=outline, depth=p['depth'], bevel=p['bevel'], fit='none'),
+                       **copy.deepcopy(MATERIAL_LIBRARY[p['material_key']]))
+            holes = [{'center': [x, y], 'radius': r} for x, y, r in p['holes']]
+            objects, trace = enrich_mounting_holes([obj], {'feature': 'mounting_holes', 'object_id': obj['id'], 'holes': holes})
+            if trace['status'] != 'applied':
+                raise ValueError(trace.get('reason', 'mounting_panel requires a strictly convex outline'))
+            anchors = {f'mount_{i + 1}': [x, y, 0] for i, (x, y, _) in enumerate(p['holes'])}
+            ir = dict(surface_class='hard_surface', semantic_type=name, attachments=copy.deepcopy(anchors),
+                      editable_params=copy.deepcopy(p), bounding_dimensions=size, enrichment=trace)
+            return objects, [ir], anchors
+        if name == 'curved_channel':
+            from backend.spatial.curved_channel import build_channel
+
+            dimensions = {key: value for key, value in p.items() if key != 'material_key'}
+            geometry, size, anchors = build_channel(**dimensions)
+            obj = dict(id=ids.next(), label=label, group=group, shape='procedural', geometry=geometry,
+                       size=size, position=[0, 0, 0], rotation=[0, 0, 0],
+                       **copy.deepcopy(MATERIAL_LIBRARY[p['material_key']]))
+            ir = dict(surface_class='thin_shell', semantic_type=name, attachments=copy.deepcopy(anchors),
+                      editable_params=copy.deepcopy(p), bounding_dimensions=size)
+            return [obj], [ir], anchors
+        if name == 'finned_heat_exchanger_assembly':
+            length, width, thickness = p['length'], p['width'], p['thickness']
+            tank_length = length * .075
+            core_length = length - tank_length * 2
+            spacing = core_length / (p['fin_count'] - 1)
+            if spacing < .022:
+                raise ValueError('fin_count is too large for the specified length and minimum fin spacing')
+            rail_width = width * .04
+            shell_mat = p['housing_finish']
+            objects = []
+            for sign, suffix in ((-1, 'posterior'), (1, 'frontal')):
+                objects.append(block(ids, f'{label} riel {suffix}'[:100], group,
+                                     length, thickness, rail_width,
+                                     (0, 0, sign * (width / 2 - rail_width / 2)),
+                                     radius=min(.015, thickness * .08), bevel=min(.006, thickness * .03), mat=shell_mat))
+            for sign, suffix in ((-1, 'retorno'), (1, 'entrada y salida')):
+                objects.append(block(ids, f'{label} colector {suffix}'[:100], group,
+                                     tank_length, thickness, width,
+                                     (sign * (length / 2 - tank_length / 2), 0, 0),
+                                     radius=min(.025, thickness * .1, tank_length * .1),
+                                     bevel=min(.01, thickness * .03, tank_length * .03), mat=shell_mat))
+            port_radius = min(width * .055, thickness * .3)
+            port_height = max(.06, thickness * .45)
+            port_x = length / 2 - tank_length / 2
+            port_y = -thickness / 2 - port_height / 2
+            port_z = width * .22
+            for sign, suffix in ((-1, 'entrada'), (1, 'salida')):
+                objects.append(lathe(ids, f'{label} puerto {suffix}'[:100], group,
+                                     chamfer_profile(port_radius, port_height, port_radius * .18, inner=port_radius * .45),
+                                     (port_x, port_y, sign * port_z), axis='y', segments=24, mat='nickel'))
+            fin_width = max(.01, min(.02, spacing * .35))
+            first_fin = -(core_length - fin_width) / 2
+            fin_spacing = (core_length - fin_width) / (p['fin_count'] - 1)
+            fins = [inst((first_fin + i * fin_spacing, 0, 0)) for i in range(p['fin_count'])]
+            objects.append(block(ids, f'{label} núcleo de aletas'[:100], group,
+                                 fin_width, thickness * .86, width - rail_width * 2.1,
+                                 (0, 0, 0), mat='brushed_aluminum', instances=fins))
+            anchors = {'center': [0, 0, 0],
+                       'inlet': [port_x, port_y - port_height / 2, -port_z],
+                       'outlet': [port_x, port_y - port_height / 2, port_z]}
+            ir = [dict(surface_class='mechanical', semantic_type=obj['label'], attachments={},
+                       editable_params=copy.deepcopy(p), bounding_dimensions=obj['size']) for obj in objects]
+            return objects, ir, anchors
+        if name == 'aerodynamic_rotor_assembly':
+            if not .1 <= p['depth'] / p['size'] <= .4:
+                raise ValueError('depth must be between 10% and 40% of size')
+            part = build_aerodynamic_fan_v9(ids, size=p['size'], depth=p['depth'], group=group,
+                                            blade_count=p['blade_count'], rgb=False, include_screws=True)
+            objects = part['objects']
+            if len(objects) != 9:
+                raise ValueError('Unexpected aerodynamic assembly object count')
+            for part_obj in objects:
+                suffix = part_obj['label'].removeprefix(group).strip()
+                part_obj['label'] = f'{label} {suffix}'.strip()[:100]
+            # Geometry is kept in the V9 local XY plane, with shaft axis along Z.
+            # Channels are intentionally excluded because a parent Frame may rotate
+            # them; the caller can define simulation after choosing the world axis.
+            offset = p['size'] * .425
+            anchors = {'center': [0, 0, 0], 'axis_front': [0, 0, p['depth'] / 2],
+                       'axis_back': [0, 0, -p['depth'] / 2]}
+            for x, side in ((-offset, 'left'), (offset, 'right')):
+                for y, height in ((-offset, 'bottom'), (offset, 'top')):
+                    anchors[f'mount_{side}_{height}'] = [x, y, 0]
+            ir = [dict(surface_class='aerodynamic', semantic_type=part_obj['label'], attachments={},
+                       editable_params=copy.deepcopy(p), bounding_dimensions=part_obj['size'])
+                  for part_obj in objects]
+            return objects, ir, anchors
+        if name == 'bearing_assembly':
+            inner, outer, width = p['inner_r'], p['outer_r'], p['width']
+            pitch = (inner + outer) / 2
+            ball_r = min((outer - inner) * .22, width * .28)
+            clearance = ball_r * .025
+            half = width / 2
+            mat = copy.deepcopy(MATERIAL_LIBRARY[p['material_key']])
+
+            def ring(part_label, inside, outside, height, y, material):
+                profile = [[inside, -height / 2], [outside, -height / 2],
+                           [outside, height / 2], [inside, height / 2], [inside, -height / 2]]
+                return dict(id=ids.next(), label=f'{label} {part_label}'[:100], group=group,
+                            shape='procedural', size=[2 * outside, height, 2 * outside],
+                            position=[0, y, 0], rotation=[0, 0, 0],
+                            geometry={'op': 'revolve', 'profile': profile, 'segments': 48}, **material)
+
+            objects = [ring('pista exterior', pitch + ball_r + clearance, outer, width, 0, copy.deepcopy(mat)),
+                       ring('pista interior', inner, pitch - ball_r - clearance, width, 0, copy.deepcopy(mat))]
+            balls = []
+            for i in range(p['ball_count']):
+                angle = math.tau * i / p['ball_count']
+                balls.append({'position': [pitch * math.cos(angle), 0, pitch * math.sin(angle)],
+                              'rotation': [0, 0, 0], 'scale': [1, 1, 1]})
+            objects.append(dict(id=ids.next(), label=f'{label} elementos rodantes'[:100], group=group,
+                                shape='sphere', size=[ball_r * 2] * 3, position=[0, 0, 0],
+                                rotation=[0, 0, 0], instances=balls, **copy.deepcopy(mat)))
+            cage_material = copy.deepcopy(MATERIAL_LIBRARY['brass_turned'])
+            cage_height = width * .08
+            for side, sign in (('jaula frontal', 1), ('jaula posterior', -1)):
+                objects.append(ring(side, pitch - ball_r * .55, pitch + ball_r * .55,
+                                    cage_height, sign * (half - cage_height / 2), copy.deepcopy(cage_material)))
+            anchors = {'axis_top': [0, half, 0], 'axis_bottom': [0, -half, 0], 'center': [0, 0, 0]}
+            ir = [dict(surface_class='mechanical', semantic_type=part['label'], attachments={},
+                       editable_params=copy.deepcopy(p), bounding_dimensions=part['size']) for part in objects]
+            return objects, ir, anchors
         if name in GENERATOR_CATALOG:
             built = GENERATOR_CATALOG[name](ids.next(), label, group, [0, 0, 0], **p)
             return [built['object']], [built['ir']], built['ir']['attachments']

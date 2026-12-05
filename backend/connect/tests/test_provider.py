@@ -229,6 +229,7 @@ class ProviderTests(unittest.TestCase):
             self.provider.start({'request_id':'invalid-chat','message':'test'}, turn_timeout=150)
 
     def test_spatial_turn_sends_image_effort_and_strict_schema_without_persisting_image(self):
+        self.provider.selected_model = 'gpt-6-sol'
         self.provider.model_catalog = [{'model': 'gpt-6.1-sol', 'input_modalities': ['text', 'image'],
                                         'reasoning_efforts': [{'reasoningEffort': level} for level in ('low', 'medium', 'high')]}]
         image = base64.b64encode(b'fixture image').decode()
@@ -250,6 +251,15 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(params['outputSchema'], output_schema('presentation'))
         self.assertEqual(params['input'][1], {'type': 'image', 'url': 'data:image/jpeg;base64,' + image})
         self.assertIn('Return the schema only.', params['input'][0]['text'])
+        started = next(params for method,params in self.provider.rpc_calls if method=='thread/start')
+        self.assertIn('mode=spatial',started['developerInstructions'])
+        self.assertNotIn('Aplica exclusivamente el contrato JSON de planificación',started['developerInstructions'])
+        self.assertEqual(started['dynamicTools'],[])
+        self.assertTrue(started['ephemeral'])
+        self.assertEqual(started['sandbox'],'read-only')
+        self.provider._notification({'method':'thread/tokenUsage/updated','params':{
+            'threadId':'thread-test','turnId':'turn-test','tokenUsage':{'last':{
+                'inputTokens':1000,'cachedInputTokens':200,'outputTokens':150}}}})
         persisted = self.provider.db.execute('SELECT body_json FROM connect_runs WHERE request_id=?', ('spatial-test',)).fetchone()[0]
         self.assertNotIn(image, persisted)
         self.provider._notification({'method': 'item/agentMessage/delta',
@@ -260,8 +270,35 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(result[0]['route'], {'model': 'gpt-6.1-sol', 'provider_name': '@codex'})
         self.assertEqual(result[0]['message']['content'], '{}')
+        self.assertEqual(result[0]['usage']['input_tokens'],800)
+        self.assertEqual(result[0]['usage']['cache_read_input_tokens'],200)
+        self.assertEqual(self.provider.selected_model,'gpt-6-sol')
         self.assertEqual(self.provider.get('spatial-test')['response'], '')
         self.assertEqual(self.provider.live['spatial-test']['response'], '')
+
+    def test_spatial_text_reaches_included_structured_turn_without_an_image(self):
+        model = 'gpt-6.1-sol'
+        self.provider.model_catalog = [{'model': model, 'input_modalities': ['text']}]
+        request = {'provider_name': '@codex', 'model': model, 'task': 'chat', 'allow_paid': False,
+                   'request_id': 'spatial-text', 'messages': [
+                       {'role': 'system', 'content': 'Return the geometry schema.'},
+                       {'role': 'user', 'content': [{'type': 'text', 'text': 'Build a curved conduit.'}]}],
+                   'generation': {'output_schema': output_schema('presentation')}}
+        result = []
+        thread = threading.Thread(target=lambda: result.append(self.provider.generate_spatial(request)))
+        thread.start()
+        try:
+            self.wait_started('spatial-text')
+            params = next(params for method, params in self.provider.rpc_calls if method == 'turn/start')
+            self.assertEqual(params['input'], [{'type': 'text', 'text': 'Return the geometry schema.\n\nBuild a curved conduit.'}])
+            self.assertEqual(params['outputSchema'], output_schema('presentation'))
+            self.provider._notification({'method': 'item/agentMessage/delta', 'params': {
+                'threadId': 'thread-test', 'turnId': 'turn-test', 'delta': '{}'}})
+        finally:
+            self.complete()
+            thread.join(2)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(result[0]['message']['content'], '{}')
 
     def test_stream_completion_and_event_cursor(self):
         self.start(); self.wait_started()

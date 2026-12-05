@@ -30,4 +30,4 @@
 - Preserve the V10 regression baseline and its unresolved defects. Do not label fixed benchmark constructors or AI-generated titles as unseen object generation.
 - Keep reusable skills and recipes separate from complete object layouts. Bind quality receipts and visual/export evidence to the exact scene revision and hash; UNKNOWN is not PASS. A valid scene or GLB alone does not establish professional quality.
 - Maintain master geometry independently from hardware-specific display LOD. Preserve IDs, references, materials, connections, history and settings during edits.
-- The Universal Professional Quality preset remains a development candidate until generalization evidence and the user's visual acceptance exist. Do not install or publish it merely because source tests pass.
+- `MAGIC PEN — OMNI PROFESSIONAL` is the current development candidate; the earlier Universal Professional preset remains historical. Do not activate, install or publish OMNI until unseen-domain evidence, native acceptance and the user's visual approval exist.

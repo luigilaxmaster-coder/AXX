@@ -111,7 +111,21 @@ class TestUniversalQualityEngine(unittest.TestCase):
                 lib.promote_candidate('aerodynamic_impeller', verification_checks={'parametrizable': True, 'visual_ok': False})
 
             all_ok = {k: True for k in ('parametrizable', 'dimension_variation', 'orientation_variation', 'cross_object', 'topology_ok', 'materials_ok', 'export_ok', 'visual_ok')}
-            v1 = lib.promote_candidate('aerodynamic_impeller', verification_checks=all_ok, works_for=['fan', 'turbine'])
+            with self.assertRaises(ValueError):
+                lib.promote_candidate('aerodynamic_impeller', verification_checks=all_ok, works_for=['fan', 'turbine'])
+            candidate = lib.list_recipes('candidates')['aerodynamic_impeller']
+            evidence = {
+                'scene_sha256': 'a' * 64, 'render_sha256': 'b' * 64, 'scene_revision': 1,
+                'recipe_sha256': candidate['sha256'], 'variation_case_ids': ['bearing-small', 'bearing-large'],
+                'generalization_case_ids': ['fan', 'turbine'], 'render_environment': 'browser_actual',
+                'visual_review': {'scene_sha256': 'a' * 64, 'render_sha256': 'b' * 64,
+                                  'source': 'actual_render', 'score': 95, 'critical_defects': []},
+                'export_sha256': 'c' * 64, 'export_roundtrip_verified': True,
+            }
+            approval = {'approved': True, 'source': 'human', 'reviewer': 'test owner'}
+            v1 = lib.promote_candidate('aerodynamic_impeller', verification_checks=all_ok,
+                                       evidence=evidence, human_visual_approval=approval,
+                                       works_for=['fan', 'turbine'])
             self.assertEqual(v1['state'], 'approved')
 
             # Register a bad v2 and reject it -> approved v1 MUST remain untouched!

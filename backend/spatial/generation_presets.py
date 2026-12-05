@@ -66,15 +66,17 @@ def select_variant(description: str) -> str:
     return 'product'
 
 
-def methodology_candidate(category='product', *, version: int = 4):
+def methodology_candidate(category='product', *, version: int = 12):
     """The model chooses a known category; the methodology contains no PC layout.
     Supports version=2, 3 (rollback) and version=4 (current candidate). Never auto-activates."""
     if category not in VARIANTS:
         raise ValueError('Categoría de metodología desconocida.')
-    if version not in (2, 3, 4, 5, 6, 7, 8, 9, 10, 11):
-        raise ValueError('Versión de preset candidata no soportada (usa 2..11).')
+    if version not in (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12):
+        raise ValueError('Versión de preset candidata no soportada (usa 2..12).')
     from backend.spatial.geometry_intelligence import GENERATOR_CATALOG, MATERIAL_LIBRARY, DETAIL_STAGES
     preset_name = (
+        'MAGIC PEN — OMNI PROFESSIONAL' if version == 12
+        else
         'MAGIC PEN — UNIVERSAL PROFESSIONAL QUALITY' if version == 11
         else 'MAGIC PEN — MASTER FIDELITY ENGINE' if version == 10
         else 'MAGIC PEN — HYBRID PROFESSIONAL FIDELITY V9' if version == 9
@@ -108,6 +110,7 @@ def methodology_candidate(category='product', *, version: int = 4):
             {'version': 9, 'summary': 'Reference Fidelity, Advanced Surface Modeling & Photorealistic Rendering: immutable SHA-256 Reference Lock preventing silent reference substitution, true cambered/twisted aerodynamic airfoil blades (op=blade), double-curvature Bezier & multi-section loft surface modeling (v9_surface_modeling), continuous radial/linear RGB diffusion maps + selective Studio V9 emissive bloom, Optical Glass Engine (MeshPhysicalMaterial transmission/IOR/thickness), procedural pcb_silkscreen + wood/organic/ceramic PBR finishes, >27% draw-call reduction via lazy technical contours (445k tris @ 12.1ms p50 / 14.8ms p95 on Intel Iris Xe), and 2 non-electronics generalization proofs (Planetary Gearbox + Organic Bezier Architectural Pavilion).'},
             {'version': 10, 'summary': 'Master Fidelity Engine: root-cause ablation & CadQuery/OCP capability audit, 100% neutral Clay mode fix (clears/restores map & emissiveMap cleanly), tile-seamless radial/soft-blade RGB diffusion with physically separated smoked-glass infinity mirror fan hub, stepped sculpted GPU armor + 45-deg optical glass corner seams, real unseen generalization across heavy machinery (Hydraulic Excavator) and educational anatomy (Sectioned Human Heart) alongside Planetary Gearbox & Organic Bezier Pavilion, and animated mechanism capture.'},
             {'version': 11, 'summary': 'Universal Professional Quality Engine: converts V2-V10 engineering capabilities into permanent executable runtime infrastructure — GeometricSkillRegistry (17 bounded executable skills across mechanical/electronic/aerodynamic/organic/hard-surface/flexible domains), Persistent GeometricKnowledgeLibrary (approved/candidate/rejected recipe isolation + rollback), G0-G8 Revision-Bound Quality Floor & Quality Receipts (UNKNOWN != PASS, automatic invalidation on edits, anti-simplification detector), direct MagicPenService runtime integration, 9 Codex development skills in .agents/skills/, and V10 Golden Baseline regression lock.'},
+            {'version': 12, 'summary': 'OMNI Professional candidate: routes PresentationPlan feature requests through the bounded Part Factory registry, persists validated skill recipes as candidates only, supplies a small human-approved recipe context, records checksummed plan-and-scene-revision quality receipts, adds exact blueprint binding and G0-G10 evidence gates; default activation remains false pending generalization, native acceptance, and human visual approval.'},
         ][:version],
         'rollback_to': 'version=10 (preset-master-fidelity-engine-v10.json) or version=9..3 (refs/checkpoints/v3-ultra-fidelity-baseline)',
         'benchmark': evaluate_benchmark(), 'activation': f'requires human visual approval of V{version} renders and native WebView2 shell acceptance'}
@@ -115,10 +118,18 @@ def methodology_candidate(category='product', *, version: int = 4):
         body['universal_quality_engine'] = {
             'executable_skill_registry': 'backend.spatial.geometric_skill_registry (17 bounded skills, structural requirement selection, IR + anchors + provenance)',
             'knowledge_library': 'backend.spatial.knowledge_library (persistent disk-backed approved/candidate/rejected recipe store with rollback)',
-            'quality_floor_and_receipts': 'backend.spatial.quality_floor (G0..G8 domain-adaptive gates, anti-simplification detector, scene_hash + scene_revision binding)',
-            'runtime_integration': 'backend.magic_pen.MagicPenService (skill catalog discovery, automatic quality_receipt attachment & revision invalidation on edits)',
+            'quality_floor_and_receipts': 'backend.spatial.quality_floor (G0..G10 evidence gates, exact blueprint bindings, anti-simplification checks, checksummed plan-hash + scene-revision receipts)',
+            'runtime_integration': 'backend.magic_pen.MagicPenService (skill catalog, bounded feature compilation, candidate recipe persistence, receipt on completed V1.1 plans; edit/export/native-render evidence remains pending until measured)',
             'codex_dev_skills': '.agents/skills/magic-pen-{universal-quality,geometry-design,component-detail,reference-reconstruction,functional-mechanisms,material-rendering,quality-audit,recipe-learning,performance}/SKILL.md',
             'golden_baseline': 'docs/magic-pen-vie/V10-BASELINE-RECOVERY.md + build/magic-pen-vie/v10-gaming-pc-plan.json (regression benchmark, unresolved defects preserved)',
+        }
+    if version >= 12:
+        body['omni_professional'] = {
+            'part_factory': 'backend.spatial.part_factory (bounded skill compilation, deterministic recipe identity, candidate-only persistence)',
+            'knowledge_reuse': 'approved recipes only; promotion requires bound evidence and explicit human visual approval',
+            'quality_receipt': 'axx.quality_receipt.v2; full PresentationPlan hash, checksummed receipt, G0..G10 with unknown evidence left pending',
+            'generalization_benchmarks': ['mechanical', 'industrial', 'organic', 'architectural'],
+            'activation': 'candidate only; no default activation before unseen-domain and native visual acceptance',
         }
     if version >= 10:
         body['master_v10'] = {

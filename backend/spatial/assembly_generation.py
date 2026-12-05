@@ -39,14 +39,27 @@ orientaciones, escalas y conectores entre subsistemas; no agregues piezas decora
 para ocultar fallos. Conserva IDs y piezas correctas. Todos los datos son relativos,
 no dimensiones medidas. No simules haber visto un render: todavía no lo has recibido.
 Devuelve un patch 1.0 con máximo 32 operaciones, incluyendo scene.update constraints
-para contactos ideales si procede. No regeneres el modelo completo. Si no hay
+para contactos ideales si procede. scene.update reemplaza la lista enviada completa:
+al modificar constraints o connections incluye también las relaciones existentes
+que siguen siendo válidas. No regeneres el modelo completo. Si no hay
 evidencia suficiente para una reparación, deja ops vacío y explica qué debe inspeccionarse.
 ''' + GENERATION_CONTRACT + PATCH_EXTENSION
 
 
 def should_decompose(question: str, blueprint=None) -> bool:
-    """Complexity signal only, never selects geometry by object name."""
-    return len(question) > 1000 or bool(blueprint and len(blueprint.get('componentes', [])) >= 10)
+    """Route requested structural/function detail to stages, independently of domain.
+
+    This is a conservative intent signal, not a claim that all other objects are
+    simple. The caller still requires an explicit new 3D presentation.
+    """
+    if len(question) > 1000 or bool(blueprint and len(blueprint.get('componentes', [])) >= 10):
+        return True
+    return bool(re.search(
+        r'(?i)\b(?:despiece|desmontable|ensamblaje|subsistemas?|componentes?'
+        r'|partes?\s+internas?|estructura\s+interna|corte\s+interno'
+        r'|funcionamiento|c[oó]mo\s+funciona|cinem[aá]tica|mecanismos?'
+        r'|exploded|assembly|subsystems?|internal\s+(?:parts|structure)'
+        r'|how\s+it\s+works|kinematics)\b', question))
 
 
 def validate_design(raw):
@@ -89,12 +102,13 @@ def validate_design(raw):
             'subsystems': clean, 'steps': steps}
 
 
-def subsystem_contract(index: int, budget: int):
+def subsystem_contract(index: int, budget: int, skill_contract: str = ''):
     low, high = index*100+1, index*100+99
     return GENERATION_CONTRACT + f'''
 ETAPA DE CONSTRUCCIÓN DE UN SUBSISTEMA: devuelve SOLO
-{{"objects":[…],"geometry_library":{{…}},"simulation":{{…}}}}.
-geometry_library y simulation son opcionales. No devuelvas steps ni otra escena.
+{{"objects":[…],"component_bindings":{{"nombre exacto del componente":["oID"]}},"geometry_library":{{…}},"simulation":{{…}},"constraints":[…],"connections":[…]}}.
+component_bindings es obligatorio: incluye cada nombre de `components` del subsistema, enlazado a IDs que existan tras compilar los skills. No enlaces por semejanza textual ni omitas requisitos. geometry_library, simulation, constraints y connections son opcionales. No devuelvas steps ni otra escena.
+Las restricciones y conexiones de esta etapa solo pueden referir piezas del subsistema actual. Sus IDs deben ser únicos en todo el ensamblaje: usa el prefijo a{index+1}- para cada ID. Declara conexiones entre subsistemas en la etapa posterior de coordinación. Un anclaje o ruta declarada no certifica contacto ni funcionamiento físico.
 Construye únicamente el subsistema asignado, con sus componentes y detalles, en
 las coordenadas GLOBALES del diseño compartido. Máximo {budget} objetos semánticos;
 los IDs deben estar entre o{low} y o{high}. Conserva ese rango sin reutilizar IDs de
@@ -106,11 +120,18 @@ assembly_path puede enumerar hasta 5 niveles de nombres (no transformaciones).
 Usa como máximo 48 segmentos por defecto, 24 para detalles pequeños. CSG solo
 cuando un perfil perforado o hueco no baste. No dupliques componentes de otro grupo.
 Describe el modelo de referencia compatible sin afirmar marcas ni medidas no visibles.
-'''
+''' + skill_contract
 
 
-def validate_subsystem(raw, design, subsystem, index, budget):
-    _closed(raw, ('objects',), ('geometry_library', 'simulation'), name='subsystem build')
+def validate_subsystem(raw, design, subsystem, index, budget, *, require_bindings=False):
+    _closed(raw, ('objects',), ('component_bindings', 'geometry_library', 'simulation', 'constraints', 'connections'), name='subsystem build')
+    bindings = raw.get('component_bindings')
+    if bindings is None and not require_bindings:
+        bindings = {}
+    if not isinstance(bindings, dict) or (bindings and set(bindings) != set(subsystem['components'])) or len(bindings) > 40:
+        raise PlanError('component_bindings debe incluir exactamente cada componente del subsistema.')
+    if require_bindings and set(bindings) != set(subsystem['components']):
+        raise PlanError('component_bindings es obligatorio y debe cubrir el subsistema.')
     if not isinstance(raw['objects'], list) or not 1 <= len(raw['objects']) <= budget:
         raise PlanError(f'Subsistema excede el presupuesto de {budget} objetos.')
     for obj in raw['objects']:
@@ -119,23 +140,54 @@ def validate_subsystem(raw, design, subsystem, index, budget):
             raise PlanError('Pieza fuera del rango de IDs asignado al subsistema.')
     # Validate/expand reusable geometry now so libraries from independent stages
     # cannot accidentally share or overwrite identifiers.
-    scene = {'fidelity': 'conceptual', 'profile': 'balanced', 'style': 'studio', **copy.deepcopy(raw)}
+    scene_data = {k: copy.deepcopy(v) for k, v in raw.items() if k != 'component_bindings'}
+    scene = {'fidelity': 'conceptual', 'profile': 'balanced', 'style': 'studio', **scene_data}
+    from backend.spatial.visual_intelligence import normalize_authored_shapes
+    normalize_authored_shapes(scene)
     plan = {'schema_version': '1.1', 'kind': 'presentation', 'title': design['title'], 'summary': design['summary'],
             'fidelity': 'conceptual', 'steps': [dict(s, focus=[]) for s in design['steps'][:2]], 'scene': scene}
     for s in plan['steps']:
         s.pop('focus_groups', None)
     validated = validate_plan(plan)['scene']
+    if len(validated['objects']) > budget:
+        raise PlanError(f'Subsistema excede el presupuesto de {budget} objetos después de compilar skills.')
     for obj in validated['objects']:
+        match = re.fullmatch(r'o([0-9]{1,3})', str(obj.get('id', '')))
+        if not match or not index*100+1 <= int(match[1]) <= index*100+99:
+            raise PlanError('Un skill generó una pieza fuera del rango de IDs asignado al subsistema.')
         obj['group'] = subsystem['name'][:80]
         obj['assembly_path'] = [subsystem['name'], *obj.get('assembly_path', [])][:5]
+    available = {o['id'] for o in validated['objects']}
+    checked_bindings = {}
+    for component, object_ids in bindings.items():
+        if not isinstance(object_ids, list) or not 1 <= len(object_ids) <= 32 or any(oid not in available for oid in object_ids):
+            raise PlanError(f'component_bindings[{component!r}] debe enlazar 1..32 IDs de objetos existentes.')
+        checked_bindings[component] = list(dict.fromkeys(object_ids))
+    validated['component_bindings'] = checked_bindings
     return validated
 
 
 def compose_assembly(design, built):
+    if not isinstance(built, list) or len(built) != len(design['subsystems']):
+        raise PlanError('La composición requiere exactamente una escena por subsistema.')
     objects, channels, groups, parameters = [], [], {}, {}
+    constraints, connections = [], []
+    constraint_ids, connection_ids = set(), set()
     for index, (subsystem, scene) in enumerate(zip(design['subsystems'], built)):
         objects.extend(scene['objects'])
         groups[subsystem['key']] = [o['id'] for o in scene['objects']]
+        for field, result, seen in (('constraints', constraints, constraint_ids),
+                                    ('connections', connections, connection_ids)):
+            entries = scene.get(field, [])
+            if not isinstance(entries, list):
+                raise PlanError(f'{field} debe ser una lista validada.')
+            for item in entries:
+                if not isinstance(item, dict) or not isinstance(item.get('id'), str):
+                    raise PlanError(f'{field} requiere identificadores válidos.')
+                if item['id'] in seen:
+                    raise PlanError(f'{field}: identificador duplicado entre subsistemas: {item["id"]}.')
+                seen.add(item['id'])
+                result.append(copy.deepcopy(item))
         sim = scene.get('simulation', {})
         mapping = {}
         for key, value in sim.get('parameters', {}).items():
@@ -146,7 +198,7 @@ def compose_assembly(design, built):
             mapping[key] = target
         for channel in sim.get('channels', []):
             c = copy.deepcopy(channel)
-            for key in ('speed_parameter', 'value_parameter', 'enabled_parameter'):
+            for key in ('speed_parameter', 'value_parameter', 'enabled_parameter', 'difference_parameter'):
                 if key in c:
                     c[key] = mapping[c[key]]
             channels.append(c)
@@ -156,6 +208,10 @@ def compose_assembly(design, built):
         step['focus'] = [oid for g in s.get('focus_groups', []) for oid in groups[g]][:8]
         steps.append(step)
     scene = {'fidelity': 'conceptual', 'profile': 'balanced', 'style': 'studio', 'objects': objects}
+    if constraints:
+        scene['constraints'] = constraints
+    if connections:
+        scene['connections'] = connections
     if channels:
         scene['simulation'] = {'label': 'Funcionamiento didáctico con cinemática ideal; no son mediciones ni CFD.',
                                'duration': 20, 'channels': [{k: v for k, v in c.items() if k != 'verification'} for c in channels]}

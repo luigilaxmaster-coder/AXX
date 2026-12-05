@@ -117,3 +117,12 @@ Real-model probes are opt-in and metered against the existing ledger:
 `scripts/magic-pen-model-probe.py` and `scripts/magic-pen-review-probe.py`.
 The latter supports an isolated persistent `--workspace` for exact-input resume tests.
 Do not publish that runtime directory, source image, prompts or private evidence.
+
+## OMNI Professional candidate update
+
+The current Part Factory, persistent recipe-review boundary, G0–G10 receipts and
+mocked-provider VIE service integration are recorded in
+[`UNIVERSAL-QUALITY.md`](UNIVERSAL-QUALITY.md). This source-level integration does
+not certify real provider generations, rendered quality, unseen-domain performance
+or native acceptance. The OMNI preset remains inactive pending those checks and the
+user's visual approval.

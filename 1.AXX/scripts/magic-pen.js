@@ -26,6 +26,7 @@
         undoStack = []; redoStack = []; saveChain = Promise.resolve(); saveError = null; generation = 0; working = false; queries = new Set(); sessionChain = Promise.resolve();
         analysisEpoch = 0; analysisJob = null; analysisPending = false; analysisSetup = Promise.resolve(); cancelChain = Promise.resolve(); liveTimer = null; bubbleTimer = null; summaryBubbleMode = false; answerAvailable = false; summaryText = '';
         captureChain = Promise.resolve(); capturePending = 0;
+        geometryLibraryLoaded = false; geometryLibraryBusy = false; geometryLibraryData = {skills: [], recipes: []};
         live = false; livePaused = false; historyMode = false; previewImage = null; answerDirty = false; selectionOrigin = null; inkBaseSelection = null;
         constructor() {
             const view = document.createElement('section'); view.id = 'view-magicpen'; view.className = 'panel-view'; view.hidden = true;
@@ -162,6 +163,19 @@
             chatDock.append(modeCaption,signaled,spatialActions,this.view.querySelector('.mp-composer'),this.view.querySelector('#mp-question-help'));
             for(const selector of ['#mp-answers','#mp-status'])this.widget.append(this.view.querySelector(selector));
             this.widget.append(chatDock,settings,ranking,spatialStatus,this.view.querySelector('.mp-save-section'));
+            this.geometryLibrary=document.createElement('details');this.geometryLibrary.className='mp-geometry-library';
+            this.geometryLibrary.innerHTML='<summary>Biblioteca geométrica <span>Habilidades y recetas</span></summary><div class="mp-geometry-library-tools"><label>Contenido<select id="mp-geometry-library-kind"><option value="recipes">Recetas</option><option value="skills">Habilidades</option></select></label><label id="mp-geometry-library-state-wrap">Estado<select id="mp-geometry-library-state"><option value="approved">Aprobadas</option><option value="candidates">Pendientes de revisión</option><option value="rejected">Rechazadas</option><option value="all">Todos</option></select></label><button id="mp-geometry-library-refresh" type="button">Actualizar</button></div><label class="mp-geometry-library-search">Buscar<input id="mp-geometry-library-search" type="search" maxlength="100" autocomplete="off" placeholder="Nombre, habilidad o categoría"></label><p id="mp-geometry-library-status" role="status" aria-live="polite">La biblioteca se carga al abrirse.</p><ul id="mp-geometry-library-list" aria-label="Piezas y habilidades geométricas"></ul><button id="mp-geometry-library-more" type="button" hidden>Mostrar más</button><small>Las recetas candidatas no se reutilizan ni se aprueban automáticamente. AXX solo ofrece recetas aprobadas en las generaciones compatibles.</small>';
+            this.widget.insertBefore(this.geometryLibrary,this.widget.querySelector('.mp-save-section'));
+            this.geometryLibrary.addEventListener('toggle',()=>{
+                if(!this.geometryLibrary.open)this.disposeRecipePreview();
+                else if(!this.geometryLibraryLoaded)void this.loadGeometryLibrary();
+            });
+            const libraryControl=id=>this.geometryLibrary.querySelector('#mp-geometry-library-'+id);
+            libraryControl('kind').onchange=()=>this.renderGeometryLibrary();
+            libraryControl('state').onchange=()=>{this.geometryLibraryLoaded=false;void this.loadGeometryLibrary();};
+            libraryControl('search').oninput=()=>this.renderGeometryLibrary();
+            libraryControl('refresh').onclick=()=>{this.geometryLibraryLoaded=false;void this.loadGeometryLibrary();};
+            libraryControl('more').onclick=()=>void this.loadGeometryLibrary({append:true});
             const saved=this.widget.querySelector('.mp-save-section');saved.querySelector('summary').after($('mp-meta'));saved.append($('mp-capability'));
             const source=this.view.querySelector('.mp-source-row');this.widget.querySelector('.mp-save-section').append(source);source.hidden=true;
             this.stage=document.createElement('section');this.stage.id='mp-spatial-stage';this.stage.hidden=true;this.stage.setAttribute('aria-label','Modelo 3D flotante');
@@ -295,9 +309,12 @@
         }
         setupSpatialOptions(capabilities){
             const saved=(()=>{try{return JSON.parse(localStorage.getItem('axx.magicpen.spatial')||'{}');}catch{return {};}})(),prefs=A.companion.data.prefs||{};
-            const entries=[...(capabilities.vision||[]),...(capabilities.codex_vision||[]),...(capabilities.text_geometry||[])];
-            this.spatialProviders=new Map(entries.map(p=>[encodeURIComponent(p.name)+'::'+encodeURIComponent(p.model),p]));
-            const select=$('mp-spatial-provider'),options=[new Option('Elige proveedor y modelo',''),...entries.map(p=>new Option((p.name==='@codex'?'ChatGPT/Codex':p.name)+' · '+p.model+' · '+(p.input_mode==='text'?'Geometría desde texto · sin imagen':this.capabilityLabel(p)),encodeURIComponent(p.name)+'::'+encodeURIComponent(p.model)))];
+            const providerKey=p=>encodeURIComponent(p.name)+'::'+encodeURIComponent(p.model);
+            const vision=[...(capabilities.vision||[]),...(capabilities.codex_vision||[])];
+            const visionKeys=new Set(vision.map(providerKey));
+            const entries=[...(capabilities.omni_routes||[]),...vision,...(capabilities.text_geometry||[]).filter(p=>!visionKeys.has(providerKey(p)))];
+            this.spatialProviders=new Map(entries.map(p=>[providerKey(p),p]));
+            const select=$('mp-spatial-provider'),options=[new Option('Elige proveedor y modelo',''),...entries.map(p=>new Option(p.label||((p.name==='@codex'?'ChatGPT/Codex':p.name)+' · '+p.model+' · '+(p.input_mode==='text'?'Geometría desde texto · sin imagen':this.capabilityLabel(p))),providerKey(p)))];
             select.replaceChildren(...options);
             const preferred=saved.provider&&saved.model?[saved.provider,saved.model]:[prefs.visionConnection||prefs.apiConnection||'',prefs.visionModel||prefs.model||''];
             const selected=[...this.spatialProviders].find(([,p])=>p.name===preferred[0]&&p.model===preferred[1])?.[0]||
@@ -336,6 +353,10 @@
         renderSpatialReadiness(){
             const node=$('mp-spatial-status');if(!node)return;const route=this.spatialRoute();
             if(!route){this.setSpatialStatus('Elige un proveedor visual con permiso existente. AXX no cambia proveedor automáticamente.');return;}
+            if(route.provider==='@omni'){
+                this.setSpatialStatus('AXX comprueba la disponibilidad antes de elegir ChatGPT u Ollama Ultra Geometry (Pay As You Go).');
+                return;
+            }
             const provider=this.readiness?.providers?.find(item=>item.name===route.provider&&item.model===route.model);
             this.setSpatialStatus(provider?.status==='ready'?(provider.text_diagram?'Respuesta textual convertida a diagrama local 2D. La localización visual no está comprobada.':'Modelo visual verificado para imagen y plan '+(provider.spatial_3d?'2D/3D.':'2D.')):
                 'Modelo sin verificar. «Probar conexión» envía una imagen sintética para comprobar su respuesta visual.',provider?.status==='ready'?'success':'info');
@@ -445,7 +466,7 @@
             this.focusLeased=true;
             this.sessionChain=this.sessionChain.catch(()=>{}).then(()=>A.app.bridge.action('open_panel')).then(focus).catch(e=>{this.focusLeased=false;this.status(String(e.message||e));});
         }
-        suspend(){this.saveViewNow();this.closeTools();this.clearSummaryBubble(true);this.cancelAnalysis();this.disposeScene();if(this.player)this.player.queryId=null;this.guide=null;this.session(false);this.active=false;this.root.hidden=true;this.state='closed';this.cancelGesture();this.setInput(false);this.voiceOwner.stop?.();++this.generation;this.working=false;this.updateControls();}
+        suspend(){this.saveViewNow();this.closeTools();this.clearSummaryBubble(true);this.cancelAnalysis();this.disposeScene();this.disposeRecipePreview();if(this.player)this.player.queryId=null;this.guide=null;this.session(false);this.active=false;this.root.hidden=true;this.state='closed';this.cancelGesture();this.setInput(false);this.voiceOwner.stop?.();++this.generation;this.working=false;this.updateControls();}
         close(){this.state='closing';this.suspend();this.syncInput();}
         invalidateGeometry(){
             // Native move/scale events also invalidate physical coordinates even
@@ -544,6 +565,103 @@
         async editDiagramNode(q,node){const label=prompt('Nuevo texto del nodo',node.label)?.trim();if(!label||label===node.label)return;
             try{const r=await api('diagram_edit',{id:q.source_id,query_id:q.id,node_id:node.id,label});q.presentation.diagram=r.diagram;if(r.guide_session)q.guide_session=r.guide_session;this.renderAnswers();}
             catch(e){this.status(e.message||String(e));}}
+        async loadGeometryLibrary({append=false}={}){
+            if(this.geometryLibraryBusy)return;this.geometryLibraryBusy=true;
+            const status=$('mp-geometry-library-status'),state=$('mp-geometry-library-state').value;
+            status.textContent=append?'Cargando más recetas…':'Cargando biblioteca…';$('mp-geometry-library-more').disabled=true;
+            try{
+                const offset=append?(this.geometryLibraryNextOffset??0):0;
+                const [skills,recipes]=await Promise.all([
+                    A.backendRequest('GET','/axx-api/pen/skills'),
+                    A.backendRequest('GET',`/axx-api/pen/recipes?state=${encodeURIComponent(state)}&offset=${offset}&limit=30`)
+                ]);
+                this.geometryLibraryData.skills=Array.isArray(skills?.skills)?skills.skills:[];
+                const items=Array.isArray(recipes?.items)?recipes.items:[];
+                this.geometryLibraryData.recipes=append?[...this.geometryLibraryData.recipes,...items]:items;
+                this.geometryLibraryNextOffset=recipes?.next_offset??null;this.geometryLibraryLoaded=true;
+                this.renderGeometryLibrary();
+            }catch(error){status.textContent='No se pudo cargar la biblioteca: '+String(error?.message||error).slice(0,180);$('mp-geometry-library-more').hidden=true;}
+            finally{this.geometryLibraryBusy=false;$('mp-geometry-library-more').disabled=false;}
+        }
+        renderGeometryLibrary(){
+            const list=$('mp-geometry-library-list'),status=$('mp-geometry-library-status'),more=$('mp-geometry-library-more');
+            if(!list||!status||!more)return;
+            const kind=$('mp-geometry-library-kind').value,query=$('mp-geometry-library-search').value.trim().toLocaleLowerCase();
+            $('mp-geometry-library-state-wrap').hidden=kind!=='recipes';
+            const rows=kind==='skills'?this.geometryLibraryData.skills:this.geometryLibraryData.recipes;
+            const filtered=rows.filter(item=>JSON.stringify([item.id,item.family,item.skill_id,item.surface_classes,item.features,item.operators]).toLocaleLowerCase().includes(query));
+            this.disposeRecipePreview();list.replaceChildren();
+            for(const item of filtered){
+                const li=document.createElement('li'),details=document.createElement('details'),summary=document.createElement('summary'),meta=document.createElement('span');
+                details.className='mp-geometry-library-item';
+                summary.textContent=kind==='skills'?(item.id||'Habilidad geométrica'):(item.skill_id||item.id||'Receta geométrica');
+                const statusText=kind==='skills'?'Habilidad disponible':({approved:'Aprobada',candidate:'Pendiente de revisión',rejected:'Rechazada'}[item.state]||'Sin estado');
+                meta.textContent=kind==='skills'?`${(item.surface_classes||[]).join(', ')} · v${item.version||'?'}`:`${statusText} · ${item.family||'general'} · v${item.version||1}`;
+                meta.className='mp-geometry-library-meta';
+                const pre=document.createElement('pre');pre.textContent=JSON.stringify(kind==='skills'?{
+                    id:item.id,version:item.version,surface_classes:item.surface_classes,features:item.features,operators:item.operators,
+                    parameter_contract:item.input?.properties,restrictions:item.restrictions
+                }:{
+                    id:item.id,state:item.state,family:item.family,skill_id:item.skill_id,skill_version:item.skill_version,
+                    version:item.version,parameters:item.parameters,operators:item.operators,materials:item.materials,
+                    anchors:item.anchors,constraints:item.constraints,provenance:item.provenance,sha256:item.sha256
+                },null,2).slice(0,2600);
+                details.append(summary,meta,pre);
+                if(kind==='recipes'&&item.skill_id&&['candidate','approved'].includes(item.state)){
+                    const editor=document.createElement('label'),parameters=document.createElement('textarea');
+                    const preview=document.createElement('button'),host=document.createElement('div'),feedback=document.createElement('p');
+                    editor.className='mp-geometry-library-parameter';editor.textContent='Parámetros de la variante';
+                    const isConstruction=item.skill_id==='construction_graph';
+                    parameters.rows=3;parameters.maxLength=16000;
+                    parameters.value=JSON.stringify(isConstruction?[]:(item.parameters||{}),null,2);
+                    if(isConstruction){
+                        editor.textContent='Cambios numéricos en el árbol';
+                        parameters.placeholder='[{"path":["construction","params","height"],"value":0.5}]';
+                        const graph=document.createElement('pre');
+                        graph.textContent=JSON.stringify(item.construction?.construction||{},null,2);
+                        details.append(graph);
+                    }
+                    editor.append(parameters);
+                    preview.type='button';preview.textContent='Previsualizar 3D';
+                    host.className='mp-geometry-library-preview';host.hidden=true;
+                    feedback.setAttribute('role','status');
+                    preview.onclick=()=>void this.previewRecipe(item,parameters,host,feedback);
+                    details.ontoggle=()=>{if(!details.open&&this.recipePreview?.host===host)this.disposeRecipePreview();};
+                    details.append(editor,preview,feedback,host);
+                }
+                li.append(details);list.append(li);
+            }
+            const total=rows.length,word=kind==='skills'?'habilidades':'recetas';
+            status.textContent=`${filtered.length} ${word} visibles · ${total} cargadas${kind==='recipes'&&this.geometryLibraryNextOffset!==null?' · hay más':''}.`;
+            more.hidden=kind!=='recipes'||this.geometryLibraryNextOffset===null;more.textContent='Mostrar más recetas';
+            if(!filtered.length){const empty=document.createElement('li');empty.textContent=query?'Sin coincidencias en los elementos cargados.':'No hay elementos en esta categoría.';list.append(empty);}
+        }
+        disposeRecipePreview(){
+            const preview=this.recipePreview;
+            if(!preview)return;
+            this.recipePreview=null;
+            preview.abort.abort();preview.viewer?.dispose();preview.host.hidden=true;
+        }
+        async previewRecipe(item,parameters,host,feedback){
+            this.disposeRecipePreview();
+            const job={host,abort:new AbortController()};this.recipePreview=job;
+            feedback.textContent='Construyendo variante…';
+            try{
+                const overrides=JSON.parse(parameters.value);
+                const result=await api('recipe_preview',{recipe_id:item.id,overrides,candidate:item.state==='candidate'});
+                if(this.recipePreview!==job)return;
+                const module=await import('./spatial-scene.js');
+                const preparedGeometry=await module.prepareGeometry(result.scene,{signal:job.abort.signal});
+                if(this.recipePreview!==job||!host.isConnected)return;
+                host.hidden=false;
+                job.viewer=module.mountScene(host,result.scene,{preparedGeometry,reducedMotion:true});
+                feedback.textContent=result.state==='candidate'?'Vista de prueba · pendiente de revisión':'Vista de la variante';
+                this.syncInput();
+            }catch(error){
+                if(this.recipePreview!==job)return;
+                this.disposeRecipePreview();feedback.textContent='No se pudo construir la vista: '+String(error?.message||error).slice(0,160);
+            }
+        }
         renderAnswers(){const root=$('mp-answers');root.replaceChildren();if(this.drawingGuide&&this.signaled)root.append(this.drawingCard());if(this.answerDirty){this.disposeScene();return;}const current=this.presentationQuery(),guided=this.guideQuery();const sameSel=(s1,s2)=>{if(!s1||!s2)return !s1&&!s2;if(s1.shape!==s2.shape)return false;if(s1.bounds&&s2.bounds)return s1.bounds.every((v,i)=>Math.abs(v-s2.bounds[i])<2.0);return ['points','anchor'].every(k=>JSON.stringify(s1[k])===JSON.stringify(s2[k]));};const docSel=this.doc?.selection;const matches=(this.doc?.queries||[]).filter(q=>q.revision===this.doc.revision&&(q===current||q===guided||(docSel&&sameSel(q.selection,docSel)))).slice(-5);if(current&&!matches.includes(current))matches.push(current);if(guided&&!matches.includes(guided))matches.push(guided);for(const q of matches){const visual=q===current||q===guided,card=q===current?this.presentationCard(q):q===guided?this.guideCard(q):document.createElement('p');card.classList.add('mp-answer');if(!visual)card.textContent=(q.format==='presentation'?q.presentation?.summary||q.error:q.format==='guide'?q.guide?.goal||q.error:q.response||q.error)||(q.state==='running'?'Analizando...':'Interrumpido; vuelve a preguntar.');card.title='Captura '+q.source_id.slice(0,6)+' · revisión '+q.revision;root.append(card);}this.queueView();}
         presentationQuery(){
             const d=this.doc,last=this.answerDirty?null:d?.queries?.findLast(q=>q.revision===d.revision&&q.state==='completed');
@@ -573,10 +691,11 @@
             if(q.repairs)card.append(el('small','La respuesta del modelo no pasó la validación y Axx le pidió corregirla ('+q.repairs+' reintento).','mp-visual-fidelity'));
             for(const warning of q.warnings||[]){const note=el('p','⚠ '+warning,'mp-visual-fidelity');note.setAttribute('role','note');card.append(note);}
             if(q.usage){const u=q.usage,parts=['entrada nueva '+(u.input_tokens??0),'salida '+(u.output_tokens??0)];if(u.cache_read_input_tokens)parts.push('caché leída '+u.cache_read_input_tokens);if(u.cache_creation_input_tokens)parts.push('caché escrita '+u.cache_creation_input_tokens);if(q.cost_usd>0)parts.push('≈ '+q.cost_usd.toFixed(3)+' USD (estimado)');card.append(el('small','Tokens · '+parts.join(' · '),'mp-visual-fidelity'));}
-            const diagram=p.diagram||(!p.scene&&p.steps.length>1?{nodes:p.steps.map((step,i)=>({id:'d'+(i+1),label:step.title,step_id:step.id,bounds:[i%2?.55:.07,.06+Math.floor(i/2)*.23,.38,.16]})),edges:p.steps.slice(1).map((_,i)=>({from:'d'+(i+1),to:'d'+(i+2),label:'paso'}))}:null);
+            if(p.scene&&!p.diagram&&p.steps.some(step=>step.focus?.length)&&!this.visualModule)this.loadVisual();
+            const diagram=p.diagram||this.visualModule?.storyDiagram(p,player.index,player.picked)||(!p.scene&&p.steps.length>1?{nodes:p.steps.map((step,i)=>({id:'d'+(i+1),label:step.title,step_id:step.id,bounds:[i%2?.55:.07,.06+Math.floor(i/2)*.23,.38,.16]})),edges:p.steps.slice(1).map((_,i)=>({from:'d'+(i+1),to:'d'+(i+2),label:'paso'}))}:null);
             if(diagram){
                 const surface=el('div',null,'mp-diagram');card.append(surface);
-                if(this.visualModule)this.visualModule.renderDiagram(surface,diagram,p.steps[player.index].id,(id,node)=>this.seekPresentation(p.steps.findIndex(s=>s.id===id),node?.object_id&&p.scene?.objects.some(o=>o.id===node.object_id)?node.object_id:null),p.diagram?node=>void this.editDiagramNode(q,node):null);
+                if(this.visualModule)this.visualModule.renderDiagram(surface,diagram,p.steps[player.index].id,(id,node)=>this.seekPresentation(p.steps.findIndex(s=>s.id===id),node?.object_id&&p.scene?.objects.some(o=>o.id===node.object_id)?node.object_id:null),p.diagram?node=>void this.editDiagramNode(q,node):null,player.picked);
                 else this.loadVisual();
             }
             if(p.overlays&&!this.visualModule)this.loadVisual();

@@ -534,22 +534,28 @@ def _normalized(value, count, name):
     return list(value)
 
 
-def _diagram(value, steps, object_ids=(), *, max_nodes=16, max_edges=24):
+def _diagram(value, steps, object_ids=(), *, max_nodes=16, max_edges=24, auto_layout=False):
     _closed(value, ('nodes', 'edges'), name='Diagrama')
     if not isinstance(value['nodes'], list) or not 2 <= len(value['nodes']) <= max_nodes:
         raise PlanError(f'El diagrama admite entre 2 y {max_nodes} nodos.')
     nodes, ids = [], set()
     for node in value['nodes']:
-        _closed(node, ('id', 'label', 'step_id', 'bounds'), ('object_id',), name='Nodo')
+        required = ('id', 'label', 'step_id') if auto_layout else ('id', 'label', 'step_id', 'bounds')
+        optional = ('object_id', 'bounds') if auto_layout else ('object_id',)
+        _closed(node, required, optional, name='Nodo')
         if node.get('object_id') is not None and node['object_id'] not in object_ids:
             raise PlanError('object_id de un nodo debe nombrar una pieza existente de la escena.')
         if (not isinstance(node['id'], str) or not re.fullmatch(r'd[0-9]{1,3}', node['id']) or node['id'] in ids
                 or not isinstance(node['step_id'], str) or node['step_id'] not in steps):
             raise PlanError('Nodo duplicado, identificador inválido o paso desconocido.')
-        x, y, width, height = _normalized(node['bounds'], 4, 'bounds')
-        if width < .03 or height < .03 or x + width > 1 or y + height > 1:
-            raise PlanError('El nodo debe ocupar una región visible dentro del diagrama.')
-        ids.add(node['id']); nodes.append({**node, 'label': _text(node['label'], 'label', 100), 'bounds': [x, y, width, height]})
+        clean = {**node, 'label': _text(node['label'], 'label', 100)}
+        if 'bounds' in node:
+            x, y, width, height = _normalized(node['bounds'], 4, 'bounds')
+            if width < .03 or height < .03 or x + width > 1 or y + height > 1:
+                raise PlanError('El nodo debe ocupar una región visible dentro del diagrama.')
+            clean['bounds'] = [x, y, width, height]
+        ids.add(node['id'])
+        nodes.append(clean)
     if not isinstance(value['edges'], list) or len(value['edges']) > max_edges:
         raise PlanError(f'El diagrama admite hasta {max_edges} enlaces.')
     edges = []
@@ -558,8 +564,8 @@ def _diagram(value, steps, object_ids=(), *, max_nodes=16, max_edges=24):
         if edge['from'] not in ids or edge['to'] not in ids or edge['from'] == edge['to']:
             raise PlanError('El enlace requiere dos nodos existentes distintos.')
         edges.append({**edge, 'label': _text(edge['label'], 'label', 80)})
-    if diagram_overlaps(nodes):
-        nodes = layout_diagram(nodes, edges)  # the model's own bounds overlapped: lay the flow out deterministically
+    if any('bounds' not in node for node in nodes) or diagram_overlaps(nodes):
+        nodes = layout_diagram(nodes, edges)
     return {'nodes': nodes, 'edges': edges}
 
 

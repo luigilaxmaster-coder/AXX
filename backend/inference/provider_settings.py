@@ -91,7 +91,8 @@ def public_entries(config):
     return [{k: p.get(k) for k in ('name', 'kind', 'base_url', 'model', 'enabled', 'protocol', 'billing_allowed',
                                  'free_confirmed', 'capabilities', 'tasks', 'context_window', 'image_context_tokens',
                                  'task_priority', 'quota_scope_id', 'scope_limit', 'gateway_free_model_ids',
-                                 'gateway_attempt_limit', 'gateway_timeout_ms', 'gateway_profile_verified', 'gateway_keyless', 'candidate_only')}
+                                 'gateway_attempt_limit', 'gateway_timeout_ms', 'gateway_profile_verified', 'gateway_keyless', 'candidate_only',
+                                 'fallback_models', 'specialization', 'quality_profile', 'temperature', 'retries', 'budget_mode')}
             | {'cost_evidence': p.get('cost_evidence', 'unknown'), 'route_kind': p.get('route_kind', 'unknown')}
             | {'profile_id': profile_id(p), 'source_context_eligible': source_context_reason(p) == 'eligible',
                'source_context_reason': source_context_reason(p), 'allow_sensitive': p.get('allow_sensitive') is True}
@@ -163,19 +164,25 @@ def save(body, adapter, config_path):
         if re.fullmatch(r'[0-9a-fA-F]{24,}\.[A-Za-z0-9_-]{16,}', model) or model.startswith(('sk-', 'AIza')):
             raise ValueError('Ese valor parece una clave de API. Pégala en Clave de API y selecciona un modelo de la lista.')
         config = copy.deepcopy(adapter.config)
-        old = next((p for p in config.get('providers', []) if p['name'] == name), None)
+        rename_from = str(body.get('rename_from') or '').strip()
+        old = next((p for p in config.get('providers', []) if p['name'] == (rename_from or name)), None)
+        if rename_from and rename_from != name and any(p['name'] == name for p in config.get('providers', [])):
+            raise ValueError('Ya existe otro perfil con ese nombre.')
         if old and (old['base_url'] != url or old.get('protocol', 'openai') != protocol):
             raise ValueError('Para cambiar el servidor, crea una conexión con otro nombre y su propia clave')
         key = str(body.get('api_key') or '').strip()
         if len(key) > 8192 or any(ord(c) < 32 for c in key):
             raise ValueError('Clave inválida')
-        env = old['api_key_env'] if old else 'AXX_API_' + hashlib.sha256(name.encode()).hexdigest()[:24].upper()
+        inherit_from = str(body.get('inherit_key_from') or '').strip()
+        inherited = next((p for p in config.get('providers', []) if p['name'] == inherit_from and p['base_url'] == url and p.get('protocol', 'openai') == protocol), None) if inherit_from else None
+        env = old['api_key_env'] if old else (inherited['api_key_env'] if inherited else 'AXX_API_' + hashlib.sha256(name.encode()).hexdigest()[:24].upper())
         local = local_address(urllib.parse.urlsplit(url).hostname)
         # Legacy manual eligibility; automatic mode also requires explicit downstream cost evidence.
         free = local or (kind == 'openrouter' and (model.endswith(':free') or model == 'openrouter/free'))
         model_lower = model.lower()
         is_vision = (protocol == 'anthropic' or kind == 'gemini'
                      or (kind == 'openai' and any(m in model_lower for m in ('gpt-4', 'o1', 'o3', 'o4')))
+                     or (kind == 'ollama_cloud' and any(m in model_lower for m in ('gemma4', 'glm-5.4', 'glm-5.3-flash', 'kimi-k3', 'kimi-k2', 'deepseek-v4.1', 'mistral-large-4', 'mimo-v2.6', 'minimax-m3', 'hy4', 'muse-spark', 'inkling', 'clef')))
                      or any(k in model_lower for k in ('vision', 'vl', 'llava', 'minicpm', 'pixtral', 'qwen2-vl', 'qwen2.5-vl')))
         capabilities = list(old['capabilities']) if old and old['model'] == model else (['text', 'vision'] if is_vision else ['text'])
         entry = dict(enabled=True, free_confirmed=free, billing_allowed=False, daily_attempt_limit=1000,
@@ -209,14 +216,16 @@ def save(body, adapter, config_path):
             entry['allow_sensitive'] = body['allow_sensitive']
         for field in ('enabled', 'free_confirmed', 'billing_allowed', 'cost_evidence', 'route_kind', 'capabilities',
                       'tasks', 'context_window', 'image_context_tokens', 'task_priority', 'gateway_free_model_ids',
-                      'prompt_caching', 'cache_ttl', 'cache_control'):
+                      'prompt_caching', 'cache_ttl', 'cache_control',
+                      'fallback_models', 'specialization', 'quality_profile', 'temperature', 'retries', 'budget_mode'):
             if field in body:
                 entry[field] = body[field]
         # route_kind is also part of the recipient identity. A changed route
         # cannot inherit consent unless the human explicitly supplied it.
         if old and profile_id(old) != profile_id(entry) and 'allow_sensitive' not in body:
             entry['allow_sensitive'] = False
-        config['providers'] = [entry if p['name'] == name else p for p in config.get('providers', [])]
+        match_name = rename_from or name
+        config['providers'] = [entry if p['name'] == match_name else p for p in config.get('providers', [])]
         if not old:
             config['providers'].append(entry)
         if kind == 'freellmapi':
@@ -247,8 +256,16 @@ def save(body, adapter, config_path):
             directory.mkdir(parents=True, exist_ok=True)
             secret_path = directory / (env + '.bin')
             tmp = secret_path.with_suffix('.tmp')
-            tmp.write_bytes(_dpapi_encrypt(key.encode('utf-8')))
-            tmp.replace(secret_path)
+            encrypted = _dpapi_encrypt(key.encode('utf-8'))
+            # Verify what will survive a restart before replacing a saved key.
+            # Never return or log the decrypted value.
+            try:
+                tmp.write_bytes(encrypted)
+                if _dpapi_decrypt(tmp.read_bytes()) != key.encode('utf-8'):
+                    raise ValueError('No se pudo verificar la clave cifrada; se conserva la anterior.')
+                tmp.replace(secret_path)
+            finally:
+                tmp.unlink(missing_ok=True)
             os.environ[env] = key
         path = Path(config_path)
         path.parent.mkdir(parents=True, exist_ok=True)
