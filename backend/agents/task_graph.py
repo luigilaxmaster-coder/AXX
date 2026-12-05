@@ -240,6 +240,7 @@ class TaskGraphEngine:
         self.max_delegate_depth = max(0, min(int(max_delegate_depth), 8))
         self.clock = clock or (lambda: int(time.time() * 1000))
         self.lock = threading.RLock()
+        self._active_dispatches: dict[str, threading.Event] = {}
         self._persistent_conn: sqlite3.Connection | None = None
         if self.db_path == ':memory:':
             self._persistent_conn = sqlite3.connect(':memory:', check_same_thread=False, cached_statements=0)
@@ -316,6 +317,12 @@ class TaskGraphEngine:
                 db.execute(
                     'CREATE INDEX IF NOT EXISTS idx_task_graph_nodes_run ON task_graph_nodes(run_id, state)'
                 )
+                db.execute('BEGIN IMMEDIATE')
+                columns = {row['name'] for row in db.execute('PRAGMA table_info(task_graph_nodes)')}
+                if 'cancel_requested' not in columns:
+                    db.execute('ALTER TABLE task_graph_nodes ADD COLUMN cancel_requested INTEGER NOT NULL DEFAULT 0')
+                if 'executor_managed' not in columns:
+                    db.execute('ALTER TABLE task_graph_nodes ADD COLUMN executor_managed INTEGER NOT NULL DEFAULT 0')
 
     def close(self) -> None:
         with self.lock:
@@ -514,6 +521,7 @@ class TaskGraphEngine:
             'lease_id': row['lease_id'],
             'operation_id': row['operation_id'],
             'dispatched': bool(row['dispatched']),
+            'cancel_requested': bool(row['cancel_requested']),
             'result': json.loads(row['result_json']),
             'evidence': json.loads(row['evidence_json']),
             'unverified_items': json.loads(row['unverified_items_json']),
@@ -576,6 +584,7 @@ class TaskGraphEngine:
         lease_id: str,
         operation_id: str | None = None,
         _validate_admission: Callable[[sqlite3.Connection], None] | None = None,
+        _executor_managed: bool = False,
     ) -> dict[str, Any]:
         """Transition ready -> leased -> running, persisting operation_id BEFORE dispatch (I-03)."""
         _validate_id(task_id, 'task_id')
@@ -613,10 +622,11 @@ class TaskGraphEngine:
                 db.execute(
                     '''
                     UPDATE task_graph_nodes
-                    SET state='running', lease_id=?, operation_id=?, attempt=?, dispatched=1, updated_at_ms=?
+                    SET state='running', lease_id=?, operation_id=?, attempt=?, dispatched=1,
+                        executor_managed=?, updated_at_ms=?
                     WHERE task_id=?
                     ''',
-                    (lease_id, op_id, attempt, now, task_id),
+                    (lease_id, op_id, attempt, int(_executor_managed), now, task_id),
                 )
                 db.execute(
                     "UPDATE task_graph_runs SET status='running', updated_at_ms=? WHERE run_id=?",
@@ -648,15 +658,31 @@ class TaskGraphEngine:
             raise TaskGraphError(f'Task {task_id} has no registered tool_name for ActionExecutor')
         # A rejected delivery mode must leave the task available for its first valid dispatch.
         mode = resolve_mode(tool_name, delivery_mode)
-        with _approval_gate if _approval_gate is not None else nullcontext():
+        cancelled = threading.Event()
+        with (_approval_gate if _approval_gate is not None else nullcontext()), self.lock:
             node = self.lease_and_start_task(task_id, lease_id=lease_id, operation_id=operation_id,
-                                             _validate_admission=_validate_admission)
-        receipt = self.action_executor.execute_action(
-            tool_name,
-            inputs,
-            operation_id=node['operation_id'],
-            delivery_mode=mode,
-        )
+                                             _validate_admission=_validate_admission, _executor_managed=True)
+            self._active_dispatches[task_id] = cancelled
+        try:
+            try:
+                receipt = self.action_executor.execute_action(
+                    tool_name, inputs, operation_id=node['operation_id'], delivery_mode=mode, cancel_event=cancelled,
+                )
+            except Exception:
+                with self.lock:
+                    if self.get_task(task_id)['cancel_requested']:
+                        return self._finish_requested_cancel(task_id, None)
+                raise
+            with self.lock:
+                if self.get_task(task_id)['cancel_requested'] or receipt.get('state') == 'cancelled':
+                    return self._finish_requested_cancel(task_id, receipt)
+                return self._record_dispatch_result(task_id, node, receipt)
+        finally:
+            with self.lock:
+                if self._active_dispatches.get(task_id) is cancelled:
+                    del self._active_dispatches[task_id]
+
+    def _record_dispatch_result(self, task_id, node, receipt):
         exec_state = receipt.get('state')
         if exec_state == 'succeeded' and receipt.get('postconditions_passed') is True:
             return self.submit_for_verification(
@@ -671,6 +697,40 @@ class TaskGraphEngine:
             error=receipt.get('error') or f'Executor returned state={exec_state}',
             repairable=bool(node['is_pure']),
         )
+
+    @staticmethod
+    def _cancel_outcome(receipt):
+        if receipt is None or receipt.get('state') == 'unknown' or receipt.get('effect_status') == 'unknown':
+            return 'unknown'
+        if receipt.get('effect_status') in ('confirmed', 'partial') or (
+                receipt.get('state') == 'succeeded' and receipt.get('postconditions_passed') is True):
+            return 'cancelled_with_effects'
+        if receipt.get('dispatch_status') == 'not_attempted' or receipt.get('preconditions_passed') is False:
+            return 'cancelled'
+        return 'unknown'
+
+    def _finalize_cancel(self, db, row, receipt, now):
+        state = self._cancel_outcome(receipt)
+        evidence = json.loads(row['evidence_json'])
+        if receipt is not None:
+            evidence['executor_receipt'] = {
+                key: receipt[key] for key in ('operation_id', 'state', 'dispatch_status', 'effect_status') if key in receipt
+            }
+        reason = row['error_text'] or 'Executor reported cancellation'
+        if state == 'unknown':
+            reason = 'Cancellation requested; inspect the effect before retrying. ' + reason
+        db.execute('UPDATE task_graph_nodes SET state=?, evidence_json=?, error_text=?, updated_at_ms=? WHERE task_id=?',
+                   (state, json.dumps(evidence, ensure_ascii=False), reason[:1000], now, row['task_id']))
+        return state
+
+    def _finish_requested_cancel(self, task_id, receipt):
+        now = self.clock()
+        with self.lock, self._connect() as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            row = db.execute('SELECT * FROM task_graph_nodes WHERE task_id=?', (task_id,)).fetchone()
+            self._finalize_cancel(db, row, receipt, now)
+            self._refresh_run_status(db, row['run_id'], now)
+        return self.get_task(task_id)
 
     def submit_for_verification(
         self,
@@ -753,6 +813,9 @@ class TaskGraphEngine:
                 row = db.execute('SELECT * FROM task_graph_nodes WHERE task_id=?', (task_id,)).fetchone()
                 if not row:
                     raise TaskGraphError(f'Task not found: {task_id}')
+                if row['state'] == 'cancelled_with_effects' and row['executor_managed'] and row['cancel_requested']:
+                    db.execute('COMMIT')
+                    return self._row_to_node(row)
                 if row['state'] != 'verifying':
                     raise InvalidTaskTransitionError(
                         f'Prohibited completion without verifying phase: task {task_id} is in state {row["state"]}'
@@ -826,7 +889,7 @@ class TaskGraphEngine:
         return self.get_task(task_id)
 
     def cancel_task(self, task_id: str, *, reason: str = 'Cancelled by user') -> dict[str, Any]:
-        """Cancel a task: pre-dispatch becomes 'cancelled'; post-dispatch becomes 'cancelled_with_effects' or 'unknown'."""
+        """Signal an active executor task and wait for receipt evidence before claiming an outcome."""
         _validate_id(task_id, 'task_id')
         now = self.clock()
         with self.lock, self._connect() as db:
@@ -838,12 +901,23 @@ class TaskGraphEngine:
                 if row['state'] in TERMINAL_TASK_STATES:
                     db.execute('COMMIT')
                     return self._row_to_node(row)
-                if row['dispatched'] and not row['is_pure']:
+                if row['executor_managed'] and row['state'] in ('running', 'interrupted'):
+                    if not row['cancel_requested']:
+                        db.execute('UPDATE task_graph_nodes SET cancel_requested=1, error_text=?, updated_at_ms=? WHERE task_id=?',
+                                   (str(reason)[:1000], now, task_id))
+                    db.execute('COMMIT')
+                    event = self._active_dispatches.get(task_id)
+                    if event is not None:
+                        event.set()
+                    return self.get_task(task_id)
+                if row['executor_managed'] and row['state'] == 'verifying':
+                    target_state = 'cancelled_with_effects'
+                elif row['dispatched'] and not row['is_pure']:
                     target_state = 'cancelled_with_effects'
                 else:
                     target_state = 'cancelled'
                 db.execute(
-                    'UPDATE task_graph_nodes SET state=?, error_text=?, updated_at_ms=? WHERE task_id=?',
+                    'UPDATE task_graph_nodes SET state=?, cancel_requested=1, error_text=?, updated_at_ms=? WHERE task_id=?',
                     (target_state, str(reason)[:1000], now, task_id),
                 )
                 self._refresh_run_status(db, row['run_id'], now)
@@ -860,7 +934,8 @@ class TaskGraphEngine:
         requeued_safe: list[str] = []
         completed_from_journal: list[str] = []
 
-        with self.lock, self._connect() as db:
+        executor_gate = self.action_executor.lock if self.action_executor is not None else nullcontext()
+        with executor_gate, self.lock, self._connect() as db:
             db.execute('BEGIN IMMEDIATE')
             try:
                 query = "SELECT * FROM task_graph_nodes WHERE state IN ('leased', 'running', 'interrupted')"
@@ -872,6 +947,8 @@ class TaskGraphEngine:
                 affected_runs = set()
                 for row in rows:
                     tid = row['task_id']
+                    if tid in self._active_dispatches:
+                        continue
                     affected_runs.add(row['run_id'])
                     op_id = row['operation_id']
                     journal_entry = (
@@ -879,7 +956,10 @@ class TaskGraphEngine:
                         if (self.action_executor is not None and op_id)
                         else None
                     )
-                    if not row['dispatched'] and journal_entry is None:
+                    if row['executor_managed'] and row['cancel_requested']:
+                        if self._finalize_cancel(db, row, journal_entry, now) == 'unknown':
+                            reconciled_unknown.append(tid)
+                    elif not row['dispatched'] and journal_entry is None:
                         db.execute(
                             "UPDATE task_graph_nodes SET state='ready', lease_id=NULL, updated_at_ms=? WHERE task_id=?",
                             (now, tid),

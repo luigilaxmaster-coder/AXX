@@ -1595,7 +1595,9 @@ class EvolutionHTTP:
                 if verdict.get('verified'):
                     final_node = self.rt.task_graph.complete_verified_task(task_id, verifier_evidence=verdict)
                 else:
-                    final_node = verifying_node | {'verifier_verdict': verdict}
+                    final_node = self.rt.task_graph.get_task(task_id)
+                    if final_node['state'] == 'verifying':
+                        final_node = final_node | {'verifier_verdict': verdict}
             else:
                 final_node = verifying_node
             self.handler._send_json(200, {'task': final_node})

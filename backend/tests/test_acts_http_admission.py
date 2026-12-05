@@ -1,11 +1,14 @@
 """Exercise the Acts approval and execution contract on a local HTTP instance."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
 
 from backend.memory import task_memory
+from backend.agents.task_graph import TaskGraphEngine
 from backend.tests.test_evolution3_full_functional_audit import (
     _HttpTestClient, _start_bound_server, _stop_bound_server,
 )
@@ -171,3 +174,141 @@ class ActsHttpAdmissionTests(unittest.TestCase):
         self.assertEqual(self.runtime.task_graph.get_task('review-task')['attempt'], 1)
         self.assertEqual(len(self.executor.list_operations()), 1)
         self.assertEqual(self.effect.read_text(encoding='utf-8'), self.params['content'])
+
+    def test_cancel_before_lease_keeps_attempt_zero(self):
+        self.approve()
+        node = self.post('runs/cancel', {'task_id': 'review-task'})['task']
+        self.assertEqual((node['state'], node['attempt']), ('cancelled', 0))
+        self.execute(status=400)
+        self.assertIsNone(self.executor.get_operation('review-op'))
+        self.assertFalse(self.effect.exists())
+
+    def _cancel_at_executor_boundary(self, *, after_effect):
+        self.approve()
+        at_boundary = threading.Event()
+        allow_return = threading.Event()
+        actual_execute = self.executor.execute_action
+
+        def wait_at_boundary(*args, **kwargs):
+            receipt = actual_execute(*args, **kwargs) if after_effect else None
+            at_boundary.set()
+            if not allow_return.wait(timeout=10):
+                raise TimeoutError('Cancellation test did not release the executor')
+            return receipt if after_effect else actual_execute(*args, **kwargs)
+
+        self.executor.execute_action = wait_at_boundary
+        self.addCleanup(setattr, self.executor, 'execute_action', actual_execute)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            dispatch = pool.submit(self.execute)
+            try:
+                self.assertTrue(at_boundary.wait(timeout=5))
+                cancel = pool.submit(self.post, 'runs/cancel', {'task_id': 'review-task'})
+                pending = cancel.result(timeout=5)['task']
+                self.assertEqual(pending['state'], 'running')
+                self.assertTrue(pending['cancel_requested'])
+                repeated = self.post('runs/cancel', {'task_id': 'review-task'})['task']
+                self.assertEqual(repeated, pending)
+            finally:
+                allow_return.set()
+            outcome = dispatch.result(timeout=10)['task']
+        return outcome, self.executor.get_operation('review-op')
+
+    def test_cancel_after_lease_before_executor_dispatch_prevents_the_real_write(self):
+        outcome, receipt = self._cancel_at_executor_boundary(after_effect=False)
+        self.assertEqual((outcome['state'], outcome['attempt']), ('cancelled', 1))
+        self.assertEqual(receipt['dispatch_status'], 'not_attempted')
+        self.assertFalse(self.effect.exists())
+
+    def test_cancel_after_verified_write_preserves_the_real_effect_and_receipt(self):
+        outcome, receipt = self._cancel_at_executor_boundary(after_effect=True)
+        self.assertEqual((outcome['state'], outcome['attempt']), ('cancelled_with_effects', 1))
+        self.assertEqual(receipt['effect_status'], 'confirmed')
+        self.assertEqual(outcome['evidence']['executor_receipt']['operation_id'], receipt['operation_id'])
+        self.assertEqual(self.effect.read_text(encoding='utf-8'), self.params['content'])
+        self.execute(status=403)
+        self.assertEqual(len(self.executor.list_operations()), 1)
+
+    def test_cancel_during_independent_verification_keeps_the_observed_effect(self):
+        self._cancel_during_verification('axx-verifier')
+
+    def test_cancel_and_negative_verdict_returns_cancelled_with_effects(self):
+        self._cancel_during_verification('axx-builder')
+
+    def _cancel_during_verification(self, verifier_agent_id):
+        self.approve()
+        actual_verify = self.runtime.verifier.verify_task
+
+        def cancel_before_verification(*args, **kwargs):
+            cancelled = self.post('runs/cancel', {'task_id': 'review-task'})['task']
+            self.assertEqual(cancelled['state'], 'cancelled_with_effects')
+            return actual_verify(*args, **kwargs)
+
+        self.runtime.verifier.verify_task = cancel_before_verification
+        self.addCleanup(setattr, self.runtime.verifier, 'verify_task', actual_verify)
+        outcome = self.execute(verifier_agent_id=verifier_agent_id)['task']
+        self.assertEqual(outcome['state'], 'cancelled_with_effects')
+        self.assertTrue(self.executor.get_operation('review-op')['postconditions_passed'])
+
+    def test_recovery_of_pending_cancel_without_receipt_blocks_redispatch(self):
+        self.approve()
+        graph = self.runtime.task_graph
+        graph.lease_and_start_task('review-task', lease_id='prior-dispatch', operation_id='review-op',
+                                   _executor_managed=True)
+        self.assertTrue(self.post('runs/cancel', {'task_id': 'review-task'})['task']['cancel_requested'])
+        reopened = TaskGraphEngine(graph.db_path, action_executor=self.executor)
+        self.addCleanup(reopened.close)
+        summary = reopened.reconcile_after_crash('review-run')
+        self.assertEqual(summary['reconciled_unknown'], ['review-task'])
+        self.assertEqual(summary['requeued_safe'], [])
+        self.assertEqual(reopened.get_task('review-task')['state'], 'unknown')
+        self.assertFalse(self.effect.exists())
+
+    def test_recovery_preserves_confirmed_effect_under_pending_cancel(self):
+        self.approve()
+        graph = self.runtime.task_graph
+        graph.lease_and_start_task('review-task', lease_id='prior-dispatch', operation_id='review-op',
+                                   _executor_managed=True)
+        receipt = self.executor.execute_action('file_artifact_writer', self.params, operation_id='review-op')
+        self.assertEqual(receipt['effect_status'], 'confirmed')
+        self.assertTrue(self.post('runs/cancel', {'task_id': 'review-task'})['task']['cancel_requested'])
+        reopened = TaskGraphEngine(graph.db_path, action_executor=self.executor)
+        self.addCleanup(reopened.close)
+        summary = reopened.reconcile_after_crash('review-run')
+        self.assertEqual(summary['completed_from_journal'], [])
+        self.assertEqual(summary['reconciled_unknown'], [])
+        recovered = reopened.get_task('review-task')
+        self.assertEqual(recovered['state'], 'cancelled_with_effects')
+        self.assertEqual(recovered['evidence']['executor_receipt']['effect_status'], 'confirmed')
+        self.assertEqual(self.effect.read_text(encoding='utf-8'), self.params['content'])
+        self.assertEqual(len(self.executor.list_operations()), 1)
+
+    def test_process_exit_after_cancel_intent_reconciles_the_committed_receipt(self):
+        graph = self.runtime.task_graph
+        worker = '''
+import os
+from pathlib import Path
+import sys
+from backend.actions.executor import ActionExecutor
+from backend.agents.task_graph import TaskGraphEngine
+
+db_path, workspace = map(Path, sys.argv[1:])
+executor = ActionExecutor(db_path=db_path, workspace_root=workspace)
+graph = TaskGraphEngine(db_path, action_executor=executor)
+graph.lease_and_start_task('review-task', lease_id='child-lease', operation_id='review-op',
+                           _executor_managed=True)
+receipt = executor.execute_action('file_artifact_writer', {'path': 'artifact.txt', 'content': 'approved text'},
+                                  operation_id='review-op')
+assert receipt['postconditions_passed'] is True
+assert graph.cancel_task('review-task')['cancel_requested'] is True
+os._exit(19)
+'''
+        child = subprocess.run([sys.executable, '-c', worker, graph.db_path, str(self.executor.workspace_root)],
+                               capture_output=True, text=True, timeout=15, check=False)
+        self.assertEqual(child.returncode, 19, child.stderr)
+        self.assertEqual(graph.get_task('review-task')['state'], 'running')
+        self.post('runs/reconcile', {'run_id': 'review-run', 'conversation_id': 'review-chat',
+                                     'lead_agent_id': 'axx-lead'})
+        node = graph.get_task('review-task')
+        self.assertEqual((node['state'], node['attempt']), ('cancelled_with_effects', 1))
+        self.assertEqual(self.effect.read_text(encoding='utf-8'), self.params['content'])
+        self.assertEqual(len(self.executor.list_operations()), 1)
