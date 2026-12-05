@@ -124,6 +124,27 @@
       "log_ref": "build/nexus-integration/vie-quality-tests.log",
       "log_sha256": "660d6474a4aba0dec05995d29868b7f362643b150b2290a6bde508b62fc1a28",
       "limitations": "Fixture/source tests; no unseen domain, user visual approval, Windows native or performance acceptance."
+    },
+    {
+      "id": "COMPANION-CAND-01",
+      "command": "python scripts/validate_companion.py --output build/nexus-integration/companion-validation.json",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "97a70f3fd49afa26edac016c06cd4001194c24d7",
+      "level": "SOURCE_COMPATIBILITY",
+      "status": "PASS",
+      "counts": {
+        "contract": 15,
+        "renderer_build_exit": 0,
+        "backend_ran": 155,
+        "backend_skipped": 1,
+        "browser_ran": 89,
+        "desktop_file_selector_ran": 8
+      },
+      "log_ref": "build/nexus-integration/companion-validation.log",
+      "log_sha256": "4C6009EDA730C060D08D6FE42ABE6A4CE1C718F6CCA152EAEE8355F9223817D9",
+      "receipt_ref": "build/nexus-integration/companion-validation.json",
+      "receipt_sha256": "31A40029D6CF0EB67190B8DBCB328DA5593F082E9ED3A14CD33CAD0B46BDB239",
+      "limitations": "Source compatibility receipt with hashed inputs; physical validation explicitly separate. No install, Android APK/signature/device acceptance, provider-live, soak, performance, unseen-domain visual acceptance, or release."
     }
   ]
 }
