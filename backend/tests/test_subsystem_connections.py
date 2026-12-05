@@ -1,0 +1,78 @@
+"""Exercise declared assembly constraints through subsystem composition."""
+import copy
+import unittest
+
+from backend.presentation_plan import PlanError
+from backend.spatial.assembly_generation import compose_assembly, validate_design, validate_subsystem
+
+
+def design():
+    return validate_design({
+        'title': 'Ensamblaje de referencia', 'summary': 'Dos grupos con conexiones declaradas.',
+        'subsystems': [
+            {'key': 'a1', 'name': 'Circuito', 'purpose': 'Enlazar dos puertos.',
+             'components': ['Puertos'], 'position': [0, 0, 0], 'size': [4, 2, 2]},
+            {'key': 'a2', 'name': 'Soporte', 'purpose': 'Sostener el conjunto.',
+             'components': ['Soporte'], 'position': [0, 0, 0], 'size': [1, 1, 1]},
+        ],
+        'steps': [{'id': f's{i}', 'title': f'Paso {i}', 'body': 'Representación conceptual.',
+                   'narration': 'Funcionamiento ilustrativo.', 'basis': 'assumed', 'focus_groups': ['a1']}
+                  for i in range(1, 5)],
+    })
+
+
+def box(oid, position):
+    return {'id': oid, 'label': 'Puerto', 'shape': 'box', 'size': [.5, .5, .5],
+            'position': position, 'color': '#8196a2'}
+
+
+def circuit():
+    return {
+        'objects': [box('o1', [0, 0, 0]), box('o2', [2, 0, 0]),
+                    {'id': 'o3', 'label': 'Conducto', 'shape': 'procedural',
+                     'size': [2, .1, .1], 'position': [0, 0, 0], 'color': '#8196a2',
+                     'geometry': {'op': 'sweep', 'path': [[0, 0, 0], [2, 0, 0]], 'radius': .03}}],
+        'component_bindings': {'Puertos': ['o1', 'o2', 'o3']},
+        'constraints': [{'id': 'a1-c1', 'kind': 'attach', 'object_id': 'o2', 'target_id': 'o1',
+                         'offset': [2, 0, 0]}],
+        'connections': [{'id': 'a1-wire', 'object_id': 'o3', 'kind': 'tube',
+                         'from': {'object_id': 'o1', 'anchor': [0, 0, 0], 'connector_type': 'water'},
+                         'to': {'object_id': 'o2', 'anchor': [0, 0, 0], 'connector_type': 'water'},
+                         'radius': .03}],
+    }
+
+
+class SubsystemConnectionsTests(unittest.TestCase):
+    def setUp(self):
+        self.design = design()
+
+    def test_constraints_and_connections_survive_composition(self):
+        raw = circuit()
+        first = validate_subsystem(raw, self.design, self.design['subsystems'][0], 0, 24, require_bindings=True)
+        second = validate_subsystem({'objects': [box('o101', [0, -1, 0])],
+                                     'component_bindings': {'Soporte': ['o101']}},
+                                    self.design, self.design['subsystems'][1], 1, 24, require_bindings=True)
+        plan = compose_assembly(self.design, [first, second])
+        self.assertEqual(plan['scene']['constraints'][0]['id'], 'a1-c1')
+        self.assertEqual(plan['scene']['connections'][0]['id'], 'a1-wire')
+        wire = next(o for o in plan['scene']['objects'] if o['id'] == 'o3')
+        self.assertEqual(wire['geometry']['path'][0], [0, 0, 0])
+        self.assertEqual(wire['geometry']['path'][-1], [2, 0, 0])
+        self.assertNotIn('engineering_verified', plan['scene'])
+        self.assertEqual(raw, circuit(), 'Validation must not mutate the original source.')
+
+    def test_unknown_endpoints_and_repeated_ids_fail(self):
+        bad = circuit()
+        bad['connections'][0]['to']['object_id'] = 'o101'
+        with self.assertRaises(PlanError):
+            validate_subsystem(bad, self.design, self.design['subsystems'][0], 0, 24, require_bindings=True)
+        first = validate_subsystem(circuit(), self.design, self.design['subsystems'][0], 0, 24, require_bindings=True)
+        second = copy.deepcopy(first)
+        with self.assertRaisesRegex(PlanError, 'duplicado'):
+            compose_assembly(self.design, [first, second])
+        with self.assertRaisesRegex(PlanError, 'exactamente'):
+            compose_assembly(self.design, [first])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -49,3 +49,8 @@ Siguiente tarea: terminar resultado de AXX-CORE-01, validar handoff, hacer diff 
 - Meta documenta WhatsApp Business Platform/Cloud API con número Business, permisos y webhooks; esto no equivale a automatización genérica de cuenta personal: https://developers.facebook.com/documentation/business-messaging/whatsapp/overview
 - No se consultaron cuentas reales. Estos contratos no acreditan que AXX tenga OAuth, bot, scopes, cuotas o integración operacional.
 - Las 31 referencias de benchmark aún requieren verificación oficial individual, fecha, capacidad y método comparable.
+
+## Actualización posterior: integración candidata en curso
+A petición del usuario se inició rama aislada codex/axx-nexus-core-convergence desde main. El commit de auditoría se aplicó, OMNIS se fusionó y VIE se está integrando. Las cuatro colisiones fueron resueltas preservando renderer performance cap, VIE geometry/inspection, provider receipts y Vault binding. El test encontró una declaración exportada perdida; se restauró antes de completar E2E.
+Recibos candidatos: core 108/108, three-pillars 5/5, VIE quality/context 20/20 y Magic Pen UI 20 checks pass (logs/hashes en test-ledger). Un fallo anterior por export omitido se conserva en ledger. Esto es source/browser fixture evidence; no demuestra aceptación nativa.
+Decision y matriz permanecen BLOCKED/UNASSESSED hasta verificar 256 requisitos y aceptación exacta. El merge commit candidato se prepara, pero no es release/install/publication.

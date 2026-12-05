@@ -71,7 +71,8 @@ class SpendBudgetTests(unittest.TestCase):
 
     def test_only_paid_connections_are_metered(self):
         self.assertTrue(is_metered(self.paid))
-        for free in ({'name': '@codex'}, {'name': 'a', 'kind': 'ollama_cloud'}, {'name': 'b', 'kind': 'ollama'}, {'name': 'c', 'free_confirmed': True}):
+        self.assertTrue(is_metered({'name': 'a', 'kind': 'ollama_cloud'}))
+        for free in ({'name': '@codex'}, {'name': 'a', 'kind': 'ollama_cloud', 'free_confirmed': True}, {'name': 'b', 'kind': 'ollama'}, {'name': 'c', 'free_confirmed': True}):
             self.assertFalse(is_metered(free), free)
         budget = SpendBudget(self.path, self.clock)
         self.assertEqual(budget.record({'name': '@codex'}, self.usage), 0.0)

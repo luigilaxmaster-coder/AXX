@@ -16,8 +16,8 @@ from backend.spatial.cad_contracts import validate_glb_bytes
 
 
 def export_renderer_glb(scene: dict, parts: list[dict[str, Any]]) -> tuple[bytes, dict]:
-    if not isinstance(parts, list) or not 1 <= len(parts) <= 256:
-        raise ValueError('Export requires 1..256 renderer meshes')
+    if not isinstance(parts, list) or not 1 <= len(parts) <= 4096:
+        raise ValueError('Export requires 1..4096 renderer meshes')
     object_ids = {o['id'] for o in scene['objects']}
     buffer, views, accessors, meshes, nodes, materials = bytearray(), [], [], [], [], []
     triangles = 0
@@ -30,8 +30,9 @@ def export_renderer_glb(scene: dict, parts: list[dict[str, Any]]) -> tuple[bytes
         raw = struct.pack(f'<{len(values)}{"I" if integer else "f"}', *values)
         views.append({'buffer': 0, 'byteOffset': len(buffer), 'byteLength': len(raw), 'target': target})
         buffer.extend(raw)
+        width = 1 if integer or kind == 'SCALAR' else 2 if kind == 'VEC2' else 3
         acc = {'bufferView': len(views) - 1, 'componentType': 5125 if integer else 5126,
-               'count': len(values) if integer else len(values) // 3, 'type': kind}
+               'count': len(values) // width, 'type': kind}
         if kind == 'VEC3' and target == 34962:
             acc.update(min=[min(values[i::3]) for i in range(3)], max=[max(values[i::3]) for i in range(3)])
         accessors.append(acc)
@@ -65,7 +66,21 @@ def export_renderer_glb(scene: dict, parts: list[dict[str, Any]]) -> tuple[bytes
         for n in range(0, len(normals), 3):
             length = math.sqrt(sum(x*x for x in normals[n:n+3])) or 1.
             normals[n:n+3] = [x / length for x in normals[n:n+3]]
+        if part.get('normals_b64') is not None:
+            raw_normals = base64.b64decode(part['normals_b64'], validate=True)
+            if len(raw_normals) != len(pos_raw):
+                raise ValueError('Normal buffer must match positions')
+            normals = list(struct.unpack(f'<{len(raw_normals)//4}f', raw_normals))
+            if any(not math.isfinite(n) or abs(n) > 1.001 for n in normals):
+                raise ValueError('Invalid renderer normals')
+            for n in range(0, len(normals), 3):
+                length = math.sqrt(sum(v*v for v in normals[n:n+3]))
+                if length < 1e-8:
+                    raise ValueError('Zero renderer normal')
+                normals[n:n+3] = [v/length for v in normals[n:n+3]]
         material = part.get('material') or {}
+        if not isinstance(material, dict):
+            raise ValueError('Invalid material')
         color = material.get('color', [1., 1., 1.])
         if not isinstance(color, list) or len(color) != 3:
             raise ValueError('Invalid material color')
@@ -76,17 +91,55 @@ def export_renderer_glb(scene: dict, parts: list[dict[str, Any]]) -> tuple[bytes
                           'alphaMode': 'BLEND' if values[3] < 1 else 'OPAQUE',
                           'pbrMetallicRoughness': {'baseColorFactor': values[:4],
                                                    'roughnessFactor': values[4], 'metallicFactor': values[5]}})
+        extensions = {}
+        def factor(key, low, high, default):
+            value = material.get(key, default)
+            if type(value) not in (int, float) or not math.isfinite(value) or not low <= value <= high:
+                raise ValueError('Invalid material '+key)
+            return float(value)
+        transmission = factor('transmission', 0, 1, 0)
+        clearcoat = factor('clearcoat', 0, 1, 0)
+        ior = factor('ior', 1, 2.5, 1.5)
+        emission = material.get('emissive', [0., 0., 0.])
+        if not isinstance(emission, list) or len(emission) != 3 or any(type(v) not in (int, float) or not math.isfinite(v) or not 0 <= v <= 1 for v in emission):
+            raise ValueError('Invalid emissive color')
+        strength = factor('emissive_intensity', 0, 20, 0)
+        materials[-1]['emissiveFactor'] = emission if strength > 0 else [0., 0., 0.]
+        if transmission:
+            extensions['KHR_materials_transmission'] = {'transmissionFactor': transmission}
+        if clearcoat:
+            extensions['KHR_materials_clearcoat'] = {'clearcoatFactor': clearcoat}
+        if ior != 1.5:
+            extensions['KHR_materials_ior'] = {'ior': ior}
+        if strength > 0 and strength != 1 and any(emission):
+            extensions['KHR_materials_emissive_strength'] = {'emissiveStrength': strength}
+        if extensions:
+            materials[-1]['extensions'] = extensions
         attrs = {'POSITION': attribute(vertices, 'VEC3', 34962), 'NORMAL': attribute(normals, 'VEC3', 34962)}
+        if part.get('uvs_b64') is not None:
+            raw_uvs = base64.b64decode(part['uvs_b64'], validate=True)
+            if len(raw_uvs) != (len(vertices) // 3) * 8:
+                raise ValueError('UV buffer must match positions')
+            uvs = list(struct.unpack(f'<{len(raw_uvs)//4}f', raw_uvs))
+            if any(not math.isfinite(u) or abs(u) > 1e6 for u in uvs):
+                raise ValueError('Invalid renderer UVs')
+            attrs['TEXCOORD_0'] = attribute(uvs, 'VEC2', 34962)
         primitive = {'attributes': attrs, 'indices': attribute(indices, 'SCALAR', 34963, integer=True),
                      'material': len(materials) - 1}
         meshes.append({'name': part['object_id'], 'primitives': [primitive]})
+        meta = next((o for o in scene['objects'] if o['id'] == part['object_id']), {})
         nodes.append({'name': part['object_id'], 'mesh': len(meshes) - 1,
-                      'extras': {'object_id': part['object_id'], 'scene_revision': scene['revision']}})
+                      'extras': {'object_id': part['object_id'], 'scene_revision': scene['revision'],
+                                 **({'label': meta['name']} if meta.get('name') else {}),
+                                 **({'group': meta['properties']['group']} if (meta.get('properties') or {}).get('group') else {})}})
     gltf = {'asset': {'version': '2.0', 'generator': 'AXX Magic Pen renderer mesh export'}, 'scene': 0,
             'scenes': [{'nodes': list(range(len(nodes)))}], 'nodes': nodes, 'meshes': meshes, 'materials': materials,
             'accessors': accessors, 'bufferViews': views, 'buffers': [{'byteLength': len(buffer)}],
             'extras': {'document_id': scene['document_id'], 'revision': scene['revision'], 'source_units': units,
                        'fidelity': 'conceptual', 'engineering_verified': False}}
+    used = sorted({key for material in materials for key in material.get('extensions', {})})
+    if used:
+        gltf['extensionsUsed'] = used
     header = json.dumps(gltf, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
     header += b' ' * (-len(header) % 4)
     raw = (struct.pack('<III', 0x46546C67, 2, 28 + len(header) + len(buffer))

@@ -26,6 +26,7 @@
         undoStack = []; redoStack = []; saveChain = Promise.resolve(); saveError = null; generation = 0; working = false; queries = new Set(); sessionChain = Promise.resolve();
         analysisEpoch = 0; analysisJob = null; analysisPending = false; analysisSetup = Promise.resolve(); cancelChain = Promise.resolve(); liveTimer = null; bubbleTimer = null; summaryBubbleMode = false; answerAvailable = false; summaryText = '';
         captureChain = Promise.resolve(); capturePending = 0;
+        geometryLibraryLoaded = false; geometryLibraryBusy = false; geometryLibraryData = {skills: [], recipes: []};
         live = false; livePaused = false; historyMode = false; previewImage = null; answerDirty = false; selectionOrigin = null; inkBaseSelection = null;
         constructor() {
             const view = document.createElement('section'); view.id = 'view-magicpen'; view.className = 'panel-view'; view.hidden = true;
@@ -70,6 +71,7 @@
             $('mp-spatial-effort').onchange=()=>this.saveSpatialPreferences();
             $('mp-spatial-verify').onclick=()=>{void this.verifySpatial();};$('mp-spatial-ollama').onclick=()=>{void this.detectOllama();};
             $('mp-spatial-create').onclick=()=>{void this.spatialAction('diagram');};
+            $('mp-question').maxLength=16000;
             $('mp-question').oninput=()=>{const input=$('mp-question');input.style.height='42px';input.style.height=Math.min(96,input.scrollHeight)+'px';};
             $('mp-question').onkeydown = e => { if(e.key==='Enter'&&!e.shiftKey) {e.preventDefault();e.stopPropagation();this.askFromComposer();} };
             $('mp-original').onclick = () => this.run(()=>this.export('original'));
@@ -161,6 +163,19 @@
             chatDock.append(modeCaption,signaled,spatialActions,this.view.querySelector('.mp-composer'),this.view.querySelector('#mp-question-help'));
             for(const selector of ['#mp-answers','#mp-status'])this.widget.append(this.view.querySelector(selector));
             this.widget.append(chatDock,settings,ranking,spatialStatus,this.view.querySelector('.mp-save-section'));
+            this.geometryLibrary=document.createElement('details');this.geometryLibrary.className='mp-geometry-library';
+            this.geometryLibrary.innerHTML='<summary>Biblioteca geométrica <span>Habilidades y recetas</span></summary><div class="mp-geometry-library-tools"><label>Contenido<select id="mp-geometry-library-kind"><option value="recipes">Recetas</option><option value="skills">Habilidades</option></select></label><label id="mp-geometry-library-state-wrap">Estado<select id="mp-geometry-library-state"><option value="approved">Aprobadas</option><option value="candidates">Pendientes de revisión</option><option value="rejected">Rechazadas</option><option value="all">Todos</option></select></label><button id="mp-geometry-library-refresh" type="button">Actualizar</button></div><label class="mp-geometry-library-search">Buscar<input id="mp-geometry-library-search" type="search" maxlength="100" autocomplete="off" placeholder="Nombre, habilidad o categoría"></label><p id="mp-geometry-library-status" role="status" aria-live="polite">La biblioteca se carga al abrirse.</p><ul id="mp-geometry-library-list" aria-label="Piezas y habilidades geométricas"></ul><button id="mp-geometry-library-more" type="button" hidden>Mostrar más</button><small>Las recetas candidatas no se reutilizan ni se aprueban automáticamente. AXX solo ofrece recetas aprobadas en las generaciones compatibles.</small>';
+            this.widget.insertBefore(this.geometryLibrary,this.widget.querySelector('.mp-save-section'));
+            this.geometryLibrary.addEventListener('toggle',()=>{
+                if(!this.geometryLibrary.open)this.disposeRecipePreview();
+                else if(!this.geometryLibraryLoaded)void this.loadGeometryLibrary();
+            });
+            const libraryControl=id=>this.geometryLibrary.querySelector('#mp-geometry-library-'+id);
+            libraryControl('kind').onchange=()=>this.renderGeometryLibrary();
+            libraryControl('state').onchange=()=>{this.geometryLibraryLoaded=false;void this.loadGeometryLibrary();};
+            libraryControl('search').oninput=()=>this.renderGeometryLibrary();
+            libraryControl('refresh').onclick=()=>{this.geometryLibraryLoaded=false;void this.loadGeometryLibrary();};
+            libraryControl('more').onclick=()=>void this.loadGeometryLibrary({append:true});
             const saved=this.widget.querySelector('.mp-save-section');saved.querySelector('summary').after($('mp-meta'));saved.append($('mp-capability'));
             const source=this.view.querySelector('.mp-source-row');this.widget.querySelector('.mp-save-section').append(source);source.hidden=true;
             this.stage=document.createElement('section');this.stage.id='mp-spatial-stage';this.stage.hidden=true;this.stage.setAttribute('aria-label','Modelo 3D flotante');
@@ -294,9 +309,12 @@
         }
         setupSpatialOptions(capabilities){
             const saved=(()=>{try{return JSON.parse(localStorage.getItem('axx.magicpen.spatial')||'{}');}catch{return {};}})(),prefs=A.companion.data.prefs||{};
-            const entries=[...(capabilities.vision||[]),...(capabilities.codex_vision||[])];
-            this.spatialProviders=new Map(entries.map(p=>[encodeURIComponent(p.name)+'::'+encodeURIComponent(p.model),p]));
-            const select=$('mp-spatial-provider'),options=[new Option('Elige proveedor y modelo',''),...entries.map(p=>new Option((p.name==='@codex'?'ChatGPT/Codex':p.name)+' · '+p.model+' · '+this.capabilityLabel(p),encodeURIComponent(p.name)+'::'+encodeURIComponent(p.model)))];
+            const providerKey=p=>encodeURIComponent(p.name)+'::'+encodeURIComponent(p.model);
+            const vision=[...(capabilities.vision||[]),...(capabilities.codex_vision||[])];
+            const visionKeys=new Set(vision.map(providerKey));
+            const entries=[...(capabilities.omni_routes||[]),...vision,...(capabilities.text_geometry||[]).filter(p=>!visionKeys.has(providerKey(p)))];
+            this.spatialProviders=new Map(entries.map(p=>[providerKey(p),p]));
+            const select=$('mp-spatial-provider'),options=[new Option('Elige proveedor y modelo',''),...entries.map(p=>new Option(p.label||((p.name==='@codex'?'ChatGPT/Codex':p.name)+' · '+p.model+' · '+(p.input_mode==='text'?'Geometría desde texto · sin imagen':this.capabilityLabel(p))),providerKey(p)))];
             select.replaceChildren(...options);
             const preferred=saved.provider&&saved.model?[saved.provider,saved.model]:[prefs.visionConnection||prefs.apiConnection||'',prefs.visionModel||prefs.model||''];
             const selected=[...this.spatialProviders].find(([,p])=>p.name===preferred[0]&&p.model===preferred[1])?.[0]||
@@ -319,7 +337,7 @@
         }
         spatialRoute(){
             const provider=this.spatialProviders?.get($('mp-spatial-provider').value);
-            return provider?{provider:provider.name,model:provider.model,selection_mode:'manual',effort:$('mp-spatial-effort').value||'auto'}:null;
+            return provider?{provider:provider.name,model:provider.model,selection_mode:'manual',effort:$('mp-spatial-effort').value||'auto',...(provider.input_mode==='text'?{input_mode:'text'}:{})}:null;
         }
         setSpatialStatus(message,state='info',detail=''){
             const node=$('mp-spatial-status');if(!node)return;node.replaceChildren();node.dataset.state=state;
@@ -335,6 +353,10 @@
         renderSpatialReadiness(){
             const node=$('mp-spatial-status');if(!node)return;const route=this.spatialRoute();
             if(!route){this.setSpatialStatus('Elige un proveedor visual con permiso existente. AXX no cambia proveedor automáticamente.');return;}
+            if(route.provider==='@omni'){
+                this.setSpatialStatus('AXX comprueba la disponibilidad antes de elegir ChatGPT u Ollama Ultra Geometry (Pay As You Go).');
+                return;
+            }
             const provider=this.readiness?.providers?.find(item=>item.name===route.provider&&item.model===route.model);
             this.setSpatialStatus(provider?.status==='ready'?(provider.text_diagram?'Respuesta textual convertida a diagrama local 2D. La localización visual no está comprobada.':'Modelo visual verificado para imagen y plan '+(provider.spatial_3d?'2D/3D.':'2D.')):
                 'Modelo sin verificar. «Probar conexión» envía una imagen sintética para comprobar su respuesta visual.',provider?.status==='ready'?'success':'info');
@@ -353,8 +375,14 @@
         }
         renderBudget(b){
             const line=$('mp-budget-line'),input=$('mp-budget-limit');if(!line||!b)return;
-            line.textContent='Gasto estimado: '+b.spent_usd.toFixed(2)+' USD de '+b.limit_usd.toFixed(2)+' USD · quedan '+b.remaining_usd.toFixed(2)+' USD · '+b.calls+' llamada(s) de pago. Es una estimación con tokens y precios supuestos (3 USD/M entrada, 15 USD/M salida) salvo que la conexión declare los suyos. Suscripciones y modelos gratuitos no cuentan.';
-            line.dataset.state=b.remaining_usd<=0?'exhausted':b.remaining_usd<b.limit_usd*.2?'low':'ok';if(document.activeElement!==input)input.value=b.limit_usd;
+            const prov=typeof b.provider_reported_usd==='number'?`Proveedor (reconciliado): ${b.provider_reported_usd.toFixed(2)} USD${b.provider_reported_requests?' ('+b.provider_reported_requests+' req)':''} · `:'';
+            const cal=typeof b.local_estimated_usd_calibrated==='number'?b.local_estimated_usd_calibrated:b.spent_usd;
+            const pend=typeof b.pending_reconciliation_usd==='number'?` · Pendiente reconciliar: ${b.pending_reconciliation_usd.toFixed(2)} USD`:'';
+            const proj=typeof b.monthly_projection_usd==='number'?` · Simulador mensual: ~${b.monthly_projection_usd.toFixed(2)} USD/mes`:'';
+            const conf=b.confidence==='reconciled_calibrated'?'Calibrado con panel del proveedor':'Estimación local (sin reconciliar)';
+            line.textContent=`${prov}Estimación local: ${cal.toFixed(2)} USD${pend}${proj} · ${b.calls} llamada(s) · ${conf}. Tope fijo opcional: ${b.limit_usd.toFixed(2)} USD (Pay As You Go y suscripciones no se bloquean).`;
+            line.dataset.state=b.confidence==='reconciled_calibrated'?'ok':(b.remaining_usd<=0?'exhausted':b.remaining_usd<b.limit_usd*.2?'low':'ok');
+            if(document.activeElement!==input)input.value=b.limit_usd;
         }
         configureConnection(option){
             try{A.companion.openFeature('ai');}catch{}
@@ -438,7 +466,7 @@
             this.focusLeased=true;
             this.sessionChain=this.sessionChain.catch(()=>{}).then(()=>A.app.bridge.action('open_panel')).then(focus).catch(e=>{this.focusLeased=false;this.status(String(e.message||e));});
         }
-        suspend(){this.saveViewNow();this.closeTools();this.clearSummaryBubble(true);this.cancelAnalysis();this.disposeScene();if(this.player)this.player.queryId=null;this.guide=null;this.doc=null;this.image=null;this.ctx?.clearRect(0,0,this.canvas.width,this.canvas.height);A.graphics?.evictStaleCache?.(0);this.session(false);this.active=false;this.root.hidden=true;this.state='closed';this.cancelGesture();this.setInput(false);this.voiceOwner.stop?.();++this.generation;this.working=false;this.updateControls();}
+        suspend(){this.saveViewNow();this.closeTools();this.clearSummaryBubble(true);this.cancelAnalysis();this.disposeScene();this.disposeRecipePreview();if(this.player)this.player.queryId=null;this.guide=null;this.doc=null;this.image=null;this.ctx?.clearRect(0,0,this.canvas.width,this.canvas.height);A.graphics?.evictStaleCache?.(0);this.session(false);this.active=false;this.root.hidden=true;this.state='closed';this.cancelGesture();this.setInput(false);this.voiceOwner.stop?.();++this.generation;this.working=false;this.updateControls();}
         close(){this.state='closing';this.suspend();this.syncInput();}
         invalidateGeometry(){
             // Native move/scale events also invalidate physical coordinates even
@@ -537,6 +565,103 @@
         async editDiagramNode(q,node){const label=prompt('Nuevo texto del nodo',node.label)?.trim();if(!label||label===node.label)return;
             try{const r=await api('diagram_edit',{id:q.source_id,query_id:q.id,node_id:node.id,label});q.presentation.diagram=r.diagram;if(r.guide_session)q.guide_session=r.guide_session;this.renderAnswers();}
             catch(e){this.status(e.message||String(e));}}
+        async loadGeometryLibrary({append=false}={}){
+            if(this.geometryLibraryBusy)return;this.geometryLibraryBusy=true;
+            const status=$('mp-geometry-library-status'),state=$('mp-geometry-library-state').value;
+            status.textContent=append?'Cargando más recetas…':'Cargando biblioteca…';$('mp-geometry-library-more').disabled=true;
+            try{
+                const offset=append?(this.geometryLibraryNextOffset??0):0;
+                const [skills,recipes]=await Promise.all([
+                    A.backendRequest('GET','/axx-api/pen/skills'),
+                    A.backendRequest('GET',`/axx-api/pen/recipes?state=${encodeURIComponent(state)}&offset=${offset}&limit=30`)
+                ]);
+                this.geometryLibraryData.skills=Array.isArray(skills?.skills)?skills.skills:[];
+                const items=Array.isArray(recipes?.items)?recipes.items:[];
+                this.geometryLibraryData.recipes=append?[...this.geometryLibraryData.recipes,...items]:items;
+                this.geometryLibraryNextOffset=recipes?.next_offset??null;this.geometryLibraryLoaded=true;
+                this.renderGeometryLibrary();
+            }catch(error){status.textContent='No se pudo cargar la biblioteca: '+String(error?.message||error).slice(0,180);$('mp-geometry-library-more').hidden=true;}
+            finally{this.geometryLibraryBusy=false;$('mp-geometry-library-more').disabled=false;}
+        }
+        renderGeometryLibrary(){
+            const list=$('mp-geometry-library-list'),status=$('mp-geometry-library-status'),more=$('mp-geometry-library-more');
+            if(!list||!status||!more)return;
+            const kind=$('mp-geometry-library-kind').value,query=$('mp-geometry-library-search').value.trim().toLocaleLowerCase();
+            $('mp-geometry-library-state-wrap').hidden=kind!=='recipes';
+            const rows=kind==='skills'?this.geometryLibraryData.skills:this.geometryLibraryData.recipes;
+            const filtered=rows.filter(item=>JSON.stringify([item.id,item.family,item.skill_id,item.surface_classes,item.features,item.operators]).toLocaleLowerCase().includes(query));
+            this.disposeRecipePreview();list.replaceChildren();
+            for(const item of filtered){
+                const li=document.createElement('li'),details=document.createElement('details'),summary=document.createElement('summary'),meta=document.createElement('span');
+                details.className='mp-geometry-library-item';
+                summary.textContent=kind==='skills'?(item.id||'Habilidad geométrica'):(item.skill_id||item.id||'Receta geométrica');
+                const statusText=kind==='skills'?'Habilidad disponible':({approved:'Aprobada',candidate:'Pendiente de revisión',rejected:'Rechazada'}[item.state]||'Sin estado');
+                meta.textContent=kind==='skills'?`${(item.surface_classes||[]).join(', ')} · v${item.version||'?'}`:`${statusText} · ${item.family||'general'} · v${item.version||1}`;
+                meta.className='mp-geometry-library-meta';
+                const pre=document.createElement('pre');pre.textContent=JSON.stringify(kind==='skills'?{
+                    id:item.id,version:item.version,surface_classes:item.surface_classes,features:item.features,operators:item.operators,
+                    parameter_contract:item.input?.properties,restrictions:item.restrictions
+                }:{
+                    id:item.id,state:item.state,family:item.family,skill_id:item.skill_id,skill_version:item.skill_version,
+                    version:item.version,parameters:item.parameters,operators:item.operators,materials:item.materials,
+                    anchors:item.anchors,constraints:item.constraints,provenance:item.provenance,sha256:item.sha256
+                },null,2).slice(0,2600);
+                details.append(summary,meta,pre);
+                if(kind==='recipes'&&item.skill_id&&['candidate','approved'].includes(item.state)){
+                    const editor=document.createElement('label'),parameters=document.createElement('textarea');
+                    const preview=document.createElement('button'),host=document.createElement('div'),feedback=document.createElement('p');
+                    editor.className='mp-geometry-library-parameter';editor.textContent='Parámetros de la variante';
+                    const isConstruction=item.skill_id==='construction_graph';
+                    parameters.rows=3;parameters.maxLength=16000;
+                    parameters.value=JSON.stringify(isConstruction?[]:(item.parameters||{}),null,2);
+                    if(isConstruction){
+                        editor.textContent='Cambios numéricos en el árbol';
+                        parameters.placeholder='[{"path":["construction","params","height"],"value":0.5}]';
+                        const graph=document.createElement('pre');
+                        graph.textContent=JSON.stringify(item.construction?.construction||{},null,2);
+                        details.append(graph);
+                    }
+                    editor.append(parameters);
+                    preview.type='button';preview.textContent='Previsualizar 3D';
+                    host.className='mp-geometry-library-preview';host.hidden=true;
+                    feedback.setAttribute('role','status');
+                    preview.onclick=()=>void this.previewRecipe(item,parameters,host,feedback);
+                    details.ontoggle=()=>{if(!details.open&&this.recipePreview?.host===host)this.disposeRecipePreview();};
+                    details.append(editor,preview,feedback,host);
+                }
+                li.append(details);list.append(li);
+            }
+            const total=rows.length,word=kind==='skills'?'habilidades':'recetas';
+            status.textContent=`${filtered.length} ${word} visibles · ${total} cargadas${kind==='recipes'&&this.geometryLibraryNextOffset!==null?' · hay más':''}.`;
+            more.hidden=kind!=='recipes'||this.geometryLibraryNextOffset===null;more.textContent='Mostrar más recetas';
+            if(!filtered.length){const empty=document.createElement('li');empty.textContent=query?'Sin coincidencias en los elementos cargados.':'No hay elementos en esta categoría.';list.append(empty);}
+        }
+        disposeRecipePreview(){
+            const preview=this.recipePreview;
+            if(!preview)return;
+            this.recipePreview=null;
+            preview.abort.abort();preview.viewer?.dispose();preview.host.hidden=true;
+        }
+        async previewRecipe(item,parameters,host,feedback){
+            this.disposeRecipePreview();
+            const job={host,abort:new AbortController()};this.recipePreview=job;
+            feedback.textContent='Construyendo variante…';
+            try{
+                const overrides=JSON.parse(parameters.value);
+                const result=await api('recipe_preview',{recipe_id:item.id,overrides,candidate:item.state==='candidate'});
+                if(this.recipePreview!==job)return;
+                const module=await import('./spatial-scene.js');
+                const preparedGeometry=await module.prepareGeometry(result.scene,{signal:job.abort.signal});
+                if(this.recipePreview!==job||!host.isConnected)return;
+                host.hidden=false;
+                job.viewer=module.mountScene(host,result.scene,{preparedGeometry,reducedMotion:true});
+                feedback.textContent=result.state==='candidate'?'Vista de prueba · pendiente de revisión':'Vista de la variante';
+                this.syncInput();
+            }catch(error){
+                if(this.recipePreview!==job)return;
+                this.disposeRecipePreview();feedback.textContent='No se pudo construir la vista: '+String(error?.message||error).slice(0,160);
+            }
+        }
         renderAnswers(){const root=$('mp-answers');root.replaceChildren();if(this.drawingGuide&&this.signaled)root.append(this.drawingCard());if(this.answerDirty){this.disposeScene();return;}const current=this.presentationQuery(),guided=this.guideQuery();const sameSel=(s1,s2)=>{if(!s1||!s2)return !s1&&!s2;if(s1.shape!==s2.shape)return false;if(s1.bounds&&s2.bounds)return s1.bounds.every((v,i)=>Math.abs(v-s2.bounds[i])<2.0);return ['points','anchor'].every(k=>JSON.stringify(s1[k])===JSON.stringify(s2[k]));};const docSel=this.doc?.selection;const matches=(this.doc?.queries||[]).filter(q=>q.revision===this.doc.revision&&(q===current||q===guided||(docSel&&sameSel(q.selection,docSel)))).slice(-5);if(current&&!matches.includes(current))matches.push(current);if(guided&&!matches.includes(guided))matches.push(guided);for(const q of matches){const visual=q===current||q===guided,card=q===current?this.presentationCard(q):q===guided?this.guideCard(q):document.createElement('p');card.classList.add('mp-answer');if(!visual)card.textContent=(q.format==='presentation'?q.presentation?.summary||q.error:q.format==='guide'?q.guide?.goal||q.error:q.response||q.error)||(q.state==='running'?'Analizando...':'Interrumpido; vuelve a preguntar.');card.title='Captura '+q.source_id.slice(0,6)+' · revisión '+q.revision;root.append(card);}this.queueView();}
         presentationQuery(){
             const d=this.doc,last=this.answerDirty?null:d?.queries?.findLast(q=>q.revision===d.revision&&q.state==='completed');
@@ -547,24 +672,30 @@
                 const previous=this.player,inherit=q.base_query_id===previous?.queryId,state=q.view_state,ids=new Set(q.presentation.scene?.objects.map(o=>o.id)||[]);
                 const view=state?.camera||(inherit?previous?.scene?.getView():null),picked=state?.selected||(inherit?previous?.picked:null);
                 this.stopPresentation();
-                if(inherit&&previous?.scene&&q.presentation.scene){previous.scene.update(q.presentation.scene);previous.qa=previous.scene.qa();previous.queryId=q.id;previous.v2Scene=null;previous.v2Loaded=false;previous.index=Math.min(previous.index,q.presentation.steps.length-1);previous.picked=ids.has(picked)?picked:null;previous.hidden=new Set([...previous.hidden].filter(id=>ids.has(id)));previous.separated=new Set(previous.scene.getSeparated().filter(id=>ids.has(id)));}
+                if(inherit&&previous?.scene&&q.presentation.scene){
+                    previous.queryId=q.id;previous.sceneUpdating=true;
+                    Promise.resolve(previous.scene.update(q.presentation.scene)).then(()=>{if(this.player!==previous||previous.queryId!==q.id)return;previous.sceneUpdating=false;previous.qa=previous.scene.qa();this.queueAutomaticReview(q,previous);},error=>{if(this.player===previous){previous.sceneUpdating=false;this.status('No se pudo construir la corrección: '+error.message);}});
+                    previous.v2Scene=null;previous.v2Loaded=false;previous.index=Math.min(previous.index,q.presentation.steps.length-1);previous.picked=ids.has(picked)?picked:null;previous.hidden=new Set([...previous.hidden].filter(id=>ids.has(id)));previous.separated=new Set(previous.scene.getSeparated().filter(id=>ids.has(id)));}
                 else{this.disposeScene();this.player={queryId:q.id,index:Math.max(0,state?q.presentation.steps.findIndex(s=>s.id===state.step_id):0),playing:false,timer:null,token:0,spoke:false,
                     exploded:state?.exploded||false,picked:ids.has(picked)?picked:null,overview:state?.overview??!!q.presentation.scene,isolated:state?.isolated||false,
-                    hidden:new Set(state?.hidden||[]),separated:new Set(state?.separated||[]),initialView:view};}
+                    hidden:new Set(state?.hidden||[]),separated:new Set(state?.separated||[]),initialView:view,
+                    renderStyle:state?.render_style,renderProfile:state?.render_profile,simParameters:state?.simulation_parameters};}
             }
             const p=q.presentation,player=this.player,el=(tag,text,className)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(className)n.className=className;return n;};
             const card=el('figure',null,'mp-visual'),head=el('figcaption'),list=el('ol',null,'mp-visual-flow'),controls=el('div',null,'mp-visual-controls');
             head.append(el('strong',p.title),el('small',FIDELITY[p.fidelity]+' · explicación generada, no verificada','mp-visual-fidelity'));card.append(head);
             if(q.answer)card.append(el('p',q.answer,'mp-visual-answer'));
             if(q.visual_notice)card.append(el('p',q.visual_notice,'mp-visual-fidelity'));
+            if(q.quality)card.append(el('small','Geometría validada · '+(q.quality.visual==='passed'?'revisión visual aprobada':'revisión visual pendiente')+' · precisión de ingeniería sin verificar','mp-visual-fidelity'));
             if(q.blueprint?.objeto)card.append(el('small','Identificado: '+q.blueprint.objeto+(q.blueprint.categoria?' ('+q.blueprint.categoria+')':'')+(q.blueprint.dudas?.length?' · dudas: '+q.blueprint.dudas.join('; '):''),'mp-visual-fidelity mp-visual-identified'));
             if(q.repairs)card.append(el('small','La respuesta del modelo no pasó la validación y Axx le pidió corregirla ('+q.repairs+' reintento).','mp-visual-fidelity'));
             for(const warning of q.warnings||[]){const note=el('p','⚠ '+warning,'mp-visual-fidelity');note.setAttribute('role','note');card.append(note);}
             if(q.usage){const u=q.usage,parts=['entrada nueva '+(u.input_tokens??0),'salida '+(u.output_tokens??0)];if(u.cache_read_input_tokens)parts.push('caché leída '+u.cache_read_input_tokens);if(u.cache_creation_input_tokens)parts.push('caché escrita '+u.cache_creation_input_tokens);if(q.cost_usd>0)parts.push('≈ '+q.cost_usd.toFixed(3)+' USD (estimado)');card.append(el('small','Tokens · '+parts.join(' · '),'mp-visual-fidelity'));}
-            const diagram=p.diagram||(!p.scene&&p.steps.length>1?{nodes:p.steps.map((step,i)=>({id:'d'+(i+1),label:step.title,step_id:step.id,bounds:[i%2?.55:.07,.06+Math.floor(i/2)*.23,.38,.16]})),edges:p.steps.slice(1).map((_,i)=>({from:'d'+(i+1),to:'d'+(i+2),label:'paso'}))}:null);
+            if(p.scene&&!p.diagram&&p.steps.some(step=>step.focus?.length)&&!this.visualModule)this.loadVisual();
+            const diagram=p.diagram||this.visualModule?.storyDiagram(p,player.index,player.picked)||(!p.scene&&p.steps.length>1?{nodes:p.steps.map((step,i)=>({id:'d'+(i+1),label:step.title,step_id:step.id,bounds:[i%2?.55:.07,.06+Math.floor(i/2)*.23,.38,.16]})),edges:p.steps.slice(1).map((_,i)=>({from:'d'+(i+1),to:'d'+(i+2),label:'paso'}))}:null);
             if(diagram){
                 const surface=el('div',null,'mp-diagram');card.append(surface);
-                if(this.visualModule)this.visualModule.renderDiagram(surface,diagram,p.steps[player.index].id,(id,node)=>this.seekPresentation(p.steps.findIndex(s=>s.id===id),node?.object_id&&p.scene?.objects.some(o=>o.id===node.object_id)?node.object_id:null),p.diagram?node=>void this.editDiagramNode(q,node):null);
+                if(this.visualModule)this.visualModule.renderDiagram(surface,diagram,p.steps[player.index].id,(id,node)=>this.seekPresentation(p.steps.findIndex(s=>s.id===id),node?.object_id&&p.scene?.objects.some(o=>o.id===node.object_id)?node.object_id:null),p.diagram?node=>void this.editDiagramNode(q,node):null,player.picked);
                 else this.loadVisual();
             }
             if(p.overlays&&!this.visualModule)this.loadVisual();
@@ -586,34 +717,64 @@
                 button('Paso siguiente','›',()=>this.seekPresentation(player.index+1),player.index>=p.steps.length-1),
                 button('Guíame para hacerlo en la aplicación','Guíame',()=>{void this.ask({fresh:false,format:'guide',base:q.id,question:$('mp-question').value.trim()||'Guíame paso a paso para hacer esto en la aplicación: '+p.title});}),el('span',(player.index+1)+' / '+p.steps.length,'mp-visual-progress'));
             card.append(list,controls);
-            if(player.scene){for(const id of player.hidden)player.scene.setHidden(id,true);player.scene.focus(player.picked?[player.picked]:player.overview?[]:p.steps[player.index].focus||[],player.isolated);}
+            if(player.scene){for(const id of player.hidden)player.scene.setHidden(id,true);player.scene.focus(player.picked?[player.picked]:player.overview?[]:player.groupFocus||p.steps[player.index].focus||[],player.isolated);
+                const step=p.steps[player.index];if(!player.overview&&step.view&&player.directedStep!==step.id){player.directedStep=step.id;player.scene.flyTo(step.view);
+                    if(step.view.section){player.sectionAxis=step.view.section;player.sectionOffset=step.view.section_offset||0;player.scene.setSection(player.sectionAxis,player.sectionOffset);}
+                    if(step.view.explode!==undefined){player.exploded=step.view.explode>.5;player.scene.setExploded(player.exploded);}}
+            }
             this.applyGuideStep(q,player);
             return card;
         }
         sceneBlock(p,player,el,button){
+            const q=this.presentationQuery();
             // The host survives re-renders so seeking never rebuilds the WebGL context.
             const block=el('div',null,'mp-scene'),objects=new Map(p.scene.objects.map(o=>[o.id,o]));
             if(!player.v2Loaded){player.v2Loaded=true;void this.ensureSceneV2(false).catch(e=>this.status('No se pudo reabrir la escena editable: '+e.message));}
-            block.append(el('small',(p.scene.fidelity==='illustrative'?'Escena ilustrativa':'Escena conceptual')+' · no es una simulación ni geometría exacta','mp-visual-fidelity'));
+            block.append(el('small',p.schema_version==='1.1'?'Reconstrucción visual aproximada · componentes ocultos de referencia · precisión de ingeniería sin verificar':(p.scene.fidelity==='illustrative'?'Escena ilustrativa':'Escena conceptual')+' · no es una simulación ni geometría exacta','mp-visual-fidelity'));
             if(player.sceneFailed){
                 const list=el('ul',null,'mp-scene-fallback');block.append(el('p',player.sceneFailed));
-                for(const o of p.scene.objects)list.append(el('li',o.label));block.append(list);return block;
+                for(const o of p.scene.objects)list.append(el('li',o.label));block.append(list,button('Reconstruir el visor conservando la escena y sus datos','Reintentar 3D',()=>{player.sceneFailed=null;player.qa=null;this.renderAnswers();}));return block;
             }
             if(player.qa)block.append(el('small',player.qa.webgl&&player.qa.finite?`Visor local operativo · ${player.qa.objects} piezas · ${player.qa.triangles} triángulos`:'La comprobación local del visor detectó un problema.','mp-visual-fidelity'));
             if(this.stage.hidden){this.stage.hidden=false;this.render();}
             if(!player.sceneHost){
                 player.sceneHost=el('div',null,'mp-scene-host');player.sceneHost.append(el('p','Cargando escena 3D…','mp-scene-loading'));
                 const fail=reason=>{if(this.player!==player)return;this.disposeScene();player.sceneFailed=reason+' Se muestran los componentes en lista.';this.renderAnswers();};
-                import('./spatial-scene.js').then(module=>{
+                player.geometryAbort=new AbortController();
+                import('./spatial-scene.js').then(async module=>{
                     if(this.player!==player||!player.sceneHost)return;
+                    let preparedGeometry;
+                    const displayScene={...p.scene,profile:player.renderProfile||p.scene.profile,style:player.renderStyle||p.scene.style};
+                    try{preparedGeometry=await module.prepareGeometry(displayScene,{signal:player.geometryAbort.signal});}
+                    catch(error){if(error.name!=='AbortError')fail('No se pudo construir la geometría: '+error.message);return;}
+                    if(this.player!==player||!player.sceneHost||player.geometryAbort.signal.aborted)return;
                     player.sceneHost.replaceChildren();
-                    try{player.scene=module.mountScene(player.sceneHost,p.scene,{reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches,initialView:player.initialView,
+                    try{player.scene=module.mountScene(player.sceneHost,displayScene,{preparedGeometry,reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches,initialView:player.initialView,
                         onPick:id=>{player.picked=id;player.overview=false;this.clearSummaryBubble(false);this.renderAnswers();this.showWidget();this.widget.querySelector('.mp-scene-picked')?.scrollIntoView({block:'nearest'});},onChange:()=>this.queueView(),onLost:()=>fail('Se perdió el contexto gráfico.')});}
                     catch{fail('Este equipo no ofrece WebGL para la escena 3D.');return;}
                     if(player.exploded)player.scene.setExploded(true);for(const id of player.hidden)player.scene.setHidden(id,true);for(const id of player.separated||[])player.scene.setObjectExploded(id,true);player.qa=player.scene.qa();this.renderAnswers();
+                    if(player.simParameters)player.scene.setSimulationParameters(player.simParameters);
+                    this.queueAutomaticReview(q,player);
                 },()=>fail('No se pudo cargar el motor 3D.'));
             }
             const tools=el('div',null,'mp-scene-tools'),picked=objects.get(player.picked);
+            if(p.schema_version==='1.1'){
+                const style=el('select');style.setAttribute('aria-label','Estilo del modelo');
+                for(const [id,name] of [['studio','Studio'],['obsidian','Obsidian'],['photoreal','Photoreal'],['blueprint','Blueprint'],['xray','X-Ray'],['cutaway','Cutaway']])style.append(new Option(name,id));
+                style.value=player.renderStyle||p.scene.style||'studio';style.onchange=()=>{player.renderStyle=style.value;player.scene?.setStyle(style.value);if(style.value==='cutaway'){player.sectionAxis='x';player.scene?.setSection('x',0);}this.queueView();};tools.append(style);
+                if(p.scene.simulation){
+                    const time=el('input'),readout=el('output');time.type='range';time.min='0';time.max=String(p.scene.simulation.duration);time.step='.01';time.value=String(player.simTime||0);time.setAttribute('aria-label','Tiempo de simulación cinemática');
+                    time.oninput=()=>{player.simTime=Number(time.value);const s=player.scene?.setSimulationTime(player.simTime);readout.textContent=s?.telemetry.map(v=>v.object_id+': '+v.value.toFixed(3)).join(' · ')||'';};
+                    player.scene?.setSimulationListener(s=>{player.simTime=s.t;time.value=String(s.t);readout.textContent=s.telemetry.map(v=>v.object_id+': '+v.value.toFixed(3)).join(' · ');});
+                    tools.append(button('Reproducir o detener la cinemática ideal','Simular',()=>{player.simRunning=player.scene?.playSimulation(!player.simRunning);}),time,readout,el('small',p.scene.simulation.label));
+                    for(const [key,param] of Object.entries(p.scene.simulation.parameters||{})){
+                        const label=el('label',param.label+' ('+param.unit+') '),input=el('input'),value=el('output');input.type='range';input.min=String(param.min);input.max=String(param.max);input.step=String((param.max-param.min)/100);
+                        input.value=String(player.simParameters?.[key]??param.value);input.setAttribute('aria-label',param.label);value.textContent=input.value;
+                        input.oninput=()=>{player.simParameters={...player.simParameters,[key]:Number(input.value)};value.textContent=input.value;player.scene?.setSimulationParameters(player.simParameters);this.queueView();};
+                        label.append(input,value);tools.append(label);
+                    }
+                }
+            }
             const explode=button(player.exploded?'Unir piezas':'Vista despiezada',player.exploded?'Unir':'Despiezar',()=>{player.exploded=!player.exploded;player.scene?.setExploded(player.exploded);this.renderAnswers();},!player.scene);
             explode.setAttribute('aria-pressed',String(player.exploded));
             tools.append(explode,button('Ver toda la escena','Ver todo',()=>{player.picked=null;player.overview=true;player.isolated=false;this.renderAnswers();},!player.scene));
@@ -656,7 +817,21 @@
             block.append(el('p','Toca una etiqueta para entender la pieza. Pide cambios de tamaño, posición o color en el chat.','mp-scene-hint'));
             this.positionWidget();this.syncInput();
             const parts=el('details',null,'mp-scene-parts'),summary=el('summary','Seleccionar pieza');parts.append(summary);
-            for(const item of p.scene.objects){const choose=button('Seleccionar '+item.label,item.label,()=>{player.picked=item.id;player.overview=false;player.scene?.focus([item.id],player.isolated);this.renderAnswers();this.widget.querySelector('.mp-scene-picked')?.scrollIntoView({block:'nearest'});}),swatch=el('span',null,'mp-scene-swatch');swatch.style.backgroundColor=item.color;choose.replaceChildren(swatch,el('span',item.label));choose.setAttribute('aria-pressed',String(player.picked===item.id));parts.append(choose);}
+            const branches=new Map();
+            for(const item of p.scene.objects){
+                let parent=parts;const path=p.schema_version==='1.1'?(item.assembly_path?.length?item.assembly_path:[item.group||'Componentes']):[];
+                for(let depth=0;depth<path.length;depth++){
+                    const key=JSON.stringify(path.slice(0,depth+1));let branch=branches.get(key);
+                    if(!branch){branch=el('details');branch.append(el('summary',path[depth]));branch.style.marginInlineStart='10px';
+                        const ids=p.scene.objects.filter(o=>JSON.stringify((o.assembly_path?.length?o.assembly_path:[o.group||'Componentes']).slice(0,depth+1))===key).map(o=>o.id);
+                        branch.append(button('Enfocar '+path[depth],'Enfocar',()=>{player.picked=null;player.groupFocus=ids;player.overview=false;player.scene?.focus(ids);player.scene?.frame(ids);this.renderAnswers();}),
+                            button('Despiezar '+path[depth],'Separar',()=>{for(const id of ids)player.scene?.setObjectExploded(id,true);this.queueView();}),
+                            button('Volver a montar '+path[depth],'Unir',()=>{for(const id of ids)player.scene?.setObjectExploded(id,false);this.queueView();}));
+                        parent.append(branch);branches.set(key,branch);}
+                    parent=branch;
+                }
+                const choose=button('Seleccionar '+item.label,item.label,()=>{player.picked=item.id;player.groupFocus=null;player.overview=false;player.scene?.focus([item.id],player.isolated);this.renderAnswers();this.widget.querySelector('.mp-scene-picked')?.scrollIntoView({block:'nearest'});}),swatch=el('span',null,'mp-scene-swatch');swatch.style.backgroundColor=item.color;choose.replaceChildren(swatch,el('span',item.label));choose.setAttribute('aria-pressed',String(player.picked===item.id));parent.append(choose);
+            }
             if(picked){
                 const info=el('section',null,'mp-scene-picked'),step=p.steps.find(item=>item.focus?.includes(picked.id));
                 const role=p.asset?.kind==='single_cylinder_engine'?{engine_cylinder:'Guía el recorrido del pistón y deja a la vista el interior del mecanismo.',piston:'Se desplaza dentro del cilindro y transmite el empuje a la biela.',connecting_rod:'Une el pistón con el cigüeñal y transmite su movimiento.',crankshaft:'Transforma el movimiento alternativo de la biela en giro.'}[picked.shape]:null;
@@ -844,7 +1019,7 @@
         async exportSceneGeometry(){
             const player=this.player,doc=await this.ensureSceneV2();if(!doc||!player?.scene)return;
             const result=await A.backendRequest('POST','/axx-api/spatial/v2/scenes/export-geometry',{
-                document_id:doc.document_id,revision:doc.revision,parts:player.scene.geometrySnapshot()});
+                document_id:doc.document_id,revision:doc.revision,parts:player.scene.geometrySnapshot({assembled:true})});
             $('mp-export').textContent='GLB guardado y verificado: '+result.path+'\nSHA256 '+result.verification.sha256;
             this.status('Geometría conceptual exportada · '+result.verification.triangle_count+' triángulos. No acredita medidas CAD.');
             return result;
@@ -891,15 +1066,28 @@
                 return result;
             }finally{if(this.player===player&&player.scene){player.scene.update(base);player.sceneHost.inert=wasInert;this.queueView();}}
         }
-        disposeScene(){this.stage.hidden=true;this.render();this.syncInput();const player=this.player;if(!player)return;player.scene?.dispose();player.scene=null;player.sceneHost?.remove();player.sceneHost=null;}
+        disposeScene(){this.stage.hidden=true;this.render();this.syncInput();const player=this.player;if(!player)return;clearTimeout(player.reviewTimer);player.geometryAbort?.abort();player.scene?.dispose();player.scene=null;player.sceneHost?.remove();player.sceneHost=null;}
+        queueAutomaticReview(q,player){
+            const route=this.spatialRoute(),needsReview=!q.base_query_id&&!q.quality?.reviews||q.quality?.status==='corrected_requires_new_render'&&(q.quality.iteration||0)<3;
+            if(q.presentation?.schema_version!=='1.1'||route?.input_mode==='text'||!needsReview||this.analysisPending||this.working||player.sceneUpdating||!player.scene||player.autoReviewedQueryId===q.id||this.player!==player||!this.active)return;
+            if(q.provider&&(q.provider.name!==route?.provider||q.provider.model!==route?.model))return;
+            if((this.doc?.queries||[]).some(item=>item.base_query_id===q.id))return;
+            clearTimeout(player.reviewTimer);player.reviewTimer=setTimeout(()=>{
+                if(this.player!==player||!this.active||this.analysisPending||this.working||player.sceneUpdating)return;
+                player.autoReviewedQueryId=q.id;void this.compareAndFix();
+            },0);
+        }
         async compareAndFix(){
-            const player=this.player,image=player?.scene?.snapshot();if(!player?.queryId||!image)return this.status('No hay un modelo 3D que comparar.');
-            return this.ask({fresh:false,format:'presentation',base:player.queryId,compareScene:image,question:'Compara el modelo 3D con la imagen original y corrige las diferencias importantes de forma, proporciones, número y posición de las partes y color. Conserva lo que ya es correcto y no inventes piezas que la imagen no muestre.'});
+            if(this.spatialRoute()?.input_mode==='text')return this.status('Selecciona una conexión con visión para revisar las capturas del modelo.');
+            const player=this.player,q=this.presentationQuery(),vie=q?.presentation?.schema_version==='1.1',image=vie?player?.scene?.inspectionSheet():player?.scene?.snapshot();if(!player?.queryId||!image)return this.status('No hay un modelo 3D que comparar.');
+            return this.ask({fresh:false,format:'presentation',base:player.queryId,compareScene:image,question:vie?
+                'Revisa el modelo generado para esta petición: '+(q.root_question||q.question).slice(0,12000)+'. La imagen 2 contiene seis vistas reales (principal, posterior, lateral, superior, detalle y sección). Corrige con cambios por pieza los defectos importantes de geometría, proporciones, materiales y explicación. Conserva las piezas correctas. No inventes cotas ni investigación. Si la imagen 1 está vacía, evalúa contra la petición textual.':
+                'Compara el modelo 3D con la imagen original y corrige las diferencias importantes de forma, proporciones, número y posición de las partes y color. Conserva lo que ya es correcto y no inventes piezas que la imagen no muestre.'});
         }
         async exportScene(){const image=this.player?.scene?.snapshot();if(!image)throw Error('La escena 3D no está disponible.');await this.export('scene',image);}
         seekPresentation(index,pick=null){
             const q=this.presentationQuery(),player=this.player;if(!q||player?.queryId!==q.id||index<0||index>=q.presentation.steps.length)return;
-            const playing=player.playing;this.stopPresentation();player.index=index;player.picked=pick;player.overview=false;if(playing)this.playPresentation();else this.renderAnswers();
+            const playing=player.playing;this.stopPresentation();player.index=index;player.picked=pick;player.groupFocus=null;player.overview=false;if(playing)this.playPresentation();else this.renderAnswers();
         }
         playPresentation(){
             const q=this.presentationQuery(),player=this.player;if(!q||player?.queryId!==q.id)return;
@@ -916,6 +1104,7 @@
         }
         stopPresentation(){
             const player=this.player;if(!player)return;clearTimeout(player.timer);player.token++;
+            player.scene?.playSimulation(false);player.simRunning=false;
             if(player.playing&&player.spoke)try{A.companion.voiceDelegate?.stopOutput?.();}catch{}
             player.playing=false;player.spoke=false;
             if(this.caption)this.caption.hidden=true;this.render();
@@ -957,6 +1146,7 @@
             if(!this.active||!q||p?.queryId!==q.id||!d)return Promise.resolve();
             const view={camera:p.scene?.getView()||p.initialView||null,step_id:q.presentation.steps[p.index].id,selected:p.picked||null,
                 hidden:[...p.hidden],separated:p.scene?.getSeparated()||[...(p.separated||[])],exploded:!!p.exploded,isolated:!!p.isolated,overview:!!p.overview};
+            if(q.presentation.schema_version==='1.1'){if(p.renderStyle)view.render_style=p.renderStyle;if(p.renderProfile)view.render_profile=p.renderProfile;if(p.simParameters)view.simulation_parameters=p.simParameters;}
             return spatialApi('view',{id:d.id,query_id:q.id,view}).then(()=>{q.view_state=view;this.viewError=false;}).catch(e=>{if(!this.viewError){this.viewError=true;this.status('No se pudo guardar la vista: '+String(e.message||e));}});
         }
         queueView(){
@@ -1228,7 +1418,7 @@
             if(format==='presentation'&&!route){this.widget.querySelector('.mp-spatial-settings').open=true;this.showWidget();return this.status('Selecciona un modelo con visión en «Proveedor y calidad». El botón no puede generar una escena sin proveedor visual.');}
             if(format==='text'&&!this.hasVision()){this.livePaused=this.live;this.updateControls();return this.status('El modelo seleccionado no tiene visión disponible. Revisa Ajustes de conexión.');}
             const epoch=this.cancelAnalysis(),session=this.generation,userQuestion=explicit||$('mp-question').value.trim()||'Explica el contenido de toda la región seleccionada. Ignora el cursor del ratón y cualquier indicador de puntero. Responde de forma clara y breve.',style=this.sceneStyle(),hint=format==='presentation'&&!base&&/\b(3d|modelo tridimensional|en tres dimensiones)\b/i.test(userQuestion)&&style?'\n\nPreferencia visual guardada por el usuario: usa esta paleta como referencia si encaja con el objeto: '+style.colors.join(', ')+'. Si tiene sentido, conserva un nivel de detalle comparable a '+style.detail+' piezas funcionales distinguibles, con anotaciones explicativas.':'',question=format!=='text'?userQuestion+(userQuestion.length+hint.length<=4000?hint:''):userQuestion+'\n\nEmpieza con «Resumen:» y una síntesis en una frase de máximo 24 palabras; después da los detalles necesarios bajo «Detalle:».',
-                providerRoute=format==='presentation'?{provider:route.provider,model:route.model,selection_mode:'manual'}:route;
+                providerRoute=format==='presentation'?{provider:route.provider,model:route.model,selection_mode:'manual',...(route.input_mode==='text'?{input_mode:'text'}:{})}:route;
             this.analysisPending=true;this.updateControls();this.showPendingBubble();
             const current=()=>this.active&&this.generation===session&&this.analysisEpoch===epoch;
             const setup=this.analysisSetup.catch(()=>{}).then(async()=>{
@@ -1253,11 +1443,12 @@
             try{
                 const job=await setup;if(!job){if(current()&&this.summaryBubbleMode)this.clearSummaryBubble(true);return;}
                 // A 3D pipeline can identify (60 s), generate (240 s) and repair once (240 s).
-                let q=job.q;const deadline=Date.now()+(format==='presentation'?600000:80000);
+                let q=job.q;const deadline=Date.now()+(format==='presentation'?(compareScene?900000:question.length>1000?2400000:600000):80000);
                 while(q.state==='running'&&current()){
                     if(Date.now()>deadline)throw Error('El análisis superó el tiempo de espera. Puedes volver a intentarlo.');
                     await new Promise(resolve=>setTimeout(resolve,350));if(!current())return;
                     q=format==='presentation'?await spatialApi('get',{id:job.d.id,query_id:q.id}):await api('query',{id:job.d.id,query_id:q.id});
+                    if(q.progress)this.status('Construyendo '+q.progress.stage+' · '+q.progress.completed+'/'+q.progress.total);
                     if(q.id!==job.q.id||q.source_id!==job.d.id||q.revision!==job.revision)throw Error('El resultado no corresponde a esta selección.');
                 }
                 if(!current()||this.doc!==job.d||job.d.revision!==job.revision)return;
@@ -1272,7 +1463,7 @@
                     this.showSummaryBubble(q.presentation?q.answer||q.presentation.summary:q.guide?q.guide.goal:q.response);if(q.presentation||q.guide)this.openAnswer();}
                 else {if(this.live)this.livePaused=true;this.clearSummaryBubble(true);this.status(q.error||'Análisis detenido. Puedes volver a intentarlo.');}
             }catch(e){if(current()){if(this.analysisJob)void this.cancelQuery(this.analysisJob);if(this.live)this.livePaused=true;this.clearSummaryBubble(true);this.status(String(e.message||e));}}
-            finally{if(current()){this.analysisPending=false;this.analysisJob=null;this.queries.clear();this.updateControls();}}
+            finally{if(current()){this.analysisPending=false;this.analysisJob=null;this.queries.clear();this.updateControls();const q=this.presentationQuery();if(q&&this.player)this.queueAutomaticReview(q,this.player);}}
         }
         async export(kind,image){if(!this.doc)throw Error('Captura una pantalla primero.');await this.flush();this.status('Verificando exportación…');const r=await api('export',{id:this.doc.id,revision:this.doc.revision,kind,directory:$('mp-directory').value,name:$('mp-name').value+{original:'-original',annotated:'-anotado',scene:'-escena'}[kind],...(image?{image}:{})});$('mp-export').textContent=`Guardado y verificado: ${r.path}\nSHA256 ${r.sha256}`;this.status('PNG guardado y verificado.');}
     }

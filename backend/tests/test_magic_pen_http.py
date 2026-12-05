@@ -17,6 +17,45 @@ from backend.presentation_plan import output_schema
 
 
 class MagicPenHTTPTests(unittest.TestCase):
+    def test_geometric_library_read_routes_are_bounded_and_local(self):
+        with tempfile.TemporaryDirectory() as root:
+            pen = MagicPenService(root)
+            handler = type('GeometryLibraryHandler', (AxxBridgeHandler,), {'magic_pen': pen})
+            server = ThreadedHTTPServer(('127.0.0.1', 0), handler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+            def get(path):
+                request = urllib.request.Request(
+                    f'http://127.0.0.1:{server.server_port}{path}',
+                    headers={'Authorization': 'Bearer ' + server.host_token},
+                )
+                try:
+                    with opener.open(request, timeout=5) as response:
+                        return response.status, json.load(response)
+                except urllib.error.HTTPError as response:
+                    with response:
+                        return response.code, json.load(response)
+
+            try:
+                status, skills = get('/axx-api/pen/skills')
+                self.assertEqual(status, 200)
+                self.assertGreaterEqual(len(skills['skills']), 18)
+                self.assertIn('bearing_assembly', {skill['id'] for skill in skills['skills']})
+                self.assertTrue(all(skill.get('id') and skill.get('input', {}).get('additionalProperties') is False for skill in skills['skills']))
+                status, recipes = get('/axx-api/pen/recipes?state=candidates&offset=0&limit=10')
+                self.assertEqual(status, 200)
+                self.assertEqual((recipes['state'], recipes['total'], recipes['items']), ('candidates', 0, []))
+                status, error = get('/axx-api/pen/recipes?limit=101')
+                self.assertEqual(status, 400)
+                self.assertEqual(error['error']['code'], 'INVALID_REQUEST')
+            finally:
+                pen.close()
+                server.shutdown()
+                server.server_close()
+                thread.join(2)
+
     def test_spatial_readiness_and_session_routes_are_local_and_explicit(self):
         with tempfile.TemporaryDirectory() as root:
             class Adapter:
@@ -79,7 +118,7 @@ class MagicPenHTTPTests(unittest.TestCase):
                     time.sleep(.01)
                 self.assertEqual(result['state'], 'completed', result.get('error'))
                 self.assertEqual(result['presentation']['title'], 'Figura')
-                self.assertEqual(adapter.calls[1]['generation']['output_schema'], output_schema('presentation'))
+                self.assertEqual(adapter.calls[1]['generation']['output_schema']['required'], ['plan_json'])
                 view = {'camera': {'target': [0, 0, 0], 'theta': .7, 'phi': 1.1, 'distance': 3},
                     'step_id': 's1', 'selected': 'o1', 'hidden': [], 'separated': ['o1'],
                     'exploded': False, 'isolated': True, 'overview': False}

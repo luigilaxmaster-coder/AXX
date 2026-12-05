@@ -6,7 +6,12 @@
       "cwd": "C:\\Users\\luigi\\Desktop\\1212",
       "level": "SOURCE",
       "status": "PASS",
-      "counts": {"passed": 7, "failed": 0, "errors": 0, "skipped": 0},
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
       "limitations": "Una primera invocación sin PYTHONPATH falló import module; se corrigió el comando sin editar el paquete."
     },
     {
@@ -16,7 +21,12 @@
       "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
       "level": "SOURCE_FIXTURE",
       "status": "FAIL",
-      "counts": {"ran": 35, "failed": 0, "errors": 1, "skipped": 0},
+      "counts": {
+        "ran": 35,
+        "failed": 0,
+        "errors": 1,
+        "skipped": 0
+      },
       "limitation": "Magic Pen/GLB case failed; isolated CAD worker timed out at 45 seconds and buildCadV2 returned Local operation failed. Not runtime/provider/native acceptance. Terminal output was returned by test runner but not archived as a separate log."
     },
     {
@@ -25,8 +35,95 @@
       "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
       "level": "STRUCTURAL",
       "status": "PASS",
-      "counts": {"requirements": 256, "decision": "BLOCKED"},
+      "counts": {
+        "requirements": 256,
+        "decision": "BLOCKED"
+      },
       "limitations": "Validator says structural validation only; no evidence/code/authorization/integration/native acceptance."
+    },
+    {
+      "id": "AXX-CORE-CAND-01",
+      "command": "python -m unittest backend.tests.test_provider_settings backend.tests.test_unified_execution backend.tests.test_task_graph_and_superpowers backend.mobile.tests.test_gateway backend.tests.test_presentation_plan backend.tests.test_spatial_pipeline backend.tests.test_visual_intelligence -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "candidate worktree while integrating OMNIS+VIE",
+      "level": "SOURCE_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 108,
+        "passed": 108,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/core-tests.log",
+      "log_sha256": "54776e5b68442b9ca3f1d8964650222860bbde9ae7e3d2c081ecffc1469c53ac",
+      "limitations": "Before final merge commit; source/fixture only. Does not include native/runtime/provider-live acceptance."
+    },
+    {
+      "id": "AXX-3P-CAND-00",
+      "command": "python -m unittest backend.tests.test_three_pillars_integration -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "candidate worktree before restoring mountScene export declaration",
+      "level": "BROWSER_FIXTURE",
+      "status": "FAIL",
+      "counts": {
+        "ran": 5,
+        "passed": 4,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      },
+      "log_ref": "No se archivó log por separado antes del rerun; el error quedó en salida del test runner y se describe en limitations.",
+      "limitations": "El test devolvió motor 3D no cargado aunque WebGL2 existía; root cause: faltaba export mountScene en resolución de conflicto. Corregido y suite repetida; no se presenta como pass."
+    },
+    {
+      "id": "AXX-3P-CAND-01",
+      "command": "python -m unittest backend.tests.test_three_pillars_integration -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "candidate worktree after restoring mountScene export declaration",
+      "level": "BROWSER_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 5,
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/three-pillars.log",
+      "log_sha256": "ac765fcfff1c5a0566924d967af158c7645168278982aed5517bfb944b659a18",
+      "limitations": "Fixture browser/WebGL/GLB, not installed WebView2 or physical GPU. The logged file was overwritten by the successful rerun; previous failure details retained here."
+    },
+    {
+      "id": "AXX-MP-UI-CAND-01",
+      "command": "$env:NODE_PATH='C:\\Users\\luigi\\AppData\\Local\\Programs\\Antigravity IDE\\resources\\app\\node_modules'; $env:AXX_TEST_CHROMIUM=Join-Path $env:LOCALAPPDATA 'ms-playwright\\chromium_headless_shell-1248\\chrome-headless-shell-win64\\chrome-headless-shell.exe'; node 1.AXX/scripts/test-magic-pen.cjs",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "BROWSER_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "checks": 20,
+        "failed": 0
+      },
+      "log_ref": "build/nexus-integration/magic-pen-ui.log",
+      "log_sha256": "da6079e228f72dd9d22fd02399e04be75dcd4aa636799846cb674bea3320638a",
+      "limitations": "Chromium headless and controlled APIs; not installed Windows acceptance or real model quality."
+    },
+    {
+      "id": "AXX-VIE-QUALITY-CAND-01",
+      "command": "python -m unittest backend.tests.test_universal_quality_engine backend.tests.test_vie_assembly_quality backend.tests.test_magic_pen_context_isolation backend.tests.test_magic_pen_omni_runtime -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "SOURCE_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 20,
+        "passed": 20,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/vie-quality-tests.log",
+      "log_sha256": "660d6474a4aba0dec05995d29868b7f362643b150b2290a6bde508b62fc1a28",
+      "limitations": "Fixture/source tests; no unseen domain, user visual approval, Windows native or performance acceptance."
     }
   ]
 }

@@ -2,19 +2,44 @@
 const NS='http://www.w3.org/2000/svg';let sequence=0;
 const svg=(name,attrs={},text)=>{const n=document.createElementNS(NS,name);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n;};
 
-export function renderDiagram(host,diagram,stepId,onStep=()=>{},onEdit=null){
-    host.replaceChildren();const root=svg('svg',{viewBox:'0 0 1000 600',role:'group','aria-label':'Diagrama de la explicación'}),markerId='axx-diagram-arrow-'+(++sequence);
+// Connect the visible node boundaries. Ending arrows at node centres hid their
+// heads underneath the cards and made the direction of information ambiguous.
+export function diagramPorts(a,b){
+    const ca=[(a[0]+a[2]/2)*1000,(a[1]+a[3]/2)*600],cb=[(b[0]+b[2]/2)*1000,(b[1]+b[3]/2)*600],dx=cb[0]-ca[0],dy=cb[1]-ca[1];
+    const scale=(w,h)=>Math.min(Math.abs(dx)>1e-9?w/Math.abs(dx):Infinity,Math.abs(dy)>1e-9?h/Math.abs(dy):Infinity);
+    if(Math.hypot(dx,dy)<1e-9)return [...ca,...cb];
+    const t1=scale(a[2]*500,a[3]*300),t2=scale(b[2]*500,b[3]*300);
+    return [ca[0]+dx*t1,ca[1]+dy*t1,cb[0]-dx*t2,cb[1]-dy*t2];
+}
+
+export function storyDiagram(plan,stepIndex,pickedId){
+    if(!plan.scene||plan.steps.length<2||!plan.steps.some(step=>step.focus?.length))return null;
+    const related=plan.steps.findIndex(step=>step.focus?.includes(pickedId));
+    const center=related>=0?related:stepIndex;
+    const start=Math.max(0,Math.min(center-2,plan.steps.length-6));
+    const steps=plan.steps.slice(start,start+6);
+    const nodes=steps.map((step,i)=>{
+        const objectId=step.focus?.includes(pickedId)?pickedId:step.focus?.[0];
+        return {id:'d'+step.id,label:step.title,step_id:step.id,object_id:objectId,
+            bounds:[i%2?.57:.06,.05+Math.floor(i/2)*.32,.37,.24]};
+    });
+    return {title:'Recorrido de la explicación',nodes,edges:nodes.slice(1).map((node,i)=>({
+        from:nodes[i].id,to:node.id,label:'Paso '+(start+i+2),animate:false}))};
+}
+
+export function renderDiagram(host,diagram,stepId,onStep=()=>{},onEdit=null,pickedId=null){
+    host.replaceChildren();const root=svg('svg',{viewBox:'0 0 1000 600',role:'group','aria-label':diagram.title||'Diagrama de la explicación'}),markerId='axx-diagram-arrow-'+(++sequence);
     const defs=svg('defs'),marker=svg('marker',{id:markerId,viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'});
     marker.append(svg('path',{d:'M 0 0 L 10 5 L 0 10 z',fill:'currentColor'}));defs.append(marker);root.append(defs);
     root.style.color='var(--mp-ink)';const nodes=new Map(diagram.nodes.map(n=>[n.id,n]));
     // Step activation: edges touching the active node carry an animated flow (dash + travelling dot); others recede.
-    const activeIds=new Set(diagram.nodes.filter(n=>n.step_id===stepId).map(n=>n.id));
+    const activeIds=new Set(diagram.nodes.filter(n=>n.step_id===stepId||(pickedId&&n.object_id===pickedId)).map(n=>n.id));
     root.dataset.activeNodes=[...activeIds].join(' ');
     const reduced=matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     for(const edge of diagram.edges){
-        const a=nodes.get(edge.from).bounds,b=nodes.get(edge.to).bounds,x1=(a[0]+a[2]/2)*1000,y1=(a[1]+a[3]/2)*600,x2=(b[0]+b[2]/2)*1000,y2=(b[1]+b[3]/2)*600;
+        const a=nodes.get(edge.from).bounds,b=nodes.get(edge.to).bounds,[x1,y1,x2,y2]=diagramPorts(a,b);
         const labelX=(x1+x2)/2,labelY=(y1+y2)/2-18,labelWidth=Math.min(300,Math.max(120,edge.label.length*18+28));
-        if(activeIds.has(edge.from)||activeIds.has(edge.to)){
+        if(edge.animate!==false&&(activeIds.has(edge.from)||activeIds.has(edge.to))){
             const flow=svg('line',{x1,y1,x2,y2,class:'mp-diagram-flow','data-from':edge.from,'data-to':edge.to,stroke:'var(--mp-accent, #9274ff)','stroke-width':6,'stroke-dasharray':'16 14','stroke-linecap':'round'});
             root.append(flow);
             if(!reduced){const dot=svg('circle',{r:9,fill:'var(--mp-accent, #9274ff)',class:'mp-diagram-flow-dot'});
@@ -25,8 +50,8 @@ export function renderDiagram(host,diagram,stepId,onStep=()=>{},onEdit=null){
             svg('text',{x:labelX,y:labelY,'text-anchor':'middle','dominant-baseline':'middle','font-size':26,'font-weight':550,fill:'currentColor'},edge.label));
     }
     for(const node of diagram.nodes){
-        const [a,b,c,d]=node.bounds,x=a*1000,y=b*600,w=c*1000,h=d*600,active=node.step_id===stepId;
-        const g=svg('g',{role:'button',tabindex:0,'aria-label':node.label,'aria-current':active?'step':'false',class:'mp-diagram-node','data-node-id':node.id,
+        const [a,b,c,d]=node.bounds,x=a*1000,y=b*600,w=c*1000,h=d*600,active=activeIds.has(node.id);
+        const g=svg('g',{role:'button',tabindex:0,'aria-label':node.label,'aria-current':node.step_id===stepId?'step':'false',class:'mp-diagram-node','data-node-id':node.id,
             ...(activeIds.size&&!active?{opacity:.55}:{})});
         g.append(svg('rect',{x,y,width:w,height:h,rx:18,fill:active?'color-mix(in srgb, var(--mp-accent, #9274ff) 12%, var(--surface, #222b3c))':'var(--surface, #222b3c)',stroke:active?'var(--mp-accent, #9274ff)':'currentColor','stroke-opacity':active?'1':'.6','stroke-width':active?5:2}));
         const words=node.label.split(/\s+/),lines=[];let line='';

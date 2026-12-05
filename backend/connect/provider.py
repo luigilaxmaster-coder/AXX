@@ -32,7 +32,7 @@ MAX_EVENTS = 4096
 MAX_RESPONSE = 512 * 1024
 MAX_CAPABILITY_MESSAGE = 128000
 TURN_TIMEOUT = 70
-SPATIAL_TIMEOUT = 150  # a full 3D plan from a reasoning model does not fit in 70 s; the aptitude test keeps 70 s
+SPATIAL_TIMEOUT = 240  # bounded subsystem construction; independent aptitude checks retain their 70 s deadline
 # Requested process/thread overrides, not an inventory of effective built-ins.
 # Codex 0.160.0 ignores unified_exec=false; never treat it as a security boundary.
 REQUESTED_DISABLED_FEATURES = (
@@ -763,7 +763,7 @@ class CodexProvider:
                 params.get('turnId') and run.get('turn_id') and params['turnId'] != run['turn_id']):
             self._write({'id': message['id'], 'error': {'code': -32000, 'message': 'No active Axx execution'}})
             return
-        if run.get('purpose') in {'capability','planning','act_inference'}:
+        if run.get('purpose') in {'capability','planning','act_inference','spatial'}:
             # This generation thread has no authority to request any tool,
             # permission, file, shell or external interaction, even if the
             # runtime unexpectedly exposes a built-in outside dynamicTools.
@@ -1248,32 +1248,37 @@ class CodexProvider:
         if not isinstance(body, dict):
             raise ProviderError('INVALID_INPUT', 'La solicitud debe ser un objeto.')
         purpose = body.get('purpose', 'chat')
-        if not isinstance(purpose, str) or purpose not in {'chat', 'voice', 'translation', 'capability', 'planning', 'act_inference'}:
+        if not isinstance(purpose, str) or purpose not in {'chat', 'voice', 'translation', 'capability', 'planning', 'act_inference', 'spatial'}:
             raise ProviderError('INVALID_INPUT', 'Propósito de inferencia no permitido.')
         turn_timeout = TURN_TIMEOUT if turn_timeout is None else turn_timeout
-        maximum=600 if external_target and external_target.get('mode')=='project' else SPATIAL_TIMEOUT if purpose=='planning' else TURN_TIMEOUT
+        maximum=600 if external_target and external_target.get('mode')=='project' else SPATIAL_TIMEOUT if purpose=='spatial' else 150 if purpose=='planning' else TURN_TIMEOUT
         if type(turn_timeout) not in (int, float) or not 0 < turn_timeout <= maximum:
             raise ProviderError('INVALID_INPUT', 'Plazo interno de inferencia inválido.')
         images = self._planning_images(images, purpose)
         message = body.get('message', body.get('text'))
-        message_limit = MAX_CAPABILITY_MESSAGE if purpose in {'capability','planning','act_inference'} else 32000
+        message_limit = MAX_CAPABILITY_MESSAGE if purpose in {'capability','planning','act_inference','spatial'} else 32000
         if not isinstance(message, str) or not 1 <= len(message.strip()) <= message_limit:
             raise ProviderError('INVALID_INPUT', 'La instrucción excede el límite de ' + str(message_limit) + ' caracteres.')
         if turn_input is not None:
-            if (purpose != 'planning' or not isinstance(turn_input, list) or len(turn_input) != 2
+            permitted_lengths = (1, 2) if purpose == 'spatial' else (2,) if purpose == 'planning' else ()
+            if (not isinstance(turn_input, list) or len(turn_input) not in permitted_lengths
                     or not isinstance(turn_input[0], dict) or turn_input[0].get('type') != 'text'
-                    or not isinstance(turn_input[0].get('text'), str) or not isinstance(turn_input[1], dict)
-                    or turn_input[1].get('type') != 'image' or not isinstance(turn_input[1].get('url'), str)
-                    or not re.fullmatch(r'data:image/(?:jpeg|png);base64,[A-Za-z0-9+/]+={0,2}', turn_input[1]['url'])):
-                raise ProviderError('INVALID_INPUT', 'Planning multimodal input must be one text block and one bounded image data URL.')
-            if len(turn_input[1]['url']) > 7 * 1024 * 1024:
-                raise ProviderError('INVALID_INPUT', 'Planning image exceeds the 5 MiB input limit.')
+                    or not isinstance(turn_input[0].get('text'), str)):
+                raise ProviderError('INVALID_INPUT', 'Structured input requires a text block and an image for multimodal planning.')
+            if len(turn_input) == 2:
+                image = turn_input[1]
+                url = image.get('url') if isinstance(image, dict) and image.get('type') == 'image' else None
+                if (not isinstance(url, str) or len(url) > 7 * 1024 * 1024
+                        or not re.fullmatch(r'data:image/(?:jpeg|png);base64,[A-Za-z0-9+/]+={0,2}', url)):
+                    raise ProviderError('INVALID_INPUT', 'Structured image must be a bounded JPEG or PNG data URL.')
             if turn_effort not in (None, 'low', 'medium', 'high', 'xhigh', 'max'):
                 raise ProviderError('INVALID_INPUT', 'Unsupported reasoning effort.')
             if turn_schema is not None and (not isinstance(turn_schema, dict) or turn_schema.get('type') != 'object'
                     or turn_schema.get('additionalProperties') is not False
                     or len(json.dumps(turn_schema, allow_nan=False).encode()) > 32768):
                 raise ProviderError('INVALID_INPUT', 'Structured output schema is invalid or too large.')
+        if purpose == 'spatial' and (turn_input is None or turn_schema is None):
+            raise ProviderError('INVALID_INPUT', 'La inferencia espacial requiere entrada estructurada y contrato estricto.')
         request_id = body.get('request_id', str(uuid.uuid4()))
         conversation_id = body.get('conversation_id', 'axx-main')
         model = body.get('model', 'gpt-6.1-sol')
@@ -1291,13 +1296,13 @@ class CodexProvider:
         elif source_language is not None or target_language is not None:
             raise ProviderError('INVALID_INPUT', 'Los idiomas sólo se admiten para traducción.')
         mode = {'chat': 'conversation', 'voice': 'voice', 'translation': 'translation',
-                'capability': 'capability', 'planning': 'planning', 'act_inference': 'act_inference'}[purpose]
+                'capability': 'capability', 'planning': 'planning', 'act_inference': 'act_inference', 'spatial':'spatial'}[purpose]
         try:
             prompt = compose(mode, connect=True, preferences=body.get('preferences'),
                              source_language=source_language, target_language=target_language)
         except ValueError as exc:
             raise ProviderError('INVALID_INPUT', str(exc)) from exc
-        if purpose in {'capability','planning','act_inference'}:
+        if purpose in {'capability','planning','act_inference','spatial'}:
             if not isinstance(request_id, str): raise ProviderError('INVALID_INPUT', 'request_id inválido.')
             conversation_id = 'axx-'+purpose+'-' + hashlib.sha256(request_id.encode()).hexdigest()[:32]
         for value, name in ((request_id, 'request_id'), (conversation_id, 'conversation_id'), (model, 'model')):
@@ -1358,11 +1363,11 @@ class CodexProvider:
             run['_prompt'] = prompt
             run['_source_cancel'] = cancel_event
             run['_source_images'] = images
-            run['_source_tainted'] = cancel_event is not None or bool(images)
+            run['_source_tainted'] = cancel_event is not None or bool(images) or purpose == 'spatial'
             if turn_input is not None:
                 run['_turn_input'], run['_turn_effort'], run['_turn_schema'] = turn_input, turn_effort, turn_schema
             self.live[request_id] = run
-            if act_thread is None and purpose != 'act_inference' and external_target is None:
+            if act_thread is None and purpose not in {'act_inference','spatial'} and external_target is None:
                 self.selected_model = model
                 with self.db:
                     self.db.execute("INSERT OR REPLACE INTO connect_settings(key,value_json) VALUES('selected_model',?)",
@@ -1470,7 +1475,7 @@ class CodexProvider:
                 return
             with self.lock:
                 # Legacy threads retain their old tool schema; preserve them under their original key.
-                saved = None if run['purpose'] in {'capability','planning','act_inference'} else self.db.execute(
+                saved = None if run['purpose'] in {'capability','planning','act_inference','spatial'} else self.db.execute(
                     'SELECT * FROM connect_conversations WHERE conversation_id=?',
                     (self._thread_key(run),)).fetchone()
                 if saved is not None and saved['model'] != run['model']:
@@ -1485,7 +1490,7 @@ class CodexProvider:
                                  'web_search': 'disabled', 'mcp_servers': self.disabled_mcp,
                                  'plugins': self.disabled_plugins}}
             prompt = run['_prompt']
-            ephemeral = run['purpose'] in {'capability', 'planning', 'act_inference'}
+            ephemeral = run['purpose'] in {'capability', 'planning', 'act_inference', 'spatial'}
             if ephemeral: common['ephemeral'] = True
             common['developerInstructions'] = prompt['text']
             with self.lock:
@@ -1501,10 +1506,10 @@ class CodexProvider:
                 result = self._rpc('thread/resume', dict(common, threadId=saved['thread_id']))
             else:
                 # Cold planning threads can exceed 20 s; the total admission deadline still caps this wait.
-                no_tools = run['purpose'] in {'translation', 'capability', 'planning', 'act_inference'} or run['conversation_id'] == 'axx-connect-health'
+                no_tools = run['purpose'] in {'translation', 'capability', 'planning', 'act_inference', 'spatial'} or run['conversation_id'] == 'axx-connect-health'
                 result = self._rpc('thread/start', dict(common, dynamicTools=[] if no_tools else self._tool_specs(),
                                        environments=[], allowProviderModelFallback=False),
-                                   timeout=45 if run['purpose'] == 'planning' else 20)
+                                   timeout=45 if run['purpose'] in {'planning','spatial'} else 20)
             thread_id = result['thread']['id']
             if target and target['provider'] == 'codex' and thread_id != target['session_id']:
                 raise ProviderError('SESSION_MISMATCH', 'El runtime devolvió otro chat; no se envió el mensaje.')
@@ -1624,32 +1629,40 @@ class CodexProvider:
         return self.generate_capability(request, purpose='planning', cancel_event=cancel_event)
 
     def generate_spatial(self, request, *, cancel_event=None):
-        """Vision generation on this exact Codex account/model; no provider or credit fallback."""
+        """Structured geometry from text or an image using the selected Codex model."""
         if (not isinstance(request, dict) or request.get('provider_name') != '@codex'
-                or request.get('allow_paid') is not False or request.get('task') != 'vision'
+                or request.get('allow_paid') is not False or request.get('task') not in ('chat', 'vision')
                 or not isinstance(request.get('model'), str)):
             raise ProviderError('INVALID_INPUT', 'Selecciona @codex y un modelo explícito con uso incluido.')
+        vision = request['task'] == 'vision'
         messages = request.get('messages')
         if (not isinstance(messages, list) or len(messages) != 2
                 or any(not isinstance(message, dict) for message in messages)
                 or messages[0].get('role') != 'system' or not isinstance(messages[0].get('content'), str)
                 or messages[1].get('role') != 'user' or not isinstance(messages[1].get('content'), list)
-                or len(messages[1]['content']) != 2):
-            raise ProviderError('INVALID_INPUT', 'Spatial generation requires a contract, text prompt, and one image.')
-        prompt, image = messages[1]['content']
-        if prompt.get('type') != 'text' or not isinstance(prompt.get('text'), str):
+                or len(messages[1]['content']) != (2 if vision else 1)):
+            raise ProviderError('INVALID_INPUT', 'Spatial generation requires a contract and text prompt; vision requires one image.')
+        prompt, *images = messages[1]['content']
+        if not isinstance(prompt, dict) or prompt.get('type') != 'text' or not isinstance(prompt.get('text'), str):
             raise ProviderError('INVALID_INPUT', 'Invalid spatial prompt.')
-        image_url = (image.get('image_url') or {}).get('url') if isinstance(image, dict) else None
-        match = re.fullmatch(r'data:image/(jpeg|png);base64,([A-Za-z0-9+/]+={0,2})', image_url or '')
-        if not match:
-            raise ProviderError('INVALID_INPUT', 'Spatial image must be JPEG or PNG base64.')
-        try:
-            import base64
-            image_bytes = base64.b64decode(match.group(2), validate=True)
-        except (ValueError, TypeError):
-            raise ProviderError('INVALID_INPUT', 'Invalid spatial image data.') from None
-        if not image_bytes or len(image_bytes) > 5 * 1024 * 1024:
-            raise ProviderError('INVALID_INPUT', 'Spatial image exceeds the 5 MiB limit.')
+        turn_input = [{'type': 'text', 'text': messages[0]['content'] + '\n\n' + prompt['text']}]
+        digest = None
+        if vision:
+            image = images[0]
+            data = image.get('image_url') if isinstance(image, dict) and image.get('type') == 'image_url' else None
+            image_url = data.get('url') if isinstance(data, dict) else None
+            match = re.fullmatch(r'data:image/(jpeg|png);base64,([A-Za-z0-9+/]+={0,2})', image_url) if isinstance(image_url, str) else None
+            if not match:
+                raise ProviderError('INVALID_INPUT', 'Spatial image must be JPEG or PNG base64.')
+            try:
+                import base64
+                image_bytes = base64.b64decode(match.group(2), validate=True)
+            except (ValueError, TypeError):
+                raise ProviderError('INVALID_INPUT', 'Invalid spatial image data.') from None
+            if not image_bytes or len(image_bytes) > 5 * 1024 * 1024:
+                raise ProviderError('INVALID_INPUT', 'Spatial image exceeds the 5 MiB limit.')
+            digest = hashlib.sha256(image_bytes).hexdigest()
+            turn_input.append({'type': 'image', 'url': image_url})
         generation = request.get('generation')
         if not isinstance(generation, dict) or set(generation) - {'max_tokens', 'effort', 'output_schema'}:
             raise ProviderError('INVALID_INPUT', 'Unsupported spatial generation options.')
@@ -1662,8 +1675,8 @@ class CodexProvider:
             self.status()  # An explicit inference request may refresh local model metadata before cost admission.
             row = next((item for item in self.model_catalog if item.get('model') == model), None)
         modalities = row.get('input_modalities') if row else None
-        if not isinstance(modalities, list) or 'image' not in modalities:
-            raise ProviderError('MODEL_NOT_VERIFIED', 'El catálogo local de Codex no confirma visión para ese modelo; compruébalo desde Axx Connect.')
+        if not isinstance(modalities, list) or ('image' if vision else 'text') not in modalities:
+            raise ProviderError('MODEL_NOT_VERIFIED', 'El catálogo local de Codex no confirma la modalidad solicitada para ese modelo.')
         effort = generation.get('effort')
         supported = [option.get('reasoningEffort') if isinstance(option, dict) else option
                      for option in (row.get('reasoning_efforts') or [])] if row else []
@@ -1677,14 +1690,11 @@ class CodexProvider:
         deadline_ms = request.get('deadline_ms', 70000)
         if type(deadline_ms) is not int or not 1 <= deadline_ms <= SPATIAL_TIMEOUT * 1000:
             raise ProviderError('INVALID_INPUT', f'El plazo debe estar entre 1 y {SPATIAL_TIMEOUT * 1000} ms.')
-        digest = hashlib.sha256(image_bytes).hexdigest()
-        text_prompt = messages[0]['content'] + '\n\n' + prompt['text']
         message = json.dumps({'system': messages[0]['content'], 'prompt': prompt['text'], 'image_sha256': digest,
                               'effort': effort, 'schema_sha256': hashlib.sha256(json.dumps(schema, sort_keys=True).encode()).hexdigest()}, ensure_ascii=False)
         deadline = time.monotonic() + deadline_ms / 1000
-        run = self.start({'request_id': request_id, 'model': model, 'message': message, 'purpose': 'planning'},
-                         turn_input=[{'type': 'text', 'text': text_prompt},
-                                      {'type': 'image', 'url': image_url}],
+        run = self.start({'request_id': request_id, 'model': model, 'message': message, 'purpose': 'spatial'},
+                         turn_input=turn_input,
                          turn_effort=effort, turn_schema=schema, cancel_event=cancel_event, turn_timeout=deadline_ms / 1000)
         while run['state'] not in TERMINAL:
             if cancel_event is not None and cancel_event.is_set():
@@ -1698,7 +1708,10 @@ class CodexProvider:
                 event = (self.live.get(run['request_id']) or {}).get('_done')
             if event is not None:
                 event.wait(min(.1, remaining))
-            run = self.get(run['request_id'])
+            # Only fetch events produced since the last snapshot while a spatial
+            # response streams. Re-reading the first 500 fragments each poll
+            # competes with the reader that persists incoming deltas.
+            run = self.get(run['request_id'], after=run.get('last_event', 0))
         if run['state'] != 'completed' or run.get('inference_verified') is not True:
             error = run.get('error') or {}
             raise ProviderError(error.get('code', 'SPATIAL_GENERATION_FAILED'), error.get('message', 'La generación no se verificó.'))
@@ -1717,7 +1730,18 @@ class CodexProvider:
             raise ProviderError('CANCELLED', 'La selección cambió; se descartó la respuesta visual.')
         if not isinstance(text, str) or not text.strip() or len(text) > 64000:
             raise ProviderError('RESPONSE_LIMIT', 'La respuesta está vacía o supera 64000 caracteres.')
-        return {'ok': True, 'message': {'content': text}, 'route': {'model': model, 'provider_name': '@codex'}}
+        result = {'ok': True, 'message': {'content': text}, 'route': {'model': model, 'provider_name': '@codex'}}
+        reported = run.get('usage') or live.get('usage')
+        if isinstance(reported, dict) and isinstance(reported.get('last'), dict):
+            last = reported['last']
+            def tokens(key):
+                value = last.get(key)
+                return value if type(value) is int and value >= 0 else 0
+            cached, written = tokens('cachedInputTokens'), tokens('cacheWriteInputTokens')
+            result['usage'] = {'input_tokens': max(0,tokens('inputTokens')-cached-written),
+                'cache_read_input_tokens':cached,'cache_creation_input_tokens':written,
+                'output_tokens':tokens('outputTokens')}
+        return result
 
     def generate_capability(self, request, *, purpose='capability', cancel_event=None):
         """Bounded adapter-shaped generation using the selected Codex account only."""

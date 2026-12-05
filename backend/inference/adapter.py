@@ -197,6 +197,12 @@ def worker_main(state_path: str) -> int:
         response['error'].update(_attempt_details(exc) if dispatched else _attempt_details({'upstream_attempted': False}))
         if isinstance(exc, UpstreamError):
             response['error']['upstream_http_status'] = exc.status
+        usage = normalize_usage(getattr(exc, 'response_usage', None))
+        if usage:
+            response['error']['usage'] = usage
+        finish_reason = getattr(exc, 'finish_reason', None)
+        if isinstance(finish_reason, str):
+            response['error']['finish_reason'] = finish_reason[:40]
         code = 1
     finally:
         if router:
@@ -700,9 +706,15 @@ class InferenceAdapter:
                         if active.is_cancelled():
                             return self._error(request_id, 'CANCELLED', 'Request cancelled; late response discarded',
                                                **_attempt_details(error))
-                        return self._error(request_id, error.get('code', 'PROCESS_FAILURE'),
-                                           error.get('message', 'Inference failed'), bool(error.get('retryable')),
-                                           upstream_http_status=error.get('upstream_http_status'), **_attempt_details(error))
+                        failed = self._error(request_id, error.get('code', 'PROCESS_FAILURE'),
+                                             error.get('message', 'Inference failed'), bool(error.get('retryable')),
+                                             upstream_http_status=error.get('upstream_http_status'), **_attempt_details(error))
+                        usage = normalize_usage(error.get('usage'))
+                        if usage:
+                            failed['usage'] = usage
+                        if isinstance(error.get('finish_reason'), str):
+                            failed['finish_reason'] = error['finish_reason'][:40]
+                        return failed
                 raw_result = worker['result']
             with active.lock:
                 if active.is_cancelled():

@@ -21,3 +21,9 @@ Sin cambios de código de producción, versión, runtime, DB, credenciales, flag
 3. Revisar y commit solo docs/nexus-audit en rama nueva.
 4. Revalidar hashes/status; completar G0 por evidencia directa y reconciliar OMNIS/VIE.
 El usuario pidió continuar integración; este checkpoint es auditoría bloqueada, no integración completa. Leer paquete completo y prompt 02 antes de implementar.
+
+## Actualización: convergencia iniciada a petición del usuario
+- Rama candidata: codex/axx-nexus-core-convergence, desde main 10292f1; se aplicó commit de auditoría, merge de codex/axx-omnis y comenzó merge de codex/magic-pen-vie. Sin conflictos pendientes; resolución de 4 archivos revisada, pero merge final aún no commiteado en este checkpoint.
+- Se corrigió un fallo de resolución que omitía export mountScene. Recibo previo preservado como fallo; E2E posterior pasó 5/5.
+- Suite core: 108/108 pass. Suite VIE quality/context: 20/20 pass. Magic Pen UI: 20 checks pass. Evidencia/logs y SHA-256 registrados en test-ledger.json y build/nexus-integration/.
+- Queda pendiente commit del merge candidato, validación de companion sobre el árbol final, ampliar matrix de requisitos (siguen UNASSESSED), auditoría independiente, provider/live, runtime instalado, Android físico, rendimiento/soak/holdout. La integración de ramas no equivale a cumplir todos los 256 requisitos.
