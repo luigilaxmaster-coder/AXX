@@ -1928,11 +1928,12 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                                     if job['cancel'].is_set():
                                         break
                                     try:
-                                        graphs.append(self.part_factory.remember_construction(
+                                        graph = self.part_factory.remember_construction(
                                             target, domain=skill_domain,
                                             provenance={'generation_id': q['id'], 'scene_sha256': quality_receipt['scene_hash'],
                                                         'quality_state': quality_receipt['quality_state'],
-                                                        'provider': chosen.get('name'), 'model': chosen.get('model')}))
+                                                        'provider': chosen.get('name'), 'model': chosen.get('model')})
+                                        graphs.append({**graph, 'source_object_id': target['id']})
                                     except (OSError, ValueError, TypeError) as exc:
                                         changes.setdefault('warnings', []).append('No se pudo guardar el árbol constructivo candidato: '+str(exc)[:180])
                                 if graphs:

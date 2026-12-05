@@ -73,7 +73,7 @@ class PartFactory:
 
         final_objects = {obj['id']: obj for obj in scene.get('objects', [])}
         fields = ('shape', 'geometry', 'geometry_id', 'instances', 'size', 'position',
-                  'rotation', 'material', 'pbr', 'color', 'assembly_path')
+                  'rotation', 'material', 'pbr', 'color')
         checked = []
         for candidate in sources:
             if not isinstance(candidate, dict) or not isinstance(candidate.get('construction'), dict):
@@ -83,6 +83,8 @@ class PartFactory:
                 objects = validate_objects(objects, scene.get('profile', 'balanced'))
             except (ValueError, TypeError):
                 continue
+            # Subsystem composition prepends its display path. Compare actual
+            # geometry and placement independently of that parent label.
             if objects and all(obj['id'] in final_objects and all(
                     obj.get(key) == final_objects[obj['id']].get(key) for key in fields) for obj in objects):
                 checked.append(candidate)

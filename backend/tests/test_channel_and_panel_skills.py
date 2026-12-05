@@ -19,6 +19,9 @@ class ChannelAndPanelSkillsTests(unittest.TestCase):
         recipe = scene['objects'][0]['geometry']
         self.assertEqual(recipe['fit'], 'none')
         self.assertEqual(PartFactory.retained_constructions([source], scene), [source])
+        # The staged route prepends its subsystem to the existing path.
+        scene['objects'][0]['assembly_path'].insert(0, 'Subsystem')
+        self.assertEqual(PartFactory.retained_constructions([source], scene), [source])
         ends = recipe['vertices']
         self.assertAlmostEqual(ends[1][0] - ends[0][0], .3)
         self.assertAlmostEqual(abs(ends[-7][2] - ends[-8][2]), .7)
