@@ -13,7 +13,7 @@
 | Ruta | Admisión y ejecución observadas | Lo que falta para converger |
 |---|---|---|
 | `/axx-api/commands/*` | `backend/server.py` recibe el canal. `backend/commands.py` guarda preparación, modo, parámetros, caducidad y revisión. `CommandService.execute` verifica guardas al obtener el turno del ejecutor y llama `ActionExecutor.execute_action`. | Contrastar qué adaptadores y canales pueden entrar antes de unificar tipos. Mantener el diario y los IDs de operaciones existentes. |
-| `/axx-api/agents/v1/runs/execute-task` | `backend/agents/http_api.py` coteja la aprobación en memoria con operación, tarea, herramienta y parámetros. `TaskGraphEngine` registra la intención duradera y llama al ejecutor; el handler invoca el verificador para la finalización. | El modo lo proporciona el handler por separado. Cotejar vigencia de contexto y aprobación antes del despacho con las mismas invariantes que la ruta del orquestador. |
+| `/axx-api/agents/v1/runs/execute-task` | Desde `2fb5505`, la entrada usa `MultiAgentOrchestrator.dispatch_approved_task`. El modo se fija durante la revisión. La comprobación de contexto usa la transacción del lease cuando TaskGraph y EventHub comparten la base SQLite. El handler usa el verificador existente. | Faltan autoridad de capacidad/recurso, precondiciones compartidas, cancelación después del lease y replay durable de verificación. |
 | `MultiAgentOrchestrator.dispatch_approved_tool` | `backend/agents/orchestrator.py` comprueba `EventHub.run_context` antes de tomar el lease y luego llama al callback admitido. | Revisar el contrato de cada callback y cómo se vincula la revisión al acto de despachar. Guardar decisiones duraderas antes de habilitar reanudación automática. |
 | `/axx-api/actions/execute` | `backend/server.py` limita la ruta anterior a dos herramientas de lectura, `system_telemetry` y `process_state_inspector`. | Preservar el contrato de lectura legado y contabilizarlo en el inventario. |
 | Android Work y misiones | TLS y credencial de dispositivo en `backend/mobile/`. El gateway guarda dueño y consulta permisos. El catálogo revalida la autorización remota antes de despachar. | Separar las pruebas de revocación del comando individual, el permiso `tools.control` y la sesión de misión. Falta medir el caso físico y definir cuándo se considera admitida una operación concurrente con revocación. |
@@ -31,4 +31,17 @@ El TaskGraph registraba estado `running`, operación y número de intento antes 
 3. Conservar la secuencia decisión vigente → intención persistida → efecto → verificación → recibo. Un rechazo antes de intención no consume intento. Una interrupción con efecto incierto queda en `UNKNOWN` hasta conciliación. El test de modo cubre el primer caso y las pruebas de recuperación de TaskGraph y Continuity cubren casos locales del segundo.
 4. Vincular al mismo ID los resultados de catálogo, TaskGraph, EventHub y Continuity dentro de un fixture de aceptación. Revisar la atomicidad antes de añadir callbacks de producción o reanudación externa.
 
-G0 queda documentado para trabajo candidato. G1 y la promoción general siguen abiertos. La matriz distingue trazabilidad parcial de aceptación completa.
+## Segundo incremento · Revisión y contexto en Acts HTTP
+
+`2fb5505` reutiliza aprobaciones del orquestador, espera las lecturas activas en `ActionExecutor` y después valida el contexto original junto al lease. La resolución repetida de una aprobación de tarea caducada se rechaza. Si ya existe un recibo del ejecutor o el ID pertenece a otro nodo, se pide consultar el diario sin registrar otro intento. Tras una ejecución verificada, `GET runs/status` y `GET actions/operations` devuelven el mismo ID en el fixture HTTP. El evento de aprobación muestra el modo y conserva los parámetros fuera de la proyección SSE.
+
+| Dato | Autoridad observada | Límite |
+|---|---|---|
+| Canal y sesión del host | `AxxBridgeHandler` valida canal autorizado | La etiqueta `actor` de la solicitud es descriptiva. Falta identidad granular por persona/recurso |
+| Conversación, Act y revisión de tarea | `TaskGraphEngine.get_graph` y `get_task` | El grafo conserva owner y versión de nodo. Falta unir el proyecto y la versión de capacidad del catálogo |
+| Contexto y generación | `EventHub.require_run_context` y `backend/agents/context.py` | El runtime usa el binding original. El acceso aislado de ensayo con bases separadas no comparte transacción |
+| Aprobación y expiración | `MultiAgentOrchestrator` | En memoria. Tras reinicio se necesita revisión vigente, junto con el estado del recibo antes de reintentar |
+| Efecto y verificación | `ActionExecutor` y `IndependentVerifierService` | El ejecutor valida entradas y efectos, TaskGraph conserva la verificación separada. Falta autoridad y preflight común por adaptador |
+| Pantallas y consultas | Activity de Acts, `runs/status`, `actions/operations`, EventHub SSE | Prueba local de correlación. Proyección de cancelación y replay después de reinicio pendiente |
+
+La revisión independiente encontró dos casos abiertos tras la corrección. Las precondiciones de los adaptadores todavía pueden fallar después del lease. La ruta separada `/runs/cancel` todavía no comparte el token de cancelación del ejecutor. El incremento rechazó cambios de tarjeta después del lease y reutilización de IDs existentes. Queda pendiente comprobar resultado y estado para cancelación durante un efecto. G0 y G1 siguen abiertos.

@@ -265,6 +265,139 @@
       "log_ref": "build/nexus-integration/companion-validation-g01.log",
       "log_sha256": "bac7c51613fae5c2fdf09ef52f8e2778b7ca301d5fb6822f656400f7aa5d728d",
       "limitations": "Source suite and hashed inputs. Physical validation is explicitly separate. TaskGraph is covered by G01-CORE in addition to the companion gate."
+    },
+    {
+      "id": "GENESIS-G1-FIXTURE-FIRST",
+      "command": "python -m unittest backend.tests.test_acts_http_admission -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "e7f8cb2 with local draft fixture",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "HTTP_LOCAL_FIXTURE",
+      "status": "FAIL",
+      "counts": {
+        "ran": 6,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g1-http-first.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-2fb5505\\genesis-g1-http-first.log",
+      "log_sha256": "712234682e0cab09aa77205a544293a038ddaba21d8f51910f71cfdb39e1a1fb",
+      "limitations": "Six setup failures. The temporary HTTP fixture had team_chat_v1 off. Fixed only its temporary DB flags. This run never exercised admission."
+    },
+    {
+      "id": "GENESIS-G1-REGRESSION",
+      "command": "python -m unittest backend.tests.test_acts_http_admission backend.tests.test_task_graph_and_superpowers backend.tests.test_multiagent_orchestration backend.tests.test_omnis_continuity backend.tests.test_omnis_events backend.tests.test_phase13_routines_governor_remote_and_http backend.tests.test_commands_http backend.tests.test_mobile_mission_flow -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "2fb5505abf122f8cc12206c41bda51a6e2bdbf3e",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "HTTP_LOCAL_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 77,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g1-final.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-2fb5505\\genesis-g1-final.log",
+      "log_sha256": "3d61e1f8510fe8d6df4e569009110bd339e4ba66e9de3c12f693df18687a430b",
+      "limitations": "Candidate source before code commit using the same implementation, before the standalone HTTP projection test was added. Cases overlap GENESIS-G1-HTTP. Temporary state, no installed-client acceptance."
+    },
+    {
+      "id": "GENESIS-G1-HTTP",
+      "command": "python -m unittest backend.tests.test_acts_http_admission -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "2fb5505abf122f8cc12206c41bda51a6e2bdbf3e",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "HTTP_LOCAL_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 10,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g1-http-projections.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-2fb5505\\genesis-g1-http-projections.log",
+      "log_sha256": "648ca73162143273876671b590255f00247f94474fb3644d5df9fc9c3eb986b8",
+      "limitations": "Loopback HTTP, SQLite and real workspace-file tool in temporary directories. Covers reviewed mode owner, expiry, queued revocation, existing receipt, repeat dispatch and linked status/receipt. No provider, Android or installed runtime."
+    },
+    {
+      "id": "GENESIS-G0-SOURCE",
+      "command": "python -m unittest backend.inference.tests.test_hardened_router backend.inference.tests.test_attempt_budget backend.tests.test_credential_vault backend.tests.test_spend_reservations backend.tests.test_effort_evaluation backend.tests.test_code_test_receipts backend.tests.test_omnis_overseer -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "2fb5505abf122f8cc12206c41bda51a6e2bdbf3e",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "SOURCE_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 62,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g0-source.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-2fb5505\\genesis-g0-source.log",
+      "log_sha256": "c7dc3e4436c794b40460b8a1c917a6a52cab58f534d50069129bb6750d9e0c25",
+      "limitations": "Local deterministic fixtures, including synthetic provider transport and credentials. No provider account, real usage or installed runtime."
+    },
+    {
+      "id": "GENESIS-G0-ADAPTERS",
+      "command": "Set AXX_RUN_OFFICE_FIXTURE=0, AXX_TEST_BLENDER_NATIVE=0, AXX_RUN_BROWSER_FIXTURE=0. python -m unittest backend.tests.test_office_workflows backend.tests.test_blender_scene backend.tests.test_browser_bridge backend.tests.test_browser_tasks backend.tests.test_artifact_verification -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "2fb5505abf122f8cc12206c41bda51a6e2bdbf3e",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "SOURCE_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 37,
+        "skipped": 4
+      },
+      "log_ref": "build/nexus-integration/genesis-g0-adapters.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-2fb5505\\genesis-g0-adapters.log",
+      "log_sha256": "f498dab2a46027c42c040846f2e301d94600f14f234ae32e20944c5c7ef1e38f",
+      "limitations": "Local fixture and PDF inspection. Office, Blender and prepared browser native cases skipped. Python ResourceWarning reported by mocked worker; no inference of production leak."
+    },
+    {
+      "id": "GENESIS-G0-FILES",
+      "command": "Set AXX_RUN_OFFICE_FIXTURE=0. python -m unittest backend.tests.test_powerpoint_workflow backend.tests.test_file_workflows -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "2fb5505abf122f8cc12206c41bda51a6e2bdbf3e",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "SOURCE_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 20,
+        "skipped": 2
+      },
+      "log_ref": "build/nexus-integration/genesis-g0-files.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-2fb5505\\genesis-g0-files.log",
+      "log_sha256": "0c551582e33285258604d3a27a494f544390daced8b1fed4343c62c836f42787",
+      "limitations": "Temporary files and fake worker rejection. PowerPoint native and OS symlink fixture skipped."
+    },
+    {
+      "id": "GENESIS-G1-COMPANION",
+      "command": "python scripts/validate_companion.py --output build/nexus-integration/genesis-g1-companion.json",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "2fb5505abf122f8cc12206c41bda51a6e2bdbf3e",
+      "result_recorded_at_utc": "2026-12-05T19:37:18+00:00",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "level": "SOURCE_COMPATIBILITY",
+      "status": "PASS",
+      "counts": {
+        "contract_ran": 15,
+        "renderer_build_exit": 0,
+        "backend_ran": 155,
+        "backend_skipped": 1,
+        "browser_ran": 89,
+        "desktop_file_selector_ran": 8,
+        "hashed_inputs": 287
+      },
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-g1-companion.json",
+      "receipt_sha256": "3383c669ef3ba316b24dbaf843d3f75d933a75db3dc0d691b83779c513a7cd96",
+      "log_ref": "build/nexus-integration/genesis-g1-companion.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-2fb5505\\genesis-g1-companion.log",
+      "log_sha256": "a2423a28e15478722ab94fe6f1da69c9e72921ca370e86f5613c03b193b2586f",
+      "limitations": "Paired source checks. Installed desktop, APK and phone physical acceptance require separate evidence."
     }
   ]
 }

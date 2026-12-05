@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "objective": "docs/nexus/GENESIS_OBJECTIVE.md",
+  "requirements": "docs/nexus-audit/handoff.json",
+  "checkpoint": "docs/nexus/GENESIS_CHECKPOINT.md",
+  "gates": [
+    {
+      "id": "G0",
+      "state": "RUNNING",
+      "dependencies": [],
+      "next": "Trace unassessed IDs by subsystem with direct source and acceptance evidence."
+    },
+    {
+      "id": "G1",
+      "state": "RUNNING",
+      "dependencies": [
+        "G0"
+      ],
+      "next": "Bind current capability and resource authority at admission, then verify the shared operation journal and replay."
+    },
+    {
+      "id": "G2",
+      "state": "TODO",
+      "dependencies": [
+        "G0",
+        "G1"
+      ],
+      "next": "Reuse TaskGraph and EventHub for durable workflow transitions, permissions and recovery."
+    },
+    {
+      "id": "G3",
+      "state": "TODO",
+      "dependencies": [
+        "G1",
+        "G2"
+      ],
+      "next": "Run the authorized cross-system fixture and a second unseen workflow with independent readback."
+    },
+    {
+      "id": "G4",
+      "state": "TODO",
+      "dependencies": [
+        "G2",
+        "G3"
+      ],
+      "next": "Close scoped memory, perception, Acts and learning gaps."
+    },
+    {
+      "id": "G5",
+      "state": "TODO",
+      "dependencies": [
+        "G1",
+        "G2"
+      ],
+      "next": "Audit and implement individual connector operations and SDK admission, then verify on authorized accounts."
+    },
+    {
+      "id": "G6",
+      "state": "TODO",
+      "dependencies": [
+        "G3",
+        "G4",
+        "G5"
+      ],
+      "next": "Validate productivity, research, creation, voice and comparative benchmarks."
+    },
+    {
+      "id": "G7",
+      "state": "TODO",
+      "dependencies": [
+        "G2",
+        "G4",
+        "G5"
+      ],
+      "next": "Verify durable scheduling, authorization and recovery across devices."
+    },
+    {
+      "id": "G8",
+      "state": "TODO",
+      "dependencies": [
+        "G3",
+        "G4",
+        "G6",
+        "G7"
+      ],
+      "next": "Measure and review the original AXX visual system across surfaces and hardware."
+    },
+    {
+      "id": "G9",
+      "state": "TODO",
+      "dependencies": [
+        "G0",
+        "G1",
+        "G2",
+        "G3",
+        "G4",
+        "G5",
+        "G6",
+        "G7",
+        "G8"
+      ],
+      "next": "Complete the independent requirement, native, physical, provider, stability and rollback audit."
+    }
+  ],
+  "units": [
+    {
+      "id": "G1-ACTS-ADMISSION",
+      "state": "DONE",
+      "owner": "candidate integrator",
+      "dependencies": [],
+      "requirements": [
+        "S-001",
+        "S-023",
+        "I-005",
+        "I-006",
+        "I-022"
+      ],
+      "files": [
+        "backend/agents/orchestrator.py",
+        "backend/agents/http_api.py",
+        "backend/agents/task_graph.py",
+        "backend/agents/events.py"
+      ],
+      "effect": "Bind HTTP approval to the stored task and validate mode, revision and context before dispatch intent.",
+      "budget": "Local fixtures, no external calls",
+      "acceptance": "Wrong owner, mismatched mode, expired review and revoked context leave attempt zero. Concurrent valid calls create one operation.",
+      "evidence": "docs/nexus-audit/test-ledger.json",
+      "rollback": "Revert the unit's candidate code commit. Preserve the existing task, event and effect journals.",
+      "commit": "2fb5505abf122f8cc12206c41bda51a6e2bdbf3e",
+      "evidence_ids": [
+        "GENESIS-G1-HTTP",
+        "GENESIS-G1-REGRESSION",
+        "GENESIS-G1-COMPANION"
+      ]
+    },
+    {
+      "id": "G1-CAPABILITY-AUTHORITY",
+      "state": "TODO",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "G1-ACTS-ADMISSION"
+      ],
+      "requirements": [
+        "S-001",
+        "I-005",
+        "I-006",
+        "I-022"
+      ],
+      "files": [
+        "backend/commands.py",
+        "backend/actions/executor.py",
+        "backend/agents/act_inference.py",
+        "backend/agents/orchestrator.py"
+      ],
+      "effect": "Resolve capability version, live grant, resource and project authority before registering dispatch intent.",
+      "budget": "Local fixtures",
+      "acceptance": "Disabled, expired or incompatible authorities are rejected before their effect without invalidating other scoped approvals.",
+      "evidence": "docs/nexus-audit/g01-execution-contracts.md",
+      "rollback": "Revert candidate code and retain existing authority records."
+    },
+    {
+      "id": "G1-JOURNAL-REPLAY",
+      "state": "TODO",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "G1-ACTS-ADMISSION"
+      ],
+      "requirements": [
+        "I-011",
+        "I-016",
+        "I-017",
+        "I-021",
+        "I-022",
+        "F-065"
+      ],
+      "files": [
+        "backend/agents/task_graph.py",
+        "backend/agents/events.py",
+        "backend/agents/continuity.py",
+        "backend/actions/executor.py"
+      ],
+      "effect": "Correlate one operation with its dispatch, verification, ordered replay and recovery.",
+      "budget": "Local SQLite and artifact fixtures",
+      "acceptance": "Duplicate, uncertain, failed and verified outcomes preserve effects and expose one consistent state.",
+      "evidence": "docs/nexus-audit/test-ledger.json",
+      "rollback": "Keep journals and disable a projection only after comparing current consumers."
+    }
+  ]
+}

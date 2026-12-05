@@ -1,0 +1,15 @@
+# Contratos observados de los primeros adaptadores locales
+
+Cotejo del 5 de diciembre de 2026 sobre `2fb5505`. Las pruebas figuran como `GENESIS-G0-ADAPTERS`, `GENESIS-G0-FILES` y `GENESIS-G1-HTTP`. El inventario conserva 54 IDs de conectores. Esta tabla cubre siete y documenta qué operaciones pueden pasar a un ensayo nativo.
+
+| ID | Contrato interno observado | Evidencia y brecha |
+|---|---|---|
+| C-011 PDF | `axx.artifact.pdf` usa `PdfReader` para inspección estructural, extracción acotada y SHA-256 | PDF de ensayo leído y comprobado. `visual_render_verified` sigue falso. La biblioteca advierte que la extracción de PDF escaneado puede traer poco texto y que procesar flujos grandes consume memoria. [pypdf](https://pypdf.readthedocs.io/en/stable/user/extract-text.html) |
+| C-012 Browser Context | `axx.browser.tabs`, `inspect` y `navigate` usan una sesión CDP explícita. El navegador lee el resultado posterior a navegación | Fixtures de sesión, pestaña y documento vigente. CDP puede informar error o mantener el loader en navegación del mismo documento. Falta perfil nativo aislado con recibo. [CDP Page.navigate](https://chromedevtools.github.io/devtools-protocol/tot/Page/#method-navigate) |
+| C-013 Local Files | `axx.file.find`, `axx.file.bundle` y el escritor registrado manejan rutas, presupuesto y originales observables | Búsqueda, copia, ZIP y escritura en temporales. Falta verificar volúmenes y las operaciones restantes de sincronización y recuperación |
+| C-015 Word | `axx.office.word.pdf` usa `SaveAs2` para DOCX y `ExportAsFixedFormat` para generar PDF. El verificador inspecciona texto/páginas | La edición es sobre copia y las pruebas de Word nativo fueron omitidas. [Microsoft Word](https://learn.microsoft.com/en-us/office/vba/api/word.document.exportasfixedformat) |
+| C-016 Excel | `axx.office.excel.csv` importa CSV, usa `Workbook.SaveAs` y valida archivo de salida y cálculos | Sumas y protección de archivo probadas con fixtures. Excel nativo fue omitido. Falta edición de dashboards. [Microsoft Excel](https://learn.microsoft.com/en-us/office/vba/api/excel.workbook.saveas) |
+| C-017 PowerPoint | `axx.office.powerpoint.pdf` verifica diapositiva y forma, guarda copia e invoca `Presentation.ExportAsFixedFormat` | Prueba de precondiciones. Reapertura y PDF de PowerPoint nativo fueron omitidos. Falta cobertura de notas y diseño. [Microsoft PowerPoint](https://learn.microsoft.com/en-us/office/vba/api/powerpoint.presentation.exportasfixedformat) |
+| C-039 Blender | `axx.blender.scene.render` limita objeto, cámara, posición y tamaño de render. Invoca Blender con `--disable-autoexec` para deshabilitar scripts automáticos | Se verificaron inputs, sin ejecutar Blender nativo. Probar binario fijado, escena copiada, render y exportación. [Blender Manual](https://docs.blender.org/manual/en/5.4/advanced/command_line/arguments.html) |
+
+Las capacidades en tabla disponen de rutas nativas locales o transporte de navegador y requieren autorización por recurso. No se deduce autenticación SaaS, cuotas ni sincronización desde un adaptador local. El handoff mantiene las siete filas en `PARTIAL`.

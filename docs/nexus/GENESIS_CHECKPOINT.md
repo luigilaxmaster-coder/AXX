@@ -1,0 +1,8 @@
+# Project Genesis · Checkpoint
+
+- Directiva íntegra [GENESIS_OBJECTIVE.md](./GENESIS_OBJECTIVE.md), SHA-256 `f889e94d49659ba57946a7c8f78eb37d9f6e4f39847901d0377e1aab1e1df361`. Se cotejó con `C:\Users\luigi\Downloads\SHA256.txt`.
+- Paquete original `C:\Users\luigi\Desktop\1212`. Manifiesto de 16 entradas verificado, SHA-256 `9ae6b1c158400013717732da25549a3bc6c9a0f6bb1b174b715e53ac445a8bd5`.
+- Rama `codex/axx-nexus-core-convergence` en `C:\Users\luigi\Desktop\axx2-nexus-convergence`. Base de este incremento `e7f8cb2`. El árbol original `C:\Users\luigi\Desktop\axx2` tenía 47 entradas en `git status --porcelain` al cotejar. El merge `97a70f3` sigue como ancestro.
+- Código de admisión Acts `2fb5505abf122f8cc12206c41bda51a6e2bdbf3e`. Matriz con 54 `PARTIAL` y 202 `UNASSESSED`. Evidencias del 5 de diciembre de 2026 archivadas en `C:\Users\luigi\Desktop\axx2-nexus-evidence\2026-12-05-2fb5505` y enlazadas por hash en el ledger. Consumo externo registrado para este incremento USD 0.
+- El detalle de código, pruebas, recibos, riesgos y recuperación queda en el [checkpoint de auditoría](../nexus-audit/checkpoint.md). Las decisiones se mantienen en los [ADR existentes](../nexus-audit/ADRs.md).
+- Continuar según el [backlog](./GENESIS_BACKLOG.json), [handoff](../nexus-audit/handoff.json) y [ledger](../nexus-audit/test-ledger.json). El objetivo de G0 a G9 permanece activo. Las dependencias de aceptación externa se resuelven por requisito.
