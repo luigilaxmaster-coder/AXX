@@ -119,6 +119,38 @@ class TaskGraphAndSuperpowersTests(unittest.TestCase):
                 finally:
                     engine.close()
 
+    def test_unsupported_delivery_mode_preserves_the_first_dispatch_attempt(self):
+        with tempfile.TemporaryDirectory() as tmp, ActionExecutor(
+            db_path=Path(tmp) / 'state.db', workspace_root=tmp,
+        ) as executor:
+            engine = TaskGraphEngine(':memory:', action_executor=executor)
+            try:
+                engine.create_graph(
+                    run_id='run-delivery-mode', agent_id='agent-a',
+                    goal_spec={'objective': 'Write one test artifact'},
+                    nodes=[{'task_id': 'write', 'max_attempts': 1, 'action_spec': {
+                        'tool_name': 'file_artifact_writer',
+                        'inputs': {'path': 'mode.txt', 'content': 'verified'},
+                    }}],
+                )
+                before = engine.get_task('write')
+                with self.assertRaisesRegex(ValueError, 'isolated_unavailable'):
+                    engine.dispatch_task_via_executor(
+                        'write', lease_id='lease-1', operation_id='op-mode', delivery_mode='isolated',
+                    )
+                self.assertEqual(engine.get_task('write'), before)
+                self.assertIsNone(executor.get_operation('op-mode'))
+                self.assertFalse((Path(tmp) / 'mode.txt').exists())
+
+                receipt = engine.dispatch_task_via_executor(
+                    'write', lease_id='lease-1', operation_id='op-mode', delivery_mode='background',
+                )
+                self.assertEqual(receipt['state'], 'verifying')
+                self.assertEqual(receipt['attempt'], 1)
+                self.assertEqual((Path(tmp) / 'mode.txt').read_text(encoding='utf-8'), 'verified')
+            finally:
+                engine.close()
+
     def test_pr_02_superpowers_workflow_executes_via_action_executor_and_independent_verifier(self):
         with tempfile.TemporaryDirectory() as tmp:
             db_path = Path(tmp) / 'superpowers.db'

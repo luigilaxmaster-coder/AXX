@@ -20,6 +20,8 @@ import threading
 import time
 from typing import Any
 
+from backend.actions.execution_contract import resolve_mode
+
 VALID_TASK_STATES = frozenset({
     'submitted',
     'validated',
@@ -626,20 +628,22 @@ class TaskGraphEngine:
         delivery_mode: str | None = None,
         operation_id: str | None = None,
     ) -> dict[str, Any]:
-        """Execute a task's action strictly through ActionExecutor/CommandService (I-01)."""
+        """Dispatch an approved graph action through ActionExecutor."""
         if self.action_executor is None:
             raise TaskGraphError('ActionExecutor is required to dispatch host/workspace tasks')
-        node = self.lease_and_start_task(task_id, lease_id=lease_id, operation_id=operation_id)
-        action_spec = node['action_spec']
+        action_spec = self.get_task(task_id)['action_spec']
         tool_name = action_spec.get('tool_name')
         inputs = action_spec.get('inputs') or {}
         if not isinstance(tool_name, str) or not tool_name:
             raise TaskGraphError(f'Task {task_id} has no registered tool_name for ActionExecutor')
+        # A rejected delivery mode must leave the task available for its first valid dispatch.
+        mode = resolve_mode(tool_name, delivery_mode)
+        node = self.lease_and_start_task(task_id, lease_id=lease_id, operation_id=operation_id)
         receipt = self.action_executor.execute_action(
             tool_name,
             inputs,
             operation_id=node['operation_id'],
-            delivery_mode=delivery_mode,
+            delivery_mode=mode,
         )
         exec_state = receipt.get('state')
         if exec_state == 'succeeded' and receipt.get('postconditions_passed') is True:
