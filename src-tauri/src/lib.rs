@@ -1509,6 +1509,7 @@ pub fn run() {
             capture::capture_halo,
             magic_pen::magic_pen_capture,
             magic_pen::magic_pen_session,
+            magic_pen::magic_pen_live_guide,
             backend_request,
             realtime_chat::ollama_realtime_chat,
             realtime_chat::ollama_realtime_cancel,

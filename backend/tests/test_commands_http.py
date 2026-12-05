@@ -120,11 +120,14 @@ class CommandsHttpTests(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(2)
+        runtime = getattr(self.server, 'evolution_runtime', None)
+        if runtime is not None:
+            runtime.close()
         self.commands.close()
         self.memory.close()
         self.executor.close()
 
-    def request(self, path, body=None, auth=True, origin=None, raw=None, token=None, channel_header=None):
+    def request(self, path, body=None, auth=True, origin=None, raw=None, token=None, channel_header=None, timeout=5):
         headers = {'Authorization': 'Bearer ' + (token or self.server.host_token)} if auth else {}
         if channel_header:
             headers['X-Axx-Command-Channel'] = channel_header
@@ -135,7 +138,7 @@ class CommandsHttpTests(unittest.TestCase):
         request = urllib.request.Request(f'http://127.0.0.1:{self.server.server_port}/axx-api/' + path,
             data=raw if raw is not None else json.dumps(body).encode() if body is not None else None, headers=headers)
         try:
-            with urllib.request.urlopen(request, timeout=5) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 return response.status, json.loads(response.read())
         except urllib.error.HTTPError as response:
             try:
@@ -220,9 +223,11 @@ class CommandsHttpTests(unittest.TestCase):
         body={'axx_tools':True,'model':'test','provider_name':'ollama-local','conversation_id':chat['connect_id'],
               'memory_scope':chat['memory_scope'],'messages':[{'role':'user','content':'test'}]}
         def request_tool(request_id, name, arguments):
-            adapter.route.return_value={'ok':True,'request_id':request_id,'message':{'content':'',
+            first={'ok':True,'request_id':request_id,'message':{'content':'',
                 'tool_calls':[{'type':'function','id':'c','function':{'name':name,'arguments':arguments}}]}}
-            status,result=self.request('chat',body|{'request_id':request_id})
+            final={'ok':True,'request_id':request_id,'message':{'content':'Recibido.'}}
+            adapter.route.side_effect=[first, final]
+            status,result=self.request('chat',body|{'request_id':request_id}, timeout=15)
             self.assertEqual(status,200,result)
             return result
         result=request_tool('read-1','axx_system_telemetry','{}')
@@ -249,6 +254,102 @@ class CommandsHttpTests(unittest.TestCase):
         self.assertEqual(connect.get_task(receipt['operation_id'])['state'],'cancelled')
         adapter.config['providers'][0]['capabilities']=['text']
         self.assertEqual(request_tool('unsupported','axx_system_telemetry','{}')['axx_tools_status'],'unsupported')
+
+    def test_tool_continuation_keeps_every_id_and_does_not_execute_after_approval(self):
+        from unittest.mock import Mock, patch
+        from backend.chat_store import ChatStore
+        from backend.connect.service import ConnectService
+        self.handler.chats = chats = ChatStore(self.executor.db_path)
+        self.addCleanup(chats.close)
+        self.handler.connect = connect = ConnectService(self.commands, self.memory)
+        self.addCleanup(connect.close)
+        self.handler.adapter = adapter = Mock()
+        adapter.cost_gate = None
+        adapter.config = {'providers': [{'name': 'ollama-local', 'model': 'test', 'enabled': True, 'capabilities': ['text', 'tools']}]}
+        cid = chats.mutate('create', {'command_mode': 'auto_safe'})['id']
+        chat = chats.get(cid)
+        calls = [{'type': 'function', 'id': f'call_{i}', 'function': {'name': 'axx_system_telemetry', 'arguments': '{}'}} for i in range(7)]
+        adapter.route.side_effect = [
+            {'ok': True, 'request_id': 'batch-test', 'message': {'content': '', 'tool_calls': calls}},
+            {'ok': True, 'request_id': 'batch-test', 'message': {'content': 'Pendiente de aprobación.'}},
+        ]
+        body = {'axx_tools': True, 'model': 'test', 'provider_name': 'ollama-local', 'request_id': 'batch-test',
+                'conversation_id': chat['connect_id'], 'memory_scope': chat['memory_scope'], 'messages': [{'role': 'user', 'content': 'test'}]}
+        with patch('backend.connect.chat_tools.dispatch_single', return_value={'tool_call_id': 'call_0', 'state': 'awaiting_approval'}) as dispatch:
+            status, result = self.request('chat', body)
+        self.assertEqual(status, 200, result)
+        self.assertEqual(dispatch.call_count, 1)
+        self.assertEqual(result['axx_tool_receipt']['state'], 'awaiting_approval')
+        continuation = adapter.route.call_args_list[1].args[0]
+        tool_results = [m for m in continuation['messages'] if m.get('role') == 'tool']
+        self.assertEqual([r['tool_call_id'] for r in tool_results], [c['id'] for c in calls])
+        self.assertNotIn('tools', continuation.get('generation', {}))
+
+    def test_changed_mode_receives_one_blocked_result_per_tool(self):
+        from unittest.mock import Mock, patch
+        from backend.chat_store import ChatStore
+        from backend.connect.service import ConnectService
+        self.handler.chats = chats = ChatStore(self.executor.db_path)
+        self.addCleanup(chats.close)
+        self.handler.connect = connect = ConnectService(self.commands, self.memory)
+        self.addCleanup(connect.close)
+        self.handler.adapter = adapter = Mock()
+        adapter.cost_gate = None
+        adapter.config = {'providers': [{'name': 'ollama-local', 'model': 'test', 'enabled': True, 'capabilities': ['text', 'tools']}]}
+        cid = chats.mutate('create', {'command_mode': 'auto_safe'})['id']
+        chat = chats.get(cid)
+        calls = [{'type': 'function', 'id': f'call_{i}', 'function': {'name': 'axx_system_telemetry', 'arguments': '{}'}} for i in range(3)]
+        def route(_envelope, **_kwargs):
+            if adapter.route.call_count == 1:
+                chats.mutate('update', {'id': cid, 'command_mode': 'ask'})
+                return {'ok': True, 'request_id': 'changed-mode', 'message': {'content': '', 'tool_calls': calls}}
+            return {'ok': True, 'request_id': 'changed-mode', 'message': {'content': 'Autorización modificada.'}}
+        adapter.route.side_effect = route
+        body = {'axx_tools': True, 'model': 'test', 'provider_name': 'ollama-local', 'request_id': 'changed-mode',
+                'conversation_id': chat['connect_id'], 'memory_scope': chat['memory_scope'], 'messages': [{'role': 'user', 'content': 'test'}]}
+        with patch('backend.connect.chat_tools.dispatch_single') as dispatch:
+            status, result = self.request('chat', body)
+        self.assertEqual(status, 200, result)
+        dispatch.assert_not_called()
+        continuation = adapter.route.call_args_list[1].args[0]
+        tool_results = [m for m in continuation['messages'] if m.get('role') == 'tool']
+        self.assertEqual([r['tool_call_id'] for r in tool_results], [c['id'] for c in calls])
+        self.assertTrue(all(json.loads(r['content'])['error']['code'] == 'MODE_CHANGED' for r in tool_results))
+        self.assertNotIn('tools', continuation.get('generation', {}))
+
+    def test_mode_revocation_between_calls_stops_the_rest_of_batch(self):
+        from unittest.mock import Mock, patch
+        from backend.chat_store import ChatStore
+        from backend.connect.service import ConnectService
+        self.handler.chats = chats = ChatStore(self.executor.db_path)
+        self.addCleanup(chats.close)
+        self.handler.connect = connect = ConnectService(self.commands, self.memory)
+        self.addCleanup(connect.close)
+        self.handler.adapter = adapter = Mock()
+        adapter.cost_gate = None
+        adapter.config = {'providers': [{'name': 'ollama-local', 'model': 'test', 'enabled': True, 'capabilities': ['text', 'tools']}]}
+        cid = chats.mutate('create', {'command_mode': 'auto_safe'})['id']
+        chat = chats.get(cid)
+        calls = [{'type': 'function', 'id': f'call_{i}', 'function': {'name': 'axx_system_telemetry', 'arguments': '{}'}} for i in range(3)]
+        adapter.route.side_effect = [
+            {'ok': True, 'request_id': 'mid-batch', 'message': {'content': '', 'tool_calls': calls}},
+            {'ok': True, 'request_id': 'mid-batch', 'message': {'content': 'Autorización modificada.'}},
+        ]
+        def dispatch(*_args, **_kwargs):
+            chats.mutate('update', {'id': cid, 'command_mode': 'ask'})
+            return {'tool_call_id': 'call_0', 'state': 'succeeded'}
+        body = {'axx_tools': True, 'model': 'test', 'provider_name': 'ollama-local', 'request_id': 'mid-batch',
+                'conversation_id': chat['connect_id'], 'memory_scope': chat['memory_scope'], 'messages': [{'role': 'user', 'content': 'test'}]}
+        with patch('backend.connect.chat_tools.dispatch_single', side_effect=dispatch) as execute:
+            status, result = self.request('chat', body)
+        self.assertEqual(status, 200, result)
+        self.assertEqual(execute.call_count, 1)
+        self.assertEqual(result['axx_tool_receipt']['error']['code'], 'MODE_CHANGED')
+        continuation = adapter.route.call_args_list[1].args[0]
+        results = [m for m in continuation['messages'] if m.get('role') == 'tool']
+        self.assertEqual([r['tool_call_id'] for r in results], [c['id'] for c in calls])
+        self.assertTrue(all(json.loads(r['content'])['error']['code'] == 'MODE_CHANGED' for r in results[1:]))
+        self.assertNotIn('tools', continuation.get('generation', {}))
 
     def test_stopping_speech_does_not_cancel_a_pending_command(self):
         pending = self.commands.prepare('axx.shell.powershell', {'script': 'Get-Date'})

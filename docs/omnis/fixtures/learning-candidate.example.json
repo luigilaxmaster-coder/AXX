@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "memory": {
+    "scope": "synthetic-project",
+    "generation": 1,
+    "context_id": "ctx-demo"
+  },
+  "candidate_id": "candidate-demo",
+  "revision": 1,
+  "parent_revision": null,
+  "strategy_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "source_mission_id": "mission-demo",
+  "source_evidence": [
+    "evidence-demo"
+  ],
+  "conditions": [
+    "fixture only"
+  ],
+  "postconditions": [
+    "req-1"
+  ],
+  "state": "proposed",
+  "baseline_eval_ref": null,
+  "candidate_eval_ref": null,
+  "rollback_revision": null,
+  "created_at": "2026-11-30T20:00:00Z"
+}

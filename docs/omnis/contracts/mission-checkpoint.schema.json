@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mission-checkpoint",
+  "description": "Contrato propuesto, no API productiva. Autoridad y validación semántica en AXX.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "context_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "scope",
+        "generation",
+        "context_id"
+      ]
+    },
+    "checkpoint_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "mission_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "goal_digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "parent_checkpoint_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "journal_watermark": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "status": {
+      "enum": [
+        "ready",
+        "running",
+        "verifying",
+        "blocked",
+        "paused",
+        "cancelled",
+        "unknown_effect",
+        "needs_review",
+        "verified_done"
+      ]
+    },
+    "requirements": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "maxItems": 256,
+      "uniqueItems": true
+    },
+    "verified_tasks": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "maxItems": 256,
+      "uniqueItems": true
+    },
+    "pending_tasks": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "maxItems": 256,
+      "uniqueItems": true
+    },
+    "unknown_operations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "maxItems": 256,
+      "uniqueItems": true
+    },
+    "decision_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "maxItems": 256,
+      "uniqueItems": true
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "maxItems": 256,
+      "uniqueItems": true
+    },
+    "repository": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "branch": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "head": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "base": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "worktree_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "dirty_digest": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          "required": [
+            "branch",
+            "head",
+            "base",
+            "worktree_id",
+            "dirty_digest"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "remaining_budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model_calls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "model_calls",
+        "seconds"
+      ]
+    },
+    "authorization_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    }
+  },
+  "required": [
+    "schema_version",
+    "memory",
+    "checkpoint_id",
+    "mission_id",
+    "project_id",
+    "revision",
+    "goal_digest",
+    "created_at",
+    "parent_checkpoint_id",
+    "journal_watermark",
+    "status",
+    "requirements",
+    "verified_tasks",
+    "pending_tasks",
+    "unknown_operations",
+    "decision_refs",
+    "evidence_refs",
+    "repository",
+    "remaining_budget",
+    "authorization_ref"
+  ]
+}

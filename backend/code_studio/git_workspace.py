@@ -77,6 +77,7 @@ class GitWorkspaceService:
             errors='replace',
             timeout=30,
             check=False,
+            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
         )
         if check and proc.returncode != 0:
             raise RuntimeError(f"git {' '.join(args)} failed (code {proc.returncode}): {proc.stderr.strip()}")

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import ipaddress
+import base64
 import http.client
 import json
 import logging
 import math
 import os
+import re
 import socket
 import ssl
 import threading
@@ -118,6 +120,8 @@ class MobileGateway:
         self.shared = SharedState(state_path)
         from .voice import RemoteVoice
         self.voice = RemoteVoice(self.store, self.shared, backend_call)
+        from .ambient_audio import AmbientAudioRelay
+        self.ambient_audio = AmbientAudioRelay(self.store)
         from .control import RemoteControl
         self.control = RemoteControl(self.store)
         self.data_dir = Path(data_dir) / "mobile"
@@ -128,6 +132,9 @@ class MobileGateway:
         self.backend_call = backend_call
         self.desktop_call = backend_call
         self.pc_name = pc_name or socket.gethostname()
+        from .widgets import WidgetBoard
+        # desktop_call is rebound by for_backend(), so the board reads it lazily.
+        self.widgets = WidgetBoard(lambda *args: self.desktop_call(*args), lambda: self.pending_work()['operations'], lambda: self.pc_name)
         self.host_resolver = host_resolver
         from .network import MobileNetwork, tailscale_status
         self.network = MobileNetwork(host_resolver, tailscale_probe or tailscale_status)
@@ -143,6 +150,7 @@ class MobileGateway:
         self.server_epoch = str(uuid.uuid4())
         self._event_cond = threading.Condition()
         self._event_wait_timeout = 20.0
+        self._resume_stop = threading.Event()
         persisted = self.store.runtime_state()
         self.preferences = persisted['preferences']
         self.share_history = persisted['share_history']
@@ -443,6 +451,22 @@ class MobileGateway:
         return {'conversation_id': context['conversation_id'], 'executor': 'pc',
                 'missions': [self._mission_dto(plan, context, brief=True) for plan in result['plans']
                              if isinstance(plan, dict) and plan.get('conversation_id') == context['task_id']]}
+
+    def omnis_status(self, device_id, conversation_id=None):
+        """Read-only DTO for the original shared chat; no screen text/input grants."""
+        context = self._mission_context(device_id, conversation_id)
+        encoded = urllib.parse.quote(context['task_id'], safe='')
+        missions = self.desktop_call('GET', '/axx-api/agents/v1/intelligence/status?conversation_id=' + encoded, None)
+        source = self.desktop_call('GET', '/axx-api/agents/v1/sentinel/status?conversation_id=' + encoded, None)
+        # A revocation during either host read must prevent the mobile response.
+        current = self._mission_context(device_id, context['conversation_id'], task_id=context['task_id'])
+        if any(current.get(k) != context.get(k) for k in ('memory_scope', 'memory_context_id')):
+            raise ValueError('El contexto compartido cambió durante la consulta')
+        return {'conversation_id': context['conversation_id'], 'executor': 'pc', 'input_allowed': False,
+            'missions_available': isinstance(missions, dict) and isinstance(missions.get('missions'), list),
+            'missions': missions.get('missions', []) if isinstance(missions, dict) else [],
+            'sentinel': {k: source[k] for k in ('active', 'state', 'mode', 'observation_count', 'change_count', 'expires_in') if k in source},
+            'raw_frames': 0, 'screen_content_shared': False, 'continuation_review': 'pc'}
 
     def work_mission(self, device_id, operation_id):
         self._mission_access(device_id)
@@ -763,9 +787,12 @@ class MobileGateway:
                     t_cmd = tool_receipt.get('command_id') or 'herramienta'
                     t_op = tool_receipt.get('operation_id') or task_id
                     if t_state == 'succeeded' and tool_receipt.get('postconditions_passed') is True:
-                        out_str = json.dumps(tool_receipt.get('output'), ensure_ascii=False)[:8000]
-                        receipt_note = f'Ejecutado y verificado en la PC ({t_cmd}):\n{out_str}'
                         self.emit_event('operation.changed', {'_device_id': device_id, 'operation_id': t_op, 'state': 'succeeded', 'phase': 'succeeded', 'summary': t_cmd})
+                        if result.get('axx_tool_continuation') is True and isinstance(answer, str) and answer.strip():
+                            receipt_note = ''
+                        else:
+                            out_str = json.dumps(tool_receipt.get('output'), ensure_ascii=False)[:8000]
+                            receipt_note = f'Ejecutado y verificado en la PC ({t_cmd}):\n{out_str}'
                     elif t_state == 'awaiting_approval':
                         receipt_note = f'Acción preparada en la PC ({t_cmd}). Requiere aprobación en la PC. Operación: {t_op}.'
                         self.emit_event('operation.changed', {'_device_id': device_id, 'operation_id': t_op, 'state': 'awaiting_approval', 'phase': 'awaiting_approval', 'summary': t_cmd})
@@ -773,7 +800,8 @@ class MobileGateway:
                         err_text = (tool_receipt.get('error') or {}).get('message') or f'Estado: {t_state}'
                         receipt_note = f'La herramienta no se confirmó ({t_cmd}): {err_text}.'
                         self.emit_event('operation.changed', {'_device_id': device_id, 'operation_id': t_op, 'state': t_state, 'phase': 'failed', 'summary': t_cmd})
-                    answer = (answer.strip() + '\n\n' + receipt_note).strip() if isinstance(answer, str) and answer.strip() else receipt_note
+                    if receipt_note:
+                        answer = (answer.strip() + '\n\n' + receipt_note).strip() if isinstance(answer, str) and answer.strip() else receipt_note
                 if not isinstance(answer, str):
                     raise ValueError('The engine did not return a conversation response')
                 ans_msg = {'id':task_id+':assistant', 'role':'assistant', 'text':answer, 'at':time.time()*1000}
@@ -860,7 +888,15 @@ class MobileGateway:
                         self.request.close()
 
                 def log_message(self, format, *args):
-                    LOG.info("%s %s", self.command, self.path.split("?", 1)[0])
+                    req_path = self.path.split("?", 1)[0]
+                    if req_path in (
+                        '/v1/lyrics', '/v1/status', '/v1/widgets', '/v1/control/events',
+                        '/v1/control/status', '/v1/voice/poll', '/v1/events', '/v1/snapshot',
+                        '/v1/ambient/audio', '/v1/ambient/read', '/v1/ambient/transcript', '/v1/ambient/heartbeat', '/v1/ambient/status',
+                    ):
+                        LOG.debug("%s %s", self.command, req_path)
+                    else:
+                        LOG.info("%s %s", self.command, req_path)
 
                 def _send(self, status, data, extra_headers=None):
                     body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
@@ -877,7 +913,7 @@ class MobileGateway:
                     keepalive = status == 200 and not client_close and req_path in (
                         '/v1/control/events', '/v1/control/status', '/v1/control/renew',
                         '/v1/status', '/v1/snapshot', '/v1/tasks', '/v1/events',
-                        '/v1/voice/poll', '/v1/files/status',
+                        '/v1/voice/poll', '/v1/files/status', '/v1/widgets', '/v1/lyrics',
                     )
                     self.send_header("Connection", "keep-alive" if keepalive else "close")
                     self.end_headers()
@@ -924,8 +960,20 @@ class MobileGateway:
                             "/v1/catalog": ("/axx-api/actions", "query"),
                             "/v1/providers": ("/axx-api/providers", "query"),
                             "/v1/tasks": ("/axx-api/commands/operations", "query"),
+                            "/v1/omnis/overview": ("/axx-api/agents/v1/omnis/overview", "query"),
                         }
                         path = urllib.parse.urlsplit(self.path).path
+                        if path == '/v1/ambient/status':
+                            if self._authorize('voice'):
+                                self._send(200, {'ok': True, 'data': gateway.ambient_audio.phone_status(self.device_id)})
+                            return
+                        if path == '/v1/work/omnis-status':
+                            if not self._authorize('tools.control'): return
+                            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True)
+                            if set(query) - {'conversation_id'} or any(len(v) != 1 or not v[0] for v in query.values()):
+                                raise ValueError('Exact shared conversation required')
+                            self._send(200, {'ok': True, 'data': gateway.omnis_status(self.device_id, query.get('conversation_id', [None])[0])})
+                            return
                         if path == '/v1/events':
                             if not self._authorize('query'): return
                             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
@@ -997,6 +1045,20 @@ class MobileGateway:
                                       gateway.work_mission_correction(self.device_id, value) if path.endswith('/mission-correction') else
                                       gateway.work_mission(self.device_id, value))
                             self._send(200 if result else 404, {'ok': bool(result), 'data': result}); return
+                        if path == '/v1/widgets':
+                            if not self._authorize('query'): return
+                            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                            if query not in ({}, {'refresh': ['1']}):
+                                raise ValueError('Only refresh=1 is accepted')
+                            self._send(200, {'ok': True, 'data': gateway.widgets.snapshot(self.device_id, refresh=bool(query))})
+                            return
+                        if path == '/v1/lyrics':
+                            if not self._authorize('query'): return
+                            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                            if set(query) - {'have'} or any(len(v) != 1 or not re.fullmatch(r'[0-9a-f]{16}', v[0]) for v in query.values()):
+                                raise ValueError('Only have=<track key> is accepted')
+                            self._send(200, {'ok': True, 'data': gateway.widgets.lyrics(self.device_id, query.get('have', [None])[0])})
+                            return
                         if path == '/v1/appearance':
                             if self._authorize('query'):
                                 self._send(200, {'ok':True,'data':{'appearance':gateway.appearance}})
@@ -1021,7 +1083,9 @@ class MobileGateway:
                                                     'events_stream': True,
                                                     'live_sync': True,
                                                     'action_brain': True,
-                                                    **({'mission_continuity':True} if gateway.share_history else {})}}})
+                                                    'widgets': True,
+                                                    'lyrics': True,
+                                                    **({'mission_continuity':True,'omnis_status':True} if gateway.share_history else {})}}})
                             return
                         if path not in routes:
                             self._send(404, {"ok": False, "error": {"code": "NOT_FOUND", "message": "Unknown route"}})
@@ -1118,6 +1182,28 @@ class MobileGateway:
                             result = gateway.admit_chat(self.device_id, body)
                             self._send(202, {'ok':True, 'data':result})
                             return
+                        if path.startswith('/v1/ambient/'):
+                            if not self._authorize('voice'): return
+                            relay = gateway.ambient_audio
+                            if path == '/v1/ambient/request' and set(body) == {'direction'}:
+                                result = relay.request(self.device_id, body['direction'])
+                            elif path == '/v1/ambient/activate' and set(body) == {'session_id'}:
+                                result = relay.activate_from_phone(body['session_id'], self.device_id)
+                            elif path == '/v1/ambient/heartbeat' and set(body) == {'session_id'}:
+                                result = relay.heartbeat(body['session_id'], 'phone', self.device_id)
+                            elif path == '/v1/ambient/stop' and set(body) == {'session_id'}:
+                                result = relay.stop(body['session_id'], self.device_id)
+                            elif path == '/v1/ambient/audio' and set(body) == {'session_id', 'sequence', 'pcm'}:
+                                if not isinstance(body['pcm'], str) or len(body['pcm']) > 43000: raise ValueError('Invalid audio chunk')
+                                relay.write(body['session_id'], 'phone', body['sequence'], base64.b64decode(body['pcm'], validate=True), self.device_id)
+                                result = {'accepted': True}
+                            elif path == '/v1/ambient/read' and set(body) == {'session_id'}:
+                                chunk = relay.read(body['session_id'], 'phone', self.device_id)
+                                result = None if chunk is None else {'sequence': chunk[0], 'pcm': base64.b64encode(chunk[1]).decode('ascii')}
+                            elif path == '/v1/ambient/transcript' and set(body) == {'session_id', 'after'}:
+                                result = {'lines': relay.transcript(body['session_id'], self.device_id, body['after'])}
+                            else: raise ValueError('Invalid ambient audio request')
+                            self._send(200, {'ok': True, 'data': result}); return
                         if path in ('/v1/voice/poll','/v1/voice/audio','/v1/voice/cancel','/v1/voice/action'):
                             if not self._authorize('voice'):return
                             if path.endswith('/poll'):result=gateway.voice.poll(self.device_id,body)
@@ -1186,11 +1272,30 @@ class MobileGateway:
         return self.status()
 
     def resume(self):
-        if self.store.access_settings()['always_on']:
-            try:
-                self.start(create_pairing=False)
-            except (OSError, RuntimeError):
-                LOG.exception('Persistent mobile access could not start')
+        if not self.store.access_settings()['always_on']:
+            return
+        self._resume_stop.clear()
+        try:
+            self.start(create_pairing=False)
+            return
+        except (OSError, RuntimeError):
+            LOG.warning('Persistent mobile access not ready at startup; retrying in background')
+
+        def _retry():
+            for delay in (3, 6, 12, 20, 30, 30):
+                if self._resume_stop.wait(delay):
+                    return
+                with self._lock:
+                    if self.httpd or not self.store.access_settings()['always_on']:
+                        return
+                try:
+                    self.start(create_pairing=False)
+                    return
+                except (OSError, RuntimeError):
+                    LOG.debug('Persistent mobile access retry deferred')
+            LOG.exception('Persistent mobile access could not start after retries')
+
+        threading.Thread(target=_retry, daemon=True, name='axx-mobile-resume').start()
 
     def pairing(self):
         with self._lock:
@@ -1221,12 +1326,15 @@ class MobileGateway:
     def revoke(self, device_id):
         self.control.disconnect(device_id)
         self.voice.disconnect(device_id)
+        self.ambient_audio.disconnect(device_id)
         self.clear_avatar_device(device_id)
         return self.store.revoke(device_id)
 
     def stop(self):
+        self._resume_stop.set()
         self.control.disconnect()
         self.voice.disconnect()
+        self.ambient_audio.disconnect()
         with self._lock:
             self.store.invalidate_pairings()
             httpd, thread = self.httpd, self.thread

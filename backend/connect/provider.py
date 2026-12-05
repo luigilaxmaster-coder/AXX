@@ -1135,7 +1135,9 @@ class CodexProvider:
                                   reason='Último saldo recibido; espera un nuevo estado del cliente.' if report.get('stale') else '')
             else:
                 result = read_statusline(self.subscription_directory, provider) or result
-                if result['connection'] == 'unknown':
+                if result['connection'] == 'unknown' and not refresh and cached and cached['value'].get('source') == 'Antigravity ACP session/list':
+                    result = {**cached['value'], 'stale': True, 'reason': 'Último estado de transporte; sincroniza para comprobarlo de nuevo.'}
+                elif result['connection'] == 'unknown' and refresh:
                     try:
                         metadata = self.desktop_sessions(provider)
                         result.update(connection='reachable' if metadata.get('available') else 'disconnected',

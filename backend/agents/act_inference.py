@@ -88,10 +88,11 @@ def persona_prompt(profile: dict[str, Any]) -> str:
 
 
 class ActInferenceService:
-    def __init__(self, registry, event_hub=None, governor=None):
+    def __init__(self, registry, event_hub=None, governor=None, *, context_enabled=None):
         self.registry = registry
         self.event_hub = event_hub
         self.governor = governor
+        self.context_enabled = context_enabled or (lambda: False)
         self._lock = threading.RLock()
         self._active_by_act: dict[str, set[str]] = {}
         self._spend_by_act: dict[str, float] = {}
@@ -283,5 +284,8 @@ class ActInferenceService:
                payload: dict[str, Any]) -> None:
         if self.event_hub is None or not isinstance(conversation_id, str) or not isinstance(request_id, str):
             return
+        binding = self.event_hub.run_context(conversation_id, request_id)
+        source = 'act' if self.context_enabled() else None
         self.event_hub.publish_event(conversation_id=conversation_id, run_id=request_id, agent_id=act['act_id'],
-                                     event_type=event_type, payload={'kind': 'act_turn', **payload})
+                                     event_type=event_type, payload={'kind': 'act_turn', **payload},
+                                     event_context=binding, context_source=source)

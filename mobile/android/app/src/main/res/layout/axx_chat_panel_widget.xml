@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:id="@+id/axx_root" android:padding="6dp" android:background="@drawable/axx_widget_bg">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <ImageView android:id="@+id/chat_image" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="@string/axx_chat_widget_label" />
+        <TextView android:id="@+id/chat_placeholder" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:text="Axx · Chat" android:textSize="14sp" android:textColor="@color/axx_key_text" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:orientation="horizontal">
+            <TextView android:id="@+id/chat_write" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="2" android:layout_margin="3dp"
+                android:gravity="center" android:text="✎ Escribir" android:textSize="14sp" android:textStyle="bold" android:textColor="@color/axx_key_accent_text" android:background="@drawable/axx_key_accent_bg" android:contentDescription="Escribir a Axx" />
+            <TextView android:id="@+id/chat_voice" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp"
+                android:gravity="center" android:text="Voz" android:textSize="14sp" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Dictar un mensaje a Axx" />
+            <TextView android:id="@+id/chat_refresh" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp"
+                android:gravity="center" android:text="↻" android:textSize="18sp" android:textStyle="bold" android:textColor="@color/axx_key_text" android:background="@drawable/axx_key_bg" android:contentDescription="Actualizar el chat" />
+    </LinearLayout>
+</LinearLayout>

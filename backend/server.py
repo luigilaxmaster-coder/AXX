@@ -70,6 +70,7 @@ from backend.spatial.scene_document import StaleSceneRevisionError
 from backend.evolution_flags import StaleFlagRevisionError
 from backend.memory import task_memory
 from backend import session_memory
+from backend.media_lyrics import service as lyrics_service
 
 LOG = logging.getLogger('axx.server')
 MAX_BODY = 2 * 1024 * 1024
@@ -94,7 +95,7 @@ SCOPED_ROUTES = {
         '/axx-api/commands/resolve', '/axx-api/commands/prepare', '/axx-api/commands/execute', '/axx-api/commands/cancel'},
     ('mobile', 'GET'): {'/axx-api/status', '/axx-api/actions', '/axx-api/providers', '/axx-api/commands/operations',
         '/axx-api/commands/executable', '/axx-api/chat/conversations', '/axx-api/learning/plan',
-        '/axx-api/learning/plans', '/axx-api/connect/task'},
+        '/axx-api/learning/plans', '/axx-api/connect/task', '/axx-api/agents/v1/omnis/overview'},
     ('mobile', 'POST'): {'/axx-api/chat', '/axx-api/commands/resolve', '/axx-api/commands/prepare',
         '/axx-api/commands/execute', '/axx-api/commands/cancel', '/axx-api/connect/execute',
         '/axx-api/learning/prepare', '/axx-api/learning/propose',
@@ -702,6 +703,9 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         or not isinstance(inputs, dict) or inputs.get('action') not in ('settings', 'finish')
                         or set(inputs) - {'action','form','palette','finish'}):
                     raise ValueError('Connect móvil solo admite personalizar el avatar')
+            if path == '/axx-api/media/lyrics':
+                self._send_json(200, lyrics_service.lookup(body))
+                return
             if path.startswith('/axx-api/anticipation/'):
                 if not self.anticipation:
                     raise ValueError('Anticipación no disponible en este runtime')
@@ -848,12 +852,18 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 if set(body) - {'model', 'stream', 'axx_task', 'messages', 'temperature', 'max_tokens', 'tools',
                                 'request_id', 'conversation_id', 'deadline_ms', 'sensitivity',
                                 'provider', 'allow_fallback', 'mode', 'provider_name', 'selection_mode', 'memory_scope', 'memory_context_id', 'axx_tools',
-                                'act_id', 'act_revision', 'mobile_device_id'}:
+                                'act_id', 'act_revision', 'mobile_device_id', 'live_context'}:
                     raise ValueError('Unsupported chat fields')
                 if 'mobile_device_id' in body and self.request_channel != 'mobile':
                     raise ValueError('Unsupported chat fields')
 
                 captured_memory = self._capture_memory(body, chat=True)
+                if 'live_context' in body:
+                    if (self.request_channel != 'desktop' or not isinstance(body['live_context'], dict)
+                            or set(body['live_context']) != {'grant_id'}
+                            or not isinstance(body['live_context']['grant_id'], str)
+                            or body.get('tools') or not captured_memory['task_id']):
+                        raise ValueError('Live Context requiere un chat local con concesión vigente.')
 
                 envelope = {'provider_name': body.get('provider_name', ''), 'model': body.get('model', ''), 'task': body.get('axx_task', 'chat'), 'messages': body.get('messages', []),
                     'generation': {key: body[key] for key in ('temperature', 'max_tokens', 'tools') if key in body}}
@@ -874,6 +884,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     acts.record(captured_memory['memory_context_id'] or body.get('conversation_id'), body.get('request_id'), act, 'run.started',
                                 {'requested_provider': act['provider_name'], 'requested_model': act['model'],
                                  'selection_mode': act['selection_mode'], 'revision': act['revision']})
+                context_lease = None
                 try:
                     tool_catalog = {}
                     tool_status = None
@@ -889,11 +900,11 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         if (body['axx_tools'] is not True or (self.request_channel != 'desktop' and not mobile_tools_ok)
                                 or 'tools' in body
                                 or not self.connect or not self.chats or not captured_memory['task_id']
-                                or not captured_memory['memory_scope'] or envelope['task'] != 'chat' or body.get('stream') is True):
+                                or not captured_memory['memory_scope'] or envelope['task'] != 'chat'):
                             raise ValueError('Las herramientas requieren una conversación local vigente y su catálogo.')
                         chat_tools.operation_id(body.get('request_id'))
                         tool_chat = self.chats.get(captured_memory['task_id'])
-                        provider_name, tool_catalog = chat_tools.catalog(self.commands, self.adapter.config, envelope)
+                        provider_name, tool_catalog = chat_tools.catalog(self.commands, self.adapter.config, envelope, include_omnis=True)
                         if act is not None and not act['tools_allowed']:
                             tool_catalog = {}  # Act without an active axx.commands grant never receives tools.
                         if tool_catalog and not tool_chat['archived']:
@@ -905,8 +916,40 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         else:
                             tool_catalog = {}
                             tool_status = 'unsupported'
-                    result = self.adapter.route(envelope)
+                    omnis_rt = getattr(self.server, 'evolution_runtime', None)
+                    if act is None and envelope.get('task') == 'chat':
+                        op_ctx = chat_tools.build_operational_context(
+                            self.adapter.config,
+                            envelope,
+                            omnis_runtime=omnis_rt,
+                            tool_names=list(tool_catalog.keys()),
+                            has_live_context_grant='live_context' in body,
+                        )
+                        envelope['messages'] = [{'role': 'system', 'content': op_ctx}, *envelope['messages']]
+                    if 'live_context' in body:
+                        context_lease = EvolutionHTTP(self).rt.sentinel.assemble(captured_memory['task_id'],
+                            body['live_context']['grant_id'], envelope)
+                        context_lease['validate']()
+                    local_answer = context_lease.get('local_answer') if context_lease and act is None else None
+                    if local_answer:
+                        request_id = envelope.get('request_id') or uuid.uuid4().hex
+                        if not isinstance(request_id, str) or not 1 <= len(request_id) <= 128:
+                            raise ValueError('Invalid request identity')
+                        result = {'ok': True, 'request_id': request_id,
+                            'message': {'role': 'assistant', 'content': local_answer['content']},
+                            'route': {'provider_name': 'axx-reflex', 'model': 'deterministic', 'cognitive_level': 'REFLEX',
+                                'requested_provider_name': envelope.get('provider_name'), 'requested_model': envelope.get('model'),
+                                'model_calls': 0, 'upstream_attempts': 0, 'attempt_budget_used': 0,
+                                'source': local_answer['source'], 'kind': local_answer['kind']}}
+                    else:
+                        result = self.adapter.route(envelope, **({
+                        'cancel_event': context_lease['cancel_event'], 'source_policy': context_lease['source_policy']
+                        } if context_lease else {}), **({'budget_context': {'priority': 'human', 'subsystem': 'chat',
+                            **({'mission_id': captured_memory['task_id']} if captured_memory['task_id'] else {})}}
+                            if getattr(self.adapter, 'cost_gate', None) is not None else {}))
                     self._check_memory(captured_memory)
+                    if context_lease:
+                        context_lease['validate']()
                     act_receipt = None
                     if act is not None:
                         if result.get('ok'):
@@ -924,28 +967,116 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         return
                     message = result['message']
                     tool_receipt = None
+                    tool_receipts = []
+                    tool_continuation = False
+                    tool_rounds = 0
                     if tool_catalog and message.get('tool_calls'):
-                        current = self.chats.get(tool_chat['id'])
-                        if act is not None and not acts.resolve(act['act_id'], transport='router')['tools_allowed']:
-                            tool_receipt = {'state': 'blocked', 'postconditions_passed': False, 'error': {
-                                'code': 'ACT_PERMISSION_REVOKED', 'message': 'El permiso del Act fue revocado.'}}
-                        elif current['archived'] or current['mode'] != tool_chat['mode']:
-                            tool_receipt = {'state': 'blocked', 'postconditions_passed': False, 'error': {
-                                'code': 'MODE_CHANGED', 'message': 'Cambió la autorización de la conversación.'}}
-                        else:
-                            tool_receipt = chat_tools.dispatch(
-                                self.connect, message['tool_calls'], tool_catalog, body['request_id'],
-                                {'conversation_id': tool_chat['id'], 'command_mode': current['mode'],
-                                 'memory_scope': captured_memory['memory_scope'],
-                                 'memory_context_id': captured_memory['memory_context_id']})
+                        cont_messages = list(envelope['messages'])
+                        total_calls = 0
+                        while (
+                            message.get('tool_calls')
+                            and tool_rounds < chat_tools.MAX_TOOL_ROUNDS
+                            and total_calls < chat_tools.MAX_TOOL_CALLS_PER_TURN
+                        ):
+                            current = self.chats.get(tool_chat['id'])
+                            def authorize_tool_step():
+                                latest = self.chats.get(tool_chat['id'])
+                                if latest['archived'] or latest['mode'] != tool_chat['mode']:
+                                    return ('MODE_CHANGED', 'Cambió la autorización de la conversación.')
+                                if act is not None and not acts.resolve(act['act_id'], transport='router')['tools_allowed']:
+                                    return ('ACT_PERMISSION_REVOKED', 'El permiso del Act fue revocado.')
+                                self._check_memory(captured_memory)
+                                if context_lease:
+                                    context_lease['validate']()
+                                return None
+                            remaining_calls = max(1, chat_tools.MAX_TOOL_CALLS_PER_TURN - total_calls)
+                            round_receipts = chat_tools.dispatch_batch(
+                                    self.connect, message['tool_calls'], tool_catalog, body['request_id'],
+                                    {'conversation_id': tool_chat['id'], 'command_mode': current['mode'],
+                                     'memory_scope': captured_memory['memory_scope'],
+                                     'memory_context_id': captured_memory['memory_context_id']},
+                                    round_index=tool_rounds,
+                                    max_calls=min(4, remaining_calls),
+                                    commands=self.commands,
+                                    config=self.adapter.config,
+                                    envelope=envelope,
+                                    omnis_runtime=omnis_rt,
+                                    authorization_guard=authorize_tool_step,
+                            )
+                            tool_receipts.extend(round_receipts)
+                            tool_receipt = next((r for r in round_receipts if r.get('state') in chat_tools.TOOL_BATCH_STOP_STATES
+                                or (r.get('error') or {}).get('code') in ('ACT_PERMISSION_REVOKED', 'MODE_CHANGED', 'AUTHORIZATION_CHECK_FAILED')), round_receipts[-1])
+                            total_calls += len(round_receipts)
+                            tool_rounds += 1
+                            if act is not None:
+                                break
+                            # Re-validate live_context lease before every continuation round
+                            if context_lease:
+                                context_lease['validate']()
+                            cont_messages.append({'role': 'assistant', 'content': message.get('content') or '', 'tool_calls': message['tool_calls']})
+                            for idx_r, r_item in enumerate(round_receipts):
+                                raw_call = message['tool_calls'][idx_r] if idx_r < len(message['tool_calls']) else {}
+                                cid_tool = r_item.get('tool_call_id') or raw_call.get('id') or f'call_{tool_rounds}_{idx_r}'
+                                cont_messages.append({
+                                    'role': 'tool',
+                                    'tool_call_id': cid_tool,
+                                    'content': json.dumps(r_item, ensure_ascii=False, default=str)[:8000],
+                                })
+                            has_uncertain_or_approval = any(
+                                isinstance(r_item, dict) and (r_item.get('state') in chat_tools.TOOL_BATCH_STOP_STATES
+                                    or (r_item.get('error') or {}).get('code') in ('ACT_PERMISSION_REVOKED', 'MODE_CHANGED', 'AUTHORIZATION_CHECK_FAILED'))
+                                for r_item in round_receipts
+                            )
+                            allow_more_tools = (
+                                not has_uncertain_or_approval
+                                and tool_rounds < chat_tools.MAX_TOOL_ROUNDS
+                                and total_calls < chat_tools.MAX_TOOL_CALLS_PER_TURN
+                            )
+                            cont_gen = dict(envelope.get('generation', {}))
+                            if not allow_more_tools:
+                                cont_gen.pop('tools', None)
+                            cont_envelope = {**envelope, 'messages': cont_messages, 'generation': cont_gen}
+                            try:
+                                cont_res = self.adapter.route(
+                                    cont_envelope,
+                                    **({'cancel_event': context_lease['cancel_event'], 'source_policy': context_lease['source_policy']} if context_lease else {}),
+                                    **({'budget_context': {'priority': 'human', 'subsystem': 'chat',
+                                        **({'mission_id': captured_memory['task_id']} if captured_memory['task_id'] else {})}}
+                                        if getattr(self.adapter, 'cost_gate', None) is not None else {}),
+                                )
+                                if not cont_res.get('ok'):
+                                    break
+                                next_msg = cont_res.get('message') or {}
+                                if next_msg.get('tool_calls') and allow_more_tools:
+                                    message = next_msg
+                                    continue
+                                if isinstance(next_msg.get('content'), str) and next_msg['content'].strip():
+                                    message = next_msg
+                                    tool_continuation = True
+                                break
+                            except Exception:
+                                LOG.debug('Tool continuation failed; falling back to receipt summary', exc_info=True)
+                                break
                     # Compatibility SSE carries one complete response; providers always stream=false.
                     if body.get('stream') is True:
                         sse_obj = {'delta': message.get('content', ''), 'done': True,
                                    'choices': [{'delta': message, 'finish_reason': 'stop'}]}
                         if act_receipt:
                             sse_obj['axx_act'] = act_receipt
+                        if context_lease:
+                            sse_obj['axx_live_context'] = context_lease['receipt']
+                        if tool_status:
+                            sse_obj['axx_tools_status'] = tool_status
+                        if tool_continuation:
+                            sse_obj['axx_tool_continuation'] = True
+                        if tool_receipt is not None:
+                            sse_obj['axx_tool_receipt'] = tool_receipt
+                            sse_obj['axx_tool_receipts'] = tool_receipts
+                            sse_obj['axx_tool_rounds'] = tool_rounds
                         payload = ('data: ' + json.dumps(sse_obj) + '\n\ndata: [DONE]\n\n').encode('utf-8')
                         self._check_memory(captured_memory)
+                        if context_lease:
+                            context_lease['validate']()
                         self.send_response(200)
                         self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
                         self.send_header('Content-Length', str(len(payload)))
@@ -955,12 +1086,20 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         self.close_connection = True
                     else:
                         self._check_memory(captured_memory)
+                        if context_lease:
+                            context_lease['validate']()
                         self._send_json(200, {'request_id': result['request_id'], 'choices': [{'message': message, 'finish_reason': 'stop'}],
                                              'axx_router': result.get('route'),
+                                             **({'axx_live_context': context_lease['receipt']} if context_lease else {}),
                                              **({'axx_act': act_receipt} if act_receipt else {}),
                                              **({'axx_tools_status': tool_status} if tool_status else {}),
+                                             **({'axx_tool_continuation': True} if tool_continuation else {}),
+                                             **({'axx_tool_rounds': tool_rounds} if tool_rounds else {}),
+                                             **({'axx_tool_receipts': tool_receipts} if tool_receipts else {}),
                                              **({'axx_tool_receipt': tool_receipt} if tool_receipt is not None else {})})
                 finally:
+                    if context_lease:
+                        context_lease['release']()
                     if act is not None and acts is not None and act_exec_id is not None:
                         acts.end_execution(act['act_id'], act_exec_id, provider=act.get('provider_name') or 'local',
                                            model=act.get('model') or 'default')
@@ -1000,6 +1139,11 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
             elif path == '/axx-api/providers/discover':
                 connection = self.freellmapi._body(body) if self.freellmapi and body.get('provider') == 'freellmapi' else body
                 self._send_json(200, provider_settings.discover(connection, self.adapter.config))
+            elif path == '/axx-api/providers/verify-auth':
+                self._send_json(200, provider_settings.verify_auth(body, self.adapter.config))
+            elif path == '/axx-api/providers/revoke':
+                cfg_path = getattr(self, 'config_path', None) or Path(self.adapter.state_path).parent / 'providers.json'
+                self._send_json(200, provider_settings.revoke(body.get('name'), self.adapter, cfg_path))
             elif path == '/axx-api/keyless/start':
                 if set(body) - {'refresh'}: raise ValueError('Campos de preparación inválidos')
                 if not self.keyless:
@@ -1058,6 +1202,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     'revise': identity | {'definition', 'document_references'}, 'validate': identity,
                     'approve': identity | {'confirmed'}, 'prepare': identity | {'conversation_id'},
                     'activate': identity, 'revoke': identity, 'rollback': identity | {'target_revision'},
+                    'compare': identity | {'champion', 'holdout'},
+                    'learn-incident': {'lesson', 'definition'},
                 }
                 fields={key:value|{'memory_scope','memory_context_id'} for key,value in fields.items()}
                 if action not in fields or set(body) - fields[action]: raise ValueError('Campos de capacidad inválidos')
@@ -1068,6 +1214,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     if not self.chats: raise ValueError('Conversaciones no disponibles')
                     self.chats.get(body['conversation_id'])
                 if action == 'create': result = self.workshop.create(body.get('definition'), body.get('project_id', ''),**memory_kwargs,**document_kwargs)
+                elif action == 'learn-incident': result = self.workshop.learn_incident(body.get('lesson'), body.get('definition'), **memory_kwargs)
                 elif action == 'generate':
                     result = self.workshop.generate(body.get('goal'), model=body.get('model', ''), provider_name=body.get('provider_name', ''),
                         selection_mode=body.get('selection_mode', 'manual'), kind=body.get('kind', 'workflow'), project_id=body.get('project_id', ''),
@@ -1080,6 +1227,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     elif action == 'prepare': result = self.workshop.prepare_validation(*args, conversation_id=body.get('conversation_id'),**memory_kwargs)
                     elif action == 'activate': result = self.workshop.activate(*args,**memory_kwargs)
                     elif action == 'revoke': result = self.workshop.revoke(*args)
+                    elif action == 'compare': result = self.workshop.compare(*args, body.get('champion'), body.get('holdout'), **memory_kwargs)
                     else: result = self.workshop.rollback(*args, body.get('target_revision'),**memory_kwargs)
                 if captured_memory:self._check_memory(captured_memory)
                 self._send_json(200, result)
@@ -1798,6 +1946,7 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
         services.append(server.evolution_runtime)
         server.evolution_runtime.routines.reconcile_on_startup(recover_running=True)
         server.evolution_runtime.routines.start_scheduler()
+        server.evolution_runtime.autopilot.start_resident()
         from backend.mobile.gateway import MobileGateway
         server.mobile = MobileGateway.for_backend(server, state_path, state_dir)
         executor.input_control = server.mobile.control

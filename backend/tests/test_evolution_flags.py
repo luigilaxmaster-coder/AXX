@@ -15,11 +15,11 @@ from backend.evolution_flags import (
 
 
 class EvolutionFeatureFlagsTests(unittest.TestCase):
-    def test_all_twelve_flags_default_to_off_and_never_grant_permissions(self):
+    def test_all_flags_default_to_off_and_never_grant_permissions(self):
         flags = EvolutionFeatureFlags(':memory:')
         self.addCleanup(flags.close)
         items = flags.list_flags()
-        self.assertEqual(len(items), 12)
+        self.assertEqual(len(items), 18)
         self.assertEqual({item['flag_id'] for item in items}, set(EVOLUTION_FLAG_SPECS))
         for item in items:
             self.assertFalse(item['enabled'], f"{item['flag_id']} must default to OFF")

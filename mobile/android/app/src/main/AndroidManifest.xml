@@ -3,6 +3,18 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <queries>
+        <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
+        <package android:name="com.spotify.music" />
+    </queries>
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
@@ -14,6 +26,12 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
+
+        <service android:name=".AxxAmbientAudioService" android:exported="false" android:foregroundServiceType="microphone|mediaPlayback" />
+        <receiver android:name=".AxxAmbientWidget" android:exported="false" android:label="Audio y transcripción">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_ambient_widget" />
+        </receiver>
 
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
@@ -43,6 +61,95 @@
         <receiver android:name=".AxxHomeWidget" android:exported="false" android:label="@string/axx_home_open">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_home_widget" />
+        </receiver>
+
+        <receiver android:name=".AxxAgentsWidget" android:exported="false" android:label="@string/axx_agents_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_agents_widget" />
+        </receiver>
+
+        <receiver android:name=".AxxCodexWidget" android:exported="false" android:label="@string/axx_codex_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_codex_widget" />
+        </receiver>
+
+        <receiver android:name=".AxxClaudeWidget" android:exported="false" android:label="@string/axx_claude_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_claude_widget" />
+        </receiver>
+
+        <receiver android:name=".AxxAntigravityWidget" android:exported="false" android:label="@string/axx_antigravity_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_antigravity_widget" />
+        </receiver>
+
+        <receiver android:name=".AxxOmnisWidget" android:exported="false" android:label="@string/axx_omnis_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_omnis_widget" />
+        </receiver>
+
+        <receiver android:name=".AxxUsageWidget" android:exported="false" android:label="@string/axx_usage_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_usage_widget" />
+        </receiver>
+
+        <receiver android:name=".AxxTouchpadWidget" android:exported="false" android:label="@string/axx_touchpad_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_touchpad_widget" />
+        </receiver>
+
+        <receiver android:name=".AxxKeyboardWidget" android:exported="false" android:label="@string/axx_keyboard_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_keyboard_widget" />
+        </receiver>
+
+        <receiver android:name=".AxxRemoteReceiver" android:exported="false" />
+        <receiver android:name=".AxxRefreshReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver android:name=".AxxAvatarWidget" android:exported="false" android:label="@string/axx_avatar_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_avatar_widget" />
+        </receiver>
+
+        <service android:name=".AxxAvatarGridService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <service android:name=".AxxMediaListenerService" android:exported="true"
+            android:label="@string/axx_local_media_access"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+        <receiver android:name=".AxxLocalMediaReceiver" android:exported="false" />
+
+        <receiver android:name=".AxxTelegramWidget" android:exported="false" android:label="@string/axx_telegram_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_telegram_widget" />
+        </receiver>
+
+        <receiver android:name=".AxxMediaWidget" android:exported="false" android:label="@string/axx_media_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_media_widget" />
+        </receiver>
+
+        <receiver android:name=".AxxLyricsWidget" android:exported="false" android:label="@string/axx_lyrics_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_lyrics_widget" />
+        </receiver>
+
+        <receiver android:name=".AxxStatusWidget" android:exported="false" android:label="@string/axx_status_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_status_widget" />
+        </receiver>
+
+        <activity android:name=".AxxQuickInputActivity" android:exported="false" android:theme="@style/AxxQuickInput" android:launchMode="singleTop"
+            android:taskAffinity="" android:excludeFromRecents="true" android:windowSoftInputMode="stateVisible|adjustResize" />
+
+        <receiver android:name=".AxxChatWidget" android:exported="false" android:label="@string/axx_chat_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_chat_widget" />
         </receiver>
 
         <provider

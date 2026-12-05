@@ -1,0 +1,5 @@
+{
+  "memory_scope": {"task_id": "synthetic-task", "generation": 0},
+  "memory_context_id": null,
+  "memory_dependencies": [{"task_id": "synthetic-task", "generation": 0}]
+}

@@ -43,5 +43,20 @@ class BackupTests(unittest.TestCase):
             manifest=json.loads((backup/'manifest.json').read_text())
             self.assertEqual(len(manifest),len(kept)+1)
 
+    def test_non_sqlite_db_files_are_copied_byte_for_byte_and_hash_verified(self):
+        script=Path(__file__).with_name('backup-mobile-upgrade.py')
+        with tempfile.TemporaryDirectory() as temp:
+            local=Path(temp)
+            sandbox_script=local/'project/scripts/backup-mobile-upgrade.py'
+            sandbox_script.parent.mkdir(parents=True)
+            sandbox_script.write_bytes(script.read_bytes())
+            cache=local/'Axx/%SystemDrive%/ProgramData/Caches/cache.2.db'
+            cache.parent.mkdir(parents=True)
+            payload=bytes(range(256))*8
+            cache.write_bytes(payload)
+            result=subprocess.run([sys.executable,str(sandbox_script)],env=dict(os.environ,LOCALAPPDATA=str(local)),capture_output=True,text=True,check=True)
+            backup=Path(json.loads(result.stdout)['backup'])
+            self.assertEqual((backup/'data/%SystemDrive%/ProgramData/Caches/cache.2.db').read_bytes(),payload)
+
 
 if __name__=='__main__':unittest.main()

@@ -114,6 +114,8 @@
         metric: hasTimeline ? `${formatSeconds(pos)} / ${formatSeconds(dur)}` : (target.playing ? 'En vivo' : 'Pausa'),
         progress: hasTimeline ? { kind: 'determinate', fraction: Math.max(0, Math.min(1, pos / dur)) } : undefined,
         mediaMeta: {
+          trackTitle: target.title || '', artist: target.subtitle || '', album: target.album || '',
+          timelineAdvancing: target.timelineAdvancing !== false, playbackRate: target.playbackRate || 1,
           playing: Boolean(target.playing),
           canSeek: Boolean(target.canSeek),
           pending: Boolean(nm.pending), controlKind: target.controlKind || 'transport', muted: Boolean(target.muted),
@@ -364,6 +366,19 @@
     return { threads, recipes };
   }
 
+  function collectSentinelProjection(Axx, now) {
+    const state = Axx?.sentinel?.snapshot?.();
+    if (!state) return null;
+    const paused = ['PAUSED', 'STALE'].includes(state.state);
+    return {id:'sentinel:'+state.grant_id,sessionId:state.grant_id,source:'sentinel',sourceEpoch:'backend',
+      revision:Number(state.observation_count)||1,status:paused?'pending':'running',kind:'screen',
+      supportedLevels:['L1','L2','L3','L4'],title:'Sentinel',
+      subtitle:paused?'Fuente en pausa':state.state==='OBSERVING'?'Observando ventana autorizada':
+        state.evidence?'Contexto preparado':'Esperando primera observación',privacy:'private',
+      updatedAt:state.evidence?.observed_at_ms||now,
+      actions:[{capabilityId:'chat.open',label:'Abrir chat',available:true,requiresApproval:false}]};
+  }
+
   function collectAllProjections(Axx, now = Date.now()) {
     const items = [
       collectApprovalProjection(Axx, now),
@@ -371,6 +386,7 @@
       collectTimerProjection(Axx, now),
       collectVoiceProjection(Axx, now),
       collectScreenProjection(Axx, now),
+      collectSentinelProjection(Axx, now),
       collectChatProjection(Axx, now),
       collectMediaProjection(Axx, now),
       collectTransferProjection(Axx, now)
@@ -387,6 +403,7 @@
   }
 
   return {
+    collectSentinelProjection,
     formatRemaining,
     formatSeconds,
     collectTimerProjection,

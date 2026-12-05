@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/axx_ambient_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="16dp" android:background="@drawable/axx_ambient_background">
+    <TextView android:id="@+id/axx_ambient_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Audio entre dispositivos" android:textColor="#FF9EE4DA" android:textStyle="bold" android:textSize="14sp" />
+    <TextView android:id="@+id/axx_ambient_text" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:gravity="center_vertical" android:ellipsize="end" android:maxLines="4"
+        android:text="Inicia una sesión en AXX" android:textColor="#FFF4F7FA" android:textSize="17sp" />
+    <TextView android:id="@+id/axx_ambient_status" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Sin sesión" android:textColor="#FFC0CAD3" android:textSize="12sp" />
+</LinearLayout>

@@ -37,16 +37,25 @@ for label, source in sources.items():
             continue
         target = destination / label / file.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
-        if file.suffix == '.db':
+        copy_as_file = file.suffix != '.db'
+        if not copy_as_file:
             original = sqlite3.connect(file.as_uri()+'?mode=ro', uri=True)
             copied = sqlite3.connect(target)
             try:
                 original.backup(copied)
                 if copied.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
                     raise RuntimeError('SQLite backup integrity check failed')
+            except sqlite3.DatabaseError as error:
+                # A `.db` that is not SQLite (for example a Windows cache) is still copied and hash-verified byte for byte;
+                # a real SQLite file that fails its backup or integrity check is never downgraded to a raw copy.
+                if 'not a database' not in str(error):
+                    raise
+                copy_as_file = True
             finally:
                 original.close(); copied.close()
-        else:
+            if copy_as_file:
+                target.unlink()
+        if copy_as_file:
             shutil.copy2(file, target)
             with file.open('rb') as original, target.open('rb') as copied:
                 if hashlib.file_digest(original, 'sha256').digest() != hashlib.file_digest(copied, 'sha256').digest():

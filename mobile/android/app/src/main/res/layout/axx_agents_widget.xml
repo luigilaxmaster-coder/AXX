@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/axx_agents_root" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/axx_agents_image" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:contentDescription="@string/axx_agents_widget_label" />
+    <TextView android:id="@+id/axx_agents_placeholder" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="center" android:text="@string/axx_agents_widget_label" android:textSize="14sp"
+        android:textColor="#FF4285F4" android:importantForAccessibility="no" />
+</FrameLayout>

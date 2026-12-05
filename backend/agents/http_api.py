@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import tempfile
@@ -23,6 +24,20 @@ from typing import Any
 from backend.agents.act_inference import CONNECT_PROVIDER_REF, ActInferenceError, ActInferenceService, persona_prompt
 from backend.agents.bindings import ConversationBindingService
 from backend.agents.events import EventHub
+from backend.agents.intelligence import MissionIntelligence
+from backend.agents.live_guide import LiveGuide
+from backend.agents.cua_reader import CuaReader
+from backend.agents.autopilot import AutopilotEngine
+from backend.agents.forgotten_work import audit_forgotten_work
+from backend.agents.mutable_handoff import MutableHandoffCoordinator
+from backend.agents.evolution_engine import EvolutionEngine
+from backend.agents.self_development import SelfDevelopmentPipeline
+from backend.agents.engineering_supervisor import EngineeringSupervisor
+from backend.agents.magic_pen_live import generate_live_guide_plan, reanchor_guide_step
+from backend.agents.anticipation_m15 import evaluate_anticipation, evaluate_m15_source_planning_ready
+from backend.inference.tier_router import IntelligenceTierRouter
+from backend.sentinel import MODES as SENTINEL_MODES, SentinelService
+from backend.agents.continuity import ContinuityConflict
 from backend.agents.orchestrator import MultiAgentOrchestrator
 from backend.agents.profiles import validate_agent_profile
 from backend.agents.recovery import MultiAgentRecoveryService
@@ -114,14 +129,28 @@ class EvolutionHttpRuntime:
         self.task_graph = TaskGraphEngine(self.db_path, action_executor=self.action_executor)
         self.verifier = IndependentVerifierService(action_executor=self.action_executor)
         self.event_hub = EventHub(self.db_path)
+        self.sentinel = SentinelService(self.event_hub, self.flags, self.inference_adapter)
+        self.sentinel.cua_reader = CuaReader(os.environ.get('AXX_CUA_DRIVER_PATH'), self.base_dir)
+        self.intelligence = MissionIntelligence(self)
+        self.sentinel.context_supplier = self.intelligence.context_for
+        if self.chat_store is not None and hasattr(self.chat_store, 'register_forget_hook'):
+            self.chat_store.register_forget_hook(self.intelligence.forget)
+        self.live_guide = LiveGuide(self.sentinel, self.flags)
+        if self.chat_store is not None and hasattr(self.chat_store, 'register_forget_hook'):
+            self.chat_store.register_forget_hook(self.live_guide.forget)
+        if self.magic_pen is not None:
+            self.magic_pen.live_guide = self.live_guide
         self.governor = ResourceGovernor(self.db_path)
-        self.acts = ActInferenceService(self.registry, self.event_hub, governor=self.governor)
+        context_enabled = lambda: self.flags.is_enabled('omnis_core_v1')
+        self.acts = ActInferenceService(self.registry, self.event_hub, governor=self.governor,
+                                        context_enabled=context_enabled)
         self.recovery = MultiAgentRecoveryService(self.task_graph, self.event_hub)
         self.orchestrator = MultiAgentOrchestrator(
             task_graph=self.task_graph,
             event_hub=self.event_hub,
             verifier=self.verifier,
             bindings=self.bindings,
+            context_enabled=context_enabled,
         )
         self.routines = AutonomousRoutineService(
             self.db_path,
@@ -160,6 +189,58 @@ class EvolutionHttpRuntime:
         self.assets = (self.magic_pen.asset_registry if self.magic_pen is not None
                        else AssetRegistry(self.db_path, storage_root=self.base_dir / 'assets'))
 
+        # Integrated OMNIS Incremento 05/06 cognitive authorities (shared SQLite state)
+        omnis_db = self.base_dir / 'omnis_cognitive.db' if self.db_path != ':memory:' else self.base_dir / 'omnis_cognitive.db'
+        self.tier_router = IntelligenceTierRouter(omnis_db)
+        self.autopilot = AutopilotEngine(omnis_db)
+        self.mutable_handoff = MutableHandoffCoordinator(omnis_db)
+        self.evolution = EvolutionEngine(omnis_db)
+        self.self_dev = SelfDevelopmentPipeline(omnis_db)
+        self.supervisor = EngineeringSupervisor(self.base_dir / 'infinity_supervisor.db')
+
+    def omnis_overview(self) -> dict[str, Any]:
+        """Unified live snapshot of OMNIS cognitive state for Desktop, Notch, Avatar, and Mobile."""
+        missions = self.autopilot.list_missions()
+        active_missions = [m for m in missions if m['state'] in ('pending', 'running')]
+        evo = self.evolution.summary()
+        cfg = self.inference_adapter.config if self.inference_adapter is not None else {'providers': []}
+        tiers = self.tier_router.snapshot(cfg)
+        with self.sentinel.lock:
+            active_grants = [
+                gid for gid, g in self.sentinel.grants.items()
+                if not g.get('revoked') and not (g.get('cancel') and g['cancel'].is_set())
+            ]
+        sentinel_active = bool(active_grants)
+        activity = (
+            'executing' if any(m['state'] == 'running' for m in active_missions)
+            else 'observing' if sentinel_active
+            else 'idle'
+        )
+        return {
+            'schema_version': '1.0',
+            'activity_state': activity,
+            'sentinel': {
+                'active': sentinel_active,
+                'active_grants_count': len(active_grants),
+                'omnis_core_enabled': self.flags.is_enabled('omnis_core_v1'),
+                'omnis_sentinel_enabled': self.flags.is_enabled('omnis_sentinel_v1'),
+            },
+            'autopilot': {
+                'total_missions': len(missions),
+                'active_missions': len(active_missions),
+                'completed_missions': sum(1 for m in missions if m['state'] == 'completed'),
+                'stalled_missions': sum(1 for m in missions if m['state'] == 'stalled'),
+            },
+            'evolution': evo,
+            'tiers': tiers,
+            'flags': {
+                'omnis_core_v1': self.flags.is_enabled('omnis_core_v1'),
+                'omnis_active_v1': self.flags.is_enabled('omnis_active_v1'),
+                'omnis_overseer_v1': self.flags.is_enabled('omnis_overseer_v1'),
+                'omnis_continuity_v1': self.flags.is_enabled('omnis_continuity_v1'),
+            },
+        }
+
     def _dispatch_routine(self, routine: dict[str, Any], run_id: str) -> dict[str, Any]:
         """Run the configured Act's real, action-free model turn through the same durable team pipeline."""
         from types import SimpleNamespace
@@ -188,12 +269,21 @@ class EvolutionHttpRuntime:
                     event.set()
 
     def close(self) -> None:
+        self.live_guide.close()
+        self.intelligence.close()
+        self.sentinel.close()
         with self.team_lock:
             for event in self.team_cancellations.values():
                 event.set()
         self.code_lsp.close()
         self.code_dap.close()
         for svc in (
+            self.supervisor,
+            self.autopilot,
+            self.mutable_handoff,
+            self.evolution,
+            self.self_dev,
+            self.tier_router,
             self.flags,
             self.registry,
             self.task_graph,
@@ -252,12 +342,88 @@ class EvolutionHTTP:
         self.rt: EvolutionHttpRuntime = self.handler.server.evolution_runtime
         self.rt.inference_adapter = getattr(handler, 'adapter', self.rt.inference_adapter)
         self.rt.inference_provider = getattr(handler, 'provider', self.rt.inference_provider)
+        self.rt.sentinel.adapter = self.rt.inference_adapter
 
     def get(self, path: str) -> bool:
+        if path == '/axx-api/agents/v1/intelligence/status':
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
+            if set(query) != {'conversation_id'} or len(query['conversation_id']) != 1:
+                raise ValueError('Exact conversation required')
+            self.handler._send_json(200, self.rt.intelligence.status(query['conversation_id'][0]))
+            return True
+        if path.startswith('/axx-api/agents/v1/sentinel/'):
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
+            if path == '/axx-api/agents/v1/sentinel/capabilities' and not query:
+                self.handler._send_json(200, {'enabled': all(self.rt.flags.is_enabled(k) for k in
+                    ('omnis_core_v1', 'omnis_sentinel_v1')), 'scope': 'window', 'input_allowed': False,
+                    'modes': list(SENTINEL_MODES),
+                    'cua': {**self.rt.sentinel.cua_reader.status(), 'enabled': self.rt.flags.is_enabled('omnis_cua_read_v1')},
+                    'destinations': self.rt.sentinel.destinations()})
+            elif path == '/axx-api/agents/v1/sentinel/targets' and not query:
+                self.handler._send_json(200, self.rt.sentinel.targets())
+            elif path == '/axx-api/agents/v1/sentinel/scene' and set(query) == {'conversation_id', 'grant_id'} and all(len(v) == 1 for v in query.values()):
+                self.handler._send_json(200, self.rt.sentinel.scene(query['conversation_id'][0], query['grant_id'][0]))
+            elif path == '/axx-api/agents/v1/sentinel/status' and set(query) == {'conversation_id'} and len(query['conversation_id']) == 1:
+                self.handler._send_json(200, self.rt.sentinel.status(query['conversation_id'][0]))
+            else:
+                raise ValueError('Invalid Sentinel query')
+            return True
         if not path.startswith(('/axx-api/agents/v1/', '/axx-api/workspaces/v1/', '/axx-api/code/v1/', '/axx-api/spatial/v2/')):
             return False
 
         query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
+        if path == '/axx-api/agents/v1/context/status':
+            if query:
+                raise ValueError('Context status does not accept query parameters')
+            self.handler._send_json(200, {'schema_version': '1.0',
+                'enabled': self.rt.flags.is_enabled('omnis_core_v1'), 'coverage': 'partial',
+                'overseer_enabled': self.rt.flags.is_enabled('omnis_overseer_v1'),
+                'continuity_enabled': self.rt.flags.is_enabled('omnis_continuity_v1'),
+                'projection': 'runtime_events', 'contains_frames': False, 'grants_permissions': False,
+                'verification': 'provider_reports_are_unverified', 'sentinel': 'window_live_context_gated'})
+            return True
+        if path == '/axx-api/agents/v1/context/checkpoints':
+            if set(query) != {'conversation_id', 'checkpoint_id'} or any(len(values) != 1 for values in query.values()):
+                raise ValueError('Invalid checkpoint query')
+            if not all(self.rt.flags.is_enabled(flag) for flag in ('omnis_core_v1', 'omnis_continuity_v1')):
+                self.handler._send_json(503, {'error': {'code': 'CONTINUITY_DISABLED'}})
+                return True
+            cid = query['conversation_id'][0]
+            binding = self.rt.event_hub.capture_context(cid)
+            try:
+                result = self.rt.event_hub.load_checkpoint(cid, event_context=binding,
+                                                           checkpoint_id=query['checkpoint_id'][0])
+            except ContinuityConflict as exc:
+                self.handler._send_json(409, {'error': {'code': str(exc)}})
+                return True
+            self.handler._send_json(200, result)
+            return True
+        if path in {'/axx-api/agents/v1/context/snapshot', '/axx-api/agents/v1/context/events',
+                    '/axx-api/agents/v1/context/supervision'}:
+            if set(query) - {'conversation_id', 'limit', 'cursor'} or any(len(values) != 1 for values in query.values()):
+                raise ValueError('Invalid context query')
+            if 'cursor' in query and not path.endswith('/events'):
+                raise ValueError('This context endpoint does not accept a cursor')
+            if not self.rt.flags.is_enabled('omnis_core_v1'):
+                self.handler._send_json(503, {'error': {'code': 'OMNIS_DISABLED',
+                    'message': 'La proyección de contexto está desactivada.'}})
+                return True
+            if path.endswith('/supervision') and not self.rt.flags.is_enabled('omnis_overseer_v1'):
+                self.handler._send_json(503, {'error': {'code': 'OVERSEER_DISABLED',
+                    'message': 'La supervisión de turnos está desactivada.'}})
+                return True
+            conversation_id = query.get('conversation_id', [''])[0]
+            captured = self.rt.event_hub.capture_context(conversation_id)
+            limit = int(query.get('limit', ['32' if path.endswith('/snapshot') else '50'])[0])
+            if path.endswith('/supervision'):
+                result = self.rt.event_hub.supervision_snapshot(conversation_id, event_context=captured, limit=limit)
+            elif path.endswith('/snapshot'):
+                result = self.rt.event_hub.context_snapshot(conversation_id, event_context=captured, limit=limit)
+            else:
+                result = self.rt.event_hub.context_events_page(conversation_id, event_context=captured, limit=limit,
+                    cursor=query.get('cursor', [None])[0])
+            self.handler._send_json(200, result)
+            return True
         if path == '/axx-api/agents/v1/teams/result':
             run_id = query.get('run_id', [''])[0]
             with self.rt.team_lock, self.rt.registry._connect() as db:
@@ -408,6 +574,29 @@ class EvolutionHTTP:
             self.handler._send_json(200, self.rt.code_dap.probe_available_adapters())
             return True
 
+        if path == '/axx-api/agents/v1/omnis/overview':
+            self.handler._send_json(200, self.rt.omnis_overview())
+            return True
+        if path == '/axx-api/agents/v1/omnis/tiers':
+            cfg = self.rt.inference_adapter.config if self.rt.inference_adapter is not None else {'providers': []}
+            self.handler._send_json(200, self.rt.tier_router.snapshot(cfg))
+            return True
+        if path == '/axx-api/agents/v1/omnis/autopilot/missions':
+            self.handler._send_json(200, {'missions': self.rt.autopilot.list_missions()})
+            return True
+        if path == '/axx-api/agents/v1/omnis/evolution/status':
+            self.handler._send_json(200, self.rt.evolution.summary())
+            return True
+        if path == '/axx-api/agents/v1/supervisor/status':
+            self.handler._send_json(200, self.rt.supervisor.status())
+            return True
+        if path == '/axx-api/agents/v1/supervisor/tasks':
+            self.handler._send_json(200, {'tasks': self.rt.supervisor.list_tasks()})
+            return True
+        if path == '/axx-api/agents/v1/supervisor/agents':
+            self.handler._send_json(200, {'agents': self.rt.supervisor.list_agents()})
+            return True
+
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution GET endpoint: {path}'}})
         return True
 
@@ -539,6 +728,7 @@ class EvolutionHTTP:
 
     def _infer_act(self, act: dict[str, Any], envelope: dict[str, Any], conversation_id: str | None, cancel_event=None):
         """Use the Act's existing transport. Codex proposal calls are action-free and model-verified by its provider."""
+        captured = self.rt.event_hub.run_context(conversation_id, envelope['request_id']) if conversation_id else None
         if act['transport'] == 'connect':
             provider = getattr(self.handler, 'provider', None)
             if provider is None:
@@ -551,6 +741,8 @@ class EvolutionHTTP:
                                     {'role': 'user', 'content': '\n\n'.join(users)}]}
             if conversation_id:
                 request['conversation_id'] = conversation_id
+            if captured is not None:
+                request.update(captured)
             result = provider.generate_capability(request, purpose='act_inference', cancel_event=cancel_event)
             route = result.get('route') or {}
             receipt = {'act_id': act['act_id'], 'revision': act['revision'], 'transport': 'connect',
@@ -566,6 +758,8 @@ class EvolutionHTTP:
             result = self.handler.adapter.route(envelope, **({'cancel_event': cancel_event}
                 if cancel_event is not None and getattr(self.handler.adapter, 'supports_cancel_event', False) is True else {}))
             receipt = self.rt.acts.verify_router(act, result.get('route')) if result.get('ok') else None
+        if captured is not None:
+            self.rt.event_hub.validate_context(conversation_id, captured)
         # A profile revision changed during inference cannot authorize a subsequent patch or review.
         self.rt.acts.resolve(act['act_id'], transport=act['transport'], expected_revision=act['revision'])
         if cancel_event is not None and cancel_event.is_set():
@@ -747,8 +941,10 @@ class EvolutionHTTP:
         """Execute a deterministic multi-Act TaskGraph pipeline from a single chat prompt (no fabricated concurrency)."""
         conversation_id = str(body.get('conversation_id') or 'team-conv')
         prompt_text = str(body.get('prompt') or '').strip()
-        if not prompt_text:
-            raise ValueError('prompt es obligatorio para ejecutar el equipo.')
+        if not isinstance(body.get('prompt'), str) or not 1 <= len(prompt_text) <= 16000:
+            raise ValueError('prompt requiere entre 1 y 16000 caracteres.')
+        from backend.goal_criteria import validate_criteria
+        original_criteria = validate_criteria(body.get('goal_criteria', []), [])
         participants = self._resolve_team_participants(body)
         if cancel_event.is_set():
             raise ActInferenceError('CANCELLED', 'Trabajo cancelado antes del despacho.')
@@ -794,9 +990,11 @@ class EvolutionHTTP:
             conversation_id=conversation_id,
             lead_agent_id=lead_id,
             nodes=nodes,
-            goal_spec={'objective': prompt_text[:500]},
+            goal_spec={'objective': prompt_text, 'criteria': original_criteria},
             budget_usd=float(body.get('budget_usd', 5.0)),
         )
+        if all(self.rt.flags.is_enabled(k) for k in ('omnis_core_v1', 'omnis_active_v1', 'omnis_overseer_v1')):
+            self.rt.intelligence.watch(conversation_id, run_id)
 
         # Optional authorized scene / code context (strictly read within grants, zero cross-chat leaks)
         scene_context = ''
@@ -1018,6 +1216,8 @@ class EvolutionHTTP:
             payload={'kind': 'team_run', 'steps': len(steps_output), 'artifact_ids': [a['artifact_id'] for a in artifacts]},
         )
         consolidated = '\n\n'.join(f"〔{s['act_name']} · {s['model']}〕\n{s['text']}" for s in steps_output)
+        goal_audit = (self.rt.intelligence.audit(conversation_id, run_id)
+            if all(self.rt.flags.is_enabled(k) for k in ('omnis_core_v1', 'omnis_active_v1', 'omnis_overseer_v1')) else None)
         return {
             'run_id': run_id,
             'conversation_id': conversation_id,
@@ -1025,6 +1225,8 @@ class EvolutionHTTP:
             'steps': steps_output,
             'artifacts': artifacts,
             'consolidated_text': consolidated,
+            'goal_verified': goal_audit['goal_verified'] if goal_audit else False,
+            'goal_verification': goal_audit or {'coverage': 'not_evaluated', 'goal_verified': False},
             'graph': self.rt.task_graph.get_graph(run_id),
             'edges': [{'from': p, 'to': a['agent_id'],
                        **({'label': edge_meta[(p, a['agent_id'])]['label']} if edge_meta.get((p, a['agent_id']), {}).get('label') else {}),
@@ -1101,6 +1303,55 @@ class EvolutionHTTP:
         return note
 
     def post(self, path: str, body: dict[str, Any]) -> bool:
+        if path.startswith('/axx-api/agents/v1/intelligence/'):
+            if path == '/axx-api/agents/v1/intelligence/unwatch' and set(body) == {'conversation_id', 'run_id'}:
+                result = self.rt.intelligence.unwatch(body['conversation_id'], body['run_id'])
+            elif path in ('/axx-api/agents/v1/intelligence/audit', '/axx-api/agents/v1/intelligence/watch', '/axx-api/agents/v1/intelligence/prepare') and set(body) == {'conversation_id', 'run_id'}:
+                method = (self.rt.intelligence.watch if path.endswith('/watch') else
+                          self.rt.intelligence.prepare_continuation if path.endswith('/prepare') else self.rt.intelligence.audit)
+                result = method(body['conversation_id'], body['run_id'])
+            elif path == '/axx-api/agents/v1/intelligence/resume' and set(body) == {'conversation_id', 'checkpoint_id', 'expected_checkpoint_sha256', 'confirmed'}:
+                result = self.rt.intelligence.resume(body['conversation_id'], **{k: v for k, v in body.items() if k != 'conversation_id'})
+            elif path == '/axx-api/agents/v1/intelligence/handoff' and set(body) == {'conversation_id', 'checkpoint_id', 'expected_checkpoint_sha256', 'target_act_id', 'target_revision', 'operation_id', 'confirmed'}:
+                result = self.rt.intelligence.handoff(body['conversation_id'],
+                    **{k: v for k, v in body.items() if k != 'conversation_id'}, infer=self._infer_act, resolve=self._resolve_act)
+            else:
+                raise ValueError('Invalid mission intelligence operation')
+            self.handler._send_json(200, result)
+            return True
+        if path.startswith('/axx-api/agents/v1/sentinel/'):
+            if path == '/axx-api/agents/v1/sentinel/guide/start' and set(body) == {'conversation_id', 'grant_id', 'id', 'query_id'}:
+                if self.rt.magic_pen is None: raise ValueError('Magic Pen unavailable')
+                query = self.rt.magic_pen.query({'id': body['id'], 'query_id': body['query_id']})
+                if query.get('state') != 'completed' or not query.get('guide'): raise ValueError('Validated guide unavailable')
+                scene = self.rt.sentinel.scene(body['conversation_id'], body['grant_id'], fresh=True)
+                original = query.get('guide_window') or {}
+                if any(scene['window'].get(k) != original.get(k) for k in ('window_id', 'pid', 'process_started')):
+                    raise ValueError('Guide and authorized window do not match')
+                prefix = []
+                for step in query['guide']['steps']:
+                    if query.get('guide_progress', {}).get(step['id'], {}).get('state') != 'VERIFIED': break
+                    prefix.append(step['id'])
+                result = self.rt.live_guide.start(body['conversation_id'], body['grant_id'], query['guide'],
+                    verified_step_ids=prefix, record=lambda step_id, record: self.rt.magic_pen._guide_record(
+                        body['id'], body['query_id'], step_id, record))
+            elif path in ('/axx-api/agents/v1/sentinel/guide/tick', '/axx-api/agents/v1/sentinel/guide/stop') and set(body) == {'conversation_id', 'guide_id'}:
+                method = self.rt.live_guide.stop if path.endswith('/stop') else self.rt.live_guide.tick
+                result = method(body['conversation_id'], body['guide_id'])
+            elif path == '/axx-api/agents/v1/sentinel/begin':
+                result = self.rt.sentinel.begin(body)
+            elif path == '/axx-api/agents/v1/sentinel/resolve' and set(body) == {'conversation_id', 'grant_id', 'selector'}:
+                result = self.rt.sentinel.resolve(body['conversation_id'], body['grant_id'], body['selector'])
+            elif path in ('/axx-api/agents/v1/sentinel/stop', '/axx-api/agents/v1/sentinel/observe') and set(body) == {'conversation_id', 'grant_id'}:
+                cid, gid = body['conversation_id'], body['grant_id']
+                if not isinstance(gid, str):
+                    raise ValueError('Invalid Sentinel grant')
+                result = (self.rt.sentinel.stop(cid, gid) if path.endswith('/stop')
+                          else self.rt.sentinel.observe(cid, gid))
+            else:
+                raise ValueError('Invalid Sentinel operation')
+            self.handler._send_json(200, result)
+            return True
         if not path.startswith(('/axx-api/agents/v1/', '/axx-api/workspaces/v1/', '/axx-api/code/v1/', '/axx-api/spatial/v2/')):
             return False
 
@@ -1129,6 +1380,33 @@ class EvolutionHTTP:
                 required.append('computer_vm_v1')
             for flag in required:
                 self.rt.flags.require_enabled_for_new_dispatch(flag)
+        if path in {'/axx-api/agents/v1/context/checkpoints/save',
+                    '/axx-api/agents/v1/context/checkpoints/reconcile',
+                    '/axx-api/agents/v1/context/handoff/prepare'}:
+            if not all(self.rt.flags.is_enabled(flag) for flag in ('omnis_core_v1', 'omnis_continuity_v1')):
+                self.handler._send_json(503, {'error': {'code': 'CONTINUITY_DISABLED'}})
+                return True
+            required = {'conversation_id', 'event_context', 'checkpoint_id'}
+            required |= {'run_id', 'expected_goal_hash', 'expected_graph_version'} if path.endswith('/save') else {'expected_checkpoint_sha256'}
+            if path.endswith('/prepare'):
+                required.add('target')
+            if set(body) != required:
+                raise ValueError('Invalid checkpoint request fields')
+            cid, captured = body['conversation_id'], body['event_context']
+            args = {key: body[key] for key in required - {'conversation_id', 'event_context'}}
+            try:
+                if path.endswith('/save'):
+                    result = self.rt.event_hub.save_checkpoint(cid, event_context=captured, **args)
+                elif path.endswith('/reconcile'):
+                    result = self.rt.event_hub.reconcile_checkpoint(cid, event_context=captured, **args)
+                else:
+                    result = self.rt.event_hub.prepare_context_handoff(cid, event_context=captured, **args)
+            except ContinuityConflict as exc:
+                self.handler._send_json(409, {'error': {'code': str(exc)}})
+                return True
+            self.handler._send_json(200, result)
+            return True
+
         if path == '/axx-api/agents/v1/flags/set':
             if type(body.get('enabled')) is not bool or type(body.get('expected_revision')) is not int:
                 raise ValueError('enabled and expected_revision must be boolean and integer respectively')
@@ -1981,6 +2259,128 @@ class EvolutionHTTP:
             applied = apply_scene_patch(self.rt.scenes, patch)
             self.handler._send_json(200, {**applied, 'provenance': {'source': 'local_procedural', 'component_id': body['component_id'],
                                                                   'license': 'MIT', 'fidelity': 'conceptual'}})
+            return True
+        if path == '/axx-api/agents/v1/omnis/tiers/bind':
+            res = self.rt.tier_router.bind_tier(body['tier'], body.get('provider_name'), body.get('model'))
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/omnis/autopilot/missions/create':
+            res = self.rt.autopilot.create_mission(
+                body['mission_id'],
+                body['objective'],
+                body.get('requirements') or [],
+                priority=int(body.get('priority', 50)),
+                budget_usd=float(body.get('budget_usd', 0.25)),
+                dependencies=body.get('dependencies'),
+                owner_agent=body.get('owner_agent'),
+                authorizations=body.get('authorizations'),
+                max_iterations=int(body.get('max_iterations', 10)),
+                stall_threshold=int(body.get('stall_threshold', 3)),
+            )
+            self.handler._send_json(200, {'mission': res})
+            return True
+        if path == '/axx-api/agents/v1/omnis/autopilot/missions/control':
+            action = body.get('action')
+            mid = body.get('mission_id')
+            if action == 'pause':
+                res = {'mission': self.rt.autopilot.pause_mission(mid)}
+            elif action == 'resume':
+                res = {'mission': self.rt.autopilot.resume_mission(mid)}
+            elif action == 'cancel':
+                res = {'mission': self.rt.autopilot.cancel_mission(mid)}
+            elif action == 'step':
+                res = self.rt.autopilot.step_once()
+            else:
+                raise ValueError(f'Unknown autopilot action: {action}')
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/omnis/guardian/audit':
+            res = audit_forgotten_work(
+                body['workspace'],
+                body.get('requirements') or [],
+                confirmed_artifacts=body.get('confirmed_artifacts'),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/omnis/handoff/lease':
+            op = body.get('op')
+            if op == 'acquire':
+                res = self.rt.mutable_handoff.acquire_lease(body['resource_id'], body['owner_agent'], float(body.get('ttl_s', 300.0)))
+            elif op == 'release':
+                res = self.rt.mutable_handoff.release_lease(body['resource_id'], body['owner_agent'], int(body['fencing_token']))
+            elif op == 'transfer':
+                res = self.rt.mutable_handoff.transfer_ownership(
+                    resource_id=body['resource_id'],
+                    from_agent=body['from_agent'],
+                    to_agent=body['to_agent'],
+                    workspace=body['workspace'],
+                    base_sha=body['base_sha'],
+                    diff_sha256=body['diff_sha256'],
+                    confirmed_artifacts=body.get('confirmed_artifacts') or {},
+                    remaining_requirements=body.get('remaining_requirements') or [],
+                    budget_remaining_usd=float(body.get('budget_remaining_usd', 0.25)),
+                    unknown_operations=body.get('unknown_operations'),
+                )
+            elif op == 'confirm':
+                res = self.rt.mutable_handoff.confirm_receipt(body['handoff_id'], body['to_agent'], int(body['fencing_token']))
+            else:
+                raise ValueError(f'Unknown handoff lease op: {op}')
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/omnis/evolution/experience':
+            res = self.rt.evolution.collect_experience(
+                agent_source=body['agent_source'],
+                task_domain=body['task_domain'],
+                outcome=body['outcome'],
+                procedure=body.get('procedure') or {},
+                latency_ms=float(body.get('latency_ms', 0.0)),
+                verified=bool(body.get('verified', False)),
+                failure_signature=body.get('failure_signature'),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/omnis/anticipation/evaluate':
+            res = evaluate_anticipation(
+                profile=body.get('profile', 'Copiloto'),
+                signals=body.get('signals') or [],
+                min_utility=float(body.get('min_utility', 0.65)),
+            )
+            self.handler._send_json(200, {'proposals': res})
+            return True
+        if path == '/axx-api/agents/v1/omnis/m15/evaluate':
+            self.handler._send_json(200, evaluate_m15_source_planning_ready(body))
+            return True
+        if path == '/axx-api/agents/v1/omnis/self-dev/propose':
+            res = self.rt.self_dev.create_proposal(
+                incident_id=body['incident_id'],
+                diagnosis=body['diagnosis'],
+                spec=body.get('spec') or {},
+                target_files=body.get('target_files') or [],
+                assigned_agent=body.get('assigned_agent'),
+            )
+            self.handler._send_json(200, {'proposal': res})
+            return True
+        if path == '/axx-api/agents/v1/supervisor/tasks/create':
+            res = self.rt.supervisor.create_task(
+                body['task_id'],
+                body['objective'],
+                body.get('requirements') or [],
+                dependencies=body.get('dependencies'),
+                priority=int(body.get('priority', 50)),
+                worktree_path=body.get('worktree_path'),
+                branch_name=body.get('branch_name'),
+                budget_usd=float(body.get('budget_usd', 0.25)),
+                requires_llm=bool(body.get('requires_llm', True)),
+            )
+            self.handler._send_json(200, {'task': res})
+            return True
+        if path == '/axx-api/agents/v1/supervisor/tasks/control':
+            res = self.rt.supervisor.control_task(body['task_id'], body['action'])
+            self.handler._send_json(200, {'task': res})
+            return True
+        if path == '/axx-api/agents/v1/supervisor/tasks/assign':
+            res = self.rt.supervisor.assign_task(body['task_id'], body['agent_id'])
+            self.handler._send_json(200, {'task': res})
             return True
         if path == '/axx-api/spatial/v2/diorama/qa':
             qa = evaluate_diorama_qa(body['scene'])

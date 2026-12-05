@@ -109,8 +109,12 @@ class SubscriptionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             provider=ControlledProvider(None,Path(directory)/'state.db',directory)
             try:
-                with patch.object(provider,'desktop_sessions',return_value={'available':True,'sessions':[]}):
-                    result=provider.subscription_status('antigravity')
+                with patch.object(provider,'desktop_sessions',return_value={'available':True,'sessions':[]}) as sessions:
+                    ordinary=provider.subscription_status('antigravity')
+                    sessions.assert_not_called()
+                    self.assertEqual(ordinary['connection'], 'unknown')
+                    result=provider.subscription_status('antigravity', refresh=True)
+                    sessions.assert_called_once()
                 self.assertEqual(result['connection'],'reachable')
                 self.assertIsNone(result['plan']);self.assertFalse(result['available'])
             finally: provider.close()

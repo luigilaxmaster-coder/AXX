@@ -677,7 +677,8 @@
  void Axx.app?.bridge?.listen?.('axx-cancel',()=>{void stop().catch(notice);});
  const renderChat=Axx.companion.renderChat.bind(Axx.companion);
  Axx.companion.renderChat=function(...args){const value=renderChat(...args);if(origin!==task()||sourceContext!==sourceScope()){snapshot=null;hide();void refresh();}else renderCard();return value;};
- const timer=setInterval(()=>void refresh(),3000);
+ // status costs ~0.45 s of backend CPU; a hidden window refreshes once when it becomes visible again (visibilitychange below)
+ const timer=setInterval(()=>{if(!document.hidden)void refresh();},3000);
  document.addEventListener('visibilitychange',()=>{if(document.hidden){hide();stopMicrophone();}else void refresh();});
  window.addEventListener('pagehide',()=>{clearInterval(timer);++revision;++destinationRevision;hide();stopMicrophone();});
  Axx.anticipation={refresh,invalidateMemory,noteMissionPlan,acknowledgeMissionResponse,render(){renderCard();if(Axx.app.machine?.visible===false)stopMicrophone();},layout,cancel:stop,allowSurprises,get state(){return snapshot;},get current(){return current;}};

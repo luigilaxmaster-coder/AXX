@@ -11,15 +11,25 @@ from __future__ import annotations
 from contextlib import closing
 import copy
 from datetime import datetime, timezone
+import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import sqlite3
 import threading
 import time
 from typing import Any
+import uuid
+
+from . import context as runtime_context
+from . import overseer
+from . import continuity
 
 ID_RE = re.compile(r'^[A-Za-z0-9_.:-]{1,160}$')
+MAX_PAYLOAD_BYTES = 256 * 1024
+MAX_PAYLOAD_NODES = 4096
+MAX_PAYLOAD_DEPTH = 32
 VALID_EVENT_TYPES = frozenset({
     'agent.created',
     'agent.updated',
@@ -46,6 +56,43 @@ SECRET_VALUE_RE = re.compile(r'(sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{12,}|AIzaS
 
 class RuntimeEventValidationError(ValueError):
     """Raised when a RuntimeEvent payload violates schemas/runtime-event.schema.json."""
+
+
+def _canonical_payload(value: Any) -> str:
+    """Bound untrusted JSON before recursive copying, redaction or persistence."""
+    pending = [(value, 0)]
+    nodes = 0
+    while pending:
+        item, depth = pending.pop()
+        nodes += 1
+        if nodes > MAX_PAYLOAD_NODES or depth > MAX_PAYLOAD_DEPTH:
+            raise RuntimeEventValidationError('RuntimeEvent payload exceeds structural limits')
+        if isinstance(item, (dict, list)):
+            if len(item) > MAX_PAYLOAD_NODES:
+                raise RuntimeEventValidationError('RuntimeEvent payload exceeds structural limits')
+            if isinstance(item, dict):
+                if any(not isinstance(key, str) for key in item):
+                    raise RuntimeEventValidationError('RuntimeEvent payload keys must be strings')
+                pending.extend((key, depth + 1) for key in item)
+                pending.extend((child, depth + 1) for child in item.values())
+            else:
+                pending.extend((child, depth + 1) for child in item)
+        elif isinstance(item, str):
+            if len(item) > MAX_PAYLOAD_BYTES:
+                raise RuntimeEventValidationError('RuntimeEvent payload exceeds byte limit')
+        elif item is None or type(item) in (bool, int):
+            pass
+        elif type(item) is float and math.isfinite(item):
+            pass
+        else:
+            raise RuntimeEventValidationError('RuntimeEvent payload must contain finite JSON values')
+    try:
+        encoded = json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+        if len(encoded.encode('utf-8')) > MAX_PAYLOAD_BYTES:
+            raise RuntimeEventValidationError('RuntimeEvent payload exceeds byte limit')
+        return encoded
+    except (ValueError, TypeError, UnicodeError, RecursionError) as exc:
+        raise RuntimeEventValidationError('RuntimeEvent payload is not bounded JSON') from exc
 
 
 class _NullClosing:
@@ -112,16 +159,23 @@ def validate_runtime_event(payload: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(seq, int) or isinstance(seq, bool) or seq < 1:
         raise RuntimeEventValidationError('seq must be an integer >= 1')
 
-    if payload.get('type') not in VALID_EVENT_TYPES:
+    if not isinstance(payload.get('type'), str) or payload['type'] not in VALID_EVENT_TYPES:
         raise RuntimeEventValidationError(f"Invalid event type: {payload.get('type')!r}")
 
     ts = payload.get('timestamp')
-    if not isinstance(ts, str) or not ts.strip():
+    if not isinstance(ts, str) or len(ts) > 64:
         raise RuntimeEventValidationError('timestamp must be an ISO-8601 string')
+    try:
+        parsed = datetime.fromisoformat(ts.replace('Z', '+00:00'))
+        if 'T' not in ts or parsed.tzinfo is None:
+            raise ValueError('Missing time or UTC offset')
+    except ValueError as exc:
+        raise RuntimeEventValidationError('timestamp must include ISO-8601 time and UTC offset') from exc
 
     ev_payload = payload.get('payload')
     if not isinstance(ev_payload, dict) or len(ev_payload) > 48:
         raise RuntimeEventValidationError('payload must be a JSON object with <= 48 properties')
+    _canonical_payload(ev_payload)
 
     return copy.deepcopy(payload)
 
@@ -172,12 +226,186 @@ class EventHub:
                     );
                     '''
                 )
+                db.execute('BEGIN IMMEDIATE')
+                db.execute('CREATE INDEX IF NOT EXISTS runtime_event_run_seq '
+                           'ON runtime_events(conversation_id,run_id,seq)')
+                runtime_context.initialize(db)
+                continuity.initialize(db)
 
     def close(self) -> None:
         with self.lock:
             if self._persistent_conn is not None:
                 self._persistent_conn.close()
                 self._persistent_conn = None
+
+    def capture_context(self, conversation_id: str) -> dict[str, Any]:
+        """Capture server-owned memory references at admission, without effects."""
+        with self.lock, self._connect() as db, db:
+            db.execute('BEGIN')
+            return runtime_context.capture(db, conversation_id)
+
+    def validate_context(self, conversation_id: str, binding: dict[str, Any]) -> None:
+        """Call immediately before using captured context; never replace it silently."""
+        with self.lock, self._connect() as db, db:
+            db.execute('BEGIN')
+            runtime_context.validate(db, conversation_id, binding)
+
+    def run_context(self, conversation_id: str, run_id: str) -> dict[str, Any]:
+        """Recover a run's original binding; capture only genuinely new admission."""
+        runtime_context.identifier(run_id)
+        with self.lock, self._connect() as db, db:
+            db.execute('BEGIN')
+            row = db.execute('SELECT * FROM runtime_run_bindings WHERE conversation_id=? AND run_id=?',
+                             (conversation_id, run_id)).fetchone()
+            if row:
+                if row['retired']:
+                    raise RuntimeEventValidationError('MEMORY_REVOKED: run content was retired')
+                return runtime_context.validate(db, conversation_id, runtime_context.row_binding(row))
+            if db.execute('SELECT 1 FROM runtime_events WHERE conversation_id=? AND run_id=? LIMIT 1',
+                          (conversation_id, run_id)).fetchone():
+                raise RuntimeEventValidationError('LEGACY_CONTEXT_UNATTRIBUTED: existing run requires manual reconciliation')
+            return runtime_context.capture(db, conversation_id)
+
+    def context_snapshot(self, conversation_id: str, *, event_context: dict[str, Any],
+                         limit: int = 32) -> dict[str, Any]:
+        """Return bounded metadata for the exact owner, with explicit partial coverage."""
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise RuntimeEventValidationError('Context limit must be between 1 and 100')
+        with self.lock, self._connect() as db, db:
+            db.execute('BEGIN')
+            binding = runtime_context.validate(db, conversation_id, event_context)
+            owner = binding['memory_scope']['task_id']
+            rows = db.execute("SELECT * FROM runtime_context_runs WHERE json_extract(memory_scope_json,'$.task_id')=? "
+                              'ORDER BY updated_at_ms DESC,conversation_id,run_id LIMIT ?', (owner, limit + 1)).fetchall()
+            runs, lineage_limited = [], False
+            for row in rows[:limit]:
+                try:
+                    captured = runtime_context.validate(db, row['conversation_id'], runtime_context.row_binding(row))
+                except ValueError:
+                    continue
+                try:
+                    combined = runtime_context.merge_bindings(binding, captured)
+                except ValueError:
+                    lineage_limited = True
+                    continue
+                runs.append({key: row[key] for key in ('conversation_id', 'run_id', 'context_source', 'last_seq',
+                                                      'last_event_id', 'last_type', 'reported_state', 'updated_at_ms')} |
+                            {'verification_status': 'unverified', 'coverage': 'partial',
+                             'memory_dependencies': captured['memory_dependencies']})
+                binding = combined
+            return {'schema_version': '1.0', 'conversation_id': conversation_id, **binding,
+                    'generated_at_ms': self.clock(), 'runs': runs, 'limit_reached': len(rows) > limit or lineage_limited,
+                    'coverage': 'partial', 'contains_frames': False, 'grants_permissions': False}
+
+    def supervision_snapshot(self, conversation_id: str, *, event_context: dict[str, Any],
+                             limit: int = 32, stall_after_ms: int = 300000) -> dict[str, Any]:
+        with self.lock, self._connect() as db, db:
+            db.execute('BEGIN')
+            return overseer.snapshot(db, conversation_id, event_context, now_ms=self.clock(),
+                                     limit=limit, stall_after_ms=stall_after_ms)
+
+    def save_checkpoint(self, conversation_id: str, *, event_context: dict[str, Any], checkpoint_id: str,
+                        run_id: str, expected_goal_hash: str, expected_graph_version: int) -> dict[str, Any]:
+        with self.lock, self._connect() as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            return continuity.save(db, conversation_id, event_context, checkpoint_id=checkpoint_id, run_id=run_id,
+                                   expected_goal_hash=expected_goal_hash, expected_graph_version=expected_graph_version,
+                                   now_ms=self.clock())
+
+    def load_checkpoint(self, conversation_id: str, *, event_context: dict[str, Any], checkpoint_id: str) -> dict[str, Any]:
+        with self.lock, self._connect() as db, db:
+            db.execute('BEGIN')
+            return continuity.load(db, conversation_id, event_context, checkpoint_id)
+
+    def reconcile_checkpoint(self, conversation_id: str, *, event_context: dict[str, Any], checkpoint_id: str,
+                             expected_checkpoint_sha256: str) -> dict[str, Any]:
+        with self.lock, self._connect() as db, db:
+            db.execute('BEGIN')
+            return continuity.reconcile(db, conversation_id, event_context, checkpoint_id=checkpoint_id,
+                                         expected_checkpoint_sha256=expected_checkpoint_sha256)
+
+    def prepare_context_handoff(self, conversation_id: str, *, event_context: dict[str, Any], checkpoint_id: str,
+                                expected_checkpoint_sha256: str, target: dict[str, Any]) -> dict[str, Any]:
+        with self.lock, self._connect() as db, db:
+            db.execute('BEGIN')
+            return continuity.prepare_handoff(db, conversation_id, event_context, checkpoint_id=checkpoint_id,
+                                               expected_checkpoint_sha256=expected_checkpoint_sha256, target=target)
+
+    def context_events_page(self, conversation_id: str, *, event_context: dict[str, Any],
+                            cursor: str | None = None, limit: int = 50,
+                            max_bytes: int = 512 * 1024) -> dict[str, Any]:
+        """Bounded replay for scoped consumers. A cursor is never an authorization."""
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise RuntimeEventValidationError('Context page limit must be between 1 and 100')
+        if type(max_bytes) is not int or not 64 * 1024 <= max_bytes <= 1024 * 1024:
+            raise RuntimeEventValidationError('Context page byte budget is invalid')
+        with self.lock, self._connect() as db, db:
+            db.execute('BEGIN')
+            binding = runtime_context.validate(db, conversation_id, event_context)
+            fingerprint = hashlib.sha256(runtime_context.canonical({'conversation_id': conversation_id, **binding}).encode()).hexdigest()
+            counter = db.execute('SELECT * FROM runtime_event_counters WHERE conversation_id=?', (conversation_id,)).fetchone()
+            latest = int(counter['last_seq']) if counter else 0
+            minimum = int(counter['min_retained_seq']) if counter else 1
+            after, through = 0, latest
+            if cursor is not None:
+                decoded = runtime_context.decode_cursor(cursor)
+                if decoded['binding'] != fingerprint or decoded['through'] > latest:
+                    raise RuntimeEventValidationError('CONTEXT_CURSOR_STALE: scope or stream changed')
+                after, through = decoded['after'], decoded['through']
+            events, size, scanned = [], 0, after
+            selected_binding = binding
+            cache: dict = {}
+            rows = db.execute('SELECT * FROM runtime_events WHERE conversation_id=? AND seq>? AND seq<=? '
+                              'ORDER BY seq LIMIT ?', (conversation_id, after, through, limit * 4))
+            for row in rows:
+                if row['context_source'] is None or not runtime_context.visible(db, row, cache):
+                    scanned = row['seq']
+                    continue
+                event = json.loads(row['event_json'])
+                combined = runtime_context.merge_bindings(selected_binding, runtime_context.row_binding(row))
+                event_size = len(json.dumps(event, ensure_ascii=False).encode('utf-8'))
+                if size + event_size > max_bytes:
+                    if not events:
+                        raise RuntimeEventValidationError('CONTEXT_EVENT_TOO_LARGE: increase the page byte budget')
+                    break
+                events.append(event)
+                selected_binding = combined
+                size += event_size
+                scanned = row['seq']
+                if len(events) == limit:
+                    break
+            more = db.execute('SELECT 1 FROM runtime_events WHERE conversation_id=? AND seq>? AND seq<=? LIMIT 1',
+                              (conversation_id, scanned, through)).fetchone() is not None
+            next_cursor = runtime_context.encode_cursor({'v': 1, 'binding': fingerprint, 'after': scanned,
+                                                          'through': through}) if more else None
+            return {'schema_version': '1.0', 'conversation_id': conversation_id, 'events': events,
+                    **selected_binding,
+                    'next_cursor': next_cursor, 'has_more': more, 'through_seq': through,
+                    'snapshot_required': after + 1 < minimum, 'coverage': 'partial', 'payload_bytes': size}
+
+    def rebuild_context(self, conversation_id: str, *, event_context: dict[str, Any],
+                        max_events: int = 10000) -> dict[str, Any]:
+        """Rebuild only a projection from retained evidence; never redispatch tools."""
+        if type(max_events) is not int or not 1 <= max_events <= 10000:
+            raise RuntimeEventValidationError('Invalid context recovery budget')
+        with self.lock, self._connect() as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            binding = runtime_context.validate(db, conversation_id, event_context)
+            owner = binding['memory_scope']['task_id']
+            total = db.execute("SELECT COUNT(*) FROM runtime_events WHERE json_extract(memory_scope_json,'$.task_id')=? "
+                               'AND context_source IS NOT NULL AND invalidated=0', (owner,)).fetchone()[0]
+            if total > max_events:
+                raise RuntimeEventValidationError('CONTEXT_RECOVERY_BUDGET: retained history needs a bounded migration')
+            db.execute("DELETE FROM runtime_context_runs WHERE json_extract(memory_scope_json,'$.task_id')=?", (owner,))
+            count, cache = 0, {}
+            rows = db.execute("SELECT * FROM runtime_events WHERE json_extract(memory_scope_json,'$.task_id')=? "
+                              'AND context_source IS NOT NULL AND invalidated=0 ORDER BY conversation_id,seq', (owner,))
+            for row in rows:
+                if runtime_context.visible(db, row, cache):
+                    runtime_context.project(db, json.loads(row['event_json']), runtime_context.row_binding(row),
+                                            row['context_source'], row['created_at_ms'])
+                    count += 1
+            return {'replayed_events': count, 'effects_dispatched': 0, 'coverage': 'partial'}
 
     def publish_event(
         self,
@@ -188,14 +416,70 @@ class EventHub:
         event_type: str,
         payload: dict[str, Any] | None = None,
         event_id: str | None = None,
+        event_context: dict[str, Any] | None = None,
+        context_source: str | None = None,
     ) -> dict[str, Any]:
-        """Publish a secret-redacted RuntimeEvent v1 with the next monotonic seq for conversation_id."""
+        """Atomically publish, or return an identical retained event's original receipt.
+
+        Explicit IDs are compared after redaction, excluding server sequence/time.
+        Deduplication covers retained events only; pruning ends that guarantee.
+        This journal is not an authority to retry an external effect.
+        """
         now_ms = self.clock()
         ts_iso = datetime.fromtimestamp(now_ms / 1000.0, tz=timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-        safe_payload = redact_secrets(dict(payload or {}))
+        validated = validate_runtime_event({
+            'schema_version': '1.0', 'event_id': event_id if event_id is not None else 'pending',
+            'seq': 1, 'conversation_id': conversation_id, 'run_id': run_id,
+            'agent_id': agent_id, 'type': event_type, 'timestamp': ts_iso,
+            'payload': {} if payload is None else payload,
+        })
+        safe_payload = redact_secrets(validated['payload'])
 
         with self.lock, self._connect() as db:
             with db:
+                # RLock protects one hub only. Acquire the database write lock
+                # before reading counters so separate hubs/processes serialize.
+                db.execute('BEGIN IMMEDIATE')
+                bound_row = db.execute('SELECT * FROM runtime_run_bindings WHERE conversation_id=? AND run_id=?',
+                                       (conversation_id, run_id)).fetchone()
+                if bound_row and bound_row['retired']:
+                    raise RuntimeEventValidationError('MEMORY_REVOKED: original run admission was retired')
+                if not bound_row and db.execute('SELECT 1 FROM runtime_events WHERE conversation_id=? AND run_id=? LIMIT 1',
+                                                 (conversation_id, run_id)).fetchone():
+                    raise RuntimeEventValidationError('LEGACY_CONTEXT_UNATTRIBUTED: existing run requires manual reconciliation')
+                if event_context is None and bound_row:
+                    event_context = runtime_context.row_binding(bound_row)
+                    if context_source is None:
+                        context_source = bound_row['context_source']
+                if event_context is None:
+                    event_context = runtime_context.capture(db, conversation_id)
+                    if event_context['memory_scope']['generation'] != 0:
+                        raise RuntimeEventValidationError('MEMORY_CONTEXT_REQUIRED: capture new work explicitly')
+                binding = runtime_context.validate(db, conversation_id, event_context)
+                if context_source is not None and context_source not in runtime_context.SOURCES:
+                    raise RuntimeEventValidationError('Invalid context source')
+                runtime_context.bind_run(db, conversation_id, run_id, binding, context_source)
+                if event_id is not None:
+                    existing = db.execute('SELECT * FROM runtime_events WHERE event_id=?',
+                                          (event_id,)).fetchone()
+                    if existing:
+                        if not runtime_context.visible(db, existing):
+                            raise RuntimeEventValidationError('MEMORY_REVOKED: original event is no longer reusable')
+                        if existing['memory_scope_json'] and (
+                            runtime_context.canonical(runtime_context.row_binding(existing)) != runtime_context.canonical(binding)
+                            or existing['context_source'] != context_source
+                        ):
+                            raise RuntimeEventValidationError('EVENT_ID_CONFLICT: event context differs')
+                        original = json.loads(existing['event_json'])
+                        fields = ('conversation_id', 'run_id', 'agent_id', 'type', 'payload')
+                        incoming = dict(validated, payload=safe_payload)
+                        old = json.dumps({key: original[key] for key in fields}, sort_keys=True,
+                                         ensure_ascii=False, separators=(',', ':'))
+                        new = json.dumps({key: incoming[key] for key in fields}, sort_keys=True,
+                                         ensure_ascii=False, separators=(',', ':'))
+                        if old != new:
+                            raise RuntimeEventValidationError('EVENT_ID_CONFLICT: retained event content differs')
+                        return original
                 row = db.execute(
                     'SELECT last_seq, min_retained_seq FROM runtime_event_counters WHERE conversation_id=?',
                     (conversation_id,),
@@ -211,7 +495,13 @@ class EventHub:
                     (conversation_id, next_seq, min_retained),
                 )
 
-                ev_id = event_id or f'evt-{conversation_id}-{next_seq}'
+                ev_id = event_id if event_id is not None else f'evt-{conversation_id}-{next_seq}'
+                if event_id is None and len(ev_id) > 160:
+                    ev_id = f'evt-{hashlib.sha256(conversation_id.encode()).hexdigest()}-{next_seq}'
+                if event_id is None and db.execute('SELECT 1 FROM runtime_events WHERE event_id=?', (ev_id,)).fetchone():
+                    # An explicit source ID may occupy the legacy generated
+                    # namespace. Do not permanently stall the next sequence.
+                    ev_id = f'evt-{uuid.uuid4().hex}'
                 event_obj = validate_runtime_event(
                     {
                         'schema_version': '1.0',
@@ -228,8 +518,9 @@ class EventHub:
                 db.execute(
                     '''
                     INSERT INTO runtime_events
-                        (event_id, conversation_id, seq, run_id, agent_id, type, event_json, created_at_ms)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        (event_id, conversation_id, seq, run_id, agent_id, type, event_json, created_at_ms,
+                         memory_scope_json,memory_context_id,memory_dependencies_json,context_source)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ''',
                     (
                         ev_id,
@@ -240,14 +531,31 @@ class EventHub:
                         event_type,
                         json.dumps(event_obj, ensure_ascii=False),
                         now_ms,
+                        runtime_context.canonical(binding['memory_scope']),
+                        binding['memory_context_id'],
+                        runtime_context.canonical(binding['memory_dependencies']),
+                        context_source,
                     ),
                 )
+                if context_source is not None:
+                    runtime_context.project(db, event_obj, binding, context_source, now_ms)
                 return event_obj
 
     def prune_events_before(self, conversation_id: str, min_retained_seq: int) -> None:
-        """Simulate retention pruning while updating min_retained_seq so SSE reconnect triggers snapshot fallback."""
+        """Advance retention atomically; never advertise history that no longer exists."""
+        if type(min_retained_seq) is not int or min_retained_seq < 1:
+            raise RuntimeEventValidationError('min_retained_seq must be an integer >= 1')
         with self.lock, self._connect() as db:
             with db:
+                db.execute('BEGIN IMMEDIATE')
+                counter = db.execute('SELECT last_seq, min_retained_seq FROM runtime_event_counters '
+                                     'WHERE conversation_id=?', (conversation_id,)).fetchone()
+                if not counter:
+                    if min_retained_seq != 1:
+                        raise RuntimeEventValidationError('Cannot prune an unknown event stream')
+                    return
+                if not int(counter['min_retained_seq']) <= min_retained_seq <= int(counter['last_seq']) + 1:
+                    raise RuntimeEventValidationError('Retention watermark cannot move backward or beyond the stream')
                 db.execute(
                     'DELETE FROM runtime_events WHERE conversation_id=? AND seq < ?',
                     (conversation_id, int(min_retained_seq)),
@@ -264,40 +572,62 @@ class EventHub:
         last_event_id: int | str | None = None,
     ) -> dict[str, Any]:
         """Replay gapless events after Last-Event-ID, or return a snapshot fallback if pruned (ORCH-03)."""
-        last_seq = 0
-        if last_event_id is not None:
-            s_val = str(last_event_id).strip()
-            if s_val.isdigit():
-                last_seq = int(s_val)
-            else:
-                with self.lock, self._connect() as db:
-                    ev_row = db.execute(
-                        'SELECT seq FROM runtime_events WHERE conversation_id=? AND event_id=?',
-                        (conversation_id, s_val),
-                    ).fetchone()
-                    last_seq = int(ev_row['seq']) if ev_row else 0
-
         with self.lock, self._connect() as db:
-            counter = db.execute(
-                'SELECT last_seq, min_retained_seq FROM runtime_event_counters WHERE conversation_id=?',
-                (conversation_id,),
-            ).fetchone()
-            if not counter:
-                return {'snapshot_required': False, 'events': [], 'sse_frames': []}
+            with db:
+                # A read transaction binds cursor, watermark and rows to one
+                # SQLite snapshot, including when another process prunes.
+                db.execute('BEGIN')
+                last_seq = 0
+                unknown_cursor = False
+                if last_event_id is not None:
+                    s_val = str(last_event_id).strip()
+                    if s_val.isascii() and s_val.isdigit() and len(s_val) <= 19:
+                        last_seq = int(s_val)
+                    else:
+                        ev_row = db.execute(
+                            'SELECT seq FROM runtime_events WHERE conversation_id=? AND event_id=?',
+                            (conversation_id, s_val),
+                        ).fetchone()
+                        unknown_cursor = ev_row is None
+                        last_seq = int(ev_row['seq']) if ev_row else 0
 
-            min_retained = int(counter['min_retained_seq'])
-            latest_seq = int(counter['last_seq'])
-            snapshot_required = last_seq > 0 and (last_seq + 1) < min_retained
+                counter = db.execute(
+                    'SELECT last_seq, min_retained_seq FROM runtime_event_counters WHERE conversation_id=?',
+                    (conversation_id,),
+                ).fetchone()
+                if not counter:
+                    return {'snapshot_required': last_event_id not in (None, 0, '0'),
+                            'events': [], 'sse_frames': []}
 
-            rows = db.execute(
-                '''
-                SELECT event_json FROM runtime_events
-                WHERE conversation_id=? AND seq > ?
-                ORDER BY seq ASC
-                ''',
-                (conversation_id, last_seq),
-            ).fetchall()
-            events = [json.loads(r['event_json']) for r in rows]
+                min_retained = int(counter['min_retained_seq'])
+                latest_seq = int(counter['last_seq'])
+                reason = None
+                if unknown_cursor:
+                    reason = 'requested_last_event_id_unknown'
+                elif last_seq > latest_seq:
+                    reason = 'requested_last_event_id_ahead_of_stream'
+                elif (last_seq + 1) < min_retained:
+                    reason = 'requested_last_event_id_was_pruned'
+                snapshot_required = reason is not None
+
+                # Numeric cursors may exceed SQLite's signed integer range.
+                query_seq = min(last_seq, latest_seq)
+                rows = db.execute(
+                    '''
+                    SELECT * FROM runtime_events
+                    WHERE conversation_id=? AND seq > ?
+                    ORDER BY seq ASC
+                    ''',
+                    (conversation_id, query_seq),
+                ).fetchall()
+                visibility_cache: dict = {}
+                events = [json.loads(r['event_json']) for r in rows if runtime_context.visible(db, r, visibility_cache)]
+                if reason is None and (
+                    len(events) != latest_seq - query_seq
+                    or any(event['seq'] != query_seq + index + 1 for index, event in enumerate(events))
+                ):
+                    reason = 'event_stream_gap'
+                    snapshot_required = True
 
         sse_frames = [
             f"id: {ev['seq']}\nevent: {ev['type']}\ndata: {json.dumps(ev, ensure_ascii=False)}\n\n"
@@ -316,24 +646,26 @@ class EventHub:
                 'conversation_id': conversation_id,
                 'min_retained_seq': min_retained,
                 'latest_seq': latest_seq,
-                'reason': 'requested_last_event_id_was_pruned',
+                'reason': reason,
             }
         return result
 
     def export_flight_recorder(self, conversation_id: str, *, run_id: str | None = None) -> dict[str, Any]:
         """Export a complete, secret-redacted Flight Recorder trace for a conversation/run (E2E-11)."""
-        with self.lock, self._connect() as db:
+        with self.lock, self._connect() as db, db:
+            db.execute('BEGIN')
             if run_id:
                 rows = db.execute(
-                    'SELECT event_json FROM runtime_events WHERE conversation_id=? AND run_id=? ORDER BY seq ASC',
+                    'SELECT * FROM runtime_events WHERE conversation_id=? AND run_id=? ORDER BY seq ASC',
                     (conversation_id, run_id),
                 ).fetchall()
             else:
                 rows = db.execute(
-                    'SELECT event_json FROM runtime_events WHERE conversation_id=? ORDER BY seq ASC',
+                    'SELECT * FROM runtime_events WHERE conversation_id=? ORDER BY seq ASC',
                     (conversation_id,),
                 ).fetchall()
-            events = [redact_secrets(json.loads(r['event_json'])) for r in rows]
+            visibility_cache: dict = {}
+            events = [redact_secrets(json.loads(r['event_json'])) for r in rows if runtime_context.visible(db, r, visibility_cache)]
 
         return {
             'schema_version': '1.0',

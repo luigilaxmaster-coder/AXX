@@ -5,7 +5,7 @@ $ProgressPreference = 'SilentlyContinue'
 $effectStarted = $false
 
 try {
-    Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class AxxUiNative { [DllImport("kernel32.dll")] public static extern ulong GetTickCount64(); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect); [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; } }'
+    Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; using System.Text; public static class AxxUiNative { [DllImport("kernel32.dll")] public static extern ulong GetTickCount64(); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowTextLengthW(IntPtr hwnd); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr hwnd, StringBuilder text, int count); [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; } }'
     if ([AxxUiNative]::SetThreadDpiAwarenessContext([IntPtr]::new(-4)) -eq [IntPtr]::Zero) { throw 'No se pudo establecer geometría física en el worker UIA.' }
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
@@ -81,6 +81,14 @@ public static class AxxClipboardRead {
     if ($request.window_id -le 0 -or $request.pid -le 0) { throw 'Identidad de ventana inválida.' }
 
     $hwnd = [IntPtr]::new([long]$request.window_id)
+    function Get-BoundedNativeTitle {
+        $length = [AxxUiNative]::GetWindowTextLengthW($hwnd)
+        if ($length -lt 0 -or $length -gt 2048) { throw 'Título nativo fuera del límite.' }
+        $buffer = [Text.StringBuilder]::new($length + 1)
+        $copied = [AxxUiNative]::GetWindowTextW($hwnd, $buffer, $length + 1)
+        if ($copied -ne $length -or [AxxUiNative]::GetWindowTextLengthW($hwnd) -ne $copied) { throw 'El título nativo cambió durante la lectura.' }
+        return $buffer.ToString()
+    }
     $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
     if ($null -eq $root -or $root.Current.ProcessId -ne [int]$request.pid) {
         throw 'La ventana observada ya no existe o pertenece a otro proceso.'
@@ -88,13 +96,15 @@ public static class AxxClipboardRead {
     $processStarted = [Diagnostics.Process]::GetProcessById([int]$request.pid).StartTime.ToFileTimeUtc().ToString()
     if ($request.expected_process_started -and $request.expected_process_started -cne $processStarted) { throw 'Cambió la instancia del proceso observado.' }
 
-    if ($request.operation -eq 'capture') {
+    function Get-AuthorizedWindowCapture {
         Add-Type -AssemblyName System.Drawing
         Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class AxxWindowCapture { [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags); [DllImport("user32.dll")] public static extern IntPtr GetWindowDpiAwarenessContext(IntPtr hwnd); }'
         $rect=[AxxUiNative+Rect]::new()
         if (-not [AxxUiNative]::GetWindowRect($hwnd,[ref]$rect)) { throw 'Geometría de captura no disponible.' }
         $physical=@{x=$rect.Left;y=$rect.Top;width=$rect.Right-$rect.Left;height=$rect.Bottom-$rect.Top}
-        if ([AxxUiNative]::SetThreadDpiAwarenessContext([AxxWindowCapture]::GetWindowDpiAwarenessContext($hwnd)) -eq [IntPtr]::Zero) { throw 'Contexto DPI de captura no disponible.' }
+        $previousDpi = [AxxUiNative]::SetThreadDpiAwarenessContext([AxxWindowCapture]::GetWindowDpiAwarenessContext($hwnd))
+        if ($previousDpi -eq [IntPtr]::Zero) { throw 'Contexto DPI de captura no disponible.' }
+        try {
         if (-not [AxxUiNative]::GetWindowRect($hwnd,[ref]$rect)) { throw 'Geometría de aplicación no disponible.' }
         $width=$rect.Right-$rect.Left; $height=$rect.Bottom-$rect.Top
         if ($width -le 0 -or $height -le 0 -or [long]$width*$height -gt 34000000) { throw 'Tamaño de captura no permitido.' }
@@ -108,8 +118,12 @@ public static class AxxClipboardRead {
             $small=[Drawing.Bitmap]::new($bitmap,[int][Math]::Round($width*$scale),[int][Math]::Round($height*$scale))
             $small.Save($memory,[Drawing.Imaging.ImageFormat]::Jpeg)
             if ($memory.Length -gt 350000) { throw 'La imagen excede el límite de envío.' }
-            [Console]::Out.Write((@{success=$true;process_started=$processStarted;window_bounds=$physical;jpeg=[Convert]::ToBase64String($memory.ToArray())} | ConvertTo-Json -Compress))
+            return @{success=$true;process_started=$processStarted;window_bounds=$physical;jpeg=[Convert]::ToBase64String($memory.ToArray())}
         } finally { if ($small) {$small.Dispose()};$memory.Dispose();$graphics.Dispose();$bitmap.Dispose() }
+        } finally { [void][AxxUiNative]::SetThreadDpiAwarenessContext($previousDpi) }
+    }
+    if ($request.operation -eq 'capture') {
+        [Console]::Out.Write(((Get-AuthorizedWindowCapture) | ConvertTo-Json -Compress))
         exit 0
     }
 
@@ -229,12 +243,21 @@ public static class AxxClipboardRead {
     }
 
     if ($request.operation -in @('inspect', 'inspect_browser', 'read_content', 'scrape_app')) {
+        $accessibilityTimer = [Diagnostics.Stopwatch]::StartNew()
         $reading = $request.operation -eq 'read_content'
         $scraping = $request.operation -eq 'scrape_app'
         $remaining = 24000
         $contentLimited = $false
         $windowTitle = $root.Current.Name
-        if ($reading -and $windowTitle -cne $request.expected_title) { throw 'Cambió la ventana o página desde la preparación. Vuelve a seleccionarla y aprobar la lectura.' }
+        # A WPF UIA Window.Name may come from its content, independently of its
+        # Win32 title. Native title callers retain exact before/after checks.
+        if ($reading) {
+            if ($null -ne $request.expected_native_title) {
+                if ((Get-BoundedNativeTitle) -cne $request.expected_native_title) { throw 'Cambió el título nativo autorizado.' }
+            } elseif ($windowTitle -cne $request.expected_title) {
+                throw 'Cambió la ventana o página desde la preparación. Vuelve a seleccionarla y aprobar la lectura.'
+            }
+        }
         $scope = $root
         $browserProcess = [Diagnostics.Process]::GetProcessById([int]$request.pid).ProcessName -in @('chrome','msedge','brave','firefox','opera','vivaldi')
         if ($reading -and $browserProcess -and -not $request.include_browser_chrome) {
@@ -345,9 +368,12 @@ public static class AxxClipboardRead {
             $items.Add($controlEntry)
         }
         $answer = [ordered]@{ success = $true; window_id = [long]$request.window_id; pid = [int]$request.pid;
+            process_name = [Diagnostics.Process]::GetProcessById([int]$request.pid).ProcessName;
             window_title = $windowTitle; controls = @($items); truncated = ($all.Count -gt $count); count = $count;
             verification = $(if ($scraping) { 'uia_app_tree_scraped' } else { 'uia_control_tree_observed' }) }
+        $answer['worker_timings_ms'] = @{accessibility_tree_ms=[Math]::Round($accessibilityTimer.Elapsed.TotalMilliseconds,3)}
         if ($reading) {
+            if ($null -ne $request.expected_native_title -and (Get-BoundedNativeTitle) -cne $request.expected_native_title) { throw 'Cambió el título nativo durante la lectura.' }
             if ($root.Current.Name -ne $windowTitle) { throw 'La ventana cambió durante la lectura. Vuelve a leerla.' }
             $answer.verification = 'uia_window_content_observed'
             $answer.truncated = $answer.truncated -or $remaining -le 0 -or $contentLimited
@@ -514,6 +540,19 @@ public static class AxxClipboardRead {
     $answer['process_started'] = $processStarted
     $focusedElement = [System.Windows.Automation.AutomationElement]::FocusedElement
     $answer['focused_control_id'] = if ($focusedElement -and $focusedElement.Current.ProcessId -eq [int]$request.pid) { Get-ControlToken $focusedElement ([long]$request.window_id) ([int]$request.pid) } else { $null }
+    if ($null -ne $request.include_capture) {
+        if ($request.include_capture -isnot [bool] -or $request.operation -ne 'read_content' -or -not $request.expected_native_title -or -not $request.expected_process_started) {
+            throw 'La captura combinada requiere lectura nativa e identidad exactas.'
+        }
+        if ($request.include_capture) {
+            $captureTimer = [Diagnostics.Stopwatch]::StartNew()
+            if ((Get-BoundedNativeTitle) -cne $request.expected_native_title) { throw 'Cambió el título antes de capturar.' }
+            $answer['native_capture'] = Get-AuthorizedWindowCapture
+            $answer['worker_timings_ms']['native_capture_ms'] = [Math]::Round($captureTimer.Elapsed.TotalMilliseconds,3)
+            if ([Diagnostics.Process]::GetProcessById([int]$request.pid).StartTime.ToFileTimeUtc().ToString() -cne $request.expected_process_started -or
+                (Get-BoundedNativeTitle) -cne $request.expected_native_title) { throw 'Cambió la instancia o el título durante la captura.' }
+        }
+    }
     [Console]::Out.Write(($answer | ConvertTo-Json -Depth 8 -Compress))
 } catch {
     [Console]::Out.Write((@{success=$false;error=$_.Exception.Message;effect_started=$effectStarted} | ConvertTo-Json -Compress))

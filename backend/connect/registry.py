@@ -100,6 +100,16 @@ UI_CAPABILITIES = {
         'input_schema': obj({'action': string(enum=['open', 'stop', 'status'])}, ['action']),
         'effects': 'Abre el panel o detiene la captura; no promete un archivo guardado.',
         'verification': 'Readback de estado y existencia/tamaño del Blob si está disponible.'},
+    'axx.ui.magic_pen': {
+        'title': 'Magic Pen (explicación visual, diagramas, 3D y señalamiento)',
+        'description': 'Activa Magic Pen en la interfaz nativa para explicar visualmente, señalar elementos, crear diagramas interactivos o generar escenas 3D editables.',
+        'handler': 'Axx.magicPen', 'risk': 'local_state',
+        'input_schema': obj({
+            'action': string(enum=['open', 'close', 'status', 'explain', 'diagram', 'scene_3d', 'guide']),
+            'question': string(2000),
+        }, ['action']),
+        'effects': 'Abre Magic Pen o solicita análisis/diagrama/escena 3D/guía visual usando la instancia nativa real de Magic Pen.',
+        'verification': 'Readback de Axx.magicPen.active, estado de análisis y documento vigente.'},
 }
 
 # Implemented application surfaces whose autonomous adapter cannot yet prove the

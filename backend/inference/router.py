@@ -35,6 +35,8 @@ MIN_TASK_OUTCOMES = 5
 def profile_id(provider):
     # A changed endpoint/model must never inherit the old responder's quality score.
     identity = {key: provider.get(key) for key in ('name', 'base_url', 'model', 'protocol', 'route_kind')}
+    if provider.get('credential_revision') is not None:
+        identity['credential_revision'] = provider['credential_revision']
     if provider.get('kind') == 'freellmapi':
         identity['gateway_member_ids'] = sorted(provider.get('gateway_member_ids', []))
     return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:32]
@@ -160,24 +162,58 @@ def _anthropic_schema(node):
     return node
 
 
-def http_transport(provider: dict, body: dict, timeout: float, *, response_observer=None) -> dict:
-    """Standard HTTP transport with socket timeout and strict response parsing."""
+def _prepare_http_request(provider: dict, body: dict):
+    """Build URL, headers, and serialized JSON payload for OpenAI-compat or Anthropic."""
     anthropic = provider.get('protocol') == 'anthropic'
     url = provider['base_url'].rstrip('/') + ('/messages' if anthropic else '/chat/completions')
+    body = dict(body)
     if anthropic:
-        body = dict(body)
         messages = body['messages']
         system = []
         converted = []
         for message in messages:
-            if message['role'] == 'system':
+            role = message['role']
+            if role == 'system':
                 if not isinstance(message['content'], str):
                     raise RequestError('Anthropic system content must be text')
                 system.append(message['content'])
                 continue
+            if role == 'tool':
+                tool_use_id = message.get('tool_call_id')
+                if not isinstance(tool_use_id, str) or not tool_use_id:
+                    raise RequestError('Anthropic tool message requires tool_call_id')
+                tool_content = message.get('content', '')
+                if not isinstance(tool_content, str):
+                    tool_content = json.dumps(tool_content, ensure_ascii=False)
+                block = {'type': 'tool_result', 'tool_use_id': tool_use_id, 'content': tool_content}
+                if converted and converted[-1]['role'] == 'user' and isinstance(converted[-1]['content'], list) and all(
+                        isinstance(item, dict) and item.get('type') == 'tool_result' for item in converted[-1]['content']):
+                    converted[-1]['content'].append(block)
+                else:
+                    converted.append({'role': 'user', 'content': [block]})
+                continue
+            if role == 'assistant' and message.get('tool_calls'):
+                blocks = []
+                if isinstance(message.get('content'), str) and message['content']:
+                    blocks.append({'type': 'text', 'text': message['content']})
+                for tc in message['tool_calls']:
+                    fn = tc.get('function') if isinstance(tc, dict) else None
+                    if not isinstance(fn, dict) or not isinstance(fn.get('name'), str):
+                        continue
+                    raw_args = fn.get('arguments', '{}')
+                    try:
+                        parsed_input = json.loads(raw_args) if isinstance(raw_args, str) else (raw_args if isinstance(raw_args, dict) else {})
+                    except Exception:
+                        parsed_input = {}
+                    if not isinstance(parsed_input, dict):
+                        parsed_input = {}
+                    blocks.append({'type': 'tool_use', 'id': str(tc.get('id') or 'tool_call'),
+                                   'name': fn['name'], 'input': parsed_input})
+                converted.append({'role': 'assistant', 'content': blocks})
+                continue
             content = message['content']
             if isinstance(content, str):
-                converted.append(message)
+                converted.append({'role': role, 'content': content})
                 continue
             blocks = []
             for part in content:
@@ -197,12 +233,11 @@ def http_transport(provider: dict, body: dict, timeout: float, *, response_obser
                     blocks.append({'type': 'image', 'source': {'type': 'base64', 'media_type': match.group(1), 'data': match.group(2)}})
                 else:
                     raise RequestError('Unsupported Anthropic message content block')
-            converted.append({'role': message['role'], 'content': blocks})
+            converted.append({'role': role, 'content': blocks})
         body['system'] = '\n\n'.join(system)
         if body['system'] and provider.get('prompt_caching', True) is not False:
             ttl = provider.get('cache_ttl')
             control = provider['cache_control'] if isinstance(provider.get('cache_control'), dict) else ({'type': 'ephemeral', 'ttl': ttl} if ttl else {'type': 'ephemeral'})
-            # One explicit breakpoint at the end of the stable system prompt (contract + catalog), never on the image or the question.
             body['system'] = [{'type': 'text', 'text': body['system'], 'cache_control': control}]
         body['messages'] = converted
         if body.get('tools'):
@@ -211,7 +246,7 @@ def http_transport(provider: dict, body: dict, timeout: float, *, response_obser
                              for tool in body['tools']]
         body.setdefault('max_tokens', provider.get('max_output_tokens', 2048))
         if re.match(r'claude-[a-z]+-[5-9]', str(body.get('model', provider.get('model', '')))):
-            body.pop('temperature', None)  # Claude 5+ rejects `temperature` with HTTP 400 (verified against the live API)
+            body.pop('temperature', None)
         schema = body.pop('output_schema', None)
         effort = body.pop('effort', None)
         if schema is not None or effort is not None:
@@ -242,6 +277,211 @@ def http_transport(provider: dict, body: dict, timeout: float, *, response_obser
     if anthropic:
         headers.pop('Authorization', None)
         headers.update({'x-api-key': api_key, 'anthropic-version': '2023-06-01'})
+    return anthropic, url, headers, body_bytes
+
+
+def http_stream_transport(
+    provider: dict,
+    body: dict,
+    timeout: float,
+    *,
+    on_chunk: Callable[[dict], None] | None = None,
+    cancel_event: Any = None,
+    response_observer: Callable[[int], None] | None = None,
+) -> dict:
+    """Real incremental SSE transport for OpenAI/Ollama Cloud and Anthropic.
+
+    Emits text deltas immediately via on_chunk while buffering tool call
+    arguments until completion so incomplete tool JSON is never executed.
+    """
+    stream_body = dict(body, stream=True)
+    if provider.get('protocol') != 'anthropic':
+        stream_body.setdefault('stream_options', {'include_usage': True})
+    anthropic, url, headers, body_bytes = _prepare_http_request(provider, stream_body)
+    headers['Accept'] = 'text/event-stream'
+    req = urllib.request.Request(url, data=body_bytes, headers=headers, method='POST')
+    started = time.monotonic()
+    ttft_ms = None
+    chunks_received = 0
+    total_bytes = 0
+    text_parts: list[str] = []
+    tool_buffers: dict[int, dict[str, Any]] = {}
+    usage: dict[str, int] = {}
+    responder_model = None
+    finish_reason = 'stop'
+    current_event = None
+
+    def _emit(payload: dict):
+        if on_chunk is not None:
+            on_chunk(payload)
+
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(req, timeout=timeout) as response:
+            if response_observer is not None:
+                response_observer(response.status)
+            while True:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise RouterError('Streaming request cancelled', code='CANCELLED', upstream_attempted=True)
+                raw_line = response.readline(256 * 1024)
+                if not raw_line:
+                    break
+                total_bytes += len(raw_line)
+                if total_bytes > 7 * 1024 * 1024:
+                    raise UpstreamError(502, message='Streaming payload exceeds 7 MiB limit')
+                line = raw_line.decode('utf-8', errors='replace').strip()
+                if not line or line.startswith(':'):
+                    continue
+                if line.startswith('event:'):
+                    current_event = line[6:].strip()
+                    continue
+                if not line.startswith('data:'):
+                    continue
+                data_str = line[5:].strip()
+                if data_str == '[DONE]':
+                    break
+                try:
+                    evt = parse_strict_json(data_str.encode('utf-8'))
+                except Exception:
+                    continue
+                if not isinstance(evt, dict):
+                    continue
+                chunks_received += 1
+
+                if anthropic:
+                    etype = evt.get('type') or current_event
+                    if etype == 'message_start':
+                        msg = evt.get('message') or {}
+                        responder_model = msg.get('model') or responder_model
+                        if isinstance(msg.get('usage'), dict):
+                            for k in ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'):
+                                if type(msg['usage'].get(k)) is int:
+                                    usage[k] = msg['usage'][k]
+                    elif etype == 'content_block_start':
+                        idx = int(evt.get('index', 0))
+                        block = evt.get('content_block') or {}
+                        if block.get('type') == 'tool_use':
+                            tool_buffers[idx] = {
+                                'id': block.get('id') or f'call_{idx}',
+                                'name': block.get('name') or '',
+                                'arguments_parts': [],
+                                'complete': False,
+                            }
+                    elif etype == 'content_block_delta':
+                        idx = int(evt.get('index', 0))
+                        delta = evt.get('delta') or {}
+                        if delta.get('type') == 'text_delta' and isinstance(delta.get('text'), str):
+                            if ttft_ms is None and delta['text']:
+                                ttft_ms = round((time.monotonic() - started) * 1000.0, 2)
+                            text_parts.append(delta['text'])
+                            _emit({'type': 'text_delta', 'delta': delta['text'], 'index': idx})
+                        elif delta.get('type') == 'input_json_delta' and idx in tool_buffers:
+                            part = delta.get('partial_json')
+                            if isinstance(part, str):
+                                tool_buffers[idx]['arguments_parts'].append(part)
+                    elif etype == 'content_block_stop':
+                        idx = int(evt.get('index', 0))
+                        if idx in tool_buffers:
+                            tool_buffers[idx]['complete'] = True
+                    elif etype == 'message_delta':
+                        delta = evt.get('delta') or {}
+                        if delta.get('stop_reason') == 'max_tokens':
+                            finish_reason = 'length'
+                        elif delta.get('stop_reason') == 'tool_use':
+                            finish_reason = 'tool_calls'
+                        if isinstance(evt.get('usage'), dict):
+                            for k in ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'):
+                                if type(evt['usage'].get(k)) is int:
+                                    usage[k] = evt['usage'][k]
+                    elif etype == 'error':
+                        err_msg = (evt.get('error') or {}).get('message', 'Anthropic stream error')
+                        raise UpstreamError(502, message=str(err_msg)[:200])
+                else:
+                    if evt.get('model'):
+                        responder_model = evt['model']
+                    if isinstance(evt.get('usage'), dict):
+                        u = evt['usage']
+                        if type(u.get('prompt_tokens')) is int:
+                            usage['input_tokens'] = u['prompt_tokens']
+                        if type(u.get('completion_tokens')) is int:
+                            usage['output_tokens'] = u['completion_tokens']
+                    choices = evt.get('choices') or []
+                    if choices and isinstance(choices[0], dict):
+                        ch = choices[0]
+                        if ch.get('finish_reason'):
+                            finish_reason = ch['finish_reason']
+                        delta = ch.get('delta') or {}
+                        if isinstance(delta.get('content'), str) and delta['content']:
+                            if ttft_ms is None:
+                                ttft_ms = round((time.monotonic() - started) * 1000.0, 2)
+                            text_parts.append(delta['content'])
+                            _emit({'type': 'text_delta', 'delta': delta['content'], 'index': 0})
+                        for tc in delta.get('tool_calls') or []:
+                            if not isinstance(tc, dict):
+                                continue
+                            idx = int(tc.get('index', 0))
+                            buf = tool_buffers.setdefault(idx, {
+                                'id': tc.get('id') or f'call_{idx}',
+                                'name': '',
+                                'arguments_parts': [],
+                                'complete': False,
+                            })
+                            if tc.get('id'):
+                                buf['id'] = tc['id']
+                            fn = tc.get('function') or {}
+                            if fn.get('name'):
+                                buf['name'] += fn['name']
+                            if isinstance(fn.get('arguments'), str):
+                                buf['arguments_parts'].append(fn['arguments'])
+    except urllib.error.HTTPError as exc:
+        if response_observer is not None:
+            response_observer(exc.code)
+        hdrs = exc.headers or {}
+        body_text = ''
+        try:
+            body_text = exc.read(4096).decode('utf-8', errors='replace').lower()
+        except Exception:
+            pass
+        is_policy = exc.code == 403 and any(k in body_text for k in ('moderation', 'policy', 'safety', 'content_filter'))
+        raise UpstreamError(exc.code, retry_seconds(hdrs.get('Retry-After')), is_policy=is_policy, message=f'HTTP {exc.code}: {body_text[:120]}') from None
+    except (urllib.error.URLError, TimeoutError, socket.timeout, ConnectionError) as exc:
+        raise UpstreamError(503, message=f'Streaming transport connection error: {exc}') from None
+
+    # Validate buffered tool calls: NEVER emit incomplete/unparseable tool JSON.
+    calls = []
+    for idx in sorted(tool_buffers):
+        buf = tool_buffers[idx]
+        raw_args = ''.join(buf['arguments_parts']).strip() or '{}'
+        try:
+            json.loads(raw_args)
+        except Exception:
+            raise UpstreamError(502, message=f'Incomplete or invalid tool call arguments in stream for {buf["name"]}') from None
+        calls.append({
+            'type': 'function',
+            'id': buf['id'],
+            'function': {'name': buf['name'], 'arguments': raw_args},
+        })
+    message: dict[str, Any] = {'role': 'assistant', 'content': ''.join(text_parts)}
+    if calls:
+        message['tool_calls'] = calls
+        finish_reason = 'tool_calls'
+    total_ms = round((time.monotonic() - started) * 1000.0, 2)
+    _emit({'type': 'done', 'finish_reason': finish_reason, 'ttft_ms': ttft_ms, 'total_ms': total_ms})
+    return {
+        'model': responder_model or provider.get('model'),
+        'choices': [{'message': message, 'finish_reason': finish_reason}],
+        'usage': usage,
+        'stream_metrics': {
+            'ttft_ms': ttft_ms,
+            'total_ms': total_ms,
+            'chunks_received': chunks_received,
+            'streamed': True,
+        },
+    }
+
+
+def http_transport(provider: dict, body: dict, timeout: float, *, response_observer=None) -> dict:
+    """Standard HTTP transport with socket timeout and strict response parsing."""
+    anthropic, url, headers, body_bytes = _prepare_http_request(provider, body)
     req = urllib.request.Request(url, data=body_bytes, headers=headers, method='POST')
     try:
         with urllib.request.build_opener(NoRedirect()).open(req, timeout=timeout) as response:
@@ -1047,6 +1287,36 @@ class Router:
                 raise last_error
             raise Exhausted(f"All eligible providers exhausted. Last error: {last_error}", upstream_attempted=attempts > 0)
         raise Exhausted("No eligible provider available for request criteria", upstream_attempted=False)
+
+    def chat_stream(
+        self,
+        request: dict,
+        *,
+        on_chunk: Callable[[dict], None] | None = None,
+        cancel_event: Any = None,
+        deadline_time: float | None = None,
+        http_receipts: list | None = None,
+        stream_transport: Callable = http_stream_transport,
+    ) -> dict:
+        """Real streaming chat route preserving H01-H10 validation, quotas and tool safety."""
+        req_copy = dict(request)
+        req_copy['stream'] = False
+        self.validate_request(req_copy)
+        previous_transport = self.transport
+        def _bound_stream(provider, payload, timeout, **kwargs):
+            return stream_transport(
+                provider,
+                payload,
+                timeout,
+                on_chunk=on_chunk,
+                cancel_event=cancel_event,
+                response_observer=kwargs.get('response_observer'),
+            )
+        self.transport = _bound_stream
+        try:
+            return self.chat(req_copy, deadline_time=deadline_time, http_receipts=http_receipts)
+        finally:
+            self.transport = previous_transport
 
     def status(self) -> dict:
         """Returns local health projection with explicit local quota semantics (H09)."""

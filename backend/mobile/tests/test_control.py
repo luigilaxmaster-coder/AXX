@@ -33,6 +33,15 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(len(self.native.sent),1)
         for bad in ({**b,'events':[{'type':'move','x':99,'y':0}]},{**b,'seq':3},{**b,'lease_id':str(uuid.uuid4())}):
             with self.assertRaises(ValueError):self.control.events(self.device,bad)
+    def test_media_and_volume_keys_are_accepted_and_arbitrary_names_are_not(self):
+        b=self.acquire()
+        for seq,key in enumerate(('MediaPlayPause','MediaNext','MediaPrevious','VolumeUp','VolumeDown','VolumeMute'),1):
+            self.control.events(self.device,{**b,'seq':seq,'events':[{'type':'key','key':key,'down':True},{'type':'key','key':key,'down':False}]})
+        self.assertEqual(len(self.native.sent),12)   # each key goes down and up
+        for bad in ('MediaStop','LaunchApp1','BrowserBack','Power','Sleep'):
+            with self.assertRaises(ValueError):self.control.events(self.device,{**b,'seq':7,'events':[{'type':'key','key':bad,'down':True}]})
+        import backend.mobile.windows_input as native
+        self.assertEqual({native.KEYS[k] for k in ('MediaPlayPause','MediaNext','MediaPrevious','VolumeUp','VolumeDown','VolumeMute')},{0xb3,0xb0,0xb1,0xaf,0xae,0xad})
     def test_expiry_revokes_and_prevents_reacquiring_with_old_request(self):
         b=self.acquire();self.now+=4
         with self.assertRaises(ValueError):self.control.renew(self.device,{**b,'visible':True})

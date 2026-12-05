@@ -12,12 +12,14 @@ public class MainActivity extends BridgeActivity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (getBridge()!=null) getBridge().triggerWindowJSEvent("axxPairingLink");
+        if (getBridge()!=null) { getBridge().triggerWindowJSEvent("axxPairingLink"); getBridge().triggerWindowJSEvent("axxLaunchTarget"); }
     }
     @Override public void onCreate(Bundle savedInstanceState) {
         registerPlugin(AxxTransportPlugin.class);
         registerPlugin(AxxVoicePlugin.class);
         registerPlugin(AxxFilesPlugin.class);
+        registerPlugin(AxxLocalMediaPlugin.class);
+        registerPlugin(AxxAmbientAudioPlugin.class);
         super.onCreate(savedInstanceState);
         // App sizing is independent of Android; the system text option remains available in PC settings.
         boolean systemText = getSharedPreferences("axx_display", MODE_PRIVATE).getBoolean("system_text", false);

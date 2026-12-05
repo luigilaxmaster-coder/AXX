@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "memory": {
+    "scope": "synthetic-project",
+    "generation": 1,
+    "context_id": "ctx-demo"
+  },
+  "event_id": "evt-1",
+  "stream_id": "codex-demo",
+  "sequence": 1,
+  "sequence_source": "receiver",
+  "provider": "codex",
+  "agent_id": "agent-demo",
+  "session_id": "session-demo",
+  "run_id": "run-demo",
+  "project_id": "project-demo",
+  "mission_id": "mission-demo",
+  "type": "test.failed",
+  "occurred_at": null,
+  "received_at": "2026-11-30T20:00:00Z",
+  "source": "provider_event",
+  "coverage": "partial",
+  "correlation_id": "corr-demo",
+  "causation_id": null,
+  "evidence_refs": [],
+  "payload": {
+    "status": "reported",
+    "summary": "Prueba sintética reportada como fallida"
+  }
+}

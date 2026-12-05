@@ -39,7 +39,7 @@ def _remember_observation(result):
                 del _observations[key]
         while len(_observations) >= 64:
             del _observations[next(iter(_observations))]
-        _observations[result['observation']['observation_id']] = copy.deepcopy(result)
+        _observations[result['observation']['observation_id']] = copy.deepcopy({k:v for k,v in result.items() if k != 'native_capture'})
 
 
 def observe_geometry(window_id):
@@ -477,13 +477,22 @@ def find_control(window_id, expected_pid, name, cancelled=None):
             'verification': 'semantic_control_selection', 'effect_executed': False}
 
 
-def read_window_content(window_id, expected_pid, expected_title, cancelled=None, *, full_window=False, timeout=None):
+def read_window_content(window_id, expected_pid, expected_title, cancelled=None, *, full_window=False, timeout=None, native_title=False,
+                        include_capture=False, expected_process_started=None):
     if not isinstance(expected_title, str) or not 1 <= len(expected_title) <= 2048:
         raise ValueError('Indica el título observado de la ventana.')
     if type(full_window) is not bool:raise ValueError('Alcance de ventana inválido.')
+    if type(native_title) is not bool:raise ValueError('Tipo de título inválido.')
     payload={'operation': 'read_content', 'window_id': _positive_int(window_id, 'window_id'),
              'pid': _positive_int(expected_pid, 'pid'), 'expected_title': expected_title}
     if full_window:payload['include_browser_chrome']=True
+    if native_title:payload['expected_native_title']=expected_title
+    if type(include_capture) is not bool: raise ValueError('Captura combinada inválida.')
+    if include_capture:
+        if (not native_title or not isinstance(expected_process_started, str)
+                or not expected_process_started.isdecimal() or len(expected_process_started) > 24):
+            raise ValueError('La captura combinada requiere la instancia y el título nativos.')
+        payload.update(include_capture=True, expected_process_started=expected_process_started)
     if timeout is not None and (type(timeout) not in (int,float) or not 0.25<=timeout<=15):raise ValueError('Tiempo de lectura inválido.')
     result = _uia(payload, cancelled=cancelled, timeout=timeout)
     return summarize_window_content(result)
@@ -612,6 +621,45 @@ def _uia(payload, cancelled=None, timeout=None):
     started_monotonic = time.monotonic()
     observing = payload['operation'] in ('inspect', 'inspect_browser', 'read_content', 'scrape_app', 'locate_edit','focused_edit')
     geometry = observe_geometry(payload['window_id']) if observing else None
+    if (
+        os.environ.get('AXX_UIA_RESIDENT_POOL', '1') != '0'
+        and payload.get('operation') in ('capture', 'read_content')
+        and cancelled is None
+    ):
+        try:
+            from backend.actions.uia_resident_pool import get_resident_uia_pool
+            res = get_resident_uia_pool().execute(payload, timeout_s=timeout or 12.0)
+            if isinstance(res, dict) and res.get('success') is True:
+                if observing:
+                    after = observe_geometry(payload['window_id'])
+                    if any(after[k] != geometry[k] for k in ('window_bounds', 'monitors', 'minimized')):
+                        raise ValueError('STALE_OBSERVATION: la ventana o los monitores cambiaron durante la observación.')
+                    res['observation'] = {
+                        'schema_version': 1,
+                        'observation_id': str(uuid.uuid4()),
+                        'context_id': 'host',
+                        'session_id': OBSERVATION_SESSION_ID,
+                        'window_id': payload['window_id'],
+                        'pid': payload['pid'],
+                        'process_started': res.get('process_started'),
+                        'process_time_format': 'windows_filetime_100ns',
+                        'started_at': started_at,
+                        'completed_at': time.time(),
+                        'completed_monotonic': time.monotonic(),
+                        **after,
+                        'coordinate_epoch': hashlib.sha256(json.dumps([after['window_bounds'], after['monitors']], sort_keys=True).encode()).hexdigest(),
+                        'duration_ms': round((time.monotonic() - started_monotonic) * 1000, 2),
+                        'coordinate_system': 'physical_virtual_desktop_pixels',
+                        'source': 'windows_uia_resident',
+                        'screenshot': None,
+                        'screenshot_unavailable_reason': 'Esta ruta observa accesibilidad, no captura imagen.',
+                    }
+                    _remember_observation(res)
+                return res
+        except ValueError:
+            raise
+        except Exception:
+            pass
     try:
         process = subprocess.Popen([str(executable), '-NoLogo', '-NoProfile', '-NonInteractive', '-MTA',
                                     '-EncodedCommand', encoded_worker],

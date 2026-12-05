@@ -38,7 +38,7 @@ fn normalized(rect:[f64;4],b:Region)->Result<Region,String>{
     if width<16||height<16||width>7680||height>4320{return Err("Selecciona un área entre 16 × 16 y 7680 × 4320 píxeles".into());}
     Ok(Region{x:b.x+(rect[0]*b.width as f64).floor() as i32,y:b.y+(rect[1]*b.height as f64).floor() as i32,width:width-width%2,height:height-height%2})
 }
-fn surface(app:&AppHandle,label:&str,url:String,region:Region,interactive:bool)->Result<WebviewWindow,String>{
+pub(crate) fn surface(app:&AppHandle,label:&str,url:String,region:Region,interactive:bool)->Result<WebviewWindow,String>{
     let w=WebviewWindowBuilder::new(app,label,WebviewUrl::App(url.into()))
         .title("Axx · área de grabación").transparent(true).decorations(false).shadow(false)
         .always_on_top(true).skip_taskbar(true).resizable(false).visible(false).focused(interactive)

@@ -1092,6 +1092,7 @@
         button.append(icon(glyph, index === 1 ? 20 : 17)); button.addEventListener('click', () => { if (action?.available) handlers.onActivityAction?.(mediaProj, action); }); controls.append(button);
       }
       wrap.append(controls);
+      if (window.Axx?.musicLyrics) window.Axx.musicLyrics.mount(wrap);
       const footer = createEl('div', 'notch-now-footer');
       const picker = createEl('details', 'notch-now-sources'); picker.append(createEl('summary', '', {text:'Reproductores'}));
       const select = createEl('select', 'notch-field', {id:host === bodyEl ? 'notch-media-session-select' : 'notch-floating-session-select', 'aria-label':'Cambiar sesión multimedia', ...(meta.pending ? {disabled:''} : {})});
@@ -1622,7 +1623,7 @@
       bodyEl.innerHTML = '';
       if (state.size === 'compact' || state.size === 'ambient' || state.size === 'stage') return;
 
-      if (state.size === 'expanded') {
+      if (state.size === 'expanded' && !['chat', 'media', 'agents'].includes(state.content)) {
         const meta = VIEW_META[state.content] || VIEW_META.orbit;
         const intro = createEl('div', 'notch-view-heading');
         if (state.content === 'orbit' || state.content === 'home') {
@@ -2045,6 +2046,7 @@
         }
       }
       const media = context.projections.find(p => p.kind === 'media');
+      window.Axx?.musicLyrics?.update(media, context.privacyShield && media?.privacy === 'private', value => handlers.onMediaSeek?.(value));
       const seek = bodyEl.querySelector('.notch-seek-slider');
       if (seek && document.activeElement !== seek && media?.mediaMeta?.duration > 0) {
         const cur = Math.round(media.mediaMeta.time || 0);

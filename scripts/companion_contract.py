@@ -10,12 +10,36 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CHECKS = {'contract', 'renderer_build', 'backend_tests', 'browser_tests'}
 SHARED_MEMORY_INPUTS = ('backend/memory/task_memory.py', 'backend/chat_store.py', 'backend/session_memory.py',
+    'backend/agents/reflex.py', 'backend/inference/vault.py', 'backend/inference/budget.py',
+    'backend/actions/window_events.py', 'backend/tests/test_window_events.py',
+    'backend/agents/requirement_findings.py', 'backend/tests/test_requirement_findings.py',
+    'backend/inference/adapter.py', 'backend/inference/router.py', 'backend/inference/provider_settings.py',
+    'backend/tests/test_credential_vault.py', 'backend/tests/test_inference_budget.py',
+    'backend/agents/scene.py', 'backend/agents/intelligence.py', 'backend/agents/live_guide.py', 'backend/agents/cua_reader.py',
+    'backend/tests/test_omnis_scene.py', 'backend/tests/test_omnis_intelligence.py', 'backend/tests/test_omnis_live_guide.py',
+    'backend/tests/test_omnis_evolution.py', '1.AXX/magic-pen-live.html', '1.AXX/scripts/magic-pen.js',
+    'backend/tests/test_omnis_cua_reader.py', 'backend/mcp_host/client_manager.py', 'backend/mcp_host/worker.py',
+    '1.AXX/scripts/agents/acts-studio.js', '1.AXX/scripts/notch/notch-projections.js',
+    'src-tauri/src/magic_pen.rs', 'src-tauri/src/capture.rs', 'src-tauri/src/lib.rs',
     'backend/server.py', '1.AXX/scripts/chat-workspace.js', '1.AXX/scripts/mobile-gateway.js',
     'backend/action_learning.py', 'backend/memory/skill_memory.py', 'backend/capability_workshop.py',
     'backend/commands.py', 'backend/procedure_library.py', 'backend/anticipation.py',
     '1.AXX/scripts/capability-workshop.js', '1.AXX/scripts/command-library.js', '1.AXX/scripts/anticipation.js', 'resources/procedure-library.zip',
     '1.AXX/scripts/skill-library.js', 'backend/goal_criteria.py', 'backend/memory/procedural_memory.py',
-    'backend/actions/cli_blender.py', 'backend/actions/blender_scene.py', 'backend/actions/process_runner.py')
+    'backend/actions/cli_blender.py', 'backend/actions/blender_scene.py', 'backend/actions/process_runner.py',
+    'backend/agents/context.py', 'backend/agents/events.py', 'backend/agents/overseer.py',
+    'backend/agents/continuity.py', 'backend/agents/act_inference.py', 'backend/agents/http_api.py',
+    'backend/sentinel.py', '1.AXX/scripts/sentinel.js', '1.AXX/scripts/sentinel.css',
+    '1.AXX/scripts/test-sentinel-ui.py',
+    'backend/computer_vision.py', 'backend/actions/windows_automation.py', 'backend/actions/uia_worker.ps1',
+    'backend/tests/test_window_title_scope.py',
+    'backend/tests/test_omnis_sentinel.py', 'backend/tests/test_omnis_sentinel_http.py',
+    'backend/agents/orchestrator.py', 'backend/evolution_flags.py',
+    'backend/tests/test_omnis_context.py', 'backend/tests/test_omnis_context_http.py',
+    'backend/tests/test_omnis_events.py', 'backend/tests/test_omnis_overseer.py',
+    'backend/tests/test_omnis_continuity.py',
+    'docs/omnis/contracts/runtime-context-binding.schema.json',
+    'docs/omnis/fixtures/runtime-context-binding.example.json')
 
 def read(path):
     return json.loads(path.read_text(encoding='utf-8-sig'))

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:axx:omnis:runtime-context-binding:v1",
+  "title": "Implemented runtime context binding v1",
+  "description": "Source contract. Current identity, generation and permissions require server checks; this schema grants none.",
+  "type": "object", "additionalProperties": false,
+  "required": ["memory_scope", "memory_context_id", "memory_dependencies"],
+  "properties": {
+    "memory_scope": {"$ref": "#/$defs/scope"},
+    "memory_context_id": {"type": ["string", "null"], "minLength": 1, "maxLength": 160},
+    "memory_dependencies": {"type": "array", "maxItems": 24, "items": {"$ref": "#/$defs/dependency"}}
+  },
+  "$defs": {
+    "scope": {
+      "type": "object", "additionalProperties": false, "required": ["task_id", "generation"],
+      "properties": {
+        "task_id": {"type": "string", "minLength": 1, "maxLength": 160},
+        "generation": {"type": "integer", "minimum": 0}
+      }
+    },
+    "dependency": {
+      "type": "object", "additionalProperties": false, "required": ["task_id", "generation"],
+      "properties": {
+        "task_id": {"type": "string", "minLength": 1, "maxLength": 160},
+        "generation": {"type": "integer", "minimum": 0},
+        "context_id": {"type": ["string", "null"], "minLength": 1, "maxLength": 160}
+      }
+    }
+  }
+}

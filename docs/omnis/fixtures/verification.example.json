@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0",
+  "memory": {
+    "scope": "synthetic-project",
+    "generation": 1,
+    "context_id": "ctx-demo"
+  },
+  "verification_id": "ver-1",
+  "mission_id": "mission-demo",
+  "requirement_id": "req-1",
+  "revision": 1,
+  "verifier_id": "fixture-evaluator",
+  "verifier_version": "1",
+  "verdict": "indeterminate",
+  "mode": "provider_report",
+  "evidence_refs": [],
+  "checked_at": "2026-11-30T20:00:00Z",
+  "reason_code": "NO_INDEPENDENT_EVIDENCE",
+  "subject_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}

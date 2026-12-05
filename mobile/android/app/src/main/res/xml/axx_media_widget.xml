@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What plays on the PC, with previous / play-pause / next and volume keys sent through the approved control lease. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp" android:minHeight="160dp" android:targetCellWidth="4" android:targetCellHeight="2"
+    android:minResizeWidth="180dp" android:minResizeHeight="140dp" android:resizeMode="horizontal|vertical"
+    android:initialLayout="@layout/axx_remote_media_widget" android:previewLayout="@layout/axx_remote_media_widget"
+    android:description="@string/axx_media_widget_description"
+    android:updatePeriodMillis="0" android:widgetCategory="home_screen" />

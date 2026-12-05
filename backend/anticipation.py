@@ -341,7 +341,7 @@ class AnticipationService:
 
     def _sample_memory(self, *, refresh=True):
         now = time.monotonic()
-        if not refresh and self.memory_usage and now - self.memory_usage.get('sampled_monotonic', 0) <= .25:
+        if not refresh and self.memory_usage and now - self.memory_usage.get('sampled_monotonic', 0) <= 5.0:  # display path: a full psutil tree walk costs ~0.4 s; admission always passes refresh=True
             return self.memory_usage
         sample = {'known': False, 'rss_bytes': None, 'observed_at': self.clock(), 'sampled_monotonic': now,
             'scope': 'backend_and_current_descendants_by_pid_and_create_time', 'processes': [],

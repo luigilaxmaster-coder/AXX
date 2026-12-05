@@ -54,6 +54,7 @@
         <span id="provider-active-state" role="status">Sin comprobar</span>
         <div class="quick-row"><button id="provider-probe" type="button">Probar respuesta</button></div>
         <p id="provider-probe-result" role="status" aria-live="polite"></p>
+        <p id="provider-spend-summary" class="micro-copy" style="grid-column:1/-1"></p>
       </section>
       <section class="setup-card ai-local-card">
       <label class="setting">Selección de modelos<select id="provider-selection-mode"><option value="automatic_free">Automático gratis · Sin claves</option><option value="manual">Manual · conexión seleccionada</option></select></label>
@@ -267,6 +268,17 @@
       $('gateway-import-source').replaceChildren(...entries.filter(p=>p.kind!=='freellmapi'&&p.free_confirmed&&!p.billing_allowed).map(p=>new Option(p.name,p.name)));
       $('provider-saved').replaceChildren(new Option('Nueva conexión', ''), ...entries.map(p => new Option(p.name + ' · ' + p.model, p.name)));
       if (entries.some(p => p.name === selected)) { $('provider-saved').value = selected; $('provider-saved').onchange(); }
+      try {
+        const sys = await Axx.backendRequest('GET', '/axx-api/status');
+        const usage = sys?.details?.inference_budgets?.provider_usage;
+        const el = $('provider-spend-summary');
+        if (el) {
+          const rows = usage?.state === 'available' ? (usage.windows?.month?.providers || []) : [];
+          el.textContent = rows.length
+            ? 'Gasto estimado del router (30d): ' + rows.slice(0, 5).map(r => `${r.provider}: $${(r.estimated_cost_usd || 0).toFixed(4)} (${r.requests || 0} req)`).join(' · ')
+            : usage?.state === 'not_configured' ? 'Presupuestos del router no configurados.' : 'Sin solicitudes con presupuesto registradas en 30d.';
+        }
+      } catch {}
     };
     const checkTaskModels = async () => {
       const root = $('model-task-options'), task = $('model-task-kind').value, prefs = Axx.companion.data.prefs;

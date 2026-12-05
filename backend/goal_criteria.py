@@ -263,10 +263,11 @@ def _bundle_output(parameters, versions, destination, root, cancelled, maximum):
     if not destination.is_dir() or {path.name for path in destination.iterdir()} != expected_names:
         raise ValueError('Bundle members differ')
     output = {'directory': str(destination), 'files': records}
-    total_bytes = 0
+    total_bytes, output_versions = 0, []
     for name in expected_names:
         relative = (destination / name).relative_to(root).as_posix()
         version = _version(relative, root, cancelled, maximum)
+        output_versions.append(version)
         total_bytes += version['bytes']
         if parameters.get('max_output_bytes') is not None and total_bytes > parameters['max_output_bytes']:
             raise ValueError('Bundle exceeds total output budget')
@@ -285,6 +286,7 @@ def _bundle_output(parameters, versions, destination, root, cancelled, maximum):
         elif archive and name == archive:
             output['archive'] = {'path': str(destination / name), 'bytes': version['bytes'], 'sha256': version['sha256']}
     _verify_bundle(output, cancelled)
+    return sorted(output_versions, key=lambda row: row['path'].casefold())
 
 
 def _evaluate(criterion, root, cancelled, maximum):
@@ -314,16 +316,18 @@ def _evaluate(criterion, root, cancelled, maximum):
             try:
                 if criterion['kind'] == 'text_exact':
                     observed = _version(parameters['path'], root, cancelled, maximum)
+                    result['output_versions'] = [observed]
                     if observed['sha256'] != hashlib.sha256(parameters['text'].encode('utf8')).hexdigest():
                         raise ValueError('Text differs')
                 elif criterion['kind'] == 'xlsx_from_csv':
                     from .actions.office_workflows import verify_xlsx
                     before = _version(parameters['destination'], root, cancelled, maximum)
+                    result['output_versions'] = [before]
                     verify_xlsx(destination, data)
                     if _version(parameters['destination'], root, cancelled, maximum) != before:
                         raise CriterionProblem('INPUT_CHANGED')
                 else:
-                    _bundle_output(criterion['parameters'], versions, destination, root, cancelled, maximum)
+                    result['output_versions'] = _bundle_output(criterion['parameters'], versions, destination, root, cancelled, maximum)
                 assert_input_versions(versions, root, cancelled, max_file_bytes=maximum)
                 result.update(status='satisfied', reason_code='SATISFIED')
             except CriterionProblem:

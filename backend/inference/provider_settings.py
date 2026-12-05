@@ -9,9 +9,11 @@ import re
 import threading
 import urllib.parse
 import urllib.request
+import uuid
 
 from .router import NoRedirect, Router, parse_strict_json, profile_id, source_context_reason
 from backend.auth.chatgpt_auth import _dpapi_encrypt, _dpapi_decrypt
+from .vault import CredentialVault, connection_binding
 
 LOCK = threading.RLock()
 ANTHROPIC_EFFORTS = {
@@ -80,11 +82,18 @@ def credentials_dir(config_path):
 def load_credentials(config_path):
     if os.name != 'nt':
         return
-    for file in credentials_dir(config_path).glob('AXX_API_*.bin'):
+    try: entries = parse_strict_json(Path(config_path).read_bytes()).get('providers', [])
+    except (OSError, ValueError, AttributeError): return
+    vault = CredentialVault(config_path)
+    for entry in entries:
+        reference = entry.get('api_key_env', '')
+        if not reference.startswith('AXX_API_'): continue
         try:
-            os.environ[file.stem] = _dpapi_decrypt(file.read_bytes()).decode('utf-8')
+            if not vault._path(reference).is_file(): continue
+            os.environ[reference] = vault.api_key(entry)
         except Exception:
             # Unreadable keys remain unavailable; never log their content.
+            os.environ.pop(reference, None)
             continue
 
 def public_entries(config):
@@ -104,6 +113,57 @@ def describe(body):
     if protocol not in ('openai', 'anthropic'):
         raise ValueError('Protocolo no compatible')
     return kind, url, protocol
+
+def verify_auth(body, config):
+    """Zero-billing authentication check for a provider connection.
+
+    For Ollama Cloud, /api/tags and /v1/models are public, so /api/ps is probed
+    with Authorization: Bearer to verify the API key without generating tokens.
+    """
+    kind, url, protocol = describe(body)
+    old = next((p for p in config.get('providers', []) if p['name'] == body.get('name')), None)
+    key = str(body.get('api_key') or '').strip()
+    if not key and old and old['base_url'] == url and old.get('protocol', 'openai') == protocol:
+        key = os.environ.get(old['api_key_env'], '')
+    if not key and not local_address(urllib.parse.urlsplit(url).hostname):
+        raise ValueError('No hay clave configurada para comprobar la autenticación.')
+    headers = {'Accept': 'application/json'}
+    if protocol == 'anthropic':
+        headers.update({'x-api-key': key, 'anthropic-version': '2023-06-01'})
+        check_url = url + '/models'
+        req = urllib.request.Request(check_url, headers=headers)
+    elif kind == 'ollama_cloud':
+        headers.update({'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'})
+        check_url = url + '/chat/completions'
+        model = str(body.get('model') or (old or {}).get('model') or 'gemma4:31b')
+        payload = json.dumps({
+            'model': model,
+            'messages': [{'role': 'user', 'content': 'ok'}],
+            'max_tokens': 1,
+            'stream': False,
+        }).encode('utf-8')
+        req = urllib.request.Request(check_url, data=payload, headers=headers, method='POST')
+    elif kind == 'ollama':
+        check_url = url.removesuffix('/v1') + '/api/tags'
+        req = urllib.request.Request(check_url, headers=headers)
+    else:
+        if key:
+            headers['Authorization'] = 'Bearer ' + key
+        if kind == 'gemini' and key:
+            headers['x-goog-api-key'] = key
+        check_url = url + '/models'
+        req = urllib.request.Request(check_url, headers=headers)
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(req, timeout=10) as response:
+            response.read(64 * 1024)
+            return {'ok': True, 'auth_verified': True, 'http_status': response.status, 'kind': kind}
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise ValueError(f'Autenticación rechazada por {kind} (HTTP {exc.code}). Revisa tu API Key.') from None
+        raise ValueError(f'No se pudo verificar la autenticación (HTTP {exc.code}).') from None
+    except Exception:
+        raise ValueError('No se pudo conectar para verificar la autenticación.') from None
+
 
 def discover(body, config):
     if body.get('provider') == 'freellmapi':
@@ -150,6 +210,8 @@ def discover(body, config):
         return {'models': list(dict.fromkeys(models))[:300]}
     except Exception as exc:
         code = getattr(exc, 'code', None)
+        if kind == 'ollama_cloud' and code in (401, 403):
+            raise ValueError(f'Clave de Ollama Cloud rechazada (HTTP {code}). Verifica tu API Key en ollama.com/settings/keys.') from None
         raise ValueError('No se pudo consultar el catálogo' + (f' (HTTP {code})' if code else '') + '. Revisa dirección y clave; también puedes escribir el modelo manualmente.') from None
 
 def save(body, adapter, config_path):
@@ -169,7 +231,11 @@ def save(body, adapter, config_path):
         key = str(body.get('api_key') or '').strip()
         if len(key) > 8192 or any(ord(c) < 32 for c in key):
             raise ValueError('Clave inválida')
-        env = old['api_key_env'] if old else 'AXX_API_' + hashlib.sha256(name.encode()).hexdigest()[:24].upper()
+        # A replacement key gets a new opaque record. Publishing providers.json
+        # selects it atomically; a failed config write retains the old reference
+        # and protected bytes. Model-only changes retain the existing record.
+        env = ('AXX_API_' + hashlib.sha256((name + uuid.uuid4().hex).encode()).hexdigest()[:24].upper()
+               if key else old['api_key_env'] if old else 'AXX_API_' + hashlib.sha256(name.encode()).hexdigest()[:24].upper())
         local = local_address(urllib.parse.urlsplit(url).hostname)
         # Legacy manual eligibility; automatic mode also requires explicit downstream cost evidence.
         free = local or (kind == 'openrouter' and (model.endswith(':free') or model == 'openrouter/free'))
@@ -190,6 +256,9 @@ def save(body, adapter, config_path):
                 entry.update(free_confirmed=free, cost_evidence='unknown')
         entry.update(name=name, kind=kind, base_url=url, protocol=protocol, model=model, api_key_env=env,
                      capabilities=capabilities)
+        if key: entry['credential_revision'] = int((old or {}).get('credential_revision', 0)) + 1
+        if protocol == 'anthropic' and 'tools' not in entry['capabilities']:
+            entry['capabilities'].append('tools')
         if kind == 'gemini':
             if entry['model'].startswith('models/'):
                 entry['model'] = entry['model'].removeprefix('models/')
@@ -243,17 +312,29 @@ def save(body, adapter, config_path):
         if key:
             if os.name != 'nt':
                 raise ValueError('En este sistema configura la clave mediante variables de entorno')
-            directory = credentials_dir(config_path)
-            directory.mkdir(parents=True, exist_ok=True)
-            secret_path = directory / (env + '.bin')
-            tmp = secret_path.with_suffix('.tmp')
-            tmp.write_bytes(_dpapi_encrypt(key.encode('utf-8')))
-            tmp.replace(secret_path)
-            os.environ[env] = key
+            CredentialVault(config_path).put(env, {'api_key': key}, connection_binding(entry))
         path = Path(config_path)
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix('.tmp')
         tmp.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding='utf-8')
         tmp.replace(path)
+        if key: os.environ[env] = key
         adapter.update_config(config)
         return {'ok': True, 'model': model, 'message': 'Conexión guardada. Consulta el catálogo y selecciona el modelo.'}
+
+
+def revoke(name, adapter, config_path):
+    """Revoke and delete a connection's DPAPI credential without ever returning plaintext."""
+    with LOCK, adapter.lock:
+        if adapter.active_requests:
+            raise ValueError('Espera a que termine la respuesta antes de revocar credenciales')
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError('Indica el nombre de la conexión')
+        entry = next((p for p in adapter.config.get('providers', []) if p.get('name') == name.strip()), None)
+        if not entry:
+            raise ValueError('Conexión no encontrada')
+        ref = entry.get('api_key_env', '')
+        result = CredentialVault(config_path).revoke(ref) if ref.startswith('AXX_API_') else {'revoked': False, 'reference': ref}
+        if ref:
+            os.environ.pop(ref, None)
+        return {'ok': True, 'name': entry['name'], 'revoked': result['revoked']}

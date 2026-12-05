@@ -22,6 +22,29 @@ SOURCE_CHANNEL = b'AXX-SOURCE-1\n'
 MAX_SOURCE_FRAME = 512
 
 
+def worker_environment(config, request):
+    """Only eligible inference credentials enter a child, never the host token.
+
+    The existing router still selects/verifies the exact destination. This is
+    process isolation, not an alternate provider selection or a permission grant.
+    """
+    providers = config.get('providers', [])
+    references = {p.get('api_key_env') for p in providers} - {None, ''}
+    result = {k: v for k, v in os.environ.items() if k not in references
+        and not re.search(r'KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTH', k, re.I)}
+    for provider in providers:
+        if provider.get('enabled') is not True: continue
+        if request.get('selection_mode') != 'automatic_free':
+            if request.get('provider_name') and provider['name'] != request['provider_name']: continue
+            if request.get('model') and provider['model'] != request['model']: continue
+        else:
+            from .router import automatic_free
+            if not automatic_free(provider): continue
+        reference = provider.get('api_key_env')
+        if reference and reference in os.environ: result[reference] = os.environ[reference]
+    return result
+
+
 def _source_json(raw):
     def unique(pairs):
         if len({key for key, _ in pairs}) != len(pairs):
@@ -172,6 +195,8 @@ def worker_main(state_path: str) -> int:
         response = {'ok': False, 'error': {'code': error_code, 'message': str(exc),
                     'retryable': error_code in ('UPSTREAM_TEMPORARY', 'NO_PROVIDER_AVAILABLE', 'STATE_UNAVAILABLE')}}
         response['error'].update(_attempt_details(exc) if dispatched else _attempt_details({'upstream_attempted': False}))
+        if isinstance(exc, UpstreamError):
+            response['error']['upstream_http_status'] = exc.status
         code = 1
     finally:
         if router:
@@ -199,6 +224,12 @@ class InferenceAdapter:
         self.router = router_instance or Router(config, state=self.state_path)
         self.active_requests, self.conversation_locks = {}, {}
         self.lock = threading.RLock()
+        self.cost_gate = self._cost_gate(config)
+
+    def _cost_gate(self, config):
+        if config.get('inference_budgets') is None: return None
+        from .budget import InferenceCostGate
+        return InferenceCostGate(self.state_path, config['inference_budgets'])
 
     def close(self):
         with self.lock:
@@ -209,8 +240,15 @@ class InferenceAdapter:
             if self.router:
                 self.router.close()
                 self.router = None
+            if self.cost_gate: self.cost_gate.close()
 
     def update_config(self, new_config: dict):
+        new_gate = self._cost_gate(new_config)
+        try:
+            new_router = Router(new_config, state=self.state_path)
+        except Exception:
+            if new_gate: new_gate.close()
+            raise
         with self.lock:
             for active in self.active_requests.values():
                 if active.source_policy is not None:
@@ -221,7 +259,9 @@ class InferenceAdapter:
                     self.router.close()
                 except Exception:
                     pass
-            self.router = Router(new_config, state=self.state_path)
+            self.router = new_router
+            if self.cost_gate: self.cost_gate.close()
+            self.cost_gate = new_gate
 
     def __enter__(self):
         return self
@@ -231,7 +271,9 @@ class InferenceAdapter:
 
     def get_status(self) -> dict:
         with self.lock:
-            return self.router.status() if self.router else {'error': 'Adapter closed', 'providers': []}
+            result = self.router.status() if self.router else {'error': 'Adapter closed', 'providers': []}
+            if self.cost_gate: result['inference_budgets'] = self.cost_gate.snapshot()
+            return result
 
     def record_outcome(self, route: dict, task: str, outcome: str) -> dict:
         with self.lock:
@@ -255,11 +297,13 @@ class InferenceAdapter:
 
     @staticmethod
     def _error(request_id, code, message, retryable=False, upstream_attempted=None,
-               upstream_attempts=None, attempt_budget_used=None):
+               upstream_attempts=None, attempt_budget_used=None, upstream_http_status=None):
         result = {'request_id': request_id, 'ok': False,
                 'error': {'code': code, 'retryable': retryable, 'message': message}}
         result['error'].update(_attempt_details({'upstream_attempted': upstream_attempted,
             'upstream_attempts': upstream_attempts, 'attempt_budget_used': attempt_budget_used}))
+        if type(upstream_http_status) is int and 100 <= upstream_http_status <= 599:
+            result['error']['upstream_http_status'] = upstream_http_status
         return result
 
     @staticmethod
@@ -319,8 +363,7 @@ class InferenceAdapter:
                          allow_nan=False).encode('utf-8')
         if len(data) > MAX_WORKER_INPUT:
             raise RequestError('Worker input exceeds size limit')
-        child_env = os.environ.copy()
-        child_env.pop('AXX_HOST_TOKEN', None)
+        child_env = worker_environment(worker_config, request)
         if active.is_cancelled():
             return {'ok': False, 'error': {'code': 'CANCELLED', 'message': 'Request cancelled before dispatch',
                                           'retryable': False, 'upstream_attempted': False}}
@@ -514,7 +557,37 @@ class InferenceAdapter:
         return self.route(dict(envelope, selection_mode='automatic_free'), _candidate_provider=provider_name,
                           _candidate_override=provider_override)
 
-    def route(self, envelope: dict, *, _candidate_provider=None, _candidate_override=None, cancel_event=None,
+    def route(self, envelope: dict, *, budget_context=None, **kwargs):
+        gate = self.cost_gate
+        if gate is None or not isinstance(envelope, dict) or envelope.get('selection_mode') == 'automatic_free':
+            return self._route(envelope, **kwargs)
+        reservation = None
+        request_id = envelope.get('request_id') or uuid.uuid4().hex
+        try:
+            candidates = [p for p in self.config.get('providers', []) if p.get('enabled')
+                and (not envelope.get('provider_name') or p['name'] == envelope['provider_name'])
+                and (not envelope.get('model') or p['model'] == envelope['model'])]
+            if len(candidates) != 1:
+                raise RequestError('A budgeted request requires one exact selected provider/model')
+            generation = envelope.get('generation', {})
+            if not isinstance(generation, dict): raise RequestError('generation must be an object')
+            request = {'messages': envelope.get('messages', []), **generation}
+            reservation = gate.reserve(request_id, candidates[0], request,
+                budget_context or {'subsystem': envelope.get('task', 'chat'), 'priority': 'autonomous'})
+            gate.delivered(reservation)
+            result = self._route(dict(envelope, request_id=request_id,
+                **({'upstream_attempt_budget': 1} if reservation else {})), **kwargs)
+            receipt = gate.settle(reservation, result)
+            if receipt: result['budget'] = receipt
+            return result
+        except Exception as exc:
+            if reservation:
+                try: gate.settle(reservation, {'ok': False})
+                except Exception: pass  # Keep the original durable reservation; do not release uncertain spend.
+            return self._error(str(request_id)[:128], getattr(exc, 'code', 'BUDGET_BLOCKED'),
+                str(exc), upstream_attempted=False if reservation is None else True)
+
+    def _route(self, envelope: dict, *, _candidate_provider=None, _candidate_override=None, cancel_event=None,
               dispatch_observer=None, source_policy=None) -> dict:
         request_id = str(uuid.uuid4())
         if not isinstance(envelope, dict):
@@ -628,7 +701,8 @@ class InferenceAdapter:
                             return self._error(request_id, 'CANCELLED', 'Request cancelled; late response discarded',
                                                **_attempt_details(error))
                         return self._error(request_id, error.get('code', 'PROCESS_FAILURE'),
-                                           error.get('message', 'Inference failed'), bool(error.get('retryable')), **_attempt_details(error))
+                                           error.get('message', 'Inference failed'), bool(error.get('retryable')),
+                                           upstream_http_status=error.get('upstream_http_status'), **_attempt_details(error))
                 raw_result = worker['result']
             with active.lock:
                 if active.is_cancelled():
@@ -652,6 +726,7 @@ class InferenceAdapter:
                 code = 'CANCELLED'
             return self._error(request_id, code, 'Request cancelled' if active.is_cancelled() else str(exc),
                                code in ('NO_PROVIDER_AVAILABLE', 'STATE_UNAVAILABLE', 'UPSTREAM_TEMPORARY'),
+                               upstream_http_status=exc.status if isinstance(exc, UpstreamError) else None,
                                **(_attempt_details(exc) if dispatched else _attempt_details({'upstream_attempted': False})))
         finally:
             with self.lock:

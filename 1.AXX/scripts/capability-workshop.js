@@ -36,7 +36,7 @@
   <div class="cap-row"><h3>Mis capacidades</h3><button id="cap-refresh" type="button">Actualizar</button></div>
   <div id="cap-list" class="cap-list"></div><article id="cap-editor" class="cap-editor" hidden></article>`;
   $('view-commands').prepend(section);
-  let current = null, busy = false, serial = 0, task = null, requestMemory = null, selectedDocuments = [];
+  let current = null, busy = false, serial = 0, task = null, requestMemory = null, selectedDocuments = [], catalog = [];
   const stateNames = {draft:'Borrador', reviewed:'Revisada', approved:'Revisada', validated:'Comprobada', active:'Activa', revoked:'Desactivada', validation_pending:'Prueba pendiente', review_required:'Revisión de código', testing:'En comprobación', verified:'Comprobada'};
   const stateText = value => stateNames[value] || value || 'Borrador';
   const api = async (method, action, body) => {
@@ -64,6 +64,7 @@
   async function refresh(selectedId = current?.id) {
     const generation = ++serial, r = await api('GET', 'list');
     if (generation !== serial) return;
+    catalog = r.capabilities || [];
     const list = $('cap-list'); list.replaceChildren();
     for (const row of r.capabilities || []) {
       const n = button('', async () => { current = await api('GET', 'get?id=' + encodeURIComponent(row.id)); render(); }); n.className = 'cap-item';
@@ -111,6 +112,20 @@
     if (transform) {
       const tests = el('details'); tests.append(el('summary', 'Contratos, pruebas y resultados'));
       tests.append(el('pre', JSON.stringify({schema:def.schema,output_schema:def.output_schema,tests:def.tests,validation:r.validation}, null, 2))); root.append(tests);
+      const comparison=el('details'),label=el('label','Comparar con'),select=el('select'),cases=el('textarea');
+      comparison.append(el('summary','Evaluación independiente'));
+      select.setAttribute('aria-label','Capacidad de referencia');cases.setAttribute('aria-label','Casos independientes con entradas y resultados esperados');cases.rows=6;cases.maxLength=32000;
+      cases.placeholder='Al menos tres casos nuevos: [{"inputs": {…}, "expected": …}, …]';
+      const champions=catalog.filter(item=>item.id!==r.id&&item.definition?.kind==='python_transform'&&item.definition.objective===def.objective);
+      select.append(new Option('Selecciona la referencia',''));
+      champions.forEach((item,i)=>select.append(new Option(`${item.title} · v${item.revision}`,String(i))));
+      comparison.append(el('p','Los casos deben tener resultados conocidos y no aparecer en las pruebas de ninguna de las dos versiones. La comparación no activa capacidades.'),label,select,cases,
+        button('Comparar sin activar',async()=>{const champion=champions[select.value];if(!champion)throw Error('Selecciona una referencia.');
+          const receipt=await api('POST','compare',{...reference(r),champion:reference(champion),holdout:JSON.parse(cases.value)});
+          current=await api('GET','get?id='+encodeURIComponent(r.id));render();
+          status(`Casos superados: propuesta ${receipt.results.challenger.passed}/${receipt.case_count}; referencia ${receipt.results.champion.passed}/${receipt.case_count}. Revisión pendiente.`);}));
+      if(r.evaluation)comparison.append(el('p',`Última comparación: propuesta ${r.evaluation.results.challenger.passed}/${r.evaluation.case_count}; referencia ${r.evaluation.results.champion.passed}/${r.evaluation.case_count}. Sin activación automática.`),el('pre',JSON.stringify(r.evaluation,null,2)));
+      root.append(comparison);
     }
     const details = el('details'); details.append(el('summary', 'Revisar y editar la definición'));
     const label = el('label', 'Definición y parámetros (JSON)', 'setting'); const editor = el('textarea', undefined, 'cap-code'); editor.id = 'cap-definition'; editor.rows = 12; editor.value = JSON.stringify(def, null, 2); label.append(editor); details.append(label);

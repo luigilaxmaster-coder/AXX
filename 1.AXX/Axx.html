@@ -1810,7 +1810,7 @@ body.axx-resident :is(.panel-head,.flow-library-head,.organic-satellite-head,.v1
 <script>"use strict";
 var Axx;
 (function (Axx) {
-    Axx.VERSION = '0.23.10';
+    Axx.VERSION = '0.23.19';
     function newId() {
         if (typeof crypto.randomUUID === 'function')
             return crypto.randomUUID();
@@ -4361,7 +4361,7 @@ var Axx;
             else
                 this.transition.to(id, Axx.MOTION_PROFILES[this.activeState].entryDuration);
         }
-        setState(state, energy = 0) { this.lastInteraction = performance.now(); this.activeState = state; this.energy = Axx.clamp(energy, 0, 1); this.motion.setState(state, energy); }
+        setState(state, energy = 0) { if (state !== this.activeState || state !== 'idle' || (Number.isFinite(energy) && energy > 0.02)) this.lastInteraction = performance.now(); this.activeState = state; this.energy = Axx.clamp(energy, 0, 1); this.motion.setState(state, energy); }
         setPointer(x, y) { this.lastInteraction = performance.now(); this.pointerTarget = [Axx.clamp(x, -1, 1), Axx.clamp(y, -1, 1)]; this.motion.setPointer(x, y, Math.abs(x) + Math.abs(y) > .0001 && Math.hypot(x * this.canvas.width / this.canvas.height, y) < .88); }
         setPressed(down) { this.lastInteraction = performance.now(); this.down = down; if (down) {
             this.motion.stopRotation();
@@ -4381,8 +4381,10 @@ var Axx;
             const step = (now) => {
                 this.frameHandle = requestAnimationFrame(step);
                 const isInteracting = (now - (this.lastInteraction || 0) < 3500) || this.activeState !== 'idle' || this.reaching || this.down;
-                const fps = this.settings.quality === 'eco' ? 24 : (isInteracting ? 60 : 30);
-                if (now - this.lastDraw < 1000 / fps - .7 || this.isHidden || document.hidden || this.lost)
+                if (isInteracting) Axx.performance?.markInteraction?.('avatar-webgl');
+                const adaptiveFps = Axx.performance ? Axx.performance.getTargetFps(this.settings.quality, isInteracting) : (this.settings.quality === 'eco' ? 24 : (isInteracting ? 60 : 30));
+                const fps = adaptiveFps > 0 ? adaptiveFps : 0;
+                if (fps <= 0 || now - this.lastDraw < 1000 / fps - .7 || this.isHidden || document.hidden || this.lost)
                     return;
                 if (this.settings.staticMode && now - this.lastDraw < 1000)
                     return;
@@ -5172,7 +5174,8 @@ var Axx;
                     this.lastFrame = now;
                     return;
                 }
-                if (now - this.lastFrame < 1000 / (this.settings.quality === 'eco' ? 22 : 60) - .6)
+                const c2dFps = Axx.performance ? Axx.performance.getTargetFps(this.settings.quality, this.pressed || this.reaching || this.controlMorph.transitioning) : (this.settings.quality === 'eco' ? 22 : 60);
+                if (c2dFps <= 0 || now - this.lastFrame < 1000 / c2dFps - .6)
                     return;
                 const dt = Math.min((now - this.lastFrame) / 1000, .1);
                 this.lastFrame = now;
@@ -6825,7 +6828,7 @@ var Axx;
             const ctrl = new AbortController(), cancel = () => ctrl.abort(), timeout = setTimeout(() => ctrl.abort(), 180000);
             signal.addEventListener('abort', cancel, { once: true });
             try {
-                if (!p.act_id && !p.axx_tools && p.selection_mode !== 'automatic_free' && p.provider === 'bridge' && Axx.isNative() && this.localRealtimeModels.has(p.model)
+                if (!p.act_id && !p.axx_tools && !p.live_context && p.selection_mode !== 'automatic_free' && p.provider === 'bridge' && Axx.isNative() && this.localRealtimeModels.has(p.model)
                     && (!p.apiConnection || p.apiConnection === 'ollama-local') && window.__TAURI__?.event?.listen) {
                     const realtime = await this.localRealtimeChat(p.model, messages, ctrl.signal, onDelta);
                     if (realtime) return realtime;
@@ -6852,6 +6855,7 @@ var Axx;
                             ...(p.max_tokens ? { max_tokens: p.max_tokens } : {}),
                             ...(p.provider === 'bridge' && p.apiConnection ? { provider_name: p.apiConnection } : {}),
                             allow_fallback: p.allow_fallback !== false,
+                            ...(p.live_context ? { live_context: p.live_context } : {}),
                             ...(p.axx_tools ? { axx_tools: true } : {}),
                             ...(p.act_id ? { act_id: p.act_id, act_revision: p.act_revision } : {})
                         };
@@ -6861,14 +6865,18 @@ var Axx;
                         const msgObj = data.choices?.[0]?.message;
                         const toolCalls = Array.isArray(msgObj?.tool_calls) ? msgObj.tool_calls : null;
                         let text = msgObj?.content;
-                        if (toolCalls?.length) {
+                        if (toolCalls?.length && !data.axx_tool_continuation) {
                             const receipt = data.axx_tool_receipt;
                             let status;
                             if (!receipt) status = 'La solicitud de herramienta no fue ejecutada.';
                             else if (receipt.state === 'awaiting_approval') status = 'La herramienta requiere revisión en Axx.';
                             else if (receipt.state === 'succeeded' && receipt.postconditions_passed === true)
-                                status = 'Acción verificada en Axx. Consulta sus detalles en Comandos.'; // output is shown in the receipt card, never copied into chat history
-                            else status = 'Resultado de herramienta sin confirmar. Estado ' + receipt.state + '.';
+                                status = receipt.consultative && receipt.output ? JSON.stringify(receipt.output, null, 2) : 'Acción verificada en Axx. Consulta sus detalles en Comandos.';
+                            else {
+                                const errMsg = receipt.error?.message ? ' ' + receipt.error.message : '';
+                                const altMsg = receipt.error?.alternative ? ' Alternativa: ' + receipt.error.alternative : '';
+                                status = 'Resultado de herramienta sin confirmar (estado ' + receipt.state + ').' + errMsg + altMsg;
+                            }
                             text = [text, status].filter(Boolean).join('\n\n');
                         }
                         if (data.axx_tools_status === 'unsupported') text = (text || '') + '\nHerramientas no disponibles para este modelo o modo de conexión.';
@@ -6876,6 +6884,10 @@ var Axx;
                         if (typeof text !== 'string' || !text.trim() || typeof reason !== 'string' || !reason)
                             throw new Error('El proveedor no confirmó una respuesta de texto válida.');
                         this.lastRoute = { ...(data.axx_router || {}), request_id: data.request_id || requestId, ...(data.axx_act ? { act: data.axx_act } : {}) };
+                        if (data.axx_live_context) {
+                            this.lastRoute.live_context = data.axx_live_context;
+                            Axx.sentinel?.received(data.axx_live_context);
+                        }
                         let finalText = text;
                         if (this.lastRoute.cooldown_notice) {
                             finalText = '⚡ *[Aviso: ' + this.lastRoute.cooldown_notice + ']*\n\n' + finalText;
@@ -7055,11 +7067,11 @@ var Axx;
             el('boot').hidden = true;
             this.renderer.startLoop();
             this.tick();
-            window.setInterval(() => this.tick(), 100);
+            window.setInterval(() => { if (!document.hidden) this.tick(); }, 200);
             this.initializeNative().catch(e => this.toast(this.errorText(e), 9000));
             document.addEventListener('visibilitychange', () => { this.tick(); });
             window.addEventListener('beforeunload', () => { this.store.save(); this.stopAudio(); });
-            window.setInterval(() => this.updateHitMap(), 220);
+            window.setInterval(() => { if (!document.hidden) this.updateHitMap(); }, 350);
             window.addEventListener('keydown', e => {
                 if (e.ctrlKey && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
                     e.preventDefault();
@@ -7896,8 +7908,9 @@ var Axx;
         }
         tick() {
             const now = Date.now();
-            if (now >= this.toastUntil)
-                el('toast').hidden = true;
+            const toastEl = el('toast');
+            if (now >= this.toastUntil && !toastEl.hidden)
+                toastEl.hidden = true;
             let task = this.store.data.timer;
             if (task) {
                 const next = Axx.reconcileTimer(task, now);
@@ -7908,9 +7921,11 @@ var Axx;
                 if (task.status === 'completed' && !task.notified)
                     this.finishTimer(task);
             }
-            const ongoing = task && ['running', 'paused'].includes(task.status);
-            el('task-chip').hidden = !ongoing;
-            document.body.classList.toggle('has-task', Boolean(ongoing));
+            const ongoing = Boolean(task && ['running', 'paused'].includes(task.status));
+            const chipEl = el('task-chip');
+            if (chipEl.hidden !== !ongoing) chipEl.hidden = !ongoing;
+            if (document.body.classList.contains('has-task') !== ongoing)
+                document.body.classList.toggle('has-task', ongoing);
             if (ongoing && task) {
                 const time = Axx.formatTime(Axx.remaining(task, now));
                 if (time !== this.timerDisplay) {
@@ -9069,7 +9084,8 @@ var Axx;
                 return;
             }
             const visual = Axx.computerUse?.activeFor(Axx.chatWorkspace?.active?.id);
-            const external = this.attachment || visual ? null : this.externalCommand?.(raw);
+            const liveContext = Axx.sentinel?.contextFor(Axx.chatWorkspace?.active?.id);
+            const external = this.attachment || visual || liveContext ? null : this.externalCommand?.(raw);
             if (external) {
                 this.externalBusy = true;
                 this.stopTour(false);
@@ -9108,7 +9124,7 @@ var Axx;
             this.sayStatus('');
             let intent = null;
             try {
-                intent = this.attachment || visual ? null : Axx.parseIntent(raw);
+                intent = this.attachment || visual || liveContext ? null : Axx.parseIntent(raw);
             }
             catch (e) {
                 const errText = this.error(e);
@@ -9268,6 +9284,7 @@ var Axx;
             try {
                 const chatPrefs = { ...this.data.prefs, prompt_mode: isVoiceTurn ? 'voice' : 'conversation', model: effectiveModel, ...(memoryToken ? { memoryToken, memory_scope:{...memoryToken.memory_scope}, memory_context_id:memoryToken.memory_context_id } : {}), ...(effectiveApiConn ? { apiConnection: effectiveApiConn } : {}), ...(isVoiceTurn ? { max_tokens: 384, voice_turn: true } : {}) };
                 if (memoryToken && this.chatToolsEnabled()) chatPrefs.axx_tools = true;
+                Axx.sentinel?.prepare(chatPrefs, Axx.chatWorkspace?.active?.id);
                 const result = await this.brain.chat(chatPrefs, context, ctrl.signal, text => { if (this.pending !== ctrl)
                     return; if (text) clearTimeout(leadTimer); response.text = text; if (this.streamElement)
                     this.streamElement.textContent = response.text; receiveSpeech(text); this.sayStatus('Recibiendo respuesta de ' + effectiveModel + '…'); this.scrollChat(); });
@@ -20214,5 +20231,5 @@ body[data-media16-source="system"] .m16-cover,body[data-media16-source="system"]
 body[data-media16-source="system"] #view-music .m16-now{padding:12px;margin-top:8px}
 body[data-media16-source="system"] #view-music .m16-transport{margin:8px 0 0}
 body[data-media16-source="system"] #view-music .m16-compact{padding:10px 14px;margin-top:8px}
-</style><script src="scripts/voice-audio.js"></script><script src="scripts/native-speech-stream.js"></script><script src="scripts/native-voice.js"></script><script src="scripts/voice-phrases.js"></script><script src="scripts/voice-conversation.js"></script><script src="scripts/command-library.js"></script><script src="scripts/skill-library.js"></script><script src="scripts/window-content.js"></script><script src="scripts/prompt-contracts.js"></script><script src="scripts/axx-connect.js"></script><script src="scripts/mcp-connections.js"></script><script src="scripts/application-catalog.js"></script><script src="scripts/model-profile.js"></script><script src="scripts/providers.js"></script><script src="scripts/native-music.js"></script><script src="scripts/rhythm-egg.js"></script><script src="scripts/native-capture.js"></script><script src="scripts/magic-pen.js"></script><script src="scripts/converter.js"></script><script src="scripts/chat-workspace.js"></script><script src="scripts/chat-workspace-design.js"></script><script src="scripts/mobile-gateway.js"></script><script src="scripts/telegram-panel.js"></script>
-<script src="scripts/remote-voice.js"></script><script src="scripts/remote-control.js"></script><script src="scripts/mobile-work-approval.js"></script><script src="scripts/avatar-remote.js"></script><link rel="stylesheet" href="scripts/chat-workspace.css"><link rel="stylesheet" href="scripts/interface-theme.css"><script src="scripts/interface-theme.js"></script><script src="scripts/agent-profile.js"></script><script src="scripts/chat-live.js"></script><script src="scripts/capability-workshop.js"></script><script src="scripts/computer-use.js"></script><script src="scripts/quick-reply.js"></script><script src="scripts/anticipation.js"></script><link rel="stylesheet" href="scripts/transfer.css"><script src="scripts/transfer.js"></script><script src="scripts/dictation-engine.js"></script><link rel="stylesheet" href="scripts/phase7-ui.css"><script src="scripts/optical-glass.js"></script><script src="scripts/phase7-ui.js"></script><script src="scripts/magic-pen/scene-history.js"></script><script src="scripts/magic-pen/diagram-editor.js"></script><script src="scripts/magic-pen/cad-editor.js"></script><script src="scripts/magic-pen/timeline-editor.js"></script><script src="scripts/magic-pen/asset-browser.js"></script><script src="scripts/agents/agent-designer.js"></script><script src="scripts/agents/agent-roster.js"></script><script src="scripts/agents/agent-timeline.js"></script><script src="scripts/agents/team-chat.js"></script><script src="scripts/agents/work-approvals.js"></script><script src="scripts/code-studio/code-workspace.js"></script><script src="scripts/code-studio/code-editor.js"></script><script src="scripts/code-studio/code-diff.js"></script><script src="scripts/code-studio/git-panel.js"></script><script src="scripts/code-studio/problems-panel.js"></script><script src="scripts/code-studio/terminal-panel.js"></script><script src="scripts/workspaces/workspace-switcher.js"></script><script src="scripts/workspaces/virtual-cursors.js"></script><script src="scripts/workspaces/browser-stage.js"></script><script src="scripts/workspaces/window-stage.js"></script><script src="scripts/workspaces/vm-stage.js"></script><script src="scripts/evolution-theme.js"></script><script src="scripts/evolution3-runtime.js"></script><script src="scripts/code-studio/code-ui.js"></script><script src="scripts/agents/act-avatar.js"></script><script src="scripts/agents/acts-studio.js"></script><link rel="stylesheet" href="scripts/notch/notch.css"><script src="scripts/notch/notch-state.js"></script><script src="scripts/notch/notch-layout.js"></script><script src="scripts/notch/notch-motion.js"></script><script src="scripts/notch/notch-snapshot.js"></script><script src="scripts/notch/notch-projections.js"></script><script src="scripts/notch/notch-chat.js"></script><script src="scripts/notch/notch-subscriptions.js"></script><script src="scripts/notch/notch-ui.js"></script><script src="scripts/notch/notch-coordinator.js"></script></body></html>
+</style><script src="scripts/graphics-resource-manager.js"></script><script src="scripts/adaptive-performance-engine.js"></script><script src="scripts/voice-audio.js"></script><script src="scripts/native-speech-stream.js"></script><script src="scripts/native-voice.js"></script><script src="scripts/voice-phrases.js"></script><script src="scripts/voice-conversation.js"></script><script src="scripts/command-library.js"></script><script src="scripts/skill-library.js"></script><script src="scripts/window-content.js"></script><script src="scripts/prompt-contracts.js"></script><script src="scripts/axx-connect.js"></script><script src="scripts/mcp-connections.js"></script><script src="scripts/application-catalog.js"></script><script src="scripts/model-profile.js"></script><script src="scripts/providers.js"></script><script src="scripts/native-music.js"></script><script src="scripts/rhythm-egg.js"></script><script src="scripts/native-capture.js"></script><script src="scripts/magic-pen.js"></script><script src="scripts/converter.js"></script><script src="scripts/chat-workspace.js"></script><script src="scripts/chat-workspace-design.js"></script><script src="scripts/mobile-gateway.js"></script><script src="scripts/telegram-panel.js"></script>
+<script src="scripts/remote-voice.js"></script><script src="scripts/ambient-audio.js"></script><script src="scripts/remote-control.js"></script><script src="scripts/mobile-work-approval.js"></script><script src="scripts/avatar-remote.js"></script><link rel="stylesheet" href="scripts/chat-workspace.css"><link rel="stylesheet" href="scripts/interface-theme.css"><script src="scripts/interface-theme.js"></script><script src="scripts/agent-profile.js"></script><script src="scripts/chat-live.js"></script><script src="scripts/capability-workshop.js"></script><script src="scripts/computer-use.js"></script><script src="scripts/sentinel.js"></script><script src="scripts/quick-reply.js"></script><script src="scripts/anticipation.js"></script><link rel="stylesheet" href="scripts/transfer.css"><script src="scripts/transfer.js"></script><script src="scripts/dictation-engine.js"></script><link rel="stylesheet" href="scripts/phase7-ui.css"><script src="scripts/optical-glass.js"></script><script src="scripts/phase7-ui.js"></script><script src="scripts/magic-pen/scene-history.js"></script><script src="scripts/magic-pen/diagram-editor.js"></script><script src="scripts/magic-pen/cad-editor.js"></script><script src="scripts/magic-pen/timeline-editor.js"></script><script src="scripts/magic-pen/asset-browser.js"></script><script src="scripts/agents/agent-designer.js"></script><script src="scripts/agents/agent-roster.js"></script><script src="scripts/agents/agent-timeline.js"></script><script src="scripts/agents/team-chat.js"></script><script src="scripts/agents/work-approvals.js"></script><script src="scripts/code-studio/code-workspace.js"></script><script src="scripts/code-studio/code-editor.js"></script><script src="scripts/code-studio/code-diff.js"></script><script src="scripts/code-studio/git-panel.js"></script><script src="scripts/code-studio/problems-panel.js"></script><script src="scripts/code-studio/terminal-panel.js"></script><script src="scripts/workspaces/workspace-switcher.js"></script><script src="scripts/workspaces/virtual-cursors.js"></script><script src="scripts/workspaces/browser-stage.js"></script><script src="scripts/workspaces/window-stage.js"></script><script src="scripts/workspaces/vm-stage.js"></script><script src="scripts/evolution-theme.js"></script><script src="scripts/evolution3-runtime.js"></script><script src="scripts/code-studio/code-ui.js"></script><script src="scripts/agents/act-avatar.js"></script><script src="scripts/agents/acts-studio.js"></script><link rel="stylesheet" href="scripts/notch/notch.css"><script src="scripts/notch/notch-state.js"></script><script src="scripts/notch/notch-layout.js"></script><script src="scripts/notch/notch-motion.js"></script><script src="scripts/notch/notch-snapshot.js"></script><script src="scripts/notch/notch-projections.js"></script><script src="scripts/notch/agent-widgets.js"></script><script src="scripts/notch/notch-chat.js"></script><script src="scripts/notch/music-lyrics.js"></script><script src="scripts/notch/notch-subscriptions.js"></script><script src="scripts/notch/notch-ui.js"></script><script src="scripts/notch/notch-coordinator.js"></script></body></html>

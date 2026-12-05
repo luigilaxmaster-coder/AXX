@@ -393,7 +393,12 @@ class ConnectService:
                 self.ui_handlers = set(handlers)
             tasks = []
             # One claim per poll keeps ordering and prevents an unbounded UI loop.
-            for row in self.db.execute('SELECT operation_id FROM connect_tasks ORDER BY created_at').fetchall():
+            # The UI polls this every 300 ms: only live UI tasks can be claimed or time out. Reconciling every historical
+            # task here (get_task re-reads each one and its command run) kept the backend at ~1 core and ~100 MB/s of reads.
+            live = self.db.execute("SELECT operation_id FROM connect_tasks WHERE json_extract(result_json,'$.state') IN ('queued','claimed') "
+                                   "AND json_extract(result_json,'$.command_id') IN (%s) ORDER BY created_at" % ','.join('?' * len(UI_CAPABILITIES)),
+                                   tuple(UI_CAPABILITIES)).fetchall()
+            for row in live:
                 result = self.get_task(row['operation_id'])
                 if result['state'] != 'queued' or result['command_id'] not in self.ui_handlers:
                     continue

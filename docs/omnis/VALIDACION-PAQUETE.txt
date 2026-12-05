@@ -1,0 +1,8 @@
+PASS agent-event (1 positive, 3 negative)
+PASS handoff (1 positive, 3 negative)
+PASS learning-candidate (1 positive, 3 negative)
+PASS mission-checkpoint (1 positive, 3 negative)
+PASS observation (1 positive, 3 negative)
+PASS verification (1 positive, 3 negative)
+PASS matrix: 50 unique cases, 13 gates
+Specification validation only; no runtime/native acceptance.
