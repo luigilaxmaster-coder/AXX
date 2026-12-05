@@ -1,0 +1,32 @@
+{
+  "runs": [
+    {
+      "id": "PKG-VAL-01",
+      "command": "$env:PYTHONPATH='C:\\Users\\luigi\\Desktop\\1212\\tools'; python -m unittest test_validate_handoff -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\1212",
+      "level": "SOURCE",
+      "status": "PASS",
+      "counts": {"passed": 7, "failed": 0, "errors": 0, "skipped": 0},
+      "limitations": "Una primera invocación sin PYTHONPATH falló import module; se corrigió el comando sin editar el paquete."
+    },
+    {
+      "id": "AXX-CORE-01",
+      "command": "python -m unittest backend.tests.test_unified_execution backend.tests.test_task_graph_and_superpowers backend.mobile.tests.test_gateway backend.tests.test_three_pillars_integration -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
+      "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
+      "level": "SOURCE_FIXTURE",
+      "status": "FAIL",
+      "counts": {"ran": 35, "failed": 0, "errors": 1, "skipped": 0},
+      "limitation": "Magic Pen/GLB case failed; isolated CAD worker timed out at 45 seconds and buildCadV2 returned Local operation failed. Not runtime/provider/native acceptance. Terminal output was returned by test runner but not archived as a separate log."
+    },
+    {
+      "id": "HANDOFF-VAL-01",
+      "command": "python C:\\Users\\luigi\\Desktop\\1212\\tools\\validate_handoff.py docs/nexus-audit/handoff.json",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
+      "level": "STRUCTURAL",
+      "status": "PASS",
+      "counts": {"requirements": 256, "decision": "BLOCKED"},
+      "limitations": "Validator says structural validation only; no evidence/code/authorization/integration/native acceptance."
+    }
+  ]
+}

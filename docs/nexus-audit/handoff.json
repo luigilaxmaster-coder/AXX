@@ -1,0 +1,4025 @@
+{
+  "schema_version": "1.0",
+  "decision": "BLOCKED",
+  "audited_at": "2026-12-05",
+  "summary": "Auditoría parcial estática/documental. Se conservan 256 IDs; falta verificación individual de código/evidencia. Dirty worktree, ramas y runtime divergen; no es READY.",
+  "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
+  "next_action": "Completar G0, recibir exit de suite focal, revisar diffs semánticos OMNIS/VIE y vincular evidencia directa por requisito.",
+  "baseline": {
+    "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
+    "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
+    "local_state": "codex/magic-pen-vie; 9 archivos tracked modificados y muchos untracked",
+    "runtime_state": "Axx.exe activo 0.23.19 SHA256 007C25D7C33C60F684CD76562549EE2A7CC5B4D658FD1E3B116AF19A61A67587; cuatro axx-backend.exe SHA256 EDFEEDB4340B87A41315CDFD2F4599E7392FE406967872A7CA07A67A5AA6634F; source/runtime no correlacionados",
+    "environment": "Windows Python 3.12, 2026-12-05 America/Santo_Domingo",
+    "flags": "No inspeccionados, secretos no leídos",
+    "dirty_worktree": "Sí, preservado; ver checkpoint.md",
+    "candidate_base": "HEAD VIE 91208d0; no candidato aprobado. main 10292f1 y OMNIS ec459ef deben reconciliarse"
+  },
+  "branches": [
+    "main/origin-main 10292f1583be1e4a7e8f56390fd5132077508ab8",
+    "codex/magic-pen-vie 91208d0562d3ffc8862aec89fc044245e58ae9a3 (+5 main)",
+    "codex/axx-omnis ec459ef5eafb95d0b14a1b9525e072bd08c9808c (+61 main)",
+    "antigravity/omnis-inc08 e0650e941a758d63693b96957b2c3e6a56151d4e",
+    "antigravity/axx-global-recovery b2ced2c26034390a0f93771dae8127cc44bfc3d9",
+    "codex/nexus-audit-etapa-a desde 91208d0"
+  ],
+  "decisions": [
+    "Reusar CommandService→ActionExecutor; no crear segundo executor.",
+    "Reusar EventHub/TaskGraph/SQLite tras revisar ownership y transacciones.",
+    "No merge/rebase/cherry-pick OMNIS/VIE hasta revisar semántica y receipts.",
+    "Preservar companion /v1, Android version, identidad TLS/device, operation IDs, grants y datos; migración aditiva.",
+    "AttentionGuardian es focus/input guard, no Guardian universal.",
+    "BLOCKED con requisitos UNASSESSED."
+  ],
+  "risks": [
+    "P0 dirty shared worktree; staging/checkout/merge puede capturar o perder cambios.",
+    "P0 runtime 0.23.19 y source version 0.23.10 no correlacionados.",
+    "P1 ramas divergen 5/61 commits y overlap en UI/backend/events/mobile/Magic Pen.",
+    "P1 efectos/revoke/cancel/retry/receipts/ACK físico no se prueban con existencia de tests.",
+    "P1 VIE reporta fallos visuales y aceptación nativa/unseen pendiente; OMNI inactivo.",
+    "P1 11 worktrees; no asumir inactividad.",
+    "P2 31 benchmarks no prueban paridad."
+  ],
+  "blockers": [
+    "Falta trazabilidad fuente→símbolo→test→permiso→receipt para 256 IDs.",
+    "Cambios locales no integrados.",
+    "Sin receipt runtime 0.23.19 vinculado a source.",
+    "Suite focal corriendo; recoger exit.",
+    "Sin aceptación OMNIS/VIE, Windows nativo, Android físico, soak/provider/holdout."
+  ],
+  "evidence_refs": [
+    "docs/nexus-audit/test-ledger.json",
+    "docs/nexus-audit/file-map.md",
+    "docs/nexus-audit/merge-plan.md",
+    "docs/nexus-audit/ADRs.md",
+    "docs/nexus-audit/checkpoint.md",
+    "Package manifest cotejado; requirements SHA256 626FFA08C4324C17708F45660ACB9A0BD4FE3929B7B66A5D90F01C016A4A209C",
+    "Axx.exe SHA256 007C25D7C33C60F684CD76562549EE2A7CC5B4D658FD1E3B116AF19A61A67587"
+  ],
+  "added_requirements": [],
+  "requirements": [
+    {
+      "id": "F-001",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-002",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-003",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-004",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-005",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-006",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-007",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-008",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-009",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-010",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-011",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-012",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-013",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-014",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-015",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-016",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-017",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-018",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-019",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-020",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-021",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-022",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-023",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-024",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-025",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-026",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-027",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-028",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-029",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-030",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-031",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-032",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-033",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-034",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-035",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-036",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-037",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-038",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-039",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-040",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-041",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-042",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-043",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-044",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-045",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-046",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-047",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-048",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-049",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-050",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-051",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-052",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-053",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-054",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-055",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-056",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-057",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-058",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-059",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-060",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-061",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-062",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-063",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-064",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "F-065",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-001",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-002",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-003",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-004",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-005",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-006",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-007",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-008",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-009",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-010",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-011",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-012",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-013",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-014",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-015",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-016",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-017",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-018",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-019",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-020",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-021",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-022",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-023",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-024",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-025",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-026",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-027",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-028",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-029",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-030",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-031",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-032",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-033",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-034",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-035",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-036",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-037",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-038",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-039",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-040",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-041",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-042",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-043",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-044",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-045",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-046",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-047",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-048",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-049",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-050",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-051",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-052",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-053",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "C-054",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-001",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-002",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-003",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-004",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-005",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-006",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-007",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-008",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-009",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-010",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-011",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-012",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-013",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-014",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-015",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-016",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-017",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-018",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-019",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "K-020",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-001",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-002",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-003",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-004",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-005",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-006",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-007",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-008",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-009",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-010",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-011",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-012",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-013",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-014",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-015",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-016",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-017",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-018",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-019",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-020",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-021",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-022",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-023",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-024",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-025",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-026",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-027",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-028",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-029",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-030",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-031",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-032",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-033",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-034",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-035",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-036",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-037",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "S-038",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-001",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-002",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-003",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-004",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-005",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-006",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-007",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-008",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-009",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-010",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-011",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-012",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-013",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-014",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-015",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-016",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-017",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-018",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-019",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-020",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-021",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-022",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-023",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "I-024",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-001",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-002",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-003",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-004",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-005",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-006",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-007",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-008",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-009",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-010",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-011",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-012",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-013",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-014",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-015",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-016",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-017",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-018",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-019",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-020",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-021",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-022",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-023",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "D-024",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-001",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-002",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-003",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-004",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-005",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-006",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-007",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-008",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-009",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-010",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-011",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-012",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-013",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-014",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-015",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-016",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-017",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-018",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-019",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-020",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-021",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-022",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-023",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-024",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-025",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-026",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-027",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-028",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-029",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-030",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    },
+    {
+      "id": "B-031",
+      "status": "UNASSESSED",
+      "code_refs": [],
+      "test_refs": [],
+      "evidence_refs": [
+        "AUDIT-BASELINE"
+      ],
+      "dependencies": [],
+      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
+      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
+      "gap": "Evidencia individual insuficiente para clasificar.",
+      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+    }
+  ],
+  "gates": [
+    {
+      "id": "G0",
+      "objective": "Baseline/preconvergencia",
+      "rollback": "Sin cambios producción; preservar refs/diffs.",
+      "acceptance": "Snapshot ramas/dirty/runtime y tests con resultados exactos.",
+      "owner": "Integrador; reviewer independiente; owner humano coordina entrega",
+      "budget": "No gasto externo/hardware sin límite y autorización",
+      "checkpoint": "docs/nexus-audit/checkpoint.md y test-ledger",
+      "requirement_ids": [],
+      "files": [
+        "docs/nexus-audit/*"
+      ],
+      "dependencies": [],
+      "tests": [
+        "tests focales source",
+        "companion final integrado"
+      ],
+      "blockers": [
+        "dirty source",
+        "base candidata",
+        "runtime mismatch"
+      ]
+    },
+    {
+      "id": "G1",
+      "objective": "Contratos comunes y autoridad",
+      "rollback": "Flag off, migración aditiva, compatibilidad legacy.",
+      "acceptance": "Canales comparten operation ID/principal/grant/cancel/receipt; dictado no ejecuta.",
+      "owner": "Integrador; reviewer independiente; owner humano coordina entrega",
+      "budget": "No gasto externo/hardware sin límite y autorización",
+      "checkpoint": "docs/nexus-audit/checkpoint.md y test-ledger",
+      "requirement_ids": [],
+      "files": [
+        "backend/commands.py",
+        "backend/actions/executor.py",
+        "backend/connect/registry.py",
+        "backend/server.py"
+      ],
+      "dependencies": [
+        "G0"
+      ],
+      "tests": [
+        "cross-channel",
+        "approval",
+        "duplicate ID",
+        "dictation/cancel"
+      ],
+      "blockers": [
+        "entrypoints pendientes"
+      ]
+    },
+    {
+      "id": "G2",
+      "objective": "Durabilidad/EventHub/TaskGraph/Continuity",
+      "rollback": "Schema aditivo; preservar journals.",
+      "acceptance": "Recovery/dedupe/fencing/revocation sin doble efecto.",
+      "owner": "Integrador; reviewer independiente; owner humano coordina entrega",
+      "budget": "No gasto externo/hardware sin límite y autorización",
+      "checkpoint": "docs/nexus-audit/checkpoint.md y test-ledger",
+      "requirement_ids": [],
+      "files": [
+        "backend/agents/events.py",
+        "backend/agents/task_graph.py",
+        "backend/agents/continuity.py",
+        "backend/agents/scheduler.py"
+      ],
+      "dependencies": [
+        "G0",
+        "G1"
+      ],
+      "tests": [
+        "restart",
+        "fault",
+        "UNKNOWN",
+        "revocation"
+      ],
+      "blockers": [
+        "atomicidad no verificada"
+      ]
+    },
+    {
+      "id": "G3",
+      "objective": "Flujo OMNIS→memory→action→Magic Pen→document→mobile",
+      "rollback": "Fixtures aislados; reconcile UNKNOWN antes de retry.",
+      "acceptance": "E03/E11 con hashes y verifier; aceptación física separada.",
+      "owner": "Integrador; reviewer independiente; owner humano coordina entrega",
+      "budget": "No gasto externo/hardware sin límite y autorización",
+      "checkpoint": "docs/nexus-audit/checkpoint.md y test-ledger",
+      "requirement_ids": [],
+      "files": [
+        "backend/magic_pen.py",
+        "backend/spatial/*",
+        "backend/memory/*",
+        "backend/mobile/*"
+      ],
+      "dependencies": [
+        "G1",
+        "G2"
+      ],
+      "tests": [
+        "E03",
+        "E11",
+        "browser/native separados"
+      ],
+      "blockers": [
+        "no probado"
+      ]
+    },
+    {
+      "id": "G4",
+      "objective": "Acts/Guardian/memoria/atención",
+      "rollback": "Acts no tiene autoridad.",
+      "acceptance": "Core autoriza y ejecuta; memoria scoped/revocada.",
+      "owner": "Integrador; reviewer independiente; owner humano coordina entrega",
+      "budget": "No gasto externo/hardware sin límite y autorización",
+      "checkpoint": "docs/nexus-audit/checkpoint.md y test-ledger",
+      "requirement_ids": [],
+      "files": [
+        "backend/agents/act_inference.py",
+        "backend/agents/task_graph.py",
+        "backend/action_learning.py",
+        "backend/memory/*"
+      ],
+      "dependencies": [
+        "G1",
+        "G2",
+        "G3"
+      ],
+      "tests": [
+        "handoff/revoke/budget/review"
+      ],
+      "blockers": [
+        "Guardian universal no localizado"
+      ]
+    },
+    {
+      "id": "G5",
+      "objective": "54 conectores y SDK",
+      "rollback": "Desactivar sin borrar Vault/grants/cursor/receipts.",
+      "acceptance": "Scopes/quotas/revoke/sync/verify por operación y servicio.",
+      "owner": "Integrador; reviewer independiente; owner humano coordina entrega",
+      "budget": "No gasto externo/hardware sin límite y autorización",
+      "checkpoint": "docs/nexus-audit/checkpoint.md y test-ledger",
+      "requirement_ids": [
+        "C-001",
+        "C-002",
+        "C-003",
+        "C-004",
+        "C-005",
+        "C-006",
+        "C-007",
+        "C-008",
+        "C-009",
+        "C-010",
+        "C-011",
+        "C-012",
+        "C-013",
+        "C-014",
+        "C-015",
+        "C-016",
+        "C-017",
+        "C-018",
+        "C-019",
+        "C-020",
+        "C-021",
+        "C-022",
+        "C-023",
+        "C-024",
+        "C-025",
+        "C-026",
+        "C-027",
+        "C-028",
+        "C-029",
+        "C-030",
+        "C-031",
+        "C-032",
+        "C-033",
+        "C-034",
+        "C-035",
+        "C-036",
+        "C-037",
+        "C-038",
+        "C-039",
+        "C-040",
+        "C-041",
+        "C-042",
+        "C-043",
+        "C-044",
+        "C-045",
+        "C-046",
+        "C-047",
+        "C-048",
+        "C-049",
+        "C-050",
+        "C-051",
+        "C-052",
+        "C-053",
+        "C-054"
+      ],
+      "files": [
+        "backend/connect/*",
+        "backend/mcp_host/*",
+        "backend/inference/vault.py"
+      ],
+      "dependencies": [
+        "G1",
+        "G2"
+      ],
+      "tests": [
+        "sandbox/auth/quota/revoke/readback"
+      ],
+      "blockers": [
+        "54 contratos/cuentas pendientes"
+      ]
+    },
+    {
+      "id": "G6",
+      "objective": "Voz/percepción/creación/productividad",
+      "rollback": "Flags por capability y consentimiento capture.",
+      "acceptance": "Fresh source/citation; dictado no ejecuta.",
+      "owner": "Integrador; reviewer independiente; owner humano coordina entrega",
+      "budget": "No gasto externo/hardware sin límite y autorización",
+      "checkpoint": "docs/nexus-audit/checkpoint.md y test-ledger",
+      "requirement_ids": [
+        "F-001",
+        "F-002",
+        "F-003",
+        "F-004",
+        "F-005",
+        "F-006",
+        "F-007",
+        "F-008",
+        "F-009",
+        "F-010",
+        "F-011",
+        "F-012",
+        "F-013",
+        "F-014",
+        "F-015",
+        "F-016",
+        "F-017",
+        "F-018",
+        "F-019",
+        "F-020",
+        "F-021",
+        "F-022",
+        "F-023",
+        "F-024",
+        "F-025",
+        "F-026",
+        "F-027",
+        "F-028",
+        "F-029",
+        "F-030",
+        "F-031",
+        "F-032",
+        "F-033",
+        "F-034",
+        "F-035",
+        "F-036",
+        "F-037",
+        "F-038",
+        "F-039",
+        "F-040",
+        "F-041",
+        "F-042",
+        "F-043",
+        "F-044",
+        "F-045",
+        "F-046",
+        "F-047",
+        "F-048",
+        "F-049",
+        "F-050",
+        "F-051",
+        "F-052",
+        "F-053",
+        "F-054",
+        "F-055",
+        "F-056",
+        "F-057"
+      ],
+      "files": [
+        "backend/computer_vision.py",
+        "backend/speech/*",
+        "backend/agents/live_guide.py"
+      ],
+      "dependencies": [
+        "G1",
+        "G3",
+        "G4"
+      ],
+      "tests": [
+        "voice/dictation/guide/provenance"
+      ],
+      "blockers": [
+        "visual/native pendiente"
+      ]
+    },
+    {
+      "id": "G7",
+      "objective": "Distribución/automatización/evolución",
+      "rollback": "Scheduler apagable; reconcile UNKNOWN.",
+      "acceptance": "Offline/restart/fencing; sin efectos no aprobados.",
+      "owner": "Integrador; reviewer independiente; owner humano coordina entrega",
+      "budget": "No gasto externo/hardware sin límite y autorización",
+      "checkpoint": "docs/nexus-audit/checkpoint.md y test-ledger",
+      "requirement_ids": [],
+      "files": [
+        "backend/agents/continuity.py",
+        "backend/mobile/gateway.py",
+        "backend/workspaces/*"
+      ],
+      "dependencies": [
+        "G2",
+        "G4",
+        "G5"
+      ],
+      "tests": [
+        "reboot/reconnect/soak/physical"
+      ],
+      "blockers": [
+        "físico/soak falta"
+      ]
+    },
+    {
+      "id": "G8",
+      "objective": "UI/avatar/Notch/renderer/performance",
+      "rollback": "Preservar design hashes; rollback candidate.",
+      "acceptance": "Sin estados/efectos duplicados; native UI/perf y companion.",
+      "owner": "Integrador; reviewer independiente; owner humano coordina entrega",
+      "budget": "No gasto externo/hardware sin límite y autorización",
+      "checkpoint": "docs/nexus-audit/checkpoint.md y test-ledger",
+      "requirement_ids": [],
+      "files": [
+        "1.AXX/scripts/notch/*",
+        "1.AXX/scripts/agents/*",
+        "src-tauri/src/*",
+        "mobile/*"
+      ],
+      "dependencies": [
+        "G3",
+        "G4",
+        "G7"
+      ],
+      "tests": [
+        "native visual/function",
+        "companion"
+      ],
+      "blockers": [
+        "Notch dirty aislado"
+      ]
+    },
+    {
+      "id": "G9",
+      "objective": "Aceptación independiente/promoción",
+      "rollback": "Bloquear si receipts/hash divergen; rollback ensayado.",
+      "acceptance": "Matriz, holdout, soak exacto, Windows/Android, companion, restore.",
+      "owner": "Integrador; reviewer independiente; owner humano coordina entrega",
+      "budget": "No gasto externo/hardware sin límite y autorización",
+      "checkpoint": "docs/nexus-audit/checkpoint.md y test-ledger",
+      "requirement_ids": [],
+      "files": [
+        "scripts/release.py",
+        "scripts/validate_companion.py",
+        "docs/mobile/*"
+      ],
+      "dependencies": [
+        "G0-G8"
+      ],
+      "tests": [
+        "acceptance + independent review"
+      ],
+      "blockers": [
+        "no candidate/release approval"
+      ]
+    }
+  ]
+}
