@@ -12,9 +12,15 @@ Enforces Invariants:
 """
 from __future__ import annotations
 
+from copy import deepcopy
+from pathlib import Path
+import threading
 from typing import Any
 
+from backend.actions.execution_contract import resolve_mode
+from backend.actions.tools import get_tool
 from backend.agents.bindings import ConversationBindingService
+from backend.agents.context import canonical, identifier
 from backend.agents.events import EventHub
 from backend.agents.handoffs import (
     attenuate_handoff_grants,
@@ -28,6 +34,9 @@ from backend.agents.task_graph import TaskGraphEngine
 
 class ApprovalRequiredPendingError(PermissionError):
     """Raised when attempting to dispatch a sensitive operation before its approval card is resolved (E2E-14)."""
+
+
+TASK_APPROVAL_TTL_MS = 300_000  # Match the catalog review window.
 
 
 class MultiAgentOrchestrator:
@@ -49,6 +58,7 @@ class MultiAgentOrchestrator:
         self.context_enabled = context_enabled or (lambda: False)
         self.handoffs: dict[str, dict[str, Any]] = {}
         self.pending_approvals: dict[str, dict[str, Any]] = {}
+        self._approval_lock = threading.RLock()
         self.active_runs: dict[str, dict[str, Any]] = {}
 
     def start_run(
@@ -178,6 +188,30 @@ class MultiAgentOrchestrator:
         )
         return self.handoffs[validated['handoff_id']]
 
+    def request_task_approval(self, *, conversation_id: str, run_id: str, task_id: str,
+                              agent_id: str, operation_id: str, tool_name: str, risk_class: str,
+                              parameters: dict[str, Any] | None = None,
+                              delivery_mode: str | None = None) -> dict[str, Any]:
+        """Bind a desktop review to the task stored by the server."""
+        if len(identifier(operation_id)) > 128:
+            raise ValueError('Operation ID exceeds the ActionExecutor limit')
+        node = self.task_graph.get_task(task_id)
+        graph = self.task_graph.get_graph(node['run_id'])
+        inputs = node['action_spec'].get('inputs', {})
+        if (run_id != node['run_id'] or conversation_id != graph['conversation_id']
+                or agent_id != node['agent_id'] or tool_name != node['action_spec'].get('tool_name')
+                or not isinstance(tool_name, str) or tool_name == 'routine.execute'
+                or not isinstance(inputs, dict) or canonical(inputs) != canonical({} if parameters is None else parameters)):
+            raise ApprovalRequiredPendingError('Approval must match the task, owner, run and registered action')
+        mode = resolve_mode(tool_name, delivery_mode)
+        self.event_hub.require_run_context(conversation_id, run_id)
+        return self.request_human_approval(
+            conversation_id=conversation_id, run_id=run_id, task_id=task_id, agent_id=agent_id,
+            operation_id=operation_id, tool_name=tool_name, risk_class=risk_class, parameters=inputs,
+            _task_binding={'delivery_mode': mode, 'graph_version': node['graph_version'],
+                           'expires_at_ms': self.event_hub.clock() + TASK_APPROVAL_TTL_MS},
+        )
+
     def request_human_approval(
         self,
         *,
@@ -189,6 +223,7 @@ class MultiAgentOrchestrator:
         tool_name: str,
         risk_class: str,
         parameters: dict[str, Any] | None = None,
+        _task_binding: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Pause a sensitive tool invocation and emit tool.prepared + approval.requested (E2E-14)."""
         card = {
@@ -199,26 +234,37 @@ class MultiAgentOrchestrator:
             'agent_id': agent_id,
             'tool_name': tool_name,
             'risk_class': risk_class,
-            'parameters': dict(parameters or {}),
+            'parameters': deepcopy(parameters or {}),
             'status': 'pending',
         }
-        self.pending_approvals[operation_id] = card
-
-        self.event_hub.publish_event(
-            conversation_id=conversation_id,
-            run_id=run_id,
-            agent_id=agent_id,
-            event_type='tool.prepared',
-            payload={'operation_id': operation_id, 'tool_name': tool_name, 'task_id': task_id},
-        )
-        self.event_hub.publish_event(
-            conversation_id=conversation_id,
-            run_id=run_id,
-            agent_id=agent_id,
-            event_type='approval.requested',
-            payload={'operation_id': operation_id, 'tool_name': tool_name, 'risk_class': risk_class},
-        )
-        return dict(card)
+        if _task_binding is not None:
+            card.update(_task_binding)
+        with self._approval_lock:
+            previous = self.pending_approvals.get(operation_id)
+            intent_keys = card.keys() - {'status', 'expires_at_ms'}
+            if previous:
+                if any(canonical(previous.get(key)) != canonical(card[key]) for key in intent_keys):
+                    raise ApprovalRequiredPendingError('Operation already has a different approval')
+                return deepcopy(previous)
+            self.event_hub.publish_event(
+                conversation_id=conversation_id,
+                run_id=run_id,
+                agent_id=agent_id,
+                event_type='tool.prepared',
+                payload={'operation_id': operation_id, 'tool_name': tool_name, 'task_id': task_id},
+            )
+            review = {'operation_id': operation_id, 'tool_name': tool_name, 'risk_class': risk_class}
+            if _task_binding is not None:
+                review.update(delivery_mode=card['delivery_mode'], expires_at_ms=card['expires_at_ms'])
+            self.event_hub.publish_event(
+                conversation_id=conversation_id,
+                run_id=run_id,
+                agent_id=agent_id,
+                event_type='approval.requested',
+                payload=review,
+            )
+            self.pending_approvals[operation_id] = card
+            return deepcopy(card)
 
     def resolve_human_approval(
         self,
@@ -227,22 +273,77 @@ class MultiAgentOrchestrator:
         approved: bool,
         actor: str = 'user',
     ) -> dict[str, Any]:
-        if operation_id not in self.pending_approvals:
-            raise LookupError(f'Pending approval not found: {operation_id}')
-        card = self.pending_approvals[operation_id]
-        card['status'] = 'approved' if approved else 'denied'
-        card['resolved_by'] = actor
+        with self._approval_lock:
+            card = self.pending_approvals.get(operation_id)
+            if not card:
+                raise LookupError(f'Pending approval not found: {operation_id}')
+            status = 'approved' if approved else 'denied'
+            if approved:
+                self._check_approval_expiry(card)
+            if 'delivery_mode' in card:
+                if card['status'] == status:
+                    return deepcopy(card)
+                if card['status'] == 'denied' and approved:
+                    raise ApprovalRequiredPendingError('A denied task approval cannot be reused')
+                if not approved and self.task_graph.get_task(card['task_id'])['dispatched']:
+                    raise ApprovalRequiredPendingError('Task already dispatched; inspect its operation before changing it')
+            self.event_hub.publish_event(
+                conversation_id=card['conversation_id'],
+                run_id=card['run_id'],
+                agent_id=card['agent_id'],
+                event_type='approval.resolved',
+                payload={'operation_id': operation_id, 'approved': approved, 'actor': actor},
+            )
+            card.update(status=status, resolved_by=actor)
+            if not approved and card['tool_name'] != 'routine.execute':
+                self.task_graph.cancel_task(card['task_id'], reason=f'Denied by {actor}')
+            return deepcopy(card)
 
-        self.event_hub.publish_event(
-            conversation_id=card['conversation_id'],
-            run_id=card['run_id'],
-            agent_id=card['agent_id'],
-            event_type='approval.resolved',
-            payload={'operation_id': operation_id, 'approved': approved, 'actor': actor},
-        )
-        if not approved and card['tool_name'] != 'routine.execute':  # routine slots are not TaskGraph nodes
-            self.task_graph.cancel_task(card['task_id'], reason=f'Denied by {actor}')
-        return dict(card)
+    def _check_approval_expiry(self, card: dict[str, Any]) -> None:
+        expires_at = card.get('expires_at_ms')
+        if expires_at is not None and self.event_hub.clock() >= expires_at:
+            raise ApprovalRequiredPendingError('Task approval has expired')
+
+    def dispatch_approved_task(self, task_id: str, *, operation_id: str | None, lease_id: str,
+                               delivery_mode: str | None) -> dict[str, Any]:
+        """Use the same approval owner and executor for an HTTP TaskGraph dispatch."""
+        node = self.task_graph.get_task(task_id)
+        if operation_id is not None:
+            identifier(operation_id)
+        operation_id = node['operation_id'] if operation_id is None else operation_id
+        with self._approval_lock:
+            card = self.pending_approvals.get(operation_id)
+            if not card or card['status'] != 'approved' or card['task_id'] != task_id or 'delivery_mode' not in card:
+                raise ApprovalRequiredPendingError('Task requires an explicit approval for its stored action')
+            mode = card['delivery_mode'] if delivery_mode is None else resolve_mode(card['tool_name'], delivery_mode)
+            if mode != card['delivery_mode']:
+                raise ApprovalRequiredPendingError('Task requires approval for this delivery mode')
+
+        def validate_admission(db):
+            if (card['status'] != 'approved' or card['run_id'] != node['run_id']
+                    or card['agent_id'] != node['agent_id'] or card['graph_version'] != node['graph_version']
+                    or card['tool_name'] != node['action_spec'].get('tool_name')
+                    or canonical(card['parameters']) != canonical(node['action_spec'].get('inputs', {}))):
+                raise ApprovalRequiredPendingError('Task no longer matches its approval')
+            self._check_approval_expiry(card)
+            self.event_hub.require_run_context(card['conversation_id'], card['run_id'],
+                                               transaction=db if shared_journal else None)
+
+        executor = self.task_graph.action_executor
+        if executor is None:
+            raise ValueError('ActionExecutor is required for approved task dispatch')
+        graph_db = self.task_graph.db_path
+        shared_journal = graph_db != ':memory:' and Path(graph_db).resolve() == Path(self.event_hub.db_path).resolve()
+        with executor.lock:
+            executor.wait_for_reads()
+            if not (executor.dynamic_tools.get(card['tool_name']) or get_tool(card['tool_name'])):
+                raise ApprovalRequiredPendingError('Approved tool is currently unavailable')
+            if executor.get_operation(operation_id) is not None:
+                raise ApprovalRequiredPendingError('Operation already exists; inspect its receipt')
+            return self.task_graph.dispatch_task_via_executor(
+                task_id, lease_id=lease_id, operation_id=operation_id, delivery_mode=mode,
+                _approval_gate=self._approval_lock, _validate_admission=validate_admission,
+            )
 
     def dispatch_approved_tool(
         self,

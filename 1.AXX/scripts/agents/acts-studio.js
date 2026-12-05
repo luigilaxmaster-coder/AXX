@@ -1434,13 +1434,15 @@
     'handoff.created': 'pasó el trabajo', 'handoff.completed': 'recibió el traspaso', 'tool.dispatched': 'usó una herramienta',
     'approval.requested': 'pide tu aprobación', 'approval.resolved': 'aprobación resuelta'};
   const EVENT_STATE = {'run.started': 'working', 'run.completed': 'completed', 'run.failed': 'failed', 'approval.requested': 'awaiting_approval'};
+  const DELIVERY_MODE_LABEL = {background: 'Segundo plano', foreground: 'Primer plano', isolated: 'Aislado'};
   // One readable row per event: who, what (in words), when; the raw type stays visible for diagnosis.
   function eventRow(ev) {
     const type = ev.type || ev.event_type || 'evento';
     const p = ev.payload || {};
     const name = state.acts.find(a => a.agent_id === ev.agent_id)?.name || ev.agent_id || 'AXX';
     const to = p.to_agent_id && (state.acts.find(a => a.agent_id === p.to_agent_id)?.name || p.to_agent_id);
-    const detail = to ? '→ ' + to : (p.model || p.tool_id || p.verdict || p.kind || '');
+    const review = type === 'approval.requested' && DELIVERY_MODE_LABEL[p.delivery_mode];
+    const detail = review ? `${p.tool_name} · ${review}` : (to ? '→ ' + to : (p.model || p.tool_id || p.verdict || p.kind || ''));
     const ms = ev.ts_ms || ev.created_at_ms || ev.timestamp_ms;
     const row = el('div', {className: 'axx-acts-activity-item'},
       el('strong', {textContent: name}), ' ', el('span', {textContent: EVENT_LABEL[type] || type}),

@@ -1582,19 +1582,13 @@ class EvolutionHTTP:
             return True
         if path == '/axx-api/agents/v1/runs/execute-task':
             task_id = body['task_id']
-            node = self.rt.task_graph.get_task(task_id)
-            approval = self.rt.orchestrator.pending_approvals.get(body.get('operation_id', node['operation_id']))
-            if (not approval or approval['status'] != 'approved' or approval['task_id'] != task_id
-                    or approval['tool_name'] != node['action_spec'].get('tool_name')
-                    or approval['parameters'] != node['action_spec'].get('inputs', {})):
-                raise PermissionError('Task requires explicit approval bound to its operation, tool and parameters')
             lease_id = body.get('lease_id', f'lease-{task_id}')
             verifier_id = body.get('verifier_agent_id', 'axx-verifier')
-            verifying_node = self.rt.task_graph.dispatch_task_via_executor(
+            verifying_node = self.rt.orchestrator.dispatch_approved_task(
                 task_id,
                 lease_id=lease_id,
                 delivery_mode=body.get('delivery_mode'),
-                operation_id=approval['operation_id'],
+                operation_id=body.get('operation_id'),
             )
             if verifying_node['state'] == 'verifying':
                 verdict = self.rt.verifier.verify_task(verifying_node, verifier_agent_id=verifier_id)
@@ -1631,7 +1625,7 @@ class EvolutionHTTP:
             self.handler._send_json(200, res)
             return True
         if path == '/axx-api/agents/v1/approvals/request':
-            card = self.rt.orchestrator.request_human_approval(
+            card = self.rt.orchestrator.request_task_approval(
                 conversation_id=body['conversation_id'],
                 run_id=body['run_id'],
                 task_id=body['task_id'],
@@ -1640,6 +1634,7 @@ class EvolutionHTTP:
                 tool_name=body['tool_name'],
                 risk_class=body.get('risk_class', 'write_workspace'),
                 parameters=body.get('parameters'),
+                delivery_mode=body.get('delivery_mode'),
             )
             self.handler._send_json(200, {'approval': card})
             return True

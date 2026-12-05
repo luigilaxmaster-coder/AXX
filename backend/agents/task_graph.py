@@ -9,7 +9,8 @@ Enforces Invariants:
 from __future__ import annotations
 
 from collections import deque
-from contextlib import closing
+from collections.abc import Callable
+from contextlib import AbstractContextManager, closing, nullcontext
 import copy
 import hashlib
 import json
@@ -574,6 +575,7 @@ class TaskGraphEngine:
         *,
         lease_id: str,
         operation_id: str | None = None,
+        _validate_admission: Callable[[sqlite3.Connection], None] | None = None,
     ) -> dict[str, Any]:
         """Transition ready -> leased -> running, persisting operation_id BEFORE dispatch (I-03)."""
         _validate_id(task_id, 'task_id')
@@ -602,6 +604,12 @@ class TaskGraphEngine:
                 attempt = int(row['attempt']) + 1
                 if attempt > int(row['max_attempts']):
                     raise TaskGraphError(f'Task {task_id} exceeded max_attempts={row["max_attempts"]}')
+                if _validate_admission is not None:
+                    previous = db.execute('SELECT 1 FROM task_graph_nodes WHERE operation_id=? AND task_id<>? LIMIT 1',
+                                          (op_id, task_id)).fetchone()
+                    if previous:
+                        raise PermissionError('Operation is already bound to another task')
+                    _validate_admission(db)
                 db.execute(
                     '''
                     UPDATE task_graph_nodes
@@ -627,6 +635,8 @@ class TaskGraphEngine:
         lease_id: str,
         delivery_mode: str | None = None,
         operation_id: str | None = None,
+        _approval_gate: AbstractContextManager | None = None,
+        _validate_admission: Callable[[sqlite3.Connection], None] | None = None,
     ) -> dict[str, Any]:
         """Dispatch an approved graph action through ActionExecutor."""
         if self.action_executor is None:
@@ -638,7 +648,9 @@ class TaskGraphEngine:
             raise TaskGraphError(f'Task {task_id} has no registered tool_name for ActionExecutor')
         # A rejected delivery mode must leave the task available for its first valid dispatch.
         mode = resolve_mode(tool_name, delivery_mode)
-        node = self.lease_and_start_task(task_id, lease_id=lease_id, operation_id=operation_id)
+        with _approval_gate if _approval_gate is not None else nullcontext():
+            node = self.lease_and_start_task(task_id, lease_id=lease_id, operation_id=operation_id,
+                                             _validate_admission=_validate_admission)
         receipt = self.action_executor.execute_action(
             tool_name,
             inputs,

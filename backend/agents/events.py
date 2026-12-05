@@ -252,19 +252,32 @@ class EventHub:
 
     def run_context(self, conversation_id: str, run_id: str) -> dict[str, Any]:
         """Recover a run's original binding; capture only genuinely new admission."""
-        runtime_context.identifier(run_id)
         with self.lock, self._connect() as db, db:
             db.execute('BEGIN')
-            row = db.execute('SELECT * FROM runtime_run_bindings WHERE conversation_id=? AND run_id=?',
-                             (conversation_id, run_id)).fetchone()
-            if row:
-                if row['retired']:
-                    raise RuntimeEventValidationError('MEMORY_REVOKED: run content was retired')
-                return runtime_context.validate(db, conversation_id, runtime_context.row_binding(row))
-            if db.execute('SELECT 1 FROM runtime_events WHERE conversation_id=? AND run_id=? LIMIT 1',
-                          (conversation_id, run_id)).fetchone():
-                raise RuntimeEventValidationError('LEGACY_CONTEXT_UNATTRIBUTED: existing run requires manual reconciliation')
-            return runtime_context.capture(db, conversation_id)
+            return self._read_run_context(db, conversation_id, run_id, require_binding=False)
+
+    def require_run_context(self, conversation_id: str, run_id: str, *, transaction=None) -> dict[str, Any]:
+        """Validate an admitted run, optionally inside the shared journal's write transaction."""
+        if transaction is not None:
+            return self._read_run_context(transaction, conversation_id, run_id, require_binding=True)
+        with self.lock, self._connect() as db, db:
+            db.execute('BEGIN')
+            return self._read_run_context(db, conversation_id, run_id, require_binding=True)
+
+    @staticmethod
+    def _read_run_context(db, conversation_id: str, run_id: str, *, require_binding: bool) -> dict[str, Any]:
+        runtime_context.identifier(run_id)
+        row = db.execute('SELECT * FROM runtime_run_bindings WHERE conversation_id=? AND run_id=?',
+                         (conversation_id, run_id)).fetchone()
+        if row:
+            if row['retired']:
+                raise RuntimeEventValidationError('MEMORY_REVOKED: run content was retired')
+            return runtime_context.validate(db, conversation_id, runtime_context.row_binding(row))
+        if require_binding or db.execute(
+                'SELECT 1 FROM runtime_events WHERE conversation_id=? AND run_id=? LIMIT 1',
+                (conversation_id, run_id)).fetchone():
+            raise RuntimeEventValidationError('LEGACY_CONTEXT_UNATTRIBUTED: existing run requires manual reconciliation')
+        return runtime_context.capture(db, conversation_id)
 
     def context_snapshot(self, conversation_id: str, *, event_context: dict[str, Any],
                          limit: int = 32) -> dict[str, Any]:
