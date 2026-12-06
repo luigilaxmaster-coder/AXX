@@ -26,6 +26,7 @@ class ActsHttpAdmissionTests(unittest.TestCase):
         server, self.chats, _, self.executor, _, _ = services
         self.runtime = server.evolution_runtime
         self.runtime.flags.set_flag('team_chat_v1', True, reason='isolated Acts admission fixture')
+        self.runtime.flags.set_flag('agent_profiles_v1', True, reason='isolated Acts profile fixture')
         self.client = _HttpTestClient(server.server_port, server.host_token)
         _grant_fixture_artifact_writer(self.runtime, self.executor.workspace_root, 'axx-builder')
         self.params = {'path': 'artifact.txt', 'content': 'approved text'}
@@ -129,6 +130,24 @@ class ActsHttpAdmissionTests(unittest.TestCase):
         with patch.object(tool, 'verify_preconditions', side_effect=revoke_after_preconditions):
             self.execute(status=403)
         self.assert_unstarted()
+
+    def test_lease_transaction_rechecks_feature_flags_after_preflight(self):
+        self.approve()
+        tool = get_tool('file_artifact_writer')
+        preconditions = tool.verify_preconditions
+
+        for flag in ('team_chat_v1', 'agent_profiles_v1'):
+            with self.subTest(flag=flag):
+                def disable_after_preconditions(inputs):
+                    result = preconditions(inputs)
+                    self.assertTrue(result[0])
+                    self.runtime.flags.set_flag(flag, False, reason='isolated dispatch gate fixture')
+                    return result
+
+                with patch.object(tool, 'verify_preconditions', side_effect=disable_after_preconditions):
+                    self.execute(status=403)
+                self.assert_unstarted()
+                self.runtime.flags.set_flag(flag, True, reason='restore isolated dispatch gate fixture')
 
     def test_disabled_catalog_and_expired_grant_reject_before_attempt(self):
         self.approve()

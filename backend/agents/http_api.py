@@ -153,6 +153,7 @@ class EvolutionHttpRuntime:
             context_enabled=context_enabled,
             command_service=self.command_service,
             act_authority=self.acts,
+            feature_flags=self.flags,
         )
         self.routines = AutonomousRoutineService(
             self.db_path,

@@ -201,19 +201,23 @@ class EvolutionFeatureFlags:
                 self._persistent_conn.close()
                 self._persistent_conn = None
 
-    def is_enabled(self, flag_id: str) -> bool:
+    def is_enabled(self, flag_id: str, *, transaction: sqlite3.Connection | None = None) -> bool:
         if flag_id not in EVOLUTION_FLAG_SPECS:
             raise ValueError(f'Unknown Evolution 3.0 feature flag: {flag_id}')
+        if transaction is not None:
+            return self._read_enabled(transaction, flag_id)
         with self.lock, self._connect() as db:
-            row = db.execute(
-                'SELECT enabled FROM evolution_feature_flags WHERE flag_id=?',
-                (flag_id,),
-            ).fetchone()
-            return bool(row and row['enabled'] == 1)
+            return self._read_enabled(db, flag_id)
 
-    def require_enabled_for_new_dispatch(self, flag_id: str) -> None:
+    @staticmethod
+    def _read_enabled(db: sqlite3.Connection, flag_id: str) -> bool:
+        row = db.execute('SELECT enabled FROM evolution_feature_flags WHERE flag_id=?', (flag_id,)).fetchone()
+        return bool(row and row['enabled'] == 1)
+
+    def require_enabled_for_new_dispatch(self, flag_id: str, *, transaction: sqlite3.Connection | None = None) -> None:
         """Gate new dispatches when flag is OFF; never called to kill already-dispatched work."""
-        if not self.is_enabled(flag_id):
+        enabled = self.is_enabled(flag_id, transaction=transaction) if transaction is not None else self.is_enabled(flag_id)
+        if not enabled:
             spec = EVOLUTION_FLAG_SPECS.get(flag_id, {})
             raise FeatureDisabledError(
                 f"FEATURE_DISABLED: '{flag_id}' (Phase {spec.get('phase')}, Gate {spec.get('gate')}) is disabled."

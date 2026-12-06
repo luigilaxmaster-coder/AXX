@@ -53,6 +53,7 @@ class MultiAgentOrchestrator:
         context_enabled=None,
         command_service=None,
         act_authority=None,
+        feature_flags=None,
     ):
         self.task_graph = task_graph
         self.event_hub = event_hub
@@ -61,6 +62,7 @@ class MultiAgentOrchestrator:
         self.context_enabled = context_enabled or (lambda: False)
         self.command_service = command_service
         self.act_authority = act_authority
+        self.feature_flags = feature_flags
         self.handoffs: dict[str, dict[str, Any]] = {}
         self.pending_approvals: dict[str, dict[str, Any]] = {}
         self._approval_lock = threading.RLock()
@@ -221,6 +223,9 @@ class MultiAgentOrchestrator:
         binding = {'delivery_mode': mode, 'graph_version': node['graph_version'],
                    'expires_at_ms': self.event_hub.clock() + TASK_APPROVAL_TTL_MS}
         if tool_name == 'file_artifact_writer':
+            if self.feature_flags is not None:
+                self.feature_flags.require_enabled_for_new_dispatch('team_chat_v1')
+                self.feature_flags.require_enabled_for_new_dispatch('agent_profiles_v1')
             contract, _, fingerprint = self._artifact_write_review(agent_id, tool_name, inputs, mode)
             risk_class = 'workspace_write'
             binding.update(capability_id=contract['id'], capability_version=contract['version'],
@@ -347,6 +352,10 @@ class MultiAgentOrchestrator:
             self._check_approval_expiry(card)
             self.event_hub.require_run_context(card['conversation_id'], card['run_id'],
                                                transaction=db if shared_journal else None)
+            if self.feature_flags is not None:
+                self.feature_flags.require_enabled_for_new_dispatch('team_chat_v1', transaction=db if shared_flags else None)
+                if contract is not None:
+                    self.feature_flags.require_enabled_for_new_dispatch('agent_profiles_v1', transaction=db if shared_flags else None)
             if contract is not None:
                 live_authority = self.act_authority.artifact_write_authority(
                     card['agent_id'], contract['target'], mode, transaction=db,
@@ -359,6 +368,8 @@ class MultiAgentOrchestrator:
             raise ValueError('ActionExecutor is required for approved task dispatch')
         graph_db = self.task_graph.db_path
         shared_journal = graph_db != ':memory:' and Path(graph_db).resolve() == Path(self.event_hub.db_path).resolve()
+        shared_flags = (self.feature_flags is not None and graph_db != ':memory:'
+                        and Path(graph_db).resolve() == Path(self.feature_flags.db_path).resolve())
         contract = authority = expected_artifact = None
         with executor.lock:
             executor.wait_for_reads()
