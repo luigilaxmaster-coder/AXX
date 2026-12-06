@@ -18,6 +18,7 @@ from backend.connect.provider import CodexProvider
 from backend.connect.service import ConnectService
 from backend.memory.procedural_memory import ProceduralMemory
 from backend.tests.test_acts_inference import _Server, act_spec, CANONICAL_AXX_FORMS
+from backend.tests.test_evolution3_full_functional_audit import _grant_fixture_artifact_writer
 
 
 def main():
@@ -47,6 +48,7 @@ def main():
         cid = srv.chats.mutate('create', {'title': 'Owned OMNIS Codex acceptance'})['id']
         profile = act_spec('codex-recipient', 'Codex acceptance recipient', CANONICAL_AXX_FORMS[0], 'axx-connect', args.model)
         srv.rt.registry.create_profile(profile)
+        _grant_fixture_artifact_writer(srv.rt, srv.executor.workspace_root, 'original-owner', relative_path='first.txt')
         def request(path, body):
             code, value = srv.api.request('POST', path, body)
             assert code == 200, {'http_status': code, 'body': value}

@@ -185,6 +185,7 @@ class AgentRegistry:
                         expires_at_ms INTEGER,
                         granted_by TEXT NOT NULL,
                         revision INTEGER NOT NULL DEFAULT 1 CHECK(revision > 0),
+                        issuance TEXT NOT NULL DEFAULT '',
                         CHECK(json_valid(operation_kinds_json))
                     );
                     CREATE INDEX IF NOT EXISTS idx_agent_perm_agent ON agent_permissions(agent_id);
@@ -233,6 +234,9 @@ class AgentRegistry:
                     '''
                 )
                 # Acts 3.1 additive migrations
+                db.execute('BEGIN IMMEDIATE')
+                if 'issuance' not in {r[1] for r in db.execute('PRAGMA table_info(agent_permissions)')}:
+                    db.execute("ALTER TABLE agent_permissions ADD COLUMN issuance TEXT NOT NULL DEFAULT ''")
                 if 'behavior_json' not in {r[1] for r in db.execute('PRAGMA table_info(agent_profiles)')}:
                     db.execute("ALTER TABLE agent_profiles ADD COLUMN behavior_json TEXT NOT NULL DEFAULT '{}'")
                 if 'team_meta_json' not in {r[1] for r in db.execute('PRAGMA table_info(agent_teams)')}:
@@ -579,8 +583,8 @@ class AgentRegistry:
                     '''
                     INSERT OR REPLACE INTO agent_permissions
                         (grant_id, agent_id, tool_id, resource_pattern, operation_kinds_json,
-                         approval_mode, expires_at_ms, granted_by, revision)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+                         approval_mode, expires_at_ms, granted_by, revision, issuance)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
                     ''',
                     (
                         grant_id,
@@ -591,6 +595,7 @@ class AgentRegistry:
                         approval_mode,
                         int(expires_at_ms) if expires_at_ms is not None else None,
                         str(granted_by)[:120],
+                        uuid.uuid4().hex,
                     ),
                 )
                 db.execute('COMMIT')
@@ -633,6 +638,28 @@ class AgentRegistry:
                     'granted_by': r['granted_by'],
                 })
             return result
+
+    def workspace_authority(self, agent_id: str, *, transaction=None) -> dict[str, Any]:
+        """Read the profile and live workspace grants from one registry snapshot."""
+        _check_id(agent_id, 'agent_id')
+        if transaction is not None:
+            return self._read_workspace_authority(transaction, agent_id)
+        with self.lock, self._connect() as db, db:
+            db.execute('BEGIN')
+            return self._read_workspace_authority(db, agent_id)
+
+    def _read_workspace_authority(self, db, agent_id):
+        profile = db.execute('SELECT revision, enabled, draining, workspace_json FROM agent_profiles WHERE agent_id=?',
+                             (agent_id,)).fetchone()
+        if profile is None:
+            raise AgentNotFoundError(f'AgentProfile not found: {agent_id}')
+        grants = db.execute('''SELECT grant_id, issuance, resource_pattern, operation_kinds_json, approval_mode, expires_at_ms
+                               FROM agent_permissions WHERE agent_id=? AND tool_id='axx.computer'
+                               AND (expires_at_ms IS NULL OR expires_at_ms>?) ORDER BY grant_id''',
+                            (agent_id, self.clock())).fetchall()
+        return {'revision': profile['revision'], 'enabled': bool(profile['enabled']),
+                'draining': bool(profile['draining']), 'workspace': json.loads(profile['workspace_json']),
+                'grants': [dict(grant) for grant in grants]}
 
     def create_team(
         self,

@@ -647,6 +647,7 @@ class TaskGraphEngine:
         operation_id: str | None = None,
         _approval_gate: AbstractContextManager | None = None,
         _validate_admission: Callable[[sqlite3.Connection], None] | None = None,
+        _expected_artifact: tuple[str, str] | None = None,
     ) -> dict[str, Any]:
         """Dispatch an approved graph action through ActionExecutor."""
         if self.action_executor is None:
@@ -665,8 +666,9 @@ class TaskGraphEngine:
             self._active_dispatches[task_id] = cancelled
         try:
             try:
+                pin = {'_expected_artifact': _expected_artifact} if _expected_artifact is not None else {}
                 receipt = self.action_executor.execute_action(
-                    tool_name, inputs, operation_id=node['operation_id'], delivery_mode=mode, cancel_event=cancelled,
+                    tool_name, inputs, operation_id=node['operation_id'], delivery_mode=mode, cancel_event=cancelled, **pin,
                 )
             except Exception:
                 with self.lock:

@@ -6,11 +6,13 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 from backend.memory import task_memory
+from backend.actions.tools import get_tool
 from backend.agents.task_graph import TaskGraphEngine
 from backend.tests.test_evolution3_full_functional_audit import (
-    _HttpTestClient, _start_bound_server, _stop_bound_server,
+    _HttpTestClient, _grant_fixture_artifact_writer, _start_bound_server, _stop_bound_server,
 )
 
 
@@ -25,6 +27,7 @@ class ActsHttpAdmissionTests(unittest.TestCase):
         self.runtime = server.evolution_runtime
         self.runtime.flags.set_flag('team_chat_v1', True, reason='isolated Acts admission fixture')
         self.client = _HttpTestClient(server.server_port, server.host_token)
+        _grant_fixture_artifact_writer(self.runtime, self.executor.workspace_root, 'axx-builder')
         self.params = {'path': 'artifact.txt', 'content': 'approved text'}
         self.card = {'conversation_id': 'review-chat', 'run_id': 'review-run', 'task_id': 'review-task',
                      'agent_id': 'axx-builder', 'operation_id': 'review-op', 'tool_name': 'file_artifact_writer',
@@ -77,6 +80,87 @@ class ActsHttpAdmissionTests(unittest.TestCase):
             with self.subTest(body=body):
                 self.post('approvals/request', self.card | body, status=403)
         self.assert_unstarted()
+
+    def test_missing_or_denying_grant_keeps_review_closed(self):
+        registry = self.runtime.registry
+        self.assertTrue(registry.revoke_permission('axx-builder', 'axx-builder.files'))
+        self.post('approvals/request', self.card, status=403)
+        registry.grant_permission(grant_id='allow', agent_id='axx-builder', tool_id='axx.computer',
+                                  resource_pattern=str(self.effect), operation_kinds=['files'])
+        registry.grant_permission(grant_id='deny', agent_id='axx-builder', tool_id='axx.computer',
+                                  resource_pattern=str(self.effect), operation_kinds=['files'], approval_mode='deny')
+        self.post('approvals/request', self.card, status=403)
+        self.assert_unstarted()
+
+    def test_grant_cannot_expand_the_profile_root(self):
+        registry = self.runtime.registry
+        profile = registry.get_profile('axx-builder')
+        registry.update_profile('axx-builder', {'workspace': profile['workspace'] | {
+            'allowed_roots': [str(self.executor.workspace_root / 'subfolder')],
+        }}, expected_revision=profile['revision'])
+        self.post('approvals/request', self.card, status=403)
+        self.assert_unstarted()
+
+    def test_reissued_identical_grant_cannot_dispatch_an_older_review(self):
+        card = self.approve()
+        self.assertEqual(card['capability_id'], 'axx.artifact.write')
+        registry = self.runtime.registry
+        self.assertTrue(registry.revoke_permission('axx-builder', 'axx-builder.files'))
+        registry.grant_permission(grant_id='axx-builder.files', agent_id='axx-builder', tool_id='axx.computer',
+                                  resource_pattern=str(self.executor.workspace_root / '*'), operation_kinds=['files'])
+        self.execute(status=403)
+        self.assert_unstarted()
+        fresh = self.post('approvals/request', self.card | {'operation_id': 'fresh-review'})['approval']
+        self.assertNotEqual(card['capability_fingerprint'], fresh['capability_fingerprint'])
+        self.post('approvals/resolve', {'operation_id': 'fresh-review', 'approved': True})
+        self.assertEqual(self.execute(operation_id='fresh-review')['task']['state'], 'completed')
+
+    def test_lease_transaction_rechecks_grant_after_preflight(self):
+        self.approve()
+        tool = get_tool('file_artifact_writer')
+        preconditions = tool.verify_preconditions
+
+        def revoke_after_preconditions(inputs):
+            result = preconditions(inputs)
+            self.assertTrue(result[0])
+            self.assertTrue(self.runtime.registry.revoke_permission('axx-builder', 'axx-builder.files'))
+            return result
+
+        with patch.object(tool, 'verify_preconditions', side_effect=revoke_after_preconditions):
+            self.execute(status=403)
+        self.assert_unstarted()
+
+    def test_disabled_catalog_and_expired_grant_reject_before_attempt(self):
+        self.approve()
+        entry = self.runtime.command_service.commands['axx.artifact.write']
+        entry['execution_enabled'] = False
+        self.execute(status=403)
+        self.assert_unstarted()
+        entry['execution_enabled'] = True
+        registry = self.runtime.registry
+        registry.grant_permission(grant_id='axx-builder.files', agent_id='axx-builder', tool_id='axx.computer',
+                                  resource_pattern=str(self.effect), operation_kinds=['files'],
+                                  expires_at_ms=registry.clock())
+        self.execute(status=403)
+        self.assert_unstarted()
+
+    def test_catalog_text_limit_applies_to_the_stored_task(self):
+        oversized = self.params | {'content': 'é' * 32769}
+        self.post('runs/start', {'run_id': 'oversized-run', 'conversation_id': 'review-chat', 'lead_agent_id': 'axx-builder',
+                                 'nodes': [{'task_id': 'oversized-task', 'action_spec': {
+                                     'tool_name': 'file_artifact_writer', 'inputs': oversized}}]})
+        self.post('approvals/request', self.card | {'run_id': 'oversized-run', 'task_id': 'oversized-task',
+                                                    'parameters': oversized}, status=400)
+        self.assertEqual(self.runtime.task_graph.get_task('oversized-task')['attempt'], 0)
+        self.assertIsNone(self.executor.get_operation('review-op'))
+
+    def test_changed_destination_precondition_does_not_consume_attempt(self):
+        self.approve()
+        self.effect.write_text('other owner', encoding='utf-8')
+        self.execute(status=400)
+        self.assertEqual(self.runtime.task_graph.get_task('review-task')['attempt'], 0)
+        self.assertEqual(self.effect.read_text(encoding='utf-8'), 'other owner')
+        self.assertIsNone(self.executor.get_operation('review-op'))
 
     def test_operation_id_keeps_first_review_and_does_not_change_mode(self):
         self.approve(delivery_mode='foreground')

@@ -97,7 +97,7 @@ class ActionExecutor:
         return tool.execute_cancellable(inputs, self.workspace_root, cancelled)
 
     def execute_action(self, tool_name: str, inputs: dict, operation_id: str | None = None, cancel_event=None,
-                       *, allow_parallel_read=False, delivery_mode=None) -> dict:
+                       *, allow_parallel_read=False, delivery_mode=None, _expected_artifact: tuple[str, str] | None = None) -> dict:
         try:
             mode = resolve_mode(tool_name, delivery_mode)
         except (ValueError, TypeError) as exc:
@@ -107,7 +107,9 @@ class ActionExecutor:
         with self.lock:
             if not allow_parallel_read:
                 self.wait_for_reads()
-                return self._execute_action(tool_name, inputs, operation_id, cancel_event, delivery_mode=mode)
+                pin = {'_expected_artifact': _expected_artifact} if _expected_artifact is not None else {}
+                return self._execute_action(tool_name, inputs, operation_id, cancel_event, delivery_mode=mode,
+                                            **pin)
             if self.parallel_reads >= 2:
                 raise ValueError('BUSY: two independent reads are already running')
             self.parallel_reads += 1
@@ -152,7 +154,8 @@ class ActionExecutor:
         return result
 
     def _execute_action(self, tool_name: str, inputs: dict, operation_id: str | None = None, cancel_event=None,
-                        *, allow_parallel_read=False, delivery_mode=None) -> dict:
+                        *, allow_parallel_read=False, delivery_mode=None,
+                        _expected_artifact: tuple[str, str] | None = None) -> dict:
         """Executes a registered tool with full pre- and post-condition verification."""
         if not isinstance(tool_name, str) or not isinstance(inputs, dict):
             raise ActionExecutionError('tool_name must be a string and inputs an object')
@@ -211,6 +214,12 @@ class ActionExecutor:
             inputs['path'] = str(candidate)
             if not isinstance(inputs.get('content'), str) or len(inputs['content'].encode('utf-8')) > 1024 * 1024:
                 raise ActionExecutionError('File content must be UTF-8 text within 1 MiB')
+        if _expected_artifact is not None and (tool_name != 'file_artifact_writer' or tool is not get_tool(tool_name)
+                or (inputs.get('path'), getattr(tool, 'version', None)) != _expected_artifact):
+            return {'operation_id': op_id, 'tool_name': tool_name, 'state': 'failed',
+                    'preconditions_passed': False, 'postconditions_passed': False, 'dispatch_status': 'not_attempted',
+                    'effect_status': 'not_observed', 'error': 'El destino o adaptador revisado cambió al despachar.',
+                    'duration_ms': 0, 'evidence': {}}
         existing = self.get_operation(op_id)
         if existing:
             if existing['tool_name'] != tool_name or existing['inputs'] != inputs:

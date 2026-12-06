@@ -7,6 +7,7 @@ verifies afterwards that the route which answered is the one the Act asked for.
 from __future__ import annotations
 
 import fnmatch
+import json
 import threading
 from pathlib import Path
 from typing import Any
@@ -267,6 +268,29 @@ class ActInferenceService:
                 if target is not None and not any(target == Path(r).resolve() or Path(r).resolve() in target.parents for r in roots):
                     raise PermissionError('La ruta queda fuera de allowed_roots del Act.')
         return profile
+
+    def artifact_write_authority(self, act_id: str, target: str, mode: str, *, transaction=None) -> dict[str, Any]:
+        """Return the exact Act authority for a canonical local artifact destination."""
+        try:
+            snapshot = self.registry.workspace_authority(act_id, transaction=transaction)
+        except AgentNotFoundError:
+            raise PermissionError('Se requiere un Act registrado para crear el artefacto.') from None
+        if not snapshot['enabled'] or snapshot['draining']:
+            raise PermissionError('El Act ya no está habilitado para crear el artefacto.')
+        workspace = snapshot['workspace']
+        if mode == 'foreground' and workspace.get('foreground_policy') == 'deny':
+            raise PermissionError('La política de foco del Act rechaza el modo revisado.')
+        # The catalog supplied a canonical absolute path before the lease. Keep
+        # this lookup lexical so it can also run inside the SQLite transaction.
+        path = Path(target)
+        roots = workspace.get('allowed_roots') or []
+        if not path.is_absolute() or (roots and not any(Path(root).is_absolute() and path.is_relative_to(root) for root in roots)):
+            raise PermissionError('La ruta queda fuera de allowed_roots del Act.')
+        grants = [grant for grant in snapshot['grants'] if 'files' in json.loads(grant['operation_kinds_json'])
+                  and fnmatch.fnmatchcase(target, grant['resource_pattern'])]
+        if not grants or any(grant['approval_mode'] == 'deny' for grant in grants):
+            raise PermissionError('El Act necesita un permiso axx.computer/files vigente para este destino.')
+        return {'profile_revision': snapshot['revision'], 'grants': grants}
 
     def _authorize_grant(self, act_id: str, tool_id: str, operation: str, scope: str, denied_msg: str) -> dict[str, Any]:
         try:

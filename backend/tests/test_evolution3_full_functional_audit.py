@@ -92,6 +92,17 @@ def _start_bound_server(state_path: Path, storage_dir: Path):
     return server, chats, identity, executor, commands, magic_pen
 
 
+def _grant_fixture_artifact_writer(runtime, workspace, agent_id, *, relative_path='*'):
+    from backend.tests.test_acts_inference import act_spec
+
+    runtime.registry.create_profile(act_spec(
+        agent_id, agent_id, 'Helix', 'fixture-local', 'fixture-model',
+        workspace={'runtime': 'none', 'foreground_policy': 'queue', 'allowed_roots': [str(workspace)]},
+    ))
+    return runtime.registry.grant_permission(grant_id=f'{agent_id}.files', agent_id=agent_id,
+        tool_id='axx.computer', resource_pattern=str(workspace / relative_path), operation_kinds=['files'])
+
+
 def _stop_bound_server(server, chats, identity, executor, commands, magic_pen) -> None:
     if getattr(server, 'evolution_runtime', None) is not None:
         server.evolution_runtime.close()
@@ -321,6 +332,7 @@ class Evolution3FullFunctionalAuditTests(unittest.TestCase):
                 client = _HttpTestClient(srv.server_port, srv.host_token)
 
                 # 1. Multi-agent run executing a real ActionExecutor tool (file_artifact_writer)
+                _grant_fixture_artifact_writer(srv.evolution_runtime, executor.workspace_root, 'axx-builder')
                 st_run, _ = client.request(
                     'POST',
                     '/axx-api/agents/v1/runs/start',

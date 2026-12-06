@@ -171,16 +171,23 @@ def run(page, request, appdata, output, model, cua=False):
         request('POST', '/axx-api/agents/v1/profiles', profile)
         run_id = 'omnis-native-' + uuid.uuid4().hex[:12]
         first, second = run_id + '-first', run_id + '-second'
+        actor = run_id + '-owner'
+        workspace = (appdata / 'artifacts').resolve()
+        request('POST', '/axx-api/agents/v1/profiles', profile | {'agent_id': actor, 'name': actor,
+            'workspace': profile['workspace'] | {'allowed_roots': [str(workspace)]}})
+        request('POST', '/axx-api/agents/v1/profiles/permissions/grant', {
+            'grant_id': actor + '.files', 'agent_id': actor, 'tool_id': 'axx.computer',
+            'resource_pattern': str(workspace / (first + '.txt')), 'operation_kinds': ['files'], 'approval_mode': 'ask'})
         criteria = [{'id': name, 'kind': 'text_exact', 'parameters': {'path': name + '.txt', 'text': name}}
                     for name in (first, second)]
         request('POST', '/axx-api/agents/v1/runs/start', {'run_id': run_id, 'conversation_id': cid,
-            'lead_agent_id': 'native-original', 'goal_spec': {'objective': 'Produce the two exact declared files', 'criteria': criteria},
+            'lead_agent_id': actor, 'goal_spec': {'objective': 'Produce the two exact declared files', 'criteria': criteria},
             'nodes': [{'task_id': first, 'action_spec': {'tool_name': 'file_artifact_writer', 'inputs': {'path': first + '.txt', 'content': first}}},
                 {'task_id': second, 'depends_on': [first], 'action_spec': {'criterion_id': second,
                     'command_id': 'axx.artifact.write', 'inputs': {'path': second + '.txt', 'content': second}}}]})
         operation = 'native-original-' + uuid.uuid4().hex[:12]
         request('POST', '/axx-api/agents/v1/approvals/request', {'conversation_id': cid, 'run_id': run_id,
-            'task_id': first, 'agent_id': 'native-original', 'operation_id': operation, 'tool_name': 'file_artifact_writer',
+            'task_id': first, 'agent_id': actor, 'operation_id': operation, 'tool_name': 'file_artifact_writer',
             'parameters': {'path': first + '.txt', 'content': first}})
         request('POST', '/axx-api/agents/v1/approvals/resolve', {'operation_id': operation, 'approved': True})
         prefix = request('POST', '/axx-api/agents/v1/runs/execute-task', {'task_id': first, 'operation_id': operation})['task']

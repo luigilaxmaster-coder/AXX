@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 from contextlib import ExitStack, contextmanager, nullcontext
+from copy import deepcopy
 import json
 import math
 import os
@@ -622,6 +623,26 @@ class CommandService:
                 raise ValueError('El destino debe ser nuevo y estar dentro de artifacts')
             inputs['path'] = '/'.join(parts)
         return inputs
+
+    def review_artifact_write(self, tool_name: str, inputs: dict) -> dict:
+        """Read the local artifact contract without opening a command operation."""
+        from .actions.tools import get_tool
+
+        command_id = 'axx.artifact.write'
+        with self.lock:
+            entry = self.commands.get(command_id, {})
+            tool = get_tool(tool_name)
+            if (entry.get('execution_enabled') is not True or not compensation.native_available()
+                    or self.adapters.get(command_id, {}).get('tool') != tool_name
+                    or tool is None or self.executor.dynamic_tools.get(tool_name) is not None):
+                raise PermissionError('La capacidad de creación de artefactos no está disponible.')
+            normalized = self._validate_inputs(command_id, inputs, require_new=False)
+            path = self.executor.workspace_root / normalized['path']
+            target = path.resolve()
+            if target != path:
+                raise PermissionError('El destino revisado debe ser una ruta directa dentro de artifacts.')
+            return {'id': command_id, 'version': tool.version, 'input_schema': deepcopy(entry['parameters']),
+                    'inputs': normalized, 'target': str(target)}
 
     @staticmethod
     def _recovery_view(result):

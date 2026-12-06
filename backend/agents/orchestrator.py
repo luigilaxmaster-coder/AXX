@@ -13,6 +13,7 @@ Enforces Invariants:
 from __future__ import annotations
 
 from copy import deepcopy
+from hashlib import sha256
 from pathlib import Path
 import threading
 from typing import Any
@@ -50,12 +51,16 @@ class MultiAgentOrchestrator:
         verifier: IndependentVerifierService,
         bindings: ConversationBindingService | None = None,
         context_enabled=None,
+        command_service=None,
+        act_authority=None,
     ):
         self.task_graph = task_graph
         self.event_hub = event_hub
         self.verifier = verifier
         self.bindings = bindings
         self.context_enabled = context_enabled or (lambda: False)
+        self.command_service = command_service
+        self.act_authority = act_authority
         self.handoffs: dict[str, dict[str, Any]] = {}
         self.pending_approvals: dict[str, dict[str, Any]] = {}
         self._approval_lock = threading.RLock()
@@ -188,6 +193,14 @@ class MultiAgentOrchestrator:
         )
         return self.handoffs[validated['handoff_id']]
 
+    def _artifact_write_review(self, agent_id, tool_name, inputs, mode):
+        if self.command_service is None or self.act_authority is None:
+            raise ApprovalRequiredPendingError('Artifact review requires the catalog and the Act registry')
+        contract = self.command_service.review_artifact_write(tool_name, inputs)
+        authority = self.act_authority.artifact_write_authority(agent_id, contract['target'], mode)
+        fingerprint = sha256(canonical({'catalog': contract, 'authority': authority}).encode('utf-8')).hexdigest()
+        return contract, authority, fingerprint
+
     def request_task_approval(self, *, conversation_id: str, run_id: str, task_id: str,
                               agent_id: str, operation_id: str, tool_name: str, risk_class: str,
                               parameters: dict[str, Any] | None = None,
@@ -205,11 +218,17 @@ class MultiAgentOrchestrator:
             raise ApprovalRequiredPendingError('Approval must match the task, owner, run and registered action')
         mode = resolve_mode(tool_name, delivery_mode)
         self.event_hub.require_run_context(conversation_id, run_id)
+        binding = {'delivery_mode': mode, 'graph_version': node['graph_version'],
+                   'expires_at_ms': self.event_hub.clock() + TASK_APPROVAL_TTL_MS}
+        if tool_name == 'file_artifact_writer':
+            contract, _, fingerprint = self._artifact_write_review(agent_id, tool_name, inputs, mode)
+            risk_class = 'workspace_write'
+            binding.update(capability_id=contract['id'], capability_version=contract['version'],
+                           capability_fingerprint=fingerprint)
         return self.request_human_approval(
             conversation_id=conversation_id, run_id=run_id, task_id=task_id, agent_id=agent_id,
             operation_id=operation_id, tool_name=tool_name, risk_class=risk_class, parameters=inputs,
-            _task_binding={'delivery_mode': mode, 'graph_version': node['graph_version'],
-                           'expires_at_ms': self.event_hub.clock() + TASK_APPROVAL_TTL_MS},
+            _task_binding=binding,
         )
 
     def request_human_approval(
@@ -328,21 +347,42 @@ class MultiAgentOrchestrator:
             self._check_approval_expiry(card)
             self.event_hub.require_run_context(card['conversation_id'], card['run_id'],
                                                transaction=db if shared_journal else None)
+            if contract is not None:
+                live_authority = self.act_authority.artifact_write_authority(
+                    card['agent_id'], contract['target'], mode, transaction=db,
+                )
+                if live_authority != authority:
+                    raise ApprovalRequiredPendingError('Act authority changed after the artifact review')
 
         executor = self.task_graph.action_executor
         if executor is None:
             raise ValueError('ActionExecutor is required for approved task dispatch')
         graph_db = self.task_graph.db_path
         shared_journal = graph_db != ':memory:' and Path(graph_db).resolve() == Path(self.event_hub.db_path).resolve()
+        contract = authority = expected_artifact = None
         with executor.lock:
             executor.wait_for_reads()
             if not (executor.dynamic_tools.get(card['tool_name']) or get_tool(card['tool_name'])):
                 raise ApprovalRequiredPendingError('Approved tool is currently unavailable')
             if executor.get_operation(operation_id) is not None:
                 raise ApprovalRequiredPendingError('Operation already exists; inspect its receipt')
+            if card['tool_name'] == 'file_artifact_writer':
+                contract, authority, fingerprint = self._artifact_write_review(
+                    card['agent_id'], card['tool_name'], card['parameters'], mode,
+                )
+                if graph_db == ':memory:' or Path(graph_db).resolve() != Path(self.act_authority.registry.db_path).resolve():
+                    raise ApprovalRequiredPendingError('Artifact approval requires a shared permission and task journal')
+                if fingerprint != card.get('capability_fingerprint'):
+                    raise ApprovalRequiredPendingError('Artifact capability or Act authority changed; prepare a new review')
+                tool = get_tool(card['tool_name'])
+                verified, reason = tool.verify_preconditions(contract['inputs'] | {'path': contract['target']})
+                if not verified:
+                    raise ValueError(reason)
+                expected_artifact = (contract['target'], contract['version'])
             return self.task_graph.dispatch_task_via_executor(
                 task_id, lease_id=lease_id, operation_id=operation_id, delivery_mode=mode,
                 _approval_gate=self._approval_lock, _validate_admission=validate_admission,
+                _expected_artifact=expected_artifact,
             )
 
     def dispatch_approved_tool(

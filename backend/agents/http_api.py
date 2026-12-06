@@ -151,6 +151,8 @@ class EvolutionHttpRuntime:
             verifier=self.verifier,
             bindings=self.bindings,
             context_enabled=context_enabled,
+            command_service=self.command_service,
+            act_authority=self.acts,
         )
         self.routines = AutonomousRoutineService(
             self.db_path,

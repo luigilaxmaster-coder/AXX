@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT))
 from backend.inference.vault import CredentialVault
 from backend.inference.router import profile_id
 from backend.tests.test_acts_inference import _Server, act_spec, CANONICAL_AXX_FORMS
+from backend.tests.test_evolution3_full_functional_audit import _grant_fixture_artifact_writer
 
 
 def main():
@@ -120,7 +121,9 @@ def main():
             run_id = 'cloud-acceptance-' + str(index); first, second = run_id + '-first', run_id + '-second'
             profile = act_spec('cloud-recipient-' + str(index), 'Owned cloud recipient ' + str(index), CANONICAL_AXX_FORMS[0], entry['name'], entry['model'])
             srv.rt.registry.create_profile(profile)
-            request('runs/start', {'run_id': run_id, 'conversation_id': cid, 'lead_agent_id': 'owned-original',
+            original = f'owned-original-{index}'
+            _grant_fixture_artifact_writer(srv.rt, srv.executor.workspace_root, original, relative_path=first + '.txt')
+            request('runs/start', {'run_id': run_id, 'conversation_id': cid, 'lead_agent_id': original,
                 'goal_spec': {'objective': 'Produce only the two exact synthetic acceptance files',
                     'criteria': [{'id': key, 'kind': 'text_exact', 'parameters': {'path': key + '.txt', 'text': key}} for key in (first, second)]},
                 'nodes': [{'task_id': first, 'action_spec': {'tool_name': 'file_artifact_writer', 'inputs': {'path': first + '.txt', 'content': first}}},
@@ -128,7 +131,7 @@ def main():
                         'command_id': 'axx.artifact.write', 'inputs': {'path': second + '.txt', 'content': second}}}]})
             original_op = 'owned-prefix-' + str(index)
             request('approvals/request', {'conversation_id': cid, 'run_id': run_id, 'task_id': first,
-                'agent_id': 'owned-original', 'operation_id': original_op, 'tool_name': 'file_artifact_writer',
+                'agent_id': original, 'operation_id': original_op, 'tool_name': 'file_artifact_writer',
                 'parameters': {'path': first + '.txt', 'content': first}})
             request('approvals/resolve', {'operation_id': original_op, 'approved': True})
             prefix = request('runs/execute-task', {'task_id': first, 'operation_id': original_op})['task']
