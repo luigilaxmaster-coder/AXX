@@ -67,6 +67,9 @@ class ResourceBindingHTTPTests(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(3)
+        runtime = getattr(self.server, 'evolution_runtime', None)
+        if runtime is not None:
+            runtime.close()
         self.chats.close()
         self.learning.close()
         self.commands.close()
