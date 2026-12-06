@@ -12,3 +12,9 @@
 - Código `12094f74941c2a659b27172865cd62b35ea08951`. TaskGraph conserva intentos, señal y recibos al cancelar y conciliar una salida de proceso. [Checkpoint técnico y alcance](../nexus-audit/checkpoint.md).
 - Inventario 67 `PARTIAL` y 189 `UNASSESSED`. Los resultados de este incremento se archivan en `C:\Users\luigi\Desktop\axx2-nexus-evidence\2026-12-05-12094f7`. Consumo externo USD 0.
 - El próximo trabajo de G1 se encuentra en `G1-CAPABILITY-AUTHORITY`. Empezar por compartir el contrato tipado de un artefacto local y comprobar la revisión y el permiso del Act antes de su lease. El replay general y la aceptación G2–G9 permanecen en el objetivo maestro.
+
+### Estado del incremento de autoridad por recurso
+
+- Código `9dc0bdc727954a5d0e1a304b61de55b19a0cb158` para el contrato y `b702c4cd81fce476385ce198c22c94cc7232a9c2` para los flags al reclamar tareas. Se demostró la escritura local protegida y los rechazos antes del efecto con permisos ausentes, agotados, reemitidos o fuera de alcance.
+- Matriz con 75 `PARTIAL` y 181 `UNASSESSED`. Evidencias de este incremento en `C:\Users\luigi\Desktop\axx2-nexus-evidence\2026-12-05-b702c4c`. Consumo externo USD 0.
+- G1 continúa por replay de estado y recibos y por autoridad de los demás adaptadores. No dar por completa la aceptación de hardware, proveedor ni G2–G9. Ver [contrato](../nexus-audit/g01-execution-contracts.md) y [checkpoints técnicos](../nexus-audit/checkpoint.md).

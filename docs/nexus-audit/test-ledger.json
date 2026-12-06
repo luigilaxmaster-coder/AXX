@@ -535,6 +535,164 @@
       "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-12094f7\\genesis-g1-cancel-companion.log",
       "log_sha256": "50be0860d0ed2ba25df2db5a43e1a2867ab1368adcfa28e6a615993329995faf",
       "limitations": "Paired source checks. TaskGraph cancellation tests have a separate source hash. No installed client, APK or physical Android claim."
+    },
+    {
+      "id": "GENESIS-AUTHORITY-HTTP",
+      "command": "python -m unittest backend.tests.test_acts_http_admission -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "9dc0bdc727954a5d0e1a304b61de55b19a0cb158",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "HTTP_LOCAL_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 25,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g1-authority-http.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-b702c4c\\genesis-g1-authority-http.log",
+      "log_sha256": "45a428291684dacbfda0c106063e413fc547eab3abc757d95fdeb0d675de4520",
+      "limitations": "Authenticated loopback HTTP, temporary SQLite, real Windows protected artifact creation. Scope includes grant reissue, expiration, policy deny, disabled catalog and revocation just after preflight."
+    },
+    {
+      "id": "GENESIS-AUTHORITY-REGRESSION",
+      "command": "python -m unittest backend.tests.test_acts_http_admission backend.tests.test_unified_execution backend.tests.test_commands_http backend.tests.test_acts_inference.ActProfileTests backend.tests.test_task_graph_and_superpowers backend.tests.test_multiagent_orchestration backend.tests.test_omnis_continuity backend.tests.test_mobile_mission_flow -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "9dc0bdc727954a5d0e1a304b61de55b19a0cb158",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "HTTP_LOCAL_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 85,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g1-authority-final.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-b702c4c\\genesis-g1-authority-final.log",
+      "log_sha256": "0151b15c57a978ef23fcec193759d16d1bd836ebef850965a1267460b2c502ff",
+      "limitations": "Authority implementation before adding the final transactional grant-revocation HTTP test case. Overlaps the later combined run."
+    },
+    {
+      "id": "GENESIS-AUTHORITY-MIGRATION",
+      "command": "Python isolated migration probe. Load AgentRegistry from git show 31a6774:backend/agents/registry.py, create profile and grant in temporary SQLite, open with current registry, revoke and reissue, reopen with predecessor.",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "b702c4cd81fce476385ce198c22c94cc7232a9c2",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "SOURCE_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": null,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g1-grant-migration.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-b702c4c\\genesis-g1-grant-migration.log",
+      "log_sha256": "a66280cfb466459e6306790033accb9c407747744fc7af984b0cf377c256e764",
+      "limitations": "Quiescent temporary database. Existing visible permission data remains unchanged. In-memory approval cards do not survive a restart."
+    },
+    {
+      "id": "GENESIS-AUTHORITY-FLAGS",
+      "command": "python -m unittest backend.tests.test_acts_http_admission backend.tests.test_commands_http backend.tests.test_unified_execution backend.tests.test_acts_inference.ActProfileTests backend.tests.test_task_graph_and_superpowers backend.tests.test_multiagent_orchestration backend.tests.test_omnis_continuity backend.tests.test_mobile_mission_flow -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "b702c4cd81fce476385ce198c22c94cc7232a9c2",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "HTTP_LOCAL_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 87,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g1-capability-flags.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-b702c4c\\genesis-g1-capability-flags.log",
+      "log_sha256": "617e9fc8e47105961392bd7f148d46815a67763b10df511e126a128d90c8175a",
+      "limitations": "Temporary state and loopback. Verifies both runtime flags disabled immediately before lease, concurrent requests and unchanged surrounding command, continuity and companion source flows. No installed client or external provider is used."
+    },
+    {
+      "id": "GENESIS-AUTHORITY-COMPANION-BASE",
+      "command": "python scripts/validate_companion.py --output build/nexus-integration/genesis-g1-authority-companion.json",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "9dc0bdc727954a5d0e1a304b61de55b19a0cb158",
+      "level": "SOURCE_COMPATIBILITY",
+      "status": "PASS",
+      "counts": {
+        "contract_ran": 15,
+        "renderer_build_exit": 0,
+        "backend_ran": 155,
+        "backend_skipped": 1,
+        "browser_ran": 89,
+        "desktop_file_selector_ran": 8,
+        "hashed_inputs": 287
+      },
+      "receipt_ref": "build/nexus-integration/genesis-g1-authority-companion.json",
+      "receipt_sha256": "0baa8f377956881a65123748800e2c7c4c890cff481a827bcd1a8f9fc52460d3",
+      "archive_receipt": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-b702c4c\\genesis-g1-authority-companion.json",
+      "log_ref": "build/nexus-integration/genesis-g1-authority-companion.log",
+      "log_sha256": "7d5f0591f31f703f143daec3d4bfa4283ecdb27071f738066e6c2d201eb0bbb6",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-b702c4c\\genesis-g1-authority-companion.log",
+      "limitations": "Historical paired source receipt for the first commit in this increment. The later changes to flag admission need their own receipt."
+    },
+    {
+      "id": "GENESIS-G0-WORKSHOP-FIRST",
+      "command": "python -m unittest backend.tests.test_resource_bindings backend.tests.test_resource_binding_http backend.tests.test_capability_workshop backend.tests.test_capability_workshop_http backend.tests.test_document_skill_learning backend.tests.test_skill_search backend.tests.test_workshop_task_memory backend.tests.test_project_infinity -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "b702c4cd81fce476385ce198c22c94cc7232a9c2",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "SOURCE_FIXTURE",
+      "status": "FAIL",
+      "counts": {
+        "ran": 87,
+        "skipped": 0,
+        "errors": 6
+      },
+      "log_ref": "build/nexus-integration/genesis-g0-workshop.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-b702c4c\\genesis-g0-workshop.log",
+      "log_sha256": "ddf0861311eaa47b0ce9b84be98aa180e988bb8c4bfa3e301c5d5651bf1c2941",
+      "limitations": "Six Windows teardown errors because the fixture left infinity_supervisor.db open. Preserved independently of the rerun."
+    },
+    {
+      "id": "GENESIS-G0-WORKSHOP",
+      "command": "python -m unittest backend.tests.test_resource_bindings backend.tests.test_resource_binding_http backend.tests.test_capability_workshop backend.tests.test_capability_workshop_http backend.tests.test_document_skill_learning backend.tests.test_skill_search backend.tests.test_workshop_task_memory backend.tests.test_project_infinity -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "a593e46ee64b90bad857ce3922a9e32257f8fa85",
+      "date": "2026-12-05 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "SOURCE_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 87,
+        "skipped": 0,
+        "errors": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g0-workshop-final.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-b702c4c\\genesis-g0-workshop-final.log",
+      "log_sha256": "7105c39ed10d16505d6013ca938899e7660ac6e0d164d97be8a4399502739333",
+      "limitations": "The fixture closes its isolated Evolution runtime. Local files, loopback and synthetic providers where required."
+    },
+    {
+      "id": "GENESIS-AUTHORITY-COMPANION",
+      "command": "python scripts/validate_companion.py --output build/nexus-integration/genesis-g1-capability-companion.json",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "b702c4cd81fce476385ce198c22c94cc7232a9c2",
+      "recorded_utc": "2026-12-06T00:39:22+00:00",
+      "level": "SOURCE_COMPATIBILITY",
+      "status": "PASS",
+      "counts": {
+        "contract_ran": 15,
+        "renderer_build_exit": 0,
+        "backend_ran": 155,
+        "backend_skipped": 1,
+        "browser_ran": 89,
+        "desktop_file_selector_ran": 8,
+        "hashed_inputs": 287
+      },
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-g1-capability-companion.json",
+      "receipt_sha256": "dd5fadcdbde9f02dad2359960fd0bfd905a2d9f68bd9f71cecdc10e07b01c72f",
+      "log_ref": "build/nexus-integration/genesis-g1-capability-companion.log",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-b702c4c\\genesis-g1-capability-companion.log",
+      "log_sha256": "e4098e2100e15291a6bd2166e9fc860f0fa530580778ebf7c73e9850d15ff4a1",
+      "limitations": "Paired source checks. Source-only test fixture cleanup in a593e46 does not change any of the 287 inputs. Physical acceptance requires separate evidence."
     }
   ]
 }

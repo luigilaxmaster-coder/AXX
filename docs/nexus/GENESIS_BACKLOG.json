@@ -135,7 +135,7 @@
     },
     {
       "id": "G1-CAPABILITY-AUTHORITY",
-      "state": "TODO",
+      "state": "RUNNING",
       "owner": "candidate integrator",
       "dependencies": [
         "G1-ACTS-ADMISSION"
@@ -156,7 +156,8 @@
       "budget": "Local fixtures",
       "acceptance": "Disabled, expired or incompatible authorities are rejected before their effect without invalidating other scoped approvals.",
       "evidence": "docs/nexus-audit/g01-execution-contracts.md",
-      "rollback": "Revert candidate code and retain existing authority records."
+      "rollback": "Revert candidate code and retain existing authority records.",
+      "remaining": "Map other adapters by enabled capability, schema, version, resource and grant. Keep the artifact slice as a verified reference."
     },
     {
       "id": "G1-JOURNAL-REPLAY",
@@ -212,6 +213,33 @@
         "GENESIS-CANCEL-MIGRATION"
       ],
       "rollback": "Stop admissions and reconcile pending cancellation before reverting candidate code. Preserve additive columns and existing journals."
+    },
+    {
+      "id": "G1-ACTS-ARTIFACT-AUTHORITY",
+      "state": "DONE",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "G1-ACTS-ADMISSION"
+      ],
+      "requirements": [
+        "S-001",
+        "I-005",
+        "I-006",
+        "I-022",
+        "C-013"
+      ],
+      "effect": "Bind the local text artifact review to the catalog, adapter, resource, current Act grant and runtime flags.",
+      "commits": [
+        "9dc0bdc727954a5d0e1a304b61de55b19a0cb158",
+        "b702c4cd81fce476385ce198c22c94cc7232a9c2"
+      ],
+      "evidence_ids": [
+        "GENESIS-AUTHORITY-HTTP",
+        "GENESIS-AUTHORITY-FLAGS",
+        "GENESIS-AUTHORITY-MIGRATION",
+        "GENESIS-AUTHORITY-COMPANION"
+      ],
+      "rollback": "Stop admissions in the candidate and revert the two commits in reverse order. Keep the migrated grant data and executor receipts."
     }
   ]
 }

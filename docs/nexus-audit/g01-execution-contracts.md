@@ -59,3 +59,14 @@ En `12094f7`, `/runs/cancel` escribe la solicitud en TaskGraph y la comunica al 
 | Reapertura con solicitud y sin recibo | `unknown`, sin reintento automático |
 
 Revisión independiente de solo lectura: la respuesta de verificación negativa podía devolver un estado anterior. La corrección vuelve a leer el nodo y la suite HTTP cubre veredictos favorables y desfavorables. Los resultados están en `GENESIS-CANCEL-HTTP`. Permanece abierta la autoridad por recurso y versión, además del replay general de estados y eventos. El signal activo pertenece al TaskGraph del runtime del host. Los callbacks antiguos y otros workers requieren validación propia.
+
+## Cuarto incremento · Autoridad de escritura de artefactos
+
+| Punto de control | Contrato observado |
+|---|---|
+| Revisión HTTP | La tarjeta de `file_artifact_writer` toma el contrato `axx.artifact.write` del catálogo habilitado, incluyendo ruta relativa directa y máximo de 64 KiB de texto. El registro comprueba un Act habilitado, permiso `axx.computer/files` sobre el recurso y raíces de perfil. La emisión, revisión, destino y esquema quedan fijados por la huella de aprobación. |
+| Antes del lease | El orquestador espera el turno del ejecutor y repite alcance, catálogo y precondiciones de archivo. Dentro de `BEGIN IMMEDIATE` se releen `team_chat_v1`, `agent_profiles_v1`, permisos y contexto original. Un fallo deja el intento y el recibo intactos. |
+| Ejecución | ActionExecutor coteja el adaptador y destino canónico justo antes de registrar el recibo. La creación protegida por handles y la lectura posterior siguen en el escritor local. |
+| Estado y compatibilidad | La respuesta añade metadatos de capacidad a la revisión del escritor. `CommandService` conserva su ruta de usuario y no crea un segundo registro para Acts. Las demás herramientas de Acts mantienen su política actual. |
+
+La revisión independiente detectó que un flag comprobado solo al entrar a HTTP podía cambiar mientras la tarea esperaba. `b702c4c` incorpora esa comprobación al lease. La prueba usa la implementación real de precondiciones y desactiva uno de los flags antes de reclamar la tarea. Ninguno de los dos casos registra intento ni escribe. Se ensayó la reemisión idéntica de permisos y el préstamo de una raíz más amplia rechazada por el perfil. Los fixtures de aceptación ahora otorgan permisos explícitos en el runtime aislado. Los scripts de pruebas con proveedores y host nativo se revisaron sintácticamente y sus ensayos completos siguen pendientes.

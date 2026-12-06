@@ -1,6 +1,6 @@
 # Matriz de requisitos — 2026-12-05
 
-256 IDs. 67 PARTIAL con trazabilidad individual en el [handoff](./handoff.json). 189 UNASSESSED.
+256 IDs. 75 PARTIAL con trazabilidad individual en el [handoff](./handoff.json). 181 UNASSESSED.
 
 | ID | Grupo | Requisito | Aceptación | Gate | Estado | Brecha |
 |---|---|---|---|---|---|---|
@@ -45,7 +45,7 @@
 | F-039 | diseno_datos | Analizar pérdida de clientes | Reconstruye churn con historial autorizado y factores documentados, no atribuye causas sin evidencia. | G6 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
 | F-040 | diseno_datos | Comparar cotizaciones | Compara cotizaciones en unidades/moneda/plazos homogéneos, señala datos faltantes. | G6 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
 | F-041 | diseno_datos | Conciliar gastos | Conciliación de recibos/hojas con totales, duplicados y discrepancias reproducibles. | G6 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
-| F-042 | conocimiento_creacion | Encontrar archivos y contexto antiguo | Localiza archivo por texto/fecha/semántica; abre versión correcta con acceso vigente. | G6 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
+| F-042 | conocimiento_creacion | Encontrar archivos y contexto antiguo | Localiza archivo por texto/fecha/semántica; abre versión correcta con acceso vigente. | G6 | PARTIAL | Falta búsqueda histórica unificada semántica, temporal y por versiones de archivos. |
 | F-043 | conocimiento_creacion | Buscar en múltiples aplicaciones | Consulta federada devuelve resultados de varias apps con fuentes y omisiones. | G6 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
 | F-044 | conocimiento_creacion | Resumir PDFs y documentos | Resume PDF largo con páginas/secciones y decisiones; contenido no confiable no ejecuta acciones. | G6 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
 | F-045 | conocimiento_creacion | Estudiar apuntes y clases | Explica apuntes/clases con fuentes y nivel, preserva contexto educativo. | G6 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
@@ -135,7 +135,7 @@
 | K-010 | cognicion | Dynamic Planner | DAG revisionado, condiciones, loops acotados y replanificación sin repetir prefijo. | G1–G9 | PARTIAL | Falta replanificación general con condiciones, loops acotados y cambios de misión. |
 | K-011 | cognicion | Task Negotiation | Acts resuelven desacuerdos mediante evidencia y autoridad, no voto. | G1–G9 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
 | K-012 | cognicion | Capability Discovery | Descubrimiento por intención, tipos, permisos y health sin catálogo gigante. | G1–G9 | PARTIAL | Faltan discovery federado, health por adaptador y elegibilidad de recursos desde el planner. |
-| K-013 | cognicion | Capability Synthesis | Composición de habilidades nuevas con contratos y evaluación. | G1–G9 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
+| K-013 | cognicion | Capability Synthesis | Composición de habilidades nuevas con contratos y evaluación. | G1–G9 | PARTIAL | Faltan composición general entre adaptadores, evaluación nativa y generalización fuera de fixtures existentes. |
 | K-014 | cognicion | Experience Learning | Extrae experiencia, errores y coste; distingue preferencia humana de éxito. | G1–G9 | PARTIAL | Falta separar preferencia de éxito y corroborar coste en un flujo transversal. |
 | K-015 | cognicion | Predictive Engine | Predicciones acotadas, opt-in, cooldown; no otorgan permisos. | G1–G9 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
 | K-016 | cognicion | Simulation Engine / Counterfactual | Escenarios con supuestos y modelos válidos; no promete resultado real. | G1–G9 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
@@ -170,11 +170,11 @@
 | S-025 | plataforma | Chronos | Timeline de eventos, recuperación temporal, retención opcional y límites. | G1–G9 | PARTIAL | Faltan línea de tiempo de producto, retención configurable y recuperación temporal integrada. |
 | S-026 | plataforma | Command Center | Launcher, búsqueda, portapapeles, snippets, ventanas, shortcuts y acciones. | G1–G9 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
 | S-027 | plataforma | Meeting Intelligence | Preparación, transcripción consentida, acta, tareas y follow-up. | G1–G9 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
-| S-028 | plataforma | Knowledge Fabric | Grafo de entidades y decisiones con procedencia y contradicciones. | G1–G9 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
-| S-029 | plataforma | Extension Ecosystem / SDK | Manifiesto, permisos, sandbox, versión, registro y revocación. | G1–G9 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
+| S-028 | plataforma | Knowledge Fabric | Grafo de entidades y decisiones con procedencia y contradicciones. | G1–G9 | PARTIAL | Faltan grafo de entidades, reconciliación de conflictos y evidencia sobre fuentes heterogéneas. |
+| S-029 | plataforma | Extension Ecosystem / SDK | Manifiesto, permisos, sandbox, versión, registro y revocación. | G1–G9 | PARTIAL | Falta SDK público, firma de procedencia, instalación y revocación de extensiones externas. |
 | S-030 | plataforma | Device Mesh | PC, laptop, móvil y worker autorizado sin split brain. | G1–G9 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
-| S-031 | plataforma | AXX Teach / Skill Forge | Demostración, parametrización, ensayos y promoción revisada. | G1–G9 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
-| S-032 | plataforma | AXX Workspace | Restauración de entorno de proyecto y recursos válidos. | G1–G9 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
+| S-031 | plataforma | AXX Teach / Skill Forge | Demostración, parametrización, ensayos y promoción revisada. | G1–G9 | PARTIAL | Faltan observación nativa de demostración, promoción general y validación independiente en otros dominios. |
+| S-032 | plataforma | AXX Workspace | Restauración de entorno de proyecto y recursos válidos. | G1–G9 | PARTIAL | Falta restaurar estado de proyecto, permisos y recursos de varias apps tras reinicio. |
 | S-033 | plataforma | Time Machine | Checkpoints y rollback/compensación autorizada por versión. | G1–G9 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
 | S-034 | plataforma | Self-Diagnostics / Self-Evolution | Detecta fallos, propone cambios, prueba en candidato y exige promoción. | G1–G9 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
 | S-035 | plataforma | Intent Compiler | Convierte objetivo a plan validado con criterios y modos REFLEX/COGNITIVE/MISSION. | G1–G9 | PARTIAL | Falta contrato uniforme para REFLEX, COGNITIVE y MISSION. |
@@ -186,19 +186,19 @@
 | I-003 | infraestructura | Artifact Store | Versiones inmutables, hashes, scope, procedencia y readback. | G1–G9 | PARTIAL | Faltan store común e inmutabilidad uniforme entre estudios. |
 | I-004 | infraestructura | Connector Sync Engine | Cursores, delta, paginación, tombstones y revocación por cuenta. | G1–G9 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
 | I-005 | infraestructura | Identity Broker | Principal, dispositivo, cuenta y destinatario vinculados en servidor. | G1–G9 | PARTIAL | Falta enlazar identidad de proveedor y destinatario por ruta. |
-| I-006 | infraestructura | Policy Engine / Guardian | Scopes mínimos, aprobación exacta, revocación antes de efecto. | G1–G9 | PARTIAL | Faltan politica de capacidades por recurso y cancelacion entre propietarios de proceso y rutas antiguas. |
+| I-006 | infraestructura | Policy Engine / Guardian | Scopes mínimos, aprobación exacta, revocación antes de efecto. | G1–G9 | PARTIAL | Falta aplicar politica por recurso y version a los demas adaptadores y conciliar revocacion/cancelacion entre propietarios de proceso. |
 | I-007 | infraestructura | Data Governance | Retención, egress, clasificación y exclusiones; secretos fuera de logs. | G1–G9 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
 | I-008 | infraestructura | Health Monitor | Estado real por capacidad y diagnóstico de degradación. | G1–G9 | PARTIAL | Falta proyección común de salud por capacidad y diagnósticos con frescura. |
 | I-009 | infraestructura | Circuit Breaker | Backoff acotado, auth no reintentada, fallback compatible. | G1–G9 | PARTIAL | Falta verificar el mismo contrato por adaptador de conector y con transporte autorizado. |
 | I-010 | infraestructura | Durable Scheduler | Espera/cron, causalidad, reinicio y exclusión por recurso. | G1–G9 | PARTIAL | Falta corte de proceso durante un slot, causalidad de eventos y exclusión por recurso compartido. |
 | I-011 | infraestructura | Transaction Coordinator | Outbox, intent-to-dispatch, conciliación y compensaciones. | G1–G9 | PARTIAL | Falta probar outbox atómico y reconciliación entre dominios. |
 | I-012 | infraestructura | Migration Manager | Migraciones aditivas, ensayo, compatibilidad y rollback. | G1–G9 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
-| I-013 | infraestructura | Plugin Sandbox | Extensiones con procedencia, límites y no privilegios implícitos. | G1–G9 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
+| I-013 | infraestructura | Plugin Sandbox | Extensiones con procedencia, límites y no privilegios implícitos. | G1–G9 | PARTIAL | Falta aislamiento de plugins de terceros, procedencia firmada y pruebas nativas de límites de recursos. |
 | I-014 | infraestructura | Backup & Restore | Snapshot coherente, recuperación y no repetición de efectos. | G1–G9 | PARTIAL | Faltan snapshot coherente de almacenes, restore verificado y ensayo de efectos externos. |
 | I-015 | infraestructura | Evaluation Harness | Dev/validación/holdout, evidencia por commit/binario. | G1–G9 | PARTIAL | Falta harness transversal con validación y holdout vinculados al binario. |
 | I-016 | infraestructura | Diagnostic Tracing | Correlación de request/workflow/task/op, métricas redactadas. | G1–G9 | PARTIAL | Faltan correlación completa del flujo y métricas por adaptador después de reinicio. |
 | I-017 | infraestructura | Event Fabric / EventHub | Durable vs efímero, secuencia, dedupe y outbox. | G1–G9 | PARTIAL | Falta demostrar outbox conjunto con el efecto de cada adaptador. |
-| I-018 | infraestructura | Shared Blackboard | Artefactos versionados y CAS; aislamiento y revocación. | G1–G9 | UNASSESSED | Falta trazabilidad código/test/permiso/receipt; revisar según gate. |
+| I-018 | infraestructura | Shared Blackboard | Artefactos versionados y CAS; aislamiento y revocación. | G1–G9 | PARTIAL | No se demostró un almacén común con CAS y revocación coordinada. El registro permite reemplazar por ID. |
 | I-019 | infraestructura | Resource Governor | Cursor/audio/archivos/GPU y presupuesto por Act; preemption segura. | G1–G9 | PARTIAL | Falta cobertura simultánea de audio, cursor, archivos y GPU reales. |
 | I-020 | infraestructura | Model Router | Cuatro perfiles, fallback autorizado, reserva atómica, modelo servido. | G1–G9 | PARTIAL | Faltan cuatro perfiles integrados y evidencia por modelo servido en cuentas autorizadas. |
 | I-021 | infraestructura | Unified Session Gateway | Canales y modos normalizados, identidad y continuación única. | G1–G9 | PARTIAL | Falta formato común para chat, voz, Android y Telegram y una continuación única entre ellos. |
