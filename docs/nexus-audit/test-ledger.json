@@ -781,6 +781,64 @@
       "log_ref": "build/nexus-integration/genesis-g1-replay-companion.log",
       "log_sha256": "7599d6338648930ad63e0a8b17a4b1dc883285ceddee23567c55bdde90059694",
       "limitations": "Paired source checks with hashed inputs. Physical Android, installed Windows binary, live provider, performance and soak acceptance remain separate."
+    },
+    {
+      "id": "GENESIS-AUTHORITY-ALL-FAMILIES",
+      "command": "$env:NO_PROXY='127.0.0.1,localhost'; python -m unittest backend.tests.test_g1_capability_authority backend.tests.test_acts_http_admission backend.tests.test_evolution3_full_functional_audit backend.tests.test_acts_inference backend.tests.test_act_computer backend.tests.test_unified_execution backend.tests.test_task_graph_and_superpowers backend.tests.test_multiagent_orchestration backend.tests.test_team_lifecycle backend.tests.test_omnis_continuity backend.tests.test_omnis_events backend.tests.test_mobile_mission_flow -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "af7de4f8712c23ef1d211573aff4f2d22ffc8245",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10 (NO_PROXY=127.0.0.1,localhost)",
+      "level": "SOURCE_INTEGRATION",
+      "status": "PASS",
+      "counts": {
+        "ran": 119,
+        "skipped": 3
+      },
+      "log_ref": "build/nexus-integration/genesis-g1-authority-all-families.log",
+      "log_sha256": "fbba54dad5f27760e448bfa0c5f9a93bb385047afb1ee7cfefd80c6e7a7a3fb9",
+      "limitations": "3 env-gated tests skipped (AXX_REAL_COMPUTER=1, AXX_REAL_CODEX=1, reachable Ollama multi-model). Includes ActComputer event-order fix verified end-to-end."
+    },
+    {
+      "id": "GENESIS-AUTHORITY-ACTIONS",
+      "command": "python -m unittest discover -s backend/actions/tests -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "af7de4f8712c23ef1d211573aff4f2d22ffc8245",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "SOURCE_UNIT",
+      "status": "PASS",
+      "counts": {
+        "ran": 41,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g1-authority-actions.log",
+      "log_sha256": "c07b003f4469f6a08b70c5bdbd0294ee23f43a975973882b05bdd69c5fce9e2c",
+      "limitations": "Local fixtures; no installed desktop binary or physical device."
+    },
+    {
+      "id": "GENESIS-AUTHORITY-ALL-COMPANION",
+      "command": "python scripts/validate_companion.py --output build/nexus-integration/genesis-g1-authority-all-companion.json",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "af7de4f8712c23ef1d211573aff4f2d22ffc8245",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10 (NO_PROXY=127.0.0.1,localhost)",
+      "level": "SOURCE_COMPATIBILITY",
+      "status": "PASS",
+      "counts": {
+        "contract_ran": 15,
+        "renderer_build_exit": 0,
+        "backend_ran": 155,
+        "backend_skipped": 1,
+        "browser_ran": 89,
+        "desktop_file_selector_ran": 8,
+        "hashed_inputs": 287
+      },
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-g1-authority-all-companion.json",
+      "receipt_sha256": "3cef5e959d0506cda1c57cfe0723ef6eeeb2c5b7fdda53ea84fc6ee1d4b87445",
+      "log_ref": "build/nexus-integration/genesis-g1-authority-all-companion.log",
+      "log_sha256": "2d479df03a8f9b0f1f62ce688ae0d4e1ab51b940997336a9e25c96f6c7843bd6",
+      "limitations": "Paired source checks with hashed inputs. Physical Android, installed Windows binary, live provider, performance and soak acceptance remain separate."
     }
   ]
 }

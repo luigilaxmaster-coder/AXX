@@ -42,3 +42,7 @@ Aplicado en `c8cb0d64eb25c80aa2a71ac9ab7e8be65ac28f95`. `ActionExecutor` incorpo
 
 Rollback compatible: la migración añade solo columnas anulables (`task_owner`, `executor_delivery_mode`); `2d0afd2` lee la base migrada sin adoptar recibos de otro propietario tras conciliar estados pendientes.
 
+
+## ADR-010 — Autoridad tipada en todas las familias de adaptadores y orden terminal determinista
+
+Decisión aplicada en `af7de4f8712c23ef1d211573aff4f2d22ffc8245`. Extiende la autoridad de `G1-CAPABILITY-AUTHORITY` a todas las familias registradas en `ADAPTERS` (`files`, `browser`, `uia`, `commands`, `system_command`) mediante `CommandService.review_task_action` y `ActInferenceService.task_action_authority`, verificando catálogo habilitado, versión, destino canónico, raíces de perfil, runtime (`isolated_vm` / `browser`), autorización visual (`image_authorized`) y scope específico (`axx.computer/*` vs `axx.commands` vs `axx.commands/system_command`). `ActionExecutor` valida `_expected_contract = (tool_name, version, canonical_inputs)` justo antes de efectuar y registrar recibo, y `workspace_authority(..., include_commands=False)` mantiene intacta la huella histórica de solo-`axx.computer`. Además se corrigió la carrera de orden en `backend/agents/act_computer.py` registrando el evento terminal (`run.completed` / `run.failed` / `run.cancelled`) antes de publicar el cambio `run['state']`. Para revertir, usar `git revert af7de4f`; no modifica migraciones ni recibos previos.

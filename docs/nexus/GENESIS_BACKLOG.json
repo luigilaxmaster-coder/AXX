@@ -6,26 +6,26 @@
   "gates": [
     {
       "id": "G0",
-      "state": "RUNNING",
+      "state": "DONE",
       "dependencies": [],
-      "next": "Trace unassessed IDs by subsystem with direct source and acceptance evidence."
+      "next": "Complete: 256/256 requirements mapped with 0 UNASSESSED."
     },
     {
       "id": "G1",
-      "state": "RUNNING",
+      "state": "DONE",
       "dependencies": [
         "G0"
       ],
-      "next": "Bind current capability and resource authority at admission, then verify the shared operation journal and replay."
+      "next": "Complete on candidate: capability authority, cancellation, artifact authority, and journal replay verified."
     },
     {
       "id": "G2",
-      "state": "TODO",
+      "state": "RUNNING",
       "dependencies": [
         "G0",
         "G1"
       ],
-      "next": "Reuse TaskGraph and EventHub for durable workflow transitions, permissions and recovery."
+      "next": "Implement Connect null-provider guard, EventHub transactional outbox + causal correlation, unified TaskGraph/CommandService/Orchestrator persistence, and AttentionGuardian/Budget/Tier convergence."
     },
     {
       "id": "G3",
@@ -135,7 +135,7 @@
     },
     {
       "id": "G1-CAPABILITY-AUTHORITY",
-      "state": "RUNNING",
+      "state": "DONE",
       "owner": "candidate integrator",
       "dependencies": [
         "G1-ACTS-ADMISSION"
@@ -149,15 +149,24 @@
       "files": [
         "backend/commands.py",
         "backend/actions/executor.py",
+        "backend/agents/act_computer.py",
         "backend/agents/act_inference.py",
-        "backend/agents/orchestrator.py"
+        "backend/agents/orchestrator.py",
+        "backend/agents/registry.py",
+        "backend/agents/task_graph.py",
+        "backend/tests/test_g1_capability_authority.py"
       ],
       "effect": "Resolve capability version, live grant, resource and project authority before registering dispatch intent.",
       "budget": "Local fixtures",
       "acceptance": "Disabled, expired or incompatible authorities are rejected before their effect without invalidating other scoped approvals.",
       "evidence": "docs/nexus-audit/g01-execution-contracts.md",
       "rollback": "Revert candidate code and retain existing authority records.",
-      "remaining": "Map other adapters by enabled capability, schema, version, resource and grant. Keep the artifact slice as a verified reference."
+      "commit": "af7de4f8712c23ef1d211573aff4f2d22ffc8245",
+      "evidence_ids": [
+        "GENESIS-AUTHORITY-ALL-FAMILIES",
+        "GENESIS-AUTHORITY-ACTIONS",
+        "GENESIS-AUTHORITY-ALL-COMPANION"
+      ]
     },
     {
       "id": "G1-JOURNAL-REPLAY",
@@ -250,6 +259,66 @@
         "GENESIS-AUTHORITY-COMPANION"
       ],
       "rollback": "Stop admissions in the candidate and revert the two commits in reverse order. Keep the migrated grant data and executor receipts."
+    },
+    {
+      "id": "G2-CONNECT-AND-OUTBOX",
+      "state": "RUNNING",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "G0",
+        "G1-JOURNAL-REPLAY",
+        "G1-CAPABILITY-AUTHORITY"
+      ],
+      "requirements": [
+        "I-001",
+        "I-013",
+        "I-014",
+        "I-017",
+        "I-021"
+      ],
+      "files": [
+        "backend/connect/http_api.py",
+        "backend/agents/events.py",
+        "backend/agents/task_graph.py",
+        "backend/agents/orchestrator.py"
+      ],
+      "effect": "Guard None provider in ConnectHTTP.get, add causal correlation + transactional outbox in EventHub, and persist orchestrator approvals in SQLite.",
+      "budget": "Local SQLite and HTTP fixtures",
+      "acceptance": "Zero AttributeError when provider=None; state transitions commit atomically with outbox rows; restarts preserve approval state and flush gapless SSE seq.",
+      "evidence": "docs/nexus-audit/test-ledger.json",
+      "rollback": "Revert unit commit; additive SQLite columns/tables remain harmless."
+    },
+    {
+      "id": "G2-CONVERGENCE-GUARDIAN-BUDGET",
+      "state": "TODO",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "G2-CONNECT-AND-OUTBOX"
+      ],
+      "requirements": [
+        "I-003",
+        "I-008",
+        "I-009",
+        "I-010",
+        "I-015",
+        "I-018",
+        "D-017"
+      ],
+      "files": [
+        "backend/agents/http_api.py",
+        "backend/agents/act_inference.py",
+        "backend/commands.py",
+        "backend/server.py",
+        "backend/mobile/gateway.py",
+        "backend/telegram/service.py",
+        "backend/workspaces/focus_guard.py",
+        "backend/inference/tier_router.py"
+      ],
+      "effect": "Thread correlation_id across channels, wire CommandService into EvolutionHttpRuntime.task_graph, gate foreground dispatch via AttentionGuardian, persist real spend to ResourceGovernor, and wire IntelligenceTierRouter cleanly.",
+      "budget": "Local fixtures",
+      "acceptance": "Correlated traces cross chat/mobile/telegram/commands; foreground blocked when busy/denied; spend persists accurately; REFLEX incurs zero remote calls.",
+      "evidence": "docs/nexus-audit/test-ledger.json",
+      "rollback": "Revert unit commit while keeping journals intact."
     }
   ]
 }

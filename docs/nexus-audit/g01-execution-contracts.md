@@ -80,3 +80,12 @@ La revisión independiente detectó que un flag comprobado solo al entrar a HTTP
 | Verificación en recuperación | `reconcile_after_crash` pasa despachos vinculados con recibo `succeeded` a `verifying` (`verifying_from_journal`), y `POST /runs/reconcile` invoca `_verify_dispatched_task` (`observe_owned` sobre el artefacto en disco + `complete_verified_task` con `_expected_operation` y revalidación de contexto en `BEGIN IMMEDIATE`). Nodos inciertos marcados `is_pure` quedan `unknown` y no admiten reintentos ni siquiera con un `operation_id` nuevo. |
 | Migración y rollback | Probado en SQLite aislado desde `2d0afd2` → `c8cb0d6` → `2d0afd2`: comandos legados conservan readback válido, despachos legados `executor_managed` sin propietario pasan a `unknown`, y el predecesor reabre la base migrada sin errores. |
 
+
+## Sexto incremento · Autoridad de capacidad en todas las familias de adaptadores (`af7de4f`)
+
+| Punto de control | Contrato observado |
+|---|---|
+| Revisión y perfil de Act | `CommandService.review_task_action` resuelve el comando tipado desde `ADAPTERS` y valida su esquema real antes del despacho; `ActInferenceService.task_action_authority` exige `enabled`, no `draining`, `foreground_policy != 'deny'`, runtime compatible (`isolated_vm` / `browser`), `allowed_roots` en archivos, `image_authorized` en `desktop.ground`, `axx.commands` para lectura/utilidades y scope explícito `axx.commands/system_command` para comandos de sistema. |
+| Contrato esperado en ejecutor | `MultiAgentOrchestrator` fija `_expected_contract` sobre `(tool_name, version, canonical_inputs)` al aprobar y releer en `BEGIN IMMEDIATE`, y `ActionExecutor._execute_action` bloquea cualquier divergencia antes de registrar efectos o consumo de intento. |
+| Orden terminal en `act_computer` | `act_computer.py` persiste `'run.completed'`, `'run.cancelled'` o `'run.failed'` antes de transicionar `run['state']`, eliminando la lectura transitoria sin evento terminal en polling HTTP. |
+| Cobertura verificada | `test_g1_capability_authority` 4/4, regresión G1 119/119 (3 env-skipped), `backend/actions/tests` 41/41 y gate companion PASS sobre 287 entradas (`genesis-g1-authority-all-companion.json`). |
