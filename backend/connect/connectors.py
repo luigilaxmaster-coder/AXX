@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import sqlite3
 import subprocess
 import threading
@@ -373,7 +374,26 @@ class ConnectorCatalogAndSDK:
             )
         return copy.deepcopy(entry)
 
-    def _validate_url_ssrf(self, url: str, allowed_hosts: list[str]) -> urllib.parse.SplitResult:
+    def _check_ip_allowed(self, ip: ipaddress.IPv4Address | ipaddress.IPv6Address, host: str, allowed_lower: list[str]) -> None:
+        candidates = [ip]
+        mapped = getattr(ip, 'ipv4_mapped', None)
+        if mapped is not None:
+            candidates.append(mapped)
+        for cand in candidates:
+            is_bad = (cand.is_private or cand.is_loopback or cand.is_link_local or cand.is_reserved or cand.is_multicast or cand.is_unspecified)
+            explicit_ip_allowed = str(cand).casefold() in allowed_lower
+            explicit_localhost_loopback = (host == 'localhost' and 'localhost' in allowed_lower and cand.is_loopback)
+            if is_bad and not (explicit_ip_allowed or explicit_localhost_loopback):
+                raise PermissionError(f'SSRF blocked private/reserved/mapped IP address: {host} ({cand})')
+
+    def _validate_url_ssrf(
+        self,
+        url: str,
+        allowed_hosts: list[str],
+        *,
+        resolve_dns: bool = False,
+        resolver: Callable[[str, int | None], list[Any]] | None = None,
+    ) -> urllib.parse.SplitResult:
         parsed = urllib.parse.urlsplit(url)
         host = (parsed.hostname or '').casefold()
         if parsed.scheme not in ('https', 'http') or not host:
@@ -383,17 +403,77 @@ class ConnectorCatalogAndSDK:
         if host in FORBIDDEN_HOSTS:
             raise PermissionError(f'SSRF blocked metadata host: {host}')
         allowed_lower = [h.casefold() for h in allowed_hosts]
+        is_literal_ip = False
         try:
             ip = ipaddress.ip_address(host)
-            if (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast) and host not in allowed_lower:
-                raise PermissionError(f'SSRF blocked private/reserved IP address: {host}')
+            is_literal_ip = True
+            self._check_ip_allowed(ip, host, allowed_lower)
         except ValueError:
             pass
         if parsed.scheme == 'http' and host not in ('127.0.0.1', 'localhost'):
             raise PermissionError(f'Non-TLS remote HTTP blocked: {host}')
         if allowed_hosts and host not in allowed_lower:
             raise PermissionError(f'Host {host} not in connector allowlist {allowed_hosts}')
+        if resolve_dns and not is_literal_ip:
+            port = parsed.port or (443 if parsed.scheme == 'https' else 80)
+            fn = resolver or socket.getaddrinfo
+            try:
+                infos = fn(host, port)
+            except OSError as exc:
+                raise PermissionError(f'SSRF DNS resolution failed for {host}: {exc}') from exc
+            for item in infos:
+                sockaddr = item[4]
+                if not sockaddr:
+                    continue
+                addr_str = str(sockaddr[0]).split('%', 1)[0]
+                resolved_ip = ipaddress.ip_address(addr_str)
+                self._check_ip_allowed(resolved_ip, host, allowed_lower)
         return parsed
+
+    def safe_http_fetch(
+        self,
+        *,
+        url: str,
+        allowed_hosts: list[str],
+        max_redirects: int = 3,
+        timeout: float = 10.0,
+        resolve_dns: bool = True,
+        resolver: Callable[[str, int | None], list[Any]] | None = None,
+        transport: Callable[[str, float], dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Execute SSRF-hardened HTTP GET checking every hop/redirect against DNS, IPv6-mapped IPv4, and allowlists."""
+        current = url
+        hops: list[str] = []
+        for _ in range(max_redirects + 1):
+            parsed = self._validate_url_ssrf(current, allowed_hosts, resolve_dns=resolve_dns, resolver=resolver)
+            hops.append(current)
+            if transport is not None:
+                resp = transport(current, timeout)
+            else:
+                class _NoRedirect(urllib.request.HTTPRedirectHandler):
+                    def redirect_request(self, req, fp, code, msg, headers, newurl):
+                        return None
+                opener = urllib.request.build_opener(_NoRedirect())
+                req = urllib.request.Request(current, headers={'User-Agent': 'AXX-Nexus-Connector/1.0'})
+                with opener.open(req, timeout=timeout) as r:
+                    resp = {
+                        'status': getattr(r, 'status', 200),
+                        'headers': dict(r.headers.items()),
+                        'body': r.read(1_048_576).decode('utf-8', errors='replace'),
+                    }
+            status = int(resp.get('status', 200))
+            headers_lower = {str(k).casefold(): str(v) for k, v in (resp.get('headers') or {}).items()}
+            if status in (301, 302, 303, 307, 308) and headers_lower.get('location'):
+                current = urllib.parse.urljoin(current, headers_lower['location'])
+                continue
+            return {
+                'ok': 200 <= status < 400,
+                'status': status,
+                'final_url': parsed.geturl(),
+                'hops': hops,
+                'body': resp.get('body', ''),
+            }
+        raise PermissionError(f'SSRF redirect limit exceeded ({max_redirects})')
 
     def _redact_secrets(self, detail: Any) -> Any:
         if isinstance(detail, dict):

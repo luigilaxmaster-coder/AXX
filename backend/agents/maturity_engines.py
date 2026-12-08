@@ -170,7 +170,9 @@ class FunctionalMaturityManager:
         with Image.open(image_path) as im:
             rgb = im.convert('RGB')
             w, h = rgb.size
-            avg = tuple(round(sum(c) / len(c), 1) for c in zip(*rgb.resize((16, 16)).getdata()))
+            thumb = rgb.resize((16, 16))
+            pixels = thumb.get_flattened_data() if hasattr(thumb, 'get_flattened_data') else thumb.getdata()
+            avg = tuple(round(sum(c) / len(c), 1) for c in zip(*pixels))
         meta = {'width': w, 'height': h, 'avg_rgb': avg, 'analyzed_at_utc': _utc_iso()}
         with self._lock:
             self._camera_frames.append(meta)
@@ -327,14 +329,106 @@ class FunctionalMaturityManager:
     def parse_weather_payload(self, payload: dict[str, Any], *, location: str, max_age_seconds: int = 3600) -> dict[str, Any]:
         cur = payload.get('current') or payload.get('current_weather') or {}
         obs_time = cur.get('time') or _utc_iso()
+        age_seconds = None
+        stale = False
+        try:
+            obs_dt = dt.datetime.fromisoformat(str(obs_time).replace('Z', '+00:00'))
+            if obs_dt.tzinfo is None:
+                obs_dt = obs_dt.replace(tzinfo=dt.timezone.utc)
+            age_seconds = max(0.0, round((dt.datetime.now(dt.timezone.utc) - obs_dt).total_seconds(), 1))
+            stale = age_seconds > max_age_seconds
+        except ValueError:
+            stale = True
         return {
             'location': location,
             'temperature_c': cur.get('temperature_2m', cur.get('temperature')),
             'wind_kmh': cur.get('wind_speed_10m', cur.get('windspeed')),
             'observed_at': obs_time,
+            'age_seconds': age_seconds,
+            'stale': stale,
             'source': payload.get('source', 'open-meteo'),
             'units_explicit': True,
         }
+
+    def fetch_live_weather(
+        self,
+        *,
+        latitude: float,
+        longitude: float,
+        location: str,
+        connectors: Any = None,
+        transport: Callable[[str, float], dict[str, Any]] | None = None,
+        resolve_dns: bool = True,
+        max_age_seconds: int = 3600,
+    ) -> dict[str, Any]:
+        """Fetch grounded weather telemetry via official Open-Meteo HTTPS API with SSRF guards and freshness checks."""
+        import urllib.parse
+        url = (
+            'https://api.open-meteo.com/v1/forecast'
+            f'?latitude={float(latitude):.4f}&longitude={float(longitude):.4f}'
+            '&current=temperature_2m,wind_speed_10m&timezone=UTC'
+        )
+        if connectors is None:
+            raise ValueError('SSRF-hardened ConnectorCatalogAndSDK instance is required for live weather fetch')
+        try:
+            res = connectors.safe_http_fetch(
+                url=url,
+                allowed_hosts=['api.open-meteo.com'],
+                resolve_dns=resolve_dns,
+                transport=transport,
+            )
+            payload = json.loads(res['body'])
+            parsed = self.parse_weather_payload(payload, location=location, max_age_seconds=max_age_seconds)
+            parsed['provenance_url'] = res['final_url']
+            parsed['fetched_at_utc'] = _utc_iso()
+            parsed['ok'] = parsed.get('temperature_c') is not None
+            return parsed
+        except Exception as exc:
+            return {
+                'ok': False,
+                'location': location,
+                'provenance_url': urllib.parse.urlsplit(url)._replace(query='').geturl(),
+                'fetched_at_utc': _utc_iso(),
+                'error': str(exc)[:240],
+                'unavailable': True,
+            }
+
+    def fetch_live_news(
+        self,
+        *,
+        feed_url: str,
+        allowed_hosts: list[str],
+        scope: str = 'international',
+        connectors: Any = None,
+        transport: Callable[[str, float], dict[str, Any]] | None = None,
+        resolve_dns: bool = True,
+    ) -> dict[str, Any]:
+        """Fetch grounded RSS/Atom news via SSRF-hardened transport with anti-injection sanitization and provenance."""
+        if not allowed_hosts:
+            raise PermissionError('Explicit allowed_hosts list required for live news fetch')
+        if connectors is None:
+            raise ValueError('SSRF-hardened ConnectorCatalogAndSDK instance is required for live news fetch')
+        try:
+            res = connectors.safe_http_fetch(
+                url=feed_url,
+                allowed_hosts=allowed_hosts,
+                resolve_dns=resolve_dns,
+                transport=transport,
+            )
+            parsed = self.parse_news_feed_xml(res['body'], source_url=res['final_url'], scope=scope)
+            parsed['ok'] = True
+            parsed['fetched_at_utc'] = _utc_iso()
+            return parsed
+        except Exception as exc:
+            return {
+                'ok': False,
+                'scope': scope,
+                'source_url': feed_url,
+                'fetched_at_utc': _utc_iso(),
+                'count': 0,
+                'articles': [],
+                'error': str(exc)[:240],
+            }
 
     def parse_news_feed_xml(self, xml_text: str, *, source_url: str, scope: str = 'international') -> dict[str, Any]:
         root = ET.fromstring(xml_text)

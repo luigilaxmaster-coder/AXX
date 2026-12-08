@@ -160,6 +160,30 @@ class NexusHoldoutGeneralizationTests(unittest.TestCase):
         self.assertTrue(cmd_step['verified'])
         self.assertEqual(cmd_step['data']['output']['files'][0]['sha256'], expected_sha)
 
+    def test_model_router_profile_fallback_and_strategy_selection(self) -> None:
+        providers = [
+            {'name': 'Local GGUF', 'kind': 'local', 'model': 'qwen2.5-7b', 'base_url': 'http://127.0.0.1:8080/v1', 'enabled': True, 'free_confirmed': True},
+            {'name': 'Ollama local', 'kind': 'ollama', 'model': 'qwen3:4b', 'base_url': 'http://127.0.0.1:11434/v1', 'enabled': True, 'free_confirmed': True},
+            {'name': 'Claude API', 'kind': 'claude', 'model': 'claude-sonnet', 'base_url': 'https://api.anthropic.com', 'enabled': True, 'billing_allowed': True},
+            {'name': 'ChatGPT API', 'kind': 'chatgpt', 'model': 'gpt-5', 'base_url': 'https://api.openai.com', 'enabled': True, 'billing_allowed': True},
+        ]
+        local_only = self.rt.nexus.select_authorized_route(providers, profile='local', allow_paid=True)
+        self.assertEqual(local_only['selected']['kind'], 'ollama')
+        self.assertTrue(all(x['is_local'] for x in local_only['fallback_chain']))
+
+        max_cap = self.rt.nexus.select_authorized_route(providers, profile='max_capability', allow_paid=True)
+        self.assertEqual(max_cap['selected']['kind'], 'claude')
+        self.assertEqual([x['kind'] for x in max_cap['fallback_chain']], ['claude', 'chatgpt', 'ollama', 'local'])
+
+        plan = self.rt.nexus.plan(
+            instruction='Search indexed project decisions cleanly',
+            conversation_id='conv-router-1',
+            mode='query',
+            context_refs={'allowed_roots': [str(self.work)], 'providers_config': {'providers': providers, 'allow_paid': False}, 'budget_profile': 'economic'},
+        )
+        self.assertEqual(plan['reasoning_strategy'], 'model_router_cognitive')
+        self.assertEqual(plan['model_route']['selected']['kind'], 'ollama')
+
 
 if __name__ == '__main__':
     unittest.main()

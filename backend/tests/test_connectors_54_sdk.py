@@ -171,6 +171,42 @@ class Connectors54AndSdkTests(unittest.TestCase):
         self.assertTrue(out['verified'])
         self.assertTrue(out['output']['ok'])
 
+    def test_ssrf_dns_ipv6_mapped_and_redirect_blocking(self) -> None:
+        import socket
+        # IPv6-mapped IPv4 loopback & metadata must be rejected
+        with self.assertRaises(PermissionError):
+            self.rt.connectors._validate_url_ssrf('https://[::ffff:127.0.0.1]/secret', ['::ffff:127.0.0.1'] if False else [])
+        with self.assertRaises(PermissionError):
+            self.rt.connectors._validate_url_ssrf('https://[::ffff:169.254.169.254]/latest', [])
+
+        # DNS resolution returning RFC1918 private IP blocks allowlisted public domain
+        def _dns_evil(host, port):
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('10.20.30.40', port or 443))]
+
+        with self.assertRaises(PermissionError):
+            self.rt.connectors._validate_url_ssrf(
+                'https://api.github.com/user',
+                ['api.github.com'],
+                resolve_dns=True,
+                resolver=_dns_evil,
+            )
+
+        # Redirect to metadata/private target blocked on second hop
+        def _dns_ok(host, port):
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('140.82.121.6', port or 443))]
+
+        def _redirect_transport(url, timeout):
+            return {'status': 302, 'headers': {'Location': 'http://169.254.169.254/latest/meta-data/'}, 'body': ''}
+
+        with self.assertRaises(PermissionError):
+            self.rt.connectors.safe_http_fetch(
+                url='https://api.github.com/repos',
+                allowed_hosts=['api.github.com'],
+                resolve_dns=True,
+                resolver=_dns_ok,
+                transport=_redirect_transport,
+            )
+
 
 if __name__ == '__main__':
     unittest.main()

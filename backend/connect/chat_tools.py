@@ -176,6 +176,72 @@ OMNIS_CHAT_TOOLS: dict[str, dict[str, Any]] = {
             'additionalProperties': False,
         },
     },
+    'axx_nexus_plan_and_run': {
+        'command_id': 'nexus.plan.execute',
+        'owner': 'nexus_runtime',
+        'effect_class': 'execute',
+        'experimental': False,
+        'description': (
+            '[COGNITIVO·EJECUTIVO] Compila y ejecuta un plan dinámico de AXX Nexus combinando memoria/Chronos, '
+            'Búsqueda Universal, Document Studio, Data Intelligence, Research, Magic Pen, Time Machine y Maturity '
+            'desde una instrucción natural. Las mutaciones sensibles quedan detenidas en waiting_approval salvo aprobación.'
+        ),
+        'parameters': {
+            'type': 'object',
+            'properties': {
+                'instruction': {'type': 'string', 'description': 'Instrucción natural a planificar/ejecutar'},
+                'mode': {'type': 'string', 'enum': ['query', 'guide', 'plan', 'command']},
+                'plan_id': {'type': 'string'},
+                'approved_steps': {'type': 'array', 'items': {'type': 'string'}},
+                'context_refs': {'type': 'object'},
+            },
+            'required': ['instruction'],
+            'additionalProperties': False,
+        },
+    },
+    'axx_nexus_search_knowledge': {
+        'command_id': 'nexus.search.universal',
+        'owner': 'nexus_runtime',
+        'effect_class': 'read',
+        'experimental': False,
+        'description': (
+            '[LECTURA] Búsqueda transversal en UniversalSearch, Knowledge Fabric y Chronos de Nexus sobre '
+            'archivos locales autorizados, entidades y decisiones anteriores con citas reales.'
+        ),
+        'parameters': {
+            'type': 'object',
+            'properties': {
+                'query': {'type': 'string'},
+                'limit': {'type': 'integer'},
+            },
+            'required': ['query'],
+            'additionalProperties': False,
+        },
+    },
+    'axx_nexus_maturity_action': {
+        'command_id': 'nexus.maturity.invoke',
+        'owner': 'nexus_maturity',
+        'effect_class': 'read',
+        'experimental': False,
+        'description': (
+            '[LECTURA/BORRADOR] Ejecuta capacidades internas de Nexus Maturity: triaje de mensajes (triage_inbox), '
+            'borrador de cliente/renovación (draft_client_reply), reescritura con preservación de entidades (rewrite_with_tone), '
+            'comparación multi-modelo sin duplicación (compare_models), clima/noticias con procedencia (weather/news), '
+            'estado de cámara opt-in (camera_status) o notas de versión Git (release_notes_git).'
+        ),
+        'parameters': {
+            'type': 'object',
+            'properties': {
+                'capability': {
+                    'type': 'string',
+                    'enum': ['triage_inbox', 'draft_client_reply', 'rewrite_with_tone', 'compare_models', 'weather', 'news', 'camera_status', 'release_notes_git'],
+                },
+                'payload': {'type': 'object'},
+            },
+            'required': ['capability'],
+            'additionalProperties': False,
+        },
+    },
 }
 
 
@@ -346,6 +412,9 @@ def build_capability_matrix(config: dict | None, commands: Any = None, omnis_run
         {'id': 'project_infinity', 'state': sup.get('status', 'AVAILABLE'), 'effect_class': 'delegate', 'scope': 'coordinación persistente Codex ↔ Antigravity', 'tool': 'axx_agents_overseer', 'executable': True, 'experimental': False},
         {'id': 'secure_vault', 'state': 'AVAILABLE' if vault else 'CONFIG_REQUIRED', 'effect_class': 'read', 'scope': f"{len(vault)} perfiles DPAPI protegidos (sin exponer secretos)", 'tool': 'axx_omnis_status', 'executable': True, 'experimental': False},
         {'id': 'acts_and_code_studio', 'state': 'AVAILABLE', 'effect_class': 'render', 'scope': 'paneles ACTs Studio y Code Studio en la interfaz', 'tool': 'axx_discover_capabilities', 'executable': False, 'experimental': False},
+        {'id': 'nexus_cognitive_runtime', 'state': 'AVAILABLE' if getattr(omnis_runtime, 'nexus', None) is not None else 'UNKNOWN', 'effect_class': 'execute', 'scope': 'planificación dinámica multi-herramienta, búsqueda universal, documentos, Chronos y capacidades Maturity', 'tool': 'axx_nexus_plan_and_run', 'executable': True, 'experimental': False},
+        {'id': 'nexus_search_fabric', 'state': 'AVAILABLE' if getattr(omnis_runtime, 'nexus', None) is not None else 'UNKNOWN', 'effect_class': 'read', 'scope': 'búsqueda transversal en archivos locales, Chronos y Knowledge Fabric', 'tool': 'axx_nexus_search_knowledge', 'executable': True, 'experimental': False},
+        {'id': 'nexus_maturity', 'state': 'AVAILABLE' if getattr(getattr(omnis_runtime, 'nexus', None), 'maturity', None) is not None else 'UNKNOWN', 'effect_class': 'read', 'scope': 'triaje, borradores, reescritura con entidades, comparación multi-modelo, clima/noticias y cámara opt-in', 'tool': 'axx_nexus_maturity_action', 'executable': True, 'experimental': False},
     ]
     # Project ALL executable commands from the live CommandService so discovery returns real executable command_ids!
     if commands is not None and hasattr(commands, 'commands'):
@@ -402,8 +471,8 @@ def build_operational_context(
         f"- Sentinel / Percepción: {sentinel_str}\n"
         f"- Herramientas invocables en este turno: {tools_list}\n"
         f"- Reglas: usa SIEMPRE estos datos reales (nunca digas que no conoces tu modelo, versión o herramientas). "
-        f"Distingue consultas (axx_missions_status) de acciones ejecutivas (axx_autopilot_mission, axx_execute_capability, axx_artifact_write). "
-        f"Usa axx_discover_capabilities para localizar cualquier comando ejecutable del registro y axx_execute_capability para ejecutarlo respetando permisos."
+        f"Distingue consultas (axx_missions_status, axx_nexus_search_knowledge) de acciones ejecutivas (axx_autopilot_mission, axx_execute_capability, axx_artifact_write, axx_nexus_plan_and_run). "
+        f"Usa axx_discover_capabilities para localizar cualquier comando ejecutable del registro y axx_nexus_plan_and_run o axx_nexus_maturity_action para ejecutar flujos cognitivos multi-herramienta y capacidades internas respetando permisos."
     )
 
 
@@ -428,13 +497,14 @@ def catalog(commands, config, envelope, *, include_omnis: bool = False):
         chosen = next((p for p in tool_ready if p.get('name') == envelope.get('provider_name')), tool_ready[0])
 
     tools = {}
-    for key in ('axx.system.telemetry', 'axx.architecture.status', 'axx.artifact.write'):
-        if commands.commands[key]['execution_enabled']:
-            adapter = ADAPTERS[key]
-            name = key.replace('.', '_')
-            description = adapter['title'] + ('' if adapter['parameters'] else '. Sin argumentos: arguments es {}.')
-            tools[name] = (key, {'name': name, 'description': description,
-                                 'parameters': legacy_schema(adapter['parameters'])})
+    if commands is not None and hasattr(commands, 'commands'):
+        for key in ('axx.system.telemetry', 'axx.architecture.status', 'axx.artifact.write'):
+            if commands.commands.get(key, {}).get('execution_enabled'):
+                adapter = ADAPTERS[key]
+                name = key.replace('.', '_')
+                description = adapter['title'] + ('' if adapter['parameters'] else '. Sin argumentos: arguments es {}.')
+                tools[name] = (key, {'name': name, 'description': description,
+                                     'parameters': legacy_schema(adapter['parameters'])})
     if include_omnis:
         for name, spec in OMNIS_CHAT_TOOLS.items():
             tools[name] = (
@@ -602,6 +672,87 @@ def _execute_omnis_tool(
             time.sleep(.05)
             receipt = connect.get_task(receipt['operation_id'])
         return receipt
+    if tool_name == 'axx_nexus_plan_and_run':
+        nx = getattr(omnis_runtime, 'nexus', None) if omnis_runtime is not None else None
+        if nx is None:
+            return {
+                'state': 'blocked',
+                'postconditions_passed': False,
+                'error': {'code': 'NEXUS_UNAVAILABLE', 'message': 'NexusCognitiveRuntime no está inicializado en este servidor.'},
+            }
+        mode = str(inputs.get('mode') or 'command')
+        if mode == 'dictation':
+            mode = 'query'
+        res = nx.execute(
+            instruction=str(inputs.get('instruction') or ''),
+            plan_id=inputs.get('plan_id'),
+            conversation_id=policy.get('conversation_id') or (envelope or {}).get('conversation_id'),
+            mode=mode,
+            context_refs=inputs.get('context_refs') if isinstance(inputs.get('context_refs'), dict) else None,
+            approved_steps=inputs.get('approved_steps') if isinstance(inputs.get('approved_steps'), list) else None,
+            confirm_sensitive=False,
+        )
+        if res.get('status') == 'waiting_approval':
+            return {
+                'state': 'awaiting_approval',
+                'consultative': False,
+                'postconditions_passed': False,
+                'output': res,
+            }
+        return {'consultative': mode in ('query', 'guide', 'plan'), 'verification': 'nexus_verified', 'output': res}
+    if tool_name == 'axx_nexus_search_knowledge':
+        nx = getattr(omnis_runtime, 'nexus', None) if omnis_runtime is not None else None
+        if nx is None:
+            return {'state': 'blocked', 'postconditions_passed': False, 'error': {'code': 'NEXUS_UNAVAILABLE', 'message': 'Nexus no disponible.'}}
+        q = str(inputs.get('query') or '').strip()
+        found = nx.competitive.universal_search(q, roots=nx.competitive.allowed_roots)
+        fabric = nx.competitive.query_fabric(q)
+        return {'consultative': True, 'verification': 'consultative_read', 'output': {'search': found, 'fabric': fabric}}
+    if tool_name == 'axx_nexus_maturity_action':
+        nx = getattr(omnis_runtime, 'nexus', None) if omnis_runtime is not None else None
+        mat = getattr(nx, 'maturity', None) if nx is not None else None
+        if mat is None:
+            return {'state': 'blocked', 'postconditions_passed': False, 'error': {'code': 'MATURITY_UNAVAILABLE', 'message': 'FunctionalMaturityManager no disponible.'}}
+        cap = str(inputs.get('capability') or '')
+        p = dict(inputs.get('payload') or {})
+        if cap == 'triage_inbox':
+            out = mat.triage_inbox(p.get('messages') or [])
+        elif cap == 'draft_client_reply':
+            out = mat.draft_client_reply_or_renewal(
+                client_name=str(p.get('client_name') or 'Cliente'),
+                history_items=p.get('history_items') or [],
+                metrics=p.get('metrics'),
+                kind=str(p.get('kind') or 'reply'),
+            )
+        elif cap == 'rewrite_with_tone':
+            out = mat.rewrite_with_tone(
+                source_text=str(p.get('source_text') or ''),
+                target_tone=str(p.get('target_tone') or 'professional'),
+                required_entities=p.get('required_entities') or [],
+            )
+        elif cap == 'compare_models':
+            out = mat.compare_models(prompt=str(p.get('prompt') or ''), candidates=p.get('candidates') or [])
+        elif cap == 'weather':
+            out = mat.fetch_live_weather(
+                latitude=float(p.get('latitude', 40.7128)),
+                longitude=float(p.get('longitude', -74.0060)),
+                location=str(p.get('location') or 'Selected Location'),
+                connectors=getattr(omnis_runtime, 'connectors', None),
+            )
+        elif cap == 'news':
+            out = mat.fetch_live_news(
+                feed_url=str(p.get('feed_url') or ''),
+                allowed_hosts=p.get('allowed_hosts') or [],
+                scope=str(p.get('scope') or 'international'),
+                connectors=getattr(omnis_runtime, 'connectors', None),
+            )
+        elif cap == 'camera_status':
+            out = mat.camera_status()
+        elif cap == 'release_notes_git':
+            out = mat.generate_release_notes_from_git(repo_root=ROOT, max_commits=int(p.get('max_commits', 10)))
+        else:
+            raise ValueError(f'Unsupported capability: {cap}')
+        return {'consultative': True, 'verification': 'maturity_engine', 'output': out}
     raise KeyError(tool_name)
 
 

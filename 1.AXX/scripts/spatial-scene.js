@@ -525,7 +525,8 @@ function releaseObject(mesh){mesh.traverse(m=>{if(m.isInstancedMesh)m.dispose();
 // amount, so nothing visibly separated). Sub-assemblies (same `group`) move together away from the assembly centre and open slightly inside
 // themselves; central pieces move along the main axis, alternating direction. Explicit vectors from the plan are always respected.
 export function explodeVectors(objects){
-    const out=new Map(),todo=objects.filter(o=>!Array.isArray(o.explode));if(!todo.length)return out;
+    const list=Array.isArray(objects)?objects:[];
+    const out=new Map(),todo=list.filter(o=>o&&!Array.isArray(o.explode));if(!todo.length)return out;
     const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
     // Effective size: a quarter turn about an axis swaps the other two dimensions (the usual case: shafts and tubes lying on their side).
     const dims=o=>{const d=[...(o.size||[0,0,0])];(o.rotation||[0,0,0]).forEach((deg,axis)=>{if(Math.round(Math.abs(deg)/90)%2===1){const [i,j]=[0,1,2].filter(k=>k!==axis);[d[i],d[j]]=[d[j],d[i]];}});return d;};
@@ -632,7 +633,9 @@ export function mountScene(container, scene, {reducedMotion = false, onPick = ()
         const mesh=objectMesh(o,autoExplode.get(o.id),null,preparedGeometry.get(o.id),finishBank);meshes.set(o.id,mesh);world.add(mesh);trackMesh(o.id, mesh);
     }
     for (const a of scene.arrows || []) {
-        const from = meshes.get(a.from).position, direction = meshes.get(a.to).position.clone().sub(from), length = direction.length();
+        const fromMesh = meshes.get(a.from), toMesh = meshes.get(a.to);
+        if (!fromMesh || !toMesh) { arrows.push(null); continue; }
+        const from = fromMesh.position, direction = toMesh.position.clone().sub(from), length = direction.length();
         if (length < 1e-6) { arrows.push(null); continue; }
         const arrow = new THREE.ArrowHelper(direction.normalize(), from, length, 0x9274ff, Math.min(.4, length * .25), Math.min(.2, length * .12));
         world.add(arrow); arrows.push(arrow);

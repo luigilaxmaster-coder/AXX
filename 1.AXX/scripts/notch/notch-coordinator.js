@@ -693,7 +693,8 @@
         { id: 'local:magic-pen', title: 'Abrir Magic Pen (Anotar / Captura)', badge: 'Magic Lens', category: 'system', cmd: 'magic pen', available: true },
         { id: 'local:voice', title: 'Activar Voz / Dictado editable', badge: 'Voice Studio', category: 'voice', cmd: 'voice', available: true },
         { id: 'local:code-studio', title: 'Abrir Axx Code Studio (Agentes)', badge: 'Agentes', category: 'agents', cmd: 'code studio', available: true },
-        { id: 'local:telemetry', title: 'Medir recursos de este PC (CPU / RAM / Disco)', badge: 'Sistema', category: 'system', commandId: 'axx.system.telemetry', available: Boolean(root.Axx?.desktop?.ready) }
+        { id: 'local:telemetry', title: 'Medir recursos de este PC (CPU / RAM / Disco)', badge: 'Sistema', category: 'system', commandId: 'axx.system.telemetry', available: Boolean(root.Axx?.desktop?.ready) },
+        { id: 'nexus:search', title: 'Nexus: Buscar contexto en archivos, Chronos y Knowledge Fabric', badge: 'Nexus', category: 'system', cmd: 'nexus: busca referencias y actividad reciente', available: Boolean(root.Axx?.desktop?.ready) }
       ];
       const catalog = root.Axx?.commandLibrary?.commands;
       if (Array.isArray(catalog)) {
@@ -872,6 +873,26 @@
         dispatch({ type: 'SET_CONTENT_MODE', content: 'recall', size: 'expanded' });
         renderNow();
         return;
+      }
+      if (lower.startsWith('nexus:') && Axx.desktop?.ready && typeof Axx.backendRequest === 'function') {
+        const goal = raw.slice(6).trim();
+        if (goal) {
+          void Axx.backendRequest('POST', '/axx-api/agents/v1/nexus/execute', {
+            instruction: goal,
+            mode: 'query',
+            confirm_sensitive: false
+          }).then(res => {
+            if (res?.status === 'waiting_approval' || res?.needs_approval) {
+              Axx.app?.toast?.('Nexus requiere aprobación explícita para efectos sensibles.');
+            } else {
+              Axx.app?.toast?.(`Nexus completado (${res?.status || 'ok'})`);
+            }
+            stepProjections();
+          }).catch(() => {});
+          dispatch({ type: 'SET_CONTENT_MODE', content: 'orbit', size: 'expanded' });
+          stepProjections();
+          return;
+        }
       }
       if (typeof Axx.companion?.send === 'function') {
         void Axx.companion.send(raw);

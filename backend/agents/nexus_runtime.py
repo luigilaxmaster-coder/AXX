@@ -484,11 +484,21 @@ class NexusCognitiveRuntime:
             if fam in ('doc.studio', 'spatial.scene3d', 'research.brief'):
                 prior_artifact_step = step_id
 
+        router_cfg = refs.get('providers_config') if isinstance(refs.get('providers_config'), dict) else None
+        route_choice = self.select_authorized_route(
+            (router_cfg or {}).get('providers') or [],
+            profile=str(refs.get('budget_profile') or 'balanced'),
+            allow_paid=bool((router_cfg or {}).get('allow_paid', False)),
+        )
+        reasoning_strategy = 'model_router_cognitive' if (self.planner_callback or route_choice.get('selected')) else 'semantic_reflex'
+
         plan_id = 'nxp-' + uuid.uuid4().hex[:12]
         plan_obj = {
             'plan_id': plan_id,
             'mode': mode,
             'status': 'planned',
+            'reasoning_strategy': reasoning_strategy,
+            'model_route': route_choice,
             'intent': intent,
             'entities': entities,
             'context': fused_context,
@@ -498,6 +508,53 @@ class NexusCognitiveRuntime:
         }
         self._save_plan(plan_id, conversation_id, mode, instruction, plan_obj, status='planned')
         return plan_obj
+
+    def select_authorized_route(
+        self,
+        providers: list[dict[str, Any]],
+        *,
+        profile: str = 'balanced',
+        allow_paid: bool = False,
+    ) -> dict[str, Any]:
+        """Select authorized provider fallback chain (Ollama -> Claude -> ChatGPT -> Local) honoring cost profile."""
+        from backend.inference.router import automatic_free, profile_id
+        order = ('ollama', 'claude', 'chatgpt', 'local')
+        enabled = [p for p in providers if isinstance(p, dict) and p.get('enabled') is True and not p.get('candidate_only')]
+        eligible: list[dict[str, Any]] = []
+        for p in enabled:
+            kind = str(p.get('kind') or p.get('provider') or 'local').casefold()
+            is_local = kind in ('ollama', 'local') or '127.0.0.1' in str(p.get('base_url', '')) or 'localhost' in str(p.get('base_url', ''))
+            is_free = automatic_free(p) or is_local
+            if profile == 'local' and not is_local:
+                continue
+            if profile == 'economic' and not is_free:
+                continue
+            if not is_free and not (allow_paid or p.get('billing_allowed') or p.get('subscription_active')):
+                continue
+            eligible.append({
+                'name': p.get('name') or kind,
+                'kind': kind,
+                'model': p.get('model') or 'unspecified',
+                'profile_id': profile_id(p),
+                'is_local': is_local,
+                'is_free': is_free,
+            })
+
+        def _rank(item: dict[str, Any]) -> tuple[int, int]:
+            k = item['kind']
+            idx = next((i for i, tok in enumerate(order) if tok in k), 99)
+            if profile == 'max_capability':
+                # Prefer frontier cloud when budget-authorized, else fallback cleanly to Ollama/Local
+                cap_prio = 0 if ('claude' in k or 'chatgpt' in k or 'openai' in k or 'anthropic' in k) else 1
+                return (cap_prio, idx)
+            return (0 if item['is_local'] else 1, idx) if profile == 'local' else (idx, 0)
+
+        ranked = sorted(eligible, key=_rank)
+        return {
+            'profile': profile,
+            'selected': ranked[0] if ranked else None,
+            'fallback_chain': ranked,
+        }
 
     def _order_families(self, families: list[str]) -> list[str]:
         rank = {
