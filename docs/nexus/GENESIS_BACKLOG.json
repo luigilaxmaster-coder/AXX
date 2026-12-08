@@ -29,16 +29,16 @@
     },
     {
       "id": "G3",
-      "state": "RUNNING",
+      "state": "DONE",
       "dependencies": [
         "G1",
         "G2"
       ],
-      "next": "Run cross-system fixture + new unseen multi-pillar workflow with independent readback and recovery."
+      "next": "Complete on candidate: cross-system three-pillars suite + unseen multi-pillar mission with independent readback, crash recovery, and cross-pillar revocation verified."
     },
     {
       "id": "G4",
-      "state": "TODO",
+      "state": "RUNNING",
       "dependencies": [
         "G2",
         "G3"
@@ -355,7 +355,7 @@
     },
     {
       "id": "G3-CROSS-SYSTEM-UNSEEN",
-      "state": "RUNNING",
+      "state": "DONE",
       "owner": "candidate integrator",
       "dependencies": [
         "G1-JOURNAL-REPLAY",
@@ -377,12 +377,17 @@
       "effect": "Execute an unseen multi-pillar mission across Chat/Orchestrator, Code Studio worktree, Magic Pen/Spatial asset, and File/Command artifact with correlated outbox events and independent SHA-256 readback.",
       "budget": "Local SQLite, Git, Playwright, CAD/File fixtures",
       "acceptance": "End-to-end unseen multi-pillar flow passes with causal correlation, scope revocation blocking replay, and crash recovery preserving verified prefix.",
+      "commit": "d365b85f2459c1e20077a72830a03f44f0c86671",
       "evidence": "docs/nexus-audit/test-ledger.json",
+      "evidence_ids": [
+        "GENESIS-G3-CROSS-SYSTEM",
+        "GENESIS-G3-G8-COMPANION"
+      ],
       "rollback": "Revert G3 test/wiring commit cleanly."
     },
     {
       "id": "G8-GRAPHICS-AND-PERF-TELEMETRY",
-      "state": "RUNNING",
+      "state": "DONE",
       "owner": "candidate integrator",
       "dependencies": [
         "G8-PHASE7-CONTRAST"
@@ -395,13 +400,46 @@
       "files": [
         "1.AXX/scripts/spatial-scene.js",
         "1.AXX/scripts/graphics-resource-manager.js",
-        "1.AXX/scripts/adaptive-performance-engine.js"
+        "1.AXX/scripts/adaptive-performance-engine.js",
+        "1.AXX/scripts/test-graphics-perf.cjs"
       ],
       "effect": "Wire Three.js geometries, materials, textures, and disposal lifecycle in spatial-scene.js into Axx.graphics without altering protected baseline hashes, and measure real FPS/heap budget compliance in headless Chromium.",
       "budget": "Local Playwright performance harness",
       "acceptance": "spatial-scene objects register/dispose via Axx.graphics without leaks across scene reloads; Playwright benchmark records frame timing and memory telemetry.",
+      "commit": "01992c9b597d848cd37a3288658f354b3aaca0a7",
       "evidence": "docs/nexus-audit/test-ledger.json",
+      "evidence_ids": [
+        "GENESIS-G8-GRAPHICS-PERF",
+        "GENESIS-G3-G8-COMPANION"
+      ],
       "rollback": "Revert G8 graphics wiring commit cleanly."
+    },
+    {
+      "id": "G4-MEMORY-PERCEPTION-ACTS",
+      "state": "RUNNING",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "G2-CONVERGENCE-GUARDIAN-BUDGET",
+        "G3-CROSS-SYSTEM-UNSEEN"
+      ],
+      "requirements": [
+        "S-002",
+        "S-003",
+        "S-005",
+        "F-004",
+        "F-020",
+        "F-021"
+      ],
+      "files": [
+        "backend/session_memory.py",
+        "backend/memory/ai_memory_adapter.py",
+        "backend/sentinel.py"
+      ],
+      "effect": "Verify scoped memory forgetting across stores, semantic retrieval/fallback, and Sentinel live-context isolation.",
+      "budget": "Local SQLite and HTTP fixtures",
+      "acceptance": "Cross-store forgetting, scoped RAG retrieval/readback, and Sentinel grant expiry/privacy boundaries pass without leaks.",
+      "evidence": "docs/nexus-audit/test-ledger.json",
+      "rollback": "Revert G4 unit commits cleanly while preserving SQLite memory tables."
     }
   ]
 }

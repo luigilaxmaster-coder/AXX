@@ -915,6 +915,65 @@
       "log_ref": "build/nexus-integration/genesis-g2-g8-companion.log",
       "log_sha256": "21f72f5aa9c49deedd907b833d35fe7c3072429ded5f5a61ddb33668ff9a4899",
       "limitations": "Paired source checks with hashed inputs including all 10 mobile/design-baseline.json artifacts. Native WebView2/Android/live provider acceptance remain separate."
+    },
+    {
+      "id": "GENESIS-G3-CROSS-SYSTEM",
+      "command": "$env:NO_PROXY='127.0.0.1,localhost'; python -m unittest backend.tests.test_g3_cross_system_unseen backend.tests.test_three_pillars_integration -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "d365b85f2459c1e20077a72830a03f44f0c86671",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10, Git, SQLite, Playwright SwiftShader Chromium (NO_PROXY=127.0.0.1,localhost)",
+      "level": "CROSS_SYSTEM_E2E",
+      "status": "PASS",
+      "counts": {
+        "ran": 6,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g3-cross-system.log",
+      "log_sha256": "fb3ecf86169a1f159e1d126398fec2680abb1d219639e6844aba918bdad7a9fc",
+      "limitations": "Covers unseen Code Studio sensor_fusion.py worktree patch, Spatial v2 + GLB AssetRegistry provenance, 2-node TaskGraph DAG with file_artifact_writer and independent file_inspection SHA-256 readback, Flight Recorder trace, crash recovery, and cross-pillar permission revocation."
+    },
+    {
+      "id": "GENESIS-G8-GRAPHICS-PERF",
+      "command": "node 1.AXX/scripts/test-graphics-perf.cjs && node 1.AXX/scripts/phase7-ui-harness.cjs contrast",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "01992c9b597d848cd37a3288658f354b3aaca0a7",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Headless Chromium (Playwright SwiftShader WebGL) over 1.AXX",
+      "level": "SOURCE_BROWSER_UI",
+      "status": "PASS",
+      "counts": {
+        "graphics_perf_passed": 4,
+        "mount_dispose_cycles": 3,
+        "leaked_owners": 0,
+        "leaked_resources": 0,
+        "contrast_below_threshold": 0
+      },
+      "log_ref": "build/nexus-integration/g8-graphics-perf.log",
+      "log_sha256": "64bd69faaefba883f1b3bb5d81195768eb12dc22caf6de4731d990dc20818db4",
+      "limitations": "Contrast re-check log at build/nexus-integration/g8-phase7-contrast-after-g8.log (sha256 bf3fb634170c613ce688d0afff4281983a73dbf0f839dfcd4fbf664591d9d8fd). Verifies Axx.graphics lifecycle zero-leak teardown across 3 cycles and Axx.performance profile transitions in headless Chromium; native WebView2 GPU hardware profiling remains separate."
+    },
+    {
+      "id": "GENESIS-G3-G8-COMPANION",
+      "command": "python scripts/validate_companion.py --output build/nexus-integration/genesis-g3-g8-companion.json",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "01992c9b597d848cd37a3288658f354b3aaca0a7",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10 (NO_PROXY=127.0.0.1,localhost)",
+      "level": "SOURCE_COMPATIBILITY",
+      "status": "PASS",
+      "counts": {
+        "contract_ran": 15,
+        "renderer_build_exit": 0,
+        "backend_ran": 155,
+        "backend_skipped": 1,
+        "browser_ran": 89,
+        "desktop_file_selector_ran": 8,
+        "hashed_inputs": 287
+      },
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-g3-g8-companion.json",
+      "receipt_sha256": "a44ff3039f398d4f628b631ba20f6e9dfabcde7e15fb984e0f1563c6212e2fc4",
+      "limitations": "Paired source checks over G3+G8 commits with protected mobile/design-baseline.json hashes unchanged. Native WebView2/Android/live provider acceptance remain separate."
     }
   ]
 }

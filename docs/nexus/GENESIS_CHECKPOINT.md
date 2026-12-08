@@ -40,3 +40,9 @@
 - Commits integrados: `4d60cbf` (`G2-CONNECT-AND-OUTBOX`), `ca84065` (`G2-CONVERGENCE-GUARDIAN-BUDGET` -> **`G2 DONE`**) y `10be887` (`G8-PHASE7-CONTRAST`: 25 -> 0 fallos WCAG sin alterar hashes de `mobile/design-baseline.json`).
 - Pruebas verificadas: `GENESIS-G2-CONNECT-OUTBOX` (`74/74 OK`), `GENESIS-G2-CONVERGENCE-REGRESSION` (`118/118 OK`, `3` omitidas por entorno/opt-in), `GENESIS-G8-PHASE7-CONTRAST` (`0` brechas en `18` vistas claro/oscuro, `31/31 OK`) y `GENESIS-G2-G8-COMPANION` PASS (`docs/nexus-audit/evidence/genesis-g2-g8-companion.json`).
 - Desbloqueado y en curso **`G3`** (`G3-CROSS-SYSTEM-UNSEEN`) junto con **`G8-GRAPHICS-AND-PERF-TELEMETRY`**.
+
+### Cierre de G3 y ciclo WebGL G8 (`d365b85`, `01992c9`) — 8 de diciembre de 2026
+
+- Commits integrados: `d365b85` (`G3-CROSS-SYSTEM-UNSEEN` -> **`G3 DONE`**) y `01992c9` (`G8-GRAPHICS-AND-PERF-TELEMETRY`: `spatial-scene.js` conectado a `Axx.graphics` con limpieza de geometrías, materiales, texturas, renderTarget y GLB sin tocar `mobile/design-baseline.json`).
+- Pruebas verificadas: `GENESIS-G3-CROSS-SYSTEM` (`6/6 OK` en `75.085s`: flujo inédito `sensor_fusion.py` + Spatial v2/GLB + TaskGraph `file_artifact_writer`/`file_inspection` SHA-256 + Flight Recorder + crash recovery + revocación + `test_three_pillars_integration`), `GENESIS-G8-GRAPHICS-PERF` (`4/4 PASSED`, `0` fugas tras 3 ciclos mount/update/dispose, `0` fallos WCAG en 18 vistas) y `GENESIS-G3-G8-COMPANION` PASS (`contract 15`, `renderer_build 0`, `backend 155 / 1 skip`, `browser 89`, `desktop file selector 8`, `docs/nexus-audit/evidence/genesis-g3-g8-companion.json`).
+- Siguiente bloque activo: **`G4`** (`G4-MEMORY-PERCEPTION-ACTS`: memoria con ámbito, recuperación semántica/borrado transversal, Sentinel y aprendizaje) seguido de **`G5`**, **`G6`**, **`G7`** y cierre **`G9`**.
