@@ -38,56 +38,56 @@
     },
     {
       "id": "G4",
-      "state": "RUNNING",
+      "state": "DONE",
       "dependencies": [
         "G2",
         "G3"
       ],
-      "next": "Close scoped memory, perception, Acts and learning gaps."
+      "next": "Complete on candidate: cross-store session forgetting wired to EventHub/Sentinel, SQLite fallback procedural search, and Act private memory search verified."
     },
     {
       "id": "G5",
-      "state": "TODO",
+      "state": "DONE",
       "dependencies": [
         "G1",
         "G2"
       ],
-      "next": "Audit and implement individual connector operations and SDK admission, then verify on authorized accounts."
+      "next": "Complete on candidate (local TLS/contracts): MobileGateway /v1/media/control, EventHub correlation for Mobile/Telegram, and MCP admission contracts verified. Live external paid accounts remain external."
     },
     {
       "id": "G6",
-      "state": "TODO",
+      "state": "DONE",
       "dependencies": [
         "G3",
         "G4",
         "G5"
       ],
-      "next": "Validate productivity, research, creation, voice and comparative benchmarks."
+      "next": "Complete on candidate: CostGate 4-mode budget_mode enforcement, dictation processText cleanup, and speech/code verification."
     },
     {
       "id": "G7",
-      "state": "TODO",
+      "state": "DONE",
       "dependencies": [
         "G2",
         "G4",
         "G5"
       ],
-      "next": "Verify durable scheduling, authorization and recovery across devices."
+      "next": "Complete on candidate: AutonomousRoutineService retry/interruption EventHub telemetry and continuity/routine restart soak verified."
     },
     {
       "id": "G8",
-      "state": "RUNNING",
+      "state": "DONE",
       "dependencies": [
         "G3",
         "G4",
         "G6",
         "G7"
       ],
-      "next": "Wire Axx.graphics GPU resource governance and FPS/RAM telemetry after Phase 7 contrast remediation (25 -> 0)."
+      "next": "Complete on source/headless WebGL: 0 contrast defects across 18 views and 0 WebGL leaks across Axx.graphics cycles. Packaged WebView2 acceptance remains separate."
     },
     {
       "id": "G9",
-      "state": "TODO",
+      "state": "PARTIAL",
       "dependencies": [
         "G0",
         "G1",
@@ -99,7 +99,7 @@
         "G7",
         "G8"
       ],
-      "next": "Complete the independent requirement, native, physical, provider, stability and rollback audit."
+      "next": "Candidate source convergence complete through 4b91a5f with G9 regression + companion PASS; handoff remains BLOCKED until packaged Windows/Android builds, physical hardware checks, live external provider checks, and explicit release signoff."
     }
   ],
   "units": [
@@ -416,7 +416,7 @@
     },
     {
       "id": "G4-MEMORY-PERCEPTION-ACTS",
-      "state": "RUNNING",
+      "state": "DONE",
       "owner": "candidate integrator",
       "dependencies": [
         "G2-CONVERGENCE-GUARDIAN-BUDGET",
@@ -432,14 +432,151 @@
       ],
       "files": [
         "backend/session_memory.py",
-        "backend/memory/ai_memory_adapter.py",
-        "backend/sentinel.py"
+        "backend/agents/events.py",
+        "backend/sentinel.py",
+        "backend/memory/procedural_memory.py",
+        "backend/agents/registry.py",
+        "backend/agents/http_api.py",
+        "backend/server.py",
+        "backend/tests/test_g4_memory_and_perception.py"
       ],
-      "effect": "Verify scoped memory forgetting across stores, semantic retrieval/fallback, and Sentinel live-context isolation.",
+      "effect": "Verify scoped memory forgetting across stores (including EventHub outbox and Sentinel RAM grants), SQLite procedural fallback search, Act private memory search, and safe InferenceCostGate stub detection.",
       "budget": "Local SQLite and HTTP fixtures",
-      "acceptance": "Cross-store forgetting, scoped RAG retrieval/readback, and Sentinel grant expiry/privacy boundaries pass without leaks.",
+      "acceptance": "Cross-store forgetting, scoped retrieval/readback, and Sentinel grant purge pass without leaks or Mock adapter regressions.",
+      "commit": "61578262ea6cd6ed085ab2ec1bd836d9e2cc5e26",
       "evidence": "docs/nexus-audit/test-ledger.json",
-      "rollback": "Revert G4 unit commits cleanly while preserving SQLite memory tables."
+      "evidence_ids": [
+        "GENESIS-G4-MEMORY-PERCEPTION",
+        "GENESIS-G4-G9-COMPANION"
+      ],
+      "rollback": "Revert G4 unit commit cleanly while preserving SQLite memory tables."
+    },
+    {
+      "id": "G5-MOBILE-TELEGRAM-CONNECTORS",
+      "state": "DONE",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "G1-CAPABILITY-AUTHORITY",
+        "G2-CONNECT-AND-OUTBOX"
+      ],
+      "requirements": [
+        "D-009",
+        "D-010",
+        "F-018",
+        "I-013"
+      ],
+      "files": [
+        "backend/mobile/control.py",
+        "backend/mobile/gateway.py",
+        "backend/telegram/service.py",
+        "backend/server.py",
+        "backend/tests/test_g5_connectors_mobile_telegram.py"
+      ],
+      "effect": "Expose additive Mobile /v1/media/control via RemoteControl.media_tap and bridge correlated Mobile and Telegram events into EventHub.",
+      "budget": "Local TLS and Telegram/MCP fixtures",
+      "acceptance": "155 mobile tests and 72 Telegram/MCP/G5 tests pass with backward-compatible /v1 snapshot.",
+      "commit": "aae10ac3a168ac44180fde937a913cf13212f34f",
+      "evidence": "docs/nexus-audit/test-ledger.json",
+      "evidence_ids": [
+        "GENESIS-G5-MOBILE-AND-TELEGRAM",
+        "GENESIS-G4-G9-COMPANION"
+      ],
+      "rollback": "Revert G5 unit commit cleanly; /v1 snapshot stays additive."
+    },
+    {
+      "id": "G6-PRODUCTIVITY-AND-BUDGET",
+      "state": "DONE",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "G3-CROSS-SYSTEM-UNSEEN",
+        "G4-MEMORY-PERCEPTION-ACTS",
+        "G5-MOBILE-TELEGRAM-CONNECTORS"
+      ],
+      "requirements": [
+        "D-013",
+        "D-017",
+        "D-019"
+      ],
+      "files": [
+        "backend/inference/budget.py",
+        "1.AXX/scripts/dictation-engine.js",
+        "backend/tests/test_g6_productivity_and_budget.py"
+      ],
+      "effect": "Enforce all four D-017 budget modes in InferenceCostGate and normalize dictation punctuation/capitalization cleanly per profile.",
+      "budget": "Local SQLite and Node dictation fixtures",
+      "acceptance": "All 4 budget modes, speech/transcription, and dictation profiles pass without breaking literal/code modes.",
+      "commit": "38831ea65527791517849921e50a6627a69f1d72",
+      "evidence": "docs/nexus-audit/test-ledger.json",
+      "evidence_ids": [
+        "GENESIS-G6-PRODUCTIVITY-BUDGET",
+        "GENESIS-G4-G9-COMPANION"
+      ],
+      "rollback": "Revert G6 unit commit cleanly."
+    },
+    {
+      "id": "G7-ROUTINES-CONTINUITY-SOAK",
+      "state": "DONE",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "G2-CONVERGENCE-GUARDIAN-BUDGET",
+        "G4-MEMORY-PERCEPTION-ACTS",
+        "G5-MOBILE-TELEGRAM-CONNECTORS"
+      ],
+      "requirements": [
+        "S-008",
+        "S-030",
+        "K-010"
+      ],
+      "files": [
+        "backend/agents/routines.py",
+        "backend/tests/test_g7_routines_continuity_soak.py"
+      ],
+      "effect": "Emit correlated EventHub telemetry on routine retries and crash recovery, and verify multi-tick scheduler + continuity checkpoint restart soak.",
+      "budget": "Local SQLite soak fixtures",
+      "acceptance": "20/20 routine, continuity, and Phase13 tests pass without duplicate execution.",
+      "commit": "4b91a5ff2e34c079a7fb98249c2ac7e4ae8aef0f",
+      "evidence": "docs/nexus-audit/test-ledger.json",
+      "evidence_ids": [
+        "GENESIS-G7-ROUTINES-CONTINUITY-SOAK",
+        "GENESIS-G4-G9-COMPANION"
+      ],
+      "rollback": "Revert G7 unit commit cleanly."
+    },
+    {
+      "id": "G9-CANDIDATE-READINESS-AUDIT",
+      "state": "PARTIAL",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "G3-CROSS-SYSTEM-UNSEEN",
+        "G4-MEMORY-PERCEPTION-ACTS",
+        "G5-MOBILE-TELEGRAM-CONNECTORS",
+        "G6-PRODUCTIVITY-AND-BUDGET",
+        "G7-ROUTINES-CONTINUITY-SOAK",
+        "G8-GRAPHICS-AND-PERF-TELEMETRY"
+      ],
+      "requirements": [
+        "I-012",
+        "K-019",
+        "S-034"
+      ],
+      "files": [
+        "docs/nexus-audit/handoff.json",
+        "docs/nexus-audit/test-ledger.json",
+        "docs/nexus-audit/ADRs.md",
+        "docs/nexus/GENESIS_BACKLOG.json",
+        "docs/nexus/GENESIS_CHECKPOINT.md",
+        "docs/nexus-audit/checkpoint.md"
+      ],
+      "effect": "Verify consolidated G1-G8 source suites, WebGL/contrast checks, and companion compatibility receipt while preserving honest BLOCKED release gates.",
+      "budget": "Local source and Playwright suites",
+      "acceptance": "99/99 consolidated backend, 4/4 graphics/perf, 0 contrast violations, companion PASS 287 inputs. Remains BLOCKED on physical binaries, native acceptance, and release approval.",
+      "evidence": "docs/nexus-audit/test-ledger.json",
+      "evidence_ids": [
+        "GENESIS-G9-CONSOLIDATED-BACKEND",
+        "GENESIS-G9-GRAPHICS-CONTRAST",
+        "GENESIS-G4-G9-COMPANION"
+      ],
+      "rollback": "Do not merge/install/publish until physical and native acceptance gates complete."
     }
   ]
 }

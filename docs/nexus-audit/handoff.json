@@ -2,9 +2,9 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-08",
-  "summary": "G0 (256/256, 0 UNASSESSED), G1, G2, G3 (flujo inedito multi-pilar + three_pillars) y G8-GRAPHICS-AND-PERF-TELEMETRY cerrados en candidato hasta 01992c9. Handoff sigue BLOCKED para G4-G7, cierre G8 y binarios.",
+  "summary": "Convergencia G0-G8 en fuente cerrada en candidato hasta 4b91a5f (G4 memoria/Sentinel/Acts, G5 Mobile media/EventHub/Telegram, G6 D-017/dictado, G7 rutinas/soak, G8 Axx.graphics/WCAG 0 defectos) con regresión 99/99 OK y companion PASS. Handoff sigue BLOCKED hasta compilar/vincular binarios Windows/Android, aceptación física/WebView2 real y cuentas externas.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Ejecutar G4 (memoria con ambito, borrado transversal, Sentinel y aprendizaje), seguido de G5-G7 y auditoria G9.",
+  "next_action": "Ejecutar empaquetado/instalación/firma controlada en Windows/Android y aceptación física + proveedores reales bajo autorización explícita del propietario.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -13,7 +13,7 @@
     "environment": "Windows Python 3.12, 2026-12-05 America/Santo_Domingo",
     "flags": "No inspeccionados, secretos no leídos",
     "dirty_worktree": "Sí, preservado; ver checkpoint.md",
-    "candidate_base": "01992c9b597d848cd37a3288658f354b3aaca0a7 (G3 cross-system unseen + G8 Axx.graphics lifecycle zero-leak; companion PASS 287 inputs)"
+    "candidate_base": "4b91a5ff2e34c079a7fb98249c2ac7e4ae8aef0f (G4-G8 source convergence complete; 99/99 consolidated + companion PASS 287 inputs)"
   },
   "branches": [
     "main/origin-main 10292f1583be1e4a7e8f56390fd5132077508ab8",
@@ -33,7 +33,11 @@
     "codex/axx-nexus-core-convergence ca84065a695c4f8723cd06e2d6d56ccadd831753 (G2-CONVERGENCE-GUARDIAN-BUDGET)",
     "codex/axx-nexus-core-convergence 10be887b206e4b02b34813ed07a2bc5240ee7af1 (G8-PHASE7-CONTRAST)",
     "codex/axx-nexus-core-convergence d365b85f2459c1e20077a72830a03f44f0c86671 (G3-CROSS-SYSTEM-UNSEEN)",
-    "codex/axx-nexus-core-convergence 01992c9b597d848cd37a3288658f354b3aaca0a7 (G8-GRAPHICS-AND-PERF-TELEMETRY)"
+    "codex/axx-nexus-core-convergence 01992c9b597d848cd37a3288658f354b3aaca0a7 (G8-GRAPHICS-AND-PERF-TELEMETRY)",
+    "codex/axx-nexus-core-convergence 61578262ea6cd6ed085ab2ec1bd836d9e2cc5e26 (G4-MEMORY-PERCEPTION-ACTS)",
+    "codex/axx-nexus-core-convergence aae10ac3a168ac44180fde937a913cf13212f34f (G5-MOBILE-TELEGRAM-CONNECTORS)",
+    "codex/axx-nexus-core-convergence 38831ea65527791517849921e50a6627a69f1d72 (G6-PRODUCTIVITY-AND-BUDGET)",
+    "codex/axx-nexus-core-convergence 4b91a5ff2e34c079a7fb98249c2ac7e4ae8aef0f (G7-ROUTINES-CONTINUITY-SOAK)"
   ],
   "decisions": [
     "Reusar CommandService→ActionExecutor; no crear segundo executor.",
@@ -43,7 +47,8 @@
     "AttentionGuardian es focus/input guard, no Guardian universal.",
     "ADR-010: Autoridad tipada de tareas cubre todas las familias de CommandService y fija orden terminal antes de exponer estado.",
     "BLOCKED hasta completar convergencia G2-G9, aceptacion nativa/fisica y recibos de release.",
-    "ADR-011: EventHub aporta outbox transaccional en SQLite y correlacion causal; task_approvals persisten en state.db; AttentionGuardian y TierRouter convergen en despacho/chat."
+    "ADR-011: EventHub aporta outbox transaccional en SQLite y correlacion causal; task_approvals persisten en state.db; AttentionGuardian y TierRouter convergen en despacho/chat.",
+    "ADR-012: Convergencia G4-G8 (forget_session -> Sentinel/EventHub, search_recipes/private_memory, /v1/media/control + EventHub Mobile/Telegram, modos D-017 en CostGate, dictado y soak G7)."
   ],
   "risks": [
     "P0 dirty shared worktree; staging/checkout/merge puede capturar o perder cambios.",
@@ -55,9 +60,9 @@
     "P2 31 benchmarks no prueban paridad."
   ],
   "blockers": [
-    "163 requisitos PARTIAL, 89 MISSING y 3 UNSUPPORTED (C-018..C-020) con brechas G4-G9 pendientes.",
-    "Faltan pruebas/cierres de memoria y percepcion (G4), conectores y movil G5, capacidades G6, soak G7 y auditoria G9.",
-    "Sin recibo de binarios Windows/Android vinculado al candidato ni aceptacion fisica."
+    "Sin recibo de binarios Windows/Android vinculados al candidato ni aceptacion fisica/WebView2 real.",
+    "Pruebas con proveedores pagados externos y cuentas OAuth reales pendientes de autorizacion explicita del propietario.",
+    "89 requisitos MISSING y 3 UNSUPPORTED (C-018..C-020) corresponden a conectores SaaS/nativos externos o fuera de alcance local offline."
   ],
   "evidence_refs": [
     "docs/nexus-audit/test-ledger.json",
@@ -80,7 +85,8 @@
     "docs/nexus/GENESIS_BACKLOG.json",
     "docs/nexus/GENESIS_CHECKPOINT.md",
     "docs/nexus-audit/evidence/genesis-g2-g8-companion.json",
-    "docs/nexus-audit/evidence/genesis-g3-g8-companion.json"
+    "docs/nexus-audit/evidence/genesis-g3-g8-companion.json",
+    "docs/nexus-audit/evidence/genesis-g4-g9-companion.json"
   ],
   "added_requirements": [],
   "requirements": [

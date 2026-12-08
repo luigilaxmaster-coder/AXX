@@ -974,6 +974,133 @@
       "receipt_ref": "docs/nexus-audit/evidence/genesis-g3-g8-companion.json",
       "receipt_sha256": "a44ff3039f398d4f628b631ba20f6e9dfabcde7e15fb984e0f1563c6212e2fc4",
       "limitations": "Paired source checks over G3+G8 commits with protected mobile/design-baseline.json hashes unchanged. Native WebView2/Android/live provider acceptance remain separate."
+    },
+    {
+      "id": "GENESIS-G4-MEMORY-PERCEPTION",
+      "command": "$env:NO_PROXY='127.0.0.1,localhost'; python -m unittest backend.tests.test_g4_memory_and_perception backend.tests.test_session_memory backend.tests.test_omnis_sentinel backend.tests.test_omnis_sentinel_http backend.tests.test_omnis_context backend.tests.test_omnis_context_http backend.tests.test_omnis_events backend.tests.test_memory_http backend.tests.test_task_memory backend.memory.tests.test_procedural_memory backend.tests.test_acts_http_admission backend.tests.test_acts_inference backend.tests.test_g2_connect_and_outbox backend.tests.test_g2_convergence -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "61578262ea6cd6ed085ab2ec1bd836d9e2cc5e26",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10, SQLite, HTTP loopback (NO_PROXY=127.0.0.1,localhost)",
+      "level": "SUBSYSTEM_REGRESSION",
+      "status": "PASS",
+      "counts": {
+        "ran": 165,
+        "skipped": 2
+      },
+      "log_ref": "build/nexus-integration/genesis-g4-memory-perception.log",
+      "log_sha256": "965d19f77a70cd361b914ffa84890679c14c7f3c663cd1596516cadd7ee80168",
+      "limitations": "2 env-gated tests skipped (AXX_REAL_CODEX=1, reachable Ollama multi-model). Verifies cross-store forgetting into EventHub outbox & Sentinel grants, scoped SQLite recipe fallback, and Act private memory search isolation."
+    },
+    {
+      "id": "GENESIS-G5-MOBILE-AND-TELEGRAM",
+      "command": "$env:NO_PROXY='127.0.0.1,localhost'; python -m unittest discover -s backend/mobile/tests -p 'test_*.py' -v && python -m unittest backend.tests.test_g5_connectors_mobile_telegram backend.tests.test_mcp_host backend.tests.test_telegram_confirmation backend.tests.test_telegram_task_memory backend.tests.test_telegram_catalog backend.tests.test_telegram_bot backend.tests.test_telegram_config backend.tests.test_telegram_call_probe -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "aae10ac3a168ac44180fde937a913cf13212f34f",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10, TLS loopback (NO_PROXY=127.0.0.1,localhost)",
+      "level": "SUBSYSTEM_REGRESSION",
+      "status": "PASS",
+      "counts": {
+        "mobile_ran": 155,
+        "telegram_mcp_g5_ran": 72,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g5-mobile.log",
+      "log_sha256": "1a2d3c02ceb29f14e44333945a26f659ae240e5b79f1c21ccfdaaecd894d30f4",
+      "limitations": "Telegram/MCP/G5 log at build/nexus-integration/genesis-g5-telegram-mcp.log (sha256 9023e8fbf1122892bf153aeed271c79fca843bfa483ec2f4a78eec290cb294bc). Physical Android APK media playback and external paid Telegram/SaaS accounts remain unverified."
+    },
+    {
+      "id": "GENESIS-G6-PRODUCTIVITY-BUDGET",
+      "command": "$env:NO_PROXY='127.0.0.1,localhost'; python -m unittest backend.tests.test_g6_productivity_and_budget backend.tests.test_inference_budget backend.tests.test_speech_text backend.tests.test_spend_reservations backend.tests.test_mission_model_budget backend.tests.test_code_studio_core backend.tests.test_code_studio_pro -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "38831ea65527791517849921e50a6627a69f1d72",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10, Node v24.14.1, Git, SQLite",
+      "level": "SUBSYSTEM_REGRESSION",
+      "status": "PASS",
+      "counts": {
+        "ran": 60,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g6-productivity-budget.log",
+      "log_sha256": "b38e3ac39c90afa4a9e504d328375781236e5ad44ad7578932320547f781cd12",
+      "limitations": "test_code_studio_ui was excluded when running standalone because gitignored vendor monaco-0.57.0-esm assets are absent in convergence checkout; backend Code Studio core/pro and companion browser_tests passed."
+    },
+    {
+      "id": "GENESIS-G7-ROUTINES-CONTINUITY-SOAK",
+      "command": "$env:NO_PROXY='127.0.0.1,localhost'; python -m unittest backend.tests.test_g7_routines_continuity_soak backend.tests.test_omnis_continuity backend.tests.test_phase13_routines_governor_remote_and_http -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "4b91a5ff2e34c079a7fb98249c2ac7e4ae8aef0f",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10, SQLite",
+      "level": "STABILITY_SOAK",
+      "status": "PASS",
+      "counts": {
+        "ran": 20,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g7-routines-continuity-soak.log",
+      "log_sha256": "c2ae4384542400a9b18e684fb3b39792530dc254b733add1a6f0a81c45b1861b",
+      "limitations": "Multi-tick synthetic scheduler, retry/interruption EventHub telemetry, and crash-reconcile soak over SQLite; multi-hour live packaged desktop/Android runtime soak remains separate."
+    },
+    {
+      "id": "GENESIS-G9-CONSOLIDATED-BACKEND",
+      "command": "$env:NO_PROXY='127.0.0.1,localhost'; python -m unittest backend.tests.test_g1_capability_authority backend.tests.test_g2_connect_and_outbox backend.tests.test_g2_convergence backend.tests.test_g3_cross_system_unseen backend.tests.test_g4_memory_and_perception backend.tests.test_g5_connectors_mobile_telegram backend.tests.test_g6_productivity_and_budget backend.tests.test_g7_routines_continuity_soak backend.tests.test_omnis_events backend.tests.test_session_memory backend.tests.test_omnis_sentinel backend.tests.test_omnis_continuity backend.tests.test_inference_budget -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "4b91a5ff2e34c079a7fb98249c2ac7e4ae8aef0f",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10, Git, SQLite, Node v24.14.1",
+      "level": "CONSOLIDATED_REGRESSION",
+      "status": "PASS",
+      "counts": {
+        "ran": 99,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g9-consolidated-backend.log",
+      "log_sha256": "7f0340f2d801a4266c348f894b6701c18353b9f9e57428943e348c9fb9b79c02",
+      "limitations": "Verifies all G1-G7 convergence gates simultaneously on candidate HEAD 4b91a5f prior to doc update."
+    },
+    {
+      "id": "GENESIS-G9-GRAPHICS-CONTRAST",
+      "command": "node 1.AXX/scripts/test-graphics-perf.cjs && node 1.AXX/scripts/phase7-ui-harness.cjs contrast",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "4b91a5ff2e34c079a7fb98249c2ac7e4ae8aef0f",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Headless Chromium (Playwright SwiftShader WebGL) over 1.AXX",
+      "level": "SOURCE_BROWSER_UI",
+      "status": "PASS",
+      "counts": {
+        "graphics_perf_passed": 4,
+        "contrast_below_threshold": 0
+      },
+      "log_ref": "build/nexus-integration/g9-graphics-perf.log",
+      "log_sha256": "913612b5c93734c86d3b1116f3992da1878e12bda2eb41add5b40b9e44d5787d",
+      "limitations": "Contrast check log at build/nexus-integration/g9-phase7-contrast.log (sha256 68bc26770b3970101ae4c875dc9b414733458db018211783b8b703d5e329b489). Packaged WebView2 GPU hardware check remains separate."
+    },
+    {
+      "id": "GENESIS-G4-G9-COMPANION",
+      "command": "python scripts/validate_companion.py --output build/nexus-integration/genesis-g4-g9-companion.json",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "4b91a5ff2e34c079a7fb98249c2ac7e4ae8aef0f",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10 (NO_PROXY=127.0.0.1,localhost)",
+      "level": "SOURCE_COMPATIBILITY",
+      "status": "PASS",
+      "counts": {
+        "contract_ran": 15,
+        "renderer_build_exit": 0,
+        "backend_ran": 155,
+        "backend_skipped": 1,
+        "browser_ran": 89,
+        "desktop_file_selector_ran": 8,
+        "hashed_inputs": 287
+      },
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-g4-g9-companion.json",
+      "receipt_sha256": "f8b6080b0233e5e6a8bb0d54248a35b7967db15f01c003df85b7f45031f73590",
+      "log_ref": "build/nexus-integration/genesis-g4-g9-companion.log",
+      "log_sha256": "a14459cc6ec863d0e9bb7d7b4dae1b3246d4eef1d764ef5789b5de2e50f33114",
+      "limitations": "Final candidate companion validation on HEAD 4b91a5f with protected mobile/design-baseline.json hashes unchanged. Physical Android APK, packaged Windows installer, and external live accounts remain gated for explicit release approval."
     }
   ]
 }
