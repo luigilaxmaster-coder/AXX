@@ -898,16 +898,51 @@
       ],
       "acceptance": "19-module Python suite 127/127 OK, autonomous_brain 5/5 OK, ALL_JS_EXIT=0 (incl. test-nexus-ui-closures, phase7-ui, contrast=0, notch, graphics-perf, 7-domain Magic Pen), leak-free 330.42s soak (612 cycles, handles_delta=-1, +1.15 MB RSS, 0 errors), validate_handoff STRUCTURE_VALID (90 VERIFIED_INTEGRATION / 163 PARTIAL / 0 MISSING / 3 UNSUPPORTED, BLOCKED on OAuth/GGUF/mic/cam/Android/OMNI visual sign-off); rebuilt Windows candidate & verified isolated UIA consoleWindowCount=0.",
       "rollback": "Do not install, push, or publish without explicit release authorization."
+    },
+    {
+      "id": "NX-ACTIVATION-AND-DEEP-PROOFS",
+      "state": "DONE_CANDIDATE_WITH_EXTERNAL_BLOCKERS",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "NX-AMENDMENT-01-REEVALUATION"
+      ],
+      "requirements": [
+        "C-046",
+        "C-047",
+        "K-019",
+        "I-013",
+        "I-019"
+      ],
+      "files": [
+        "backend/agents/activation_center.py",
+        "backend/agents/http_api.py",
+        "backend/connect/connectors.py",
+        "extensions/axx-browser-companion/native_messaging_host.py",
+        "1.AXX/scripts/phase7-ui.js",
+        "1.AXX/scripts/phase7-ui.css",
+        "backend/tests/test_activation_center_and_local_apis.py",
+        "backend/tests/test_deep_capability_proofs.py",
+        "docs/nexus/GENESIS_ACTIVATION_GUIDE.md"
+      ],
+      "effect": "Implement 9-state Activation Center consolidating 79 external auths into shared groups + n8n/HA loopback REST/readback + Model Manager (size/license/RAM/SHA-256) + UI + 6 deep technical proofs and promote K-019, I-013, I-019.",
+      "budget": "Local host execution only ($0 paid external inference/media spent).",
+      "evidence_ids": [
+        "GENESIS-FINAL-ACTIVATION-AND-PROOFS-20261208",
+        "GENESIS-FINAL-UI-ACTIVATION-20261208"
+      ],
+      "acceptance": "13/13 activation+deep proofs OK (n8n/HA loopback, RAG hybrid vs lexical, FEM<1e-6 & CFD convergence, Creative Studio deterministic vs fail-closed, Playwright MV3 native messaging proxy-free, VS Code CLI + live extension.js, Magic Pen 7 domains & OMNI inactive), phase7-ui 32/32 + 0 WCAG contrast across 18 views, validate_handoff STRUCTURE_VALID (125/128/0/3).",
+      "rollback": "Do not install, push, or publish without explicit release authorization."
     }
   ],
   "final_closure_summary": {
-    "verified_integration": 122,
-    "partial": 131,
+    "verified_integration": 125,
+    "partial": 128,
     "missing": 0,
     "unsupported": 3,
     "unassessed": 0,
     "blocked_solely_by_2h_8h_or_dual_pc": 0,
     "handoff_decision": "BLOCKED",
-    "report_ref": "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+    "report_ref": "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+    "activation_guide_ref": "docs/nexus/GENESIS_ACTIVATION_GUIDE.md"
   }
 }

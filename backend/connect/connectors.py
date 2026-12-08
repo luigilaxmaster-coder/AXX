@@ -577,11 +577,11 @@ BUILTIN_CONNECTOR_SPECS: list[dict[str, Any]] = [
           ['list_zones', 'worker_status'], scopes=['zone:read'], allowed_hosts=['api.cloudflare.com'],
           mechanism_category='api_cloud', requires_oauth=False, local_alternative_available=False),
     _spec('C-046', 'connect.n8n', 'n8n', 'automation', 'local_http_api', 'degraded',
-          ['list_workflows', 'trigger_webhook'], scopes=['workflow:read', 'workflow:execute'], allowed_hosts=['localhost', '127.0.0.1'],
+          ['health_check', 'list_workflows', 'trigger_webhook'], scopes=['workflow:read', 'workflow:execute'], allowed_hosts=['localhost', '127.0.0.1'],
           mechanism_category='api_local', requires_oauth=False, local_alternative_available=True,
           notes='Local loopback n8n HTTP/webhook API; never classified as cloud OAuth.'),
     _spec('C-047', 'connect.home_assistant', 'Home Assistant', 'iot', 'local_http_api', 'degraded',
-          ['get_states', 'call_service'], scopes=['state:read', 'service:call'], allowed_hosts=['localhost', '127.0.0.1'],
+          ['health_check', 'get_states', 'call_service'], scopes=['state:read', 'service:call'], allowed_hosts=['localhost', '127.0.0.1'],
           mechanism_category='api_local', requires_oauth=False, local_alternative_available=True,
           notes='Local loopback Home Assistant REST API; never classified as cloud OAuth.'),
     _spec('C-048', 'connect.teams', 'Teams', 'comms.chat', 'official_rest_oauth', 'authorization_required',
@@ -669,7 +669,18 @@ class ConnectorCatalogAndSDK:
                     meta_json TEXT NOT NULL,
                     PRIMARY KEY (connector_id, stream_id)
                 );
+                CREATE TABLE IF NOT EXISTS nexus_local_service_configs (
+                    connector_id TEXT PRIMARY KEY,
+                    base_url TEXT NOT NULL,
+                    token_sha256 TEXT,
+                    auth_mode TEXT NOT NULL DEFAULT 'api_key',
+                    enabled INTEGER NOT NULL DEFAULT 1,
+                    last_probe_status TEXT,
+                    last_probe_json TEXT,
+                    updated_at REAL NOT NULL
+                );
             ''')
+            self._local_api_tokens: dict[str, str] = {}
             for cid, spec in self._specs.items():
                 existing = self._db.execute('SELECT status, revoked FROM nexus_connectors_state WHERE connector_id=?', (cid,)).fetchone()
                 if not existing:
@@ -743,6 +754,9 @@ class ConnectorCatalogAndSDK:
         with self._lock, self._db:
             if connector_id not in self._specs:
                 raise ValueError(f'Unknown connector_id: {connector_id}')
+            if hasattr(self, '_local_api_tokens'):
+                self._local_api_tokens.pop(connector_id, None)
+            self._db.execute('DELETE FROM nexus_local_service_configs WHERE connector_id=?', (connector_id,))
             spec = self._specs[connector_id]
             spec['availability'] = 'revoked'
             spec['revoked_reason'] = reason
@@ -755,6 +769,108 @@ class ConnectorCatalogAndSDK:
                 (connector_id, 'revoke', 'revoked', json.dumps({'reason': reason}), time.time()),
             )
         return copy.deepcopy(spec)
+
+    def configure_local_service(
+        self,
+        connector_id: str,
+        *,
+        base_url: str,
+        api_key: str = '',
+        auth_mode: str = 'api_key',
+        enabled: bool = True,
+    ) -> dict[str, Any]:
+        """Configure a loopback api_local service (n8n, Home Assistant) without storing raw tokens in SQLite receipts."""
+        if connector_id not in ('connect.n8n', 'connect.home_assistant'):
+            raise ValueError(f'{connector_id} is not an api_local configurable service')
+        clean_url = str(base_url or '').strip().rstrip('/')
+        self._validate_url_ssrf(clean_url, ['localhost', '127.0.0.1'])
+        token_clean = str(api_key or '').strip()
+        token_sha = hashlib.sha256(token_clean.encode('utf-8')).hexdigest() if token_clean else None
+        now = time.time()
+        with self._lock, self._db:
+            if token_clean:
+                self._local_api_tokens[connector_id] = token_clean
+            elif connector_id in self._local_api_tokens and api_key == '':
+                pass
+            spec = self._specs[connector_id]
+            spec['availability'] = 'configured' if enabled else 'degraded'
+            spec['base_url'] = clean_url
+            spec['has_token'] = bool(token_sha or connector_id in self._local_api_tokens)
+            self._db.execute(
+                '''INSERT INTO nexus_local_service_configs
+                   (connector_id, base_url, token_sha256, auth_mode, enabled, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(connector_id) DO UPDATE SET
+                     base_url=excluded.base_url,
+                     token_sha256=COALESCE(excluded.token_sha256, nexus_local_service_configs.token_sha256),
+                     auth_mode=excluded.auth_mode,
+                     enabled=excluded.enabled,
+                     updated_at=excluded.updated_at''',
+                (connector_id, clean_url, token_sha, str(auth_mode or 'api_key'), 1 if enabled else 0, now),
+            )
+            self._db.execute(
+                'UPDATE nexus_connectors_state SET manifest_json=?, status=?, revoked=0, updated_at=? WHERE connector_id=?',
+                (json.dumps(spec, ensure_ascii=False), spec['availability'], now, connector_id),
+            )
+        return self.get_local_service_config(connector_id)
+
+    def get_local_service_config(self, connector_id: str) -> dict[str, Any]:
+        with self._lock:
+            row = self._db.execute(
+                'SELECT connector_id, base_url, token_sha256, auth_mode, enabled, last_probe_status, last_probe_json, updated_at '
+                'FROM nexus_local_service_configs WHERE connector_id=?',
+                (connector_id,),
+            ).fetchone()
+            spec = self._specs.get(connector_id, {})
+        if not row:
+            return {
+                'connector_id': connector_id,
+                'configured': False,
+                'enabled': False,
+                'base_url': 'http://127.0.0.1:5678' if connector_id == 'connect.n8n' else 'http://127.0.0.1:8123',
+                'has_token': False,
+                'availability': spec.get('availability', 'degraded'),
+                'last_probe_status': 'unconfigured',
+                'last_probe': None,
+            }
+        return {
+            'connector_id': row['connector_id'],
+            'configured': True,
+            'enabled': bool(row['enabled']),
+            'base_url': row['base_url'],
+            'has_token': bool(row['token_sha256'] or connector_id in self._local_api_tokens),
+            'token_sha256_prefix': (row['token_sha256'] or '')[:12],
+            'auth_mode': row['auth_mode'],
+            'availability': spec.get('availability', 'configured'),
+            'last_probe_status': row['last_probe_status'] or 'pending_probe',
+            'last_probe': json.loads(row['last_probe_json']) if row['last_probe_json'] else None,
+            'updated_at': row['updated_at'],
+        }
+
+    def probe_local_service(self, connector_id: str) -> dict[str, Any]:
+        cfg = self.get_local_service_config(connector_id)
+        if not cfg['configured']:
+            return {**cfg, 'reachable': False, 'state': 'CONFIG_REQUIRED'}
+        op = 'list_workflows' if (connector_id == 'connect.n8n' and cfg['has_token']) else (
+            'get_states' if (connector_id == 'connect.home_assistant' and cfg['has_token']) else 'health_check'
+        )
+        res = self._exec_api_local(connector_id, op, {'url': cfg['base_url']})
+        probe_status = 'operational' if res.get('daemon_running') and not res.get('auth_error') else (
+            'auth_error' if res.get('auth_error') else 'daemon_stopped'
+        )
+        now = time.time()
+        with self._lock, self._db:
+            self._db.execute(
+                'UPDATE nexus_local_service_configs SET last_probe_status=?, last_probe_json=?, updated_at=? WHERE connector_id=?',
+                (probe_status, json.dumps(res, ensure_ascii=False, default=str)[:4000], now, connector_id),
+            )
+            if probe_status == 'operational' and connector_id in self._specs:
+                self._specs[connector_id]['availability'] = 'connected'
+                self._db.execute(
+                    'UPDATE nexus_connectors_state SET status=?, manifest_json=?, updated_at=? WHERE connector_id=?',
+                    ('connected', json.dumps(self._specs[connector_id], ensure_ascii=False), now, connector_id),
+                )
+        return {**self.get_local_service_config(connector_id), 'probe_result': res, 'reachable': bool(res.get('daemon_running'))}
 
     # ---- Extension SDK ----
     def register_sdk_connector(
@@ -1632,29 +1748,96 @@ class ConnectorCatalogAndSDK:
         return out
 
     def _exec_api_local(self, connector_id: str, operation: str, params: dict[str, Any]) -> dict[str, Any]:
-        default_urls = {
-            'connect.n8n': 'http://127.0.0.1:5678/healthz',
-            'connect.home_assistant': 'http://127.0.0.1:8123/api/',
+        cfg = self.get_local_service_config(connector_id)
+        default_bases = {
+            'connect.n8n': 'http://127.0.0.1:5678',
+            'connect.home_assistant': 'http://127.0.0.1:8123',
         }
-        target_url = str(params.get('url') or default_urls[connector_id])
-        self._validate_url_ssrf(target_url, ['localhost', '127.0.0.1'])
+        raw_url = str(params.get('url') or cfg.get('base_url') or default_bases[connector_id]).rstrip('/')
+        self._validate_url_ssrf(raw_url, ['localhost', '127.0.0.1'])
+        token = str(params.get('api_key') or params.get('token') or getattr(self, '_local_api_tokens', {}).get(connector_id) or '').strip()
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+        def _call(method: str, path_or_full: str, payload: dict[str, Any] | None = None, headers: dict[str, str] | None = None) -> tuple[int, Any]:
+            full_url = path_or_full if path_or_full.startswith(('http://', 'https://')) else f"{raw_url}{path_or_full}"
+            self._validate_url_ssrf(full_url, ['localhost', '127.0.0.1'])
+            hdrs = {'User-Agent': 'AXX-Nexus-LocalAPI/1.0', 'Accept': 'application/json', **(headers or {})}
+            data_bytes = None
+            if payload is not None:
+                data_bytes = json.dumps(payload).encode('utf-8')
+                hdrs['Content-Type'] = 'application/json'
+            req = urllib.request.Request(full_url, data=data_bytes, headers=hdrs, method=method)
+            with opener.open(req, timeout=2.0) as resp:
+                raw_body = resp.read().decode('utf-8', errors='replace')
+                try:
+                    parsed = json.loads(raw_body) if raw_body.strip() else {}
+                except json.JSONDecodeError:
+                    parsed = {'text': raw_body[:800]}
+                return int(getattr(resp, 'status', 200)), parsed
+
         try:
-            req = urllib.request.Request(target_url, headers={'User-Agent': 'AXX-Nexus-LocalAPI/1.0'})
-            with opener.open(req, timeout=1.0) as resp:
-                return {
-                    'status': 'running',
-                    'daemon_running': True,
-                    'http_status': getattr(resp, 'status', 200),
-                    'base_url': target_url,
-                    'mechanism_category': 'api_local',
-                    'requires_oauth': False,
-                }
+            if connector_id == 'connect.n8n':
+                hdrs = {'X-N8N-API-KEY': token} if token else {}
+                if operation == 'health_check':
+                    st, body = _call('GET', '/healthz', headers=hdrs)
+                    return {'status': 'running', 'daemon_running': True, 'http_status': st, 'base_url': raw_url, 'health': body, 'mechanism_category': 'api_local', 'requires_oauth': False}
+                if operation == 'list_workflows':
+                    st, body = _call('GET', '/api/v1/workflows', headers=hdrs)
+                    wfs = body.get('data', body) if isinstance(body, dict) else body
+                    wf_list = wfs if isinstance(wfs, list) else []
+                    return {'status': 'running', 'daemon_running': True, 'http_status': st, 'base_url': raw_url, 'workflows_count': len(wf_list), 'workflows': [{'id': w.get('id'), 'name': w.get('name'), 'active': w.get('active')} for w in wf_list[:50] if isinstance(w, dict)], 'mechanism_category': 'api_local', 'requires_oauth': False}
+                if operation == 'trigger_webhook':
+                    wh = str(params.get('webhook_path') or params.get('path') or '').lstrip('/')
+                    if not wh:
+                        raise ValueError('connect.n8n.trigger_webhook requires webhook_path parameter')
+                    payload = dict(params.get('payload') or {})
+                    st, body = _call('POST', f'/webhook/{wh}', payload=payload, headers=hdrs)
+                    return {'status': 'triggered', 'daemon_running': True, 'http_status': st, 'base_url': raw_url, 'webhook_path': wh, 'readback': self._redact_secrets(body), 'mechanism_category': 'api_local', 'requires_oauth': False}
+            elif connector_id == 'connect.home_assistant':
+                hdrs = {'Authorization': f'Bearer {token}'} if token else {}
+                if operation == 'health_check':
+                    st, body = _call('GET', '/api/', headers=hdrs)
+                    return {'status': 'running', 'daemon_running': True, 'http_status': st, 'base_url': raw_url, 'api': body, 'mechanism_category': 'api_local', 'requires_oauth': False}
+                if operation == 'get_states':
+                    st, body = _call('GET', '/api/states', headers=hdrs)
+                    states = body if isinstance(body, list) else []
+                    return {'status': 'running', 'daemon_running': True, 'http_status': st, 'base_url': raw_url, 'entities_count': len(states), 'states': [{'entity_id': s.get('entity_id'), 'state': s.get('state')} for s in states[:50] if isinstance(s, dict)], 'mechanism_category': 'api_local', 'requires_oauth': False}
+                if operation == 'call_service':
+                    domain = str(params.get('domain') or '').strip()
+                    service = str(params.get('service') or '').strip()
+                    service_data = dict(params.get('service_data') or {})
+                    if not domain or not service:
+                        raise ValueError('connect.home_assistant.call_service requires domain and service')
+                    st, body = _call('POST', f'/api/services/{domain}/{service}', payload=service_data, headers=hdrs)
+                    readback = None
+                    entity_id = service_data.get('entity_id')
+                    if isinstance(entity_id, str) and entity_id:
+                        try:
+                            _, rb = _call('GET', f'/api/states/{entity_id}', headers=hdrs)
+                            readback = rb
+                        except Exception:
+                            readback = None
+                    return {'status': 'called', 'daemon_running': True, 'http_status': st, 'base_url': raw_url, 'domain': domain, 'service': service, 'response': self._redact_secrets(body), 'readback': self._redact_secrets(readback), 'mechanism_category': 'api_local', 'requires_oauth': False}
+
+            st, body = _call('GET', '/healthz' if connector_id == 'connect.n8n' else '/api/')
+            return {'status': 'running', 'daemon_running': True, 'http_status': st, 'base_url': raw_url, 'mechanism_category': 'api_local', 'requires_oauth': False}
+        except urllib.error.HTTPError as exc:
+            err_body = exc.read().decode('utf-8', errors='replace')[:200]
+            return {
+                'status': 'auth_error' if exc.code in (401, 403) else 'http_error',
+                'daemon_running': True,
+                'auth_error': exc.code in (401, 403),
+                'http_status': exc.code,
+                'base_url': raw_url,
+                'mechanism_category': 'api_local',
+                'requires_oauth': False,
+                'error': SecretRedactionFilter.redact_text(err_body),
+            }
         except (OSError, urllib.error.URLError, TimeoutError) as exc:
             return {
                 'status': 'daemon_stopped',
                 'daemon_running': False,
-                'base_url': target_url,
+                'base_url': raw_url,
                 'mechanism_category': 'api_local',
                 'requires_oauth': False,
                 'error': str(getattr(exc, 'reason', exc))[:200],

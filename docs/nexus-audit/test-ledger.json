@@ -1615,6 +1615,39 @@
       },
       "log_ref": "build/endurance/endurance-extended-report.json",
       "limitations": "Substituted automated multi-subsystem endurance & 5-cycle reopen leak verification per GENESIS_OBJECTIVE_AMENDMENT_01."
+    },
+    {
+      "id": "GENESIS-FINAL-ACTIVATION-AND-PROOFS-20261208",
+      "command": "python -m unittest backend.tests.test_activation_center_and_local_apis backend.tests.test_deep_capability_proofs backend.tests.test_browser_ext_and_clipboard -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "DEEP_PROOFS_AND_ACTIVATION_CENTER",
+      "status": "PASS",
+      "counts": {
+        "ran": 13,
+        "ok": 13,
+        "failed": 0,
+        "skipped": 0
+      },
+      "log_ref": "backend/tests/test_deep_capability_proofs.py",
+      "limitations": "n8n/Home Assistant & Model Manager verified via real loopback HTTP servers; external OAuth accounts and physical Android USB/LAN absent."
+    },
+    {
+      "id": "GENESIS-FINAL-UI-ACTIVATION-20261208",
+      "command": "node 1.AXX/scripts/phase7-ui-harness.cjs test && contrast && test-static-assets.cjs && test-code-studio-ui-e2e.cjs && test-desktop-frontend.cjs && test-graphics-perf.cjs && test-magic-pen-multidomain.cjs",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "CHROMIUM_UI_WCAG_AND_WEBGL",
+      "status": "PASS",
+      "counts": {
+        "phase7_ui": 32,
+        "wcag_below_threshold_18_views": 0,
+        "static_assets": 84,
+        "desktop_frontend_ipc": 42,
+        "code_studio_ui_e2e": 6,
+        "graphics_perf": 4,
+        "magic_pen_domains": 7
+      },
+      "log_ref": "1.AXX/scripts/phase7-ui-harness.cjs",
+      "limitations": "Headless Chromium + SwiftShader WebGL + fakeNative fixture."
     }
   ]
 }

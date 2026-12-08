@@ -71,6 +71,7 @@
 
       for (const id of PERSONAL) if ($(id)) personal.body.append($(id));
       for (const empty of S.querySelectorAll(':scope>.quick-row')) if (!empty.children.length) empty.remove(); // their buttons now live in rows
+      mountActivationCenter(links.body);
       nav(S, [win, data, backup, perf, links, personal]);
     }
     const { links, personal } = settingsGroups;
@@ -143,7 +144,8 @@
       choose.body.append(A.querySelector('.ai-mode-selector'), $('subpanel-local'), $('subpanel-chatgpt'), $('subpanel-api'));
       const adv = make('details', 'p7-more'); adv.id = 'p7-ai-advanced'; adv.append(make('summary', '', 'Opciones avanzadas')); adv.ontoggle = relayout;
       adv.append(...[labelOf('ai-chat-tools'), labelOf('keep-history'), labelOf('voice-autosend'), A.querySelector(':scope>details.panel-info-fold')].filter(Boolean));
-      A.prepend(now); A.append(adv);
+      const mmFold = mountModelManager();
+      A.prepend(now); A.append(mmFold, adv);
       // Choosing an option brings its controls to the top, so the status card never pushes them below the fold.
       const tabs = A.querySelector('.ai-mode-selector'); tabs.addEventListener('click', event => { if (event.target.closest('.ai-mode-btn')) tabs.scrollIntoView({ block: 'start' }); });
       $('p7-ai-test').onclick = aiTest;
@@ -228,6 +230,152 @@
     for (const id of ['finish-apply', 'finish-restore']) $(id).hidden = true;
     for (const n of loose) if (n.parentNode === F && !n.hidden) more.append(n); // identity switches, saved styles, camera, capture, help
     shapeBuilt = true;
+  }
+
+  /* ── Unified Capability Activation Center & Model Manager (AXX Nexus) ──────────────── */
+  let nxOverviewCache = null;
+  async function loadNxOverview(force = false) {
+    if (nxOverviewCache && !force) return nxOverviewCache;
+    try { nxOverviewCache = await Axx.backendRequest('GET', '/axx-api/agents/v1/nexus/activation/overview'); } catch { nxOverviewCache = null; }
+    return nxOverviewCache;
+  }
+  function nxBadge(state, label) {
+    const span = make('span', 'nx-state-badge', label || state || 'Disponible');
+    span.dataset.nxState = state || 'AVAILABLE';
+    return span;
+  }
+  function mountActivationCenter(targetBody) {
+    if ($('nx-activation-center')) return;
+    const card = make('section', 'nx-card'); card.id = 'nx-activation-center';
+    const head = make('div', 'nx-card-head');
+    head.append(make('strong', '', 'Centro de activación y conexiones (AXX Nexus)'), make('small', '', 'Qué funciona localmente hoy y conexiones consolidadas opcionales.'));
+    const statusLine = make('p', 'nx-status-line', 'Cargando estado de capacidades...'); statusLine.id = 'nx-activation-summary';
+    const capList = make('div', 'nx-list'); capList.id = 'nx-cap-list';
+    const connHead = make('div', 'nx-subhead'); connHead.append(make('strong', '', 'Conexiones consolidadas (79 integraciones externas)'), make('small', '', '5 cuentas recomendadas desbloquean la mayoría de flujos; desactivar cualquiera conserva el núcleo operativo.'));
+    const connList = make('div', 'nx-list'); connList.id = 'nx-conn-list';
+    const localBox = make('div', 'nx-local-box');
+    localBox.innerHTML = '<strong class="nx-sub-title">Automatización local loopback (n8n / Home Assistant)</strong>'
+      + '<div class="nx-local-grid">'
+      + '<select id="nx-local-id" aria-label="Servicio local"><option value="connect.n8n">n8n (localhost:5678)</option><option value="connect.home_assistant">Home Assistant (localhost:8123)</option></select>'
+      + '<input id="nx-local-url" type="url" value="http://127.0.0.1:5678" aria-label="URL loopback" placeholder="http://127.0.0.1:5678">'
+      + '<input id="nx-local-token" type="password" aria-label="Token local" placeholder="API Key o Long-Lived Token">'
+      + '<button id="nx-local-save" type="button">Conectar y probar local</button>'
+      + '</div><p id="nx-local-result" class="nx-status-line" role="status"></p>';
+    const appHead = make('div', 'nx-subhead'); appHead.append(make('strong', '', 'Aplicaciones locales y extensiones'), make('small', '', 'Nunca se instala software de terceros automáticamente.'));
+    const appList = make('div', 'nx-list'); appList.id = 'nx-app-list';
+    card.append(head, statusLine, capList, connHead, connList, localBox, appHead, appList);
+    fold(targetBody, card, 'Centro de activación y conexiones');
+
+    const renderOverview = data => {
+      if (!data || !Array.isArray(data.capabilities)) {
+        statusLine.textContent = 'AXX núcleo operativo al 100% (RAG local, Code Studio, Magic Pen, solvers FEM/CFD y Creative Studio procedural).';
+        return;
+      }
+      const ob = data.onboarding || {};
+      statusLine.textContent = `${ob.ready_now_count || 0} bloques listos ahora · ${ob.optional_activation_count || 0} opcionales · Núcleo AXX operativo.`;
+      capList.replaceChildren();
+      for (const cap of data.capabilities) {
+        const item = make('div', 'nx-item');
+        const info = make('div', 'nx-item-info'); info.append(make('strong', '', cap.title), make('small', '', cap.action_hint || cap.description));
+        const ctrl = make('div', 'nx-item-actions'); ctrl.append(nxBadge(cap.state, cap.state_label));
+        if (cap.id === 'clipboard_optin') {
+          const btn = make('button', '', cap.enabled ? 'Pausar portapapeles' : 'Activar opt-in'); btn.type = 'button';
+          btn.onclick = async () => {
+            btn.disabled = true;
+            try {
+              await Axx.backendRequest('POST', cap.enabled ? '/axx-api/agents/v1/nexus/maturity/clipboard/listener/stop' : '/axx-api/agents/v1/nexus/maturity/clipboard/listener/start', cap.enabled ? {} : { opt_in: true });
+              renderOverview(await loadNxOverview(true));
+            } catch (e) { statusLine.textContent = String(e.message || e); }
+            finally { btn.disabled = false; }
+          };
+          ctrl.append(btn);
+        }
+        item.append(info, ctrl); capList.append(item);
+      }
+      connList.replaceChildren();
+      for (const g of (data.connections?.groups || [])) {
+        const item = make('div', 'nx-item');
+        const info = make('div', 'nx-item-info');
+        info.append(make('strong', '', `${g.label} (${g.unlocked_requirements_count})`), make('small', '', `${g.official_flow} · ${(g.unlocked_capabilities || []).slice(0, 2).join(', ')}`));
+        const ctrl = make('div', 'nx-item-actions'); ctrl.append(nxBadge(g.state, g.state_label));
+        const tog = make('button', '', g.enabled ? 'Pausar' : 'Habilitar'); tog.type = 'button';
+        tog.onclick = async () => {
+          tog.disabled = true;
+          try { await Axx.backendRequest('POST', '/axx-api/agents/v1/nexus/activation/connections/toggle', { connection_id: g.connection_id, enabled: !g.enabled }); renderOverview(await loadNxOverview(true)); }
+          finally { tog.disabled = false; }
+        };
+        const probe = make('button', '', 'Probar'); probe.type = 'button';
+        probe.onclick = async () => {
+          probe.disabled = true;
+          try { const r = await Axx.backendRequest('POST', '/axx-api/agents/v1/nexus/activation/connections/probe', { connection_id: g.connection_id }); statusLine.textContent = `${g.label}: ${r.state_label || r.state || 'comprobado'}`; renderOverview(await loadNxOverview(true)); }
+          finally { probe.disabled = false; }
+        };
+        ctrl.append(probe, tog); item.append(info, ctrl); connList.append(item);
+      }
+      appList.replaceChildren();
+      const allApps = [...(data.local_apps_and_extensions?.applications || []), ...(data.local_apps_and_extensions?.extensions || [])];
+      for (const ap of allApps) {
+        const item = make('div', 'nx-item');
+        const info = make('div', 'nx-item-info');
+        info.append(make('strong', '', ap.name), make('small', '', (ap.activation_steps && ap.activation_steps[0]) || (ap.detected ? 'Detectado localmente' : 'Opcional; requiere instalación manual del usuario')));
+        const ctrl = make('div', 'nx-item-actions'); ctrl.append(nxBadge(ap.state, ap.detected || ap.manifest_present ? 'Disponible' : 'Requiere app'));
+        item.append(info, ctrl); appList.append(item);
+      }
+      relayout();
+    };
+    const saveBtn = card.querySelector('#nx-local-save'), svcSel = card.querySelector('#nx-local-id'), urlIn = card.querySelector('#nx-local-url'), tokIn = card.querySelector('#nx-local-token'), localOut = card.querySelector('#nx-local-result');
+    if (svcSel && urlIn) svcSel.onchange = () => { if (!tokIn.value) urlIn.value = svcSel.value === 'connect.n8n' ? 'http://127.0.0.1:5678' : 'http://127.0.0.1:8123'; };
+    if (saveBtn) saveBtn.onclick = async () => {
+      saveBtn.disabled = true; localOut.textContent = 'Probando servicio local...';
+      try {
+        const res = await Axx.backendRequest('POST', '/axx-api/agents/v1/nexus/activation/connections/configure-local', { connector_id: svcSel.value, base_url: urlIn.value, api_key: tokIn.value, enabled: true });
+        localOut.textContent = res.reachable ? `Conectado en ${res.base_url}` : `Guardado en ${res.base_url} · demonio no detectado en marcha`;
+        renderOverview(await loadNxOverview(true));
+      } catch (e) { localOut.textContent = String(e.message || e); }
+      finally { saveBtn.disabled = false; }
+    };
+    loadNxOverview().then(renderOverview);
+  }
+  function mountModelManager() {
+    const foldWrap = make('details', 'p7-more'); foldWrap.id = 'nx-model-fold';
+    const sum = make('summary', '', 'Gestor de modelos locales, licencias y compatibilidad'); foldWrap.append(sum); foldWrap.ontoggle = relayout;
+    const box = make('section', 'nx-card'); box.id = 'nx-model-manager';
+    const meta = make('p', 'nx-status-line', 'Cargando catálogo de modelos opcionales...'); meta.id = 'nx-model-host-info';
+    const list = make('div', 'nx-list'); list.id = 'nx-model-list';
+    box.append(meta, list); foldWrap.append(box);
+    const renderModels = payload => {
+      if (!payload || !Array.isArray(payload.models)) { meta.textContent = 'No es necesario descargar todos los modelos; elige solo los que uses.'; return; }
+      const hr = payload.host_resources || {};
+      meta.textContent = `RAM: ${hr.ram_available_mb || '?'} / ${hr.ram_total_mb || '?'} MB libre · Disco libre: ${hr.disk_free_mb || '?'} MB · Descarga opt-in individual`;
+      list.replaceChildren();
+      for (const m of payload.models) {
+        const item = make('div', 'nx-item');
+        const info = make('div', 'nx-item-info');
+        info.append(make('strong', '', `${m.id} (${m.task})`), make('small', '', `Licencia ${m.license} · ${m.size_mb} MB · min RAM ${m.min_ram_mb} MB · ${m.compatible ? 'Compatible' : 'RAM/disco ajustado'}`));
+        const ctrl = make('div', 'nx-item-actions'); ctrl.append(nxBadge(m.state, m.selected ? 'En uso' : m.state_label));
+        const selBtn = make('button', '', m.selected ? 'Seleccionado' : 'Usar'); selBtn.type = 'button'; selBtn.disabled = !!m.selected;
+        selBtn.onclick = async () => {
+          selBtn.disabled = true;
+          try { await Axx.backendRequest('POST', '/axx-api/agents/v1/nexus/activation/models/select', { task: m.task, model_id: m.id }); renderModels(await Axx.backendRequest('GET', '/axx-api/agents/v1/nexus/activation/models')); }
+          finally { selBtn.disabled = false; }
+        };
+        ctrl.append(selBtn);
+        if (!m.available && m.task === 'dictation') {
+          const dlBtn = make('button', '', 'Instalar opt-in'); dlBtn.type = 'button';
+          dlBtn.onclick = async () => {
+            dlBtn.disabled = true; meta.textContent = `Verificando SHA-256 para ${m.id}...`;
+            try { await Axx.backendRequest('POST', '/axx-api/agents/v1/nexus/activation/models/install', { model_id: m.id, approved: true, allow_network: true }); renderModels(await Axx.backendRequest('GET', '/axx-api/agents/v1/nexus/activation/models')); }
+            catch (e) { meta.textContent = String(e.message || e); }
+            finally { dlBtn.disabled = false; }
+          };
+          ctrl.append(dlBtn);
+        }
+        item.append(info, ctrl); list.append(item);
+      }
+      relayout();
+    };
+    Axx.backendRequest('GET', '/axx-api/agents/v1/nexus/activation/models').then(renderModels).catch(() => {});
+    return foldWrap;
   }
 
   /* ── Wiring ──────────────────────────────────────────────────────────────────────── */

@@ -30,6 +30,7 @@ from backend.agents.cua_reader import CuaReader
 from backend.agents.autopilot import AutopilotEngine
 from backend.agents.forgotten_work import audit_forgotten_work
 from backend.agents.mutable_handoff import MutableHandoffCoordinator
+from backend.agents.activation_center import ActivationCenterService
 from backend.agents.nexus_runtime import NexusCognitiveRuntime
 from backend.agents.platform_governance import (
     BlackboardRevisionError,
@@ -248,6 +249,12 @@ class EvolutionHttpRuntime:
         self.nexus.knowledge_fabric = self.knowledge_fabric
         self.nexus.creative_studio = self.creative_studio
         self.clipboard_listener = Win32ClipboardListener(opt_in=False, manager=self.nexus.maturity)
+        self.activation = ActivationCenterService(
+            omnis_db,
+            connectors=self.connectors,
+            clipboard_listener=self.clipboard_listener,
+            models_dir=self.base_dir / 'models',
+        )
         for wid, svc in (
             ('live_guide', self.live_guide),
             ('intelligence', self.intelligence),
@@ -255,6 +262,7 @@ class EvolutionHttpRuntime:
             ('code_lsp', self.code_lsp),
             ('code_dap', self.code_dap),
             ('nexus', self.nexus),
+            ('activation_center', self.activation),
             ('remote', self.remote),
             ('connectors', self.connectors),
             ('knowledge_fabric', self.knowledge_fabric),
@@ -350,6 +358,7 @@ class EvolutionHttpRuntime:
             pass
         self.lifecycle.drain_and_shutdown()
         for svc in (
+            self.activation,
             self.nexus,
             self.knowledge_fabric,
             self.creative_studio.artifacts,
@@ -839,6 +848,18 @@ class EvolutionHTTP:
                 'ignored_sensitive_count': cl.ignored_sensitive_count,
                 'entries': cl.list_entries(),
             })
+            return True
+        if path == '/axx-api/agents/v1/nexus/activation/overview':
+            self.handler._send_json(200, self.rt.activation.get_overview())
+            return True
+        if path == '/axx-api/agents/v1/nexus/activation/connections':
+            self.handler._send_json(200, self.rt.activation.list_connections())
+            return True
+        if path == '/axx-api/agents/v1/nexus/activation/models':
+            self.handler._send_json(200, self.rt.activation.list_models())
+            return True
+        if path == '/axx-api/agents/v1/nexus/activation/local-apps':
+            self.handler._send_json(200, self.rt.activation.list_local_apps_and_extensions())
             return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution GET endpoint: {path}'}})
@@ -3207,6 +3228,69 @@ class EvolutionHTTP:
                 privacy_blocked_sources=blocked,
             )
             self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/activation/connections/configure-local':
+            try:
+                res = self.rt.activation.configure_local_automation(
+                    connector_id=str(body.get('connector_id') or ''),
+                    base_url=str(body.get('base_url') or ''),
+                    api_key=str(body.get('api_key') or ''),
+                    enabled=bool(body.get('enabled', True)),
+                )
+                self.handler._send_json(200, res)
+            except (ValueError, KeyError, PermissionError) as exc:
+                self.handler._send_json(400, {'error': {'code': 'INVALID_LOCAL_SERVICE_CONFIG', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/nexus/activation/connections/probe':
+            try:
+                res = self.rt.activation.probe_connection(str(body.get('connection_id') or ''))
+                self.handler._send_json(200, res)
+            except ValueError as exc:
+                self.handler._send_json(404, {'error': {'code': 'UNKNOWN_CONNECTION', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/nexus/activation/connections/toggle':
+            try:
+                res = self.rt.activation.toggle_connection(
+                    str(body.get('connection_id') or ''),
+                    enabled=bool(body.get('enabled', True)),
+                )
+                self.handler._send_json(200, res)
+            except ValueError as exc:
+                self.handler._send_json(404, {'error': {'code': 'UNKNOWN_CONNECTION', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/nexus/activation/connections/revoke':
+            try:
+                res = self.rt.activation.revoke_connection(
+                    str(body.get('connection_id') or ''),
+                    reason=str(body.get('reason') or 'user_revoked'),
+                )
+                self.handler._send_json(200, res)
+            except ValueError as exc:
+                self.handler._send_json(404, {'error': {'code': 'UNKNOWN_CONNECTION', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/nexus/activation/models/select':
+            try:
+                res = self.rt.activation.select_model(
+                    task=str(body.get('task') or ''),
+                    model_id=str(body.get('model_id') or ''),
+                )
+                self.handler._send_json(200, res)
+            except ValueError as exc:
+                self.handler._send_json(400, {'error': {'code': 'INVALID_MODEL_SELECTION', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/nexus/activation/models/install':
+            try:
+                res = self.rt.activation.install_model(
+                    model_id=str(body.get('model_id') or ''),
+                    approved=bool(body.get('approved', False)),
+                    allow_network=bool(body.get('allow_network', False)),
+                    download_url=body.get('download_url'),
+                )
+                self.handler._send_json(200, res)
+            except PermissionError as exc:
+                self.handler._send_json(403, {'error': {'code': 'PERMISSION_REQUIRED', 'message': str(exc)}})
+            except ValueError as exc:
+                self.handler._send_json(422, {'error': {'code': 'MODEL_INSTALL_ERROR', 'message': str(exc)}})
             return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution POST endpoint: {path}'}})

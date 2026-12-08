@@ -53,3 +53,12 @@
   - `node 1.AXX/scripts/phase7-ui-harness.cjs test`: **31/31 PASS**; `phase7-ui-harness.cjs contrast`: **0 fallos WCAG en 18 vistas claro/oscuro**.
   - `node 1.AXX/scripts/notch/test-notch-ui.cjs`: **PASS**; `node 1.AXX/scripts/test-graphics-perf.cjs`: **4/4 PASSED**.
   - `python scripts/validate_companion.py`: **PASS** (`design-baseline.json` intacto al 100%).
+
+## 6. UI del Centro de Activación, Gestor de Modelos e Inspección Visual Real (`2026-12-08`)
+
+- **Cambios no protegidos (`1.AXX/scripts/phase7-ui.js`, `phase7-ui.css`)**: Añadidos `#nx-activation-center` dentro de `#p7-connections` y `#nx-model-fold` dentro de `#view-ai` empleando únicamente tokens contrastados del tema (`--ink`, `--secondary`, `--surface`, `--surface-subtle`, `--line`, `--p7-button-line`, `--p7-field-line`) sin tocar `1.AXX/Axx.html` ni ninguno de los 10 hashes protegidos de `mobile/design-baseline.json`.
+- **Verificación automatizada e inspección visual directa**:
+  - `phase7-ui-harness.cjs test`: **`32/32`** (`activation-center` verificado en vivo).
+  - `phase7-ui-harness.cjs contrast`: **`0`** defectos WCAG en las **18 vistas** (`light`/`dark` × 9 paneles).
+  - `test-code-studio-ui-e2e.cjs`: **`6/6`**, `test-desktop-frontend.cjs`: **`42/42`**, `test-graphics-perf.cjs`: **`4/4`**, `test-magic-pen-multidomain.cjs`: **7/7 dominios WebGL + GLB PASS**.
+  - Capturas inspeccionadas directamente mediante `read_file`: `build/phase7-shots/activation-settings-light-full.png`, `activation-settings-dark-fold.png`, `activation-ai-light-full.png`, `activation-appearance-dark-fold.png` y render 3D `build/p5-polish-check.png` (confirmando orden visual limpio en claro/oscuro y justificando mantener `MAGIC PEN — OMNI PROFESSIONAL` estrictamente como `candidate` `default=False` hasta refinamiento visual completo y aprobación del propietario).

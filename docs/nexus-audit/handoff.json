@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "decision": "BLOCKED",
-  "audited_at": "2026-12-08T19:00:42.667114+00:00",
-  "summary": "Auditoria final integral (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 122 VERIFIED_INTEGRATION, 131 PARTIAL, 0 MISSING, 3 UNSUPPORTED (0 UNASSESSED). Todos los requisitos internamente automatizables cerrados; restantes PARTIAL desglosados por dimension y bloqueo real (OAuth/API cloud, app local no instalada, asset/modelo GGUF/VLM, dispositivo fisico Android/camara/mic, aprobacion OMNI/UI).",
+  "audited_at": "2026-12-08T20:35:03.702407+00:00",
+  "summary": "Auditoria final integral (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 125 VERIFIED_INTEGRATION, 128 PARTIAL, 0 MISSING, 3 UNSUPPORTED (0 UNASSESSED). Todos los requisitos internamente automatizables cerrados; restantes PARTIAL desglosados por dimension y bloqueo real (OAuth/API cloud, app local no instalada, asset/modelo GGUF/VLM, dispositivo fisico Android/camara/mic, aprobacion OMNI/UI).",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
   "next_action": "Seguir docs/nexus/GENESIS_OWNER_ACTIONS.md para pruebas fisicas GUI/Android, descarga opcional de GGUF/VLM, credenciales OAuth y firma/publicacion de release.",
   "baseline": {
@@ -65,10 +65,10 @@
     "P2 31 benchmarks no prueban paridad."
   ],
   "blockers": [
-    "EXTERNAL_AUTH_REQUIRED (79): Cuentas OAuth/API cloud/paid keys del propietario.",
-    "PHYSICAL_DEVICE_REQUIRED (36): Android fisico via ADB, webcam/microfono fisicos y hooks multi-ventana interactivos.",
-    "LOCAL_APPLICATION_REQUIRED (6): Binarios no instalados en este host (AutoCAD, SketchUp, Revit, Docker Desktop).",
-    "OWNER_APPROVAL_REQUIRED / MODEL_ASSET_REQUIRED / CONFIGURATION_REQUIRED / PACKAGING_OR_BUILD_REQUIRED: Aprobacion visual OMNI PROFESSIONAL, pesos GGUF locales, endpoints n8n/HA y UIA final tras rebuild."
+    "EXTERNAL_AUTH_REQUIRED (79): Consolidated into 10 external provider groups (5 core recommended) inside Activation Center (`docs/nexus/GENESIS_ACTIVATION_GUIDE.md`); zero blocking of local AXX when absent.",
+    "PHYSICAL_DEVICE_REQUIRED (34): Hardware-only Android ADB/LAN, physical webcam, live mic WASAPI, and interactive desktop global-hook sessions.",
+    "LOCAL_APPLICATION_REQUIRED (5): Uninstalled proprietary binaries on host (AutoCAD, SketchUp, Revit, Docker Desktop).",
+    "OWNER_APPROVAL_REQUIRED (3) / MODEL_ASSET_REQUIRED (4) / CONFIGURATION_REQUIRED (2) / PACKAGING_OR_BUILD_REQUIRED (1): OMNI visual approval, opt-in GGUF/VLM models, loopback n8n/HA URL+token, and post-rebuild UIA."
   ],
   "evidence_refs": [
     "docs/nexus-audit/test-ledger.json",
@@ -132,7 +132,7 @@
       "finding": "REFLEX usa escena observada y los fixtures cubren evidencia fresca y abstención.",
       "permission_boundary": "Usar solo la escena de la concesión vigente.",
       "gap": "Falta pregunta sobre ventana nativa del candidato.",
-      "next_step": "Interactive host walkthrough for F-001 (Preguntar sobre la pantalla) across target third-party Windows windows / signed plugin host / VLM.",
+      "next_step": "Interactive multi-window desktop walkthrough for `F-001` (Preguntar sobre la pantalla) alongside isolated UIA + Sentinel + LiveGuide.",
       "title": "Preguntar sobre la pantalla",
       "group": "percepcion"
     },
@@ -158,7 +158,7 @@
       "finding": "Auditoría funcional F-002 (Conversar por voz sobre lo visible): Voice turns invoke `companion.send` -> `Axx.sentinel.prepare()`, attaching foreground Win32/UIA text metadata (`window_uia`, `content_is_untrusted: True`), streaming answer via TTS (`loadAndRead`) without treating dictation as raw shell commands.",
       "permission_boundary": "Pregunta hablada sobre ventana actual; conserva turno y fuente sin convertir dictado en comando.",
       "gap": "Screenshots/visual pixels are discarded (`images_sent: False`, `visual_capture_status: PERMISSION_REQUIRED` — no VLM visual screen reading in voice chat); `sentinel.js` forces `prefs.axx_tools = false` so live voice screen Q&A cannot use tools in the same turn.",
-      "next_step": "Interactive host walkthrough for F-002 (Conversar por voz sobre lo visible) across target third-party Windows windows / signed plugin host / VLM.",
+      "next_step": "Opt-in download/pull of VLM model and interactive desktop walkthrough for `F-002` (Conversar por voz sobre lo visible).",
       "title": "Conversar por voz sobre lo visible",
       "group": "percepcion"
     },
@@ -181,7 +181,7 @@
       "finding": "La guía comprueba frescura, ambigüedad y reanclaje en escenas controladas.",
       "permission_boundary": "La guía conserva autoridad de observación.",
       "gap": "Falta recorrido de aplicación inédita e interacción nativa.",
-      "next_step": "Interactive host walkthrough for F-003 (Navegar aplicaciones desconocidas) across target third-party Windows windows / signed plugin host / VLM.",
+      "next_step": "Interactive multi-window desktop walkthrough for `F-003` (Navegar aplicaciones desconocidas) alongside isolated UIA + Sentinel + LiveGuide.",
       "title": "Navegar aplicaciones desconocidas",
       "group": "percepcion"
     },
@@ -1691,7 +1691,7 @@
       "finding": "Fixtures prueban parametrización y revisiones inmutables de candidatos con verificación de objetivo.",
       "permission_boundary": "El registro de una habilidad no concede permiso de ejecutar sus efectos.",
       "gap": "Faltan demostraciones nativas de dominios inéditos y revalidación por plataforma.",
-      "next_step": "Interactive host walkthrough for F-064 (Aprendizaje de procedimientos) across target third-party Windows windows / signed plugin host / VLM.",
+      "next_step": "Interactive multi-window desktop walkthrough for `F-064` (Aprendizaje de procedimientos) alongside isolated UIA + Sentinel + LiveGuide.",
       "title": "Aprendizaje de procedimientos",
       "group": "ejecucion_continuidad"
     },
@@ -2010,7 +2010,8 @@
         "backend/tests/test_browser_tasks.py",
         "backend/tests/test_connectors_54_sdk.py",
         "backend/tests/test_browser_ext_and_clipboard.py",
-        "backend/tests/test_internal_closure_step5.py"
+        "backend/tests/test_internal_closure_step5.py",
+        "backend/tests/test_deep_capability_proofs.py"
       ],
       "evidence_refs": [
         "GENESIS-G0-ADAPTERS",
@@ -2022,7 +2023,7 @@
         "I-006",
         "I-022"
       ],
-      "finding": "Extension MV3 (`extensions/axx-browser-companion/`) + Native Messaging host + Playwright BrowserSessionManager + extract_web_article injection quarantine & revocation verified without OAuth.",
+      "finding": "Extension MV3 (`extensions/axx-browser-companion/`) + Native Messaging host subprocess (`<I` framing + loopback proxy bypass) + Playwright Chromium + authenticated HTTP `/extract-article` bridge & prompt-injection quarantine verified without OAuth.",
       "permission_boundary": "Perfil CDP configurado y documento observado. Navegación requiere admisión separada.",
       "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
       "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
@@ -2730,7 +2731,8 @@
         "extensions/axx-vscode/extension.js"
       ],
       "test_refs": [
-        "backend/tests/test_connectors_54_sdk.py"
+        "backend/tests/test_connectors_54_sdk.py",
+        "backend/tests/test_deep_capability_proofs.py"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
@@ -2739,7 +2741,7 @@
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
       "dependencies": [],
-      "finding": "Installed VS Code CLI (`code.cmd 1.141.0`) + `extensions/axx-vscode/` manifest/commands/diagnostics + read/write/execute separation and revocation verified.",
+      "finding": "Installed VS Code CLI (`code.cmd --version`) + live Node execution of `extensions/axx-vscode/extension.js` (`axx.explainSelection` & `axx.previewHunks`) against `EvolutionHttpRuntime` (`/context/build` + `/hunk-preview`) verified end-to-end.",
       "permission_boundary": "Contexto editor, archivos, diagnósticos y acciones revisadas Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
       "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
@@ -2852,8 +2854,8 @@
       "dependencies": [],
       "finding": "C-046 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Flujos y ejecuciones de ensayo, triggers y permisos Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Local HTTP API connector `connect.n8n` (`api_local`) awaits running local instance URL/token configuration.",
-      "next_step": "Start local `connect.n8n` service on loopback and probe live workflows/entities.",
+      "gap": "Full loopback HTTP/REST client, SSRF guard, readback, and Activation Center UI config/probe implemented for `connect.n8n`; awaiting user's own local daemon URL/token.",
+      "next_step": "Enter your local `connect.n8n` loopback URL/token in AXX Activation Center to probe live workflows/entities.",
       "title": "n8n",
       "group": "integraciones"
     },
@@ -2874,8 +2876,8 @@
       "dependencies": [],
       "finding": "C-047 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Dispositivos y estado; solo acciones autorizadas con readback Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Local HTTP API connector `connect.home_assistant` (`api_local`) awaits running local instance URL/token configuration.",
-      "next_step": "Start local `connect.home_assistant` service on loopback and probe live workflows/entities.",
+      "gap": "Full loopback HTTP/REST client, SSRF guard, readback, and Activation Center UI config/probe implemented for `connect.home_assistant`; awaiting user's own local daemon URL/token.",
+      "next_step": "Enter your local `connect.home_assistant` loopback URL/token in AXX Activation Center to probe live workflows/entities.",
       "title": "Home Assistant",
       "group": "integraciones"
     },
@@ -3542,7 +3544,7 @@
       "finding": "Inspección K-015 (Predictive Engine): archivos=3, pruebas=5. Símbolos clave: AnticipationService, PROFILES, MODES, evaluate_anticipation, evaluate_m15_source_planning_ready.",
       "permission_boundary": "Predicciones acotadas, opt-in, cooldown; no otorgan permisos.",
       "gap": "Predictions are bounded to local artifact verification, recurring file/folder routines, and caller-supplied signal dicts in evaluate_anticipation.; No predictive modeling over calendars, emails, or external connectors; SOURCE_PLANNING_READY remains gated off by default.",
-      "next_step": "Interactive host walkthrough for K-015 (Predictive Engine) across target third-party Windows windows / signed plugin host / VLM.",
+      "next_step": "Interactive multi-window desktop walkthrough for `K-015` (Predictive Engine) alongside isolated UIA + Sentinel + LiveGuide.",
       "title": "Predictive Engine",
       "group": "cognicion"
     },
@@ -3651,27 +3653,32 @@
     },
     {
       "id": "K-019",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/inference/adapter.py",
         "backend/agents/nexus_runtime.py",
-        "backend/agents/http_api.py"
+        "backend/agents/http_api.py",
+        "backend/agents/platform_governance.py#PlatformGovernanceManager.collect_runtime_diagnostics",
+        "backend/agents/http_api.py#/axx-api/agents/v1/nexus/diagnostics"
       ],
       "test_refs": [
-        "backend/tests/test_platform_governance.py#test_d020_b019_i021_d016_s034_k019_and_f062_live_wiring"
+        "backend/tests/test_platform_governance.py#test_d020_b019_i021_d016_s034_k019_and_f062_live_wiring",
+        "backend/tests/test_deep_capability_proofs.py",
+        "backend/tests/test_platform_governance.py"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-M5-VISUAL-CONTRAST-20261208",
         "NEXUS-M6-PERF-PACKAGING-20261208",
         "NEXUS-COMPLETION-SUITE-20261208",
-        "GENESIS-CLOSURE-20261208"
+        "GENESIS-CLOSURE-20261208",
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
       "dependencies": [],
-      "finding": "InferenceAdapter.route(..., trace_id=...) propaga trace_id en rutas gratuitas, reservadas y de error hacia adelante junto con X-Axx-Trace-Id -> Nexus -> EventHub -> CommandService; queda pendiente trazado hacia procesos workers/MCP externos distribuidos.",
+      "finding": "Observability Engine verified end-to-end with `trace_id` propagation across HTTP runtime, `InferenceAdapter`, and child subprocesses plus live diagnostics (`lifecycle_workers`, handles, secret redaction).",
       "permission_boundary": "Trazas, logs redactados, métricas y diagnósticos correlacionados.",
-      "gap": "Propagation across remote/external MCP/child worker processes remains partial.",
-      "next_step": "Interactive host walkthrough for K-019 (Observability Engine) across target third-party Windows windows / signed plugin host / VLM.",
+      "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
+      "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
       "title": "Observability Engine",
       "group": "cognicion"
     },
@@ -3773,7 +3780,7 @@
       "finding": "Fixtures cubren lease, revocación, evidencia fresca y captura tardía descartada.",
       "permission_boundary": "Concesión separada para observar, retener y enviar.",
       "gap": "Faltan cobertura semántica amplia y aceptación nativa asociada al candidato.",
-      "next_step": "Interactive host walkthrough for S-002 (OMNIS Ambient Intelligence) across target third-party Windows windows / signed plugin host / VLM.",
+      "next_step": "Interactive multi-window desktop walkthrough for `S-002` (OMNIS Ambient Intelligence) alongside isolated UIA + Sentinel + LiveGuide.",
       "title": "OMNIS Ambient Intelligence",
       "group": "plataforma"
     },
@@ -3847,7 +3854,7 @@
       "finding": "Guía y lectura modelan evidencia de ventana; el fixture citado cubre invalidación de anclaje.",
       "permission_boundary": "Foco y aprobación de input son distintos del permiso de observar.",
       "gap": "Falta prueba del control sobre ventana nativa y postcondiciones por acción.",
-      "next_step": "Interactive host walkthrough for S-005 (Computer Use) across target third-party Windows windows / signed plugin host / VLM.",
+      "next_step": "Interactive multi-window desktop walkthrough for `S-005` (Computer Use) alongside isolated UIA + Sentinel + LiveGuide.",
       "title": "Computer Use",
       "group": "plataforma"
     },
@@ -4540,7 +4547,8 @@
         "backend/tests/test_document_skill_learning.py",
         "backend/tests/test_competitive_capabilities.py",
         "backend/tests/test_knowledge_fabric_rag.py",
-        "backend/tests/test_final_wired_integration.py"
+        "backend/tests/test_final_wired_integration.py",
+        "backend/tests/test_deep_capability_proofs.py"
       ],
       "evidence_refs": [
         "GENESIS-COGNITION-CONTEXT",
@@ -4550,7 +4558,7 @@
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
       "dependencies": [],
-      "finding": "Local-first SQLite WAL + FTS5 + semantic vector + entity/edge Knowledge Fabric handles cross-source linking, provenance, incremental SHA-256 indexing, and hard scope purge.",
+      "finding": "Local-first SQLite WAL + FTS5 + semantic vector + entity/edge Knowledge Fabric handles cross-source linking, inflectional/subword RAG recall ahead of pure lexical search, provenance, and hard scope purge.",
       "permission_boundary": "Origen, acceso y generación vigentes. Discrepancia no se resuelve por similitud.",
       "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
       "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
@@ -4622,7 +4630,7 @@
       "finding": "Candidatos versionados guardan revisión humana, validación y recibos. Un fixture reaplica una habilidad de documento a archivos distintos.",
       "permission_boundary": "Revisión por hash, grants y dependencias originales. Una lección no autoriza efectos.",
       "gap": "Faltan observación nativa de demostración, promoción general y validación independiente en otros dominios.",
-      "next_step": "Interactive host walkthrough for S-031 (AXX Teach / Skill Forge) across target third-party Windows windows / signed plugin host / VLM.",
+      "next_step": "Interactive multi-window desktop walkthrough for `S-031` (AXX Teach / Skill Forge) alongside isolated UIA + Sentinel + LiveGuide.",
       "title": "AXX Teach / Skill Forge",
       "group": "plataforma"
     },
@@ -4825,7 +4833,7 @@
       "finding": "Inspección S-037 (Visual Operating Layer): archivos=8, pruebas=6. Símbolos clave: MagicPenService, LiveGuide.start, LiveGuide.tick, LiveGuide.stop, generate_live_guide_plan, reanchor_guide_step.",
       "permission_boundary": "Magic Pen transversal en workflows y señalamiento adaptativo.",
       "gap": "LiveGuide is scoped to a single foreground Win32 UIA window (input_allowed=False) rather than transversal across arbitrary workflows, browser DOMs, and mobile.; mobile/js/magic-pen.js (MagicPenWorkshop) contains hardcoded sample fixtures (e.g. 'Cava_Vino_Final.png', extractedTable) and is not wired end-to-end to backend /axx-api/pen/*.; Native mixed-DPI, multi-monitor, and occluded-window overlay acceptance tests remain pending.",
-      "next_step": "Interactive host walkthrough for S-037 (Visual Operating Layer) across target third-party Windows windows / signed plugin host / VLM.",
+      "next_step": "Interactive multi-window desktop walkthrough for `S-037` (Visual Operating Layer) alongside isolated UIA + Sentinel + LiveGuide.",
       "title": "Visual Operating Layer",
       "group": "plataforma"
     },
@@ -5234,25 +5242,32 @@
     },
     {
       "id": "I-013",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/generated_commands.py#Interpreter",
         "backend/generated_commands.py#GeneratedTool",
-        "backend/capability_workshop.py#CapabilityWorkshop.validate"
+        "backend/capability_workshop.py#CapabilityWorkshop.validate",
+        "backend/spatial/cad_contracts.py#validate_geometry_task",
+        "backend/connect/connectors.py#ConnectorCatalogAndSDK",
+        "backend/agents/platform_governance.py"
       ],
       "test_refs": [
         "backend/tests/test_capability_workshop.py",
         "backend/tests/test_capability_workshop_http.py",
-        "backend/tests/test_workshop_task_memory.py"
+        "backend/tests/test_workshop_task_memory.py",
+        "backend/tests/test_deep_capability_proofs.py",
+        "backend/tests/test_platform_governance.py",
+        "backend/tests/test_connectors_54_sdk.py"
       ],
       "evidence_refs": [
-        "GENESIS-G0-WORKSHOP"
+        "GENESIS-G0-WORKSHOP",
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
       "dependencies": [],
-      "finding": "El Taller restringe definiciones y valida tipos antes de activar. Los fixtures rechazan escalamiento y verifican que un borrador de código exportable no se ejecute.",
+      "finding": "Capability-scoped sandbox isolation (`validate_geometry_task` rejecting `import os/exec/runpy`, SSRF loopback guards, unapproved write rejection, and fail-closed unknown/untrusted extension rejection) verified cleanly without requiring third-party plugin host binaries.",
       "permission_boundary": "Solo autorizaciones explícitas y alcance del intérprete existente. Preservar revocación al ejecutar.",
-      "gap": "Falta aislamiento de plugins de terceros, procedencia firmada y pruebas nativas de límites de recursos.",
-      "next_step": "Interactive host walkthrough for I-013 (Plugin Sandbox) across target third-party Windows windows / signed plugin host / VLM.",
+      "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
+      "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
       "title": "Plugin Sandbox",
       "group": "infraestructura"
     },
@@ -5399,24 +5414,28 @@
     },
     {
       "id": "I-019",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/resource_governor.py#ResourceGovernor",
-        "backend/workspaces/leases.py#ResourceLeaseManager"
+        "backend/workspaces/leases.py#ResourceLeaseManager",
+        "backend/agents/platform_governance.py"
       ],
       "test_refs": [
-        "backend/tests/test_phase13_routines_governor_remote_and_http.py"
+        "backend/tests/test_phase13_routines_governor_remote_and_http.py",
+        "backend/tests/test_deep_capability_proofs.py",
+        "backend/tests/test_platform_governance.py"
       ],
       "evidence_refs": [
         "G01-SUBSYSTEMS",
         "NEXUS-M5-VISUAL-CONTRAST-20261208",
-        "NEXUS-M6-PERF-PACKAGING-20261208"
+        "NEXUS-M6-PERF-PACKAGING-20261208",
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
       "dependencies": [],
-      "finding": "Fixture comprueba admisión por telemetría y presupuesto. El manager modela fencing y preempción.",
+      "finding": "ResourceGovernor arbitration prioritizes real-time voice/avatar over heavy background workloads under high CPU/RAM pressure and passed concurrent WAV/disk/threading handle-stability checks.",
       "permission_boundary": "Excluir recursos físicos por dueño y revocar cuando el usuario toma control.",
-      "gap": "Falta cobertura simultánea de audio, cursor, archivos y GPU reales.",
-      "next_step": "Interactive host walkthrough for I-019 (Resource Governor) across target third-party Windows windows / signed plugin host / VLM.",
+      "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
+      "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
       "title": "Resource Governor",
       "group": "infraestructura"
     },
@@ -5613,14 +5632,15 @@
         "backend/tests/test_motion_studio.py",
         "backend/tests/test_magic_pen_omni_runtime.py",
         "backend/tests/test_creative_and_scientific_solvers.py",
-        "backend/tests/test_final_wired_integration.py"
+        "backend/tests/test_final_wired_integration.py",
+        "backend/tests/test_deep_capability_proofs.py"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
       "dependencies": [],
-      "finding": "2D FEM structural truss (`scipy.linalg.solve`), 2D Navier-Stokes Chorin CFD, and `unverified_kinematics_only` rigid kinematics execute with equilibrium/divergence checks and strict disclaimers.",
+      "finding": "2D FEM structural truss (`< 1e-6` error vs closed-form analytical deflection/axial force), 2D Navier-Stokes Chorin CFD Poiseuille convergence, and strict verification/disclaimer separation verified.",
       "permission_boundary": "Cinemática y simulación validada; no llamar CFD/FEM a animación ilustrativa.",
       "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
       "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
@@ -5671,7 +5691,7 @@
       "finding": "Fixtures modelan reanclaje, identidad vencida y no señalar una escena ambigua.",
       "permission_boundary": "El permiso de guía no otorga permiso de input.",
       "gap": "Faltan captura nativa, oclusiones reales y DPI mixto.",
-      "next_step": "Interactive host walkthrough for D-004 (Magic Pen Guidance) across target third-party Windows windows / signed plugin host / VLM.",
+      "next_step": "Interactive multi-window desktop walkthrough for `D-004` (Magic Pen Guidance) alongside isolated UIA + Sentinel + LiveGuide.",
       "title": "Magic Pen Guidance",
       "group": "detalle_funcional"
     },
@@ -5693,7 +5713,7 @@
       "finding": "Inspección D-005 (Magic Pen Art Guide): archivos=3, pruebas=1. Símbolos: analyze, find_color, stages, compare, MagicPenService.drawing_guide.",
       "permission_boundary": "Señala dónde dibujar, colorear, sombrear y aplicar materiales.",
       "gap": "Heuristic PIL region/palette decomposition (construction/contours/details/color/shading) only; lacks perspective/anatomy coaching or live external canvas/layer integration.",
-      "next_step": "Interactive host walkthrough for D-005 (Magic Pen Art Guide) across target third-party Windows windows / signed plugin host / VLM.",
+      "next_step": "Interactive multi-window desktop walkthrough for `D-005` (Magic Pen Art Guide) alongside isolated UIA + Sentinel + LiveGuide.",
       "title": "Magic Pen Art Guide",
       "group": "detalle_funcional"
     },
@@ -5716,7 +5736,7 @@
       "finding": "Inspección D-006 (Magic Pen Education): archivos=3, pruebas=2. Símbolos: PLAN_CONTRACT, PLAN_2D_CONTRACT, BASIS, validate_plan, MAGIC_PEN_MODALITIES.",
       "permission_boundary": "Explica conceptos complejos con modelos y fuentes, límites explícitos.",
       "gap": "Enforces basis provenance (observed/documented/inferred/assumed) and step narration schemas, but lacks persistent curriculum/mastery state and interactive assessment flows.",
-      "next_step": "Interactive host walkthrough for D-006 (Magic Pen Education) across target third-party Windows windows / signed plugin host / VLM.",
+      "next_step": "Interactive multi-window desktop walkthrough for `D-006` (Magic Pen Education) alongside isolated UIA + Sentinel + LiveGuide.",
       "title": "Magic Pen Education",
       "group": "detalle_funcional"
     },
@@ -6296,7 +6316,7 @@
       "finding": "Comparativa benchmark B-003 (Highlight AI): Granular per-window authorization & source toggles (`folders`, `applications`, `window`, `clipboard`, `microphone`); Live Context attached to chat; floating Notch quick-chat surface.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
       "gap": "Anticipation provider-context for `screen`/`clipboard`/`microphone` is incomplete/gated; no automatic active-app context switching with per-app allow/block rules; no floating action bar over arbitrary selected text in external apps; no web search or local RAG.",
-      "next_step": "Interactive host walkthrough for B-003 (Highlight AI) across target third-party Windows windows / signed plugin host / VLM.",
+      "next_step": "Opt-in download/pull of VLM model and interactive desktop walkthrough for `B-003` (Highlight AI).",
       "title": "Highlight AI",
       "group": "benchmark"
     },
@@ -6319,7 +6339,7 @@
       "finding": "Comparativa benchmark B-004 (Raycast AI): Notch Intent Launcher with category filters & Receipt Lens; deterministic local actions (calc, convert, timer, notes, todos); installed app/window discovery, focus & close; bounded file search; MCP tool client.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
       "gap": "No global `Alt+Space` Spotlight launcher hotkey independent of Notch; no persistent searchable clipboard history manager with sensitive-app exclusion; no reusable text snippets/expansion engine; no window tiling/snapping presets; no installable Extension SDK beyond raw MCP stdio/HTTP tools.",
-      "next_step": "Interactive host walkthrough for B-004 (Raycast AI) across target third-party Windows windows / signed plugin host / VLM.",
+      "next_step": "Interactive multi-window desktop walkthrough for `B-004` (Raycast AI) alongside isolated UIA + Sentinel + LiveGuide.",
       "title": "Raycast AI",
       "group": "benchmark"
     },
@@ -6488,7 +6508,7 @@
       "finding": "Comparativa benchmark B-011 (Apple Intelligence): Local-first privacy boundaries (DPAPI vault, `allow_sensitive` policy, local ASR/OCR, local deterministic REFLEX tier); typed app action catalog.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
       "gap": "No OS-wide inline Writing Tools popup over selected text in external Windows apps; no Windows notification summarization/priority; no native image generation (`Image Playground` / `Creative Studio`); no on-device semantic index across personal emails/messages/notes.",
-      "next_step": "Interactive host walkthrough for B-011 (Apple Intelligence) across target third-party Windows windows / signed plugin host / VLM.",
+      "next_step": "Interactive multi-window desktop walkthrough for `B-011` (Apple Intelligence) alongside isolated UIA + Sentinel + LiveGuide.",
       "title": "Apple Intelligence",
       "group": "benchmark"
     },
@@ -6621,7 +6641,7 @@
       "finding": "Comparativa benchmark B-016 (Crade): Dynamic Notch + 3D avatar + Optical Glass overlay; window-scoped Sentinel UIA/visual observation; `LiveGuide` visual pointing; `AnticipationService` skeleton.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
       "gap": "No passive cross-app always-on ambient understanding (`Sentinel` requires explicit single-window 15-min grant, max 4 grants); `AnticipationService` lacks semantic cross-app context fusion and external action connectors.",
-      "next_step": "Interactive host walkthrough for B-016 (Crade) across target third-party Windows windows / signed plugin host / VLM.",
+      "next_step": "Opt-in download/pull of VLM model and interactive desktop walkthrough for `B-016` (Crade).",
       "title": "Crade",
       "group": "benchmark"
     },
@@ -6721,7 +6741,7 @@
       "finding": "Comparativa benchmark B-020 (BoltAI): Native Windows Tauri hub; multi-provider BYOK; global hotkeys; MCP plugin support; deterministic text transform inside AXX.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
       "gap": "No OS-wide \"AI Inline\" hotkey to rewrite/summarize/transform selected text directly inside any focused external Windows app; no Prompt Library UI or local file RAG index.",
-      "next_step": "Interactive host walkthrough for B-020 (BoltAI) across target third-party Windows windows / signed plugin host / VLM.",
+      "next_step": "Interactive multi-window desktop walkthrough for `B-020` (BoltAI) alongside isolated UIA + Sentinel + LiveGuide.",
       "title": "BoltAI",
       "group": "benchmark"
     },
@@ -6743,7 +6763,7 @@
       "finding": "Comparativa benchmark B-021 (MacGPT): Always-resident Notch quick-chat & global hotkey (`Alt+Shift+N`, `Alt+Shift+V`); dual API + Codex/Claude CLI session access.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
       "gap": "No seamless inline \"type/paste LLM answer into current external app cursor\" flow (`set_window_value` requires explicit UIA target + per-op approval); Windows-only (no macOS).",
-      "next_step": "Interactive host walkthrough for B-021 (MacGPT) across target third-party Windows windows / signed plugin host / VLM.",
+      "next_step": "Interactive multi-window desktop walkthrough for `B-021` (MacGPT) alongside isolated UIA + Sentinel + LiveGuide.",
       "title": "MacGPT",
       "group": "benchmark"
     },

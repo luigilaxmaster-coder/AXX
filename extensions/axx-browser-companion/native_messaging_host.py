@@ -303,7 +303,8 @@ def handle_native_message(message: Any) -> dict[str, Any]:
                 'Authorization': f'Bearer {token}',
             },
         )
-        with urllib.request.urlopen(req, timeout=5.0) as resp:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(req, timeout=5.0) as resp:
             bridge_result = json.loads(resp.read(MAX_OUTGOING_BYTES).decode('utf-8'))
         sanitized_context['bridge_forwarded'] = True
         sanitized_context['bridge_result'] = bridge_result

@@ -46,6 +46,40 @@ const fakeNative = () => {
     if (path.startsWith('/axx-api/learning/plans')) return { plans: [] };
     if (path === '/axx-api/recipes') return { recipes: [] };
     if (path === '/axx-api/identity') return { identity: null };
+    if (path === '/axx-api/agents/v1/nexus/activation/overview') return {
+      core_axx_operational: true,
+      onboarding: { ready_now_count: 5, optional_activation_count: 5 },
+      capabilities: [
+        { id: 'core_nexus', title: 'Asistente Nexus, Memoria RAG y Documentos', state: 'AVAILABLE', state_label: 'Disponible', action_hint: 'Listo para usar sin cuentas externas.' },
+        { id: 'clipboard_optin', title: 'Historial de Portapapeles Opt-In', state: 'PERMISSION_REQUIRED', state_label: 'Permiso necesario', action_hint: 'Desactivado por seguridad hasta activarlo.', enabled: false },
+        { id: 'local_automation', title: 'Automatización Local (n8n y Home Assistant)', state: 'CONFIG_REQUIRED', state_label: 'Configuración necesaria', action_hint: 'Introduce URL loopback y token.' },
+      ],
+      connections: {
+        minimum_recommended_connections: 5,
+        total_consolidated_groups: 11,
+        requirements_consolidated: 79,
+        groups: [
+          { connection_id: 'google_workspace', label: 'Google Workspace (1 cuenta)', official_flow: 'OAuth 2.0 PKCE', unlocked_capabilities: ['Gmail', 'Calendar', 'Drive'], unlocked_requirements_count: 15, enabled: true, state: 'CONNECT_ACCOUNT', state_label: 'Conectar cuenta' },
+          { connection_id: 'local_automation_n8n_ha', label: 'Automatización Local (n8n y Home Assistant)', official_flow: 'URL loopback + token', unlocked_capabilities: ['n8n', 'Home Assistant'], unlocked_requirements_count: 2, enabled: true, state: 'CONFIG_REQUIRED', state_label: 'Configuración necesaria' },
+        ],
+      },
+      local_apps_and_extensions: {
+        applications: [{ name: 'Visual Studio Code', detected: true, state: 'AVAILABLE', activation_steps: ['Detectado localmente'] }],
+        extensions: [{ name: 'AXX Browser Companion (Chrome/Edge MV3)', manifest_present: true, state: 'AVAILABLE', activation_steps: ['Cargar extensión MV3 en modo desarrollador'] }],
+      },
+    };
+    if (path === '/axx-api/agents/v1/nexus/activation/models') return {
+      host_resources: { ram_available_mb: 16384, ram_total_mb: 32768, disk_free_mb: 80000 },
+      models: [
+        { id: 'whisper-small', task: 'dictation', license: 'mit', size_mb: 145, min_ram_mb: 512, compatible: true, available: true, selected: true, state: 'AVAILABLE', state_label: 'Disponible' },
+        { id: 'parakeet-tdt-0.6b-v3', task: 'dictation', license: 'cc-by-4.0', size_mb: 440, min_ram_mb: 1024, compatible: true, available: false, selected: false, state: 'DOWNLOAD_MODEL', state_label: 'Descargar modelo' },
+      ],
+    };
+    if (path === '/axx-api/agents/v1/nexus/activation/connections/configure-local') return { reachable: true, base_url: body.base_url };
+    if (path === '/axx-api/agents/v1/nexus/activation/connections/toggle') return { enabled: body.enabled, core_axx_operational: true };
+    if (path === '/axx-api/agents/v1/nexus/activation/connections/probe') return { state: 'CONNECT_ACCOUNT', state_label: 'Conectar cuenta' };
+    if (path === '/axx-api/agents/v1/nexus/activation/models/select') return { selected: true };
+    if (path === '/axx-api/agents/v1/nexus/activation/models/install') return { installed: true, state: 'AVAILABLE' };
     return {};
   } }, event: { listen: async () => () => {} } };
 };
@@ -330,6 +364,19 @@ const inventory = () => {
       }
     });
     /*P7-CHECKS*/
+    await check('activation-center: progressive onboarding, consolidated connections, and model manager render cleanly', async () => {
+      await open('settings');
+      await ev(() => { const d = document.getElementById('nx-activation-center')?.closest('details'); if (d) d.open = true; });
+      await page.waitForSelector('#nx-cap-list .nx-item');
+      assert.ok((await page.locator('#nx-cap-list .nx-item').count()) >= 3);
+      assert.ok((await page.locator('#nx-conn-list .nx-item').count()) >= 2);
+      await page.click('#nx-local-save');
+      await page.waitForFunction(() => /Conectado en http:\/\/127\.0\.0\.1:5678/.test(document.getElementById('nx-local-result').textContent));
+      await open('ai');
+      await ev(() => { const d = document.getElementById('nx-model-fold'); if (d) d.open = true; });
+      await page.waitForSelector('#nx-model-list .nx-item');
+      assert.ok((await page.locator('#nx-model-list .nx-item').count()) >= 2);
+    });
     await check('no page errors after interaction', async () => assert.deepEqual(errors, []));
   } finally { await browser.close(); server.close(); }
   if (mode === 'test') { console.log(failed ? `\n${failed} FAILED` : '\nphase7-ui: all checks passed'); process.exitCode = failed ? 1 : 0; }
