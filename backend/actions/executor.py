@@ -22,6 +22,7 @@ from .tools import artifact_path_error, get_tool, ToolResult
 from .execution_contract import resolve_mode
 
 LOG = logging.getLogger('axx.executor')
+_ANY_OPERATION_OWNER = object()
 PARALLEL_READ_TOOLS = frozenset({'file_inspection', 'system_telemetry', 'process_state_inspector',
                                 'desktop_list_apps', 'desktop_list_windows', 'desktop_cli_anything_scan', 'architecture_status'})
 
@@ -64,9 +65,12 @@ class ActionExecutor:
                     updated_at TEXT
                 )
             ''')
+            self.db.execute('BEGIN IMMEDIATE')
             columns = {row[1] for row in self.db.execute('PRAGMA table_info(operations)')}
             if 'delivery_mode' not in columns:
                 self.db.execute('ALTER TABLE operations ADD COLUMN delivery_mode TEXT')
+            if 'task_owner' not in columns:
+                self.db.execute('ALTER TABLE operations ADD COLUMN task_owner TEXT')
 
     def close(self):
         with self.lock:
@@ -97,7 +101,8 @@ class ActionExecutor:
         return tool.execute_cancellable(inputs, self.workspace_root, cancelled)
 
     def execute_action(self, tool_name: str, inputs: dict, operation_id: str | None = None, cancel_event=None,
-                       *, allow_parallel_read=False, delivery_mode=None, _expected_artifact: tuple[str, str] | None = None) -> dict:
+                       *, allow_parallel_read=False, delivery_mode=None, _expected_artifact: tuple[str, str] | None = None,
+                       _task_owner: str | None = None) -> dict:
         try:
             mode = resolve_mode(tool_name, delivery_mode)
         except (ValueError, TypeError) as exc:
@@ -108,6 +113,8 @@ class ActionExecutor:
             if not allow_parallel_read:
                 self.wait_for_reads()
                 pin = {'_expected_artifact': _expected_artifact} if _expected_artifact is not None else {}
+                if _task_owner is not None:
+                    pin['_task_owner'] = _task_owner
                 return self._execute_action(tool_name, inputs, operation_id, cancel_event, delivery_mode=mode,
                                             **pin)
             if self.parallel_reads >= 2:
@@ -128,8 +135,23 @@ class ActionExecutor:
         if not isinstance(operation_id, str):
             return None
         with self.lock:
-            row = self.db.execute('SELECT operation_id,tool_name,state,inputs_json,result_json,evidence_json,duration_ms,delivery_mode FROM operations WHERE operation_id=?', (operation_id,)).fetchone()
+            return self._read_operation(self.db, operation_id)
+
+    def get_owned_operation(self, operation_id: str, owner: str | None, *,
+                            transaction: sqlite3.Connection | None = None) -> dict | None:
+        """Match the exact TaskGraph attempt, or an ordinary command if its owner is NULL."""
+        if transaction is not None:
+            return self._read_operation(transaction, operation_id, owner=owner)
+        with self.lock:
+            return self._read_operation(self.db, operation_id, owner=owner)
+
+    @staticmethod
+    def _read_operation(db: sqlite3.Connection, operation_id: str, *, owner: object = _ANY_OPERATION_OWNER) -> dict | None:
+        row = db.execute('''SELECT operation_id,tool_name,state,inputs_json,result_json,evidence_json,duration_ms,
+                            delivery_mode,task_owner FROM operations WHERE operation_id=?''', (operation_id,)).fetchone()
         if not row:
+            return None
+        if owner is not _ANY_OPERATION_OWNER and row[8] != owner:
             return None
         result = json.loads(row[4]) if row[4] else {}
         if isinstance(result, dict) and result.get('operation_id') == operation_id:
@@ -155,7 +177,8 @@ class ActionExecutor:
 
     def _execute_action(self, tool_name: str, inputs: dict, operation_id: str | None = None, cancel_event=None,
                         *, allow_parallel_read=False, delivery_mode=None,
-                        _expected_artifact: tuple[str, str] | None = None) -> dict:
+                        _expected_artifact: tuple[str, str] | None = None,
+                        _task_owner: str | None = None) -> dict:
         """Executes a registered tool with full pre- and post-condition verification."""
         if not isinstance(tool_name, str) or not isinstance(inputs, dict):
             raise ActionExecutionError('tool_name must be a string and inputs an object')
@@ -220,7 +243,11 @@ class ActionExecutor:
                     'preconditions_passed': False, 'postconditions_passed': False, 'dispatch_status': 'not_attempted',
                     'effect_status': 'not_observed', 'error': 'El destino o adaptador revisado cambió al despachar.',
                     'duration_ms': 0, 'evidence': {}}
-        existing = self.get_operation(op_id)
+        with self.lock:
+            existing = self._read_operation(self.db, op_id)
+            if existing and self.db.execute('SELECT task_owner FROM operations WHERE operation_id=?',
+                                            (op_id,)).fetchone()[0] != _task_owner:
+                raise ActionExecutionError('Operation already belongs to another task or command')
         if existing:
             if existing['tool_name'] != tool_name or existing['inputs'] != inputs:
                 raise ActionExecutionError('operation_id already belongs to different inputs')
@@ -246,9 +273,9 @@ class ActionExecutor:
         # 2. Record operation state 'prepared'
         with self.db:
             self.db.execute(
-                '''INSERT INTO operations(operation_id, tool_name, state, inputs_json, created_at, updated_at,delivery_mode)
-                   VALUES(?, ?, 'prepared', ?, ?, ?, ?)''',
-                (op_id, tool_name, json.dumps(inputs), now_iso, now_iso, delivery_mode)
+                '''INSERT INTO operations(operation_id, tool_name, state, inputs_json, created_at, updated_at, delivery_mode, task_owner)
+                   VALUES(?, ?, 'prepared', ?, ?, ?, ?, ?)''',
+                (op_id, tool_name, json.dumps(inputs), now_iso, now_iso, delivery_mode, _task_owner)
             )
 
         # 3. Transition to 'running'

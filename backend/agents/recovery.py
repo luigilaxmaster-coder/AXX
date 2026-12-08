@@ -6,6 +6,7 @@ Enforces Invariants:
 """
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from backend.agents.events import EventHub
@@ -25,8 +26,18 @@ class MultiAgentRecoveryService:
         run_id: str,
         conversation_id: str,
         lead_agent_id: str,
+        require_context: bool = False,
     ) -> dict[str, Any]:
-        summary = self.task_graph.reconcile_after_crash(run_id)
+        validate_context = None
+        if require_context:
+            graph_db = self.task_graph.db_path
+            if graph_db == ':memory:' or Path(graph_db).resolve() != Path(self.event_hub.db_path).resolve():
+                raise ValueError('Scoped recovery requires a shared context and task journal')
+
+            def validate_context(db):
+                self.event_hub.require_run_context(conversation_id, run_id, transaction=db)
+
+        summary = self.task_graph.reconcile_after_crash(run_id, _validate_context=validate_context)
         unknown_tasks = summary.get('reconciled_unknown', [])
         if unknown_tasks:
             self.event_hub.publish_event(

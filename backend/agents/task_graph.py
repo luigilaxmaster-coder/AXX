@@ -323,6 +323,8 @@ class TaskGraphEngine:
                     db.execute('ALTER TABLE task_graph_nodes ADD COLUMN cancel_requested INTEGER NOT NULL DEFAULT 0')
                 if 'executor_managed' not in columns:
                     db.execute('ALTER TABLE task_graph_nodes ADD COLUMN executor_managed INTEGER NOT NULL DEFAULT 0')
+                if 'executor_delivery_mode' not in columns:
+                    db.execute('ALTER TABLE task_graph_nodes ADD COLUMN executor_delivery_mode TEXT')
 
     def close(self) -> None:
         with self.lock:
@@ -462,15 +464,20 @@ class TaskGraphEngine:
 
         return self.get_graph(run_id) | {'topological_order': topo_order}
 
-    def get_graph(self, run_id: str) -> dict[str, Any]:
+    def get_graph(self, run_id: str, *,
+                  _validate_context: Callable[[sqlite3.Connection, str | None], None] | None = None) -> dict[str, Any]:
         _validate_id(run_id, 'run_id')
-        with self.lock, self._connect() as db:
+        with self.lock, self._connect() as db, db:
+            if _validate_context is not None:
+                db.execute('BEGIN')
             run_row = db.execute(
                 'SELECT * FROM task_graph_runs WHERE run_id=?',
                 (run_id,),
             ).fetchone()
             if not run_row:
                 raise TaskGraphError(f'TaskGraph run not found: {run_id}')
+            if _validate_context is not None:
+                _validate_context(db, run_row['conversation_id'])
             node_rows = db.execute(
                 'SELECT * FROM task_graph_nodes WHERE run_id=? ORDER BY created_at_ms, task_id',
                 (run_id,),
@@ -492,9 +499,13 @@ class TaskGraphEngine:
                 'nodes': nodes,
             }
 
-    def get_task(self, task_id: str) -> dict[str, Any]:
+    def get_task(self, task_id: str, *,
+                 _validate_context: Callable[[sqlite3.Connection], None] | None = None) -> dict[str, Any]:
         _validate_id(task_id, 'task_id')
-        with self.lock, self._connect() as db:
+        with self.lock, self._connect() as db, db:
+            if _validate_context is not None:
+                db.execute('BEGIN')
+                _validate_context(db)
             row = db.execute('SELECT * FROM task_graph_nodes WHERE task_id=?', (task_id,)).fetchone()
             if not row:
                 raise TaskGraphError(f'Task node not found: {task_id}')
@@ -520,6 +531,8 @@ class TaskGraphEngine:
             'idempotency_key': row['idempotency_key'],
             'lease_id': row['lease_id'],
             'operation_id': row['operation_id'],
+            'delivery_mode': row['executor_delivery_mode'],
+            'executor_managed': bool(row['executor_managed']),
             'dispatched': bool(row['dispatched']),
             'cancel_requested': bool(row['cancel_requested']),
             'result': json.loads(row['result_json']),
@@ -529,6 +542,51 @@ class TaskGraphEngine:
             'created_at_ms': int(row['created_at_ms']),
             'updated_at_ms': int(row['updated_at_ms']),
         }
+
+    @staticmethod
+    def _operation_owner(node: dict[str, Any]) -> str:
+        return _canonical_hash({field: node[field] for field in (
+            'run_id', 'task_id', 'graph_version', 'operation_id', 'delivery_mode', 'attempt', 'action_spec',
+        )})
+
+    def _read_task_receipt(self, node: dict[str, Any], *, transaction=None):
+        receipt = self.action_executor.get_owned_operation(
+            node['operation_id'], self._operation_owner(node), transaction=transaction,
+        )
+        if (receipt is not None and receipt['tool_name'] == node['action_spec'].get('tool_name')
+                and receipt['delivery_mode'] == node['delivery_mode']):
+            return receipt
+        return None
+
+    def _shares_executor_journal(self) -> bool:
+        return (self.action_executor is not None and self.db_path != ':memory:'
+                and Path(self.db_path).resolve() == Path(self.action_executor.db_path).resolve())
+
+    def read_operation(self, run_id: str, task_id: str, operation_id: str, *, validate_context) -> dict[str, Any]:
+        """Project a committed dispatch without replaying the effect or exposing inputs."""
+        for key, value in (('run_id', run_id), ('task_id', task_id), ('operation_id', operation_id)):
+            _validate_id(value, key)
+        if not self._shares_executor_journal():
+            raise TaskGraphError('A shared executor journal is required for Acts operation readback')
+        with self.lock, self._connect() as db, db:
+            db.execute('BEGIN')
+            row = db.execute('''SELECT n.*, r.conversation_id, r.status AS run_status
+                                FROM task_graph_nodes n JOIN task_graph_runs r ON r.run_id=n.run_id
+                                WHERE n.run_id=? AND n.task_id=? AND n.operation_id=?
+                                    AND n.dispatched=1 AND n.executor_managed=1 AND n.executor_delivery_mode IS NOT NULL''',
+                             (run_id, task_id, operation_id)).fetchone()
+            if row is None:
+                raise PermissionError('Operation does not belong to this managed task')
+            validate_context(row['conversation_id'], run_id, transaction=db)
+            node = self._row_to_node(row)
+            receipt = self._read_task_receipt(node, transaction=db)
+            return {'run_id': run_id, 'task_id': task_id, 'operation_id': operation_id,
+                    'run_state': row['run_status'], 'task_state': node['state'], 'attempt': node['attempt'],
+                    'delivery_mode': node['delivery_mode'], 'cancel_requested': node['cancel_requested'],
+                    'receipt': {key: receipt.get(key) for key in ('state', 'dispatch_status', 'effect_status',
+                                                                 'postconditions_passed')} if receipt else None,
+                    'independently_verified': node['state'] == 'completed'
+                    and node['evidence'].get('verifier', {}).get('verified') is True}
 
     def ready_tasks(self, run_id: str) -> list[dict[str, Any]]:
         """Promote dependencies-satisfied planned nodes to ready and return up to available worker slots."""
@@ -585,6 +643,7 @@ class TaskGraphEngine:
         operation_id: str | None = None,
         _validate_admission: Callable[[sqlite3.Connection], None] | None = None,
         _executor_managed: bool = False,
+        _executor_delivery_mode: str | None = None,
     ) -> dict[str, Any]:
         """Transition ready -> leased -> running, persisting operation_id BEFORE dispatch (I-03)."""
         _validate_id(task_id, 'task_id')
@@ -623,10 +682,10 @@ class TaskGraphEngine:
                     '''
                     UPDATE task_graph_nodes
                     SET state='running', lease_id=?, operation_id=?, attempt=?, dispatched=1,
-                        executor_managed=?, updated_at_ms=?
+                        executor_managed=?, executor_delivery_mode=?, updated_at_ms=?
                     WHERE task_id=?
                     ''',
-                    (lease_id, op_id, attempt, int(_executor_managed), now, task_id),
+                    (lease_id, op_id, attempt, int(_executor_managed), _executor_delivery_mode, now, task_id),
                 )
                 db.execute(
                     "UPDATE task_graph_runs SET status='running', updated_at_ms=? WHERE run_id=?",
@@ -662,13 +721,15 @@ class TaskGraphEngine:
         cancelled = threading.Event()
         with (_approval_gate if _approval_gate is not None else nullcontext()), self.lock:
             node = self.lease_and_start_task(task_id, lease_id=lease_id, operation_id=operation_id,
-                                             _validate_admission=_validate_admission, _executor_managed=True)
+                                             _validate_admission=_validate_admission, _executor_managed=True,
+                                             _executor_delivery_mode=mode)
             self._active_dispatches[task_id] = cancelled
         try:
             try:
                 pin = {'_expected_artifact': _expected_artifact} if _expected_artifact is not None else {}
                 receipt = self.action_executor.execute_action(
-                    tool_name, inputs, operation_id=node['operation_id'], delivery_mode=mode, cancel_event=cancelled, **pin,
+                    tool_name, inputs, operation_id=node['operation_id'], delivery_mode=mode, cancel_event=cancelled,
+                    _task_owner=self._operation_owner(node), **pin,
                 )
             except Exception:
                 with self.lock:
@@ -687,18 +748,25 @@ class TaskGraphEngine:
     def _record_dispatch_result(self, task_id, node, receipt):
         exec_state = receipt.get('state')
         if exec_state == 'succeeded' and receipt.get('postconditions_passed') is True:
+            result, evidence = self._dispatch_result_payload(node, receipt)
             return self.submit_for_verification(
                 task_id,
-                result=receipt.get('output') if isinstance(receipt.get('output'), dict) else {'value': receipt.get('output')},
-                evidence=receipt.get('evidence') or {'operation_id': node['operation_id'], 'verified_by': 'ActionExecutor'},
+                result=result,
+                evidence=evidence,
             )
         if exec_state == 'unknown' or receipt.get('effect_status') == 'unknown':
             return self.mark_unknown(task_id, reason=receipt.get('error') or 'Executor reported unknown effect')
         return self.fail_task(
             task_id,
             error=receipt.get('error') or f'Executor returned state={exec_state}',
-            repairable=bool(node['is_pure']),
         )
+
+    @staticmethod
+    def _dispatch_result_payload(node, receipt):
+        output = receipt.get('output')
+        result = dict(output) if isinstance(output, dict) else {'value': output}
+        evidence = receipt.get('evidence') or {'operation_id': node['operation_id'], 'verified_by': 'ActionExecutor'}
+        return result, evidence
 
     @staticmethod
     def _cancel_outcome(receipt):
@@ -801,6 +869,8 @@ class TaskGraphEngine:
         *,
         verifier_evidence: dict[str, Any],
         unverified_items: list[str] | None = None,
+        _expected_operation: str | None = None,
+        _validate_context: Callable[[sqlite3.Connection], None] | None = None,
     ) -> dict[str, Any]:
         """Transition verifying -> completed ONLY when independent verifier supplies non-empty evidence."""
         _validate_id(task_id, 'task_id')
@@ -812,9 +882,17 @@ class TaskGraphEngine:
         with self.lock, self._connect() as db:
             db.execute('BEGIN IMMEDIATE')
             try:
+                if _validate_context is not None:
+                    _validate_context(db)
                 row = db.execute('SELECT * FROM task_graph_nodes WHERE task_id=?', (task_id,)).fetchone()
                 if not row:
                     raise TaskGraphError(f'Task not found: {task_id}')
+                if _expected_operation is not None:
+                    if row['operation_id'] != _expected_operation:
+                        raise InvalidTaskTransitionError('Task operation changed before verification')
+                    if row['state'] == 'completed':
+                        db.execute('COMMIT')
+                        return self._row_to_node(row)
                 if row['state'] == 'cancelled_with_effects' and row['executor_managed'] and row['cancel_requested']:
                     db.execute('COMMIT')
                     return self._row_to_node(row)
@@ -929,18 +1007,24 @@ class TaskGraphEngine:
                 raise
         return self.get_task(task_id)
 
-    def reconcile_after_crash(self, run_id: str | None = None) -> dict[str, Any]:
+    def reconcile_after_crash(self, run_id: str | None = None, *,
+                              _validate_context: Callable[[sqlite3.Connection], None] | None = None) -> dict[str, Any]:
         """Inspect in-flight tasks after process restart against ActionExecutor journal (ORCH-02)."""
         now = self.clock()
         reconciled_unknown: list[str] = []
         requeued_safe: list[str] = []
         completed_from_journal: list[str] = []
+        verifying_from_journal: list[str] = []
 
+        shared_journal = self._shares_executor_journal()
         executor_gate = self.action_executor.lock if self.action_executor is not None else nullcontext()
         with executor_gate, self.lock, self._connect() as db:
             db.execute('BEGIN IMMEDIATE')
             try:
-                query = "SELECT * FROM task_graph_nodes WHERE state IN ('leased', 'running', 'interrupted')"
+                if _validate_context is not None:
+                    _validate_context(db)
+                query = ("SELECT * FROM task_graph_nodes WHERE (state IN ('leased', 'running', 'interrupted') "
+                         "OR (state='verifying' AND (executor_delivery_mode IS NOT NULL OR executor_managed=1)))")
                 params: tuple[Any, ...] = ()
                 if run_id is not None:
                     query += ' AND run_id=?'
@@ -953,11 +1037,16 @@ class TaskGraphEngine:
                         continue
                     affected_runs.add(row['run_id'])
                     op_id = row['operation_id']
-                    journal_entry = (
-                        self.action_executor.get_operation(op_id)
-                        if (self.action_executor is not None and op_id)
-                        else None
-                    )
+                    bound_dispatch = row['executor_delivery_mode'] is not None
+                    journal_entry = None
+                    if self.action_executor is not None and op_id:
+                        if bound_dispatch:
+                            journal_entry = self._read_task_receipt(self._row_to_node(row),
+                                                                   transaction=db if shared_journal else None)
+                        elif not row['executor_managed']:
+                            journal_entry = self.action_executor.get_owned_operation(
+                                op_id, None, transaction=db if shared_journal else None,
+                            )
                     if row['executor_managed'] and row['cancel_requested']:
                         if self._finalize_cancel(db, row, journal_entry, now) == 'unknown':
                             reconciled_unknown.append(tid)
@@ -968,21 +1057,24 @@ class TaskGraphEngine:
                         )
                         requeued_safe.append(tid)
                     elif journal_entry and journal_entry.get('state') == 'succeeded' and journal_entry.get('postconditions_passed') is True:
-                        db.execute(
-                            '''
-                            UPDATE task_graph_nodes
-                            SET state='completed', result_json=?, evidence_json=?, updated_at_ms=?
-                            WHERE task_id=?
-                            ''',
-                            (
-                                json.dumps({'output': journal_entry.get('output')}, ensure_ascii=False),
-                                json.dumps(journal_entry.get('evidence') or {'reconciled_from_journal': op_id}, ensure_ascii=False),
-                                now,
-                                tid,
-                            ),
-                        )
-                        completed_from_journal.append(tid)
-                    elif row['is_pure'] and int(row['attempt']) < int(row['max_attempts']):
+                        if bound_dispatch:
+                            if row['state'] != 'verifying':
+                                result, evidence = self._dispatch_result_payload(self._row_to_node(row), journal_entry)
+                                db.execute('''UPDATE task_graph_nodes SET state='verifying', result_json=?, evidence_json=?,
+                                              updated_at_ms=? WHERE task_id=?''',
+                                           (json.dumps(result, ensure_ascii=False), json.dumps(evidence, ensure_ascii=False), now, tid))
+                            verifying_from_journal.append(tid)
+                        else:
+                            db.execute(
+                                '''UPDATE task_graph_nodes
+                                   SET state='completed', result_json=?, evidence_json=?, updated_at_ms=?
+                                   WHERE task_id=?''',
+                                (json.dumps({'output': journal_entry.get('output')}, ensure_ascii=False),
+                                 json.dumps(journal_entry.get('evidence') or {'reconciled_from_journal': op_id}, ensure_ascii=False),
+                                 now, tid),
+                            )
+                            completed_from_journal.append(tid)
+                    elif not row['executor_managed'] and row['is_pure'] and int(row['attempt']) < int(row['max_attempts']):
                         db.execute(
                             "UPDATE task_graph_nodes SET state='ready', lease_id=NULL, dispatched=0, updated_at_ms=? WHERE task_id=?",
                             (now, tid),
@@ -1010,6 +1102,7 @@ class TaskGraphEngine:
             'reconciled_unknown': reconciled_unknown,
             'requeued_safe': requeued_safe,
             'completed_from_journal': completed_from_journal,
+            'verifying_from_journal': verifying_from_journal,
         }
 
     def _refresh_run_status(self, db: sqlite3.Connection, run_id: str, now: int) -> None:

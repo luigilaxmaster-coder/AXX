@@ -127,7 +127,12 @@ class IndependentVerifierService:
                     'unverified_items': ['action_executor_unavailable'],
                     'reason': 'ActionExecutor not available to verify operation journal receipt.',
                 }
-            receipt = self.action_executor.get_operation(op_id) if op_id else None
+            receipt = None
+            if op_id:
+                if task.get('delivery_mode') is not None:
+                    receipt = self.action_executor.get_owned_operation(op_id, TaskGraphEngine._operation_owner(task))
+                elif not task.get('executor_managed'):
+                    receipt = self.action_executor.get_owned_operation(op_id, None)
             if not receipt:
                 return {
                     'verified': False,
@@ -149,6 +154,22 @@ class IndependentVerifierService:
                     'reason': f'ActionExecutor receipt state={receipt.get("state")} postconditions={receipt.get("postconditions_passed")}',
                 }
             checked_items.append(f'executor_receipt:{op_id}')
+            if task.get('delivery_mode') is not None and receipt.get('tool_name') == 'file_artifact_writer':
+                from backend.actions.artifact_compensation import observe_owned
+
+                creation = (receipt.get('evidence') or {}).get('creation_receipt') or {}
+                try:
+                    if creation.get('verified') is not True:
+                        raise ValueError('Missing verified creation identity')
+                    observe_owned(creation['path'], creation)
+                except (OSError, ValueError, KeyError, TypeError):
+                    return {
+                        'verified': False, 'status': 'artifact_changed_or_unavailable',
+                        'spec_compliance': False, 'quality': False, 'checked_items': checked_items,
+                        'unverified_items': ['artifact_identity_and_hash'],
+                        'reason': 'The verified artifact could not be read back with its original identity and bytes.',
+                    }
+                checked_items.append('artifact_identity_and_hash')
 
         # 3. Verificar hashes de archivos si se declararon artefactos en disco
         for artifact in result.get('artifacts', []):

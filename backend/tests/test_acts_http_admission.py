@@ -7,8 +7,10 @@ import tempfile
 import threading
 import unittest
 from unittest.mock import patch
+from urllib.parse import urlencode
 
 from backend.memory import task_memory
+from backend.actions.executor import ActionExecutionError
 from backend.actions.tools import get_tool
 from backend.agents.task_graph import TaskGraphEngine
 from backend.tests.test_evolution3_full_functional_audit import (
@@ -20,14 +22,12 @@ class ActsHttpAdmissionTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        root = Path(directory.name)
-        services = _start_bound_server(root / 'state.db', root)
-        self.addCleanup(_stop_bound_server, *services)
-        server, self.chats, _, self.executor, _, _ = services
-        self.runtime = server.evolution_runtime
+        self.root = Path(directory.name)
+        self.services = None
+        self.addCleanup(self.close_runtime)
+        self.open_runtime()
         self.runtime.flags.set_flag('team_chat_v1', True, reason='isolated Acts admission fixture')
         self.runtime.flags.set_flag('agent_profiles_v1', True, reason='isolated Acts profile fixture')
-        self.client = _HttpTestClient(server.server_port, server.host_token)
         _grant_fixture_artifact_writer(self.runtime, self.executor.workspace_root, 'axx-builder')
         self.params = {'path': 'artifact.txt', 'content': 'approved text'}
         self.card = {'conversation_id': 'review-chat', 'run_id': 'review-run', 'task_id': 'review-task',
@@ -39,6 +39,17 @@ class ActsHttpAdmissionTests(unittest.TestCase):
             'nodes': [{'task_id': 'review-task', 'agent_id': 'axx-builder', 'max_attempts': 1,
                        'action_spec': {'tool_name': 'file_artifact_writer', 'inputs': self.params}}],
         })
+
+    def open_runtime(self):
+        self.services = _start_bound_server(self.root / 'state.db', self.root)
+        server, self.chats, _, self.executor, _, _ = self.services
+        self.runtime = server.evolution_runtime
+        self.client = _HttpTestClient(server.server_port, server.host_token)
+
+    def close_runtime(self):
+        if self.services is not None:
+            services, self.services = self.services, None
+            _stop_bound_server(*services)
 
     def post(self, route, body, status=200):
         actual, payload = self.client.request('POST', f'/axx-api/agents/v1/{route}', body)
@@ -52,6 +63,16 @@ class ActsHttpAdmissionTests(unittest.TestCase):
 
     def execute(self, status=200, **fields):
         return self.post('runs/execute-task', {'task_id': 'review-task', 'operation_id': 'review-op'} | fields, status)
+
+    def read_operation(self, status=200, **fields):
+        query = urlencode(dict(run_id='review-run', task_id='review-task', operation_id='review-op') | fields)
+        code, result = self.client.request('GET', '/axx-api/agents/v1/runs/operation?' + query)
+        self.assertEqual(code, status, result)
+        return result.get('operation')
+
+    def reconcile(self, status=200, **fields):
+        return self.post('runs/reconcile', dict(run_id='review-run', conversation_id='review-chat',
+                                               lead_agent_id='axx-lead') | fields, status)
 
     def assert_unstarted(self):
         node = self.runtime.task_graph.get_task('review-task')
@@ -262,6 +283,178 @@ class ActsHttpAdmissionTests(unittest.TestCase):
         self.assertEqual(journal['operations'][0]['state'], 'succeeded')
         self.assertTrue(journal['operations'][0]['postconditions_passed'])
 
+    def test_discarded_response_can_be_read_back_after_the_runtime_restarts(self):
+        self.approve()
+        self.execute()  # Discard the execution response as a client that lost it would.
+        self.close_runtime()
+        self.open_runtime()
+
+        operation = self.read_operation()
+        self.assertEqual(operation['task_state'], 'completed')
+        self.assertEqual(operation['attempt'], 1)
+        self.assertTrue(operation['independently_verified'])
+        self.assertEqual(operation['receipt'], {'state':'succeeded', 'dispatch_status':'delivered',
+                                               'effect_status':'confirmed', 'postconditions_passed':True})
+        self.assertNotIn(self.params['content'], str(operation))
+        self.assertNotIn(str(self.effect), str(operation))
+        self.assertEqual(self.read_operation(), operation)
+        self.execute(status=403)
+        self.assertEqual(self.effect.read_text(encoding='utf-8'), self.params['content'])
+        self.assertEqual(len(self.executor.list_operations()), 1)
+
+    def test_readback_rejects_mismatched_ids_and_retired_context(self):
+        self.approve()
+        self.execute()
+        for pair in ({'run_id':'other-run'}, {'task_id':'other-task'}, {'operation_id':'other-operation'}):
+            with self.subTest(pair=pair):
+                self.read_operation(status=403, **pair)
+        with self.chats.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            task_memory.begin_forget(db, 'review-chat', 'retire-readback', 0)
+        self.read_operation(status=400)
+        status_code, status_payload = self.client.request('GET', '/axx-api/agents/v1/runs/status?run_id=review-run')
+        self.assertEqual(status_code, 400, status_payload)
+        self.assertNotIn(self.params['content'], str(status_payload))
+
+    def commit_interrupted_execution(self, task_id='review-task', operation_id='review-op', *, bind=True):
+        graph = self.runtime.task_graph
+        node = graph.lease_and_start_task(task_id, lease_id='interrupted-lease', operation_id=operation_id,
+                                          _executor_managed=True, _executor_delivery_mode='background')
+        binding = {'_task_owner': graph._operation_owner(node)} if bind else {}
+        return self.executor.execute_action('file_artifact_writer', self.params, operation_id=operation_id,
+                                            delivery_mode='background', **binding)
+
+    def test_recovery_requires_independent_verification_of_the_bound_effect(self):
+        self.assertTrue(self.commit_interrupted_execution()['postconditions_passed'])
+        self.reconcile(status=403, conversation_id='other-chat')
+        self.assertEqual(self.read_operation()['task_state'], 'running')
+        self.assertFalse(self.read_operation()['independently_verified'])
+        self.close_runtime()
+        self.open_runtime()
+        summary = self.reconcile()
+        self.assertEqual(summary['verifying_from_journal'], ['review-task'])
+        self.assertEqual(summary['verified_after_recovery'], ['review-task'])
+        operation = self.read_operation()
+        self.assertTrue(operation['independently_verified'])
+        self.assertEqual(operation['attempt'], 1)
+        self.assertEqual(self.reconcile()['verified_after_recovery'], [])
+        self.assertEqual(len(self.executor.list_operations()), 1)
+
+    def test_changed_file_is_not_verified_from_old_postconditions(self):
+        self.assertTrue(self.commit_interrupted_execution()['postconditions_passed'])
+        self.effect.write_text('changed after effect', encoding='utf-8')
+        self.assertEqual(self.reconcile()['verified_after_recovery'], [])
+        operation = self.read_operation()
+        self.assertEqual(operation['receipt']['effect_status'], 'confirmed')
+        self.assertEqual(operation['task_state'], 'verifying')
+        self.assertFalse(operation['independently_verified'])
+        self.assertEqual(self.effect.read_text(encoding='utf-8'), 'changed after effect')
+
+    def test_context_retired_during_recovery_verification_cannot_complete(self):
+        self.assertTrue(self.commit_interrupted_execution()['postconditions_passed'])
+        verifier = self.runtime.verifier.verify_task
+
+        def verify_then_retire(*args, **kwargs):
+            verdict = verifier(*args, **kwargs)
+            self.assertTrue(verdict['verified'], verdict)
+            with self.chats.db() as db:
+                db.execute('BEGIN IMMEDIATE')
+                task_memory.begin_forget(db, 'review-chat', 'retire-verification', 0)
+            return verdict
+
+        with patch.object(self.runtime.verifier, 'verify_task', side_effect=verify_then_retire):
+            self.reconcile(status=400)
+        self.assertEqual(self.runtime.task_graph.get_task('review-task')['state'], 'verifying')
+        self.read_operation(status=400)
+
+    def test_legacy_managed_dispatch_cannot_adopt_an_unowned_receipt_at_restart(self):
+        graph = self.runtime.task_graph
+        graph.lease_and_start_task('review-task', lease_id='legacy-lease', operation_id='review-op',
+                                   _executor_managed=True)
+        receipt = self.executor.execute_action('file_artifact_writer', self.params,
+                                               operation_id='review-op', delivery_mode='background')
+        self.assertTrue(receipt['postconditions_passed'])
+        self.close_runtime()
+        self.open_runtime()
+        self.reconcile()
+        self.assertEqual(self.runtime.task_graph.get_task('review-task')['state'], 'unknown')
+        self.read_operation(status=403)
+        self.assertEqual(len(self.executor.list_operations()), 1)
+
+    def test_context_retired_during_failed_verification_cannot_expose_task(self):
+        self.approve()
+
+        def fail_after_retirement(*args, **kwargs):
+            with self.chats.db() as db:
+                db.execute('BEGIN IMMEDIATE')
+                task_memory.begin_forget(db, 'review-chat', 'retire-failed-verification', 0)
+            return {'verified': False, 'reason': 'Independent check did not pass'}
+
+        with patch.object(self.runtime.verifier, 'verify_task', side_effect=fail_after_retirement):
+            response = self.execute(status=400)
+        self.assertNotIn('task', response)
+        self.assertNotIn(self.params['content'], str(response))
+
+    def test_context_retired_during_execute_verification_cannot_complete(self):
+        self.approve()
+        verifier = self.runtime.verifier.verify_task
+
+        def verify_then_retire(*args, **kwargs):
+            verdict = verifier(*args, **kwargs)
+            self.assertTrue(verdict['verified'], verdict)
+            with self.chats.db() as db:
+                db.execute('BEGIN IMMEDIATE')
+                task_memory.begin_forget(db, 'review-chat', 'retire-exec-verify', 0)
+            return verdict
+
+        with patch.object(self.runtime.verifier, 'verify_task', side_effect=verify_then_retire):
+            response = self.execute(status=400)
+        self.assertNotIn('task', response)
+        self.assertNotIn(self.params['content'], str(response))
+        self.assertEqual(self.runtime.task_graph.get_task('review-task')['state'], 'verifying')
+        self.read_operation(status=400)
+
+    def test_legacy_managed_verifying_task_cannot_adopt_unowned_receipt(self):
+        graph = self.runtime.task_graph
+        graph.lease_and_start_task('review-task', lease_id='legacy-verifying-lease', operation_id='review-op',
+                                   _executor_managed=True)
+        receipt = self.executor.execute_action('file_artifact_writer', self.params,
+                                               operation_id='review-op', delivery_mode='background')
+        self.assertTrue(receipt['postconditions_passed'])
+        node = graph.submit_for_verification('review-task', result={'ok': True}, evidence={'source': 'legacy'})
+        verdict = self.runtime.verifier.verify_task(node, verifier_agent_id='axx-verifier')
+        self.assertFalse(verdict['verified'])
+        self.assertEqual(verdict['status'], 'missing_executor_receipt')
+        self.reconcile()
+        self.assertEqual(graph.get_task('review-task')['state'], 'unknown')
+
+    def test_unowned_command_cannot_replay_a_task_owned_receipt(self):
+        self.assertTrue(self.commit_interrupted_execution()['postconditions_passed'])
+        with self.assertRaisesRegex(ActionExecutionError, 'belongs to another task'):
+            self.executor.execute_action('file_artifact_writer', self.params,
+                                         operation_id='review-op', delivery_mode='background')
+        self.assertEqual(len(self.executor.list_operations()), 1)
+
+    def test_other_receipt_does_not_prove_a_task_even_if_described_as_pure(self):
+        self.post('runs/start', {'run_id': 'pure-run', 'conversation_id': 'review-chat', 'lead_agent_id': 'axx-lead',
+                                 'nodes': [{'task_id': 'pure-task', 'agent_id': 'axx-builder',
+                                            'is_pure': True, 'max_attempts': 2,
+                                            'action_spec': {'tool_name': 'file_artifact_writer', 'inputs': self.params}}]})
+        self.assertTrue(self.commit_interrupted_execution('pure-task', 'foreign-op', bind=False)['postconditions_passed'])
+        summary = self.reconcile(run_id='pure-run')
+        self.assertEqual(summary['reconciled_unknown'], ['pure-task'])
+        self.assertEqual(summary['requeued_safe'], [])
+        operation = self.read_operation(run_id='pure-run', task_id='pure-task', operation_id='foreign-op')
+        self.assertIsNone(operation['receipt'])
+        self.assertEqual(operation['task_state'], 'unknown')
+        self.assertFalse(operation['independently_verified'])
+        self.post('approvals/request', {'conversation_id': 'review-chat', 'run_id': 'pure-run', 'task_id': 'pure-task',
+                                        'agent_id': 'axx-builder', 'operation_id': 'fresh-pure-op',
+                                        'tool_name': 'file_artifact_writer', 'parameters': self.params})
+        self.post('approvals/resolve', {'operation_id': 'fresh-pure-op', 'approved': True})
+        self.execute(status=400, task_id='pure-task', operation_id='fresh-pure-op')
+        self.assertEqual(len(self.executor.list_operations()), 1)
+
     def test_concurrent_requests_create_one_operation_and_one_attempt(self):
         self.approve()
         ready = threading.Barrier(2)
@@ -305,6 +498,12 @@ class ActsHttpAdmissionTests(unittest.TestCase):
             dispatch = pool.submit(self.execute)
             try:
                 self.assertTrue(at_boundary.wait(timeout=5))
+                readback = self.read_operation()
+                self.assertEqual(readback['task_state'], 'running')
+                if after_effect:
+                    self.assertEqual(readback['receipt']['effect_status'], 'confirmed')
+                else:
+                    self.assertIsNone(readback['receipt'])
                 cancel = pool.submit(self.post, 'runs/cancel', {'task_id': 'review-task'})
                 pending = cancel.result(timeout=5)['task']
                 self.assertEqual(pending['state'], 'running')
@@ -369,9 +568,7 @@ class ActsHttpAdmissionTests(unittest.TestCase):
     def test_recovery_preserves_confirmed_effect_under_pending_cancel(self):
         self.approve()
         graph = self.runtime.task_graph
-        graph.lease_and_start_task('review-task', lease_id='prior-dispatch', operation_id='review-op',
-                                   _executor_managed=True)
-        receipt = self.executor.execute_action('file_artifact_writer', self.params, operation_id='review-op')
+        receipt = self.commit_interrupted_execution()
         self.assertEqual(receipt['effect_status'], 'confirmed')
         self.assertTrue(self.post('runs/cancel', {'task_id': 'review-task'})['task']['cancel_requested'])
         reopened = TaskGraphEngine(graph.db_path, action_executor=self.executor)
@@ -397,10 +594,10 @@ from backend.agents.task_graph import TaskGraphEngine
 db_path, workspace = map(Path, sys.argv[1:])
 executor = ActionExecutor(db_path=db_path, workspace_root=workspace)
 graph = TaskGraphEngine(db_path, action_executor=executor)
-graph.lease_and_start_task('review-task', lease_id='child-lease', operation_id='review-op',
-                           _executor_managed=True)
+node = graph.lease_and_start_task('review-task', lease_id='child-lease', operation_id='review-op',
+                                  _executor_managed=True, _executor_delivery_mode='background')
 receipt = executor.execute_action('file_artifact_writer', {'path': 'artifact.txt', 'content': 'approved text'},
-                                  operation_id='review-op')
+                                  operation_id='review-op', _task_owner=graph._operation_owner(node))
 assert receipt['postconditions_passed'] is True
 assert graph.cancel_task('review-task')['cancel_requested'] is True
 os._exit(19)
@@ -413,5 +610,6 @@ os._exit(19)
                                      'lead_agent_id': 'axx-lead'})
         node = graph.get_task('review-task')
         self.assertEqual((node['state'], node['attempt']), ('cancelled_with_effects', 1))
+        self.assertEqual(self.read_operation()['receipt']['effect_status'], 'confirmed')
         self.assertEqual(self.effect.read_text(encoding='utf-8'), self.params['content'])
         self.assertEqual(len(self.executor.list_operations()), 1)

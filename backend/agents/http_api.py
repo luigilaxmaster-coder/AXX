@@ -511,7 +511,27 @@ class EvolutionHTTP:
             run_id = query.get('run_id', [''])[0]
             if not run_id:
                 raise ValueError('run_id is required')
-            self.handler._send_json(200, self.rt.task_graph.get_graph(run_id))
+            graph_db = self.rt.task_graph.db_path
+            shared = graph_db != ':memory:' and Path(graph_db).resolve() == Path(self.rt.event_hub.db_path).resolve()
+
+            def validate_context(db, conversation_id):
+                if conversation_id:
+                    self.rt.event_hub.require_run_context(conversation_id, run_id, transaction=db if shared else None)
+
+            self.handler._send_json(200, self.rt.task_graph.get_graph(run_id, _validate_context=validate_context))
+            return True
+        if path == '/axx-api/agents/v1/runs/operation':
+            ids = ('run_id', 'task_id', 'operation_id')
+            if set(query) != set(ids) or any(len(query[key]) != 1 for key in ids):
+                raise ValueError('An exact run, task and operation are required')
+            try:
+                projection = self.rt.task_graph.read_operation(
+                    *(query[key][0] for key in ids), validate_context=self.rt.event_hub.require_run_context,
+                )
+            except PermissionError as exc:
+                self.handler._send_json(403, {'error': {'code': 'FORBIDDEN', 'message': str(exc)}})
+                return True
+            self.handler._send_json(200, {'operation': projection})
             return True
         if path == '/axx-api/agents/v1/routines':
             conv_id = query.get('conversation_id', [None])[0]
@@ -1305,6 +1325,25 @@ class EvolutionHTTP:
                      f"\n{receipt['stdout_preview'][-1500:]}{receipt['stderr_preview'][-1500:]}")
         return note
 
+    def _verify_dispatched_task(self, node: dict[str, Any], verifier_id: str) -> dict[str, Any]:
+        graph = self.rt.task_graph.get_graph(node['run_id'])
+        conversation_id, run_id = graph['conversation_id'], graph['run_id']
+
+        def validate_context(db):
+            self.rt.event_hub.require_run_context(conversation_id, run_id, transaction=db)
+
+        if node['state'] != 'verifying':
+            return self.rt.task_graph.get_task(node['task_id'], _validate_context=validate_context)
+        self.rt.event_hub.require_run_context(conversation_id, run_id)
+        verdict = self.rt.verifier.verify_task(node, verifier_agent_id=verifier_id)
+        if verdict.get('verified'):
+            return self.rt.task_graph.complete_verified_task(
+                node['task_id'], verifier_evidence=verdict, _expected_operation=node['operation_id'],
+                _validate_context=validate_context,
+            )
+        current = self.rt.task_graph.get_task(node['task_id'], _validate_context=validate_context)
+        return current | {'verifier_verdict': verdict} if current['state'] == 'verifying' else current
+
     def post(self, path: str, body: dict[str, Any]) -> bool:
         if path.startswith('/axx-api/agents/v1/intelligence/'):
             if path == '/axx-api/agents/v1/intelligence/unwatch' and set(body) == {'conversation_id', 'run_id'}:
@@ -1593,16 +1632,7 @@ class EvolutionHTTP:
                 delivery_mode=body.get('delivery_mode'),
                 operation_id=body.get('operation_id'),
             )
-            if verifying_node['state'] == 'verifying':
-                verdict = self.rt.verifier.verify_task(verifying_node, verifier_agent_id=verifier_id)
-                if verdict.get('verified'):
-                    final_node = self.rt.task_graph.complete_verified_task(task_id, verifier_evidence=verdict)
-                else:
-                    final_node = self.rt.task_graph.get_task(task_id)
-                    if final_node['state'] == 'verifying':
-                        final_node = final_node | {'verifier_verdict': verdict}
-            else:
-                final_node = verifying_node
+            final_node = self._verify_dispatched_task(verifying_node, verifier_id)
             self.handler._send_json(200, {'task': final_node})
             return True
         if path == '/axx-api/agents/v1/runs/cancel':
@@ -1613,11 +1643,23 @@ class EvolutionHTTP:
             self.handler._send_json(200, {'task': cancelled})
             return True
         if path == '/axx-api/agents/v1/runs/reconcile':
+            graph = self.rt.task_graph.get_graph(body['run_id'])
+            conversation_id = graph['conversation_id']
+            if conversation_id != body['conversation_id'] or graph['agent_id'] != body['lead_agent_id']:
+                raise PermissionError('Run does not belong to this conversation and lead Act')
+            self.rt.event_hub.require_run_context(conversation_id, graph['run_id'])
             summary = self.rt.recovery.reconcile_interrupted_run(
-                run_id=body['run_id'],
-                conversation_id=body['conversation_id'],
-                lead_agent_id=body['lead_agent_id'],
+                run_id=graph['run_id'],
+                conversation_id=conversation_id,
+                lead_agent_id=graph['agent_id'],
+                require_context=True,
             )
+            recovered = []
+            for task_id in summary['verifying_from_journal']:
+                node = self._verify_dispatched_task(self.rt.task_graph.get_task(task_id), 'axx-verifier')
+                if node['state'] == 'completed':
+                    recovered.append(task_id)
+            summary['verified_after_recovery'] = recovered
             self.handler._send_json(200, summary)
             return True
         if path == '/axx-api/agents/v1/handoffs':
