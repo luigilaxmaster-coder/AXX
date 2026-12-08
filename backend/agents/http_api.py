@@ -319,6 +319,7 @@ class EvolutionHttpRuntime:
                 event.set()
         self.lifecycle.drain_and_shutdown()
         for svc in (
+            self.nexus,
             self.governance,
             self.mutable_handoff,
             self.self_dev,
@@ -737,6 +738,18 @@ class EvolutionHTTP:
             return True
         if path == '/axx-api/agents/v1/nexus/lifecycle':
             self.handler._send_json(200, {'workers': self.rt.lifecycle.list_workers()})
+            return True
+        if path == '/axx-api/agents/v1/nexus/diagnostics':
+            self.handler._send_json(200, self.rt.governance.collect_runtime_diagnostics(self.rt))
+            return True
+        if path == '/axx-api/agents/v1/nexus/workspace/snapshot':
+            pid = str(query.get('project_id') or '').strip()
+            if not pid:
+                raise ValueError('project_id query parameter is required')
+            try:
+                self.handler._send_json(200, self.rt.governance.restore_workspace_snapshot(pid, rt=self.rt))
+            except KeyError as exc:
+                self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': str(exc)}})
             return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution GET endpoint: {path}'}})
@@ -2683,6 +2696,37 @@ class EvolutionHTTP:
                 metadata=body.get('metadata'),
             )
             self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/portable/export':
+            out_dir = str(body.get('output_dir') or '').strip()
+            if not out_dir:
+                raise ValueError('output_dir is required')
+            self.handler._send_json(200, self.rt.governance.export_portable_directory(self.rt, out_dir))
+            return True
+        if path == '/axx-api/agents/v1/nexus/portable/import':
+            b_dir = str(body.get('bundle_dir') or '').strip()
+            if not b_dir:
+                raise ValueError('bundle_dir is required')
+            self.handler._send_json(200, self.rt.governance.import_portable_directory(self.rt, b_dir))
+            return True
+        if path == '/axx-api/agents/v1/nexus/workspace/snapshot':
+            res = self.rt.governance.save_workspace_snapshot(
+                project_id=str(body.get('project_id') or ''),
+                workspace_root=str(body.get('workspace_root') or ''),
+                open_apps=body.get('open_apps') or [],
+                open_files=body.get('open_files') or [],
+                active_scopes=body.get('active_scopes') or [],
+                layout=body.get('layout') or {},
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/workspace/restore':
+            pid = str(body.get('project_id') or '').strip()
+            allowed = set(body['allowed_scopes']) if isinstance(body.get('allowed_scopes'), list) else None
+            try:
+                self.handler._send_json(200, self.rt.governance.restore_workspace_snapshot(pid, rt=self.rt, allowed_scopes=allowed))
+            except KeyError as exc:
+                self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': str(exc)}})
             return True
         if path == '/axx-api/agents/v1/nexus/revise':
             res = self.rt.nexus.revise_plan(

@@ -1486,7 +1486,55 @@
         "rss_mb_delta": 1.22
       },
       "log_ref": "build/endurance/endurance-extended-report.json",
-      "limitations": "5.5-minute multi-subsystem SQLite WAL/CAS/Idempotency/Docs/Nexus/Mesh soak; does not replace 2h-8h interactive human GUI soak."
+      "limitations": "5.5-minute multi-subsystem SQLite WAL/CAS/Idempotency/Docs/Nexus/Mesh soak; superseded after handle-leak fix in GENESIS-AMENDMENT01-ENDURANCE-330S-20261208."
+    },
+    {
+      "id": "GENESIS-AMENDMENT01-PY19-20261208",
+      "command": "python -m unittest backend.tests.test_scene_document_and_diagram_studio backend.tests.test_unified_execution backend.tests.test_delivery_contract backend.tests.test_omnis_sentinel backend.tests.test_omnis_scene backend.tests.test_three_pillars_integration backend.tests.test_phase13_routines_governor_remote_and_http backend.tests.test_router_diagnostics backend.tests.test_platform_governance backend.tests.test_connectors_54_sdk backend.tests.test_internal_closure_step5 backend.tests.test_nexus_cognitive_runtime backend.tests.test_nexus_holdout_generalization backend.tests.test_competitive_capabilities backend.tests.test_cross_domain_workflows_ag backend.tests.test_maturity_missing_22 backend.tests.test_magic_pen_advanced_quality backend.tests.test_dictation_models backend.tests.test_voice_asr_corpus -v && python -m unittest backend.tests.test_omnis_autonomous_brain -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "INTEGRATED_BACKEND_AND_WEBGL",
+      "status": "PASS",
+      "counts": {
+        "ran": 132,
+        "passed": 132,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "limitations": "Isolated SQLite + SwiftShader WebGL + real WAV faster-whisper corpus; cloud OAuth credentials excluded."
+    },
+    {
+      "id": "GENESIS-AMENDMENT01-JSUI-20261208",
+      "command": "python scripts/release.py check && node 1.AXX/scripts/test-dictation-engine.cjs && node 1.AXX/scripts/notch/test-notch-core.cjs && node 1.AXX/scripts/notch/test-notch-ui.cjs && node 1.AXX/scripts/test-graphics-perf.cjs && node 1.AXX/scripts/test-magic-pen-multidomain.cjs && node 1.AXX/scripts/phase7-ui-harness.cjs test && node 1.AXX/scripts/phase7-ui-harness.cjs contrast && node 1.AXX/scripts/test-nexus-ui-closures.cjs",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "PLAYWRIGHT_UI_WEBGL_CONTRAST",
+      "status": "PASS",
+      "counts": {
+        "suites": 9,
+        "passed": 9,
+        "failed": 0,
+        "contrast_defects": 0
+      },
+      "limitations": "Headless Chromium / ANGLE SwiftShader across 18 light/dark views and 7 Magic Pen 3D/GLB domains; owner-accepted limitation excludes dual physical PC (Iris Xe / RTX 4060 Ti)."
+    },
+    {
+      "id": "GENESIS-AMENDMENT01-ENDURANCE-330S-20261208",
+      "command": "$env:AXX_ENDURANCE_SECONDS='330'; python -u build/endurance/run_extended_endurance.py",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "MULTI_SUBSYSTEM_LEAK_FREE_SOAK",
+      "status": "PASS",
+      "counts": {
+        "actual_duration_s": 330.42,
+        "cycles": 612,
+        "docs_verified": 612,
+        "nexus_executions": 306,
+        "breaker_recoveries": 30,
+        "unexpected_errors": 0,
+        "rss_mb_delta": 1.15,
+        "handles_delta": -1
+      },
+      "log_ref": "build/endurance/endurance-extended-report.json",
+      "limitations": "Substituted automated multi-subsystem endurance, concurrency, recovery & handle-leak verification (290->289 handles) per GENESIS_OBJECTIVE_AMENDMENT_01 (2h/8h human GUI soaks removed)."
     }
   ]
 }

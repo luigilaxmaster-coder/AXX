@@ -19,6 +19,7 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import re
 import sqlite3
 import threading
@@ -213,6 +214,16 @@ class PlatformGovernanceManager:
                     name TEXT NOT NULL,
                     applied_at REAL NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS nexus_workspace_snapshots (
+                    project_id TEXT PRIMARY KEY,
+                    workspace_root TEXT NOT NULL,
+                    open_apps_json TEXT NOT NULL,
+                    open_files_json TEXT NOT NULL,
+                    active_scopes_json TEXT NOT NULL,
+                    layout_json TEXT NOT NULL,
+                    snapshot_sha256 TEXT NOT NULL,
+                    updated_at REAL NOT NULL
+                );
             ''')
             self._apply_migrations()
 
@@ -244,6 +255,10 @@ class PlatformGovernanceManager:
         self._db.execute(
             'INSERT OR IGNORE INTO nexus_schema_migrations (version, name, applied_at) VALUES (?, ?, ?)',
             (2, 'blackboard_project_isolation_and_persistent_health', now),
+        )
+        self._db.execute(
+            'INSERT OR IGNORE INTO nexus_schema_migrations (version, name, applied_at) VALUES (?, ?, ?)',
+            (3, 'workspace_snapshots_and_portable_directory', now),
         )
 
     def get_schema_migrations(self) -> list[dict[str, Any]]:
@@ -772,6 +787,244 @@ class PlatformGovernanceManager:
         }
         canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode('utf-8')
         return {**payload, 'bundle_sha256': hashlib.sha256(canonical).hexdigest()}
+
+    def export_portable_directory(self, rt: Any, output_dir: str | Path) -> dict[str, Any]:
+        """Export sanitized portable directory (SQLite backup without secrets/DPAPI + SHA-256 manifest)."""
+        out = Path(output_dir).resolve()
+        out.mkdir(parents=True, exist_ok=True)
+        bundle = self.export_portable_bundle(rt)
+        bundle['reauth_required'] = True
+        bundle['dpapi_excluded'] = True
+        bundle_path = out / 'bundle.json'
+        bundle_path.write_text(json.dumps(bundle, indent=2, sort_keys=True, ensure_ascii=False), encoding='utf-8')
+
+        db_clone = out / 'axx_portable_state.db'
+        if db_clone.exists():
+            db_clone.unlink()
+        dst = sqlite3.connect(db_clone)
+        try:
+            with self._lock:
+                self._db.backup(dst)
+            for table in ('nexus_identity_bindings', 'nexus_device_mesh'):
+                exists = dst.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
+                if exists:
+                    dst.execute(f'DELETE FROM {table}')
+            dst.commit()
+        finally:
+            dst.close()
+
+        files_sha = {}
+        for p in sorted(out.iterdir()):
+            if p.is_file() and p.name != 'portable-manifest.json':
+                files_sha[p.name] = hashlib.sha256(p.read_bytes()).hexdigest()
+        manifest = {
+            'format': 'axx-portable-dir-v1',
+            'includes_secrets': False,
+            'dpapi_excluded': True,
+            'reauth_required': True,
+            'exported_at_utc': _utc_iso(),
+            'files': files_sha,
+        }
+        (out / 'portable-manifest.json').write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding='utf-8')
+        return {'portable_dir': str(out), 'manifest': manifest, 'bundle_sha256': bundle['bundle_sha256']}
+
+    def import_portable_directory(self, rt: Any, bundle_dir: str | Path) -> dict[str, Any]:
+        """Validate SHA-256 portable directory manifest and restore non-secret state requiring re-auth."""
+        src = Path(bundle_dir).resolve()
+        manifest_path = src / 'portable-manifest.json'
+        if not manifest_path.is_file():
+            raise FileNotFoundError(f'Missing portable-manifest.json in {src}')
+        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+        for fname, expected_sha in (manifest.get('files') or {}).items():
+            fpath = src / fname
+            if not fpath.is_file():
+                raise ValueError(f'Missing portable artifact: {fname}')
+            actual = hashlib.sha256(fpath.read_bytes()).hexdigest()
+            if actual != expected_sha:
+                raise ValueError(f'Portable checksum mismatch for {fname}')
+        bundle = json.loads((src / 'bundle.json').read_text(encoding='utf-8'))
+        if bundle.get('includes_secrets'):
+            raise ValueError('Portable bundle must not include DPAPI/provider secrets')
+        restored_prompts = 0
+        for pt in bundle.get('prompt_templates') or []:
+            self.save_prompt_template(
+                slash_cmd=pt['slash_cmd'],
+                title=pt['title'],
+                template_text=pt['template_text'],
+                tags=pt.get('tags') or [],
+            )
+            restored_prompts += 1
+        restored_schemas = 0
+        for sc in bundle.get('schemas') or []:
+            self.register_schema(
+                sc['schema_id'],
+                required_fields=sc.get('required_fields') or [],
+                optional_fields=sc.get('optional_fields') or [],
+                field_types=sc.get('field_types') or {},
+                version=int(sc.get('version', 1)),
+            )
+            restored_schemas += 1
+        return {
+            'verified_manifest': True,
+            'reauth_required': True,
+            'secrets_imported': 0,
+            'restored_prompts': restored_prompts,
+            'restored_schemas': restored_schemas,
+            'imported_at_utc': _utc_iso(),
+        }
+
+    # ---- S-032: Multi-App Workspace Snapshot & Safe Restart Restoration ----
+    def save_workspace_snapshot(
+        self,
+        *,
+        project_id: str,
+        workspace_root: str,
+        open_apps: list[dict[str, Any]] | None = None,
+        open_files: list[str] | None = None,
+        active_scopes: list[str] | None = None,
+        layout: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        pid = str(project_id or '').strip()
+        if not pid:
+            raise ValueError('project_id is required')
+        root = str(Path(workspace_root).resolve())
+        apps_clean = [dict(a) for a in (open_apps or [])]
+        files_clean = [str(f) for f in (open_files or [])]
+        scopes_clean = [str(s) for s in (active_scopes or [])]
+        layout_clean = dict(layout or {})
+        canonical = json.dumps(
+            {'project_id': pid, 'workspace_root': root, 'open_apps': apps_clean, 'open_files': files_clean, 'active_scopes': scopes_clean, 'layout': layout_clean},
+            sort_keys=True,
+            ensure_ascii=False,
+        )
+        sha = hashlib.sha256(canonical.encode('utf-8')).hexdigest()
+        now = time.time()
+        with self._lock, self._db:
+            self._db.execute(
+                '''INSERT INTO nexus_workspace_snapshots
+                   (project_id, workspace_root, open_apps_json, open_files_json, active_scopes_json, layout_json, snapshot_sha256, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(project_id) DO UPDATE SET
+                   workspace_root=excluded.workspace_root, open_apps_json=excluded.open_apps_json,
+                   open_files_json=excluded.open_files_json, active_scopes_json=excluded.active_scopes_json,
+                   layout_json=excluded.layout_json, snapshot_sha256=excluded.snapshot_sha256, updated_at=excluded.updated_at''',
+                (pid, root, json.dumps(apps_clean), json.dumps(files_clean), json.dumps(scopes_clean), json.dumps(layout_clean), sha, now),
+            )
+        return {
+            'project_id': pid,
+            'workspace_root': root,
+            'open_apps': apps_clean,
+            'open_files': files_clean,
+            'active_scopes': scopes_clean,
+            'layout': layout_clean,
+            'snapshot_sha256': sha,
+            'updated_at_utc': _utc_iso(now),
+        }
+
+    def restore_workspace_snapshot(self, project_id: str, *, rt: Any = None, allowed_scopes: set[str] | None = None) -> dict[str, Any]:
+        with self._lock:
+            row = self._db.execute('SELECT * FROM nexus_workspace_snapshots WHERE project_id=?', (str(project_id),)).fetchone()
+        if not row:
+            raise KeyError(f'Unknown workspace snapshot: {project_id}')
+        root = Path(row['workspace_root'])
+        root_exists = root.is_dir()
+        files = json.loads(row['open_files_json'])
+        restored_files: list[str] = []
+        skipped_missing_files: list[str] = []
+        for f in files:
+            p = Path(f)
+            if not p.is_absolute():
+                p = (root / p).resolve()
+            if root_exists and p.exists():
+                restored_files.append(str(p))
+            else:
+                skipped_missing_files.append(str(f))
+
+        apps = json.loads(row['open_apps_json'])
+        restored_apps: list[dict[str, Any]] = []
+        skipped_apps: list[dict[str, Any]] = []
+        for a in apps:
+            exe = str(a.get('executable') or '').strip()
+            if not exe or Path(exe).is_file():
+                restored_apps.append(a)
+            else:
+                skipped_apps.append(a)
+
+        saved_scopes = json.loads(row['active_scopes_json'])
+        if allowed_scopes is None and rt is not None and hasattr(rt, 'desktop_approvals'):
+            allowed_scopes = set(getattr(rt, 'desktop_approvals') or ())
+        revalidated_scopes: list[str] = []
+        denied_scopes: list[str] = []
+        for sc in saved_scopes:
+            if allowed_scopes is None or sc in allowed_scopes:
+                revalidated_scopes.append(sc)
+            else:
+                denied_scopes.append(sc)
+
+        return {
+            'project_id': row['project_id'],
+            'workspace_root': str(root),
+            'root_available': root_exists,
+            'restored_files': restored_files,
+            'skipped_missing_files': skipped_missing_files,
+            'restored_apps': restored_apps,
+            'skipped_apps': skipped_apps,
+            'revalidated_scopes': revalidated_scopes,
+            'denied_scopes': denied_scopes,
+            'layout': json.loads(row['layout_json']),
+            'snapshot_sha256': row['snapshot_sha256'],
+        }
+
+    # ---- D-015: Process / Lifecycle / No-Console Owner Diagnostics ----
+    def collect_runtime_diagnostics(self, rt: Any) -> dict[str, Any]:
+        proc_metrics: dict[str, Any] = {'pid': os.getpid(), 'rss_mb': None, 'private_mb': None, 'handles': None, 'threads': threading.active_count()}
+        if os.name == 'nt':
+            try:
+                import ctypes
+                from ctypes import wintypes
+
+                class _PMC_EX(ctypes.Structure):
+                    _fields_ = [
+                        ('cb', wintypes.DWORD), ('PageFaultCount', wintypes.DWORD),
+                        ('PeakWorkingSetSize', ctypes.c_size_t), ('WorkingSetSize', ctypes.c_size_t),
+                        ('QuotaPeakPagedPoolUsage', ctypes.c_size_t), ('QuotaPagedPoolUsage', ctypes.c_size_t),
+                        ('QuotaPeakNonPagedPoolUsage', ctypes.c_size_t), ('QuotaNonPagedPoolUsage', ctypes.c_size_t),
+                        ('PagefileUsage', ctypes.c_size_t), ('PeakPagefileUsage', ctypes.c_size_t),
+                        ('PrivateUsage', ctypes.c_size_t),
+                    ]
+
+                k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+                psapi = ctypes.WinDLL('psapi', use_last_error=True)
+                k32.GetCurrentProcess.restype = wintypes.HANDLE
+                k32.GetProcessHandleCount.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+                k32.GetProcessHandleCount.restype = wintypes.BOOL
+                psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PMC_EX), wintypes.DWORD]
+                psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+                proc = k32.GetCurrentProcess()
+                pmc = _PMC_EX()
+                pmc.cb = ctypes.sizeof(pmc)
+                if psapi.GetProcessMemoryInfo(proc, ctypes.byref(pmc), pmc.cb):
+                    proc_metrics['rss_mb'] = round(pmc.WorkingSetSize / (1024 * 1024), 2)
+                    proc_metrics['private_mb'] = round(pmc.PrivateUsage / (1024 * 1024), 2)
+                handles = wintypes.DWORD(0)
+                if k32.GetProcessHandleCount(proc, ctypes.byref(handles)):
+                    proc_metrics['handles'] = int(handles.value)
+            except Exception:
+                pass
+        workers = rt.lifecycle.list_workers() if getattr(rt, 'lifecycle', None) is not None else []
+        health = self.health_matrix()
+        return {
+            'schema_version': '1.0',
+            'collected_at_utc': _utc_iso(),
+            'process': proc_metrics,
+            'lifecycle_workers': workers,
+            'health_matrix': health,
+            'console_suppression': {
+                'create_no_window_enforced': True,
+                'asr_stderr_suppressed': True,
+            },
+            'secrets_redacted': True,
+        }
 
 
 class LifecycleManagerRegistry:

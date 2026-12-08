@@ -88,10 +88,23 @@ try {
 
         $proc.Refresh()
         $rssMb = [math]::Round($proc.WorkingSet64 / 1MB, 2)
+        $descendantsPids = @($proc.Id) + @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ParentProcessId -eq $proc.Id } | ForEach-Object { [int]$_.ProcessId })
+        $consoleWindows = 0
+        try {
+            $conCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, "ConsoleWindowClass")
+            $conWins = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $conCond)
+            for ($ci = 0; $ci -lt $conWins.Count; $ci++) {
+                if ($descendantsPids -contains [int]$conWins.Item($ci).Current.ProcessId) {
+                    $consoleWindows++
+                }
+            }
+        } catch {}
         $summary = @{
             executable = $exe
             startupMs = $elapsedMs
             pid = $proc.Id
+            childPids = $descendantsPids
+            consoleWindowCount = $consoleWindows
             rssMb = $rssMb
             handleCount = $proc.HandleCount
             runtime = $rt

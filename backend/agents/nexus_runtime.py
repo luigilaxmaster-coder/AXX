@@ -608,8 +608,9 @@ class NexusCognitiveRuntime:
 
     def revoke_plan(self, plan_id: str, *, reason: str = 'user_revoked') -> dict[str, Any]:
         with self._lock:
-            ev = self._revocation_events.setdefault(plan_id, threading.Event())
-            ev.set()
+            ev = self._revocation_events.get(plan_id)
+            if ev is not None:
+                ev.set()
             row = self._db.execute('SELECT status FROM nexus_cognitive_plans WHERE plan_id=?', (plan_id,)).fetchone()
             if not row:
                 raise ValueError(f'Unknown plan_id: {plan_id}')
@@ -752,89 +753,107 @@ class NexusCognitiveRuntime:
         previous_step_id = 'intent'
         roots = [Path(r).resolve() for r in (refs.get('allowed_roots') or self.competitive.allowed_roots)]
         cancel_ev = self._revocation_events.setdefault(plan_id, threading.Event())
-
-        for step in plan_obj['steps']:
-            if cancel_ev.is_set() or self._is_revoked(plan_id):
-                self._update_plan_status(plan_id, 'revoked')
-                return {
-                    'plan_id': plan_id,
-                    'status': 'revoked',
-                    'dispatched_operations': dispatched,
-                    'step_results': step_results,
-                    'causal_edges': causal_edges,
-                }
-            sid = step['step_id']
-            fam = step['family']
-            if step.get('already_verified'):
-                step_results[sid] = {'family': fam, 'dispatched': False, 'verified': True, 'skipped_preserved_prefix': True}
-                continue
-            bindings = dict(step.get('bindings') or {})
-            bindings.update(refs.get(fam, {}))
-            outcome = self._dispatch_family_step(
-                plan_id=plan_id,
-                step_id=sid,
-                family=fam,
-                instruction=instruction or '',
-                conversation_id=conversation_id,
-                bindings=bindings,
-                prior_results=step_results,
-                allowed_roots=roots,
-                refs=refs,
-                trace_id=trace_id,
-            )
-            step_results[sid] = dict(outcome, trace_id=trace_id, step_trace_id=f'{trace_id}:{sid}')
-            if outcome.get('dispatched'):
-                dispatched += 1
-            causation_id = f'cau-{uuid.uuid4().hex[:12]}'
-            ev_sha = outcome.get('sha256') or hashlib.sha256(
-                json.dumps(outcome, sort_keys=True, default=str).encode('utf-8')
-            ).hexdigest()
-            verified_flag = 1 if outcome.get('verified') else 0
-            link_kind = 'verified_effect' if verified_flag else 'observed_sequence'
-            with self._lock, self._db:
-                self._db.execute(
-                    '''INSERT INTO nexus_causal_edges
-                       (causal_id, plan_id, from_step, to_step, link_kind, causation_id, evidence_sha256, verified_effect, recorded_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
-                    (f'edge-{uuid.uuid4().hex[:10]}', plan_id, previous_step_id, sid, link_kind, causation_id, ev_sha, verified_flag, time.time()),
+        try:
+            for step in plan_obj['steps']:
+                if cancel_ev.is_set() or self._is_revoked(plan_id):
+                    self._update_plan_status(plan_id, 'revoked')
+                    return {
+                        'plan_id': plan_id,
+                        'status': 'revoked',
+                        'dispatched_operations': dispatched,
+                        'step_results': step_results,
+                        'causal_edges': causal_edges,
+                    }
+                sid = step['step_id']
+                fam = step['family']
+                if step.get('already_verified'):
+                    step_results[sid] = {'family': fam, 'dispatched': False, 'verified': True, 'skipped_preserved_prefix': True}
+                    continue
+                bindings = dict(step.get('bindings') or {})
+                bindings.update(refs.get(fam, {}))
+                outcome = self._dispatch_family_step(
+                    plan_id=plan_id,
+                    step_id=sid,
+                    family=fam,
+                    instruction=instruction or '',
+                    conversation_id=conversation_id,
+                    bindings=bindings,
+                    prior_results=step_results,
+                    allowed_roots=roots,
+                    refs=refs,
+                    trace_id=trace_id,
                 )
-            causal_edges.append({
-                'from_step': previous_step_id,
-                'to_step': sid,
-                'link_kind': link_kind,
-                'trace_id': trace_id,
-                'causation_id': causation_id,
-                'evidence_sha256': ev_sha,
-                'verified_effect': bool(verified_flag),
-            })
-            previous_step_id = sid
-
-        self.competitive.record_chronos(
-            kind='nexus_plan_executed',
-            title=(instruction or '')[:140],
-            source_ref=f'nexus_plan:{plan_id}',
-            detail={'trace_id': trace_id, 'steps_count': len(step_results), 'dispatched_operations': dispatched},
-            conversation_id=conversation_id,
-        )
-        if conversation_id and getattr(self.rt, 'event_hub', None) is not None:
-            try:
-                self.rt.event_hub.emit(conversation_id, 'nexus.plan.completed', {
-                    'plan_id': plan_id,
+                step_results[sid] = dict(outcome, trace_id=trace_id, step_trace_id=f'{trace_id}:{sid}')
+                if outcome.get('dispatched'):
+                    dispatched += 1
+                causation_id = f'cau-{uuid.uuid4().hex[:12]}'
+                ev_sha = outcome.get('sha256') or hashlib.sha256(
+                    json.dumps(outcome, sort_keys=True, default=str).encode('utf-8')
+                ).hexdigest()
+                verified_flag = 1 if outcome.get('verified') else 0
+                link_kind = 'verified_effect' if verified_flag else 'observed_sequence'
+                with self._lock, self._db:
+                    self._db.execute(
+                        '''INSERT INTO nexus_causal_edges
+                           (causal_id, plan_id, from_step, to_step, link_kind, causation_id, evidence_sha256, verified_effect, recorded_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                        (f'edge-{uuid.uuid4().hex[:10]}', plan_id, previous_step_id, sid, link_kind, causation_id, ev_sha, verified_flag, time.time()),
+                    )
+                causal_edges.append({
+                    'from_step': previous_step_id,
+                    'to_step': sid,
+                    'link_kind': link_kind,
                     'trace_id': trace_id,
-                    'steps_count': len(step_results),
-                    'dispatched_operations': dispatched,
+                    'causation_id': causation_id,
+                    'evidence_sha256': ev_sha,
+                    'verified_effect': bool(verified_flag),
                 })
+                previous_step_id = sid
+
+            self.competitive.record_chronos(
+                kind='nexus_plan_executed',
+                title=(instruction or '')[:140],
+                source_ref=f'nexus_plan:{plan_id}',
+                detail={'trace_id': trace_id, 'steps_count': len(step_results), 'dispatched_operations': dispatched},
+                conversation_id=conversation_id,
+            )
+            if conversation_id and getattr(self.rt, 'event_hub', None) is not None:
+                try:
+                    self.rt.event_hub.emit(conversation_id, 'nexus.plan.completed', {
+                        'plan_id': plan_id,
+                        'trace_id': trace_id,
+                        'steps_count': len(step_results),
+                        'dispatched_operations': dispatched,
+                    })
+                except Exception:
+                    pass
+            self._update_plan_status(plan_id, 'completed')
+            return {
+                'plan_id': plan_id,
+                'trace_id': trace_id,
+                'status': 'completed',
+                'dispatched_operations': dispatched,
+                'step_results': step_results,
+                'causal_edges': causal_edges,
+            }
+        finally:
+            with self._lock:
+                self._revocation_events.pop(plan_id, None)
+
+    def close(self) -> None:
+        with self._lock:
+            self._revocation_events.clear()
+            for svc in (getattr(self, 'competitive', None), getattr(self, 'maturity', None)):
+                fn = getattr(svc, 'close', None)
+                if callable(fn):
+                    try:
+                        fn()
+                    except Exception:
+                        pass
+            try:
+                self._db.close()
             except Exception:
                 pass
-        self._update_plan_status(plan_id, 'completed')
-        return {
-            'plan_id': plan_id,
-            'trace_id': trace_id,
-            'status': 'completed',
-            'dispatched_operations': dispatched,
-            'step_results': step_results,
-            'causal_edges': causal_edges,
-        }
 
     def _is_revoked(self, plan_id: str) -> bool:
         with self._lock:

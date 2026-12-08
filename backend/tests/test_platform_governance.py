@@ -551,7 +551,7 @@ class PlatformGovernanceTests(unittest.TestCase):
         try:
             got_legacy = migrated.blackboard_get('legacy/k1')
             self.assertEqual((got_legacy['revision'], got_legacy['value']), (3, {'ok': True}))
-            self.assertEqual([m['version'] for m in migrated.get_schema_migrations()], [1, 2])
+            self.assertEqual([m['version'] for m in migrated.get_schema_migrations()], [1, 2, 3])
         finally:
             migrated.close()
 

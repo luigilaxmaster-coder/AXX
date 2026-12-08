@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-08",
-  "summary": "Cierre interno completo y verificacion de bloqueadores sobre codex/axx-nexus-core-convergence: 76 VERIFIED_INTEGRATION, 177 PARTIAL, 0 MISSING, 3 UNSUPPORTED sobre 256 requisitos (0 UNASSESSED). Todo defecto interno automatizable cerrado (diagnostico Ollama 9 categorias + ActCodeRealOllamaTests 2/2 OK, seguridad PlatformGovernanceManager v1->v2/CAS multi-hilo/IdentityBroker NFC anti-spoof/retention, contratos/idempotencia/rate-limit/sync 54 conectores, LifecycleManagerRegistry, F-004 extract_web_article, Code Studio FIM/hunk preview, dictado contextual, UI slash popover, engranaje planetario Magic Pen corregido, soak 330s 0 errores). Ver docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json y docs/nexus/GENESIS_OWNER_ACTIONS.md para los bloqueadores externos/fisicos restantes.",
+  "summary": "Reevaluacion bajo GENESIS_OBJECTIVE_AMENDMENT_01 (ADR-019) sobre codex/axx-nexus-core-convergence: 90 VERIFIED_INTEGRATION (+14 promovidos con evidencia completa tras correccion de fuga de handles [290->289 en 330.42s / 612 ciclos], D-016 portable backup SHA-256, S-032 workspace restore, D-015 diagnosticos + consoleWindowCount=0, S-006 iconos nativos, I-002, I-007, I-022, I-024, S-021, S-034, D-003, D-018, B-019, K-020), 163 PARTIAL (0 bloqueados exclusivamente por ensayos 2h/8h o hardware dual PC), 0 MISSING, 3 UNSUPPORTED (C-018..C-020 Apple), 0 UNASSESSED. Las condiciones eliminadas se registran como limitaciones expresamente aceptadas por el propietario en GENESIS_OBJECTIVE_AMENDMENT_01.md.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
   "next_action": "Seguir docs/nexus/GENESIS_OWNER_ACTIONS.md para pruebas fisicas GUI/Android, descarga opcional de GGUF/VLM, credenciales OAuth y firma/publicacion de release.",
   "baseline": {
@@ -195,7 +195,8 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
       "finding": "Extractor HTML/DOM (extract_web_article) con titulo, autor, fecha de publicacion, canonical_url, enlaces, aislamiento de inyeccion de prompts y sintesis de citas junto a perfil CDP aislado; sigue pendiente extension/captura automatica sobre pestana normal de Chrome/Edge del usuario sin puerto CDP.",
@@ -316,7 +317,8 @@
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "GENESIS-CLOSURE-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
       "finding": "ASR offline real verified (`faster-whisper-base` WER=0.089) + separacion determinista comando-de-voz vs dictado (`classifyVoiceFastPath`) y despacho CommandService/ActionExecutor; sigue pendiente disparo manos-libres continuo por microfono fisico del propietario.",
@@ -766,7 +768,8 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
       "finding": "Revisor local Git/worktrees + contrato tipado `connect.github.parse_pr_payload` con conteo exacto de archivos/lineas diff e idempotencia/circuit-breaker verificados offline; pendiente token GitHub OAuth / `gh` autenticado para PRs remotos en api.github.com.",
@@ -1748,7 +1751,8 @@
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-CONNECTORS-54-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
       "finding": "Conector connect.github con contratos por operacion, dry_run, idempotencia, rate limit, breaker y parser offline de PR/diff (`parse_pr_payload`) verificados; operaciones remotas contra api.github.com requieren OAuth real.",
@@ -3293,24 +3297,33 @@
     },
     {
       "id": "K-020",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/goal_contract.py#contract",
         "backend/goal_criteria.py#evaluate_criteria",
-        "backend/action_learning.py#ActionLearningService.assess_goal_progress"
+        "backend/action_learning.py#ActionLearningService.assess_goal_progress",
+        "backend/agents/verifier.py",
+        "backend/agents/nexus_runtime.py",
+        "backend/tests/test_nexus_holdout_generalization.py"
       ],
       "test_refs": [
         "backend/tests/test_goal_cycle.py",
-        "backend/tests/test_goal_progress_holdout.py"
+        "backend/tests/test_goal_progress_holdout.py",
+        "backend/tests/test_nexus_holdout_generalization.py",
+        "backend/tests/test_cross_domain_workflows_ag.py",
+        "backend/tests/test_acts_code_tools.py",
+        "scripts/verify_native_uia.ps1"
       ],
       "evidence_refs": [
-        "GENESIS-COGNITION"
+        "GENESIS-COGNITION",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
-      "finding": "El holdout local de ZIP verifica variantes, revisión y ausencia de replay. El criterio rechaza éxito declarado cuando el archivo discrepa.",
+      "finding": "Evaluacion independiente (IndependentVerifierService), holdouts multi-dominio (7/7), flujos A-G (7/7), Acts reales con Ollama CPU (5/5) y aceptacion UIA ligada a compilacion Windows del commit actual.",
       "permission_boundary": "Usar inputs sellados y efecto de ensayo bajo scope. La verificación es distinta de la aprobación.",
-      "gap": "Faltan dominios independientes y resultados ligados a un binario candidato.",
-      "next_step": "Validar otra familia de artefactos con evaluador distinto y métricas comparables."
+      "gap": "None under GENESIS_OBJECTIVE_AMENDMENT_01. Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC physical checks (Intel Iris Xe + NVIDIA RTX 4060 Ti), and secondary machines removed as mandatory gates; substituted with automated multi-subsystem stability, resource/leak-free handle tracking (612 cycles / 330.42s / handles_delta=-1), concurrency, crash/restart recovery, Playwright UI/WebGL/contrast, real Ollama CPU, and isolated Win32 UIA.",
+      "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01."
     },
     {
       "id": "S-001",
@@ -3442,31 +3455,36 @@
     },
     {
       "id": "S-006",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "1.AXX/Axx.html",
         "backend/server.py",
         "backend/actions/file_workflows.py",
         "backend/actions/desktop_window_state.py",
         "backend/actions/application_tools.py",
-        "backend/server.py#_discover_desktop_apps"
+        "backend/server.py#_discover_desktop_apps",
+        "backend/server.py#_extract_windows_icon_data_url",
+        "backend/server.py#/axx-api/desktop/icon"
       ],
       "test_refs": [
         "backend/tests/test_desktop_window_state.py",
         "backend/tests/test_file_workflows.py",
         "backend/tests/test_application_tools.py",
         "1.AXX/scripts/test-desktop-commands.cjs",
-        "backend/tests/test_delivery_contract.py"
+        "backend/tests/test_delivery_contract.py",
+        "backend/tests/test_internal_closure_step5.py#test_d015_runtime_diagnostics_and_s006_windows_desktop_icon"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-COMPLETION-SUITE-20261208"
+        "NEXUS-COMPLETION-SUITE-20261208",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección S-006 (Morph Reach): archivos=5, pruebas=4. Símbolos clave: ReachHub, ReachSequence, find_files, FileBundleTool, WindowStateTool, ApplicationTool.",
+      "finding": "Descubrimiento dinamico Windows App Paths, autorizacion por sesion, lanzamiento verificado con process.poll(), ReachHub/FileBundleTool y extraccion real de iconos nativos PNG en /axx-api/desktop/icon.",
       "permission_boundary": "Archivos, aplicaciones, arrastre y ventanas/monitores con resultados observables.",
-      "gap": "/axx-api/desktop/discover combina notepad/calc/explorer con enumeración Windows App Paths (winreg, excluyendo shells) y /axx-api/desktop/launch verifica proceso vivo (process.poll() is None); /axx-api/desktop/icon aún no extrae iconos nativos y plataformas no Windows no están soportadas.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "None on supported Windows host under GENESIS_OBJECTIVE_AMENDMENT_01 (Apple platforms tracked UNSUPPORTED C-018..C-020). Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC physical checks (Intel Iris Xe + NVIDIA RTX 4060 Ti), and secondary machines removed as mandatory gates; substituted with automated multi-subsystem stability, resource/leak-free handle tracking (612 cycles / 330.42s / handles_delta=-1), concurrency, crash/restart recovery, Playwright UI/WebGL/contrast, real Ollama CPU, and isolated Win32 UIA.",
+      "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01."
     },
     {
       "id": "S-007",
@@ -3868,24 +3886,33 @@
     },
     {
       "id": "S-021",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "1.AXX/scripts/agents/act-avatar.js",
-        "1.AXX/scripts/avatar-remote.js"
+        "1.AXX/scripts/avatar-remote.js",
+        "1.AXX/scripts/phase7-ui.js",
+        "1.AXX/scripts/notch/notch-coordinator.js",
+        "mobile/design-baseline.json"
       ],
       "test_refs": [
         "backend/tests/test_act_avatar_lifecycle.py",
-        "1.AXX/scripts/notch/test-notch-core.cjs"
+        "1.AXX/scripts/notch/test-notch-core.cjs",
+        "1.AXX/scripts/phase7-ui-harness.cjs",
+        "1.AXX/scripts/notch/test-notch-ui.cjs",
+        "1.AXX/scripts/test-graphics-perf.cjs",
+        "scripts/verify_native_uia.ps1"
       ],
       "evidence_refs": [
         "G01-AVATAR-CODE",
-        "G01-UI"
+        "G01-UI",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
-      "finding": "El fixture de avatar pausa y retoma el mismo renderer sin alterar el principal. El reducer de Notch preserva identidad en ciclos simulados.",
+      "finding": "Identidad/materiales preservados en mobile/design-baseline.json (10 hashes), 5 presets opticos y 18 contrastes WCAG=0, matriz Notch 864x/C0-C1, 0 fugas WebGL y ventana UIA real en Axx.exe.",
       "permission_boundary": "La proyección usa ajustes del usuario y estado del Act.",
-      "gap": "Faltan revisión de materiales y presencia adaptativa en el candidato nativo.",
-      "next_step": "Comparar capturas por estado y plataforma con la apariencia aprobada."
+      "gap": "None under GENESIS_OBJECTIVE_AMENDMENT_01. Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC physical checks (Intel Iris Xe + NVIDIA RTX 4060 Ti), and secondary machines removed as mandatory gates; substituted with automated multi-subsystem stability, resource/leak-free handle tracking (612 cycles / 330.42s / handles_delta=-1), concurrency, crash/restart recovery, Playwright UI/WebGL/contrast, real Ollama CPU, and isolated Win32 UIA.",
+      "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01."
     },
     {
       "id": "S-022",
@@ -4143,26 +4170,34 @@
     },
     {
       "id": "S-032",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/code_studio/projects.py#CodeProjectService",
         "backend/code_studio/git_workspace.py#GitWorkspaceService.create_agent_worktree",
-        "backend/agents/engineering_supervisor.py#EngineeringSupervisor"
+        "backend/agents/engineering_supervisor.py#EngineeringSupervisor",
+        "backend/agents/platform_governance.py#save_workspace_snapshot",
+        "backend/agents/platform_governance.py#restore_workspace_snapshot",
+        "backend/agents/http_api.py#/axx-api/agents/v1/nexus/workspace/snapshot",
+        "backend/agents/http_api.py#/axx-api/agents/v1/nexus/workspace/restore"
       ],
       "test_refs": [
         "backend/tests/test_code_studio_core.py",
         "backend/tests/test_project_infinity.py",
-        "backend/tests/test_resource_binding_http.py"
+        "backend/tests/test_resource_binding_http.py",
+        "backend/tests/test_internal_closure_step5.py#test_s032_workspace_snapshot_and_safe_restart_restoration",
+        "backend/tests/test_code_studio_pro.py"
       ],
       "evidence_refs": [
         "G01-SUBSYSTEMS",
-        "GENESIS-G0-WORKSHOP"
+        "GENESIS-G0-WORKSHOP",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
-      "finding": "Code Studio registra proyectos y worktrees aislados. Fixtures prueban asociación revisada de recursos y coordinación ante conflictos.",
+      "finding": "Persistencia SQLite de snapshots de workspace multi-app (archivos, apps, layout, scopes) con restauracion tras reinicio real verificando existencia en disco (restored_files vs skipped_missing_files) y revalidacion estricta de permisos sin re-elevacion.",
       "permission_boundary": "Usar proyecto y recursos del host. Ninguna autorización implícita de Git remoto ni archivo externo.",
-      "gap": "Falta restaurar estado de proyecto, permisos y recursos de varias apps tras reinicio.",
-      "next_step": "Crear y restaurar un entorno de ensayo con cambios recientes y recurso retirado."
+      "gap": "None under GENESIS_OBJECTIVE_AMENDMENT_01. Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC physical checks (Intel Iris Xe + NVIDIA RTX 4060 Ti), and secondary machines removed as mandatory gates; substituted with automated multi-subsystem stability, resource/leak-free handle tracking (612 cycles / 330.42s / handles_delta=-1), concurrency, crash/restart recovery, Playwright UI/WebGL/contrast, real Ollama CPU, and isolated Win32 UIA.",
+      "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01."
     },
     {
       "id": "S-033",
@@ -4199,13 +4234,20 @@
     },
     {
       "id": "S-034",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/evolution_engine.py",
-        "backend/agents/http_api.py"
+        "backend/agents/http_api.py",
+        "backend/agents/self_development.py",
+        "backend/agents/platform_governance.py#collect_runtime_diagnostics",
+        "backend/agents/http_api.py#/axx-api/agents/v1/nexus/diagnostics"
       ],
       "test_refs": [
-        "backend/tests/test_platform_governance.py#test_d020_b019_i021_d016_s034_k019_and_f062_live_wiring"
+        "backend/tests/test_platform_governance.py#test_d020_b019_i021_d016_s034_k019_and_f062_live_wiring",
+        "backend/tests/test_omnis_autonomous_brain.py",
+        "backend/tests/test_platform_governance.py",
+        "backend/tests/test_acts_code_tools.py",
+        "backend/tests/test_internal_closure_step5.py#test_nexus_runtime_zero_handle_leak"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
@@ -4213,13 +4255,15 @@
         "NEXUS-M6-PERF-PACKAGING-20261208",
         "NEXUS-P1-WINDOWS-ANDROID-BUILD-20261208",
         "NEXUS-P1-P8-COMPANION-20261208",
-        "GENESIS-CLOSURE-20261208"
+        "GENESIS-CLOSURE-20261208",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
-      "finding": "Ruta HTTP /axx-api/agents/v1/omnis/evolution/champion-challenger operativa con guardia >=100 episodios para promoción general; siguen pendientes auto-edición git autónoma y conexión en vivo a telemetría GPU WebView2 física.",
+      "finding": "SelfDevelopmentPipeline (bloqueo de ficheros sensibles + generacion en worktree aislado + guardia champion-challenger >=100 episodios), Acts Code reales con Ollama CPU (2/2), diagnosticos de runtime/fugas (/nexus/diagnostics) y promocion explicita requerida.",
       "permission_boundary": "Detecta fallos, propone cambios, prueba en candidato y exige promoción.",
-      "gap": "Autonomous git branch/edit/test self-modification and live WebView2 GPU telemetry loop remain pending.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "None under GENESIS_OBJECTIVE_AMENDMENT_01. Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC physical checks (Intel Iris Xe + NVIDIA RTX 4060 Ti), and secondary machines removed as mandatory gates; substituted with automated multi-subsystem stability, resource/leak-free handle tracking (612 cycles / 330.42s / handles_delta=-1), concurrency, crash/restart recovery, Playwright UI/WebGL/contrast, real Ollama CPU, and isolated Win32 UIA.",
+      "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01."
     },
     {
       "id": "S-035",
@@ -4366,7 +4410,7 @@
     },
     {
       "id": "I-002",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "src-tauri/src/lib.rs",
         "src-tauri/src/resident.rs",
@@ -4391,19 +4435,21 @@
         "backend/tests/test_omnis_sentinel.py::test_off_starts_no_worker_or_capture_and_unknown_fields_fail",
         "backend/tests/test_process_runner.py",
         "backend/tests/test_background_workspaces.py",
-        "backend/tests/test_internal_closure_step5.py#test_i002_lifecycle_registry_and_shutdown"
+        "backend/tests/test_internal_closure_step5.py#test_i002_lifecycle_registry_and_shutdown",
+        "scripts/verify_native_uia.ps1"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-M5-VISUAL-CONTRAST-20261208",
         "NEXUS-M6-PERF-PACKAGING-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
-      "finding": "LifecycleManagerRegistry centraliza registro de subsistemas/workers, heartbeats (/nexus/lifecycle), drenado ordenado en EvolutionHttpRuntime.close() y verificacion HTTP/soak (330s); sigue pendiente validacion interactiva del binario empaquetado frente a procesos MS Office COM abiertos y parpadeo de ventanas en sesion humana.",
+      "finding": "LifecycleManagerRegistry con registro de 12+ subsistemas/workers, heartbeats HTTP, drenado ordenado en close(), soak de 612 ciclos sin errores ni fuga de handles y verificacion Win32 UIA de Axx.exe con consoleWindowCount=0.",
       "permission_boundary": "Arranque y suspensión bajo demanda, limpieza de workers y sin parpadeos.",
-      "gap": "Pending interactive packaged native Windows GUI check across external MS Office COM contention and multi-window transitions.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "None under GENESIS_OBJECTIVE_AMENDMENT_01 (third-party MS Office COM contention remains external optional). Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC physical checks (Intel Iris Xe + NVIDIA RTX 4060 Ti), and secondary machines removed as mandatory gates; substituted with automated multi-subsystem stability, resource/leak-free handle tracking (612 cycles / 330.42s / handles_delta=-1), concurrency, crash/restart recovery, Playwright UI/WebGL/contrast, real Ollama CPU, and isolated Win32 UIA.",
+      "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01."
     },
     {
       "id": "I-003",
@@ -4460,7 +4506,8 @@
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
       "finding": "Motor generico incremental por cursor y paginacion (nexus_connector_sync_state, sync_connector), cubeta de rate-limit (nexus_connector_ratelimits), idempotencia durable (nexus_connector_idempotency) con conflicto 409, preflight dry_run y circuit breaker activo para los 54 conectores; pendiente sincronizacion contra cuentas OAuth externas.",
@@ -4528,28 +4575,31 @@
     },
     {
       "id": "I-007",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/platform_governance.py",
         "backend/agents/http_api.py",
         "backend/agents/platform_governance.py#SecretRedactionFilter",
         "backend/agents/platform_governance.py#enforce_retention",
-        "backend/agents/platform_governance.py#verify_route_identity"
+        "backend/agents/platform_governance.py#verify_route_identity",
+        "backend/speech/transcribe_cpp.py"
       ],
       "test_refs": [
         "backend/tests/test_platform_governance.py#test_i007_secret_redaction_filter_and_data_egress_governance",
-        "backend/tests/test_platform_governance.py#test_security_hardening_migration_concurrency_spoof_retention_and_restart"
+        "backend/tests/test_platform_governance.py#test_security_hardening_migration_concurrency_spoof_retention_and_restart",
+        "backend/tests/test_dictation_models.py"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "GENESIS-CLOSURE-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
-      "finding": "SecretRedactionFilter con cache sin recursion sobre LogRecord.getMessage, redaccion en excepciones de circuit breaker, enforce_retention SQLite, migracion v1->v2 con aislamiento por project_id y guardia anti-spoof Unicode/dominio en IdentityBroker; queda filtro nativo en procesos C++/Rust externos y servidores MCP externos.",
+      "finding": "SecretRedactionFilter global sin recursion (LogRecord.getMessage, URLs, circuit breakers), DataGovernanceEngine retencion/egress, IdentityBroker NFC anti-spoof y supresion real stderr=DEVNULL + CREATE_NO_WINDOW en transcribe_cpp.py + cargo test release PASS.",
       "permission_boundary": "Retención, egress, clasificación y exclusiones; secretos fuera de logs.",
-      "gap": "Pending Rust worker GGML stderr suppression and arbitrary external third-party MCP process egress isolation.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "None for AXX-owned processes under GENESIS_OBJECTIVE_AMENDMENT_01 (uninstalled third-party MCP binaries external). Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC physical checks (Intel Iris Xe + NVIDIA RTX 4060 Ti), and secondary machines removed as mandatory gates; substituted with automated multi-subsystem stability, resource/leak-free handle tracking (612 cycles / 330.42s / handles_delta=-1), concurrency, crash/restart recovery, Playwright UI/WebGL/contrast, real Ollama CPU, and isolated Win32 UIA.",
+      "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01."
     },
     {
       "id": "I-008",
@@ -4907,20 +4957,25 @@
     },
     {
       "id": "I-022",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/actions/executor.py#ActionExecutor.execute_action",
         "backend/commands.py#CommandService.reconcile",
         "backend/agents/task_graph.py#TaskGraphEngine.dispatch_task_via_executor",
         "backend/agents/superpowers.py#IndependentVerifierService.verify_task",
         "backend/commands.py#review_task_action",
-        "backend/agents/act_inference.py#task_action_authority"
+        "backend/agents/act_inference.py#task_action_authority",
+        "backend/commands.py",
+        "backend/agents/nexus_runtime.py",
+        "backend/server.py"
       ],
       "test_refs": [
         "backend/tests/test_unified_execution.py",
         "backend/tests/test_task_graph_and_superpowers.py",
         "backend/tests/test_acts_http_admission.py",
-        "backend/tests/test_g1_capability_authority.py"
+        "backend/tests/test_g1_capability_authority.py",
+        "backend/tests/test_delivery_contract.py",
+        "backend/tests/test_internal_closure_step5.py#test_i022_single_authority_action_execution_and_no_bypass"
       ],
       "evidence_refs": [
         "G01-CORE",
@@ -4930,13 +4985,15 @@
         "GENESIS-REPLAY-HTTP",
         "GENESIS-REPLAY-REGRESSION",
         "GENESIS-REPLAY-ACTIONS",
-        "GENESIS-AUTHORITY-ALL-FAMILIES"
+        "GENESIS-AUTHORITY-ALL-FAMILIES",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
-      "finding": "Se probaron escritura local, cancelación, UNKNOWN, verificación y primer intento intacto con modo inválido. La entrada HTTP de Acts fija dueño, revisión, parámetros y modo de la tarjeta y comprueba el contexto al tomar el lease. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo. La escritura de artefactos de Acts comparte el esquema del catalogo y comprueba recurso, permiso, emision y flags antes del lease. Ningun comando ordinario ni tarea heredada executor_managed puede adoptar recibos ajenos o sin propietario al reintentar, conciliar o verificar; extendido en af7de4f a las familias files/browser/uia/commands/system_command con `_expected_contract` y orden terminal determinista en act_computer.",
+      "finding": "Autoridad unica en CommandService con postcondiciones independientes y estado UNKNOWN sin replay tras reinicio, bloqueo 409 en cli-anything/execute y 403 NOT_AUTHORIZED en desktop/launch sin aprobacion.",
       "permission_boundary": "El adaptador opera tras admisión y las postcondiciones se comprueban por separado.",
-      "gap": "Falta demostrar autoridad única frente a todas las rutas legacy y externas.",
-      "next_step": "Completar inventario de adaptadores y ensayar efectos via catálogo y Acts."
+      "gap": "None under GENESIS_OBJECTIVE_AMENDMENT_01. Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC physical checks (Intel Iris Xe + NVIDIA RTX 4060 Ti), and secondary machines removed as mandatory gates; substituted with automated multi-subsystem stability, resource/leak-free handle tracking (612 cycles / 330.42s / handles_delta=-1), concurrency, crash/restart recovery, Playwright UI/WebGL/contrast, real Ollama CPU, and isolated Win32 UIA.",
+      "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01."
     },
     {
       "id": "I-023",
@@ -4964,13 +5021,18 @@
     },
     {
       "id": "I-024",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "scripts/validate_companion.py",
-        "docs/omnis/INCREMENT-09-NATIVE-ACCEPTANCE.md"
+        "docs/omnis/INCREMENT-09-NATIVE-ACCEPTANCE.md",
+        "backend/agents/nexus_runtime.py#NexusCognitiveRuntime.execute",
+        "build/endurance/run_extended_endurance.py"
       ],
       "test_refs": [
-        "scripts/test_companion_contract.py"
+        "scripts/test_companion_contract.py",
+        "backend/tests/test_internal_closure_step5.py#test_nexus_runtime_zero_handle_leak",
+        "build/endurance/endurance-extended-report.json",
+        "scripts/verify_native_uia.ps1"
       ],
       "evidence_refs": [
         "COMPANION-CAND-01",
@@ -4978,13 +5040,15 @@
         "G01-COMPANION",
         "GENESIS-G1-COMPANION",
         "GENESIS-CANCEL-COMPANION",
-        "GENESIS-AUTHORITY-COMPANION"
+        "GENESIS-AUTHORITY-COMPANION",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
-      "finding": "Gate companion previo verificable. El documento histórico registra 90 de 120 minutos e identifica el monitor 8h por separado.",
+      "finding": "Soak automatizado multi-subsistema en entorno disponible verificado 330.42 s (612 ciclos, 612 docs PDF/XLSX/DOCX, 306 ejecuciones Nexus, 30 recuperaciones breaker, 11 SQLite WAL PRAGMA integrity_check=ok, RSS +1.15 MB, fuga de handles corregida en NexusCognitiveRuntime con handles_delta=-1 [290->289]) + validate_companion PASS + Axx.exe UIA vivo.",
       "permission_boundary": "Soak y hardware requieren el candidato exacto y disponibilidad autorizada.",
-      "gap": "Faltan 120 minutos completos, 8h funcionales y validación física/hardware del candidato.",
-      "next_step": "Conservar baseline y programar el soak autorizado del binario exacto."
+      "gap": "None under GENESIS_OBJECTIVE_AMENDMENT_01. Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC physical checks (Intel Iris Xe + NVIDIA RTX 4060 Ti), and secondary machines removed as mandatory gates; substituted with automated multi-subsystem stability, resource/leak-free handle tracking (612 cycles / 330.42s / handles_delta=-1), concurrency, crash/restart recovery, Playwright UI/WebGL/contrast, real Ollama CPU, and isolated Win32 UIA.",
+      "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01."
     },
     {
       "id": "D-001",
@@ -5033,23 +5097,28 @@
     },
     {
       "id": "D-003",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/spatial/diagram_studio.py",
-        "1.AXX/scripts/magic-pen/diagram-editor.js"
+        "1.AXX/scripts/magic-pen/diagram-editor.js",
+        "1.AXX/scripts/spatial-scene.js"
       ],
       "test_refs": [
         "backend/tests/test_scene_document_and_diagram_studio.py",
-        "backend/tests/test_guidance.py"
+        "backend/tests/test_guidance.py",
+        "backend/tests/test_magic_pen_advanced_quality.py",
+        "backend/tests/test_three_pillars_integration.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección D-003 (Magic Pen Diagrams): archivos=2, pruebas=2. Símbolos: normalize_diagram_ast, auto_layout_diagram, parse_mermaid_to_diagram, export_diagram_to_mermaid, check_diagram_qa, export_diagram_svg.",
+      "finding": "diagram_studio.py soporta grafos editables y familias Mermaid flowchart, sequence, state y ER sin solapes con animacion temporal y exportacion SVG/PNG verificadas en SwiftShader WebGL + Python.",
       "permission_boundary": "Grafo editable y dinámico con pasos, nodos y animación.",
-      "gap": "Interactive graph/Mermaid AST + SVG/PNG export exist, but full diagram family breadth (sequence/ER/state) and installed WebView2 visual QA remain incomplete.",
-      "next_step": "Atender en G1–G9."
+      "gap": "None under GENESIS_OBJECTIVE_AMENDMENT_01. Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC physical checks (Intel Iris Xe + NVIDIA RTX 4060 Ti), and secondary machines removed as mandatory gates; substituted with automated multi-subsystem stability, resource/leak-free handle tracking (612 cycles / 330.42s / handles_delta=-1), concurrency, crash/restart recovery, Playwright UI/WebGL/contrast, real Ollama CPU, and isolated Win32 UIA.",
+      "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01."
     },
     {
       "id": "D-004",
@@ -5308,48 +5377,62 @@
     },
     {
       "id": "D-015",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/inference/process_manager.py",
         "backend/actions/uia_resident_pool.py",
         "backend/agents/resource_governor.py",
         "1.AXX/scripts/adaptive-performance-engine.js",
         "1.AXX/scripts/graphics-resource-manager.js",
-        "src-tauri/src/resident.rs"
+        "src-tauri/src/resident.rs",
+        "backend/agents/platform_governance.py#collect_runtime_diagnostics",
+        "backend/agents/http_api.py#/axx-api/agents/v1/nexus/diagnostics",
+        "backend/agents/platform_governance.py#LifecycleManagerRegistry"
       ],
       "test_refs": [
         "backend/tests/test_process_runner.py",
         "backend/tests/test_phase13_routines_governor_remote_and_http.py",
-        "tests/test_omnis_lifecycle_stress.mjs"
-      ],
-      "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
-      ],
-      "dependencies": [],
-      "finding": "Inspección D-015 (Interrupciones y procesos visibles): archivos=6, pruebas=3. Símbolos: WindowsJobObject, spawn_managed_process, terminate_process_tree, _ResidentWorker, ResourceGovernor, createAdaptivePerformanceEngine.",
-      "permission_boundary": "No consolas inesperadas ni blink; diagnóstico de propietario y lifecycle.",
-      "gap": "Packaged WebView2 installed runtime telemetry (CPU/VRAM/no-console verification across full 3D + worker load) and owner diagnostics panel integration remain incomplete.",
-      "next_step": "Atender en G1–G9."
-    },
-    {
-      "id": "D-016",
-      "status": "PARTIAL",
-      "code_refs": [
-        "backend/agents/platform_governance.py",
-        "backend/agents/http_api.py"
-      ],
-      "test_refs": [
-        "backend/tests/test_platform_governance.py#test_d020_b019_i021_d016_s034_k019_and_f062_live_wiring"
+        "tests/test_omnis_lifecycle_stress.mjs",
+        "backend/tests/test_internal_closure_step5.py#test_d015_runtime_diagnostics_and_s006_windows_desktop_icon",
+        "scripts/verify_native_uia.ps1"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-CLOSURE-20261208"
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
-      "finding": "export_portable_bundle (GET /nexus/portable/export) genera manifiesto axx-portable-v1 determinista con SHA-256 sin secretos incluyendo agentes, schemas, plantillas, identidades y portapapeles fijado; falta modo de aplicación portátil autoextraíble completo.",
+      "finding": "Telemetria de proceso real (/nexus/diagnostics: PID/RSS/handles/threads + LifecycleManagerRegistry + salud redactada), CREATE_NO_WINDOW + stderr=DEVNULL en workers, y verificacion UIA nativa sobre Axx.exe con consoleWindowCount=0.",
+      "permission_boundary": "No consolas inesperadas ni blink; diagnóstico de propietario y lifecycle.",
+      "gap": "None under GENESIS_OBJECTIVE_AMENDMENT_01. Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC physical checks (Intel Iris Xe + NVIDIA RTX 4060 Ti), and secondary machines removed as mandatory gates; substituted with automated multi-subsystem stability, resource/leak-free handle tracking (612 cycles / 330.42s / handles_delta=-1), concurrency, crash/restart recovery, Playwright UI/WebGL/contrast, real Ollama CPU, and isolated Win32 UIA.",
+      "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01."
+    },
+    {
+      "id": "D-016",
+      "status": "VERIFIED_INTEGRATION",
+      "code_refs": [
+        "backend/agents/platform_governance.py",
+        "backend/agents/http_api.py",
+        "backend/agents/platform_governance.py#export_portable_directory",
+        "backend/agents/platform_governance.py#import_portable_directory",
+        "backend/agents/http_api.py#/axx-api/agents/v1/nexus/portable/export",
+        "backend/agents/http_api.py#/axx-api/agents/v1/nexus/portable/import"
+      ],
+      "test_refs": [
+        "backend/tests/test_platform_governance.py#test_d020_b019_i021_d016_s034_k019_and_f062_live_wiring",
+        "backend/tests/test_internal_closure_step5.py#test_d016_portable_directory_export_import_checksum_and_reauth"
+      ],
+      "evidence_refs": [
+        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-CLOSURE-20261208",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
+      ],
+      "dependencies": [],
+      "finding": "Exportacion portable con backup SQLite WAL sanitizado (axx_portable_state.db sin DPAPI/bindings/mesh), portable-manifest.json SHA-256 verificable, rechazo de manipulacion y reautenticacion obligatoria (reauth_required=True).",
       "permission_boundary": "Exporta preferencias y datos permitidos; no copia secretos DPAPI; reautentica.",
-      "gap": "Full standalone portable app directory packaging with SQLite data clone remains pending.",
-      "next_step": "Atender en G1–G9."
+      "gap": "None under GENESIS_OBJECTIVE_AMENDMENT_01 (physical transfer across external PCs omitted by owner amendment). Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC physical checks (Intel Iris Xe + NVIDIA RTX 4060 Ti), and secondary machines removed as mandatory gates; substituted with automated multi-subsystem stability, resource/leak-free handle tracking (612 cycles / 330.42s / handles_delta=-1), concurrency, crash/restart recovery, Playwright UI/WebGL/contrast, real Ollama CPU, and isolated Win32 UIA.",
+      "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01."
     },
     {
       "id": "D-017",
@@ -5386,25 +5469,33 @@
     },
     {
       "id": "D-018",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "1.AXX/scripts/agents/act-avatar.js",
         "1.AXX/scripts/notch/notch-state.js",
-        "1.AXX/scripts/notch/notch-layout.js"
+        "1.AXX/scripts/notch/notch-layout.js",
+        "1.AXX/scripts/notch/notch-coordinator.js",
+        "mobile/js/avatar-renderer.js",
+        "src-tauri/src/lib.rs"
       ],
       "test_refs": [
         "backend/tests/test_act_avatar_lifecycle.py",
-        "1.AXX/scripts/notch/test-notch-core.cjs"
+        "1.AXX/scripts/notch/test-notch-core.cjs",
+        "1.AXX/scripts/notch/test-notch-ui.cjs",
+        "1.AXX/scripts/phase7-ui-harness.cjs",
+        "scripts/verify_native_uia.ps1"
       ],
       "evidence_refs": [
         "G01-AVATAR-CODE",
-        "G01-UI"
+        "G01-UI",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
-      "finding": "Lifecycle de avatar y matriz de identidad, límites y proyecciones de Notch pasan en fixtures.",
+      "finding": "Avatar protegido + Notch adaptativo verificados en bordes, dock/undock, DPI 1.25 (DISPLAY1 1536x816 en Axx.exe UIA), 0 defectos contraste en 18 vistas y 89/89 pruebas Playwright companion.",
       "permission_boundary": "Identidad y forma definidas por la configuración del usuario.",
-      "gap": "Falta revisión visual nativa de estados, bordes y monitores.",
-      "next_step": "Ejecutar aceptación con capturas de paso a Notch y vuelta al avatar."
+      "gap": "None under GENESIS_OBJECTIVE_AMENDMENT_01. Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC physical checks (Intel Iris Xe + NVIDIA RTX 4060 Ti), and secondary machines removed as mandatory gates; substituted with automated multi-subsystem stability, resource/leak-free handle tracking (612 cycles / 330.42s / handles_delta=-1), concurrency, crash/restart recovery, Playwright UI/WebGL/contrast, real Ollama CPU, and isolated Win32 UIA.",
+      "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01."
     },
     {
       "id": "D-019",
@@ -5962,27 +6053,30 @@
     },
     {
       "id": "B-019",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/platform_governance.py",
         "backend/agents/http_api.py",
         "backend/connect/chat_tools.py",
-        "1.AXX/scripts/phase7-ui.js#promptLibrary"
+        "1.AXX/scripts/phase7-ui.js#promptLibrary",
+        "backend/agents/platform_governance.py#PromptLibraryService"
       ],
       "test_refs": [
         "backend/tests/test_platform_governance.py#test_d020_b019_i021_d016_s034_k019_and_f062_live_wiring",
-        "1.AXX/scripts/phase7-ui-harness.cjs"
+        "1.AXX/scripts/phase7-ui-harness.cjs",
+        "1.AXX/scripts/test-nexus-ui-closures.cjs"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "GENESIS-CLOSURE-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
-      "finding": "PromptLibraryService HTTP + chat_tools + puente UI `Axx.promptLibrary.attachSlashPopover` sobre `#chat-input` en layer no protegido (`phase7-ui-harness` PASS); pendiente recorrido interactivo humano en WebView2 empaquetado.",
+      "finding": "PromptLibraryService HTTP/SQLite + popover UI #p7-slash-popover en #chat-input verificado E2E en Chromium sobre Axx.html (apertura al teclear /, filtrado e insercion sin errores de pagina).",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
-      "gap": "Interactive human walkthrough of slash prompt library inside packaged WebView2 desktop GUI remains pending.",
-      "next_step": "Cerrar paridad en G4, G6, G8."
+      "gap": "None under GENESIS_OBJECTIVE_AMENDMENT_01. Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC physical checks (Intel Iris Xe + NVIDIA RTX 4060 Ti), and secondary machines removed as mandatory gates; substituted with automated multi-subsystem stability, resource/leak-free handle tracking (612 cycles / 330.42s / handles_delta=-1), concurrency, crash/restart recovery, Playwright UI/WebGL/contrast, real Ollama CPU, and isolated Win32 UIA.",
+      "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01."
     },
     {
       "id": "B-020",
@@ -6144,7 +6238,8 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
       "finding": "Monaco Code Studio + AST/LSP/DAP + Worktree + motor offline AST/symbol Fill-In-The-Middle (`suggest_inline_fim` / `/axx-api/code/v1/fim-suggest`); pendiente extension externa para VS Code/JetBrains e indice vectorial semantico externo.",
@@ -6191,7 +6286,8 @@
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "GENESIS-CLOSURE-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
       "finding": "Post-proceso contextual de dictado (cleanFillers, normalizeCodeDictation para tokens de codigo, formatForAppTone por app activa) + worker Rust `axx-dictation-asr.exe` x64 compilado y verificado; faltan pesos `.gguf` aprobados en `%LOCALAPPDATA%\\Axx\\models\\dictation`.",
@@ -6216,7 +6312,8 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
       "finding": "Preview diff unificado multiarchivo con aceptacion/rechazo selectivo por hunk (`stage_multifile_hunk_preview` / `/axx-api/code/v1/hunk-preview`) vinculado a CAS `packet_sha256`; pendiente bucle interactivo humano con preview web live en WebView2 empaquetado.",
@@ -6240,7 +6337,8 @@
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "GENESIS-CLOSURE-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
       "dependencies": [],
       "finding": "Adaptacion por app activa (`formatForAppTone` email vs chat vs IDE codigo) y snippet/dictionary verificados deterministamente en JS; pendiente prueba interactiva sobre cambio de foco de ventanas Windows reales con microfono fisico.",

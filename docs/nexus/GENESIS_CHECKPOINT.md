@@ -116,3 +116,9 @@
 - **Verificación Individual 1-a-1 y Endurance (`330.23 s`)**:
   - [GENESIS_FINAL_GAP_REPORT.json](../nexus-audit/GENESIS_FINAL_GAP_REPORT.json) cubre individualmente los **`177 PARTIAL`** (con los 9 campos exigidos y acciones estrictas en [GENESIS_OWNER_ACTIONS.md](./GENESIS_OWNER_ACTIONS.md)); `validate_handoff.py` -> `STRUCTURE_VALID · 256 requisitos base · decisión: BLOCKED`.
   - Suite consolidada de 12 módulos Python (**`60/60 OK`**) + `test-dictation-engine.cjs` **`PASS`** + soak extendido de **`330.23 s`** (**`597` ciclos**, `597` docs, `299` Nexus, `0` errores, RSS delta **`+1.22 MB`**, SQLite WAL `ok`).
+
+### Actualización Autorizada del Alcance, Cero Fuga de Handles y Reevaluación (`90/163/0/3`) — 8 de diciembre de 2026
+
+- **Alcance Sustituto (`GENESIS_OBJECTIVE_AMENDMENT_01.md` + `ADR-019`)**: Eliminados ensayos 2h/8h, validación dual Iris Xe/RTX 4060 Ti y otros PCs (conservando `GENESIS_OBJECTIVE.md` intacto SHA-256 `F889E94D...`).
+- **Fuga de Handles Erradicada y Nuevas Capacidades Cerradas**: `NexusCognitiveRuntime` `_revocation_events` liberado en `finally` (`handles_delta = -1` [`290 -> 289`] en **`330.42 s` / `612` ciclos**, RSS `+1.15 MB`, `0` errores), `D-016` portable dir + SQLite backup SHA-256, `S-032` workspace restore, `D-015` `/nexus/diagnostics` + `consoleWindowCount=0`, `S-006` icono Windows PNG real, `I-022` autoridad única y `test-nexus-ui-closures.cjs` (`PASS`, `0` errores).
+- **Verificación Total y Nuevo Balance**: Suite Python **19 módulos (`127/127 OK`)** + `test_omnis_autonomous_brain` (`5/5 OK`) + JS/UI/contraste/WebGL/Notch `PASS`. Balance reevaluado: **`90 VERIFIED_INTEGRATION`**, **`163 PARTIAL`** (`0` bloqueados exclusivamente por 2h/8h o PC dual), **`0 MISSING`**, **`3 UNSUPPORTED`**, y [GENESIS_OWNER_ACTIONS.md](./GENESIS_OWNER_ACTIONS.md) limpio de soaks 2h/8h o validación dual PC.

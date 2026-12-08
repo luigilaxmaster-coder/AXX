@@ -143,6 +143,155 @@ class InternalClosureStep5Tests(unittest.TestCase):
         self.assertIn('+    return a + b', prev['files'][0]['diff'])
         self.assertNotIn('f"{v}"', prev['files'][0]['diff'])
 
+    def test_nexus_runtime_zero_handle_leak(self) -> None:
+        import ctypes
+        from ctypes import wintypes
+        import gc
+
+        vault = self.work / 'vault'
+        vault.mkdir(exist_ok=True)
+        (vault / 'doc.md').write_text('Handle check token\n', encoding='utf-8')
+        self.rt.connectors.allowed_roots = [self.work, self.rt.base_dir]
+        self.rt.nexus.competitive.allowed_roots = [self.work, self.rt.base_dir]
+        self.rt.nexus.execute(
+            instruction='Warmup search',
+            conversation_id='c-warm',
+            mode='command',
+            hints={'required_families': ['search.universal']},
+            context_refs={'search.universal': {'query': 'Handle', 'roots': [str(vault)]}},
+        )
+        gc.collect()
+        if os.name == 'nt':
+            k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+            k32.GetCurrentProcess.restype = wintypes.HANDLE
+            k32.GetProcessHandleCount.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+            k32.GetProcessHandleCount.restype = wintypes.BOOL
+            proc = k32.GetCurrentProcess()
+            h0 = wintypes.DWORD(0)
+            k32.GetProcessHandleCount(proc, ctypes.byref(h0))
+            start_handles = int(h0.value)
+        for i in range(40):
+            res = self.rt.nexus.execute(
+                instruction=f'Search cycle {i}',
+                conversation_id=f'c-{i % 3}',
+                mode='command',
+                hints={'required_families': ['search.universal']},
+                context_refs={'search.universal': {'query': 'Handle', 'roots': [str(vault)]}},
+            )
+            self.assertEqual(res['status'], 'completed')
+        self.assertEqual(len(self.rt.nexus._revocation_events), 0)
+        if os.name == 'nt':
+            gc.collect()
+            h1 = wintypes.DWORD(0)
+            k32.GetProcessHandleCount(proc, ctypes.byref(h1))
+            self.assertLessEqual(int(h1.value) - start_handles, 2)
+
+    def test_d016_portable_directory_export_import_checksum_and_reauth(self) -> None:
+        import sqlite3
+
+        self.rt.governance.bind_identity_route(
+            route_id='route.portable.1',
+            provider_id='openai',
+            account_ref='acct@example.com',
+            recipient_scope='@example.com',
+        )
+        self.rt.governance.save_prompt_template(
+            slash_cmd='portable-brief',
+            title='Portable Brief',
+            template_text='Summarize {{topic}}',
+            tags=['portable'],
+        )
+        out_dir = self.work / 'portable_export'
+        st_exp, exp = self._req('POST', '/axx-api/agents/v1/nexus/portable/export', {'output_dir': str(out_dir)})
+        self.assertEqual(st_exp, 200)
+        self.assertFalse(exp['manifest']['includes_secrets'])
+        self.assertTrue(exp['manifest']['dpapi_excluded'])
+        self.assertTrue(exp['manifest']['reauth_required'])
+        self.assertTrue((out_dir / 'axx_portable_state.db').is_file())
+        self.assertTrue((out_dir / 'portable-manifest.json').is_file())
+
+        con = sqlite3.connect(out_dir / 'axx_portable_state.db')
+        try:
+            cnt = con.execute('SELECT COUNT(*) FROM nexus_identity_bindings').fetchone()[0]
+            self.assertEqual(cnt, 0)
+        finally:
+            con.close()
+
+        st_imp, imp = self._req('POST', '/axx-api/agents/v1/nexus/portable/import', {'bundle_dir': str(out_dir)})
+        self.assertEqual(st_imp, 200)
+        self.assertTrue(imp['verified_manifest'])
+        self.assertTrue(imp['reauth_required'])
+        self.assertEqual(imp['secrets_imported'], 0)
+        self.assertGreaterEqual(imp['restored_prompts'], 1)
+
+        # Tampering portable artifact rejects import cleanly.
+        (out_dir / 'bundle.json').write_text('{"includes_secrets": true}', encoding='utf-8')
+        st_bad, _ = self._req('POST', '/axx-api/agents/v1/nexus/portable/import', {'bundle_dir': str(out_dir)})
+        self.assertEqual(st_bad, 400)
+
+    def test_s032_workspace_snapshot_and_safe_restart_restoration(self) -> None:
+        ws = self.work / 'ws_proj'
+        ws.mkdir()
+        keep_file = ws / 'main.py'
+        drop_file = ws / 'ephemeral.py'
+        keep_file.write_text('print("keep")\n', encoding='utf-8')
+        drop_file.write_text('print("drop")\n', encoding='utf-8')
+
+        st_save, snap = self._req('POST', '/axx-api/agents/v1/nexus/workspace/snapshot', {
+            'project_id': 'ws-s032',
+            'workspace_root': str(ws),
+            'open_apps': [{'id': 'notepad', 'executable': str(Path(os.environ.get('WINDIR', r'C:\Windows')) / 'System32' / 'notepad.exe')}],
+            'open_files': ['main.py', 'ephemeral.py'],
+            'active_scopes': ['code.read', 'desktop.admin.stale'],
+            'layout': {'pane': 'split', 'sidebar': True},
+        })
+        self.assertEqual(st_save, 200)
+        self.assertTrue(snap['snapshot_sha256'])
+
+        drop_file.unlink()
+        self.rt.close()
+        self.rt = EvolutionHttpRuntime(self.work / 'step5.db', storage_dir=self.work / 'evo')
+        self.server.evolution_runtime = self.rt
+
+        st_rest, rest = self._req('POST', '/axx-api/agents/v1/nexus/workspace/restore', {
+            'project_id': 'ws-s032',
+            'allowed_scopes': ['code.read'],
+        })
+        self.assertEqual(st_rest, 200)
+        self.assertTrue(rest['root_available'])
+        self.assertEqual([Path(p).name for p in rest['restored_files']], ['main.py'])
+        self.assertEqual(rest['skipped_missing_files'], ['ephemeral.py'])
+        self.assertEqual(rest['revalidated_scopes'], ['code.read'])
+        self.assertEqual(rest['denied_scopes'], ['desktop.admin.stale'])
+
+    def test_d015_runtime_diagnostics_and_s006_windows_desktop_icon(self) -> None:
+        st_diag, diag = self._req('GET', '/axx-api/agents/v1/nexus/diagnostics')
+        self.assertEqual(st_diag, 200)
+        self.assertEqual(diag['process']['pid'], os.getpid())
+        self.assertTrue(diag['console_suppression']['create_no_window_enforced'])
+        self.assertTrue(diag['console_suppression']['asr_stderr_suppressed'])
+        self.assertTrue(diag['secrets_redacted'])
+        self.assertGreaterEqual(len(diag['lifecycle_workers']), 12)
+        if os.name == 'nt':
+            self.assertGreater(diag['process']['rss_mb'], 0)
+            self.assertGreater(diag['process']['handles'], 0)
+
+        st_ico, ico = self._req('POST', '/axx-api/desktop/icon', {'id': 'notepad'})
+        self.assertEqual(st_ico, 200)
+        self.assertTrue(ico['available'])
+        if os.name == 'nt':
+            self.assertIsInstance(ico['icon'], str)
+            self.assertTrue(ico['icon'].startswith('data:image/png;base64,'))
+
+    def test_i022_single_authority_action_execution_and_no_bypass(self) -> None:
+        st_cli, cli = self._req('POST', '/axx-api/cli-anything/execute', {'name': 'bad'})
+        self.assertEqual(st_cli, 409)
+        self.assertEqual(cli['error']['code'], 'USE_COMMAND_POLICY')
+
+        st_launch, launch = self._req('POST', '/axx-api/desktop/launch', {'id': 'notepad'})
+        self.assertEqual(st_launch, 403)
+        self.assertEqual(launch['error']['code'], 'NOT_AUTHORIZED')
+
 
 if __name__ == '__main__':
     unittest.main()

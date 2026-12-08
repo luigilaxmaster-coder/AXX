@@ -1826,11 +1826,14 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 target = str(body.get('id') or '').strip()
                 apps = _discover_desktop_apps()
                 meta = apps.get(target)
+                exe_path = meta.get('path') if meta else None
+                available = bool(exe_path and Path(exe_path).is_file())
+                icon_url = _extract_windows_icon_data_url(exe_path) if available else None
                 self._send_json(200, {
                     'id': target,
-                    'available': bool(meta and meta.get('path') and Path(meta['path']).is_file()),
-                    'executable': meta.get('path') if meta else None,
-                    'icon': None,
+                    'available': available,
+                    'executable': exe_path,
+                    'icon': icon_url,
                 })
             elif path == '/axx-api/desktop/launch':
                 raw_target = str(body.get('id') or body.get('app') or '').strip()
@@ -1885,6 +1888,55 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
         except Exception:
             LOG.exception('POST endpoint failed')
             self._send_json(500, {'error': {'code': 'STATE_UNAVAILABLE', 'message': 'Local operation failed; inspect diagnostics'}})
+
+_ICON_CACHE: dict[tuple[str, int], str | None] = {}
+
+
+def _extract_windows_icon_data_url(exe_path: str | None) -> str | None:
+    """Extract an associated Windows executable icon as PNG data URL (S-006)."""
+    if os.name != 'nt' or not exe_path:
+        return None
+    p = Path(exe_path)
+    if not p.is_file():
+        return None
+    try:
+        key = (str(p.resolve()), p.stat().st_mtime_ns)
+    except OSError:
+        return None
+    if key in _ICON_CACHE:
+        return _ICON_CACHE[key]
+    ps_script = (
+        "$p=$env:AXX_ICON_EXE; "
+        "Add-Type -AssemblyName System.Drawing; "
+        "$ico=[System.Drawing.Icon]::ExtractAssociatedIcon($p); "
+        "if($null -eq $ico){exit 1}; "
+        "$bmp=$ico.ToBitmap(); $ms=New-Object System.IO.MemoryStream; "
+        "$bmp.Save($ms,[System.Drawing.Imaging.ImageFormat]::Png); "
+        "[Convert]::ToBase64String($ms.ToArray()); "
+        "$bmp.Dispose(); $ico.Dispose(); $ms.Dispose()"
+    )
+    result: str | None = None
+    try:
+        env = {**os.environ, 'AXX_ICON_EXE': str(p)}
+        proc = subprocess.run(
+            ['powershell', '-NoProfile', '-NonInteractive', '-Command', ps_script],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            shell=False,
+            env=env,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        b64 = (proc.stdout or '').strip().splitlines()[-1].strip() if proc.returncode == 0 and proc.stdout.strip() else ''
+        if b64:
+            result = f'data:image/png;base64,{b64}'
+    except Exception:
+        result = None
+    if len(_ICON_CACHE) >= 128:
+        _ICON_CACHE.clear()
+    _ICON_CACHE[key] = result
+    return result
+
 
 def _discover_desktop_apps() -> dict[str, dict[str, Any]]:
     """Discover safe local Windows GUI executables alongside built-in session allowlist."""

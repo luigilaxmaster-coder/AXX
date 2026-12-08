@@ -852,6 +852,52 @@
       ],
       "acceptance": "12-module Python consolidated suite 60/60 OK, test-dictation-engine PASS, phase7-ui 31/31 + 0 contrast defects, graphics-perf 4/4, 330.23s endurance soak (597 cycles, +1.22 MB RSS, 0 errors), GENESIS_FINAL_GAP_REPORT.json (177/177 individual PARTIAL entries), validate_handoff.py STRUCTURE_VALID (76 VERIFIED_INTEGRATION / 177 PARTIAL / 0 MISSING / 3 UNSUPPORTED, BLOCKED); pending final clean commit, Windows candidate rebuild, companion & UIA verification.",
       "rollback": "Do not install, push, or publish without explicit release authorization."
+    },
+    {
+      "id": "NX-AMENDMENT-01-REEVALUATION",
+      "state": "DONE_CANDIDATE_WITH_EXTERNAL_BLOCKERS",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "NX-FINAL-INTERNAL-CLOSURE"
+      ],
+      "requirements": [
+        "I-024",
+        "D-015",
+        "D-016",
+        "S-032",
+        "S-006",
+        "I-002",
+        "I-007",
+        "I-022",
+        "S-021",
+        "D-018",
+        "D-003",
+        "B-019",
+        "K-020",
+        "S-034"
+      ],
+      "files": [
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/platform_governance.py",
+        "backend/agents/http_api.py",
+        "backend/server.py",
+        "backend/tests/test_internal_closure_step5.py",
+        "1.AXX/scripts/test-nexus-ui-closures.cjs",
+        "scripts/verify_native_uia.ps1",
+        "docs/nexus/GENESIS_OBJECTIVE_AMENDMENT_01.md",
+        "docs/nexus-audit/ADRs.md",
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+        "docs/nexus/GENESIS_OWNER_ACTIONS.md"
+      ],
+      "effect": "Fix Windows kernel handle leak in NexusCognitiveRuntime, close portable directory SHA-256 backup (D-016), workspace restart restore (S-032), native icon extraction (S-006), runtime diagnostics + UIA consoleWindowCount=0 (D-015), Playwright UI closure tests, issue GENESIS_OBJECTIVE_AMENDMENT_01.md + ADR-019, and re-evaluate 177 PARTIAL requirements.",
+      "budget": "Substituted automated environment verification per GENESIS_OBJECTIVE_AMENDMENT_01 (no 2h/8h or dual-PC requirements)",
+      "evidence_ids": [
+        "GENESIS-AMENDMENT01-PY19-20261208",
+        "GENESIS-AMENDMENT01-JSUI-20261208",
+        "GENESIS-AMENDMENT01-ENDURANCE-330S-20261208"
+      ],
+      "acceptance": "19-module Python suite 127/127 OK, autonomous_brain 5/5 OK, ALL_JS_EXIT=0 (incl. test-nexus-ui-closures, phase7-ui, contrast=0, notch, graphics-perf, 7-domain Magic Pen), leak-free 330.42s soak (612 cycles, handles_delta=-1, +1.15 MB RSS, 0 errors), validate_handoff STRUCTURE_VALID (90 VERIFIED_INTEGRATION / 163 PARTIAL / 0 MISSING / 3 UNSUPPORTED, BLOCKED on OAuth/GGUF/mic/cam/Android/OMNI visual sign-off); rebuilt Windows candidate & verified isolated UIA consoleWindowCount=0.",
+      "rollback": "Do not install, push, or publish without explicit release authorization."
     }
   ]
 }
