@@ -654,6 +654,9 @@ class EvolutionHTTP:
         if path == '/axx-api/agents/v1/competitive/digital-twin':
             self.handler._send_json(200, self.rt.nexus.competitive.digital_twin_snapshot())
             return True
+        if path == '/axx-api/agents/v1/nexus/maturity/camera/status':
+            self.handler._send_json(200, self.rt.nexus.maturity.camera_status())
+            return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution GET endpoint: {path}'}})
         return True
@@ -2506,6 +2509,39 @@ class EvolutionHTTP:
                 hints=body.get('hints'),
                 approved_steps=body.get('approved_steps'),
                 confirm_sensitive=bool(body.get('confirm_sensitive', False)),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/revise':
+            res = self.rt.nexus.revise_plan(
+                plan_id=body['plan_id'],
+                new_instruction=body['new_instruction'],
+                context_refs=body.get('context_refs'),
+                hints=body.get('hints'),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/revoke':
+            res = self.rt.nexus.revoke_plan(body['plan_id'], reason=body.get('reason', 'user_revoked'))
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/maturity/camera/arm':
+            res = self.rt.nexus.maturity.arm_camera(grant_id=body['grant_id'], consent=bool(body.get('consent', False)))
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/maturity/camera/disarm':
+            self.handler._send_json(200, self.rt.nexus.maturity.disarm_camera())
+            return True
+        if path == '/axx-api/agents/v1/nexus/maturity/inbox/triage':
+            self.handler._send_json(200, self.rt.nexus.maturity.triage_inbox(body.get('messages') or []))
+            return True
+        if path == '/axx-api/agents/v1/nexus/maturity/calendar/create':
+            res = self.rt.nexus.maturity.create_calendar_event(
+                title=body['title'],
+                start_iso=body['start_iso'],
+                end_iso=body['end_iso'],
+                timezone_name=body.get('timezone', 'UTC'),
+                approved=bool(body.get('approved', False)),
             )
             self.handler._send_json(200, res)
             return True

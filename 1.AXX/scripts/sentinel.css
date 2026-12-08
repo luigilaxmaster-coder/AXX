@@ -89,4 +89,7 @@
 #view-chat #slc-inspector :is(button,select,summary):focus-visible,#view-chat #sentinel-panel button:focus-visible{outline:3px solid var(--accent)!important;outline-offset:2px!important}
 @keyframes slc-enter{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media(max-width:700px){#view-chat #sentinel-panel .slc-state{display:none}#view-chat #sentinel-panel .slc-bar-copy>span{max-width:18ch}#view-chat #sentinel-panel .slc-chat-toggle>span:last-child{display:none}}
-@media(prefers-reduced-motion:reduce){#view-chat #slc-inspector{animation:none}#view-chat #sentinel-panel .slc-switch,#view-chat #slc-inspector .slc-switch,#view-chat #sentinel-panel .slc-switch:after,#view-chat #slc-inspector .slc-switch:after{transition:none}}
+@keyframes slc-observe-pulse{0%,100%{box-shadow:0 0 0 0 rgba(0,95,199,.38)}50%{box-shadow:0 0 0 4px rgba(0,95,199,0)}}
+#view-chat #sentinel-panel[data-state=OBSERVING] .slc-state i{animation:slc-observe-pulse 2s ease-out infinite}
+#view-chat #slc-inspector{backdrop-filter:blur(18px) saturate(155%)}
+@media(prefers-reduced-motion:reduce){#view-chat #slc-inspector{animation:none}#view-chat #sentinel-panel[data-state=OBSERVING] .slc-state i{animation:none}#view-chat #sentinel-panel .slc-switch,#view-chat #slc-inspector .slc-switch,#view-chat #sentinel-panel .slc-switch:after,#view-chat #slc-inspector .slc-switch:after{transition:none}}

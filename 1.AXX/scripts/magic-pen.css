@@ -350,3 +350,8 @@ body.native.axx-resident[data-ui-theme] #mp-desktop :is(#mp-live-status,#mp-hist
 #mp-desktop .mp-drawing-swatch{display:inline-flex;align-items:center;gap:5px;padding:2px 8px 2px 4px;border-radius:999px;border:1px solid #ffffff2a;font-size:11.5px}
 #mp-desktop .mp-drawing-swatch::before{content:'';width:14px;height:14px;border-radius:50%;background:var(--swatch);box-shadow:0 0 0 1px #fff4}
 @media (prefers-reduced-motion:reduce){#mp-desktop .mp-diagram-flow{animation:none}}
+/* M5 Experience Engineering: spatial viewport rim, reduced-motion guarantee & narrow clamp */
+#mp-desktop #mp-spatial-stage .mp-scene-host{border-radius:20px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
+#mp-desktop .mp-spatial-actions button:active:not(:disabled){transform:scale(.98)}
+@media (max-width:520px){#mp-desktop #mp-widget{max-width:calc(100vw - 16px);overflow-x:hidden}}
+@media (prefers-reduced-motion:reduce){#mp-desktop #mp-spatial-stage button,#mp-desktop .mp-spatial-actions button,#mp-desktop .mp-part-label{transition:none!important;transform:none!important}}

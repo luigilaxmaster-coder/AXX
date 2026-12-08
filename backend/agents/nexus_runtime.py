@@ -19,33 +19,130 @@ from typing import Any
 
 from backend.agents.context import identifier
 from backend.agents.competitive_systems import CompetitiveSystemsManager, _utc_iso
+from backend.agents.maturity_engines import FunctionalMaturityManager
 
 VALID_MODES = frozenset({'dictation', 'query', 'guide', 'command', 'mission', 'automation'})
 
-FAMILY_RULES: list[tuple[str, tuple[str, ...], str]] = [
-    ('chronos.timeline', ('mientras no estaba', 'ausencia', 'chronos', 'since i was away', 'timeline', 'que paso', 'qué pasó'), 'read'),
-    ('search.universal', ('busca en', 'buscar', 'universal search', 'search across', 'encuentra decisiones', 'find across'), 'read'),
-    ('knowledge.fabric', ('relacion', 'relación', 'knowledge fabric', 'grafo', 'decisiones anteriores', 'conecta proyecto'), 'read'),
-    ('meeting.intel', ('reunión', 'reunion', 'meeting', 'transcrip', 'acta', 'follow-up', 'seguimiento'), 'read'),
-    ('research.brief', ('investiga', 'research', 'fuentes', 'sources', 'contradicciones', 'pdf', 'analiza este proyecto'), 'read'),
-    ('data.reconcile', ('concilia', 'reconcile', 'gastos', 'expenses', 'csv', 'cotizaciones', 'quotes', 'métricas', 'metrics', 'xlsx'), 'read'),
-    ('code.studio', ('código', 'codigo', 'code', 'repositorio', 'repo', 'tests', 'pruebas', 'patch', 'diff', 'worktree'), 'workspace_read'),
-    ('spatial.scene3d', ('3d', 'ensamblaje', 'assembly', 'glb', 'diagrama', 'diagram', 'escena', 'scene', 'v8', 'turbofan', 'engranaje'), 'local_state'),
-    ('magic_pen.guide', ('señala', 'senala', 'guía', 'guide', 'overlay', 'apunta', 'dibuja', 'colorea', 'drawing'), 'local_state'),
-    ('doc.studio', ('informe', 'report', 'documento', 'docx', 'pptx', 'slides', 'diapositivas', 'pdf', 'markdown', 'resumen ejecutivo', 'xlsx'), 'workspace_write'),
-    ('skill.forge', ('skill', 'habilidad', 'aprende este flujo', 'estudio', 'apuntes', 'cuestionario', 'quiz'), 'local_state'),
-    ('time_machine.snapshot', ('snapshot', 'respaldo', 'time machine', 'restaura', 'restore', 'checkpoint'), 'workspace_write'),
-    ('digital_twin.inspect', ('digital twin', 'gemelo digital', 'estado del sistema', 'estado runtime'), 'read'),
-    ('automation.schedule', ('automatiza', 'automate', 'cada día', 'cada dia', 'schedule', 'rutina', 'proactiv'), 'local_state'),
-    ('mobile.deliver', ('teléfono', 'telefono', 'móvil', 'movil', 'phone', 'android', 'mobile'), 'external_send'),
-    ('connect.action', ('gmail', 'slack', 'notion', 'github', 'linear', 'calendar', 'telegram', 'whatsapp', 'discord', 'outlook', 'conector'), 'external_write'),
-]
+FAMILY_SPECS: dict[str, dict[str, Any]] = {
+    'chronos.timeline': {
+        'description': 'Recover temporal activity log, recent teammate or workspace edits, prior session history, and absence summaries.',
+        'inputs': ['since_ts', 'conversation_id', 'project_ref'],
+        'outputs': ['timeline_events'],
+        'risk': 'read',
+        'cues': ('mientras no estaba', 'ausencia', 'chronos', 'since i was away', 'timeline', 'que paso', 'qué pasó', 'ayer', 'reciente', 'earlier', 'missed', 'como antes', 'sesión anterior', 'previous session'),
+    },
+    'search.universal': {
+        'description': 'Federated search across workspace files, notes, scenes, memories, and prior decisions with citations.',
+        'inputs': ['query', 'roots'],
+        'outputs': ['search_hits', 'citations'],
+        'risk': 'read',
+        'cues': ('busca', 'buscar', 'search', 'encuentra', 'find', 'localiza', 'locate', 'consulta', 'look up'),
+    },
+    'knowledge.fabric': {
+        'description': 'Link entities, projects, decisions, provenance edges, and historical contradictions cleanly.',
+        'inputs': ['entity_id', 'query'],
+        'outputs': ['knowledge_graph'],
+        'risk': 'read',
+        'cues': ('relacion', 'relación', 'knowledge fabric', 'grafo', 'decisiones anteriores', 'conecta proyecto', 'link', 'antecedentes', 'prior decisions', 'lineage'),
+    },
+    'meeting.intel': {
+        'description': 'Prepare pre-meeting briefs or structure consent-gated transcripts into decisions, owners, dates, and follow-ups.',
+        'inputs': ['transcript_text', 'consent_recorded', 'participants'],
+        'outputs': ['meeting_summary', 'action_items'],
+        'risk': 'read',
+        'cues': ('reunión', 'reunion', 'meeting', 'transcrip', 'acta', 'follow-up', 'seguimiento', 'llamada', 'call notes', '1:1', 'standup'),
+    },
+    'research.brief': {
+        'description': 'Investigate multi-document local PDFs, markdown, or HTML sources with anti-injection quarantine and citations.',
+        'inputs': ['query', 'source_paths'],
+        'outputs': ['research_findings', 'citations'],
+        'risk': 'read',
+        'cues': ('investiga', 'research', 'fuentes', 'sources', 'contradicciones', 'pdf', 'analiza este proyecto', 'dossier', 'estudia', 'evidence', 'examine'),
+    },
+    'data.reconcile': {
+        'description': 'Analyze CSV or financial ledgers, validate arithmetic formulas, reconcile currency mismatches, and compare vendor quotes.',
+        'inputs': ['csv_path', 'quotes', 'expected_total'],
+        'outputs': ['reconciliation_report'],
+        'risk': 'read',
+        'cues': ('concilia', 'reconcile', 'gastos', 'expenses', 'csv', 'cotizaciones', 'quotes', 'métricas', 'metrics', 'xlsx', 'presupuesto', 'vendor', 'costs', 'budget', 'ledger'),
+    },
+    'code.studio': {
+        'description': 'Inspect repository structure, symbols, Git worktrees, diffs, and run supervised tests.',
+        'inputs': ['project_id', 'query'],
+        'outputs': ['code_context'],
+        'risk': 'workspace_read',
+        'cues': ('código', 'codigo', 'code', 'repositorio', 'repo', 'tests', 'pruebas', 'patch', 'diff', 'worktree', 'refactor', 'bug', 'function', 'release notes'),
+    },
+    'spatial.scene3d': {
+        'description': 'Load, inspect, or edit 3D SceneDocument v2 assemblies, mechanical parts, joints, and GLB assets.',
+        'inputs': ['document_id'],
+        'outputs': ['scene_summary'],
+        'risk': 'local_state',
+        'cues': ('3d', 'ensamblaje', 'assembly', 'glb', 'diagrama', 'diagram', 'escena', 'scene', 'v8', 'turbofan', 'engranaje', 'gearbox', 'cad', 'geometry', 'piezas'),
+    },
+    'magic_pen.guide': {
+        'description': 'Render non-clicking UIA/visual spotlight overlays, pointing cues, and step-by-step app or drawing coaching.',
+        'inputs': ['window_controls', 'modality'],
+        'outputs': ['guide_plan'],
+        'risk': 'local_state',
+        'cues': ('señala', 'senala', 'guía', 'guide', 'overlay', 'apunta', 'dibuja', 'colorea', 'drawing', 'tutorial', 'walkthrough', 'point to'),
+    },
+    'doc.studio': {
+        'description': 'Generate and independently verify formatted deliverables in Markdown, HTML, CSV, PDF, DOCX, XLSX, or PPTX.',
+        'inputs': ['output_path', 'kind', 'sections', 'rows', 'slides'],
+        'outputs': ['verified_artifact'],
+        'risk': 'workspace_write',
+        'cues': ('informe', 'report', 'documento', 'docx', 'pptx', 'slides', 'diapositivas', 'pdf', 'markdown', 'resumen ejecutivo', 'xlsx', 'spreadsheet', 'deck', 'memo', 'hoja', 'brief', 'genera', 'redact', 'create'),
+    },
+    'skill.forge': {
+        'description': 'Extract reusable procedural candidate skills, study notes, or quizzes evaluated against holdouts.',
+        'inputs': ['name', 'notes_text', 'steps'],
+        'outputs': ['forged_skill', 'study_package'],
+        'risk': 'local_state',
+        'cues': ('skill', 'habilidad', 'aprende este flujo', 'estudio', 'apuntes', 'cuestionario', 'quiz', 'flashcard', 'learn workflow'),
+    },
+    'time_machine.snapshot': {
+        'description': 'Capture immutable SHA-256 checkpoints of files or deliverables for conflict-checked rollback protection.',
+        'inputs': ['target_path'],
+        'outputs': ['snapshot_receipt'],
+        'risk': 'workspace_write',
+        'cues': ('snapshot', 'respaldo', 'time machine', 'restaura', 'restore', 'checkpoint', 'rollback', 'protect', 'backup'),
+    },
+    'digital_twin.inspect': {
+        'description': 'Inspect live runtime authorities, task states, active goals, and operational resource leases.',
+        'inputs': [],
+        'outputs': ['twin_snapshot'],
+        'risk': 'read',
+        'cues': ('digital twin', 'gemelo digital', 'estado del sistema', 'estado runtime', 'diagnostics', 'health'),
+    },
+    'automation.schedule': {
+        'description': 'Register durable recurring or event-triggered routines with cooldowns, retry caps, and budgets.',
+        'inputs': ['schedule_spec', 'prompt_text'],
+        'outputs': ['routine_record'],
+        'risk': 'local_state',
+        'cues': ('automatiza', 'automate', 'cada día', 'cada dia', 'schedule', 'rutina', 'proactiv', 'recurring', 'every day', 'cron'),
+    },
+    'mobile.deliver': {
+        'description': 'Queue verified artifacts with SHA-256 receipts for encrypted Mobile Gateway companion transfer.',
+        'inputs': ['artifact_path'],
+        'outputs': ['mobile_delivery_receipt'],
+        'risk': 'external_send',
+        'cues': ('teléfono', 'telefono', 'móvil', 'movil', 'phone', 'android', 'mobile', 'envia al dispositivo', 'send to device'),
+    },
+    'connect.action': {
+        'description': 'Execute policy-gated local or external connector operations via unified Connect SDK catalog.',
+        'inputs': ['connector_id', 'operation', 'params'],
+        'outputs': ['connector_receipt'],
+        'risk': 'external_write',
+        'cues': ('gmail', 'slack', 'notion', 'github', 'linear', 'calendar', 'telegram', 'whatsapp', 'discord', 'outlook', 'conector', 'obsidian', 'vault', 'ticket', 'issue'),
+    },
+}
 
 
 class NexusCognitiveRuntime:
     """Unified cognitive planner, capability discoverer, causal tracker, and multi-tool dispatcher."""
 
-    def __init__(self, runtime, *, allowed_roots: list[Path] | None = None):
+    def __init__(self, runtime, *, allowed_roots: list[Path] | None = None, planner_callback=None):
         self.rt = runtime
         self.db_path = str(getattr(runtime, 'db_path', ':memory:'))
         self.competitive = CompetitiveSystemsManager(
@@ -53,10 +150,18 @@ class NexusCognitiveRuntime:
             runtime=runtime,
             allowed_roots=allowed_roots or [Path(runtime.base_dir).resolve()],
         )
+        self.maturity = FunctionalMaturityManager(self.db_path)
         self.connector_registry = None
+        self.planner_callback = planner_callback
         self._lock = threading.RLock()
+        self._revocation_events: dict[str, threading.Event] = {}
         self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
+        if self.db_path != ':memory:':
+            try:
+                self._db.execute('PRAGMA journal_mode=WAL')
+            except sqlite3.DatabaseError:
+                pass
         self._init_schema()
 
     def _init_schema(self) -> None:
@@ -88,6 +193,7 @@ class NexusCognitiveRuntime:
             ''')
 
     def close(self) -> None:
+        self.maturity.close()
         self.competitive.close()
         with self._lock:
             if self._db is not None:
@@ -109,6 +215,64 @@ class NexusCognitiveRuntime:
             'connectors_catalog_count': caps['connectors_catalog_count'],
             'executive_goals': len(self.competitive.list_goals()['goals']),
         }
+
+    def semantic_rank_capabilities(
+        self,
+        instruction: str,
+        *,
+        mode: str = 'command',
+        hints: dict[str, Any] | None = None,
+    ) -> tuple[list[str], dict[str, str], str]:
+        """Select eligible capabilities dynamically via model proposal or semantic description overlap."""
+        hints = dict(hints or {})
+        low = instruction.casefold()
+        inst_tokens = set(re.findall(r'[a-z0-9áéíóúñ]{3,}', low))
+        caps = self.discover_capabilities()['families']
+
+        # Optional authorized model planner proposal (strictly validated; cannot invent unregistered tools or permissions)
+        planner = hints.get('planner_callback') or self.planner_callback
+        if callable(planner):
+            proposal = planner(instruction, {k: {fk: v[fk] for fk in v if fk != 'cues'} for k, v in caps.items()})
+            proposed_fams = []
+            if isinstance(proposal, dict):
+                for item in (proposal.get('families') or []):
+                    fid = str(item)
+                    if fid in caps or fid in FAMILY_SPECS:
+                        proposed_fams.append(fid)
+            if proposed_fams:
+                risks = {f: caps.get(f, FAMILY_SPECS.get(f, {})).get('risk', 'read') for f in proposed_fams}
+                return list(dict.fromkeys(proposed_fams)), risks, 'model_proposal'
+
+        # Semantic score across cues + capability descriptions + input keys + context hints
+        stopwords = frozenset({'the', 'and', 'for', 'with', 'via', 'from', 'into', 'this', 'that', 'over', 'local', 'recent', 'file', 'los', 'las', 'con', 'para', 'por', 'una', 'uno', 'del', 'desde'})
+        inst_domain_tokens = inst_tokens - stopwords
+        scores: list[tuple[float, str]] = []
+        for fam, spec in FAMILY_SPECS.items():
+            score = 0.0
+            for kw in spec['cues']:
+                if kw in low:
+                    score += 3.0 if ' ' in kw else 2.0
+            desc_tokens = set(re.findall(r'[a-z0-9]{4,}', spec['description'].casefold())) - stopwords
+            overlap = inst_domain_tokens & desc_tokens
+            if len(overlap) >= 2:
+                score += len(overlap) * 1.1
+            elif len(overlap) == 1 and next(iter(overlap)) in ('compare', 'analyze', 'export', 'inspect', 'protect', 'schedule', 'timeline', 'meetings', 'costs', 'vendors', 'spreadsheet', 'backup', 'rollback'):
+                score += 1.2
+            if score > 0:
+                scores.append((score, fam))
+
+        selected_families = [fam for _, fam in sorted(scores, key=lambda x: (-x[0], x[1]))]
+        risk_classes = {fam: FAMILY_SPECS[fam]['risk'] for fam in selected_families}
+
+        for extra in (hints.get('required_families') or []):
+            if extra not in selected_families and (extra in caps or extra.startswith('command:')):
+                selected_families.append(extra)
+                risk_classes[extra] = caps.get(extra, {}).get('risk', hints.get('risk', 'read'))
+
+        if not selected_families:
+            selected_families = ['search.universal', 'digital_twin.inspect']
+            risk_classes = {'search.universal': 'read', 'digital_twin.inspect': 'read'}
+        return selected_families, risk_classes, 'semantic_ranker'
 
     # ---- Step 1: Intent Compilation ----
     def compile_intent(self, instruction: str, *, mode: str = 'command', hints: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -132,23 +296,12 @@ class NexusCognitiveRuntime:
                 'constraints': {'no_side_effects': True},
             }
 
-        selected_families: list[str] = []
-        risk_classes: dict[str, str] = {}
-        for fam, keywords, risk in FAMILY_RULES:
-            if any(kw in low for kw in keywords):
-                selected_families.append(fam)
-                risk_classes[fam] = risk
-        for extra in (hints.get('required_families') or []):
-            if extra not in selected_families:
-                selected_families.append(extra)
-                risk_classes[extra] = hints.get('risk', 'read')
-        if not selected_families:
-            selected_families = ['search.universal', 'digital_twin.inspect']
-            risk_classes = {'search.universal': 'read', 'digital_twin.inspect': 'read'}
+        selected_families, risk_classes, selection_source = self.semantic_rank_capabilities(clean, mode=mode, hints=hints)
 
         deliverables: list[str] = []
         for ext, label in (('docx', 'docx'), ('xlsx', 'xlsx'), ('pptx', 'pptx'), ('pdf', 'pdf'),
-                           ('svg', 'svg'), ('glb', 'glb'), ('csv', 'csv'), ('markdown', 'md'), ('informe', 'md')):
+                           ('svg', 'svg'), ('glb', 'glb'), ('csv', 'csv'), ('markdown', 'md'),
+                           ('informe', 'md'), ('spreadsheet', 'xlsx'), ('deck', 'pptx')):
             if ext in low and label not in deliverables:
                 deliverables.append(label)
         if 'doc.studio' in selected_families and not deliverables:
@@ -162,6 +315,7 @@ class NexusCognitiveRuntime:
             'goal': clean,
             'families': selected_families,
             'risk_classes': risk_classes,
+            'selection_source': selection_source,
             'deliverables': deliverables,
             'priority': priority,
             'constraints': {
@@ -376,7 +530,7 @@ class NexusCognitiveRuntime:
             'connect.action': 'ConnectorContractReadback',
         }.get(fam, 'DeterministicPayloadVerification')
 
-    def _save_plan(self, plan_id: str, conversation_id: str | None, mode: str, instruction: str, obj: dict[str, Any], *, status: str) -> None:
+    def _save_plan(self, plan_id: str, conversation_id: str | None, mode: str, instruction: str, obj: dict[str, Any], *, status: str, revision: int = 1) -> None:
         encoded = json.dumps(obj, sort_keys=True, ensure_ascii=False)
         sha = hashlib.sha256(encoded.encode('utf-8')).hexdigest()
         now = time.time()
@@ -384,11 +538,71 @@ class NexusCognitiveRuntime:
             self._db.execute(
                 '''INSERT INTO nexus_cognitive_plans
                    (plan_id, conversation_id, mode, instruction, plan_sha256, revision, plan_json, status, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(plan_id) DO UPDATE SET
+                   instruction=excluded.instruction, plan_sha256=excluded.plan_sha256, revision=excluded.revision,
                    plan_json=excluded.plan_json, status=excluded.status, updated_at=excluded.updated_at''',
-                (plan_id, conversation_id, mode, instruction[:4000], sha, encoded, status, now, now),
+                (plan_id, conversation_id, mode, instruction[:4000], sha, int(revision), encoded, status, now, now),
             )
+
+    def revoke_plan(self, plan_id: str, *, reason: str = 'user_revoked') -> dict[str, Any]:
+        with self._lock:
+            ev = self._revocation_events.setdefault(plan_id, threading.Event())
+            ev.set()
+            row = self._db.execute('SELECT status FROM nexus_cognitive_plans WHERE plan_id=?', (plan_id,)).fetchone()
+            if not row:
+                raise ValueError(f'Unknown plan_id: {plan_id}')
+            with self._db:
+                self._db.execute('UPDATE nexus_cognitive_plans SET status=?, updated_at=? WHERE plan_id=?', ('revoked', time.time(), plan_id))
+        return {'plan_id': plan_id, 'status': 'revoked', 'reason': reason}
+
+    def revise_plan(
+        self,
+        *,
+        plan_id: str,
+        new_instruction: str,
+        context_refs: dict[str, Any] | None = None,
+        hints: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Revise an existing plan after a user goal change, preserving already-verified steps without re-dispatch."""
+        with self._lock:
+            row = self._db.execute('SELECT * FROM nexus_cognitive_plans WHERE plan_id=?', (plan_id,)).fetchone()
+            if not row:
+                raise ValueError(f'Unknown plan_id: {plan_id}')
+            if row['status'] == 'revoked':
+                raise PermissionError(f'PLAN_REVOKED: {plan_id}')
+            old_plan = json.loads(row['plan_json'])
+            new_rev = int(row['revision']) + 1
+            verified_edges = self._db.execute(
+                'SELECT to_step, evidence_sha256 FROM nexus_causal_edges WHERE plan_id=? AND verified_effect=1',
+                (plan_id,),
+            ).fetchall()
+        verified_step_ids = {r['to_step'] for r in verified_edges}
+        preserved_families = {
+            s['family']: s['step_id'] for s in old_plan.get('steps', []) if s['step_id'] in verified_step_ids
+        }
+        updated = self.plan(
+            instruction=new_instruction,
+            conversation_id=row['conversation_id'],
+            mode=row['mode'],
+            context_refs=context_refs,
+            hints=hints,
+        )
+        # Re-key into original plan_id with incremented revision, marking preserved families skipped_already_verified
+        revised_steps = []
+        for step in updated['steps']:
+            s = dict(step)
+            if s['family'] in preserved_families:
+                s['already_verified'] = True
+                s['preserved_from_step'] = preserved_families[s['family']]
+            revised_steps.append(s)
+        updated['plan_id'] = plan_id
+        updated['revision'] = new_rev
+        updated['steps'] = revised_steps
+        updated['preserved_verified_families'] = sorted(preserved_families.keys())
+        updated['requires_approval_steps'] = [s['step_id'] for s in revised_steps if s['requires_approval'] and not s.get('already_verified')]
+        self._save_plan(plan_id, row['conversation_id'], row['mode'], new_instruction, updated, status='planned', revision=new_rev)
+        return updated
 
     # ---- Step 4: Execution + Causal Engine ----
     def execute(
@@ -408,6 +622,14 @@ class NexusCognitiveRuntime:
                 row = self._db.execute('SELECT * FROM nexus_cognitive_plans WHERE plan_id=?', (plan_id,)).fetchone()
             if not row:
                 raise ValueError(f'Unknown plan_id: {plan_id}')
+            if row['status'] == 'revoked':
+                return {
+                    'plan_id': plan_id,
+                    'status': 'revoked',
+                    'dispatched_operations': 0,
+                    'step_results': {},
+                    'causal_edges': [],
+                }
             plan_obj = json.loads(row['plan_json'])
             instruction = row['instruction']
             mode = row['mode']
@@ -445,7 +667,7 @@ class NexusCognitiveRuntime:
         approved = set(approved_steps or [])
         pending_approval = [
             s['step_id'] for s in plan_obj['steps']
-            if s['requires_approval'] and not confirm_sensitive and s['step_id'] not in approved
+            if s['requires_approval'] and not s.get('already_verified') and not confirm_sensitive and s['step_id'] not in approved
         ]
         if pending_approval:
             self._update_plan_status(plan_id, 'waiting_approval')
@@ -463,10 +685,23 @@ class NexusCognitiveRuntime:
         dispatched = 0
         previous_step_id = 'intent'
         roots = [Path(r).resolve() for r in (refs.get('allowed_roots') or self.competitive.allowed_roots)]
+        cancel_ev = self._revocation_events.setdefault(plan_id, threading.Event())
 
         for step in plan_obj['steps']:
+            if cancel_ev.is_set() or self._is_revoked(plan_id):
+                self._update_plan_status(plan_id, 'revoked')
+                return {
+                    'plan_id': plan_id,
+                    'status': 'revoked',
+                    'dispatched_operations': dispatched,
+                    'step_results': step_results,
+                    'causal_edges': causal_edges,
+                }
             sid = step['step_id']
             fam = step['family']
+            if step.get('already_verified'):
+                step_results[sid] = {'family': fam, 'dispatched': False, 'verified': True, 'skipped_preserved_prefix': True}
+                continue
             bindings = dict(step.get('bindings') or {})
             bindings.update(refs.get(fam, {}))
             outcome = self._dispatch_family_step(
@@ -530,6 +765,11 @@ class NexusCognitiveRuntime:
             'step_results': step_results,
             'causal_edges': causal_edges,
         }
+
+    def _is_revoked(self, plan_id: str) -> bool:
+        with self._lock:
+            row = self._db.execute('SELECT status FROM nexus_cognitive_plans WHERE plan_id=?', (plan_id,)).fetchone()
+            return bool(row and row['status'] == 'revoked')
 
     def _update_plan_status(self, plan_id: str, status: str) -> None:
         with self._lock, self._db:
@@ -732,5 +972,32 @@ class NexusCognitiveRuntime:
                 )
                 return {'family': family, 'dispatched': True, 'verified': bool(res.get('verified')), 'data': res}
             raise ValueError('connect.action requires connector_id in context_refs')
+
+        if family.startswith('command:'):
+            if getattr(self.rt, 'command_service', None) is None:
+                raise RuntimeError('CommandService authority unavailable')
+            cmd_id = family.split(':', 1)[1]
+            op_id = str(bindings.get('operation_id') or f'nx-{plan_id}-{step_id}')
+            prepared = self.rt.command_service.prepare(
+                cmd_id,
+                bindings.get('inputs') or {},
+                source='text',
+                operation_id=op_id,
+                conversation_id=conversation_id,
+                channel=str(bindings.get('channel') or 'desktop'),
+                correlation_id=plan_id,
+            )
+            actual_op_id = prepared.get('operation_id', op_id)
+            op_res = self.rt.command_service.execute(
+                actual_op_id,
+                approved=bool(bindings.get('approved', False)),
+            )
+            return {
+                'family': family,
+                'dispatched': True,
+                'operation_id': actual_op_id,
+                'verified': op_res.get('state') == 'succeeded' and bool(op_res.get('postconditions_passed')),
+                'data': op_res,
+            }
 
         raise ValueError(f'Unsupported cognitive step family: {family}')

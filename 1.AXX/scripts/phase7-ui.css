@@ -191,3 +191,15 @@ body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-appea
   body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) :is(.p7-nav button,.p7-group,.p7-tabs button){transition:none;transform:none}
   body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #p7-ai-state[data-state=pending]::before{animation:none}
 }
+/* M5 Experience Engineering: optical group hover clarity, focus precision & narrow-viewport wrap */
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-group:hover{
+  border-color:color-mix(in srgb,var(--accent,#157eff) 24%,var(--nx-card-border));
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) :is(button,select,input,summary):focus-visible{
+  outline:2px solid var(--accent,#157eff);
+  outline-offset:2px;
+}
+@media (max-width:540px){
+  body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-group{padding:13px 14px 9px;border-radius:14px}
+  body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-nav{flex-wrap:wrap}
+}

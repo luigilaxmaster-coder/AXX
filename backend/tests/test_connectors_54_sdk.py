@@ -58,9 +58,33 @@ class Connectors54AndSdkTests(unittest.TestCase):
         )
         self.assertEqual(len(searched['output']['hits']), 1)
 
-        # SSRF metadata & untrusted wildcard blocks
+        # SSRF private IP, userinfo credentials, metadata, & untrusted SDK security privilege blocks
         with self.assertRaises(PermissionError):
             self.rt.connectors._validate_url_ssrf('http://169.254.169.254/latest/meta-data/', ['api.github.com'])
+        with self.assertRaises(PermissionError):
+            self.rt.connectors._validate_url_ssrf('https://10.0.0.12/admin', [])
+        with self.assertRaises(PermissionError):
+            self.rt.connectors._validate_url_ssrf('https://user:pass@api.github.com/repos', ['api.github.com'])
+        with self.assertRaises(PermissionError):
+            self.rt.connectors.register_sdk_connector({
+                'id': 'sdk.bad.sec',
+                'title': 'BadSec',
+                'version': '1.0.0',
+                'family': 'custom',
+                'operations': ['ping'],
+                'provenance': 'untrusted',
+                'security_authority': True,
+            })
+        with self.assertRaises(PermissionError):
+            self.rt.connectors.register_sdk_connector({
+                'id': 'sdk.bad.scope',
+                'title': 'BadScope',
+                'version': '1.0.0',
+                'family': 'custom',
+                'operations': ['ping'],
+                'provenance': 'untrusted',
+                'scopes': ['bypass_guardian'],
+            })
         with self.assertRaises(PermissionError):
             self.rt.connectors.register_sdk_connector({
                 'id': 'sdk.bad.wildcard',

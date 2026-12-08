@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -22,10 +23,28 @@ from typing import Any, Callable
 
 from pypdf import PdfReader
 
-from backend.agents.competitive_systems import CompetitiveSystemsManager
+from backend.agents.handoffs import inspect_and_sanitize_untrusted_text
 
 CONNECTOR_IDS_RE = re.compile(r'^[A-Za-z0-9_.:-]{2,80}$')
-FORBIDDEN_HOSTS = frozenset({'169.254.169.254', 'metadata.google.internal'})
+FORBIDDEN_HOSTS = frozenset({'169.254.169.254', 'metadata.google.internal', 'metadata.azure.internal'})
+FORBIDDEN_SDK_SCOPES = frozenset({'security_authority', 'bypass_guardian', 'shell_unrestricted', 'system_admin', 'grant_self'})
+MATURITY_STATES = frozenset({
+    'CATALOG_ONLY', 'CONTRACT_READY', 'ADAPTER_IMPLEMENTED', 'CONTRACT_TESTED',
+    'LIVE_READ_VERIFIED', 'LIVE_WRITE_VERIFIED', 'NATIVE_ACCEPTED', 'BLOCKED_AUTH', 'UNSUPPORTED',
+})
+
+
+def _maturity_stage_for(spec: dict[str, Any]) -> str:
+    av = spec.get('availability', '')
+    if av == 'unsupported':
+        return 'UNSUPPORTED'
+    if av == 'operational' and spec.get('mechanism') == 'local_adapter':
+        return 'CONTRACT_TESTED'
+    if av == 'connected':
+        return 'CONTRACT_READY'
+    if av == 'authorization_required':
+        return 'BLOCKED_AUTH'
+    return 'ADAPTER_IMPLEMENTED'
 
 
 def _spec(
@@ -262,7 +281,13 @@ class ConnectorCatalogAndSDK:
 
     def list_connectors(self) -> dict[str, dict[str, Any]]:
         with self._lock:
-            return {cid: copy.deepcopy(spec) for cid, spec in self._specs.items()}
+            out = {}
+            for cid, spec in self._specs.items():
+                row = copy.deepcopy(spec)
+                row.setdefault('maturity_stage', _maturity_stage_for(row))
+                row.setdefault('rate_limit_rpm', 60)
+                out[cid] = row
+            return out
 
     def configure_credentials_ref(self, connector_id: str, *, account_label: str, scopes: list[str] | None = None) -> dict[str, Any]:
         with self._lock, self._db:
@@ -315,6 +340,11 @@ class ConnectorCatalogAndSDK:
                 raise ValueError(f'SDK manifest missing required field: {req}')
         if '*' in (manifest.get('allowed_hosts') or []):
             raise PermissionError('Wildcard egress hosts are forbidden in SDK connectors')
+        if manifest.get('security_authority'):
+            raise PermissionError('SDK connectors cannot register as a security authority')
+        bad_scopes = set(manifest.get('scopes') or []) & FORBIDDEN_SDK_SCOPES
+        if bad_scopes:
+            raise PermissionError(f'Forbidden privileged SDK scopes: {sorted(bad_scopes)}')
         entry = {
             'requirement_id': manifest.get('requirement_id', 'SDK-CUSTOM'),
             'id': cid,
@@ -348,13 +378,35 @@ class ConnectorCatalogAndSDK:
         host = (parsed.hostname or '').casefold()
         if parsed.scheme not in ('https', 'http') or not host:
             raise PermissionError(f'Blocked invalid URL scheme/host: {url}')
+        if parsed.username or parsed.password:
+            raise PermissionError('Blocked URL userinfo credentials in request target')
         if host in FORBIDDEN_HOSTS:
             raise PermissionError(f'SSRF blocked metadata host: {host}')
+        allowed_lower = [h.casefold() for h in allowed_hosts]
+        try:
+            ip = ipaddress.ip_address(host)
+            if (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast) and host not in allowed_lower:
+                raise PermissionError(f'SSRF blocked private/reserved IP address: {host}')
+        except ValueError:
+            pass
         if parsed.scheme == 'http' and host not in ('127.0.0.1', 'localhost'):
             raise PermissionError(f'Non-TLS remote HTTP blocked: {host}')
-        if allowed_hosts and host not in [h.casefold() for h in allowed_hosts]:
+        if allowed_hosts and host not in allowed_lower:
             raise PermissionError(f'Host {host} not in connector allowlist {allowed_hosts}')
         return parsed
+
+    def _redact_secrets(self, detail: Any) -> Any:
+        if isinstance(detail, dict):
+            return {
+                k: ('[REDACTED]' if any(tok in k.casefold() for tok in ('token', 'secret', 'password', 'authorization', 'api_key', 'bearer'))
+                    else self._redact_secrets(v))
+                for k, v in detail.items()
+            }
+        if isinstance(detail, list):
+            return [self._redact_secrets(x) for x in detail]
+        if isinstance(detail, str):
+            return inspect_and_sanitize_untrusted_text(detail)['sanitized_text']
+        return detail
 
     def execute_operation(
         self,
@@ -377,11 +429,16 @@ class ConnectorCatalogAndSDK:
         if (spec.get('requires_approval') or is_mutating) and not approved:
             raise PermissionError(f'APPROVAL_REQUIRED for {connector_id}.{operation}')
 
-        # Dynamic SDK handler
+        # Dynamic SDK handler (checks revocation before AND after invocation so mid-flight revoke fails cleanly)
         if connector_id in self._sdk_handlers:
             res = self._sdk_handlers[connector_id](operation, params)
-            self._audit(connector_id, operation, 'succeeded', res)
-            return {'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': res}
+            with self._lock:
+                cur_spec = self._specs.get(connector_id, {})
+                if cur_spec.get('availability') == 'revoked':
+                    raise PermissionError(f'CONNECTOR_REVOKED_MID_OPERATION: {connector_id}')
+            sanitized = self._redact_secrets(res)
+            self._audit(connector_id, operation, 'succeeded', sanitized)
+            return {'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': sanitized}
 
         # Built-in local file / Obsidian / PDF / Office adapters
         if connector_id == 'connect.obsidian' and operation in ('search_vault', 'read_note', 'write_note'):

@@ -30,7 +30,8 @@ from backend.spatial.diagram_studio import (
 from backend.spatial.diorama_engine import AvatarMaterialProtectedError, apply_scene_material_or_diorama_mode
 from backend.spatial.generation_presets import methodology_candidate
 from backend.spatial.offline_glb import validate_offline_glb
-from backend.spatial.scene_document import import_presentation_plan_v1, validate_scene_document_v2
+from backend.spatial.patches import apply_scene_patch
+from backend.spatial.scene_document import SceneDocumentStore, import_presentation_plan_v1, validate_scene_document_v2
 
 
 def _unseen_planetary_gearbox_plan() -> dict:
@@ -155,6 +156,79 @@ class MagicPenAdvancedQualityTests(unittest.TestCase):
         # Illustrative vs measured fidelity check on SceneDocument v2
         doc_v2 = import_presentation_plan_v1(plan, document_id='gearbox-v2', source_id='unseen-cad')
         self.assertEqual(validate_scene_document_v2(doc_v2)['fidelity'], 'conceptual')
+
+    def test_five_domain_unseen_families_and_localized_repair(self) -> None:
+        """Verify Electronic, Architectural, Anatomical & Educational unseen assemblies + localized CAS repair."""
+        import tempfile
+        domain_plans = {
+            'electronic': {
+                'scene': {
+                    'objects': [
+                        {'id': 'pcb_main', 'shape': 'box', 'size': [4.2, 0.12, 3.0], 'position': [0, 0, 0], 'color': '#14532d', 'material': 'pcb', 'group': 'substrate'},
+                        {'id': 'vrm_heatsink', 'shape': 'box', 'size': [0.8, 0.9, 2.2], 'position': [-1.4, 0.5, 0], 'color': '#94a3b8', 'material': 'anodized', 'group': 'thermal'},
+                        {'id': 'cap_bank', 'shape': 'cylinder', 'size': [0.25, 0.4, 0.25], 'position': [0.9, 0.25, 0.4], 'color': '#38bdf8', 'material': 'aluminum', 'group': 'power'},
+                    ],
+                    'arrows': [{'from': 'vrm_heatsink', 'to': 'pcb_main', 'label': 'thermal_pad'}],
+                },
+            },
+            'architectural': {
+                'scene': {
+                    'objects': [
+                        {'id': 'plinth', 'shape': 'box', 'size': [6.0, 0.4, 4.0], 'position': [0, 0, 0], 'color': '#64748b', 'group': 'foundation'},
+                        {'id': 'skylight_roof', 'shape': 'box', 'size': [5.4, 0.18, 3.4], 'position': [0, 2.6, 0], 'color': '#bae6fd', 'material': 'glass', 'group': 'enclosure'},
+                    ],
+                    'arrows': [{'from': 'plinth', 'to': 'skylight_roof', 'label': 'truss_span'}],
+                },
+            },
+            'organic_anatomical': {
+                'scene': {
+                    'objects': [
+                        {'id': 'left_ventricle', 'shape': 'sphere', 'size': [1.6, 2.2, 1.4], 'position': [0, 0, 0], 'color': '#b91c1c', 'group': 'cardiac_chamber'},
+                        {'id': 'aortic_arch', 'shape': 'cylinder', 'size': [0.45, 1.6, 0.45], 'position': [0.1, 1.4, 0], 'color': '#dc2626', 'group': 'vessel'},
+                    ],
+                    'arrows': [{'from': 'left_ventricle', 'to': 'aortic_arch', 'label': 'ejection_tract'}],
+                },
+            },
+            'educational_scientific': {
+                'scene': {
+                    'objects': [
+                        {'id': 'pivot_base', 'shape': 'cylinder', 'size': [1.2, 0.3, 1.2], 'position': [0, 0, 0], 'color': '#334155', 'group': 'rig'},
+                        {'id': 'pendulum_arm', 'shape': 'box', 'size': [0.15, 2.2, 0.15], 'position': [0, 1.2, 0], 'color': '#f59e0b', 'group': 'oscillator'},
+                    ],
+                    'arrows': [{'from': 'pivot_base', 'to': 'pendulum_arm', 'label': 'hinge_axis'}],
+                },
+            },
+        }
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            store = SceneDocumentStore(Path(tmp) / 'scenes.db')
+            try:
+                for domain, raw in domain_plans.items():
+                    gate = run_deterministic_gate(raw, interior_bounds={'min': [-5, -1, -5], 'max': [5, 5, 5]})
+                    self.assertTrue(gate['passed'], f'{domain}: {gate}')
+                    doc = import_presentation_plan_v1(raw, document_id=f'unseen-{domain}', source_id='eval')
+                    self.assertEqual(doc['fidelity'], 'conceptual')
+                    created = store.create_document(doc)
+                    self.assertEqual(created['revision'], 1)
+                # Localized defect repair on architectural skylight without touching plinth
+                repaired = apply_scene_patch(store, {
+                    'document_id': 'unseen-architectural',
+                    'base_revision': 1,
+                    'operation_id': 'op-repair-skylight',
+                    'target_object_ids': ['skylight_roof'],
+                    'allowed_paths': ['transform.position'],
+                    'changes': [{
+                        'op': 'object.update',
+                        'object_id': 'skylight_roof',
+                        'fields': {'transform': {'position': [0.0, 2.2, 0.0]}},
+                    }],
+                })
+                self.assertEqual(repaired['revision'], 2)
+                fetched = store.get_document('unseen-architectural')
+                by_id = {o['id']: o for o in fetched['objects']}
+                self.assertEqual(by_id['plinth']['transform']['position'], [0.0, 0.0, 0.0])
+                self.assertEqual(by_id['skylight_roof']['transform']['position'], [0.0, 2.2, 0.0])
+            finally:
+                store.close()
 
     def test_glb_pbr_roundtrip_and_dynamic_diagram_roundtrip(self) -> None:
         glb = _build_pbr_gear_glb()
