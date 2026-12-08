@@ -570,6 +570,36 @@ export function mountScene(container, scene, {reducedMotion = false, onPick = ()
     const gfx = globalThis.Axx?.graphics || null;
     const ownerId = 'spatial-scene-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
     gfx?.setOwnerState(ownerId, 'INITIALIZE');
+    const trackResource = (kind, resource, estimatedBytes = 0, label = '') => {
+        if (!gfx || !resource) return null;
+        return gfx.acquire({
+            ownerId,
+            kind,
+            resource,
+            estimatedBytes,
+            disposeFn: null, // spatial-scene owns ordered WebGL teardown
+            label: label || kind,
+        })?.id || null;
+    };
+    const trackMesh = (id, mesh) => {
+        if (!gfx || !mesh) return;
+        const ids = [];
+        for (const g of mesh.userData?.geometries || []) {
+            const rid = trackResource('geometry', g, 0, `${id}:geo`);
+            if (rid) ids.push(rid);
+        }
+        for (const m of mesh.userData?.materials || []) {
+            const rid = trackResource('material', m, 0, `${id}:mat`);
+            if (rid) ids.push(rid);
+        }
+        mesh.userData._gfxResourceIds = ids;
+    };
+    const untrackMesh = mesh => {
+        if (!gfx || !mesh?.userData?._gfxResourceIds?.length) return;
+        for (const rid of mesh.userData._gfxResourceIds) gfx.release(rid, ownerId);
+        mesh.userData._gfxResourceIds = [];
+    };
+    const glbResourceIds = new Map();
     scene={...scene}; // interactive appearance never mutates the model's master recipe
     const canvas = document.createElement('canvas');
     const renderer = new THREE.WebGLRenderer({canvas, antialias: true, alpha: true}); // Throws when WebGL is unavailable.
@@ -590,14 +620,16 @@ export function mountScene(container, scene, {reducedMotion = false, onPick = ()
     const releaseGlb=root=>{const textures=new Set();root.traverse(m=>{if(m.geometry)m.geometry.dispose();for(const material of m.material?(Array.isArray(m.material)?m.material:[m.material]):[]){
         for(const value of Object.values(material))if(value?.isTexture)textures.add(value);material.dispose();}});for(const texture of textures){texture.source?.data?.close?.();texture.dispose();}};
     const environment=studioEnvironment(renderer);world.environment=environment.texture;
+    trackResource('renderTarget', environment.texture || environment, 0, 'studio-environment');
     const finishBank=createFinishTextures();
+    if (finishBank) trackResource('texture', finishBank, 128 * 128 * 4 * 10, 'finish-texture-bank');
     world.add(new THREE.HemisphereLight(0xf2f7ff, 0x182434, 0.85));
     const sun = new THREE.DirectionalLight(0xfffaf2, 2.25); sun.position.set(6, 10, 8); world.add(sun);
     const fill = new THREE.DirectionalLight(0xa6c5f2, 1.15); fill.position.set(-6, 4, 6); world.add(fill);
     const rim = new THREE.DirectionalLight(0x8ac4ff, 1.55); rim.position.set(-4, 6, -8); world.add(rim);
     const autoExplode=explodeVectors(scene.objects);
     for (const o of scene.objects) {
-        const mesh=objectMesh(o,autoExplode.get(o.id),null,preparedGeometry.get(o.id),finishBank);meshes.set(o.id,mesh);world.add(mesh);
+        const mesh=objectMesh(o,autoExplode.get(o.id),null,preparedGeometry.get(o.id),finishBank);meshes.set(o.id,mesh);world.add(mesh);trackMesh(o.id, mesh);
     }
     for (const a of scene.arrows || []) {
         const from = meshes.get(a.from).position, direction = meshes.get(a.to).position.clone().sub(from), length = direction.length();
@@ -730,7 +762,7 @@ export function mountScene(container, scene, {reducedMotion = false, onPick = ()
             '+': () => zoom(-.12), '=': () => zoom(-.12), '-': () => zoom(.12)};
         if (keys[e.key]) { e.preventDefault(); e.stopPropagation(); keys[e.key](); onChange(); }
     }, {signal});
-    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); onLost(); }, {signal});
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); gfx?.notifyContextLost(ownerId); onLost(); }, {signal});
 
     // Targets come from resting/exploded goals, never from positions caught mid-animation.
     const goal = m => m.userData.base.clone().addScaledVector(m.userData.explode, exploded||separated.has(m.userData.id) ? 1 : 0);
@@ -1062,6 +1094,8 @@ export function mountScene(container, scene, {reducedMotion = false, onPick = ()
             const result=await new GLTFLoader(manager).parseAsync(bytes.buffer,'');
             if(disposed){releaseGlb(result.scene);throw Error('Visor cerrado durante la carga');}
             glbRoots.set(assetId,result.scene);glbMetadata.set(assetId,verification);glbBytes+=verification.size_bytes;glbTexturePixels+=verification.texture_pixels;
+            const glbResId = trackResource('glb', result.scene, verification.size_bytes || 0, assetId);
+            if (glbResId) glbResourceIds.set(assetId, glbResId);
         },
         geometrySnapshot(options={}) {
             const encode = array => {
@@ -1147,17 +1181,17 @@ export function mountScene(container, scene, {reducedMotion = false, onPick = ()
             for(const id of [...guide.motions.keys()])stopMotion(id);  // meshes may be rebuilt: motions restart from the new rest pose
             for(const key of Object.keys(animations)){cancelAnimationFrame(animations[key]);delete animations[key];}
             const ids=new Set(next.objects.map(o=>o.id));
-            for(const [id,mesh] of meshes)if(!ids.has(id)){releaseObject(mesh);meshes.delete(id);hidden.delete(id);separated.delete(id);}
+            for(const [id,mesh] of meshes)if(!ids.has(id)){untrackMesh(mesh);releaseObject(mesh);meshes.delete(id);hidden.delete(id);separated.delete(id);}
             const nextExplode=explodeVectors(next.objects);
             for(const o of next.objects){
                 let mesh=meshes.get(o.id);
                 if(!mesh||mesh.userData.shape!==o.shape||mesh.userData.size!==sceneSignature(o)){
-                    if(mesh)releaseObject(mesh);
+                    if(mesh){untrackMesh(mesh);releaseObject(mesh);}
                     let glb=glbRoots.get(o.assetId);
                     if(glb&&o.normalizeGlb){glb=glb.clone(true);const box=new THREE.Box3().setFromObject(glb),extent=box.getSize(new THREE.Vector3());
                         const scale=2/Math.max(extent.x,extent.y,extent.z,1e-6),center=box.getCenter(new THREE.Vector3());
                         glb.scale.multiplyScalar(scale);glb.position.addScaledVector(center,-scale);glb.updateMatrixWorld(true);}
-                    mesh=objectMesh(o,nextExplode.get(o.id),glb,preparedGeometry.get(o.id),finishBank);meshes.set(o.id,mesh);world.add(mesh);
+                    mesh=objectMesh(o,nextExplode.get(o.id),glb,preparedGeometry.get(o.id),finishBank);meshes.set(o.id,mesh);world.add(mesh);trackMesh(o.id, mesh);
                     if(renderer.shadowMap.enabled)mesh.traverse(child=>{if(child.isMesh){child.castShadow=(child.material?.opacity??1)>.8;child.receiveShadow=true;}});
                 }
                 mesh.userData.base.fromArray(o.position);mesh.userData.explode.fromArray(o.explode||nextExplode.get(o.id)||[0,1.5,0]);
@@ -1178,7 +1212,7 @@ export function mountScene(container, scene, {reducedMotion = false, onPick = ()
             }
             bounds.makeEmpty();meshes.forEach(m=>bounds.expandByObject(m));bounds.getCenter(center);radius=Math.max(.5,bounds.getSize(new THREE.Vector3()).length()/2);syncLabels();if(scene.style)setStyle(scene.style);setSimulationTime(0);schedule();
             const usedAssets=new Set(next.objects.map(o=>o.assetId));for(const [id,root] of glbRoots)if(!usedAssets.has(id)){
-                releaseGlb(root);glbBytes-=glbMetadata.get(id).size_bytes;glbTexturePixels-=glbMetadata.get(id).texture_pixels;glbMetadata.delete(id);glbRoots.delete(id);}
+                releaseGlb(root);const glbResId=glbResourceIds.get(id);if(glbResId){gfx?.release(glbResId,ownerId);glbResourceIds.delete(id);}glbBytes-=glbMetadata.get(id).size_bytes;glbTexturePixels-=glbMetadata.get(id).texture_pixels;glbMetadata.delete(id);glbRoots.delete(id);}
         },
         qa(){render();return {objects:meshes.size,triangles:renderer.info.render.triangles,draw_calls:renderer.info.render.calls,
             geometries:renderer.info.memory.geometries,profile:scene.profile||'legacy',pixel_ratio:renderer.getPixelRatio(),
@@ -1241,6 +1275,7 @@ export function mountScene(container, scene, {reducedMotion = false, onPick = ()
             Object.values(animations).forEach(cancelAnimationFrame);cancelAnimationFrame(motionFrame);motionFrame=0;guide.motions.clear();guide.onFrame=null;guideLayer.innerHTML='';guideLayer.remove();
             cancelAnimationFrame(hoverFrame);hoverFrame=0;meshes.forEach(releaseObject);meshes.clear();glbRoots.forEach(releaseGlb);glbRoots.clear();glbMetadata.clear();arrows.forEach(a=>a?.dispose());arrows.length=0;world.environment=null;environment.dispose();finishBank?.dispose();normalMat.dispose();renderer.renderLists?.dispose?.();renderer.dispose();renderer.forceContextLoss();canvas.width=0;canvas.height=0;canvas.remove();labels.clear();annotations.replaceChildren();annotations.remove();tooltip.remove();
             if(contactFloor){contactFloor.geometry.dispose();contactFloor.material.dispose();contactFloor.removeFromParent();}sun.shadow.map?.dispose();
+            glbResourceIds.clear();
             gfx?.setOwnerState(ownerId, 'DISPOSED');
         },
     };
