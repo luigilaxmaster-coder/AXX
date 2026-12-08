@@ -2,9 +2,9 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-08",
-  "summary": "G0 completado (0 UNASSESSED: {'PARTIAL': 163, 'MISSING': 89, 'VERIFIED_INTEGRATION': 1, 'UNSUPPORTED': 3}) y G1 cerrado en candidato con af7de4f (autoridad por capacidad en todas las familias de adaptadores, custodia/readback/recuperacion y race fix en act_computer). Handoff BLOCKED hasta cerrar G2-G9, aceptacion nativa/fisica y vinculacion de binarios.",
+  "summary": "G0 (256/256, 0 UNASSESSED), G1 y convergencia central G2 cerrados en candidato hasta 10be887 (outbox transaccional/correlacion en EventHub, task_approvals SQLite, AttentionGuardian foreground, cost_ledger persistente en Acts, TierRouter en chat y contraste Phase 7 G8 25->0). Handoff sigue BLOCKED para G3-G9 y binarios.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Ejecutar G2 (outbox transaccional/correlacion en EventHub, convergencia CommandService/TaskGraph/Guardian/Budget/Tiers) y baseline Playwright/perf G8.",
+  "next_action": "Ejecutar G3 (flujo transversal e inedito multi-pilar con readback independiente) y G8 (Axx.graphics + telemetria FPS/VRAM).",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -13,7 +13,7 @@
     "environment": "Windows Python 3.12, 2026-12-05 America/Santo_Domingo",
     "flags": "No inspeccionados, secretos no leídos",
     "dirty_worktree": "Sí, preservado; ver checkpoint.md",
-    "candidate_base": "af7de4f8712c23ef1d211573aff4f2d22ffc8245 (G1-CAPABILITY-AUTHORITY + fix terminal act_computer; companion PASS 287 inputs)"
+    "candidate_base": "10be887b206e4b02b34813ed07a2bc5240ee7af1 (G2 convergence + G8 phase7 contrast 25->0; companion PASS 287 inputs)"
   },
   "branches": [
     "main/origin-main 10292f1583be1e4a7e8f56390fd5132077508ab8",
@@ -28,7 +28,10 @@
     "codex/axx-nexus-core-convergence 12094f74941c2a659b27172865cd62b35ea08951",
     "codex/axx-nexus-core-convergence b702c4cd81fce476385ce198c22c94cc7232a9c2",
     "codex/axx-nexus-core-convergence c8cb0d64eb25c80aa2a71ac9ab7e8be65ac28f95 (G1-JOURNAL-REPLAY)",
-    "codex/axx-nexus-core-convergence af7de4f8712c23ef1d211573aff4f2d22ffc8245 (G1-CAPABILITY-AUTHORITY)"
+    "codex/axx-nexus-core-convergence af7de4f8712c23ef1d211573aff4f2d22ffc8245 (G1-CAPABILITY-AUTHORITY)",
+    "codex/axx-nexus-core-convergence 4d60cbf7d49cf955995cfda7da2fe5e4618e746e (G2-CONNECT-AND-OUTBOX)",
+    "codex/axx-nexus-core-convergence ca84065a695c4f8723cd06e2d6d56ccadd831753 (G2-CONVERGENCE-GUARDIAN-BUDGET)",
+    "codex/axx-nexus-core-convergence 10be887b206e4b02b34813ed07a2bc5240ee7af1 (G8-PHASE7-CONTRAST)"
   ],
   "decisions": [
     "Reusar CommandService→ActionExecutor; no crear segundo executor.",
@@ -37,7 +40,8 @@
     "Preservar companion /v1, Android version, identidad TLS/device, operation IDs, grants y datos; migración aditiva.",
     "AttentionGuardian es focus/input guard, no Guardian universal.",
     "ADR-010: Autoridad tipada de tareas cubre todas las familias de CommandService y fija orden terminal antes de exponer estado.",
-    "BLOCKED hasta completar convergencia G2-G9, aceptacion nativa/fisica y recibos de release."
+    "BLOCKED hasta completar convergencia G2-G9, aceptacion nativa/fisica y recibos de release.",
+    "ADR-011: EventHub aporta outbox transaccional en SQLite y correlacion causal; task_approvals persisten en state.db; AttentionGuardian y TierRouter convergen en despacho/chat."
   ],
   "risks": [
     "P0 dirty shared worktree; staging/checkout/merge puede capturar o perder cambios.",
@@ -49,10 +53,10 @@
     "P2 31 benchmarks no prueban paridad."
   ],
   "blockers": [
-    "163 requisitos PARTIAL, 89 MISSING y 3 UNSUPPORTED (C-018..C-020) documentados para G2-G9.",
-    "Faltan outbox transaccional, correlacion causal y unificacion Guardian/Budget/Tiers en G2.",
+    "163 requisitos PARTIAL, 89 MISSING y 3 UNSUPPORTED (C-018..C-020) con brechas G3-G9 pendientes.",
+    "Faltan pruebas transversales G3 (flujo inedito multi-pilar) y cableado de Axx.graphics / telemetria FPS en G8.",
     "Sin recibo de binarios Windows/Android vinculado al candidato ni aceptacion fisica.",
-    "Sin evidencia completa de proveedor, holdout visual G8, rendimiento y soak funcional."
+    "Sin evidencia completa de proveedores externos (G5), capacidades de producto (G6) ni soak de estabilidad (G7)."
   ],
   "evidence_refs": [
     "docs/nexus-audit/test-ledger.json",
@@ -73,7 +77,8 @@
     "docs/nexus/ANTIGRAVITY_TAKEOVER.md SHA256 7235501FE232749D016792F1C1CD6432FEFE85404EBDB43F211786B0CD7E1FEB",
     "docs/nexus-audit/evidence/genesis-g1-authority-all-companion.json",
     "docs/nexus/GENESIS_BACKLOG.json",
-    "docs/nexus/GENESIS_CHECKPOINT.md"
+    "docs/nexus/GENESIS_CHECKPOINT.md",
+    "docs/nexus-audit/evidence/genesis-g2-g8-companion.json"
   ],
   "added_requirements": [],
   "requirements": [
@@ -3538,13 +3543,17 @@
       "id": "I-001",
       "status": "PARTIAL",
       "code_refs": [
-        "backend/agents/events.py#validate_runtime_event"
+        "backend/agents/events.py#validate_runtime_event",
+        "backend/connect/http_api.py#ConnectHTTP"
       ],
       "test_refs": [
-        "backend/tests/test_omnis_events.py"
+        "backend/tests/test_omnis_events.py",
+        "backend/tests/test_g2_connect_and_outbox.py",
+        "backend/tests/test_g2_convergence.py"
       ],
       "evidence_refs": [
-        "GENESIS-G1-REGRESSION"
+        "GENESIS-G1-REGRESSION",
+        "GENESIS-G2-CONVERGENCE-REGRESSION"
       ],
       "dependencies": [],
       "finding": "RuntimeEvent valida la estructura y fija schema_version 1.0. Los fixtures rechazan sobres y payloads inválidos.",
@@ -3775,15 +3784,20 @@
       "status": "PARTIAL",
       "code_refs": [
         "backend/agents/routines.py#AutonomousRoutineService.tick_due_routines",
-        "backend/agents/routines.py#AutonomousRoutineService.reconcile_on_startup"
+        "backend/agents/routines.py#AutonomousRoutineService.reconcile_on_startup",
+        "backend/agents/orchestrator.py#dispatch_approved_task",
+        "backend/commands.py#CommandService.execute"
       ],
       "test_refs": [
         "backend/tests/test_team_lifecycle.py",
-        "backend/tests/test_phase13_routines_governor_remote_and_http.py"
+        "backend/tests/test_phase13_routines_governor_remote_and_http.py",
+        "backend/tests/test_g2_connect_and_outbox.py",
+        "backend/tests/test_g2_convergence.py"
       ],
       "evidence_refs": [
         "GENESIS-CANCEL-REGRESSION",
-        "GENESIS-COGNITION"
+        "GENESIS-COGNITION",
+        "GENESIS-G2-CONVERGENCE-REGRESSION"
       ],
       "dependencies": [],
       "finding": "Fixture inicia el scheduler y verifica preservación de slot completado al repetir trigger. El servicio tiene conciliación de inicio.",
@@ -3875,13 +3889,18 @@
       "code_refs": [
         "backend/agents/continuity.py#save",
         "backend/agents/continuity.py#reconcile",
-        "backend/agents/events.py#EventHub.load_checkpoint"
+        "backend/agents/events.py#EventHub.load_checkpoint",
+        "backend/agents/task_graph.py#upsert_approval_in_tx",
+        "backend/agents/events.py#EventHub.flush_outbox"
       ],
       "test_refs": [
-        "backend/tests/test_omnis_continuity.py"
+        "backend/tests/test_omnis_continuity.py",
+        "backend/tests/test_g2_connect_and_outbox.py",
+        "backend/tests/test_g2_convergence.py"
       ],
       "evidence_refs": [
-        "GENESIS-G1-REGRESSION"
+        "GENESIS-G1-REGRESSION",
+        "GENESIS-G2-CONVERGENCE-REGRESSION"
       ],
       "dependencies": [],
       "finding": "Checkpoint de misión persiste con hash, vuelve a abrir y preserva trabajo verificado y presupuesto en fixtures locales.",
@@ -3940,13 +3959,18 @@
       "status": "PARTIAL",
       "code_refs": [
         "backend/agents/events.py#EventHub.publish_event",
-        "backend/agents/events.py#EventHub.replay_sse"
+        "backend/agents/events.py#EventHub.replay_sse",
+        "backend/agents/events.py#EventHub.enqueue_outbox",
+        "backend/agents/orchestrator.py#request_human_approval"
       ],
       "test_refs": [
-        "backend/tests/test_omnis_events.py"
+        "backend/tests/test_omnis_events.py",
+        "backend/tests/test_g2_connect_and_outbox.py",
+        "backend/tests/test_g2_convergence.py"
       ],
       "evidence_refs": [
-        "G01-CORE"
+        "G01-CORE",
+        "GENESIS-G2-CONVERGENCE-REGRESSION"
       ],
       "dependencies": [],
       "finding": "Fixtures multiproceso comprueban dedupe, rollback de secuencia, replay y gaps.",
@@ -4022,14 +4046,19 @@
       "code_refs": [
         "backend/mobile/gateway.py",
         "backend/commands.py",
-        "backend/agents/continuity.py"
+        "backend/agents/continuity.py",
+        "backend/commands.py#CommandService.prepare",
+        "backend/server.py#do_POST"
       ],
       "test_refs": [
         "backend/tests/test_mobile_mission_flow.py",
-        "backend/tests/test_omnis_continuity.py"
+        "backend/tests/test_omnis_continuity.py",
+        "backend/tests/test_g2_connect_and_outbox.py",
+        "backend/tests/test_g2_convergence.py"
       ],
       "evidence_refs": [
-        "G01-CORE"
+        "G01-CORE",
+        "GENESIS-G2-CONVERGENCE-REGRESSION"
       ],
       "dependencies": [],
       "finding": "Se observó continuación por chat compartido y recuperación de checkpoint con receipts previos.",
@@ -4481,16 +4510,21 @@
         "backend/inference/budget.py",
         "backend/agents/resource_governor.py",
         "backend/inference/tier_router.py",
-        "backend/inference/router.py"
+        "backend/inference/router.py",
+        "backend/agents/act_inference.py#ActInferenceService.usage_from_result",
+        "backend/server.py#do_POST"
       ],
       "test_refs": [
         "backend/tests/test_inference_budget.py",
         "backend/tests/test_spend_reservations.py",
         "backend/tests/test_mission_model_budget.py",
-        "backend/tests/test_phase13_routines_governor_remote_and_http.py"
+        "backend/tests/test_phase13_routines_governor_remote_and_http.py",
+        "backend/tests/test_g2_connect_and_outbox.py",
+        "backend/tests/test_g2_convergence.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-G2-CONVERGENCE-REGRESSION"
       ],
       "dependencies": [],
       "finding": "Inspección D-017 (Presupuesto simple): archivos=5, pruebas=4. Símbolos: SpendBudget, DEFAULT_LIMIT_USD, BUDGET_MODES, InferenceCostGate, ResourceGovernor.RESOURCE_PROFILES, IntelligenceTierRouter.",
@@ -5386,13 +5420,13 @@
         "G1"
       ],
       "tests": [
-        "restart",
-        "fault",
-        "UNKNOWN",
-        "revocation"
+        "backend/tests/test_g2_connect_and_outbox.py",
+        "backend/tests/test_g2_convergence.py",
+        "backend/tests/test_omnis_events.py",
+        "backend/tests/test_task_graph_and_superpowers.py"
       ],
       "blockers": [
-        "atomicidad no verificada"
+        "Convergencia local TaskGraph/EventHub/Outbox/Approvals/Guardian/Budget/Tier cerrada en candidato; validacion con canales externos y binarios pasa a G5/G7/G9."
       ]
     },
     {
@@ -5650,10 +5684,9 @@
       "checkpoint": "docs/nexus-audit/checkpoint.md y test-ledger",
       "requirement_ids": [],
       "files": [
-        "1.AXX/scripts/notch/*",
-        "1.AXX/scripts/agents/*",
-        "src-tauri/src/*",
-        "mobile/*"
+        "1.AXX/scripts/phase7-ui.css",
+        "1.AXX/scripts/graphics-resource-manager.js",
+        "1.AXX/scripts/spatial-scene.js"
       ],
       "dependencies": [
         "G3",
@@ -5661,8 +5694,7 @@
         "G7"
       ],
       "tests": [
-        "native visual/function",
-        "companion"
+        "1.AXX/scripts/phase7-ui-harness.cjs"
       ],
       "blockers": [
         "Notch dirty aislado"

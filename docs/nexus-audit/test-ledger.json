@@ -839,6 +839,82 @@
       "log_ref": "build/nexus-integration/genesis-g1-authority-all-companion.log",
       "log_sha256": "2d479df03a8f9b0f1f62ce688ae0d4e1ab51b940997336a9e25c96f6c7843bd6",
       "limitations": "Paired source checks with hashed inputs. Physical Android, installed Windows binary, live provider, performance and soak acceptance remain separate."
+    },
+    {
+      "id": "GENESIS-G2-CONNECT-OUTBOX",
+      "command": "$env:NO_PROXY='127.0.0.1,localhost'; python -m unittest backend.tests.test_g2_connect_and_outbox backend.tests.test_g1_capability_authority backend.tests.test_acts_http_admission backend.tests.test_multiagent_orchestration backend.tests.test_omnis_events backend.tests.test_task_graph_and_superpowers backend.tests.test_evolution3_full_functional_audit -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "4d60cbf7d49cf955995cfda7da2fe5e4618e746e",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10 (NO_PROXY=127.0.0.1,localhost)",
+      "level": "SOURCE_INTEGRATION",
+      "status": "PASS",
+      "counts": {
+        "ran": 74,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g2-connect-outbox.log",
+      "log_sha256": "8c9898ea81f0cbd8386ee499ccee53aa0a75bd8455568199c298d2ed4237318c",
+      "limitations": "Local SQLite/HTTP fixtures; verifies ConnectHTTP provider=None, EventHub transactional outbox + causal correlation + secret redaction, and durable task_approvals across restart."
+    },
+    {
+      "id": "GENESIS-G2-CONVERGENCE-REGRESSION",
+      "command": "$env:NO_PROXY='127.0.0.1,localhost'; python -m unittest backend.tests.test_g2_convergence backend.tests.test_g2_connect_and_outbox backend.tests.test_g1_capability_authority backend.tests.test_acts_http_admission backend.tests.test_acts_inference backend.tests.test_act_computer backend.tests.test_unified_execution backend.tests.test_task_graph_and_superpowers backend.tests.test_multiagent_orchestration backend.tests.test_omnis_events backend.tests.test_omnis_streaming_and_tiers backend.tests.test_background_workspaces backend.tests.test_phase13_routines_governor_remote_and_http backend.tests.test_evolution3_full_functional_audit -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "ca84065a695c4f8723cd06e2d6d56ccadd831753",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10 (NO_PROXY=127.0.0.1,localhost)",
+      "level": "SOURCE_INTEGRATION",
+      "status": "PASS",
+      "counts": {
+        "ran": 118,
+        "skipped": 3
+      },
+      "log_ref": "build/nexus-integration/genesis-g2-convergence-regression.log",
+      "log_sha256": "c2adfae4ca0978f0858a270fa4d56403a6501579ea34019adb4c6aaea79f16af",
+      "limitations": "3 env-gated tests skipped (AXX_REAL_COMPUTER=1, AXX_REAL_CODEX=1, reachable Ollama multi-model). Verifies AttentionGuardian foreground gate, SQLite Act spend persistence, TierRouter chat, and correlation_id."
+    },
+    {
+      "id": "GENESIS-G8-PHASE7-CONTRAST",
+      "command": "node 1.AXX/scripts/phase7-ui-harness.cjs contrast && node 1.AXX/scripts/phase7-ui-harness.cjs test",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "10be887b206e4b02b34813ed07a2bc5240ee7af1",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Headless Chromium (Playwright) over 1.AXX static fixture",
+      "level": "SOURCE_BROWSER_UI",
+      "status": "PASS",
+      "counts": {
+        "contrast_below_threshold": 0,
+        "views_checked": 18,
+        "ui_checks_passed": 31
+      },
+      "log_ref": "build/nexus-integration/g8-phase7-contrast-after.log",
+      "log_sha256": "68bc26770b3970101ae4c875dc9b414733458db018211783b8b703d5e329b489",
+      "limitations": "Headless browser DOM/WCAG fixture (25 -> 0 violations without altering protected mobile/design-baseline.json assets); packaged WebView2 visual acceptance remains separate."
+    },
+    {
+      "id": "GENESIS-G2-G8-COMPANION",
+      "command": "python scripts/validate_companion.py --output build/nexus-integration/genesis-g2-g8-companion.json",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "10be887b206e4b02b34813ed07a2bc5240ee7af1",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10 (NO_PROXY=127.0.0.1,localhost)",
+      "level": "SOURCE_COMPATIBILITY",
+      "status": "PASS",
+      "counts": {
+        "contract_ran": 15,
+        "renderer_build_exit": 0,
+        "backend_ran": 155,
+        "backend_skipped": 1,
+        "browser_ran": 89,
+        "desktop_file_selector_ran": 8,
+        "hashed_inputs": 287
+      },
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-g2-g8-companion.json",
+      "receipt_sha256": "a44ff3039f398d4f628b631ba20f6e9dfabcde7e15fb984e0f1563c6212e2fc4",
+      "log_ref": "build/nexus-integration/genesis-g2-g8-companion.log",
+      "log_sha256": "21f72f5aa9c49deedd907b833d35fe7c3072429ded5f5a61ddb33668ff9a4899",
+      "limitations": "Paired source checks with hashed inputs including all 10 mobile/design-baseline.json artifacts. Native WebView2/Android/live provider acceptance remain separate."
     }
   ]
 }

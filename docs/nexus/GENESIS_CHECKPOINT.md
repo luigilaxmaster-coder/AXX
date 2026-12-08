@@ -34,3 +34,9 @@
 - Verificación post-fix sobre `af7de4f`: regresión G1 (12 módulos) `119/119 OK` (`3` omitidas por entorno/opt-in), `backend/actions/tests` `41/41 OK`, y gate companion PASS sobre 287 entradas (`contract 15`, `renderer_build 0`, `backend 155 / 1 skip`, `browser 89`, `desktop file selector 8`, recibo `docs/nexus-audit/evidence/genesis-g1-authority-all-companion.json`).
 - Trazabilidad `G0` completada al 100% (`256/256` requisitos evaluados, `0 UNASSESSED`): **1 `VERIFIED_INTEGRATION`** (`F-061`), **163 `PARTIAL`**, **89 `MISSING`**, **3 `UNSUPPORTED`** (`C-018`..`C-020`). `handoff.json` validado con `validate_handoff.py` (`STRUCTURE_VALID · 256 requisitos base · decisión: BLOCKED` mientras sigan abiertas `G2–G9`, aceptación nativa/física y vinculación de binarios).
 - Desbloqueado y en curso **`G2`** (`G2-CONNECT-AND-OUTBOX` -> `G2-CONVERGENCE-GUARDIAN-BUDGET`) junto con baseline visual/rendimiento **`G8`**.
+
+### Cierre de G2 y avance inicial de G8 (`4d60cbf`, `ca84065`, `10be887`) — 8 de diciembre de 2026
+
+- Commits integrados: `4d60cbf` (`G2-CONNECT-AND-OUTBOX`), `ca84065` (`G2-CONVERGENCE-GUARDIAN-BUDGET` -> **`G2 DONE`**) y `10be887` (`G8-PHASE7-CONTRAST`: 25 -> 0 fallos WCAG sin alterar hashes de `mobile/design-baseline.json`).
+- Pruebas verificadas: `GENESIS-G2-CONNECT-OUTBOX` (`74/74 OK`), `GENESIS-G2-CONVERGENCE-REGRESSION` (`118/118 OK`, `3` omitidas por entorno/opt-in), `GENESIS-G8-PHASE7-CONTRAST` (`0` brechas en `18` vistas claro/oscuro, `31/31 OK`) y `GENESIS-G2-G8-COMPANION` PASS (`docs/nexus-audit/evidence/genesis-g2-g8-companion.json`).
+- Desbloqueado y en curso **`G3`** (`G3-CROSS-SYSTEM-UNSEEN`) junto con **`G8-GRAPHICS-AND-PERF-TELEMETRY`**.

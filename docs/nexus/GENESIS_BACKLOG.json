@@ -20,21 +20,21 @@
     },
     {
       "id": "G2",
-      "state": "RUNNING",
+      "state": "DONE",
       "dependencies": [
         "G0",
         "G1"
       ],
-      "next": "Implement Connect null-provider guard, EventHub transactional outbox + causal correlation, unified TaskGraph/CommandService/Orchestrator persistence, and AttentionGuardian/Budget/Tier convergence."
+      "next": "Complete on candidate: ConnectHTTP null guard, EventHub transactional outbox + correlation, durable task_approvals, AttentionGuardian foreground, persistent Act budget, and TierRouter chat."
     },
     {
       "id": "G3",
-      "state": "TODO",
+      "state": "RUNNING",
       "dependencies": [
         "G1",
         "G2"
       ],
-      "next": "Run the authorized cross-system fixture and a second unseen workflow with independent readback."
+      "next": "Run cross-system fixture + new unseen multi-pillar workflow with independent readback and recovery."
     },
     {
       "id": "G4",
@@ -76,14 +76,14 @@
     },
     {
       "id": "G8",
-      "state": "TODO",
+      "state": "RUNNING",
       "dependencies": [
         "G3",
         "G4",
         "G6",
         "G7"
       ],
-      "next": "Measure and review the original AXX visual system across surfaces and hardware."
+      "next": "Wire Axx.graphics GPU resource governance and FPS/RAM telemetry after Phase 7 contrast remediation (25 -> 0)."
     },
     {
       "id": "G9",
@@ -262,7 +262,7 @@
     },
     {
       "id": "G2-CONNECT-AND-OUTBOX",
-      "state": "RUNNING",
+      "state": "DONE",
       "owner": "candidate integrator",
       "dependencies": [
         "G0",
@@ -286,11 +286,15 @@
       "budget": "Local SQLite and HTTP fixtures",
       "acceptance": "Zero AttributeError when provider=None; state transitions commit atomically with outbox rows; restarts preserve approval state and flush gapless SSE seq.",
       "evidence": "docs/nexus-audit/test-ledger.json",
-      "rollback": "Revert unit commit; additive SQLite columns/tables remain harmless."
+      "rollback": "Revert unit commit; additive SQLite columns/tables remain harmless.",
+      "commit": "4d60cbf7d49cf955995cfda7da2fe5e4618e746e",
+      "evidence_ids": [
+        "GENESIS-G2-CONNECT-OUTBOX"
+      ]
     },
     {
       "id": "G2-CONVERGENCE-GUARDIAN-BUDGET",
-      "state": "TODO",
+      "state": "DONE",
       "owner": "candidate integrator",
       "dependencies": [
         "G2-CONNECT-AND-OUTBOX"
@@ -318,7 +322,86 @@
       "budget": "Local fixtures",
       "acceptance": "Correlated traces cross chat/mobile/telegram/commands; foreground blocked when busy/denied; spend persists accurately; REFLEX incurs zero remote calls.",
       "evidence": "docs/nexus-audit/test-ledger.json",
-      "rollback": "Revert unit commit while keeping journals intact."
+      "rollback": "Revert unit commit while keeping journals intact.",
+      "commit": "ca84065a695c4f8723cd06e2d6d56ccadd831753",
+      "evidence_ids": [
+        "GENESIS-G2-CONVERGENCE-REGRESSION",
+        "GENESIS-G2-G8-COMPANION"
+      ]
+    },
+    {
+      "id": "G8-PHASE7-CONTRAST",
+      "state": "DONE",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "G0"
+      ],
+      "requirements": [
+        "D-015"
+      ],
+      "files": [
+        "1.AXX/scripts/phase7-ui.css"
+      ],
+      "effect": "Eliminate all 25 WCAG contrast gaps across light and dark views without modifying protected mobile/design-baseline.json hashes.",
+      "budget": "Headless Playwright static harness",
+      "acceptance": "0 contrast defects across 18 views and 31/31 phase7-ui checks PASS; companion contract passes baseline hash verification.",
+      "commit": "10be887b206e4b02b34813ed07a2bc5240ee7af1",
+      "evidence": "docs/nexus-audit/test-ledger.json",
+      "evidence_ids": [
+        "GENESIS-G8-PHASE7-CONTRAST",
+        "GENESIS-G2-G8-COMPANION"
+      ],
+      "rollback": "git revert 10be887"
+    },
+    {
+      "id": "G3-CROSS-SYSTEM-UNSEEN",
+      "state": "RUNNING",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "G1-JOURNAL-REPLAY",
+        "G1-CAPABILITY-AUTHORITY",
+        "G2-CONVERGENCE-GUARDIAN-BUDGET"
+      ],
+      "requirements": [
+        "I-001",
+        "I-015",
+        "I-021",
+        "D-019",
+        "F-061",
+        "F-062"
+      ],
+      "files": [
+        "backend/tests/test_three_pillars_integration.py",
+        "backend/tests/test_g3_cross_system_unseen.py"
+      ],
+      "effect": "Execute an unseen multi-pillar mission across Chat/Orchestrator, Code Studio worktree, Magic Pen/Spatial asset, and File/Command artifact with correlated outbox events and independent SHA-256 readback.",
+      "budget": "Local SQLite, Git, Playwright, CAD/File fixtures",
+      "acceptance": "End-to-end unseen multi-pillar flow passes with causal correlation, scope revocation blocking replay, and crash recovery preserving verified prefix.",
+      "evidence": "docs/nexus-audit/test-ledger.json",
+      "rollback": "Revert G3 test/wiring commit cleanly."
+    },
+    {
+      "id": "G8-GRAPHICS-AND-PERF-TELEMETRY",
+      "state": "RUNNING",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "G8-PHASE7-CONTRAST"
+      ],
+      "requirements": [
+        "D-015",
+        "I-002",
+        "K-019"
+      ],
+      "files": [
+        "1.AXX/scripts/spatial-scene.js",
+        "1.AXX/scripts/graphics-resource-manager.js",
+        "1.AXX/scripts/adaptive-performance-engine.js"
+      ],
+      "effect": "Wire Three.js geometries, materials, textures, and disposal lifecycle in spatial-scene.js into Axx.graphics without altering protected baseline hashes, and measure real FPS/heap budget compliance in headless Chromium.",
+      "budget": "Local Playwright performance harness",
+      "acceptance": "spatial-scene objects register/dispose via Axx.graphics without leaks across scene reloads; Playwright benchmark records frame timing and memory telemetry.",
+      "evidence": "docs/nexus-audit/test-ledger.json",
+      "rollback": "Revert G8 graphics wiring commit cleanly."
     }
   ]
 }
