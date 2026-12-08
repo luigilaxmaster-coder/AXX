@@ -421,6 +421,140 @@ class PlatformGovernanceTests(unittest.TestCase):
         )
         self.assertTrue(health_tool['output']['governance']['secret_log_filter_active'])
 
+    def test_security_hardening_migration_concurrency_spoof_retention_and_restart(self) -> None:
+        import sqlite3
+        # 1. Identity Broker: reject substring/subdomain spoof, non-ASCII homoglyph, and control/bidi characters
+        with self.assertRaises(IdentityBindingError):
+            self.rt.governance.verify_route_identity(
+                route_id='mail-work',
+                provider_id='smtp-corp',
+                account_ref='acct-work-1',
+                target_recipient='victim@corp.example.attacker.com',
+            ) if self.rt.governance.bind_identity_route(
+                route_id='mail-work',
+                provider_id='smtp-corp',
+                account_ref='acct-work-1',
+                recipient_scope='@corp.example',
+            ) else None
+        with self.assertRaises(IdentityBindingError):
+            self.rt.governance.verify_route_identity(
+                route_id='mail-work',
+                provider_id='smtp-corp',
+                account_ref='acct-work-1',
+                target_recipient='alice@evil-corp.example',
+            )
+        with self.assertRaises(IdentityBindingError):
+            self.rt.governance.verify_route_identity(
+                route_id='mail-work',
+                provider_id='smtp-corp',
+                account_ref='acct-work-1',
+                target_recipient='alice@\u0441orp.example',  # Cyrillic es homoglyph
+            )
+        with self.assertRaises(IdentityBindingError):
+            self.rt.governance.verify_route_identity(
+                route_id='mail-work',
+                provider_id='smtp-corp',
+                account_ref='acct-work-1',
+                target_recipient='alice@corp.example\u202e',
+            )
+
+        # 2. Multi-tenant project isolation & 10-thread CAS contention
+        p_a = self.rt.governance.blackboard_put(
+            key='shared/state', value={'p': 'A'}, owner_agent='a1', grant_scope='s1', expected_revision=0, project_id='proj-A',
+        )
+        p_b = self.rt.governance.blackboard_put(
+            key='shared/state', value={'p': 'B'}, owner_agent='b1', grant_scope='s1', expected_revision=0, project_id='proj-B',
+        )
+        self.assertEqual(p_a['revision'], 1)
+        self.assertEqual(p_b['revision'], 1)
+        self.assertEqual(self.rt.governance.blackboard_get('shared/state', project_id='proj-A')['value'], {'p': 'A'})
+        self.assertEqual(self.rt.governance.blackboard_get('shared/state', project_id='proj-B')['value'], {'p': 'B'})
+
+        barrier = threading.Barrier(10)
+        results: list[str] = []
+        lock = threading.Lock()
+        def _contend(idx: int) -> None:
+            barrier.wait(timeout=5)
+            try:
+                self.rt.governance.blackboard_put(
+                    key='shared/state', value={'winner': idx}, owner_agent=f'w-{idx}', grant_scope='s1',
+                    expected_revision=1, project_id='proj-A',
+                )
+                with lock:
+                    results.append('ok')
+            except BlackboardRevisionError:
+                with lock:
+                    results.append('conflict')
+
+        threads = [threading.Thread(target=_contend, args=(i,)) for i in range(10)]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join(timeout=5)
+        self.assertEqual(results.count('ok'), 1)
+        self.assertEqual(results.count('conflict'), 9)
+        self.assertEqual(self.rt.governance.blackboard_get('shared/state', project_id='proj-A')['revision'], 2)
+
+        # 3. Secret redaction in exceptions + logging throughput & non-string record robustness
+        def _secret_boom():
+            raise RuntimeError('upstream rejected Authorization: Bearer super_secret_999 token=abc123456')
+        with self.assertRaises(RuntimeError):
+            self.rt.governance.execute_with_breaker('conn-sec', _secret_boom, failure_threshold=2)
+        breakers = {b['connector_id']: b for b in self.rt.governance.list_circuit_breakers()}
+        self.assertNotIn('super_secret_999', breakers['conn-sec']['last_error'])
+        self.assertNotIn('abc123456', breakers['conn-sec']['last_error'])
+
+        # Logging benchmark + non-string/dict args tolerance
+        probe_log = logging.getLogger('axx.sec.perf')
+        probe_log.setLevel(logging.INFO)
+        rec_non_str = logging.LogRecord('axx.sec.perf', logging.INFO, '', 0, {'token': 'sk-1234567890abcdef12345'}, None, None)
+        self.assertNotIn('sk-1234567890abcdef12345', rec_non_str.getMessage())
+        t0 = time.perf_counter()
+        rec_cached = logging.LogRecord('axx.sec.perf', logging.INFO, '', 0, 'clean message %s %d', ('alpha', 7), None)
+        for _ in range(1000):
+            rec_cached.getMessage()
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        self.assertLess(elapsed_ms, 50.0)
+
+        # 4. Persistence across SQLite reopen + retention purge + legacy v1->v2 migration
+        self.rt.governance.record_health_probe(capability_id='persist.cap', ok=True, latency_ms=11.0, ttl_seconds=300.0)
+        reopened = PlatformGovernanceManager(self.rt.governance.db_path)
+        try:
+            caps = {c['capability_id']: c for c in reopened.health_matrix()['capabilities']}
+            self.assertIn('persist.cap', caps)
+            self.assertGreaterEqual(len(reopened.get_schema_migrations()), 2)
+            # Retention purge of aged/revoked blackboard entries
+            reopened.blackboard_revoke_scope('s1', project_id='proj-B')
+            purged = reopened.enforce_retention(max_blackboard_age_seconds=-1.0, dry_run=False)
+            self.assertGreaterEqual(purged['purged_expired_blackboard'], 1)
+        finally:
+            reopened.close()
+
+        # Legacy v1 nexus_blackboard without project_id migrates automatically preserving existing rows
+        legacy_db = self.work / 'legacy_v1.db'
+        con = sqlite3.connect(legacy_db)
+        con.executescript('''
+            CREATE TABLE nexus_blackboard (
+                bb_key TEXT PRIMARY KEY,
+                value_json TEXT NOT NULL,
+                revision INTEGER NOT NULL,
+                owner_agent TEXT NOT NULL,
+                grant_scope TEXT NOT NULL,
+                revoked INTEGER NOT NULL DEFAULT 0,
+                updated_at REAL NOT NULL
+            );
+            INSERT INTO nexus_blackboard VALUES ('legacy/k1', '{"ok":true}', 3, 'legacy-agent', 'scope.legacy', 0, 1000.0);
+        ''')
+        con.commit()
+        con.close()
+        migrated = PlatformGovernanceManager(legacy_db)
+        try:
+            got_legacy = migrated.blackboard_get('legacy/k1')
+            self.assertEqual((got_legacy['revision'], got_legacy['value']), (3, {'ok': True}))
+            self.assertEqual([m['version'] for m in migrated.get_schema_migrations()], [1, 2])
+        finally:
+            migrated.close()
+
 
 if __name__ == '__main__':
     unittest.main()

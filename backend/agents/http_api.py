@@ -34,10 +34,11 @@ from backend.agents.nexus_runtime import NexusCognitiveRuntime
 from backend.agents.platform_governance import (
     BlackboardRevisionError,
     CircuitOpenError,
+    LifecycleManagerRegistry,
     PlatformGovernanceManager,
     install_global_secret_redaction_filter,
 )
-from backend.connect.connectors import ConnectorCatalogAndSDK
+from backend.connect.connectors import ConnectorCatalogAndSDK, ConnectorConflictError, ConnectorRateLimitError
 from backend.agents.evolution_engine import EvolutionEngine
 from backend.agents.self_development import SelfDevelopmentPipeline
 from backend.agents.engineering_supervisor import EngineeringSupervisor
@@ -55,7 +56,7 @@ from backend.agents.routines import AutonomousRoutineService
 from backend.agents.superpowers import IndependentVerifierService
 from backend.agents.task_graph import TaskGraphEngine, TaskGraphError, TERMINAL_TASK_STATES
 from backend.code_studio.artifact_link import CodeArtifactLinkService
-from backend.code_studio.context import CodeContextService, parse_model_edits
+from backend.code_studio.context import CodeContextService, parse_model_edits, stage_multifile_hunk_preview, suggest_inline_fim
 from backend.code_studio.debug_adapters import DebugAdapterManager
 from backend.code_studio.git_workspace import GitWorkspaceService
 from backend.code_studio.indexer import CodeStructuralIndexer
@@ -217,11 +218,28 @@ class EvolutionHttpRuntime:
         self.evolution = EvolutionEngine(omnis_db)
         self.self_dev = SelfDevelopmentPipeline(omnis_db)
         self.supervisor = EngineeringSupervisor(self.base_dir / 'infinity_supervisor.db')
-        self.connectors = ConnectorCatalogAndSDK(omnis_db, allowed_roots=[self.base_dir])
         self.governance = PlatformGovernanceManager(omnis_db)
         install_global_secret_redaction_filter()
+        self.lifecycle = LifecycleManagerRegistry()
+        self.connectors = ConnectorCatalogAndSDK(omnis_db, allowed_roots=[self.base_dir], governance=self.governance)
         self.nexus = NexusCognitiveRuntime(self, allowed_roots=[self.base_dir])
         self.nexus.connector_registry = self.connectors
+        for wid, svc in (
+            ('live_guide', self.live_guide),
+            ('intelligence', self.intelligence),
+            ('sentinel', self.sentinel),
+            ('code_lsp', self.code_lsp),
+            ('code_dap', self.code_dap),
+            ('nexus', self.nexus),
+            ('remote', self.remote),
+            ('connectors', self.connectors),
+            ('supervisor', self.supervisor),
+            ('autopilot', self.autopilot),
+            ('evolution', self.evolution),
+            ('routines', self.routines),
+        ):
+            close_cb = getattr(svc, 'close', None)
+            self.lifecycle.register_worker(wid, kind='runtime_service', stop_fn=close_cb if callable(close_cb) else None)
         if self.chat_store is not None and hasattr(self.chat_store, 'register_forget_hook'):
             self.chat_store.register_forget_hook(self.nexus.competitive.forget_conversation)
 
@@ -296,30 +314,19 @@ class EvolutionHttpRuntime:
                     event.set()
 
     def close(self) -> None:
-        self.live_guide.close()
-        self.intelligence.close()
-        self.sentinel.close()
         with self.team_lock:
             for event in self.team_cancellations.values():
                 event.set()
-        self.code_lsp.close()
-        self.code_dap.close()
+        self.lifecycle.drain_and_shutdown()
         for svc in (
-            self.nexus,
             self.governance,
-            self.remote,
-            self.connectors,
-            self.supervisor,
-            self.autopilot,
             self.mutable_handoff,
-            self.evolution,
             self.self_dev,
             self.tier_router,
             self.flags,
             self.registry,
             self.task_graph,
             self.event_hub,
-            self.routines,
             self.governor,
             self.leases,
             self.code_projects,
@@ -656,6 +663,19 @@ class EvolutionHTTP:
         if path == '/axx-api/agents/v1/nexus/connectors':
             self.handler._send_json(200, {'connectors': list(self.rt.connectors.list_connectors().values())})
             return True
+        if path == '/axx-api/agents/v1/nexus/connectors/contracts':
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
+            cid = query.get('connector_id', [None])[0]
+            self.handler._send_json(200, {'contracts': self.rt.connectors.list_operation_contracts(cid)})
+            return True
+        if path == '/axx-api/agents/v1/nexus/connectors/sync-state':
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
+            cid = query.get('connector_id', [''])[0]
+            if not cid:
+                raise ValueError('connector_id query parameter is required')
+            stream_id = query.get('stream_id', ['default'])[0] or 'default'
+            self.handler._send_json(200, self.rt.connectors.get_sync_state(cid, stream_id=stream_id))
+            return True
         if path == '/axx-api/agents/v1/competitive/goals':
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
             cid = query.get('conversation_id', [None])[0]
@@ -698,8 +718,9 @@ class EvolutionHTTP:
                 raise ValueError('key query parameter is required')
             scopes_raw = query.get('scopes', [''])[0]
             scopes = [s for s in scopes_raw.split(',') if s] if scopes_raw else None
+            project_id = query.get('project_id', ['default'])[0] or 'default'
             try:
-                self.handler._send_json(200, self.rt.governance.blackboard_get(key, active_scopes=scopes))
+                self.handler._send_json(200, self.rt.governance.blackboard_get(key, active_scopes=scopes, project_id=project_id))
             except PermissionError as exc:
                 self.handler._send_json(403, {'error': {'code': 'FORBIDDEN', 'message': str(exc)}})
             except KeyError as exc:
@@ -713,6 +734,9 @@ class EvolutionHTTP:
             return True
         if path == '/axx-api/agents/v1/nexus/mesh/devices':
             self.handler._send_json(200, {'devices': self.rt.remote.list_devices()})
+            return True
+        if path == '/axx-api/agents/v1/nexus/lifecycle':
+            self.handler._send_json(200, {'workers': self.rt.lifecycle.list_workers()})
             return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution GET endpoint: {path}'}})
@@ -815,8 +839,15 @@ class EvolutionHTTP:
                 ),
             )
         if model is None or not model['model_verified']:
-            raise ActInferenceError('MODEL_MISMATCH' if model else result.get('error', {}).get('code', 'UPSTREAM_ERROR'),
-                                    'El revisor no respondió con su propio modelo.')
+            err_obj = (result.get('error') or {}) if isinstance(result, dict) else {}
+            if isinstance(result, dict) and not result.get('ok'):
+                err_code = err_obj.get('code') or 'UPSTREAM_ERROR'
+                err_msg = err_obj.get('message') or 'El modelo del revisor falló durante la inferencia.'
+            else:
+                err_code = 'MODEL_MISMATCH'
+                err_msg = 'El revisor no respondió con su propio modelo.'
+            diag = {k: err_obj[k] for k in ('failure_category', 'stage_telemetry', 'upstream_http_status') if k in err_obj}
+            raise ActInferenceError(err_code, err_msg, details=diag or None)
         text = str(result['message'].get('content') or '').strip()
         match = VERDICT_RE.match(text.splitlines()[0] if text else '')  # first line only: echoed diff text cannot vote
         verdict = {'APROBADO': 'approved', 'CAMBIOS': 'changes'}[match.group(1).upper()] if match else 'unclear'
@@ -1259,6 +1290,7 @@ class EvolutionHTTP:
                     'model': '',
                     'task': 'chat',
                     'request_id': req_id,
+                    'deadline_ms': 180000 if (apply and idx == 0) else 70000,
                     'generation': {'max_tokens': 4000 if apply and idx == 0 else 800},
                     'messages': [
                         {'role': 'system', 'content': 'Trabajas dentro de un equipo coordinado de AXX. Limítate al alcance autorizado de tu turno.'
@@ -1270,10 +1302,26 @@ class EvolutionHTTP:
                 res, route_receipt = self._infer_act(resolved, envelope, conversation_id, cancel_event)
                 self._check_team_active(cancel_event, task_id)
                 if not res.get('ok') or not route_receipt or not route_receipt['model_verified']:
-                    err_msg = (res.get('error') or {}).get('message', 'El modelo del Act no respondió con verificación.')
-                    self.rt.event_hub.publish_event(conversation_id=conversation_id, run_id=run_id, agent_id=act_id,
-                                                    event_type='run.failed', payload={'task_id': task_id, 'error': err_msg})
-                    raise ActInferenceError('MODEL_MISMATCH', err_msg)
+                    err_obj = (res.get('error') or {}) if isinstance(res, dict) else {}
+                    if not res.get('ok'):
+                        err_code = err_obj.get('code') or 'UPSTREAM_ERROR'
+                        err_msg = err_obj.get('message') or 'El modelo del Act falló durante la inferencia.'
+                    else:
+                        err_code = 'MODEL_MISMATCH'
+                        err_msg = err_obj.get('message') or 'El modelo del Act no respondió con verificación.'
+                    diag = {k: err_obj[k] for k in ('failure_category', 'stage_telemetry', 'upstream_http_status') if k in err_obj}
+                    self.rt.event_hub.publish_event(
+                        conversation_id=conversation_id,
+                        run_id=run_id,
+                        agent_id=act_id,
+                        event_type='run.failed',
+                        payload={'task_id': task_id, 'error': err_msg, 'error_code': err_code, **diag},
+                    )
+                    try:
+                        self.rt.task_graph.fail_task(task_id, error=f'{err_code}: {err_msg}'[:240])
+                    except Exception:
+                        pass
+                    raise ActInferenceError(err_code, err_msg, details=diag or None)
                 text = str(res['message'].get('content') or '').strip()
                 step_extra: dict[str, Any] = {}
                 handoff_text = text
@@ -2011,6 +2059,28 @@ class EvolutionHTTP:
             packet = self.rt.code_context.build(body['project_id'], body['selections'], act_id=actor)
             self.handler._send_json(200, {'context': packet})
             return True
+        if path == '/axx-api/code/v1/fim-suggest':
+            symbols = []
+            if body.get('project_id') and body.get('path'):
+                idx = self.rt.code_indexer.index_file(body['project_id'], body['path'])
+                symbols = idx.get('symbols') or []
+            res = suggest_inline_fim(
+                prefix=str(body.get('prefix') or ''),
+                suffix=str(body.get('suffix') or ''),
+                symbols=symbols,
+                language=str(body.get('language') or 'python'),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/code/v1/hunk-preview':
+            packet = self.rt.code_context.get(body['packet_sha256'])
+            res = stage_multifile_hunk_preview(
+                packet=packet,
+                edits=body.get('file_edits') or [],
+                accept_hunks=body.get('accept_hunks'),
+            )
+            self.handler._send_json(200, res)
+            return True
         if path == '/axx-api/code/v1/worktrees/apply-proposal':
             wt = self.rt.code_git.get_worktree(body['workspace_id'])
             self._gate_act_code('/axx-api/code/v1/worktrees/propose-apply', body)
@@ -2598,6 +2668,22 @@ class EvolutionHTTP:
             )
             self.handler._send_json(200, res)
             return True
+        if path == '/axx-api/agents/v1/nexus/maturity/extract-article':
+            res = self.rt.nexus.maturity.extract_web_article(
+                html=str(body.get('html') or ''),
+                source_url=str(body.get('source_url') or ''),
+                question=str(body.get('question') or ''),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/lifecycle/heartbeat':
+            res = self.rt.lifecycle.heartbeat(
+                body['worker_id'],
+                state=body.get('state'),
+                metadata=body.get('metadata'),
+            )
+            self.handler._send_json(200, res)
+            return True
         if path == '/axx-api/agents/v1/nexus/revise':
             res = self.rt.nexus.revise_plan(
                 plan_id=body['plan_id'],
@@ -2638,6 +2724,24 @@ class EvolutionHTTP:
         if path == '/axx-api/agents/v1/nexus/connectors/revoke':
             res = self.rt.connectors.revoke_connector(body['connector_id'], reason=body.get('reason', 'user_revoked'))
             self.handler._send_json(200, {'connector': res})
+            return True
+        if path == '/axx-api/agents/v1/nexus/connectors/execute':
+            try:
+                res = self.rt.connectors.execute_operation(
+                    connector_id=body['connector_id'],
+                    operation=body['operation'],
+                    params=body.get('params'),
+                    approved=bool(body.get('approved', False)),
+                    dry_run=bool(body.get('dry_run', False)),
+                    idempotency_key=body.get('idempotency_key'),
+                )
+                self.handler._send_json(200, res)
+            except ConnectorConflictError as exc:
+                self.handler._send_json(409, {'error': {'code': 'IDEMPOTENCY_CONFLICT', 'message': str(exc)}})
+            except ConnectorRateLimitError as exc:
+                self.handler._send_json(429, {'error': {'code': 'RATE_LIMITED', 'message': str(exc)}})
+            except CircuitOpenError as exc:
+                self.handler._send_json(503, {'error': {'code': 'CIRCUIT_OPEN', 'message': str(exc)}})
             return True
         if path == '/axx-api/agents/v1/competitive/search':
             res = self.rt.nexus.competitive.universal_search(
@@ -2726,13 +2830,14 @@ class EvolutionHTTP:
                     owner_agent=body['owner_agent'],
                     grant_scope=body['grant_scope'],
                     expected_revision=int(body.get('expected_revision', 0)),
+                    project_id=str(body.get('project_id', 'default')),
                 )
                 self.handler._send_json(200, res)
             except BlackboardRevisionError as exc:
                 self.handler._send_json(409, {'error': {'code': 'STALE_BLACKBOARD_REVISION', 'message': str(exc)}})
             return True
         if path == '/axx-api/agents/v1/nexus/blackboard/revoke':
-            res = self.rt.governance.blackboard_revoke_scope(body['grant_scope'])
+            res = self.rt.governance.blackboard_revoke_scope(body['grant_scope'], project_id=body.get('project_id'))
             self.handler._send_json(200, res)
             return True
         if path == '/axx-api/agents/v1/nexus/research/deep':

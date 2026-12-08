@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { Segmenter, wav, settings, processText, shortcutChord } = require('./dictation-engine.js');
+const { Segmenter, wav, settings, processText, cleanFillers, normalizeCodeDictation, formatForAppTone, classifyVoiceFastPath, shortcutChord } = require('./dictation-engine.js');
 const rate = 16000, frame = value => new Float32Array(1600).fill(value), segments = [];
 const detector = new Segmenter(rate, (pcm, rate, target) => segments.push({ pcm, rate, target }));
 for (let i = 0; i < 10; i++) detector.feed(frame(0), 'a');
@@ -25,5 +25,10 @@ const config = settings({ profile: 'technical', dictionary: [['axx', 'AXX'], ['c
 assert.equal(processText('axx: c++; uno, ninguno, 1.25 mg', config), 'AXX: C++; 1, ninguno, 1.25 mg');
 assert.equal(processText('  axx uno 1.25 mg', { ...config, profile: 'literal' }), '  axx uno 1.25 mg');
 assert.equal(processText('axx uno', { ...config, profile: 'code' }), 'axx uno');
+assert.equal(cleanFillers('eh hola o sea prueba , uh fin'), 'hola prueba, fin');
+assert.equal(normalizeCodeDictation('const fn = open paren x close paren arrow function x'), 'const fn = (x) => x');
+assert.equal(formatForAppTone('eh hola equipo', 'Outlook', settings()), 'Hola equipo.');
+assert.deepEqual(classifyVoiceFastPath('¡Oye abre calculadora!'), { kind: 'dictation_text', intent: 'insert_text', normalized: '¡Oye abre calculadora!', fast_path: false });
+assert.deepEqual(classifyVoiceFastPath('abre calculadora'), { kind: 'voice_command', intent: 'open_app', normalized: 'abre calculadora', fast_path: true });
 detector.reset(); assert.equal(detector.samples, 0); assert.equal(detector.frames.length, 0);
 console.log('PASS: PCM/WAV, calibrated VAD, sustained segments, bounded audio, focus binding, literal/code, deterministic dictionary and configuration guards');

@@ -1441,6 +1441,52 @@
       "log_ref": "docs/nexus-audit/evidence/nexus-p1-p8-companion.json",
       "log_sha256": "2619e27d0b079d1422c79f2c75b825217640d6e1d15e441a34918d38746898fa",
       "limitations": "All 287 inputs and mobile/design-baseline.json 10 hashes intact; physical Android/iPhone hardware excluded."
+    },
+    {
+      "id": "GENESIS-FINAL-BACKEND-12MOD-20261208",
+      "command": "python -m unittest backend.tests.test_router_diagnostics backend.tests.test_platform_governance backend.tests.test_connectors_54_sdk backend.tests.test_internal_closure_step5 backend.tests.test_nexus_cognitive_runtime backend.tests.test_nexus_holdout_generalization backend.tests.test_competitive_capabilities backend.tests.test_cross_domain_workflows_ag backend.tests.test_maturity_missing_22 backend.tests.test_magic_pen_advanced_quality backend.tests.test_dictation_models backend.tests.test_voice_asr_corpus -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "INTEGRATED_BACKEND",
+      "status": "PASS",
+      "counts": {
+        "ran": 60,
+        "passed": 60,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "limitations": "Isolated SQLite + local fixtures + real WAV corpus; live cloud OAuth credentials excluded."
+    },
+    {
+      "id": "GENESIS-FINAL-DICTATION-JS-20261208",
+      "command": "node 1.AXX/scripts/test-dictation-engine.cjs",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "NODE_UNIT",
+      "status": "PASS",
+      "counts": {
+        "ran": 1,
+        "passed": 1,
+        "failed": 0,
+        "errors": 0
+      },
+      "limitations": "Deterministic JS unit suite for dictation cleanup, code normalization, tone formatting and fast-path intent."
+    },
+    {
+      "id": "GENESIS-FINAL-ENDURANCE-330S-20261208",
+      "command": "$env:AXX_ENDURANCE_SECONDS='330'; python -u build/endurance/run_extended_endurance.py",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "MULTI_SUBSYSTEM_SOAK",
+      "status": "PASS",
+      "counts": {
+        "actual_duration_s": 330.23,
+        "cycles": 597,
+        "docs_verified": 597,
+        "nexus_executions": 299,
+        "unexpected_errors": 0,
+        "rss_mb_delta": 1.22
+      },
+      "log_ref": "build/endurance/endurance-extended-report.json",
+      "limitations": "5.5-minute multi-subsystem SQLite WAL/CAS/Idempotency/Docs/Nexus/Mesh soak; does not replace 2h-8h interactive human GUI soak."
     }
   ]
 }

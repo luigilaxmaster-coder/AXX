@@ -171,3 +171,114 @@ unredacted file. JSON proposals cannot escape the selected paths or omit CAS.
             raise CodeSecurityError('Partial/redacted files require incremental hunks')
         validated.append(edit)
     return validated
+
+
+def suggest_inline_fim(
+    *,
+    prefix: str,
+    suffix: str = '',
+    symbols: list[dict[str, Any]] | None = None,
+    language: str = 'python',
+) -> dict[str, Any]:
+    """Offline AST/symbol-aware Fill-In-The-Middle suggestion helper for Code Studio (B-026)."""
+    pre = str(prefix or '')
+    suf = str(suffix or '')
+    last_line = pre.splitlines()[-1] if pre.splitlines() else ''
+    indent_m = re.match(r'^(\s*)', last_line)
+    indent = indent_m.group(1) if indent_m else ''
+    stripped = last_line.strip()
+    sym_names = [str(s.get('name') or '') for s in (symbols or []) if isinstance(s, dict) and s.get('name')]
+    cand = ''
+    reason = 'context_indent'
+    if language == 'python':
+        if stripped.startswith(('def ', 'async def ')) and stripped.endswith(':'):
+            if 'return ' not in suf.splitlines()[:3]:
+                cand = f'\n{indent}    raise NotImplementedError'
+                reason = 'python_function_stub'
+        elif stripped.endswith('.'):
+            obj_prefix = stripped[:-1].split()[-1] if stripped[:-1].split() else ''
+            match_sym = next((n for n in sym_names if n.startswith(obj_prefix) or obj_prefix in n), '')
+            if match_sym:
+                cand = match_sym
+                reason = 'symbol_member_completion'
+        elif stripped.startswith('for ') and stripped.endswith(':'):
+            cand = f'\n{indent}    pass'
+            reason = 'loop_body_stub'
+        else:
+            token_m = re.search(r'([A-Za-z_][A-Za-z0-9_]{1,40})$', stripped)
+            if token_m:
+                tok = token_m.group(1)
+                hit = next((n for n in sym_names if n.startswith(tok) and n != tok), '')
+                if hit:
+                    cand = hit[len(tok):]
+                    reason = 'symbol_prefix_completion'
+    else:
+        if stripped.endswith('{'):
+            cand = f'\n{indent}  // TODO\n{indent}}}'
+            reason = 'block_brace_completion'
+        else:
+            token_m = re.search(r'([A-Za-z_][A-Za-z0-9_]{1,40})$', stripped)
+            if token_m:
+                tok = token_m.group(1)
+                hit = next((n for n in sym_names if n.startswith(tok) and n != tok), '')
+                if hit:
+                    cand = hit[len(tok):]
+                    reason = 'symbol_prefix_completion'
+    return {
+        'language': language,
+        'insertion': cand,
+        'reason': reason,
+        'symbols_considered': len(sym_names),
+        'offline': True,
+    }
+
+
+def stage_multifile_hunk_preview(
+    *,
+    packet: dict[str, Any],
+    edits: list[dict[str, Any]],
+    accept_hunks: dict[str, list[int]] | None = None,
+) -> dict[str, Any]:
+    """Generate per-file unified diff & selective hunk accept/reject preview without mutating disk (B-029)."""
+    import difflib
+
+    by_path = {f['path']: f for f in packet.get('files', [])}
+    previews: list[dict[str, Any]] = []
+    filtered_edits: list[dict[str, Any]] = []
+    for edit in edits:
+        path = edit['path']
+        if path not in by_path:
+            raise CodeSecurityError(f'Path {path!r} not in context packet')
+        orig = by_path[path]['content']
+        hunks = list(edit.get('hunks') or [])
+        accepted_idx = set(accept_hunks[path]) if accept_hunks and path in accept_hunks else set(range(len(hunks)))
+        if hunks:
+            sel_hunks = [h for i, h in enumerate(hunks) if i in accepted_idx]
+            if not sel_hunks:
+                previews.append({'path': path, 'accepted_hunks': [], 'rejected_hunks': list(range(len(hunks))), 'diff': '', 'changed': False})
+                continue
+            cand_edit = {'path': path, 'expected_base_sha256': edit['expected_base_sha256'], 'hunks': sel_hunks}
+        else:
+            cand_edit = dict(edit)
+        updated = incremental_content(orig, cand_edit)
+        diff_lines = list(difflib.unified_diff(
+            orig.splitlines(keepends=True),
+            updated.splitlines(keepends=True),
+            fromfile=f'a/{path}',
+            tofile=f'b/{path}',
+        ))
+        filtered_edits.append(cand_edit)
+        previews.append({
+            'path': path,
+            'accepted_hunks': sorted(accepted_idx) if hunks else [0],
+            'rejected_hunks': [i for i in range(len(hunks)) if i not in accepted_idx],
+            'diff': ''.join(diff_lines),
+            'changed': orig != updated,
+            'preview_sha256': hashlib.sha256(updated.encode('utf-8')).hexdigest(),
+        })
+    return {
+        'packet_sha256': packet.get('packet_sha256'),
+        'files': previews,
+        'accepted_edits': filtered_edits,
+        'files_changed': sum(1 for f in previews if f['changed']),
+    }

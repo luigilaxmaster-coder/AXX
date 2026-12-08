@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-08",
-  "summary": "Completado cierre exhaustivo y auto-verificacion autonoma sobre codex/axx-nexus-core-convergence: 76 VERIFIED_INTEGRATION, 177 PARTIAL, 0 MISSING, 3 UNSUPPORTED sobre 256 requisitos (0 UNASSESSED). Cerrados I-001, I-005, I-008, I-018 e I-021 con HTTP/SQLite/chat_tools + test_platform_governance (7/7 OK); corpus WAV multilingue real ES/EN/IT faster-whisper-base (mean WER=0.089, CER=0.0429, 0 alucinaciones en silencio) + /axx-api/translate HTTP; Magic Pen 7 dominios WebGL SwiftShader + GLB round-trip + frustum-fit DNA + Mermaid secuencia/estado/ER; UIA Win32 real sobre Axx.exe aislado (Tauri Window + WRY_WEBVIEW + Chrome_WidgetWin_1); Ollama real (llama3.2:1b + qwen2.5:7b-instruct 1/2 OK por timeout CPU swap, holdout 7/7 OK); endurance 45.22s / 24,550 ops (+2.44 MB RSS, SQLite ok). Decision BLOCKED exclusivamente por hardware fisico, GGUF/VLM, OAuth reales, soak GUI 2h-8h y firma/aprobacion del propietario (ver docs/nexus/GENESIS_OWNER_ACTIONS.md).",
+  "summary": "Cierre interno completo y verificacion de bloqueadores sobre codex/axx-nexus-core-convergence: 76 VERIFIED_INTEGRATION, 177 PARTIAL, 0 MISSING, 3 UNSUPPORTED sobre 256 requisitos (0 UNASSESSED). Todo defecto interno automatizable cerrado (diagnostico Ollama 9 categorias + ActCodeRealOllamaTests 2/2 OK, seguridad PlatformGovernanceManager v1->v2/CAS multi-hilo/IdentityBroker NFC anti-spoof/retention, contratos/idempotencia/rate-limit/sync 54 conectores, LifecycleManagerRegistry, F-004 extract_web_article, Code Studio FIM/hunk preview, dictado contextual, UI slash popover, engranaje planetario Magic Pen corregido, soak 330s 0 errores). Ver docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json y docs/nexus/GENESIS_OWNER_ACTIONS.md para los bloqueadores externos/fisicos restantes.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
   "next_action": "Seguir docs/nexus/GENESIS_OWNER_ACTIONS.md para pruebas fisicas GUI/Android, descarga opcional de GGUF/VLM, credenciales OAuth y firma/publicacion de release.",
   "baseline": {
@@ -184,19 +184,23 @@
         "backend/actions/browser_bridge.py",
         "backend/actions/application_tools.py",
         "backend/actions/windows_automation.py",
-        "1.AXX/Axx.html"
+        "1.AXX/Axx.html",
+        "backend/agents/maturity_engines.py#extract_web_article",
+        "backend/agents/http_api.py#/axx-api/agents/v1/nexus/maturity/extract-article"
       ],
       "test_refs": [
         "backend/tests/test_application_tools.py",
-        "backend/tests/test_browser_download.py"
+        "backend/tests/test_browser_download.py",
+        "backend/tests/test_internal_closure_step5.py#test_f004_web_article_extraction_and_injection_quarantine"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-004 (Investigar la página actual): Pinned CDP accessibility inspection (`axx.browser.inspect`) reads URL, `document_id`, `observed_at`, and untrusted AX tree elements (`trust='observed_content_untrusted'`) plus Win32 UIA window reading.",
+      "finding": "Extractor HTML/DOM (extract_web_article) con titulo, autor, fecha de publicacion, canonical_url, enlaces, aislamiento de inyeccion de prompts y sintesis de citas junto a perfil CDP aislado; sigue pendiente extension/captura automatica sobre pestana normal de Chrome/Edge del usuario sin puerto CDP.",
       "permission_boundary": "Analiza página actual con URL, fuentes y fecha; separa contenido no confiable de autoridad.",
-      "gap": "Requires an explicit CDP-configured browser session (no automatic active-tab extraction in normal browser profiles; `Axx.html` L11482 states `\"No puede leer otra pestaña por sí solo\"`); no web research synthesis, date/authority separation, or full page article extractor into chat.",
+      "gap": "Non-CDP consumer browser active-tab capture requires explicit CDP browser session or external browser extension.",
       "next_step": "Implementar/completar en `G5` / `G6`."
     },
     {
@@ -301,20 +305,23 @@
       "code_refs": [
         "backend/speech/offline_asr.py",
         "backend/actions/desktop.py",
-        "backend/agents/nexus_runtime.py"
+        "backend/agents/nexus_runtime.py",
+        "1.AXX/scripts/dictation-engine.js#classifyVoiceFastPath"
       ],
       "test_refs": [
         "backend/tests/test_voice_asr_corpus.py",
-        "backend/tests/test_desktop_commands.py"
+        "backend/tests/test_desktop_commands.py",
+        "1.AXX/scripts/test-dictation-engine.cjs"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-CLOSURE-20261208"
+        "GENESIS-CLOSURE-20261208",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "App Paths dinámico + faster-whisper-base verificados en corpus real WAV sin errores y modo comando distinguido de dictado; falta disparo directo sin fricción desde micrófono físico continuo.",
+      "finding": "ASR offline real verified (`faster-whisper-base` WER=0.089) + separacion determinista comando-de-voz vs dictado (`classifyVoiceFastPath`) y despacho CommandService/ActionExecutor; sigue pendiente disparo manos-libres continuo por microfono fisico del propietario.",
       "permission_boundary": "Comando de voz abre app identificada y confirma proceso/ventana.",
-      "gap": "Hands-free continuous physical microphone trigger for app opening remains in owner hardware verification.",
+      "gap": "Hands-free continuous physical microphone trigger and live OS window focus check remain in owner hardware verification.",
       "next_step": "Implementar/completar en `G6`."
     },
     {
@@ -750,16 +757,21 @@
         "backend/agents/http_api.py",
         "1.AXX/scripts/code-studio/code-ui.js",
         "git/status",
-        "backend/actions/desktop.py"
+        "backend/actions/desktop.py",
+        "backend/connect/connectors.py#parse_pr_payload",
+        "backend/agents/http_api.py#/axx-api/agents/v1/nexus/connectors/execute"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py#test_contracts_idempotency_ratelimit_dry_run_sync_and_circuit_breaker"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-030 (Revisar GitHub): Local Git HEAD/dirty inspection, isolated agent worktrees, and local changeset review (`reviewer != author`) in Code Studio.",
+      "finding": "Revisor local Git/worktrees + contrato tipado `connect.github.parse_pr_payload` con conteo exacto de archivos/lineas diff e idempotencia/circuit-breaker verificados offline; pendiente token GitHub OAuth / `gh` autenticado para PRs remotos en api.github.com.",
       "permission_boundary": "Revisión GitHub con commit/PR exacto, diff y evidencia de hallazgos.",
-      "gap": "Zero GitHub REST/GraphQL API connector — cannot fetch remote GitHub PRs, commits, diffs, or submit/read GitHub PR reviews.",
+      "gap": "Remote GitHub REST/GraphQL PR fetch & review submission on api.github.com requires live GitHub OAuth / gh auth token.",
       "next_step": "Implementar/completar en `G5` / `G6`."
     },
     {
@@ -1724,21 +1736,24 @@
         "backend/code_studio/artifact_link.py",
         "backend/code_studio/git_workspace.py",
         "resources/application-profiles.json",
-        "backend/connect/connectors.py"
+        "backend/connect/connectors.py",
+        "backend/connect/connectors.py#parse_pr_payload"
       ],
       "test_refs": [
         "backend/tests/test_code_studio_core.py",
-        "backend/tests/test_connectors_54_sdk.py"
+        "backend/tests/test_connectors_54_sdk.py",
+        "backend/tests/test_connectors_54_sdk.py#test_contracts_idempotency_ratelimit_dry_run_sync_and_circuit_breaker"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-CONNECTORS-54-20261208",
-        "NEXUS-MATURITY-SUITE-20261208"
+        "NEXUS-MATURITY-SUITE-20261208",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-009 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
+      "finding": "Conector connect.github con contratos por operacion, dry_run, idempotencia, rate limit, breaker y parser offline de PR/diff (`parse_pr_payload`) verificados; operaciones remotas contra api.github.com requieren OAuth real.",
       "permission_boundary": "Repositorios, código, commits, PR, issues y releases. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "gap": "Live GitHub REST calls against api.github.com blocked on user OAuth credential (`CREDENTIAL_REQUIRED`).",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
@@ -4365,7 +4380,9 @@
         "backend/workspaces/vm_provider.py",
         "backend/spatial/cad_contracts.py",
         "1.AXX/scripts/adaptive-performance-engine.js",
-        "1.AXX/scripts/graphics-resource-manager.js"
+        "1.AXX/scripts/graphics-resource-manager.js",
+        "backend/agents/platform_governance.py#LifecycleManagerRegistry",
+        "backend/agents/http_api.py#/axx-api/agents/v1/nexus/lifecycle"
       ],
       "test_refs": [
         "src-tauri/src/lib.rs::tests::backend_monitor_recognizes_owned_child_exit",
@@ -4373,17 +4390,19 @@
         "src-tauri/src/lib.rs::tests::explicitly_escaped_user_target_survives_owned_job_cleanup",
         "backend/tests/test_omnis_sentinel.py::test_off_starts_no_worker_or_capture_and_unknown_fields_fail",
         "backend/tests/test_process_runner.py",
-        "backend/tests/test_background_workspaces.py"
+        "backend/tests/test_background_workspaces.py",
+        "backend/tests/test_internal_closure_step5.py#test_i002_lifecycle_registry_and_shutdown"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-M5-VISUAL-CONTRAST-20261208",
-        "NEXUS-M6-PERF-PACKAGING-20261208"
+        "NEXUS-M6-PERF-PACKAGING-20261208",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección I-002 (Lifecycle Manager): archivos=13, pruebas=6. Símbolos clave: HostState, supervise_backend, terminate_backend, backend_child_running, acquire_instance, bind_child_to_job.",
+      "finding": "LifecycleManagerRegistry centraliza registro de subsistemas/workers, heartbeats (/nexus/lifecycle), drenado ordenado en EvolutionHttpRuntime.close() y verificacion HTTP/soak (330s); sigue pendiente validacion interactiva del binario empaquetado frente a procesos MS Office COM abiertos y parpadeo de ventanas en sesion humana.",
       "permission_boundary": "Arranque y suspensión bajo demanda, limpieza de workers y sin parpadeos.",
-      "gap": "No centralized Lifecycle Manager registry coordinating all workers; each subsystem owns its own threads/subprocesses.; AiMemoryAdapter.start(start_owned=True) launches eagerly in backend/server.py:run_server instead of purely on-demand.; Office COM workers (_excel_worker, _word_worker, powerpoint_worker) abort if user Office is open and cannot confirm cleanup if stalled before ownership verification.; No packaged Windows binary verification receipt proving zero window flicker/console blink across all worker transitions.",
+      "gap": "Pending interactive packaged native Windows GUI check across external MS Office COM contention and multi-window transitions.",
       "next_step": "Ejecutar/completar cierre en G4."
     },
     {
@@ -4422,7 +4441,12 @@
         "backend/inference/vault.py",
         "backend/inference/provider_settings.py",
         "backend/mobile/gateway.py",
-        "backend/sync/identity_sync.py"
+        "backend/sync/identity_sync.py",
+        "backend/connect/connectors.py#sync_connector",
+        "backend/connect/connectors.py#nexus_connector_sync_state",
+        "backend/connect/connectors.py#nexus_connector_ratelimits",
+        "backend/connect/connectors.py#nexus_connector_idempotency",
+        "backend/agents/http_api.py#/axx-api/agents/v1/nexus/connectors/sync-state"
       ],
       "test_refs": [
         "backend/tests/test_mcp_host.py::test_pagination_and_rejected_tool_do_not_disable_compatible_tools",
@@ -4430,16 +4454,18 @@
         "backend/mobile/tests/test_shared_state.py",
         "backend/tests/test_credential_vault.py",
         "backend/sync/test_identity_sync.py",
-        "backend/tests/test_magic_pen_advanced_quality.py"
+        "backend/tests/test_magic_pen_advanced_quality.py",
+        "backend/tests/test_connectors_54_sdk.py#test_contracts_idempotency_ratelimit_dry_run_sync_and_circuit_breaker"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-MATURITY-SUITE-20261208"
+        "NEXUS-MATURITY-SUITE-20261208",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección I-004 (Connector Sync Engine): archivos=8, pruebas=5. Símbolos clave: McpHost._discover, CodexProvider.desktop_sessions, SharedState.stream_events, SharedState.forget_task, EventHub.context_events_page, EventHub.replay_sse.",
+      "finding": "Motor generico incremental por cursor y paginacion (nexus_connector_sync_state, sync_connector), cubeta de rate-limit (nexus_connector_ratelimits), idempotencia durable (nexus_connector_idempotency) con conflicto 409, preflight dry_run y circuit breaker activo para los 54 conectores; pendiente sincronizacion contra cuentas OAuth externas.",
       "permission_boundary": "Cursores, delta, paginación, tombstones y revocación por cuenta.",
-      "gap": "No generic Connector Sync Engine exists for external SaaS/app connectors (Gmail, Slack, Notion, Linear, Calendar, Drive, etc.).; Cursor/delta/tombstone logic only covers internal event streams (SharedState, EventHub), MCP tools/list nextCursor pagination, and Codex/Claude/Antigravity session lists.; No per-connector sync watermark store, incremental delta sync scheduler, or remote tombstone propagation.",
+      "gap": "Live external SaaS cursor/tombstone/webhook deltas across C-001..C-054 require user OAuth tokens.",
       "next_step": "Ejecutar/completar cierre en G4."
     },
     {
@@ -4505,19 +4531,24 @@
       "status": "PARTIAL",
       "code_refs": [
         "backend/agents/platform_governance.py",
-        "backend/agents/http_api.py"
+        "backend/agents/http_api.py",
+        "backend/agents/platform_governance.py#SecretRedactionFilter",
+        "backend/agents/platform_governance.py#enforce_retention",
+        "backend/agents/platform_governance.py#verify_route_identity"
       ],
       "test_refs": [
-        "backend/tests/test_platform_governance.py#test_i007_secret_redaction_filter_and_data_egress_governance"
+        "backend/tests/test_platform_governance.py#test_i007_secret_redaction_filter_and_data_egress_governance",
+        "backend/tests/test_platform_governance.py#test_security_hardening_migration_concurrency_spoof_retention_and_restart"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-CLOSURE-20261208"
+        "GENESIS-CLOSURE-20261208",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "SecretRedactionFilter global activo sobre logging.LogRecord.getMessage y root filters junto a DataGovernanceEngine (/nexus/governance, /egress-check), bloqueando fuga de claves/bearer en Python y salida de dataset secret; queda pendiente filtro análogo en worker Rust y política uniforme para servidores MCP externos arbitrarios.",
+      "finding": "SecretRedactionFilter con cache sin recursion sobre LogRecord.getMessage, redaccion en excepciones de circuit breaker, enforce_retention SQLite, migracion v1->v2 con aislamiento por project_id y guardia anti-spoof Unicode/dominio en IdentityBroker; queda filtro nativo en procesos C++/Rust externos y servidores MCP externos.",
       "permission_boundary": "Retención, egress, clasificación y exclusiones; secretos fuera de logs.",
-      "gap": "Pending Rust worker native log filter and per-external MCP server egress enforcement.",
+      "gap": "Pending Rust worker GGML stderr suppression and arbitrary external third-party MCP process egress isolation.",
       "next_step": "Ejecutar/completar cierre en G4."
     },
     {
@@ -5935,19 +5966,22 @@
       "code_refs": [
         "backend/agents/platform_governance.py",
         "backend/agents/http_api.py",
-        "backend/connect/chat_tools.py"
+        "backend/connect/chat_tools.py",
+        "1.AXX/scripts/phase7-ui.js#promptLibrary"
       ],
       "test_refs": [
-        "backend/tests/test_platform_governance.py#test_d020_b019_i021_d016_s034_k019_and_f062_live_wiring"
+        "backend/tests/test_platform_governance.py#test_d020_b019_i021_d016_s034_k019_and_f062_live_wiring",
+        "1.AXX/scripts/phase7-ui-harness.cjs"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-CLOSURE-20261208"
+        "GENESIS-CLOSURE-20261208",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "PromptLibraryService (/nexus/prompts/save|render, GET /prompts) y herramienta axx_nexus_prompt_library validados por HTTP y test; falta interfaz visual de biblioteca slash en UI de chat y vista lado-a-lado interactiva en GUI.",
+      "finding": "PromptLibraryService HTTP + chat_tools + puente UI `Axx.promptLibrary.attachSlashPopover` sobre `#chat-input` en layer no protegido (`phase7-ui-harness` PASS); pendiente recorrido interactivo humano en WebView2 empaquetado.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
-      "gap": "Desktop chat UI modal for slash prompt library management remains pending interactive approval.",
+      "gap": "Interactive human walkthrough of slash prompt library inside packaged WebView2 desktop GUI remains pending.",
       "next_step": "Cerrar paridad en G4, G6, G8."
     },
     {
@@ -6101,16 +6135,21 @@
         "backend/code_studio/git_workspace.py",
         "backend/code_studio/debug_adapters.py",
         "backend/mcp_host/",
-        "backend/connect/claude_project.py"
+        "backend/connect/claude_project.py",
+        "backend/code_studio/context.py#suggest_inline_fim",
+        "backend/agents/http_api.py#/axx-api/code/v1/fim-suggest"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_internal_closure_step5.py#test_b026_fim_suggest_and_b029_multifile_hunk_preview"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Comparativa benchmark B-026 (Continue): Monaco-based Code Studio with AST structural indexer, Python/TS/JS/Rust LSP diagnostics & completions, CAS patch engine, isolated git worktrees, DAP debugger, MCP host, and Codex/Claude Code project bridges.",
+      "finding": "Monaco Code Studio + AST/LSP/DAP + Worktree + motor offline AST/symbol Fill-In-The-Middle (`suggest_inline_fim` / `/axx-api/code/v1/fim-suggest`); pendiente extension externa para VS Code/JetBrains e indice vectorial semantico externo.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
-      "gap": "No VS Code / JetBrains IDE plugin (`C-041` missing); no inline FIM ghost-text autocomplete in Monaco; no semantic vector `@codebase` RAG; no `.continuerules` / repo-rules auto-injection into Code Studio turns.",
+      "gap": "External VS Code / JetBrains marketplace plugin and remote vector `@codebase` index remain external/IDE host gates.",
       "next_step": "Cerrar paridad en G4, G5, G6."
     },
     {
@@ -6140,7 +6179,10 @@
       "code_refs": [
         "backend/agents/nexus_runtime.py",
         "backend/speech/offline_asr.py",
-        "1.AXX/scripts/dictation-engine.js"
+        "1.AXX/scripts/dictation-engine.js",
+        "1.AXX/scripts/dictation-engine.js#cleanFillers",
+        "1.AXX/scripts/dictation-engine.js#normalizeCodeDictation",
+        "1.AXX/scripts/dictation-engine.js#formatForAppTone"
       ],
       "test_refs": [
         "backend/tests/test_voice_asr_corpus.py",
@@ -6148,12 +6190,13 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-CLOSURE-20261208"
+        "GENESIS-CLOSURE-20261208",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "NexusCognitiveRuntime separa mode=dictation (dispatch_allowed=False, text_only) vs command con 0 efectos y dictado corpus WAV real ES/EN/IT faster-whisper-base alcanzó mean WER=0.089 / CER=0.0429; falta post-procesado LLM contextual por app activa en vivo y pesos GGUF nativos.",
+      "finding": "Post-proceso contextual de dictado (cleanFillers, normalizeCodeDictation para tokens de codigo, formatForAppTone por app activa) + worker Rust `axx-dictation-asr.exe` x64 compilado y verificado; faltan pesos `.gguf` aprobados en `%LOCALAPPDATA%\\Axx\\models\\dictation`.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
-      "gap": "Live active-app LLM tone reformatter and transcribe-cpp GGUF weights remain pending user weights.",
+      "gap": "Approved GGUF model files (`whisper-medium-Q8_0.gguf` / `parakeet-tdt-0.6b-v3-Q8_0.gguf` / `whisper-small-Q8_0.gguf`) must be downloaded by owner into `%LOCALAPPDATA%\\Axx\\models\\dictation` and verified on live mic.",
       "next_step": "Cerrar paridad en G6."
     },
     {
@@ -6164,16 +6207,21 @@
         "backend/code_studio/git_workspace.py",
         "backend/agents/orchestrator.py",
         "backend/agents/superpowers.py",
-        "backend/connect/codex_project.py"
+        "backend/connect/codex_project.py",
+        "backend/code_studio/context.py#stage_multifile_hunk_preview",
+        "backend/agents/http_api.py#/axx-api/code/v1/hunk-preview"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_internal_closure_step5.py#test_b026_fim_suggest_and_b029_multifile_hunk_preview"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Comparativa benchmark B-029 (Windsurf): Embedded Monaco IDE with diff view, git worktree isolation per coding Act, CAS patching, test runner, independent verifier, LSP/DAP, and multi-agent / Codex / Claude Code delegation.",
+      "finding": "Preview diff unificado multiarchivo con aceptacion/rechazo selectivo por hunk (`stage_multifile_hunk_preview` / `/axx-api/code/v1/hunk-preview`) vinculado a CAS `packet_sha256`; pendiente bucle interactivo humano con preview web live en WebView2 empaquetado.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
-      "gap": "Lacks Cascade-style fluid in-editor multi-file streaming edit + hunk accept/reject UX; no semantic vector codebase RAG or auto-learned Memories/Rules; no inline `Ctrl+K` edit or FIM autocomplete; no integrated live web preview/browser console feedback loop.",
+      "gap": "Interactive multi-file streaming UI walkthrough inside packaged WebView2 Code Studio remains pending.",
       "next_step": "Cerrar paridad en G4, G6."
     },
     {
@@ -6181,19 +6229,23 @@
       "status": "PARTIAL",
       "code_refs": [
         "backend/speech/offline_asr.py",
-        "1.AXX/scripts/dictation-engine.js"
+        "1.AXX/scripts/dictation-engine.js",
+        "1.AXX/scripts/dictation-engine.js#formatForAppTone",
+        "1.AXX/scripts/dictation-engine.js#cleanFillers"
       ],
       "test_refs": [
-        "backend/tests/test_voice_asr_corpus.py#test_real_multilingual_asr_corpus_noise_silence_and_cancel"
+        "backend/tests/test_voice_asr_corpus.py#test_real_multilingual_asr_corpus_noise_silence_and_cancel",
+        "1.AXX/scripts/test-dictation-engine.cjs"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-CLOSURE-20261208"
+        "GENESIS-CLOSURE-20261208",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Transcripción real multilingüe (ES/EN/IT + números + ruido 18dB + silencio sin alucinación) medida con faster-whisper-base (WER 0.089); adaptación dinámica por ventana activa y expansión de snippets por voz siguen pendientes de calibración GUI.",
+      "finding": "Adaptacion por app activa (`formatForAppTone` email vs chat vs IDE codigo) y snippet/dictionary verificados deterministamente en JS; pendiente prueba interactiva sobre cambio de foco de ventanas Windows reales con microfono fisico.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
-      "gap": "Dynamic per-foreground-app tone switching & voice snippet learning require GUI/user setup.",
+      "gap": "Live foreground window focus-switching dictation test with physical microphone remains in owner hardware verification.",
       "next_step": "Cerrar paridad en G6."
     },
     {

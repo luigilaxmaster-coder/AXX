@@ -1869,8 +1869,11 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
         except ApprovalRequired as exc:
             self._send_json(403, {'error': {'code': 'APPROVAL_REQUIRED', 'message': str(exc)}})
         except ActInferenceError as exc:
+            err_body: dict[str, Any] = {'code': exc.code, 'message': str(exc)}
+            if getattr(exc, 'details', None):
+                err_body.update({k: v for k, v in exc.details.items() if v is not None})
             self._send_json({'ACT_NOT_FOUND': 404, 'ACT_STALE_REVISION': 409, 'ACT_DISABLED': 403}.get(exc.code, 400),
-                            {'error': {'code': exc.code, 'message': str(exc)}})
+                            {'error': err_body})
         except (CodeConflictError, StaleSceneRevisionError, StaleFlagRevisionError, StaleAgentRevisionError) as exc:
             self._send_json(409, {'error': {'code': 'STALE_REVISION', 'message': str(exc)}})
         except PermissionError as exc:

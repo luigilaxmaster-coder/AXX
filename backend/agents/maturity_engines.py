@@ -776,3 +776,81 @@ class FunctionalMaturityManager:
             },
             'competitive_twin': twin_comp,
         }
+
+    # ---- F-004: Local/CDP HTML Article Extraction, Metadata & Synthesis ----
+    def extract_web_article(
+        self,
+        *,
+        html: str,
+        source_url: str = '',
+        question: str = '',
+    ) -> dict[str, Any]:
+        import html as html_lib
+
+        raw = str(html or '')
+        if not raw.strip() or len(raw) > 2_000_000:
+            raise ValueError('HTML payload must be non-empty and under 2 MB')
+        title_m = re.search(r'<title[^>]*>([\s\S]*?)</title>', raw, re.IGNORECASE)
+        title = html_lib.unescape(re.sub(r'\s+', ' ', title_m.group(1)).strip()) if title_m else ''
+
+        def _meta(names: tuple[str, ...]) -> str:
+            for nm in names:
+                m = re.search(
+                    rf'<meta\b[^>]*(?:name|property)=["\']{re.escape(nm)}["\'][^>]*content=["\']([^"\']+)["\']',
+                    raw,
+                    re.IGNORECASE,
+                )
+                if m:
+                    return html_lib.unescape(m.group(1).strip())
+                m2 = re.search(
+                    rf'<meta\b[^>]*content=["\']([^"\']+)["\'][^>]*(?:name|property)=["\']{re.escape(nm)}["\']',
+                    raw,
+                    re.IGNORECASE,
+                )
+                if m2:
+                    return html_lib.unescape(m2.group(1).strip())
+            return ''
+
+        canonical_m = re.search(r'<link\b[^>]*rel=["\']canonical["\'][^>]*href=["\']([^"\']+)["\']', raw, re.IGNORECASE)
+        canonical_url = html_lib.unescape(canonical_m.group(1).strip()) if canonical_m else source_url
+        author = _meta(('author', 'article:author', 'og:author')) or 'undetermined'
+        published_at = _meta(('article:published_time', 'date', 'pubdate', 'publish-date', 'dc.date')) or 'undetermined'
+
+        links = []
+        for lm in re.finditer(r'<a\b[^>]*href=["\']([^"\']+)["\'][^>]*>([\s\S]*?)</a>', raw, re.IGNORECASE):
+            href = html_lib.unescape(lm.group(1).strip())
+            anchor = html_lib.unescape(re.sub(r'<[^>]+>', ' ', lm.group(2))).strip()
+            if href and not href.startswith(('javascript:', '#')):
+                links.append({'href': href[:500], 'text': re.sub(r'\s+', ' ', anchor)[:160]})
+            if len(links) >= 40:
+                break
+
+        cleaned_html = re.sub(r'<(script|style|noscript|svg|iframe)\b[^>]*>[\s\S]*?</\1>', ' ', raw, flags=re.IGNORECASE)
+        cleaned_html = re.sub(r'</?(?:p|div|li|h[1-6]|br|tr|section|article)\b[^>]*>', '\n', cleaned_html, flags=re.IGNORECASE)
+        plain = html_lib.unescape(re.sub(r'<[^>]+>', ' ', cleaned_html))
+        paragraphs = [re.sub(r'[ \t]+', ' ', ln).strip() for ln in plain.splitlines()]
+        paragraphs = [p for p in paragraphs if len(p) >= 12]
+        joined = '\n'.join(paragraphs[:80])
+        san = inspect_and_sanitize_untrusted_text(joined)
+        san_text = san['sanitized_text']
+
+        matched_evidence: list[str] = []
+        if question:
+            q_terms = [t.casefold() for t in re.findall(r'[A-Za-z0-9_áéíóúñÁÉÍÓÚÑ-]{3,}', question)]
+            for para in san_text.splitlines():
+                if any(t in para.casefold() for t in q_terms):
+                    matched_evidence.append(para[:320])
+
+        return {
+            'source_url': source_url,
+            'canonical_url': canonical_url,
+            'title': inspect_and_sanitize_untrusted_text(title)['sanitized_text'] if title else '',
+            'author': author,
+            'published_at': published_at,
+            'paragraph_count': len(paragraphs),
+            'article_text': san_text[:16000],
+            'links': links,
+            'evidence_matches': matched_evidence[:10],
+            'injection_quarantined': san['injection_detected'],
+            'quarantined_patterns': san.get('matched_patterns', []),
+        }

@@ -134,9 +134,177 @@ def retry_seconds(value: str | None) -> float:
         except (ValueError, TypeError, OverflowError):
             return 0.0
 
+FAILURE_CATEGORIES = (
+    'model_load_timeout',
+    'inference_timeout',
+    'memory_oom',
+    'cpu_saturation',
+    'model_swap',
+    'provider_error',
+    'cancelled',
+    'planning_error',
+    'adapter_defect',
+)
+
+
+def classify_failure(
+    message: str,
+    status: int | None = None,
+    *,
+    stage: str = 'inference',
+    cancelled: bool = False,
+    model_swap_detected: bool = False,
+) -> str:
+    """Classify runtime/provider failures into typed diagnostic categories without changing router error codes."""
+    if cancelled:
+        return 'cancelled'
+    low = (message or '').casefold()
+    if 'cancelled' in low or 'cancelado' in low:
+        return 'cancelled'
+    if status == 507 or any(
+        tok in low
+        for tok in (
+            'out of memory',
+            'oom',
+            'requires more system memory',
+            'not enough memory',
+            'insufficient memory',
+            'cuda out of memory',
+            'kv cache',
+        )
+    ):
+        return 'memory_oom'
+    if status == 529 or any(
+        tok in low for tok in ('cpu saturation', 'overloaded', 'too busy', 'server busy', 'resource_pressure')
+    ):
+        return 'cpu_saturation'
+    is_timeout = status == 504 or any(tok in low for tok in ('timed out', 'timeout', 'deadline'))
+    if stage == 'model_load' and (is_timeout or model_swap_detected):
+        return 'model_load_timeout' if is_timeout else 'model_swap'
+    if model_swap_detected and is_timeout:
+        return 'model_swap'
+    if is_timeout:
+        return 'inference_timeout'
+    if status in (400, 422) or any(tok in low for tok in ('output_schema', 'invalid request', 'tool_calls')):
+        return 'planning_error'
+    if status is not None and 400 <= status <= 599:
+        return 'provider_error'
+    if any(tok in low for tok in ('adapter', 'invalid inference worker', 'exited without a result')):
+        return 'adapter_defect'
+    return 'provider_error'
+
+
 def _is_loopback_http(base_url: str) -> bool:
     u = urllib.parse.urlsplit(base_url)
     return u.scheme == 'http' and u.hostname in ('127.0.0.1', 'localhost')
+
+
+def _is_ollama_local_provider(provider: dict) -> bool:
+    base_url = str(provider.get('base_url') or '')
+    if not _is_loopback_http(base_url):
+        return False
+    u = urllib.parse.urlsplit(base_url)
+    if not u.path.rstrip('/').endswith('/v1'):
+        return False
+    name = str(provider.get('name') or '').casefold()
+    return ('ollama' in name) or (u.port == 11434) or bool(provider.get('warm_load_ollama'))
+
+
+def _probe_ollama_ps(base_url: str, timeout: float = 2.0) -> list[str] | None:
+    u = urllib.parse.urlsplit(base_url)
+    root = f'{u.scheme}://{u.netloc}'
+    req = urllib.request.Request(f'{root}/api/ps', method='GET')
+    opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            data = parse_strict_json(resp.read(1024 * 1024))
+            models = data.get('models') if isinstance(data, dict) else None
+            if isinstance(models, list):
+                return [str(m.get('name') or m.get('model') or '') for m in models if isinstance(m, dict)]
+    except Exception:
+        return None
+    return None
+
+
+def _warm_load_ollama_model(provider: dict, budget_s: float) -> dict[str, Any]:
+    """Bounded loopback Ollama model-load stage so weight loading is measured separately from inference."""
+    base_url = str(provider.get('base_url') or '')
+    u = urllib.parse.urlsplit(base_url)
+    root = f'{u.scheme}://{u.netloc}'
+    model = str(provider.get('model') or '')
+    loaded_before = _probe_ollama_ps(base_url, timeout=min(2.0, max(0.5, budget_s)))
+    swap_detected = bool(loaded_before is not None and len(loaded_before) > 0 and model not in loaded_before)
+    if loaded_before is not None and model in loaded_before:
+        return {
+            'warmed': False,
+            'already_loaded': True,
+            'model_load_ms': 0.0,
+            'model_swap_detected': False,
+            'loaded_models_before': loaded_before,
+        }
+    t0 = time.monotonic()
+    payload = json.dumps({'model': model, 'prompt': '', 'keep_alive': '10m', 'stream': False}).encode('utf-8')
+    req = urllib.request.Request(
+        f'{root}/api/generate',
+        data=payload,
+        headers={'Content-Type': 'application/json'},
+        method='POST',
+    )
+    opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(req, timeout=max(1.0, budget_s)) as resp:
+            resp.read(1024 * 1024)
+        return {
+            'warmed': True,
+            'already_loaded': False,
+            'model_load_ms': round((time.monotonic() - t0) * 1000.0, 2),
+            'model_swap_detected': swap_detected,
+            'loaded_models_before': loaded_before,
+        }
+    except urllib.error.HTTPError as exc:
+        body_text = ''
+        try:
+            body_text = exc.read(4096).decode('utf-8', errors='replace')
+        except Exception:
+            pass
+        elapsed_ms = round((time.monotonic() - t0) * 1000.0, 2)
+        if exc.code in (404, 405, 501):
+            return {
+                'warmed': False,
+                'already_loaded': False,
+                'model_load_ms': elapsed_ms,
+                'model_swap_detected': swap_detected,
+                'loaded_models_before': loaded_before,
+                'skipped': f'http_{exc.code}',
+            }
+        cat = classify_failure(body_text, exc.code, stage='model_load', model_swap_detected=swap_detected)
+        err = UpstreamError(exc.code, message=f'Ollama warm-load HTTP {exc.code}: {body_text[:200]}')
+        err.failure_category = cat
+        err.stage_telemetry = {
+            'provider': provider.get('name'),
+            'model': model,
+            'stage_failed': 'model_load',
+            'model_load_ms': elapsed_ms,
+            'model_swap_detected': swap_detected,
+            'loaded_models_before': loaded_before,
+            'failure_category': cat,
+        }
+        raise err from None
+    except (urllib.error.URLError, TimeoutError, socket.timeout, ConnectionError) as exc:
+        elapsed_ms = round((time.monotonic() - t0) * 1000.0, 2)
+        cat = classify_failure(str(exc), 504, stage='model_load', model_swap_detected=swap_detected)
+        err = UpstreamError(503, message=f'Ollama model load failed ({model}): {exc}')
+        err.failure_category = cat
+        err.stage_telemetry = {
+            'provider': provider.get('name'),
+            'model': model,
+            'stage_failed': 'model_load',
+            'model_load_ms': elapsed_ms,
+            'model_swap_detected': swap_detected,
+            'loaded_models_before': loaded_before,
+            'failure_category': cat,
+        }
+        raise err from None
 
 def _is_local_endpoint(base_url: str) -> bool:
     host = urllib.parse.urlsplit(base_url).hostname
@@ -483,8 +651,11 @@ def http_transport(provider: dict, body: dict, timeout: float, *, response_obser
     """Standard HTTP transport with socket timeout and strict response parsing."""
     anthropic, url, headers, body_bytes = _prepare_http_request(provider, body)
     req = urllib.request.Request(url, data=body_bytes, headers=headers, method='POST')
+    handlers: list[Any] = [NoRedirect()]
+    if _is_loopback_http(provider.get('base_url', '')):
+        handlers.append(urllib.request.ProxyHandler({}))
     try:
-        with urllib.request.build_opener(NoRedirect()).open(req, timeout=timeout) as response:
+        with urllib.request.build_opener(*handlers).open(req, timeout=timeout) as response:
             if response_observer is not None:
                 response_observer(response.status)
             # Enforce 7 MiB maximum payload reading (H01/H05)
@@ -1151,7 +1322,9 @@ class Router:
             # Check remaining global deadline budget
             time_left = deadline_time - time.monotonic()
             if time_left <= 0:
-                raise UpstreamError(504, message="Global inference deadline exceeded (70s budget)")
+                dead_err = UpstreamError(504, message="Global inference deadline exceeded (70s budget)")
+                dead_err.failure_category = 'inference_timeout'
+                raise dead_err
 
             if not p.get('enabled', False) or (not is_probe and p.get('candidate_only') is True):
                 continue
@@ -1220,8 +1393,29 @@ class Router:
             attempts += 1
             attempt_budget_used += attempt_cost
             accounting.update(upstream_attempts=attempts, attempt_budget_used=attempt_budget_used)
-            # Claude image + structured-output turns can exceed the 20 s default (a live scene patch timed out at 20 s); the 70 s global deadline still bounds it.
-            call_timeout = min(max(self.timeout, 60) if p.get('protocol') == 'anthropic' else self.timeout, time_left)
+            warm_info: dict[str, Any] = {'warmed': False, 'model_load_ms': 0.0, 'model_swap_detected': False}
+            if _is_ollama_local_provider(p) and self.transport is http_transport:
+                time_left = deadline_time - time.monotonic()
+                if time_left <= 0:
+                    dead_err = UpstreamError(504, message='Global inference deadline exceeded before warm-load')
+                    dead_err.failure_category = 'model_load_timeout'
+                    raise dead_err
+                load_budget = min(max(5.0, time_left * 0.65), max(1.0, time_left - 2.0))
+                try:
+                    warm_info = _warm_load_ollama_model(p, load_budget)
+                except UpstreamError as werr:
+                    self._record(p['name'], success=False, elapsed=warm_info.get('model_load_ms', 0.0) / 1000.0, status=werr.status)
+                    last_error = werr
+                    self._cool(p, 15.0)
+                    if attempt_budget_used >= attempt_limit:
+                        break
+                    continue
+                time_left = max(0.1, deadline_time - time.monotonic())
+            # Claude image + structured-output turns and local CPU Ollama patches can exceed 60s when not fault-injected (<30s).
+            if _is_ollama_local_provider(p) and self.timeout >= 30 and request.get('max_tokens', 0) >= 1000:
+                call_timeout = time_left
+            else:
+                call_timeout = min(max(self.timeout, 60) if p.get('protocol') == 'anthropic' else self.timeout, time_left)
             if req_task == 'vision' or request.get('max_tokens', 0) > 4096:  # visual plans and aptitude probes use their bounded request deadline
                 call_timeout = time_left
             if gateway:
@@ -1267,12 +1461,40 @@ class Router:
                 elapsed = time.monotonic() - call_start
                 self._record(p['name'], success=True, elapsed=elapsed, status=200)
 
-                validated_resp['axx_router'] = self._route_metadata(p, validated_resp, request, attempts, attempt_budget_used)
+                meta = self._route_metadata(p, validated_resp, request, attempts, attempt_budget_used)
+                meta['stage_telemetry'] = {
+                    'provider': p['name'],
+                    'model': p['model'],
+                    'model_load_ms': warm_info.get('model_load_ms', 0.0),
+                    'inference_ms': round(elapsed * 1000.0, 2),
+                    'inference_budget_s': round(call_timeout, 3),
+                    'model_swap_detected': bool(warm_info.get('model_swap_detected')),
+                    'already_loaded': warm_info.get('already_loaded'),
+                    'failure_category': None,
+                }
+                validated_resp['axx_router'] = meta
                 return validated_resp
 
             except UpstreamError as err:
                 elapsed = time.monotonic() - call_start
                 self._record(p['name'], success=False, elapsed=elapsed, status=err.status)
+                cat = getattr(err, 'failure_category', None) or classify_failure(
+                    str(err),
+                    err.status,
+                    stage='inference',
+                    model_swap_detected=bool(warm_info.get('model_swap_detected')),
+                )
+                err.failure_category = cat
+                err.stage_telemetry = getattr(err, 'stage_telemetry', None) or {
+                    'provider': p['name'],
+                    'model': p['model'],
+                    'stage_failed': 'inference',
+                    'model_load_ms': warm_info.get('model_load_ms', 0.0),
+                    'inference_ms': round(elapsed * 1000.0, 2),
+                    'inference_budget_s': round(call_timeout, 3),
+                    'model_swap_detected': bool(warm_info.get('model_swap_detected')),
+                    'failure_category': cat,
+                }
                 last_error = err
 
                 # H07: Policy block must stop immediately, NO failover

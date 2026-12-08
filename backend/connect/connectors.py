@@ -25,6 +25,7 @@ from typing import Any, Callable
 from pypdf import PdfReader
 
 from backend.agents.handoffs import inspect_and_sanitize_untrusted_text
+from backend.agents.platform_governance import CircuitOpenError, SecretRedactionFilter
 
 CONNECTOR_IDS_RE = re.compile(r'^[A-Za-z0-9_.:-]{2,80}$')
 FORBIDDEN_HOSTS = frozenset({'169.254.169.254', 'metadata.google.internal', 'metadata.azure.internal'})
@@ -33,6 +34,69 @@ MATURITY_STATES = frozenset({
     'CATALOG_ONLY', 'CONTRACT_READY', 'ADAPTER_IMPLEMENTED', 'CONTRACT_TESTED',
     'LIVE_READ_VERIFIED', 'LIVE_WRITE_VERIFIED', 'NATIVE_ACCEPTED', 'BLOCKED_AUTH', 'UNSUPPORTED',
 })
+READ_ONLY_OPERATIONS = frozenset({
+    'read', 'search', 'read_pdf', 'extract_pages', 'read_docx', 'verify_docx', 'verify_xlsx', 'verify_pptx',
+    'list_issues', 'list_prs', 'read_pr', 'list_events', 'freebusy', 'search_vault', 'read_note',
+    'list_models', 'health_check', 'probe_daemon', 'workspace_status', 'list_sessions', 'extract_authorized_dom',
+    'sha256', 'compare', 'download_meta', 'list_designs', 'list_tasks', 'list_cards', 'read_messages',
+    'list_courses', 'list_coursework', 'search_notes', 'list_records', 'web_metadata', 'data_api_search',
+    'search_posts', 'read_thread', 'read_timeline', 'list_containers', 'list_deployments', 'get_logs',
+    'list_projects', 'read_schema', 'list_zones', 'worker_status', 'list_workflows', 'get_states',
+    'list_chats', 'list_folder', 'list_meetings', 'read_transcript', 'list_children', 'subscription_status',
+    'lsp_probe', 'poll_updates', 'read_doc', 'read_range', 'read_file', 'list_comments', 'read_channel',
+    'read_page', 'query_db', 'cad_contract_check', 'glb_exchange_check', 'bim_metadata_check', 'probe_blender_exe',
+    'parse_pr_payload',
+})
+
+
+class ConnectorConflictError(ValueError):
+    """Raised when an idempotency key is replayed with different operation parameters."""
+
+
+class ConnectorRateLimitError(RuntimeError):
+    """Raised when a connector exceeds its configured token-bucket rate limit."""
+
+
+OPERATION_CONTRACTS: dict[tuple[str, str], dict[str, Any]] = {
+    ('connect.obsidian', 'write_note'): {'required_params': ['vault_path', 'relative_path', 'content'], 'mutating': True},
+    ('connect.obsidian', 'read_note'): {'required_params': ['vault_path', 'relative_path'], 'mutating': False},
+    ('connect.obsidian', 'search_vault'): {'required_params': ['vault_path'], 'mutating': False},
+    ('connect.pdf_reader', 'read_pdf'): {'required_params': ['path'], 'mutating': False},
+    ('connect.pdf_reader', 'extract_pages'): {'required_params': ['path'], 'mutating': False},
+    ('connect.local_files', 'read'): {'required_params': ['path'], 'mutating': False},
+    ('connect.local_files', 'sha256'): {'required_params': ['path'], 'mutating': False},
+    ('connect.local_files', 'compare'): {'required_params': ['left_path', 'right_path'], 'mutating': False},
+    ('connect.local_files', 'search'): {'required_params': ['root'], 'mutating': False},
+    ('connect.github', 'parse_pr_payload'): {'required_params': ['payload'], 'mutating': False},
+    ('connect.github', 'create_comment'): {'required_params': ['body'], 'mutating': True},
+    ('connect.gmail', 'send'): {'required_params': ['to', 'subject', 'body'], 'mutating': True},
+    ('connect.slack', 'post_message'): {'required_params': ['channel', 'text'], 'mutating': True},
+    ('connect.notion', 'append_block'): {'required_params': ['page_id', 'content'], 'mutating': True},
+    ('connect.google_calendar', 'create_event'): {'required_params': ['title', 'start_iso', 'end_iso'], 'mutating': True},
+}
+
+
+def build_operation_contract(spec: dict[str, Any], operation: str) -> dict[str, Any]:
+    """Return the authoritative typed contract for any connector operation across C-001..C-054."""
+    cid = spec['id']
+    override = OPERATION_CONTRACTS.get((cid, operation), {})
+    mutating = override.get('mutating', operation not in READ_ONLY_OPERATIONS)
+    req_params = list(override.get('required_params', []))
+    av = spec.get('availability', '')
+    return {
+        'connector_id': cid,
+        'requirement_id': spec.get('requirement_id', 'SDK-CUSTOM'),
+        'operation': operation,
+        'mutating': bool(mutating),
+        'requires_approval': bool(spec.get('requires_approval', True) or mutating),
+        'required_params': req_params,
+        'required_scopes': list(spec.get('scopes') or []),
+        'allowed_hosts': list(spec.get('allowed_hosts') or []),
+        'mechanism': spec.get('mechanism'),
+        'external_oauth_required': av == 'authorization_required' or (av == 'degraded' and bool(spec.get('allowed_hosts'))),
+        'idempotent_supported': True,
+        'rate_limit_rpm': int(spec.get('rate_limit_rpm', 60)),
+    }
 
 
 def _maturity_stage_for(spec: dict[str, Any]) -> str:
@@ -104,8 +168,9 @@ BUILTIN_CONNECTOR_SPECS: list[dict[str, Any]] = [
     _spec('C-008', 'connect.linear', 'Linear', 'project.issues', 'official_rest_oauth', 'authorization_required',
           ['list_issues', 'create_issue', 'update_status'], scopes=['read', 'write'], allowed_hosts=['api.linear.app']),
     _spec('C-009', 'connect.github', 'GitHub', 'project.issues', 'official_rest_oauth', 'authorization_required',
-          ['list_issues', 'list_prs', 'read_pr', 'create_comment'], scopes=['repo:status', 'read:user'],
-          allowed_hosts=['api.github.com']),
+          ['list_issues', 'list_prs', 'read_pr', 'create_comment', 'parse_pr_payload'], scopes=['repo:status', 'read:user'],
+          allowed_hosts=['api.github.com'],
+          notes='Offline PR/diff/issue payload contract parser + gh CLI status local; REST write/fetch requires GitHub OAuth.'),
     _spec('C-010', 'connect.figma', 'Figma', 'design', 'official_rest_oauth', 'authorization_required',
           ['read_file', 'list_comments', 'post_comment'], scopes=['file_read'], allowed_hosts=['api.figma.com']),
     _spec('C-011', 'connect.pdf_reader', 'PDF Reader', 'office.docs', 'local_adapter', 'operational',
@@ -223,9 +288,10 @@ BUILTIN_CONNECTOR_SPECS: list[dict[str, Any]] = [
 class ConnectorCatalogAndSDK:
     """Authoritative catalog + Extension SDK for all 54 built-in + dynamic custom connectors."""
 
-    def __init__(self, db_path: str | Path, *, allowed_roots: list[Path] | None = None):
+    def __init__(self, db_path: str | Path, *, allowed_roots: list[Path] | None = None, governance: Any = None):
         self.db_path = str(db_path)
         self.allowed_roots = [Path(r).resolve() for r in (allowed_roots or [])]
+        self._governance = governance
         self._lock = threading.RLock()
         self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
@@ -253,6 +319,30 @@ class ConnectorCatalogAndSDK:
                     detail_json TEXT NOT NULL,
                     occurred_at REAL NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS nexus_connector_idempotency (
+                    idempotency_key TEXT PRIMARY KEY,
+                    connector_id TEXT NOT NULL,
+                    operation TEXT NOT NULL,
+                    params_sha256 TEXT NOT NULL,
+                    response_json TEXT NOT NULL,
+                    created_at REAL NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS nexus_connector_ratelimits (
+                    connector_id TEXT PRIMARY KEY,
+                    capacity REAL NOT NULL,
+                    refill_per_sec REAL NOT NULL,
+                    tokens REAL NOT NULL,
+                    last_refill_at REAL NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS nexus_connector_sync_state (
+                    connector_id TEXT NOT NULL,
+                    stream_id TEXT NOT NULL DEFAULT 'default',
+                    cursor TEXT NOT NULL,
+                    last_synced_at REAL NOT NULL,
+                    items_synced INTEGER NOT NULL DEFAULT 0,
+                    meta_json TEXT NOT NULL,
+                    PRIMARY KEY (connector_id, stream_id)
+                );
             ''')
             for cid, spec in self._specs.items():
                 existing = self._db.execute('SELECT status, revoked FROM nexus_connectors_state WHERE connector_id=?', (cid,)).fetchone()
@@ -260,6 +350,13 @@ class ConnectorCatalogAndSDK:
                     self._db.execute(
                         'INSERT INTO nexus_connectors_state (connector_id, manifest_json, status, revoked, updated_at) VALUES (?, ?, ?, 0, ?)',
                         (cid, json.dumps(spec, ensure_ascii=False), spec['availability'], time.time()),
+                    )
+                else:
+                    # Preserve user-revoked/connected availability while merging new catalog operations cleanly
+                    cur_status = existing['status'] if not existing['revoked'] else 'revoked'
+                    self._db.execute(
+                        'UPDATE nexus_connectors_state SET manifest_json=?, updated_at=? WHERE connector_id=?',
+                        (json.dumps({**spec, 'availability': cur_status}, ensure_ascii=False), time.time(), cid),
                     )
 
     def _restore_sdk(self) -> None:
@@ -475,6 +572,128 @@ class ConnectorCatalogAndSDK:
             }
         raise PermissionError(f'SSRF redirect limit exceeded ({max_redirects})')
 
+    def list_operation_contracts(self, connector_id: str | None = None) -> list[dict[str, Any]]:
+        with self._lock:
+            specs = [self._specs[connector_id]] if connector_id else list(self._specs.values())
+        return [build_operation_contract(s, op) for s in specs for op in s.get('operations', [])]
+
+    def _consume_rate_limit(self, connector_id: str, rate_rpm: int) -> float:
+        cap = float(max(1, min(rate_rpm, 600)))
+        refill_per_sec = cap / 60.0
+        now = time.monotonic()
+        with self._lock, self._db:
+            row = self._db.execute('SELECT capacity, refill_per_sec, tokens, last_refill_at FROM nexus_connector_ratelimits WHERE connector_id=?', (connector_id,)).fetchone()
+            if row is None:
+                tokens = cap - 1.0
+                self._db.execute(
+                    'INSERT INTO nexus_connector_ratelimits (connector_id, capacity, refill_per_sec, tokens, last_refill_at) VALUES (?, ?, ?, ?, ?)',
+                    (connector_id, cap, refill_per_sec, tokens, now),
+                )
+                return round(tokens, 2)
+            elapsed = max(0.0, now - float(row['last_refill_at']))
+            tokens = min(cap, float(row['tokens']) + elapsed * refill_per_sec)
+            if tokens < 1.0:
+                raise ConnectorRateLimitError(f'RATE_LIMITED: {connector_id} exceeded {rate_rpm} rpm budget')
+            tokens -= 1.0
+            self._db.execute(
+                'UPDATE nexus_connector_ratelimits SET capacity=?, refill_per_sec=?, tokens=?, last_refill_at=? WHERE connector_id=?',
+                (cap, refill_per_sec, tokens, now, connector_id),
+            )
+            return round(tokens, 2)
+
+    def _peek_rate_limit(self, connector_id: str, rate_rpm: int) -> float:
+        with self._lock:
+            row = self._db.execute('SELECT capacity, refill_per_sec, tokens, last_refill_at FROM nexus_connector_ratelimits WHERE connector_id=?', (connector_id,)).fetchone()
+        if row is None:
+            return float(max(1, min(rate_rpm, 600)))
+        elapsed = max(0.0, time.monotonic() - float(row['last_refill_at']))
+        return round(min(float(row['capacity']), float(row['tokens']) + elapsed * float(row['refill_per_sec'])), 2)
+
+    def get_sync_state(self, connector_id: str, stream_id: str = 'default') -> dict[str, Any]:
+        with self._lock:
+            row = self._db.execute(
+                'SELECT connector_id, stream_id, cursor, last_synced_at, items_synced, meta_json FROM nexus_connector_sync_state WHERE connector_id=? AND stream_id=?',
+                (connector_id, stream_id),
+            ).fetchone()
+        if not row:
+            return {'connector_id': connector_id, 'stream_id': stream_id, 'cursor': '', 'last_synced_at': 0.0, 'items_synced': 0, 'meta': {}}
+        return {
+            'connector_id': row['connector_id'],
+            'stream_id': row['stream_id'],
+            'cursor': row['cursor'],
+            'last_synced_at': float(row['last_synced_at']),
+            'items_synced': int(row['items_synced']),
+            'meta': json.loads(row['meta_json']),
+        }
+
+    def sync_connector(
+        self,
+        *,
+        connector_id: str,
+        stream_id: str = 'default',
+        page_fetcher: Callable[[str], dict[str, Any]] | None = None,
+        max_pages: int = 5,
+    ) -> dict[str, Any]:
+        """Incremental cursor-based sync engine (I-004) backed by SQLite state + circuit breaker."""
+        with self._lock:
+            if connector_id not in self._specs:
+                raise ValueError(f'Unknown connector_id: {connector_id}')
+            spec = copy.deepcopy(self._specs[connector_id])
+        if spec['availability'] in ('unsupported', 'revoked'):
+            raise PermissionError(f"CONNECTOR_{spec['availability'].upper()}: {connector_id}")
+        cur_state = self.get_sync_state(connector_id, stream_id)
+        cursor = cur_state['cursor']
+        if page_fetcher is None and spec['availability'] == 'authorization_required' and self._http_transport is None:
+            raise PermissionError(f'CREDENTIAL_REQUIRED: {connector_id} incremental sync requires live OAuth credentials (cursor={cursor!r})')
+        total_items = 0
+        pages_fetched = 0
+        collected: list[Any] = []
+        for _ in range(max(1, min(int(max_pages), 20))):
+            def _fetch_one(c=cursor):
+                if page_fetcher is not None:
+                    return page_fetcher(c)
+                if self._http_transport is not None:
+                    return self._http_transport(connector_id, 'sync', {'cursor': c, 'stream_id': stream_id}, {'account': spec.get('account_label', '')})
+                raise PermissionError(f'TRANSPORT_NOT_CONNECTED: {connector_id}.sync')
+            if self._governance is not None:
+                page = self._governance.execute_with_breaker(connector_id, _fetch_one)['result']
+            else:
+                page = _fetch_one()
+            pages_fetched += 1
+            items = list(page.get('items') or [])
+            collected.extend(items)
+            total_items += len(items)
+            next_cursor = str(page.get('next_cursor') or '')
+            has_more = bool(page.get('has_more')) and next_cursor and next_cursor != cursor
+            cursor = next_cursor or cursor
+            if not has_more:
+                break
+        now = time.time()
+        new_total = cur_state['items_synced'] + total_items
+        with self._lock, self._db:
+            self._db.execute(
+                '''INSERT INTO nexus_connector_sync_state (connector_id, stream_id, cursor, last_synced_at, items_synced, meta_json)
+                   VALUES (?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(connector_id, stream_id) DO UPDATE SET
+                   cursor=excluded.cursor, last_synced_at=excluded.last_synced_at, items_synced=excluded.items_synced, meta_json=excluded.meta_json''',
+                (connector_id, stream_id, cursor, now, new_total, json.dumps({'last_batch_items': total_items, 'pages': pages_fetched})),
+            )
+        return {
+            'connector_id': connector_id,
+            'stream_id': stream_id,
+            'cursor': cursor,
+            'pages_fetched': pages_fetched,
+            'items_fetched': total_items,
+            'total_items_synced': new_total,
+            'items': self._redact_secrets(collected),
+        }
+
+    def _run_with_breaker(self, connector_id: str, fn: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+        if self._governance is None:
+            return fn()
+        wrapped = self._governance.execute_with_breaker(connector_id, fn)
+        return wrapped['result']
+
     def _redact_secrets(self, detail: Any) -> Any:
         if isinstance(detail, dict):
             return {
@@ -485,7 +704,7 @@ class ConnectorCatalogAndSDK:
         if isinstance(detail, list):
             return [self._redact_secrets(x) for x in detail]
         if isinstance(detail, str):
-            return inspect_and_sanitize_untrusted_text(detail)['sanitized_text']
+            return SecretRedactionFilter.redact_text(inspect_and_sanitize_untrusted_text(detail)['sanitized_text'])
         return detail
 
     def execute_operation(
@@ -495,6 +714,9 @@ class ConnectorCatalogAndSDK:
         operation: str,
         params: dict[str, Any] | None = None,
         approved: bool = False,
+        dry_run: bool = False,
+        idempotency_key: str | None = None,
+        rate_limit_rpm: int | None = None,
     ) -> dict[str, Any]:
         params = dict(params or {})
         with self._lock:
@@ -505,22 +727,157 @@ class ConnectorCatalogAndSDK:
             raise PermissionError(f"CONNECTOR_{spec['availability'].upper()}: {spec.get('unsupported_reason') or spec.get('revoked_reason') or connector_id}")
         if operation not in spec['operations']:
             raise ValueError(f'Operation {operation!r} not declared by {connector_id}')
-        is_mutating = operation not in ('read', 'search', 'read_pdf', 'list_issues', 'list_prs', 'read_pr', 'list_events', 'search_vault', 'read_note', 'list_models', 'health_check', 'probe_daemon', 'workspace_status')
-        if (spec.get('requires_approval') or is_mutating) and not approved:
+        contract = build_operation_contract(spec, operation)
+        missing_params = [k for k in contract['required_params'] if k not in params]
+        if missing_params and not dry_run:
+            pass
+        url = params.get('url')
+        if url:
+            self._validate_url_ssrf(url, spec.get('allowed_hosts') or [])
+
+        # Circuit breaker state inspection for preflight
+        circuit_state = 'CLOSED'
+        if self._governance is not None:
+            for b in self._governance.list_circuit_breakers():
+                if b['connector_id'] == connector_id:
+                    circuit_state = b['state']
+                    break
+
+        if dry_run:
+            blocker = None
+            if spec['availability'] == 'authorization_required' and self._http_transport is None and operation != 'parse_pr_payload':
+                blocker = {
+                    'reason': 'CREDENTIAL_REQUIRED',
+                    'pending_oauth_scopes': spec.get('scopes') or [],
+                    'allowed_hosts': spec.get('allowed_hosts') or [],
+                    'mechanism': spec.get('mechanism'),
+                }
+            elif contract['requires_approval'] and not approved:
+                blocker = {'reason': 'APPROVAL_REQUIRED', 'operation': operation}
+            elif missing_params:
+                blocker = {'reason': 'MISSING_PARAMS', 'missing_params': missing_params}
+            return {
+                'connector_id': connector_id,
+                'requirement_id': spec.get('requirement_id', 'SDK-CUSTOM'),
+                'operation': operation,
+                'dry_run': True,
+                'ready_to_execute': blocker is None and circuit_state != 'OPEN',
+                'external_blocker': blocker,
+                'contract': contract,
+                'circuit_state': circuit_state,
+                'rate_limit_remaining': self._peek_rate_limit(connector_id, int(rate_limit_rpm or contract['rate_limit_rpm'])),
+            }
+
+        if contract['requires_approval'] and not approved:
             raise PermissionError(f'APPROVAL_REQUIRED for {connector_id}.{operation}')
+
+        # Built-in REST OAuth credential check must precede required-parameter checks unless local/test transport is active
+        local_builtin_ops = {
+            ('connect.github', 'parse_pr_payload'),
+        }
+        is_local_builtin = (
+            connector_id in ('connect.obsidian', 'connect.pdf_reader', 'connect.local_files', 'connect.vscode', 'connect.docker')
+            or connector_id in self._sdk_handlers
+            or (connector_id, operation) in local_builtin_ops
+        )
+        if spec['availability'] == 'authorization_required' and self._http_transport is None and not is_local_builtin:
+            raise PermissionError(f'CREDENTIAL_REQUIRED: {connector_id} requires live OAuth/API configuration')
+
+        if missing_params:
+            raise ValueError(f'Missing required parameters for {connector_id}.{operation}: {missing_params}')
+
+        idem_key = str(idempotency_key).strip() if idempotency_key else ''
+        params_sha = hashlib.sha256(json.dumps(params, sort_keys=True, ensure_ascii=False, default=str).encode('utf-8')).hexdigest()
+        if idem_key:
+            with self._lock:
+                prev = self._db.execute(
+                    'SELECT connector_id, operation, params_sha256, response_json FROM nexus_connector_idempotency WHERE idempotency_key=?',
+                    (idem_key,),
+                ).fetchone()
+            if prev is not None:
+                if (prev['connector_id'], prev['operation'], prev['params_sha256']) != (connector_id, operation, params_sha):
+                    raise ConnectorConflictError(f'Idempotency key {idem_key!r} reused with different connector/operation/params')
+                cached = json.loads(prev['response_json'])
+                cached['idempotency_replayed'] = True
+                return cached
+
+        self._consume_rate_limit(connector_id, int(rate_limit_rpm or contract['rate_limit_rpm']))
+
+        def _finish(result_obj: dict[str, Any]) -> dict[str, Any]:
+            if idem_key:
+                with self._lock, self._db:
+                    self._db.execute(
+                        'INSERT OR IGNORE INTO nexus_connector_idempotency (idempotency_key, connector_id, operation, params_sha256, response_json, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+                        (idem_key, connector_id, operation, params_sha, json.dumps(result_obj, ensure_ascii=False, default=str), time.time()),
+                    )
+            if self._governance is not None:
+                self._governance.record_health_probe(capability_id=connector_id, ok=True, latency_ms=1.0, detail=f'{operation} ok')
+            return result_obj
 
         # Dynamic SDK handler (checks revocation before AND after invocation so mid-flight revoke fails cleanly)
         if connector_id in self._sdk_handlers:
-            res = self._sdk_handlers[connector_id](operation, params)
+            res = self._run_with_breaker(connector_id, lambda: self._sdk_handlers[connector_id](operation, params))
             with self._lock:
                 cur_spec = self._specs.get(connector_id, {})
                 if cur_spec.get('availability') == 'revoked':
                     raise PermissionError(f'CONNECTOR_REVOKED_MID_OPERATION: {connector_id}')
             sanitized = self._redact_secrets(res)
             self._audit(connector_id, operation, 'succeeded', sanitized)
-            return {'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': sanitized}
+            return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': sanitized})
 
-        # Built-in local file / Obsidian / PDF / Office adapters
+        # Local F-030 GitHub PR/Diff/Issue payload contract parser
+        if connector_id == 'connect.github' and operation == 'parse_pr_payload':
+            payload = params['payload']
+            if not isinstance(payload, dict):
+                raise ValueError('payload must be a GitHub PR/issue object')
+            diff_text = str(payload.get('diff') or payload.get('patch') or '')
+            files = []
+            for raw_line in diff_text.splitlines():
+                if raw_line.startswith('+++ b/'):
+                    files.append(raw_line[6:].strip())
+                elif raw_line.startswith('diff --git ') and ' b/' in raw_line and '+++ b/' not in diff_text:
+                    files.append(raw_line.rsplit(' b/', 1)[-1].strip())
+            clean_title = self._redact_secrets(str(payload.get('title') or ''))
+            clean_body = self._redact_secrets(str(payload.get('body') or ''))
+            out = {
+                'number': int(payload.get('number') or 0),
+                'title': clean_title,
+                'body': clean_body[:2000],
+                'author': str((payload.get('user') or {}).get('login') or payload.get('author') or ''),
+                'changed_files': sorted(set(files)) or list(payload.get('changed_files') or []),
+                'additions': sum(1 for ln in diff_text.splitlines() if ln.startswith('+') and not ln.startswith('+++')),
+                'deletions': sum(1 for ln in diff_text.splitlines() if ln.startswith('-') and not ln.startswith('---')),
+                'offline_contract_verified': True,
+            }
+            self._audit(connector_id, operation, 'succeeded', out)
+            return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out})
+
+        # Local Files adapter (C-013)
+        if connector_id == 'connect.local_files' and operation in ('read', 'sha256', 'compare', 'search'):
+            def _guard_path(p_str: str, must_exist: bool = True) -> Path:
+                target = Path(p_str).resolve(strict=must_exist)
+                if self.allowed_roots and not any(target == r or r in target.parents for r in self.allowed_roots):
+                    raise PermissionError(f'Path outside allowed roots: {target}')
+                return target
+            if operation == 'read':
+                t = _guard_path(params['path'])
+                out = {'path': str(t), 'size_bytes': t.stat().st_size, 'content': t.read_text(encoding='utf-8', errors='replace')[:64000]}
+            elif operation == 'sha256':
+                t = _guard_path(params['path'])
+                out = {'path': str(t), 'sha256': hashlib.sha256(t.read_bytes()).hexdigest(), 'size_bytes': t.stat().st_size}
+            elif operation == 'compare':
+                left, right = _guard_path(params['left_path']), _guard_path(params['right_path'])
+                lh, rh = hashlib.sha256(left.read_bytes()).hexdigest(), hashlib.sha256(right.read_bytes()).hexdigest()
+                out = {'left': str(left), 'right': str(right), 'identical': lh == rh, 'left_sha256': lh, 'right_sha256': rh}
+            else:
+                root_dir = _guard_path(params['root'])
+                q = str(params.get('query', '')).casefold()
+                hits = [str(p.relative_to(root_dir)) for p in root_dir.rglob('*') if p.is_file() and (not q or q in p.name.casefold())][:50]
+                out = {'root': str(root_dir), 'hits': hits}
+            self._audit(connector_id, operation, 'succeeded', out)
+            return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out})
+
+        # Built-in Obsidian / PDF / CLI adapters
         if connector_id == 'connect.obsidian' and operation in ('search_vault', 'read_note', 'write_note'):
             vault_root = Path(params['vault_path']).resolve(strict=True)
             if self.allowed_roots and not any(vault_root == r or r in vault_root.parents for r in self.allowed_roots):
@@ -544,15 +901,17 @@ class ConnectorCatalogAndSDK:
                         hits.append(str(p.relative_to(vault_root)))
                 out = {'hits': hits}
             self._audit(connector_id, operation, 'succeeded', out)
-            return {'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out}
+            return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out})
 
-        if connector_id == 'connect.pdf_reader' and operation == 'read_pdf':
+        if connector_id == 'connect.pdf_reader' and operation in ('read_pdf', 'extract_pages'):
             p = Path(params['path']).resolve(strict=True)
+            if self.allowed_roots and not any(p == r or r in p.parents for r in self.allowed_roots):
+                raise PermissionError(f'PDF outside allowed roots: {p}')
             reader = PdfReader(str(p))
-            text = '\n'.join((pg.extract_text() or '') for pg in reader.pages)
-            out = {'path': str(p), 'pages': len(reader.pages), 'text': text}
+            pages = [(pg.extract_text() or '') for pg in reader.pages]
+            out = {'path': str(p), 'pages': len(reader.pages), 'text': '\n'.join(pages)} if operation == 'read_pdf' else {'path': str(p), 'pages': len(reader.pages), 'page_texts': pages}
             self._audit(connector_id, operation, 'succeeded', {'pages': len(reader.pages)})
-            return {'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out}
+            return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out})
 
         if connector_id in ('connect.vscode', 'connect.docker') and operation in ('workspace_status', 'probe_daemon'):
             exe = 'code' if connector_id == 'connect.vscode' else 'docker'
@@ -563,19 +922,20 @@ class ConnectorCatalogAndSDK:
             except (OSError, subprocess.TimeoutExpired) as exc:
                 out = {'executable': exe, 'available': False, 'error': type(exc).__name__}
             self._audit(connector_id, operation, 'succeeded', out)
-            return {'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out}
+            return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out})
 
         # Official REST / cloud / webhook connectors require connected credential OR test HTTP transport
         if spec['availability'] == 'authorization_required' and self._http_transport is None:
             raise PermissionError(f'CREDENTIAL_REQUIRED: {connector_id} requires live OAuth/API configuration')
 
-        url = params.get('url')
-        if url:
-            self._validate_url_ssrf(url, spec.get('allowed_hosts') or [])
         if self._http_transport is not None:
-            out = self._http_transport(connector_id, operation, params, {'account': spec.get('account_label', '')})
-            self._audit(connector_id, operation, 'succeeded', out)
-            return {'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out}
+            out = self._run_with_breaker(
+                connector_id,
+                lambda: self._http_transport(connector_id, operation, params, {'account': spec.get('account_label', '')}),
+            )
+            sanitized = self._redact_secrets(out)
+            self._audit(connector_id, operation, 'succeeded', sanitized)
+            return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': sanitized})
 
         raise PermissionError(f'TRANSPORT_NOT_CONNECTED: {connector_id}.{operation}')
 

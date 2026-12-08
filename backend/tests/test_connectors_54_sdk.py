@@ -207,6 +207,115 @@ class Connectors54AndSdkTests(unittest.TestCase):
                 transport=_redirect_transport,
             )
 
+    def test_contracts_idempotency_ratelimit_dry_run_sync_and_circuit_breaker(self) -> None:
+        from backend.agents.platform_governance import CircuitOpenError
+        from backend.connect.connectors import ConnectorCatalogAndSDK, ConnectorConflictError, ConnectorRateLimitError
+
+        contracts = self.rt.connectors.list_operation_contracts()
+        self.assertGreaterEqual(len(contracts), 100)
+        self.assertTrue(all({'connector_id', 'operation', 'required_scopes', 'mutating', 'idempotent_supported'} <= set(c) for c in contracts))
+
+        # dry_run returns exact OAuth requirement without failing or side effects
+        preflight = self.rt.connectors.execute_operation(
+            connector_id='connect.gmail',
+            operation='send',
+            params={'to': 'a@b.com', 'subject': 'hi', 'body': 'test'},
+            approved=True,
+            dry_run=True,
+        )
+        self.assertTrue(preflight['dry_run'])
+        self.assertFalse(preflight['ready_to_execute'])
+        self.assertEqual(preflight['external_blocker']['reason'], 'CREDENTIAL_REQUIRED')
+        self.assertIn('gmail.send', preflight['external_blocker']['pending_oauth_scopes'])
+
+        # Offline C-009 GitHub PR/diff payload contract parser + local_files SHA256
+        pr_res = self.rt.connectors.execute_operation(
+            connector_id='connect.github',
+            operation='parse_pr_payload',
+            params={'payload': {'number': 17, 'title': 'Fix router', 'author': 'owner', 'diff': 'diff --git a/r.py b/r.py\n+++ b/r.py\n+x = 1\n-x = 0\n'}},
+            approved=True,
+        )
+        self.assertEqual(pr_res['output']['changed_files'], ['r.py'])
+        self.assertEqual((pr_res['output']['additions'], pr_res['output']['deletions']), (1, 1))
+
+        sample = self.work / 'sample.txt'
+        sample.write_text('hello-axx', encoding='utf-8')
+        f_res = self.rt.connectors.execute_operation(
+            connector_id='connect.local_files',
+            operation='sha256',
+            params={'path': str(sample)},
+            approved=False,
+        )
+        self.assertEqual(len(f_res['output']['sha256']), 64)
+
+        # Durable SQLite idempotency replay & 409 conflict on differing params
+        exec_count = 0
+        def _idem_handler(op, p):
+            nonlocal exec_count
+            exec_count += 1
+            return {'ran': exec_count, 'x': p.get('x')}
+
+        self.rt.connectors.register_sdk_connector({
+            'id': 'sdk.idem.test',
+            'title': 'IdemTest',
+            'version': '1.0.0',
+            'family': 'custom',
+            'operations': ['write_item'],
+            'provenance': 'signed-local-partner-v1',
+        }, handler=_idem_handler)
+
+        r1 = self.rt.connectors.execute_operation(
+            connector_id='sdk.idem.test', operation='write_item', params={'x': 1}, approved=True, idempotency_key='idem-k-1',
+        )
+        r2 = self.rt.connectors.execute_operation(
+            connector_id='sdk.idem.test', operation='write_item', params={'x': 1}, approved=True, idempotency_key='idem-k-1',
+        )
+        self.assertEqual(exec_count, 1)
+        self.assertTrue(r2['idempotency_replayed'])
+        with self.assertRaises(ConnectorConflictError):
+            self.rt.connectors.execute_operation(
+                connector_id='sdk.idem.test', operation='write_item', params={'x': 2}, approved=True, idempotency_key='idem-k-1',
+            )
+
+        # Token-bucket rate limit enforcement
+        for idx in range(2):
+            self.rt.connectors.execute_operation(
+                connector_id='sdk.idem.test', operation='write_item', params={'n': idx}, approved=True, rate_limit_rpm=2,
+            )
+        with self.assertRaises(ConnectorRateLimitError):
+            self.rt.connectors.execute_operation(
+                connector_id='sdk.idem.test', operation='write_item', params={'n': 99}, approved=True, rate_limit_rpm=2,
+            )
+
+        # Incremental paginated sync engine + SQLite reopen durability
+        pages = {
+            '': {'items': [{'id': 1}, {'id': 2}], 'next_cursor': 'cur-2', 'has_more': True},
+            'cur-2': {'items': [{'id': 3}], 'next_cursor': 'cur-3', 'has_more': False},
+        }
+        sync_res = self.rt.connectors.sync_connector(
+            connector_id='connect.notion',
+            stream_id='pages',
+            page_fetcher=lambda c: pages[c],
+        )
+        self.assertEqual((sync_res['cursor'], sync_res['items_fetched'], sync_res['pages_fetched']), ('cur-3', 3, 2))
+        reopened = ConnectorCatalogAndSDK(self.rt.connectors.db_path, allowed_roots=[self.work], governance=self.rt.governance)
+        try:
+            persisted_sync = reopened.get_sync_state('connect.notion', stream_id='pages')
+            self.assertEqual((persisted_sync['cursor'], persisted_sync['items_synced']), ('cur-3', 3))
+        finally:
+            reopened.close()
+
+        # Live circuit breaker trips on repeated transport errors
+        def _flaky(cid, op, params, meta):
+            raise RuntimeError('upstream 503')
+        self.rt.connectors.configure_credentials_ref('connect.slack', account_label='ws-1')
+        self.rt.connectors._http_transport = _flaky
+        for _ in range(3):
+            with self.assertRaises(RuntimeError):
+                self.rt.connectors.execute_operation(connector_id='connect.slack', operation='search', params={}, approved=True)
+        with self.assertRaises(CircuitOpenError):
+            self.rt.connectors.execute_operation(connector_id='connect.slack', operation='search', params={}, approved=True)
+
 
 if __name__ == '__main__':
     unittest.main()

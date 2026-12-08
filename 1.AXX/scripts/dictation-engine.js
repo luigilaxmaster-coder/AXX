@@ -65,13 +65,65 @@
         }
         return text;
     }
+    function cleanFillers(text, language = 'auto') {
+        if (typeof text !== 'string') throw Error('Transcripción inválida.');
+        let out = text
+            .replace(/(^|\s)(?:eh+|ehm+|uh+|um+|amm+|este\.\.\.|o\s+sea)(?=\s|[,.!?]|$)/giu, '$1')
+            .replace(/\s{2,}/g, ' ')
+            .replace(/\s+([,.;:!?])/g, '$1')
+            .trim();
+        return out;
+    }
+    function normalizeCodeDictation(text) {
+        if (typeof text !== 'string') throw Error('Transcripción inválida.');
+        return text
+            .replace(/\b(?:arrow function|flecha gorda)\b/giu, '=>')
+            .replace(/\b(?:strict equals|triple igual)\b/giu, '===')
+            .replace(/\b(?:open paren|abre paréntesis)\b/giu, '(')
+            .replace(/\b(?:close paren|cierra paréntesis)\b/giu, ')')
+            .replace(/\b(?:open brace|abre llave)\b/giu, '{')
+            .replace(/\b(?:close brace|cierra llave)\b/giu, '}')
+            .replace(/\(\s+/g, '(')
+            .replace(/\s+\)/g, ')')
+            .replace(/\{\s+/g, '{')
+            .replace(/\s+\}/g, '}')
+            .replace(/\s*=>\s*/g, ' => ')
+            .replace(/\s{2,}/g, ' ')
+            .trim();
+    }
+    function formatForAppTone(text, appHint = '', config = settings()) {
+        const cleaned = cleanFillers(text, config.language || 'auto');
+        const hint = String(appHint || '').toLowerCase();
+        if (/(?:vscode|code|cursor|terminal|powershell|cmd|wt)/.test(hint) || config.profile === 'code' || config.contextTone === 'code') {
+            return normalizeCodeDictation(cleaned);
+        }
+        const effective = /(?:outlook|gmail|mail|thunderbird)/.test(hint)
+            ? { ...config, profile: 'email', contextTone: 'formal' }
+            : /(?:slack|discord|teams|whatsapp|telegram)/.test(hint)
+                ? { ...config, profile: 'conversation', contextTone: 'concise' }
+                : config;
+        return processText(cleaned, effective);
+    }
+    function classifyVoiceFastPath(text) {
+        const norm = String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[.!?]+$/, '');
+        const patterns = [
+            { intent: 'media_control', re: /^(?:pausa|deten|reanuda|siguiente|anterior|pause|play|next|previous)(?:\s+(?:musica|cancion|music|track))?$/ },
+            { intent: 'open_app', re: /^(?:abre|inicia|lanza|open|launch)\s+(?:calculadora|bloc de notas|notepad|terminal|explorador|explorer|chrome|vscode)$/ },
+            { intent: 'new_chat', re: /^(?:nuevo chat|nueva conversacion|new chat)$/ },
+            { intent: 'stop_dictation', re: /^(?:detener dictado|parar dictado|stop dictation|stop listening)$/ },
+        ];
+        for (const p of patterns) {
+            if (p.re.test(norm)) return { kind: 'voice_command', intent: p.intent, normalized: norm, fast_path: true };
+        }
+        return { kind: 'dictation_text', intent: 'insert_text', normalized: String(text || '').trim(), fast_path: false };
+    }
     function shortcutChord(text, activation) {
         const parts = text.toUpperCase().split('+').map(p => p.trim()), key = parts.pop(); let modifiers = 0;
         if (!/^[A-Z]$/.test(key)) throw Error('El atajo debe terminar en una letra A–Z.');
         for (const part of parts) { const bit = { CTRL: 2, ALT: 1, SHIFT: 4 }[part]; if (!bit || modifiers & bit) throw Error('Modificador inválido.'); modifiers |= bit; }
         return { key: key.charCodeAt(0), modifiers, activation };
     }
-    if (typeof module !== 'undefined' && module.exports) { module.exports = { Segmenter, wav, settings, processText, shortcutChord }; return; }
+    if (typeof module !== 'undefined' && module.exports) { module.exports = { Segmenter, wav, settings, processText, cleanFillers, normalizeCodeDictation, formatForAppTone, classifyVoiceFastPath, shortcutChord }; return; }
     const Axx = window.Axx;
     if (!Axx?.nativeVoice || !window.__TAURI__?.core) return;
     const native = request => window.__TAURI__.core.invoke('dictation_control', { request });

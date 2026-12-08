@@ -807,6 +807,51 @@
       "acceptance": "P1 full Windows/Android candidate build + isolated Axx.exe 0.23.19 boot + faster-whisper-base transcription + 13 Python modules (88 OK/2 skipped) + 31/31 UI + 0 contrast + 4/4 WebGL + 7/7 Notch incl. test-notch-ui + validate_companion PASS (287 inputs SHA-256 118c8daf...); 71 VERIFIED_INTEGRATION / 182 PARTIAL / 0 MISSING / 3 UNSUPPORTED; interactive physical GUI/device soak, OAuth tokens & release authorization remain BLOCKED.",
       "rollback": "Do not install, push, or publish without explicit release authorization.",
       "commit": "a255ce4c25f4aa80a2c24e63819f9c0eab317b6a"
+    },
+    {
+      "id": "NX-FINAL-INTERNAL-CLOSURE",
+      "state": "DONE_CANDIDATE_WITH_EXTERNAL_BLOCKERS",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "NX-PERF-PACKAGING-AUDIT"
+      ],
+      "requirements": [
+        "I-002",
+        "I-004",
+        "I-009",
+        "B-019",
+        "B-026",
+        "B-028",
+        "B-029",
+        "B-030",
+        "C-001",
+        "F-004",
+        "F-009"
+      ],
+      "files": [
+        "backend/inference/router.py",
+        "backend/inference/adapter.py",
+        "backend/agents/act_inference.py",
+        "backend/agents/http_api.py",
+        "backend/agents/platform_governance.py",
+        "backend/agents/maturity_engines.py",
+        "backend/connect/connectors.py",
+        "backend/code_studio/context.py",
+        "1.AXX/scripts/dictation-engine.js",
+        "1.AXX/scripts/phase7-ui.js",
+        "1.AXX/scripts/test-magic-pen-multidomain.cjs",
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+        "docs/nexus/GENESIS_OWNER_ACTIONS.md"
+      ],
+      "effect": "Close every remaining technically viable internal gap (Ollama 9-category diagnostics + warm-load, governance security hardening, 54 connector contracts/idempotency/rate-limits/sync/breaker, LifecycleManagerRegistry, FIM + multi-file hunk preview, web article quarantine, dictation cleanup/code/tone/fast-path, slash prompt library, planetary gearbox mesh clearance), produce 1-to-1 gap evidence for all 177 PARTIAL requirements, and pass 330.23s extended soak.",
+      "budget": "Local Python/Playwright/WebGL/Ollama/SQLite soak without cloud OAuth or physical external hardware",
+      "evidence_ids": [
+        "GENESIS-FINAL-BACKEND-12MOD-20261208",
+        "GENESIS-FINAL-DICTATION-JS-20261208",
+        "GENESIS-FINAL-ENDURANCE-330S-20261208"
+      ],
+      "acceptance": "12-module Python consolidated suite 60/60 OK, test-dictation-engine PASS, phase7-ui 31/31 + 0 contrast defects, graphics-perf 4/4, 330.23s endurance soak (597 cycles, +1.22 MB RSS, 0 errors), GENESIS_FINAL_GAP_REPORT.json (177/177 individual PARTIAL entries), validate_handoff.py STRUCTURE_VALID (76 VERIFIED_INTEGRATION / 177 PARTIAL / 0 MISSING / 3 UNSUPPORTED, BLOCKED); pending final clean commit, Windows candidate rebuild, companion & UIA verification.",
+      "rollback": "Do not install, push, or publish without explicit release authorization."
     }
   ]
 }

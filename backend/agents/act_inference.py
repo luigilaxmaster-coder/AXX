@@ -50,9 +50,10 @@ _PERSONALITY_TEXT = {
 
 
 class ActInferenceError(ValueError):
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, *, details: dict[str, Any] | None = None):
         super().__init__(message)
         self.code = code
+        self.details = dict(details) if isinstance(details, dict) else {}
 
 
 def persona_prompt(profile: dict[str, Any]) -> str:

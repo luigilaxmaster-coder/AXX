@@ -1,6 +1,6 @@
 # Nexus 54 Integrations & Extension SDK Matrix
 
-Audited source baseline across all C-001..C-054 connectors + dynamic SDK (hardened in `e08cc3f` with 9-state taxonomy `MATURITY_STATES`: `CATALOG_ONLY`, `CONTRACT_READY`, `ADAPTER_IMPLEMENTED`, `CONTRACT_TESTED`, `LIVE_READ_VERIFIED`, `LIVE_WRITE_VERIFIED`, `NATIVE_ACCEPTED`, `BLOCKED_AUTH`, `UNSUPPORTED`, plus private-IP/userinfo SSRF guards and secret redaction in `backend/connect/connectors.py`).
+Audited source baseline across all C-001..C-054 connectors + dynamic SDK (hardened in `e08cc3f` and closed internally in final closure pass with 9-state taxonomy `MATURITY_STATES`, per-operation `OPERATION_CONTRACTS`, SQLite durable `nexus_connector_idempotency` with 409 payload conflict guard, token-bucket `nexus_connector_ratelimits`, incremental cursor `nexus_connector_sync_state` engine, preflight `dry_run=True` OAuth blocker reporting, live `PlatformGovernanceManager` circuit-breaker integration, private-IP/DNS/redirect SSRF guards, secret redaction, and offline `connect.github.parse_pr_payload` in `backend/connect/connectors.py`).
 
 | Req ID | Connector ID | Title | Family | Mechanism | Availability | Operations | Scopes | Notes |
 |---|---|---|---|---|---|---|---|---|
@@ -12,7 +12,7 @@ Audited source baseline across all C-001..C-054 connectors + dynamic SDK (harden
 | C-006 | `connect.google_docs` | Google Docs | `office.docs` | `official_rest_oauth` | `authorization_required` | read_doc, create_doc, append_text | documents | Catalogued + schema/SSRF contract ready |
 | C-007 | `connect.google_sheets` | Google Sheets | `office.docs` | `official_rest_oauth` | `authorization_required` | read_range, append_rows | spreadsheets | Catalogued + schema/SSRF contract ready |
 | C-008 | `connect.linear` | Linear | `project.issues` | `official_rest_oauth` | `authorization_required` | list_issues, create_issue, update_status | read, write | Catalogued + schema/SSRF contract ready |
-| C-009 | `connect.github` | GitHub | `project.issues` | `official_rest_oauth` | `authorization_required` | list_issues, list_prs, read_pr, create_comment | repo:status, read:user | Catalogued + schema/SSRF contract ready |
+| C-009 | `connect.github` | GitHub | `project.issues` | `official_rest_oauth` | `authorization_required` | list_issues, list_prs, read_pr, create_comment, parse_pr_payload | repo:status, read:user | Offline PR/diff payload contract parser + dry_run/idempotency/breaker verified; REST api.github.com calls require OAuth. |
 | C-010 | `connect.figma` | Figma | `design` | `official_rest_oauth` | `authorization_required` | read_file, list_comments, post_comment | file_read | Catalogued + schema/SSRF contract ready |
 | C-011 | `connect.pdf_reader` | PDF Reader | `office.docs` | `local_adapter` | `operational` | read_pdf, extract_pages, create_pdf | workspace_read, workspace_write | Operational locally via pypdf and DocumentStudio. |
 | C-012 | `connect.browser_context` | Browser Context | `workspace.browser` | `local_adapter` | `operational` | list_sessions, extract_authorized_dom | browser_isolated | Operational in isolated Playwright profiles; never scrapes unauthorized sessions. |

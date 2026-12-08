@@ -12,7 +12,7 @@ import sys
 import threading
 import time
 import uuid
-from .router import Router, RouterError, RequestError, UpstreamError, parse_strict_json, http_transport, profile_id, source_context_reason
+from .router import Router, RouterError, RequestError, UpstreamError, classify_failure, parse_strict_json, http_transport, profile_id, source_context_reason
 from .process_manager import spawn_managed_process, terminate_process_tree
 
 MAX_WORKER_INPUT = 3 * 1024 * 1024
@@ -197,6 +197,15 @@ def worker_main(state_path: str) -> int:
         response['error'].update(_attempt_details(exc) if dispatched else _attempt_details({'upstream_attempted': False}))
         if isinstance(exc, UpstreamError):
             response['error']['upstream_http_status'] = exc.status
+        failure_cat = getattr(exc, 'failure_category', None) or classify_failure(
+            str(exc),
+            exc.status if isinstance(exc, UpstreamError) else None,
+            cancelled=(error_code == 'CANCELLED'),
+        )
+        response['error']['failure_category'] = failure_cat
+        stage_tel = getattr(exc, 'stage_telemetry', None)
+        if isinstance(stage_tel, dict):
+            response['error']['stage_telemetry'] = stage_tel
         usage = normalize_usage(getattr(exc, 'response_usage', None))
         if usage:
             response['error']['usage'] = usage
@@ -303,13 +312,18 @@ class InferenceAdapter:
 
     @staticmethod
     def _error(request_id, code, message, retryable=False, upstream_attempted=None,
-               upstream_attempts=None, attempt_budget_used=None, upstream_http_status=None):
+               upstream_attempts=None, attempt_budget_used=None, upstream_http_status=None,
+               failure_category=None, stage_telemetry=None):
         result = {'request_id': request_id, 'ok': False,
                 'error': {'code': code, 'retryable': retryable, 'message': message}}
         result['error'].update(_attempt_details({'upstream_attempted': upstream_attempted,
             'upstream_attempts': upstream_attempts, 'attempt_budget_used': attempt_budget_used}))
         if type(upstream_http_status) is int and 100 <= upstream_http_status <= 599:
             result['error']['upstream_http_status'] = upstream_http_status
+        if isinstance(failure_category, str) and failure_category:
+            result['error']['failure_category'] = failure_category
+        if isinstance(stage_telemetry, dict):
+            result['error']['stage_telemetry'] = stage_telemetry
         return result
 
     @staticmethod
@@ -717,7 +731,9 @@ class InferenceAdapter:
                                                **_attempt_details(error))
                         failed = self._error(request_id, error.get('code', 'PROCESS_FAILURE'),
                                              error.get('message', 'Inference failed'), bool(error.get('retryable')),
-                                             upstream_http_status=error.get('upstream_http_status'), **_attempt_details(error))
+                                             upstream_http_status=error.get('upstream_http_status'),
+                                             failure_category=error.get('failure_category'),
+                                             stage_telemetry=error.get('stage_telemetry'), **_attempt_details(error))
                         usage = normalize_usage(error.get('usage'))
                         if usage:
                             failed['usage'] = usage
@@ -748,6 +764,12 @@ class InferenceAdapter:
             return self._error(request_id, code, 'Request cancelled' if active.is_cancelled() else str(exc),
                                code in ('NO_PROVIDER_AVAILABLE', 'STATE_UNAVAILABLE', 'UPSTREAM_TEMPORARY'),
                                upstream_http_status=exc.status if isinstance(exc, UpstreamError) else None,
+                               failure_category=getattr(exc, 'failure_category', None) or classify_failure(
+                                   str(exc),
+                                   exc.status if isinstance(exc, UpstreamError) else None,
+                                   cancelled=active.is_cancelled(),
+                               ),
+                               stage_telemetry=getattr(exc, 'stage_telemetry', None),
                                **(_attempt_details(exc) if dispatched else _attempt_details({'upstream_attempted': False})))
         finally:
             with self.lock:

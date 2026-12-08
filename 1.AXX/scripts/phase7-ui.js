@@ -247,5 +247,39 @@
     .observe($('panel'), { attributes: true, attributeFilter: ['hidden'], subtree: true });
   const all = () => { for (const view of Object.keys(arrange)) show(view); show([...$('panel').querySelectorAll(':scope>.panel-view')].find(v => !v.hidden)?.id.slice(5)); };
   Axx.phase7 = { arrange, personalize: go };
-  all(); setTimeout(all, 1500); // modules that add their cards after startup
+  /* ── Slash Prompt Library Bridge (B-019) ─────────────────────────────────────────── */
+  Axx.promptLibrary = {
+    async list() { return Axx.backendRequest?.('GET', '/axx-api/agents/v1/nexus/prompts') || { prompts: [] }; },
+    async save(payload) { return Axx.backendRequest?.('POST', '/axx-api/agents/v1/nexus/prompts/save', payload); },
+    async render(slash_cmd, variables = {}) { return Axx.backendRequest?.('POST', '/axx-api/agents/v1/nexus/prompts/render', { slash_cmd, variables }); },
+    attachSlashPopover(inputEl) {
+      if (!inputEl || inputEl.dataset.p7SlashBound) return;
+      inputEl.dataset.p7SlashBound = '1';
+      let box = $('p7-slash-popover');
+      if (!box) {
+        box = make('div', 'p7-slash-popover'); box.id = 'p7-slash-popover'; box.hidden = true;
+        box.setAttribute('role', 'listbox'); box.setAttribute('aria-label', 'Plantillas de prompts');
+        inputEl.parentNode?.append(box);
+      }
+      inputEl.addEventListener('input', async () => {
+        const val = String(inputEl.value || '');
+        if (!val.startsWith('/') || val.includes(' ')) { box.hidden = true; return; }
+        try {
+          const data = await Axx.promptLibrary.list();
+          const q = val.slice(1).toLowerCase();
+          const matches = (data?.prompts || []).filter(p => (p.slash_cmd || '').toLowerCase().includes(q) || (p.title || '').toLowerCase().includes(q)).slice(0, 8);
+          box.replaceChildren();
+          if (!matches.length) { box.hidden = true; return; }
+          for (const item of matches) {
+            const btn = make('button', '', `${item.slash_cmd} — ${item.title}`); btn.type = 'button';
+            btn.onclick = () => { inputEl.value = item.template_text || item.slash_cmd; box.hidden = true; inputEl.focus(); };
+            box.append(btn);
+          }
+          box.hidden = false;
+        } catch { box.hidden = true; }
+      });
+    },
+  };
+  if ($('chat-input')) Axx.promptLibrary.attachSlashPopover($('chat-input'));
+  all(); setTimeout(() => { all(); if ($('chat-input')) Axx.promptLibrary.attachSlashPopover($('chat-input')); }, 1500); // modules that add their cards after startup
 })(window.Axx);

@@ -23,6 +23,7 @@ import re
 import sqlite3
 import threading
 import time
+import unicodedata
 import uuid
 from pathlib import Path
 from typing import Any, Callable
@@ -56,17 +57,26 @@ class SecretRedactionFilter(logging.Filter):
     _PATTERNS = (
         (re.compile(r'(?i)(authorization["\']?\s*[:=]\s*["\']?bearer\s+)[^\s"\',;]+'), r'\1[REDACTED]'),
         (re.compile(r'\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{12,})\b'), '[REDACTED_KEY]'),
-        (re.compile(r'(?i)\b(password|passwd|secret|api_key|token)\s*[:=]\s*[^\s,;]+'), r'\1=[REDACTED]'),
+        (re.compile(r'(?i)\b(password|passwd|secret|api_key|access_token|refresh_token|token)\s*[:=]\s*[^\s,;]+'), r'\1=[REDACTED]'),
+        (re.compile(r'(https?://[^:\s/@]+:)([^@\s]+)(@)'), r'\1[REDACTED]\3'),
     )
+    _TLS = threading.local()
 
     @classmethod
     def redact_text(cls, text: str) -> str:
-        clean = text
+        clean = str(text)
         for pat, repl in cls._PATTERNS:
             clean = pat.sub(repl, clean)
         return clean
 
+    @classmethod
+    def redact_exception(cls, exc: BaseException, *, limit: int = 240) -> str:
+        return cls.redact_text(str(exc))[:limit]
+
     def filter(self, record: logging.LogRecord) -> bool:
+        if getattr(self._TLS, 'active', False):
+            return True
+        self._TLS.active = True
         try:
             msg = record.getMessage()
             clean = self.redact_text(msg)
@@ -74,7 +84,13 @@ class SecretRedactionFilter(logging.Filter):
                 record.msg = clean
                 record.args = ()
         except Exception:
-            pass
+            try:
+                record.msg = self.redact_text(repr(getattr(record, 'msg', '')))
+                record.args = ()
+            except Exception:
+                pass
+        finally:
+            self._TLS.active = False
         return True
 
 
@@ -87,7 +103,20 @@ def install_global_secret_redaction_filter() -> SecretRedactionFilter:
         orig_get_message = logging.LogRecord.getMessage
 
         def _redacted_get_message(self: logging.LogRecord) -> str:
-            return SecretRedactionFilter.redact_text(orig_get_message(self))
+            cached = getattr(self, '_axx_redacted_cache', None)
+            sig = (id(self.msg), repr(self.msg) if not isinstance(self.msg, str) else self.msg, self.args)
+            if cached is not None and cached[0] == sig:
+                return cached[1]
+            try:
+                raw = orig_get_message(self)
+            except Exception:
+                raw = str(getattr(self, 'msg', ''))
+            clean = SecretRedactionFilter.redact_text(raw)
+            try:
+                self._axx_redacted_cache = (sig, clean)  # type: ignore[attr-defined]
+            except Exception:
+                pass
+            return clean
 
         _redacted_get_message._axx_redacted = True  # type: ignore[attr-defined]
         logging.LogRecord.getMessage = _redacted_get_message  # type: ignore[method-assign]
@@ -150,13 +179,15 @@ class PlatformGovernanceManager:
                     updated_at REAL NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS nexus_blackboard (
-                    bb_key TEXT PRIMARY KEY,
+                    project_id TEXT NOT NULL DEFAULT 'default',
+                    bb_key TEXT NOT NULL,
                     value_json TEXT NOT NULL,
                     revision INTEGER NOT NULL,
                     owner_agent TEXT NOT NULL,
                     grant_scope TEXT NOT NULL,
                     revoked INTEGER NOT NULL DEFAULT 0,
-                    updated_at REAL NOT NULL
+                    updated_at REAL NOT NULL,
+                    PRIMARY KEY (project_id, bb_key)
                 );
                 CREATE TABLE IF NOT EXISTS nexus_prompt_library (
                     prompt_id TEXT PRIMARY KEY,
@@ -167,7 +198,58 @@ class PlatformGovernanceManager:
                     tags_json TEXT NOT NULL,
                     updated_at REAL NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS nexus_health_probes (
+                    capability_id TEXT PRIMARY KEY,
+                    ok INTEGER NOT NULL,
+                    state TEXT NOT NULL,
+                    latency_ms REAL NOT NULL,
+                    detail TEXT NOT NULL,
+                    ttl_seconds REAL NOT NULL,
+                    checked_at REAL NOT NULL,
+                    checked_at_utc TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS nexus_schema_migrations (
+                    version INTEGER PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    applied_at REAL NOT NULL
+                );
             ''')
+            self._apply_migrations()
+
+    def _apply_migrations(self) -> None:
+        now = time.time()
+        cols = {r['name'] for r in self._db.execute('PRAGMA table_info(nexus_blackboard)').fetchall()}
+        if 'project_id' not in cols:
+            self._db.executescript('''
+                CREATE TABLE nexus_blackboard_v2 (
+                    project_id TEXT NOT NULL DEFAULT 'default',
+                    bb_key TEXT NOT NULL,
+                    value_json TEXT NOT NULL,
+                    revision INTEGER NOT NULL,
+                    owner_agent TEXT NOT NULL,
+                    grant_scope TEXT NOT NULL,
+                    revoked INTEGER NOT NULL DEFAULT 0,
+                    updated_at REAL NOT NULL,
+                    PRIMARY KEY (project_id, bb_key)
+                );
+                INSERT INTO nexus_blackboard_v2 (project_id, bb_key, value_json, revision, owner_agent, grant_scope, revoked, updated_at)
+                SELECT 'default', bb_key, value_json, revision, owner_agent, grant_scope, revoked, updated_at FROM nexus_blackboard;
+                DROP TABLE nexus_blackboard;
+                ALTER TABLE nexus_blackboard_v2 RENAME TO nexus_blackboard;
+            ''')
+        self._db.execute(
+            'INSERT OR IGNORE INTO nexus_schema_migrations (version, name, applied_at) VALUES (?, ?, ?)',
+            (1, 'initial_governance_tables', now),
+        )
+        self._db.execute(
+            'INSERT OR IGNORE INTO nexus_schema_migrations (version, name, applied_at) VALUES (?, ?, ?)',
+            (2, 'blackboard_project_isolation_and_persistent_health', now),
+        )
+
+    def get_schema_migrations(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._db.execute('SELECT version, name, applied_at FROM nexus_schema_migrations ORDER BY version').fetchall()
+        return [dict(r) for r in rows]
 
     def close(self) -> None:
         with self._lock:
@@ -263,11 +345,25 @@ class PlatformGovernanceManager:
             for r in rows
         ]
 
+    @staticmethod
+    def _clean_identity_token(value: str, *, field: str) -> str:
+        raw = str(value or '')
+        norm = unicodedata.normalize('NFKC', raw).strip()
+        if not norm:
+            raise ValueError(f'{field} is required')
+        if any(ord(ch) < 32 or ord(ch) in range(0x202A, 0x202F) or ord(ch) in range(0x2066, 0x206A) or ord(ch) == 0x200F for ch in norm):
+            raise IdentityBindingError(f'{field} contains disallowed control or bidi formatting characters')
+        if any(ord(ch) > 127 for ch in norm):
+            raise IdentityBindingError(f'{field} contains non-ASCII/homoglyph characters: ASCII normalized identifiers required')
+        return norm
+
     # ---- I-005: Identity Broker (Route -> Provider/Recipient Binding) ----
     def bind_identity_route(self, *, route_id: str, provider_id: str, account_ref: str, recipient_scope: str) -> dict[str, Any]:
-        if not route_id or not provider_id or not account_ref or not recipient_scope:
-            raise ValueError('route_id, provider_id, account_ref, and recipient_scope are required')
-        binding_sha = hashlib.sha256(f'{route_id}|{provider_id}|{account_ref}|{recipient_scope}'.encode('utf-8')).hexdigest()
+        route_clean = self._clean_identity_token(route_id, field='route_id')
+        prov_clean = self._clean_identity_token(provider_id, field='provider_id')
+        acct_clean = self._clean_identity_token(account_ref, field='account_ref')
+        scope_clean = self._clean_identity_token(recipient_scope, field='recipient_scope')
+        binding_sha = hashlib.sha256(f'{route_clean}|{prov_clean}|{acct_clean}|{scope_clean}'.encode('utf-8')).hexdigest()
         with self._lock, self._db:
             self._db.execute(
                 '''INSERT INTO nexus_identity_bindings (route_id, provider_id, account_ref, recipient_scope, binding_sha256, active, updated_at)
@@ -276,21 +372,32 @@ class PlatformGovernanceManager:
                    provider_id=excluded.provider_id, account_ref=excluded.account_ref,
                    recipient_scope=excluded.recipient_scope, binding_sha256=excluded.binding_sha256,
                    active=1, updated_at=excluded.updated_at''',
-                (route_id, provider_id, account_ref, recipient_scope, binding_sha, time.time()),
+                (route_clean, prov_clean, acct_clean, scope_clean, binding_sha, time.time()),
             )
-        return {'route_id': route_id, 'provider_id': provider_id, 'account_ref': account_ref, 'recipient_scope': recipient_scope, 'binding_sha256': binding_sha, 'active': True}
+        return {'route_id': route_clean, 'provider_id': prov_clean, 'account_ref': acct_clean, 'recipient_scope': scope_clean, 'binding_sha256': binding_sha, 'active': True}
 
     def verify_route_identity(self, *, route_id: str, provider_id: str, account_ref: str, target_recipient: str) -> dict[str, Any]:
+        route_clean = self._clean_identity_token(route_id, field='route_id')
+        prov_clean = self._clean_identity_token(provider_id, field='provider_id')
+        acct_clean = self._clean_identity_token(account_ref, field='account_ref')
+        recip_clean = self._clean_identity_token(target_recipient, field='target_recipient')
         with self._lock:
-            row = self._db.execute('SELECT * FROM nexus_identity_bindings WHERE route_id=? AND active=1', (route_id,)).fetchone()
+            row = self._db.execute('SELECT * FROM nexus_identity_bindings WHERE route_id=? AND active=1', (route_clean,)).fetchone()
         if not row:
-            raise IdentityBindingError(f'No active identity binding for route {route_id!r}')
-        if not hmac.compare_digest(row['provider_id'], provider_id) or not hmac.compare_digest(row['account_ref'], account_ref):
+            raise IdentityBindingError(f'No active identity binding for route {route_clean!r}')
+        if not hmac.compare_digest(row['provider_id'], prov_clean) or not hmac.compare_digest(row['account_ref'], acct_clean):
             raise IdentityBindingError('Provider or account mismatch against bound route identity')
-        scope = row['recipient_scope']
-        if scope != '*' and scope not in target_recipient and not target_recipient.endswith(scope):
-            raise IdentityBindingError(f'Recipient {target_recipient!r} violates bound recipient_scope {scope!r}')
-        return {'verified': True, 'route_id': route_id, 'binding_sha256': row['binding_sha256']}
+        scope = str(row['recipient_scope'])
+        if scope != '*':
+            if scope.startswith('@'):
+                if '@' not in recip_clean:
+                    raise IdentityBindingError(f'Recipient {recip_clean!r} violates bound recipient_scope {scope!r}')
+                local, _, domain = recip_clean.rpartition('@')
+                if not local or not hmac.compare_digest(domain.casefold(), scope[1:].casefold()):
+                    raise IdentityBindingError(f'Recipient {recip_clean!r} violates bound recipient_scope {scope!r}')
+            elif not hmac.compare_digest(recip_clean.casefold(), scope.casefold()):
+                raise IdentityBindingError(f'Recipient {recip_clean!r} violates bound recipient_scope {scope!r}')
+        return {'verified': True, 'route_id': route_clean, 'binding_sha256': row['binding_sha256']}
 
     def list_identity_bindings(self) -> list[dict[str, Any]]:
         with self._lock:
@@ -310,30 +417,90 @@ class PlatformGovernanceManager:
 
     def governance_summary(self) -> dict[str, Any]:
         has_filter = any(isinstance(f, SecretRedactionFilter) for f in logging.getLogger().filters)
-        return {'secret_log_filter_active': has_filter, 'policies': self._data_policies}
+        return {
+            'secret_log_filter_active': has_filter,
+            'policies': self._data_policies,
+            'migrations': self.get_schema_migrations(),
+        }
 
-    # ---- I-008: Common Capability Health Monitor with Freshness ----
+    def enforce_retention(self, *, max_blackboard_age_seconds: float | None = None, now_ts: float | None = None, dry_run: bool = False) -> dict[str, Any]:
+        """Enforce SQLite data retention bounds across blackboard revoked/expired entries."""
+        now = time.time() if now_ts is None else float(now_ts)
+        bb_cutoff = now - float(max_blackboard_age_seconds if max_blackboard_age_seconds is not None else self._data_policies['workspace_docs']['retention_days'] * 86400)
+        with self._lock, self._db:
+            revoked_rows = self._db.execute(
+                'SELECT COUNT(*) FROM nexus_blackboard WHERE revoked=1 AND updated_at <= ?',
+                (now - 3600.0 if max_blackboard_age_seconds is None else bb_cutoff,),
+            ).fetchone()[0]
+            stale_rows = self._db.execute(
+                'SELECT COUNT(*) FROM nexus_blackboard WHERE updated_at <= ?',
+                (bb_cutoff,),
+            ).fetchone()[0]
+            purged_revoked = 0
+            purged_stale = 0
+            if not dry_run:
+                purged_revoked = self._db.execute(
+                    'DELETE FROM nexus_blackboard WHERE revoked=1 AND updated_at <= ?',
+                    (now - 3600.0 if max_blackboard_age_seconds is None else bb_cutoff,),
+                ).rowcount
+                purged_stale = self._db.execute(
+                    'DELETE FROM nexus_blackboard WHERE updated_at <= ?',
+                    (bb_cutoff,),
+                ).rowcount
+        return {
+            'dry_run': dry_run,
+            'eligible_revoked_blackboard': int(revoked_rows),
+            'eligible_expired_blackboard': int(stale_rows),
+            'purged_revoked_blackboard': int(purged_revoked),
+            'purged_expired_blackboard': int(purged_stale),
+            'checked_at_utc': _utc_iso(now),
+        }
+
+    # ---- I-008: Common Capability Health Monitor with Freshness (SQLite-persisted) ----
     def record_health_probe(self, *, capability_id: str, ok: bool, latency_ms: float = 0.0, detail: str = '', ttl_seconds: float = 120.0) -> dict[str, Any]:
         now = time.time()
+        clean_detail = SecretRedactionFilter.redact_text(detail)[:240]
         entry = {
             'capability_id': capability_id,
             'ok': bool(ok),
             'state': 'HEALTHY' if ok else 'DEGRADED',
             'latency_ms': round(float(latency_ms), 2),
-            'detail': detail[:240],
+            'detail': clean_detail,
             'ttl_seconds': float(ttl_seconds),
             'checked_at': now,
             'checked_at_utc': _utc_iso(now),
         }
-        with self._lock:
+        with self._lock, self._db:
             self._health_probes[capability_id] = entry
+            self._db.execute(
+                '''INSERT INTO nexus_health_probes (capability_id, ok, state, latency_ms, detail, ttl_seconds, checked_at, checked_at_utc)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(capability_id) DO UPDATE SET
+                   ok=excluded.ok, state=excluded.state, latency_ms=excluded.latency_ms,
+                   detail=excluded.detail, ttl_seconds=excluded.ttl_seconds,
+                   checked_at=excluded.checked_at, checked_at_utc=excluded.checked_at_utc''',
+                (capability_id, 1 if ok else 0, entry['state'], entry['latency_ms'], clean_detail, entry['ttl_seconds'], now, entry['checked_at_utc']),
+            )
         return entry
 
     def health_matrix(self) -> dict[str, Any]:
         now = time.time()
         rows = []
         with self._lock:
-            for cid, item in sorted(self._health_probes.items()):
+            db_rows = self._db.execute(
+                'SELECT capability_id, ok, state, latency_ms, detail, ttl_seconds, checked_at, checked_at_utc FROM nexus_health_probes ORDER BY capability_id'
+            ).fetchall()
+            for r in db_rows:
+                item = {
+                    'capability_id': r['capability_id'],
+                    'ok': bool(r['ok']),
+                    'state': r['state'],
+                    'latency_ms': float(r['latency_ms']),
+                    'detail': r['detail'],
+                    'ttl_seconds': float(r['ttl_seconds']),
+                    'checked_at': float(r['checked_at']),
+                    'checked_at_utc': r['checked_at_utc'],
+                }
                 age = round(max(0.0, now - item['checked_at']), 2)
                 stale = age > item['ttl_seconds']
                 eff_state = 'STALE' if stale else item['state']
@@ -386,7 +553,7 @@ class PlatformGovernanceManager:
                 opened_at = time.time() if new_state == 'OPEN' else row['opened_at']
                 self._db.execute(
                     'UPDATE nexus_circuit_breakers SET state=?, failure_count=?, opened_at=?, last_error=?, updated_at=? WHERE connector_id=?',
-                    (new_state, fails, opened_at, str(exc)[:240], time.time(), connector_id),
+                    (new_state, fails, opened_at, SecretRedactionFilter.redact_exception(exc, limit=240), time.time(), connector_id),
                 )
             raise
 
@@ -395,7 +562,7 @@ class PlatformGovernanceManager:
             rows = self._db.execute('SELECT connector_id, state, failure_count, failure_threshold, cooldown_seconds, opened_at, last_error FROM nexus_circuit_breakers ORDER BY connector_id').fetchall()
         return [dict(r) for r in rows]
 
-    # ---- I-018: Shared Blackboard with CAS & Scope Revocation ----
+    # ---- I-018: Shared Blackboard with CAS, Tenant/Project Isolation & Scope Revocation ----
     def blackboard_put(
         self,
         *,
@@ -404,39 +571,43 @@ class PlatformGovernanceManager:
         owner_agent: str,
         grant_scope: str,
         expected_revision: int = 0,
+        project_id: str = 'default',
     ) -> dict[str, Any]:
+        proj = str(project_id or 'default').strip() or 'default'
         if not key or not owner_agent or not grant_scope:
             raise ValueError('key, owner_agent, and grant_scope are required')
         encoded = json.dumps(value, ensure_ascii=False, sort_keys=True)
         now = time.time()
         with self._lock, self._db:
-            cur = self._db.execute('SELECT revision, revoked FROM nexus_blackboard WHERE bb_key=?', (key,)).fetchone()
+            cur = self._db.execute('SELECT revision, revoked FROM nexus_blackboard WHERE project_id=? AND bb_key=?', (proj, key)).fetchone()
             if cur is None:
                 if expected_revision != 0:
-                    raise BlackboardRevisionError(f'Key {key!r} does not exist yet (expected_revision={expected_revision} != 0)')
+                    raise BlackboardRevisionError(f'Key {key!r} (project={proj!r}) does not exist yet (expected_revision={expected_revision} != 0)')
                 new_rev = 1
                 self._db.execute(
-                    'INSERT INTO nexus_blackboard (bb_key, value_json, revision, owner_agent, grant_scope, revoked, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?)',
-                    (key, encoded, new_rev, owner_agent, grant_scope, now),
+                    'INSERT INTO nexus_blackboard (project_id, bb_key, value_json, revision, owner_agent, grant_scope, revoked, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
+                    (proj, key, encoded, new_rev, owner_agent, grant_scope, now),
                 )
             else:
                 if int(cur['revision']) != int(expected_revision):
-                    raise BlackboardRevisionError(f'Stale blackboard revision for {key!r}: got {expected_revision}, current {cur["revision"]}')
+                    raise BlackboardRevisionError(f'Stale blackboard revision for {key!r} (project={proj!r}): got {expected_revision}, current {cur["revision"]}')
                 new_rev = int(cur['revision']) + 1
                 self._db.execute(
-                    'UPDATE nexus_blackboard SET value_json=?, revision=?, owner_agent=?, grant_scope=?, revoked=0, updated_at=? WHERE bb_key=?',
-                    (encoded, new_rev, owner_agent, grant_scope, now, key),
+                    'UPDATE nexus_blackboard SET value_json=?, revision=?, owner_agent=?, grant_scope=?, revoked=0, updated_at=? WHERE project_id=? AND bb_key=?',
+                    (encoded, new_rev, owner_agent, grant_scope, now, proj, key),
                 )
-        return {'key': key, 'revision': new_rev, 'owner_agent': owner_agent, 'grant_scope': grant_scope, 'revoked': False}
+        return {'project_id': proj, 'key': key, 'revision': new_rev, 'owner_agent': owner_agent, 'grant_scope': grant_scope, 'revoked': False}
 
-    def blackboard_get(self, key: str, *, active_scopes: set[str] | list[str] | None = None) -> dict[str, Any]:
+    def blackboard_get(self, key: str, *, active_scopes: set[str] | list[str] | None = None, project_id: str = 'default') -> dict[str, Any]:
+        proj = str(project_id or 'default').strip() or 'default'
         with self._lock:
-            row = self._db.execute('SELECT * FROM nexus_blackboard WHERE bb_key=?', (key,)).fetchone()
+            row = self._db.execute('SELECT * FROM nexus_blackboard WHERE project_id=? AND bb_key=?', (proj, key)).fetchone()
         if not row or row['revoked']:
-            raise KeyError(f'Blackboard entry unavailable or revoked: {key!r}')
+            raise KeyError(f'Blackboard entry unavailable or revoked: {key!r} (project={proj!r})')
         if active_scopes is not None and row['grant_scope'] not in set(active_scopes):
             raise PermissionError(f'Blackboard read denied for scope {row["grant_scope"]!r}')
         return {
+            'project_id': row['project_id'],
             'key': row['bb_key'],
             'value': json.loads(row['value_json']),
             'revision': row['revision'],
@@ -444,10 +615,13 @@ class PlatformGovernanceManager:
             'grant_scope': row['grant_scope'],
         }
 
-    def blackboard_revoke_scope(self, grant_scope: str) -> dict[str, Any]:
+    def blackboard_revoke_scope(self, grant_scope: str, *, project_id: str | None = None) -> dict[str, Any]:
         with self._lock, self._db:
-            cur = self._db.execute('UPDATE nexus_blackboard SET revoked=1, updated_at=? WHERE grant_scope=?', (time.time(), grant_scope))
-        return {'grant_scope': grant_scope, 'revoked_entries': cur.rowcount}
+            if project_id:
+                cur = self._db.execute('UPDATE nexus_blackboard SET revoked=1, updated_at=? WHERE project_id=? AND grant_scope=?', (time.time(), str(project_id), grant_scope))
+            else:
+                cur = self._db.execute('UPDATE nexus_blackboard SET revoked=1, updated_at=? WHERE grant_scope=?', (time.time(), grant_scope))
+        return {'grant_scope': grant_scope, 'project_id': project_id, 'revoked_entries': cur.rowcount}
 
     # ---- D-020 / B-013: Deep Research Multi-Source Ranking & Contradiction Synthesizer ----
     def research_deep(self, *, query: str, sources: list[dict[str, Any]]) -> dict[str, Any]:
@@ -598,3 +772,97 @@ class PlatformGovernanceManager:
         }
         canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode('utf-8')
         return {**payload, 'bundle_sha256': hashlib.sha256(canonical).hexdigest()}
+
+
+class LifecycleManagerRegistry:
+    """Centralized coordinator tracking background subsystems, threads, and graceful shutdown hooks (I-002)."""
+
+    def __init__(self) -> None:
+        self._lock = threading.RLock()
+        self._workers: dict[str, dict[str, Any]] = {}
+
+    def register_worker(
+        self,
+        worker_id: str,
+        *,
+        kind: str = 'subsystem',
+        stop_fn: Callable[[], Any] | None = None,
+        health_fn: Callable[[], bool] | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if not worker_id or not isinstance(worker_id, str):
+            raise ValueError('worker_id must be a non-empty string')
+        now = time.time()
+        entry = {
+            'worker_id': worker_id,
+            'kind': kind,
+            'state': 'running',
+            'registered_at': now,
+            'last_heartbeat': now,
+            'stop_fn': stop_fn,
+            'health_fn': health_fn,
+            'metadata': dict(metadata or {}),
+            'stop_error': None,
+        }
+        with self._lock:
+            self._workers[worker_id] = entry
+        return {'worker_id': worker_id, 'kind': kind, 'state': 'running', 'registered_at_utc': _utc_iso(now)}
+
+    def heartbeat(self, worker_id: str, *, state: str | None = None, metadata: dict[str, Any] | None = None) -> dict[str, Any]:
+        with self._lock:
+            entry = self._workers.get(worker_id)
+            if not entry:
+                raise KeyError(f'Unknown worker_id: {worker_id}')
+            entry['last_heartbeat'] = time.time()
+            if state:
+                entry['state'] = state
+            if isinstance(metadata, dict):
+                entry['metadata'].update(metadata)
+            return {'worker_id': worker_id, 'state': entry['state'], 'last_heartbeat_utc': _utc_iso(entry['last_heartbeat'])}
+
+    def list_workers(self) -> list[dict[str, Any]]:
+        now = time.time()
+        out = []
+        with self._lock:
+            for wid in sorted(self._workers):
+                item = self._workers[wid]
+                alive = True
+                if callable(item['health_fn']):
+                    try:
+                        alive = bool(item['health_fn']())
+                    except Exception:
+                        alive = False
+                out.append({
+                    'worker_id': wid,
+                    'kind': item['kind'],
+                    'state': item['state'],
+                    'alive': alive,
+                    'heartbeat_age_seconds': round(max(0.0, now - item['last_heartbeat']), 2),
+                    'metadata': dict(item['metadata']),
+                    'stop_error': item['stop_error'],
+                })
+        return out
+
+    def drain_and_shutdown(self, *, reverse: bool = True) -> dict[str, Any]:
+        with self._lock:
+            items = list(self._workers.items())
+        if reverse:
+            items.reverse()
+        stopped: list[str] = []
+        errors: list[dict[str, str]] = []
+        for wid, item in items:
+            if item['state'] == 'stopped':
+                stopped.append(wid)
+                continue
+            item['state'] = 'draining'
+            fn = item.get('stop_fn')
+            if callable(fn):
+                try:
+                    fn()
+                except Exception as exc:
+                    err_txt = SecretRedactionFilter.redact_exception(exc, limit=180)
+                    item['stop_error'] = err_txt
+                    errors.append({'worker_id': wid, 'error': err_txt})
+            item['state'] = 'stopped'
+            stopped.append(wid)
+        return {'stopped_count': len(stopped), 'stopped': stopped, 'errors': errors}
