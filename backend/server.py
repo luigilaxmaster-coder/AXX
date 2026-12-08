@@ -131,6 +131,12 @@ class ThreadedHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
 
     def server_close(self):
         self.serving.clear()
+        evo = getattr(self, 'evolution_runtime', None)
+        if evo is not None and hasattr(evo, 'close'):
+            try:
+                evo.close()
+            except Exception:
+                pass
         super().server_close()
 
     def core_bound(self):
@@ -1790,11 +1796,21 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 self._send_json(409, {'error': {'code': 'USE_COMMAND_POLICY',
                     'message': 'Prepare a typed operation, then approve its exact operation_id through /axx-api/commands/execute.'}})
             elif path == '/axx-api/desktop/discover':
-                self._send_json(200, {'apps': [{'id': key, 'name': name, 'approved': key in self.server.desktop_approvals} for key, name in
-                     [('notepad', 'Bloc de notas'), ('calc', 'Calculadora'), ('explorer', 'Explorador de archivos')]]})
+                apps = _discover_desktop_apps()
+                self._send_json(200, {'apps': [
+                    {
+                        'id': key,
+                        'name': meta['name'],
+                        'path': meta.get('path'),
+                        'builtin': meta.get('builtin', False),
+                        'approved': key in self.server.desktop_approvals,
+                    }
+                    for key, meta in apps.items()
+                ]})
             elif path == '/axx-api/desktop/authorize':
-                target = body.get('id')
-                if target not in ('notepad', 'calc', 'explorer') or type(body.get('approved')) is not bool:
+                target = str(body.get('id') or '').strip()
+                apps = _discover_desktop_apps()
+                if target not in apps or type(body.get('approved')) is not bool:
                     raise ValueError('A discovered app id and boolean approved are required')
                 with self.server.action_lock:
                     if body['approved']:
@@ -1807,23 +1823,41 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     self.server.desktop_approvals.clear()
                 self._send_json(200, {'ok': True, 'revoked': True, 'scope': 'current_session'})
             elif path == '/axx-api/desktop/icon':
-                self._send_json(200, {'id': body.get('id'), 'available': False, 'icon': None})
+                target = str(body.get('id') or '').strip()
+                apps = _discover_desktop_apps()
+                meta = apps.get(target)
+                self._send_json(200, {
+                    'id': target,
+                    'available': bool(meta and meta.get('path') and Path(meta['path']).is_file()),
+                    'executable': meta.get('path') if meta else None,
+                    'icon': None,
+                })
             elif path == '/axx-api/desktop/launch':
-                target = str(body.get('id') or body.get('app') or '').lower()
-                allowed = {'notepad': 'notepad.exe', 'calc': 'calc.exe', 'calculator': 'calc.exe', 'explorer': 'explorer.exe'}
-                if target not in allowed or os.name != 'nt':
+                raw_target = str(body.get('id') or body.get('app') or '').strip()
+                norm = raw_target.lower()
+                approved_target = 'calc' if norm == 'calculator' else (norm if norm in ('notepad', 'calc', 'explorer') else raw_target)
+                apps = _discover_desktop_apps()
+                if os.name != 'nt' or approved_target not in apps:
                     raise ValueError('Application is unavailable or not approved')
-                approved_target = 'calc' if target == 'calculator' else target
                 if approved_target not in self.server.desktop_approvals:
                     self._send_json(403, {'error': {'code': 'NOT_AUTHORIZED', 'message': 'Authorize this app for the current session first'}})
                     return
-                executable = Path(os.environ.get('WINDIR', r'C:\Windows')) / ('explorer.exe' if target == 'explorer' else 'System32/' + allowed[target])
+                executable = Path(apps[approved_target]['path'])
+                if not executable.is_file():
+                    raise ValueError('Executable path no longer exists on disk')
                 # Explicitly detach only user-approved applications from the native
                 # host's kill-on-close job. Inference workers remain job-owned.
                 process = subprocess.Popen([str(executable)], shell=False,
                                            creationflags=subprocess.CREATE_BREAKAWAY_FROM_JOB | subprocess.CREATE_NO_WINDOW)
-                self._send_json(200, {'ok': True, 'launched': target, 'pid': process.pid,
-                                     'state': 'dispatched', 'verified': False})
+                alive = process.poll() is None
+                self._send_json(200, {
+                    'ok': True,
+                    'launched': approved_target,
+                    'pid': process.pid,
+                    'state': 'running' if alive else 'dispatched',
+                    'verified': alive,
+                    'verification': 'process_alive_check',
+                })
             elif path.startswith('/axx-api/spotify/'):
                 self._unsupported('Spotify playback has no configured integration')
             else:
@@ -1848,6 +1882,51 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
         except Exception:
             LOG.exception('POST endpoint failed')
             self._send_json(500, {'error': {'code': 'STATE_UNAVAILABLE', 'message': 'Local operation failed; inspect diagnostics'}})
+
+def _discover_desktop_apps() -> dict[str, dict[str, Any]]:
+    """Discover safe local Windows GUI executables alongside built-in session allowlist."""
+    windir = Path(os.environ.get('WINDIR', r'C:\Windows'))
+    apps: dict[str, dict[str, Any]] = {
+        'notepad': {'name': 'Bloc de notas', 'path': str(windir / 'System32' / 'notepad.exe'), 'builtin': True},
+        'calc': {'name': 'Calculadora', 'path': str(windir / 'System32' / 'calc.exe'), 'builtin': True},
+        'explorer': {'name': 'Explorador de archivos', 'path': str(windir / 'explorer.exe'), 'builtin': True},
+    }
+    if os.name != 'nt':
+        return apps
+    blocked_names = {
+        'powershell.exe', 'pwsh.exe', 'cmd.exe', 'wscript.exe', 'cscript.exe',
+        'mshta.exe', 'regedit.exe', 'rundll32.exe', 'msiexec.exe', 'bash.exe', 'wsl.exe',
+        'control.exe', 'taskkill.exe', 'sc.exe', 'net.exe', 'netsh.exe',
+    }
+    try:
+        import winreg
+        subkey_path = r'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths'
+        for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+            try:
+                with winreg.OpenKey(hive, subkey_path) as root_key:
+                    count = winreg.QueryInfoKey(root_key)[0]
+                    for idx in range(min(count, 80)):
+                        name = winreg.EnumKey(root_key, idx)
+                        low = name.lower()
+                        if not low.endswith('.exe') or low in blocked_names:
+                            continue
+                        slug = 'app:' + re.sub(r'[^a-z0-9._-]+', '-', low[:-4]).strip('-')
+                        if not slug or slug in apps or low[:-4] in apps:
+                            continue
+                        try:
+                            with winreg.OpenKey(root_key, name) as app_key:
+                                val, _ = winreg.QueryValueEx(app_key, None)
+                                raw = str(val or '').strip().strip('"')
+                                if raw.lower().endswith('.exe') and Path(raw).is_file():
+                                    apps[slug] = {'name': Path(raw).stem, 'path': raw, 'builtin': False}
+                        except OSError:
+                            continue
+            except OSError:
+                continue
+    except Exception:
+        pass
+    return apps
+
 
 def resolve_app_paths(config_path='providers.json', state_path='state.db', data_dir=None):
     """Migrate legacy files only on first use; never overwrite existing user data."""

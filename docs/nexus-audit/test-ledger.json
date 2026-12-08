@@ -1309,6 +1309,59 @@
       "log_ref": "docs/nexus-audit/evidence/nexus-p1-p8-companion.json",
       "log_sha256": "112de7dee41fda093b7f64f218347bec823811f5d1534c230bad6338a880b228",
       "limitations": "Protected design-baseline.json 287 inputs intact; excludes physical device hardware acceptance."
+    },
+    {
+      "id": "NEXUS-COMPLETION-ASR-ISOLATED-20261208",
+      "command": "OfflineTranscriptionService.transcribe(axxmorcito-preview-en.wav) + isolated Axx.exe 0.23.19 LOCALAPPDATA boot",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "CANDIDATE_LOCAL_RUNTIME",
+      "status": "PASS",
+      "counts": {
+        "asr_model": "faster-whisper-base",
+        "audio_duration_s": 4.24,
+        "inference_ms": 703,
+        "isolated_boot_s": 15.06,
+        "backend_ready": true
+      },
+      "limitations": "transcribe-cpp GGUF models unavailable under %LOCALAPPDATA%\\Axx\\models\\dictation; interactive WebView2/mic physical acceptance remains external."
+    },
+    {
+      "id": "NEXUS-COMPLETION-SUITE-20261208",
+      "command": "13 Python modules (90 tests) + phase7-ui-harness test (31) + contrast (0 below threshold) + 7 Notch suites incl. test-notch-ui + test-dictation-engine + test-graphics-perf (4/4) + SwiftShader p5-polish-check",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "SOURCE_AND_HEADLESS_INTEGRATION",
+      "status": "PASS",
+      "counts": {
+        "python_ran": 90,
+        "python_passed": 88,
+        "python_skipped": 2,
+        "python_failed": 0,
+        "phase7_ui": 31,
+        "contrast_failures": 0,
+        "graphics_perf": 4,
+        "notch_suites": 7,
+        "dictation_engine": 1
+      },
+      "limitations": "Isolated SQLite + headless SwiftShader; 2 skipped live Ollama models (qwen2.5:7b-instruct / llama3.2:1b offline)."
+    },
+    {
+      "id": "NEXUS-COMPLETION-COMPANION-20261208",
+      "command": "python scripts/validate_companion.py --output docs/nexus-audit/evidence/nexus-p1-p8-companion.json",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "COMPANION_CONTRACT_AND_BROWSER",
+      "status": "PASS",
+      "counts": {
+        "inputs": 287,
+        "contract": 15,
+        "renderer_build": 0,
+        "backend": 155,
+        "backend_skipped": 1,
+        "browser": 89,
+        "desktop_file_selector": 8
+      },
+      "log_ref": "docs/nexus-audit/evidence/nexus-p1-p8-companion.json",
+      "log_sha256": "118c8daf43bbbebecff8b4c9c45d31c30c76b5a6b530bbcdbf9471b7852c8ac6",
+      "limitations": "287 inputs verified with design-baseline.json intact; physical Android/iPhone hardware excluded."
     }
   ]
 }

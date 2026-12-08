@@ -234,13 +234,47 @@ OMNIS_CHAT_TOOLS: dict[str, dict[str, Any]] = {
             'properties': {
                 'capability': {
                     'type': 'string',
-                    'enum': ['triage_inbox', 'draft_client_reply', 'rewrite_with_tone', 'compare_models', 'weather', 'news', 'camera_status', 'release_notes_git'],
+                    'enum': [
+                        'triage_inbox', 'draft_client_reply', 'rewrite_with_tone',
+                        'compare_models', 'weather', 'news', 'camera_status',
+                        'release_notes_git', 'clipboard_search', 'fact_check',
+                    ],
                 },
                 'payload': {'type': 'object'},
             },
             'required': ['capability'],
             'additionalProperties': False,
         },
+    },
+    'axx_nexus_verify_claims': {
+        'command_id': 'nexus.fact_check.claims',
+        'owner': 'nexus_maturity',
+        'effect_class': 'read',
+        'experimental': False,
+        'description': (
+            '[VERIFICACIÓN] Verifica afirmaciones y cifras de un texto frente a fuentes de evidencia explícitas '
+            '(archivos locales, resultados de búsqueda o URLs ya recuperadas), reportando discrepancies/unverified.'
+        ),
+        'parameters': {
+            'type': 'object',
+            'properties': {
+                'response_text': {'type': 'string'},
+                'evidence_sources': {'type': 'array', 'items': {'type': 'object'}},
+            },
+            'required': ['response_text', 'evidence_sources'],
+            'additionalProperties': False,
+        },
+    },
+    'axx_nexus_world_state': {
+        'command_id': 'nexus.digital_twin.inspect',
+        'owner': 'nexus_maturity',
+        'effect_class': 'read',
+        'experimental': False,
+        'description': (
+            '[OBSERVACIÓN] Obtiene el Digital Twin operacional unificado del sistema: CPU/RAM/disco reales, '
+            'agentes, conectores, leases activos e historial de portapapeles opt-in. Sin argumentos: {}.'
+        ),
+        'parameters': {'type': 'object', 'properties': {}, 'additionalProperties': False},
     },
 }
 
@@ -414,7 +448,9 @@ def build_capability_matrix(config: dict | None, commands: Any = None, omnis_run
         {'id': 'acts_and_code_studio', 'state': 'AVAILABLE', 'effect_class': 'render', 'scope': 'paneles ACTs Studio y Code Studio en la interfaz', 'tool': 'axx_discover_capabilities', 'executable': False, 'experimental': False},
         {'id': 'nexus_cognitive_runtime', 'state': 'AVAILABLE' if getattr(omnis_runtime, 'nexus', None) is not None else 'UNKNOWN', 'effect_class': 'execute', 'scope': 'planificación dinámica multi-herramienta, búsqueda universal, documentos, Chronos y capacidades Maturity', 'tool': 'axx_nexus_plan_and_run', 'executable': True, 'experimental': False},
         {'id': 'nexus_search_fabric', 'state': 'AVAILABLE' if getattr(omnis_runtime, 'nexus', None) is not None else 'UNKNOWN', 'effect_class': 'read', 'scope': 'búsqueda transversal en archivos locales, Chronos y Knowledge Fabric', 'tool': 'axx_nexus_search_knowledge', 'executable': True, 'experimental': False},
-        {'id': 'nexus_maturity', 'state': 'AVAILABLE' if getattr(getattr(omnis_runtime, 'nexus', None), 'maturity', None) is not None else 'UNKNOWN', 'effect_class': 'read', 'scope': 'triaje, borradores, reescritura con entidades, comparación multi-modelo, clima/noticias y cámara opt-in', 'tool': 'axx_nexus_maturity_action', 'executable': True, 'experimental': False},
+        {'id': 'nexus_maturity', 'state': 'AVAILABLE' if getattr(getattr(omnis_runtime, 'nexus', None), 'maturity', None) is not None else 'UNKNOWN', 'effect_class': 'read', 'scope': 'triaje, borradores, reescritura con entidades, comparación multi-modelo, clima/noticias, portapapeles opt-in, verificación factual y cámara opt-in', 'tool': 'axx_nexus_maturity_action', 'executable': True, 'experimental': False},
+        {'id': 'nexus_fact_checker', 'state': 'AVAILABLE' if getattr(getattr(omnis_runtime, 'nexus', None), 'maturity', None) is not None else 'UNKNOWN', 'effect_class': 'read', 'scope': 'verificación por afirmación y discrepancias numéricas frente a citas', 'tool': 'axx_nexus_verify_claims', 'executable': True, 'experimental': False},
+        {'id': 'nexus_digital_twin', 'state': 'AVAILABLE' if getattr(getattr(omnis_runtime, 'nexus', None), 'maturity', None) is not None else 'UNKNOWN', 'effect_class': 'observe', 'scope': 'estado operacional unificado (host, agentes, conectores, leases)', 'tool': 'axx_nexus_world_state', 'executable': True, 'experimental': False},
     ]
     # Project ALL executable commands from the live CommandService so discovery returns real executable command_ids!
     if commands is not None and hasattr(commands, 'commands'):
@@ -725,13 +761,19 @@ def _execute_omnis_tool(
                 kind=str(p.get('kind') or 'reply'),
             )
         elif cap == 'rewrite_with_tone':
-            out = mat.rewrite_with_tone(
-                source_text=str(p.get('source_text') or ''),
-                target_tone=str(p.get('target_tone') or 'professional'),
-                required_entities=p.get('required_entities') or [],
-            )
+            text_in = str(p.get('text') or p.get('source_text') or '')
+            tone_in = str(p.get('tone') or p.get('target_tone') or 'executive')
+            out = mat.rewrite_with_tone(text=text_in, tone=tone_in)
         elif cap == 'compare_models':
-            out = mat.compare_models(prompt=str(p.get('prompt') or ''), candidates=p.get('candidates') or [])
+            runners = p.get('model_runners') if isinstance(p.get('model_runners'), dict) else {}
+            if len(runners) < 2:
+                out = {
+                    'available': False,
+                    'reason': 'MULTI_MODEL_RUNNERS_REQUIRED',
+                    'message': 'Se requieren al menos dos rutas autorizadas activas en model_runners para comparar sin efectos secundarios.',
+                }
+            else:
+                out = mat.compare_models(prompt=str(p.get('prompt') or ''), model_runners=runners)
         elif cap == 'weather':
             out = mat.fetch_live_weather(
                 latitude=float(p.get('latitude', 40.7128)),
@@ -749,10 +791,33 @@ def _execute_omnis_tool(
         elif cap == 'camera_status':
             out = mat.camera_status()
         elif cap == 'release_notes_git':
-            out = mat.generate_release_notes_from_git(repo_root=ROOT, max_commits=int(p.get('max_commits', 10)))
+            out = mat.generate_release_notes_from_git(repo_path=ROOT, max_commits=int(p.get('max_commits', 10)))
+        elif cap == 'clipboard_search':
+            out = mat.clipboard_search(query=str(p.get('query') or ''), limit=int(p.get('limit', 20)))
+        elif cap == 'fact_check':
+            out = mat.fact_check_claims(
+                response_text=str(p.get('response_text') or ''),
+                evidence_sources=p.get('evidence_sources') or [],
+            )
         else:
             raise ValueError(f'Unsupported capability: {cap}')
         return {'consultative': True, 'verification': 'maturity_engine', 'output': out}
+    if tool_name == 'axx_nexus_verify_claims':
+        nx = getattr(omnis_runtime, 'nexus', None) if omnis_runtime is not None else None
+        mat = getattr(nx, 'maturity', None) if nx is not None else None
+        if mat is None:
+            return {'state': 'blocked', 'postconditions_passed': False, 'error': {'code': 'MATURITY_UNAVAILABLE', 'message': 'FunctionalMaturityManager no disponible.'}}
+        out = mat.fact_check_claims(
+            response_text=str(inputs.get('response_text') or ''),
+            evidence_sources=inputs.get('evidence_sources') or [],
+        )
+        return {'consultative': True, 'verification': 'claim_verification', 'output': out}
+    if tool_name == 'axx_nexus_world_state':
+        nx = getattr(omnis_runtime, 'nexus', None) if omnis_runtime is not None else None
+        mat = getattr(nx, 'maturity', None) if nx is not None else None
+        if mat is None:
+            return {'state': 'blocked', 'postconditions_passed': False, 'error': {'code': 'MATURITY_UNAVAILABLE', 'message': 'FunctionalMaturityManager no disponible.'}}
+        return {'consultative': True, 'verification': 'digital_twin_readback', 'output': mat.collect_digital_twin(omnis_runtime)}
     raise KeyError(tool_name)
 
 

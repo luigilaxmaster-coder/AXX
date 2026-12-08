@@ -799,9 +799,12 @@
       "evidence_ids": [
         "NEXUS-P1-WINDOWS-ANDROID-BUILD-20261208",
         "NEXUS-P1-P8-SUITE-20261208",
-        "NEXUS-P1-P8-COMPANION-20261208"
+        "NEXUS-P1-P8-COMPANION-20261208",
+        "NEXUS-COMPLETION-ASR-ISOLATED-20261208",
+        "NEXUS-COMPLETION-SUITE-20261208",
+        "NEXUS-COMPLETION-COMPANION-20261208"
       ],
-      "acceptance": "P1 full Windows/Android candidate build (axx-dictation-asr.exe, axx-backend.exe, cargo check EXIT=0, Axx.exe, NSIS installer, app-debug.apk), 48/48 consolidated Python tests, 31/31 UI + 0 contrast + 4/4 WebGL + 6 Notch suites, validate_companion PASS (287 inputs SHA-256 112de7dee41fda093b7f64f218347bec823811f5d1534c230bad6338a880b228); 71 VERIFIED_INTEGRATION / 182 PARTIAL / 0 MISSING / 3 UNSUPPORTED; interactive physical GUI/device soak, OAuth tokens & release authorization remain BLOCKED.",
+      "acceptance": "P1 full Windows/Android candidate build + isolated Axx.exe 0.23.19 boot + faster-whisper-base transcription + 13 Python modules (88 OK/2 skipped) + 31/31 UI + 0 contrast + 4/4 WebGL + 7/7 Notch incl. test-notch-ui + validate_companion PASS (287 inputs SHA-256 118c8daf...); 71 VERIFIED_INTEGRATION / 182 PARTIAL / 0 MISSING / 3 UNSUPPORTED; interactive physical GUI/device soak, OAuth tokens & release authorization remain BLOCKED.",
       "rollback": "Do not install, push, or publish without explicit release authorization.",
       "commit": "a255ce4c25f4aa80a2c24e63819f9c0eab317b6a"
     }

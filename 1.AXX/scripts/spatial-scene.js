@@ -57,7 +57,8 @@ function geometry(shape, [x, y, z], param) {
             const g=new THREE.ExtrudeGeometry(s,{depth:z,bevelEnabled:false,steps:1});g.translate(0,0,-z/2);return g;
         }
         case 'gear': {
-            const teeth=Math.max(6,Math.min(36,Math.round(param??14))),s=new THREE.Shape();
+            const rawP=(param&&typeof param==='object')?(param.teeth??param.value):param;
+            const teeth=Math.max(6,Math.min(36,Math.round(Number.isFinite(Number(rawP))?Number(rawP):14))),s=new THREE.Shape();
             const rOuter=.5,rRoot=.38,rHole=.16;
             for(let i=0;i<teeth;i++){
                 const a0=(i/teeth)*Math.PI*2,a1=a0+(Math.PI/teeth)*.25,a2=a0+(Math.PI/teeth)*.55,a3=a0+(Math.PI/teeth)*.8;
@@ -69,7 +70,8 @@ function geometry(shape, [x, y, z], param) {
         }
         case 'coil':
         case 'spring': {
-            const turns=Math.max(2,Math.min(12,param??4.5));
+            const rawP=(param&&typeof param==='object')?(param.turns??param.value):param;
+            const turns=Math.max(2,Math.min(12,Number.isFinite(Number(rawP))?Number(rawP):4.5));
             class HelixCurve extends THREE.Curve{
                 getPoint(t){const a=t*Math.PI*2*turns;return new THREE.Vector3(Math.cos(a)*.42,t-.5,Math.sin(a)*.42);}
             }
@@ -667,7 +669,9 @@ export function mountScene(container, scene, {reducedMotion = false, onPick = ()
     const labels=new Map();
     const syncLabels=()=>{annotations.replaceChildren();labels.clear();for(const [index,o] of scene.objects.entries()){
         const label=document.createElement('button');label.type='button';label.className='mp-part-label';label.setAttribute('aria-label','Seleccionar '+o.label);
-        const number=document.createElement('span');number.textContent=String(index+1).padStart(2,'0');const name=document.createElement('span');name.textContent=o.label;
+        const number=document.createElement('span');number.textContent=String(index+1).padStart(2,'0');const name=document.createElement('span');
+        const stripped=String(o.label||'').replace(/^(?:0*\d+)(?=[\s.):-])[\s.):-]*/,'').trim();
+        name.textContent=stripped||String(o.label||'');
         label.append(number,name);label.onclick=()=>onPick(o.id);label.hidden=true;annotations.append(label);labels.set(o.id,label);
     }};
     syncLabels();
@@ -1006,7 +1010,8 @@ export function mountScene(container, scene, {reducedMotion = false, onPick = ()
                     left:[-Math.PI/2,Math.PI/2,2.15],top:[0,.14,2.15],bottom:[0,Math.PI-.14,2.15],bottom_3q:[.55,Math.PI-.85,2.05],
                     isometric:[Math.PI/4,Math.atan(Math.SQRT2),2.15],macro:[.62,1.1,1.15]};
                 const p=map[preset]||map.hero;
-                view.target.copy(c);view.theta=p[0];view.phi=p[1];view.distance=r*p[2]*zoom;
+                const explodeScale=wantExploded?1.18:1.0;
+                view.target.copy(c);view.theta=p[0];view.phi=p[1];view.distance=r*p[2]*explodeScale*zoom;
                 render();
                 if(!backdrop&&!(bloom&&rgb))return canvas.toDataURL('image/png');
                 // Studio V9 composite: optional studio gradient backdrop + selective emissive-only bloom (never washes out metals/glass!)

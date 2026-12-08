@@ -98,6 +98,15 @@ class FunctionalMaturityManager:
                     state TEXT NOT NULL,
                     created_at REAL NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS nexus_clipboard_history (
+                    entry_id TEXT PRIMARY KEY,
+                    content TEXT NOT NULL,
+                    content_sha256 TEXT NOT NULL,
+                    source_app TEXT NOT NULL,
+                    window_title TEXT NOT NULL,
+                    pinned INTEGER NOT NULL DEFAULT 0,
+                    created_at REAL NOT NULL
+                );
             ''')
 
     def close(self) -> None:
@@ -561,4 +570,209 @@ class FunctionalMaturityManager:
             'captured_at_utc': _utc_iso(),
             'evidence_lines': matched[:8],
             'injection_quarantined': san['injection_detected'],
+        }
+
+    # ---- D-022: Opt-in Clipboard Ring Buffer with Password/App Exclusion ----
+    _CLIPBOARD_BLOCKED_APPS = (
+        'keepass', '1password', 'bitwarden', 'lastpass', 'dashlane',
+        'windows security', 'credential manager', 'keychain',
+    )
+    _CLIPBOARD_SECRET_RE = re.compile(
+        r'(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|'
+        r'-----BEGIN [A-Z ]*PRIVATE KEY-----|(?i:(?:password|passwd|secret|token|bearer)\s*[:=]\s*\S+))'
+    )
+
+    def clipboard_capture(
+        self,
+        *,
+        text: str,
+        source_app: str = '',
+        window_title: str = '',
+        opt_in: bool = False,
+        pinned: bool = False,
+    ) -> dict[str, Any]:
+        if not opt_in:
+            raise PermissionError('Clipboard history requires explicit opt-in permission')
+        clean_text = str(text or '')
+        if not clean_text.strip() or len(clean_text) > 32768:
+            raise ValueError('Clipboard entry must be non-empty and at most 32768 characters')
+        meta = f'{source_app} {window_title}'.casefold()
+        if any(app in meta for app in self._CLIPBOARD_BLOCKED_APPS) or self._CLIPBOARD_SECRET_RE.search(clean_text):
+            return {
+                'captured': False,
+                'excluded': True,
+                'reason': 'sensitive_app_or_secret_detected',
+            }
+        sha = hashlib.sha256(clean_text.encode('utf-8')).hexdigest()
+        now = time.time()
+        with self._lock, self._db:
+            existing = self._db.execute(
+                'SELECT entry_id, pinned FROM nexus_clipboard_history WHERE content_sha256=?',
+                (sha,),
+            ).fetchone()
+            if existing:
+                eid = existing['entry_id']
+                new_pin = 1 if (pinned or existing['pinned']) else 0
+                self._db.execute(
+                    'UPDATE nexus_clipboard_history SET created_at=?, pinned=?, source_app=?, window_title=? WHERE entry_id=?',
+                    (now, new_pin, source_app[:120], window_title[:200], eid),
+                )
+            else:
+                eid = 'clip-' + uuid.uuid4().hex[:12]
+                self._db.execute(
+                    'INSERT INTO nexus_clipboard_history (entry_id, content, content_sha256, source_app, window_title, pinned, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                    (eid, clean_text, sha, source_app[:120], window_title[:200], 1 if pinned else 0, now),
+                )
+                self._db.execute(
+                    '''DELETE FROM nexus_clipboard_history WHERE pinned=0 AND entry_id NOT IN (
+                           SELECT entry_id FROM nexus_clipboard_history WHERE pinned=0 ORDER BY created_at DESC LIMIT 200
+                       )'''
+                )
+        return {'captured': True, 'excluded': False, 'entry_id': eid, 'content_sha256': sha, 'pinned': bool(pinned)}
+
+    def clipboard_search(self, query: str = '', limit: int = 20) -> dict[str, Any]:
+        q = str(query or '').strip()
+        cap = max(1, min(100, int(limit)))
+        with self._lock:
+            if q:
+                rows = self._db.execute(
+                    '''SELECT entry_id, content, content_sha256, source_app, window_title, pinned, created_at
+                       FROM nexus_clipboard_history
+                       WHERE lower(content) LIKE ? OR lower(source_app) LIKE ? OR lower(window_title) LIKE ?
+                       ORDER BY pinned DESC, created_at DESC LIMIT ?''',
+                    (f'%{q.casefold()}%', f'%{q.casefold()}%', f'%{q.casefold()}%', cap),
+                ).fetchall()
+            else:
+                rows = self._db.execute(
+                    '''SELECT entry_id, content, content_sha256, source_app, window_title, pinned, created_at
+                       FROM nexus_clipboard_history ORDER BY pinned DESC, created_at DESC LIMIT ?''',
+                    (cap,),
+                ).fetchall()
+        items = [dict(r) | {'pinned': bool(r['pinned'])} for r in rows]
+        return {'query': q, 'count': len(items), 'entries': items}
+
+    def clipboard_pin(self, entry_id: str, *, pinned: bool = True) -> dict[str, Any]:
+        with self._lock, self._db:
+            cur = self._db.execute(
+                'UPDATE nexus_clipboard_history SET pinned=? WHERE entry_id=?',
+                (1 if pinned else 0, entry_id),
+            )
+            if cur.rowcount == 0:
+                raise KeyError(f'Unknown clipboard entry: {entry_id}')
+        return {'entry_id': entry_id, 'pinned': bool(pinned)}
+
+    # ---- F-050: Claim-Level Fact Verification & Discrepancy Reporting ----
+    def fact_check_claims(
+        self,
+        *,
+        response_text: str,
+        evidence_sources: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        claims = [c.strip() for c in re.split(r'(?<=[.!?])\s+|\n+', str(response_text or '')) if len(c.strip()) >= 8][:30]
+        clean_sources: list[dict[str, str]] = []
+        for idx, src in enumerate(evidence_sources or [], start=1):
+            raw = str(src.get('text') or src.get('content') or '')
+            san = inspect_and_sanitize_untrusted_text(raw)
+            clean_sources.append({
+                'source': str(src.get('source') or src.get('uri') or f'source-{idx}'),
+                'text': san['sanitized_text'],
+                'lower': san['sanitized_text'].casefold(),
+            })
+
+        verdicts: list[dict[str, Any]] = []
+        supported_n = 0
+        contradicted_n = 0
+        for claim in claims:
+            terms = [t for t in re.findall(r'[A-Za-z0-9_áéíóúñÁÉÍÓÚÑ-]{4,}', claim.casefold()) if t not in {'para', 'como', 'este', 'esta', 'that', 'with', 'from', 'have', 'were'}]
+            claim_nums = set(re.findall(r'\b[0-9]+(?:\.[0-9]+)?%?\b', claim))
+            best = None
+            best_score = 0.0
+            for src in clean_sources:
+                if not terms:
+                    continue
+                hits = sum(1 for t in set(terms) if t in src['lower'])
+                score = hits / max(1, len(set(terms)))
+                if score > best_score:
+                    best_score = score
+                    best = src
+            if best is None or best_score < 0.35:
+                verdicts.append({'claim': claim, 'verdict': 'unverified', 'matched_source': None, 'discrepancy': 'No corroborating evidence found in provided sources'})
+                continue
+            src_nums = set(re.findall(r'\b[0-9]+(?:\.[0-9]+)?%?\b', best['text']))
+            mismatched_nums = sorted(n for n in claim_nums if n not in src_nums) if claim_nums and src_nums else []
+            if mismatched_nums:
+                contradicted_n += 1
+                verdicts.append({
+                    'claim': claim,
+                    'verdict': 'contradicted',
+                    'matched_source': best['source'],
+                    'discrepancy': f'Numeric mismatch vs source ({best["source"]}): {mismatched_nums}',
+                })
+            else:
+                supported_n += 1
+                verdicts.append({'claim': claim, 'verdict': 'supported', 'matched_source': best['source'], 'discrepancy': None})
+
+        total = len(verdicts)
+        return {
+            'claims_checked': total,
+            'supported': supported_n,
+            'contradicted': contradicted_n,
+            'unverified': total - supported_n - contradicted_n,
+            'verified_ratio': round(supported_n / total, 3) if total else 0.0,
+            'verdicts': verdicts,
+        }
+
+    # ---- S-036: Unified Digital Twin / World State ----
+    def collect_digital_twin(self, rt: Any, *, active_window: dict[str, Any] | None = None) -> dict[str, Any]:
+        import os
+        import platform
+        import shutil
+
+        disk = shutil.disk_usage(Path(rt.base_dir if getattr(rt, 'base_dir', None) else '.'))
+        ram_total_mb = None
+        ram_avail_mb = None
+        if os.name == 'nt':
+            try:
+                import ctypes
+                class _MEM(ctypes.Structure):
+                    _fields_ = [
+                        ('dwLength', ctypes.c_ulong), ('dwMemoryLoad', ctypes.c_ulong),
+                        ('ullTotalPhys', ctypes.c_ulonglong), ('ullAvailPhys', ctypes.c_ulonglong),
+                        ('ullTotalPageFile', ctypes.c_ulonglong), ('ullAvailPageFile', ctypes.c_ulonglong),
+                        ('ullTotalVirtual', ctypes.c_ulonglong), ('ullAvailVirtual', ctypes.c_ulonglong),
+                        ('ullAvailExtendedVirtual', ctypes.c_ulonglong),
+                    ]
+                st = _MEM(dwLength=ctypes.sizeof(_MEM))
+                if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+                    ram_total_mb = round(st.ullTotalPhys / (1024 * 1024), 1)
+                    ram_avail_mb = round(st.ullAvailPhys / (1024 * 1024), 1)
+            except Exception:
+                pass
+        twin_comp = rt.nexus.competitive.digital_twin_snapshot() if hasattr(rt, 'nexus') else {}
+        agents = rt.registry.list_profiles() if hasattr(rt, 'registry') else []
+        connectors = rt.connectors.list_connectors() if hasattr(rt, 'connectors') else {}
+        leases = rt.leases.list_leases() if hasattr(rt, 'leases') and hasattr(rt.leases, 'list_leases') else []
+        clipboard_cnt = self._db.execute('SELECT COUNT(*) FROM nexus_clipboard_history').fetchone()[0]
+        return {
+            'captured_at_utc': _utc_iso(),
+            'host': {
+                'os': platform.system(),
+                'release': platform.release(),
+                'machine': platform.machine(),
+                'cpu_count': os.cpu_count(),
+                'pid': os.getpid(),
+                'ram_total_mb': ram_total_mb,
+                'ram_available_mb': ram_avail_mb,
+                'disk_free_gb': round(disk.free / (1024 ** 3), 2),
+                'disk_total_gb': round(disk.total / (1024 ** 3), 2),
+            },
+            'active_window': dict(active_window) if isinstance(active_window, dict) else {'status': 'not_observed_in_headless_call'},
+            'runtime': {
+                'agents_registered': len(agents),
+                'connectors_catalogued': len(connectors),
+                'connectors_ready': sum(1 for c in connectors.values() if c.get('ready') or c.get('status') in ('connected', 'configured')),
+                'active_leases': len(leases),
+                'clipboard_entries': clipboard_cnt,
+            },
+            'competitive_twin': twin_comp,
         }

@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-08",
-  "summary": "P1-P8 Production Engineering sobre codex/axx-nexus-core-convergence (codigo a255ce4): 71 VERIFIED_INTEGRATION, 182 PARTIAL, 0 MISSING, 3 UNSUPPORTED sobre 256 requisitos (0 UNASSESSED). P1 compilado íntegramente desde código fuente: axx-dictation-asr.exe (3,707,392 B, SHA-256 495b7547... + cargo test 2/2 OK), axx-backend.exe (46,158,363 B, SHA-256 4a0fea00..., bundle onedir + QR verified), cargo check EXIT=0, Axx.exe (17,251,328 B, SHA-256 31f8f3be...), Axx_0.23.19_x64-setup.exe (574,899,116 B, SHA-256 5a08531f...) y Android app-debug.apk (15,419,377 B, SHA-256 6541cf10..., assembleDebug+testDebugUnitTest+lintDebug BUILD SUCCESSFUL). 48/48 pruebas Python consolidadas (incl. DNS/IPv6-mapped/redirect SSRF, Open-Meteo/RSS provenance, Model Router fallback Ollama->Claude->ChatGPT->Local, Nexus wired en chat_tools.py y Notch Intent), 31/31 UI + 0 WCAG contrast + 4/4 WebGL + 6 suites Notch PASS y validate_companion PASS (287 entradas). Permanece BLOCKED para instalacion/aceptacion interactiva GUI en WebView2 real, soak 2h/8h, dispositivo Android fisico, hardware camara/mic, OAuth externo y aprobacion de release.",
+  "summary": "Completado cierre incremental sobre codex/axx-nexus-core-convergence: 71 VERIFIED_INTEGRATION, 182 PARTIAL, 0 MISSING, 3 UNSUPPORTED sobre 256 requisitos (0 UNASSESSED). Resuelta regresion test-notch-ui.cjs (dockEpoch/geometryRevision + settled spring), verificada transcripcion offline real con faster-whisper-base (model_path LOCALAPPDATA; transcribe-cpp sin GGUF locales), verificado arranque aislado de Axx.exe (0.23.19, backendReady loopback + native-runtime.json), corregido NameError en _execute_team_pipeline y fuga infinity_supervisor.db en ThreadedHTTPServer, implementados cierres internos (D-022 portapapeles opt-in, F-050 fact-check, S-036 Digital Twin unificado, K-019 trace_id, S-006 App Paths + PID check, F-005 timestamps, F-013 styleMode, F-057 ask-act-direct) y pulido P5/P6 (spatial-scene gear param/labels/framing, magic-pen.css, notch.css). Companion PASS (SHA-256 118c8daf43bbbebecff8b4c9c45d31c30c76b5a6b530bbcdbf9471b7852c8ac6). Decision BLOCKED hasta aceptacion GUI interactiva/soak 2h-8h, hardware fisico/Android, GGUFs nativos, OAuth reales y firma de release.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
   "next_action": "Ejecutar empaquetado/instalación/firma controlada en Windows/Android y aceptación física + proveedores reales bajo autorización explícita del propietario.",
   "baseline": {
@@ -200,16 +200,18 @@
         "1.AXX/Axx.html",
         "backend/server.py",
         "/axx-api/speech/transcribe",
-        "backend/actions/desktop.py"
+        "backend/actions/desktop.py",
+        "1.AXX/Axx.html#transcript-chat"
       ],
       "test_refs": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-COMPLETION-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "Auditoría funcional F-005 (Preguntar sobre un video): Local video playback synced with imported `.srt`/`.vtt` subtitles (clicking a cue seeks `player.currentTime = c.start`), local Whisper transcription for audio files (`<=60s`, `<=1.4 MB`), and `\"Preparar consulta\"` pre-filling transcript text in chat.",
       "permission_boundary": "Pregunta sobre momento de video autorizado; evidencia y timestamp correctos.",
-      "gap": "`\"Preparar consulta\"` (`Axx.html:11614`) sends `this.cues.map(c => c.text).join('\\n')` WITHOUT timestamps; cannot transcribe directly from video streams/large files (>1.4MB/60s) or analyze video frames/visual moments by timestamp.",
+      "gap": "El botón \"Preparar consulta\" (1.AXX/Axx.html) ahora conserva marcas temporales exactas [MM:SS -> MM:SS] y hablante opcional al estructurar la transcripción hacia Chat; sigue pendiente transcripción directa de flujos de video >1.4MB/60s y análisis visual de fotogramas por timestamp.",
       "next_step": "Implementar/completar en `G6`."
     },
     {
@@ -380,16 +382,18 @@
         "/axx-api/translate",
         "backend/prompts.py",
         "1.AXX/Axx.html",
-        "1.AXX/scripts/native-voice.js"
+        "1.AXX/scripts/native-voice.js",
+        "1.AXX/Axx.html#VoiceTranslation18"
       ],
       "test_refs": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-COMPLETION-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "Auditoría funcional F-013 (Traducir y mejorar inglés): Dedicated translation studio (`view-translation`) wired to `/axx-api/translate` (or AI provider / browser Translator) with cancel/abort and TTS readback.",
       "permission_boundary": "Traduce y mejora texto preservando significado y entidades.",
-      "gap": "Prompt strictly says `\"Return ONLY the complete translation\"`, lacking an English style-improvement/rewrite mode with preserved-entity diffing; no dedicated automated HTTP test covering `/axx-api/translate` end-to-end.",
+      "gap": "VoiceTranslation18 incorpora styleMode (literal / improve_style / concise) preservando nombres, cifras e inyección en 1.AXX/Axx.html; queda pendiente suite HTTP E2E dedicada para /axx-api/translate y diff visual de entidades en UI.",
       "next_step": "Implementar/completar en `G6`."
     },
     {
@@ -1181,20 +1185,25 @@
       "id": "F-050",
       "status": "PARTIAL",
       "code_refs": [
-        "backend/agents/superpowers.py"
+        "backend/agents/superpowers.py",
+        "backend/agents/maturity_engines.py#fact_check_claims",
+        "backend/agents/http_api.py#/axx-api/agents/v1/nexus/maturity/fact-check",
+        "backend/connect/chat_tools.py#axx_nexus_verify_claims"
       ],
       "test_refs": [
         "backend/tests/test_task_graph_and_superpowers.py",
         "backend/tests/test_multiagent_orchestration.py",
-        "backend/tests/test_evolution3_full_functional_audit.py"
+        "backend/tests/test_evolution3_full_functional_audit.py",
+        "backend/tests/test_maturity_missing_22.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-COMPLETION-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "Auditoría funcional F-050 (Verificar respuestas): `IndependentVerifierService` rigorously blocks unsubstantiated LLM completion claims (`unsubstantiated_llm_claim`) and self-verification (`self_verification_prohibited`), verifying `ActionExecutor` receipts, SHA-256 artifact hashes, and registered `verifier_checks` on backend tasks.",
       "permission_boundary": "Verifica afirmaciones contra fuentes o verificador independiente, muestra discrepancias.",
-      "gap": "Does NOT fact-check general LLM chat answers against external/document sources or present claim-level discrepancy reports to users.",
+      "gap": "FunctionalMaturityManager.fact_check_claims, /axx-api/agents/v1/nexus/maturity/fact-check y la herramienta OMNIS axx_nexus_verify_claims verifican afirmaciones y discrepancias numéricas contra fuentes explícitas; queda pendiente auto-verificación automática tras cada respuesta general de chat sin llamada explícita a herramienta.",
       "next_step": "Implementar/completar en `G6` (verifier engine in `G2`/`G4`)."
     },
     {
@@ -1333,16 +1342,18 @@
       "code_refs": [
         "1.AXX/scripts/code-studio/code-ui.js",
         "1.AXX/scripts/chat-live.js",
-        "1.AXX/Axx.html"
+        "1.AXX/Axx.html",
+        "1.AXX/scripts/code-studio/code-ui.js#ask-act-direct"
       ],
       "test_refs": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-COMPLETION-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "Auditoría funcional F-057 (Explicar código por voz): Code Studio builds `CodeContextPacket` with exact file/line selection via `/axx-api/code/v1/context/build` and renders `axx-guide` line highlights; chat has separate `chat-live.js` voice conversation.",
       "permission_boundary": "Pregunta por voz sobre código seleccionado, responde con archivo/líneas/ref.",
-      "gap": "Two disconnected steps — user must click `ask-act` to dump JSON into `#chat-input` and switch to chat; no direct voice trigger inside Code Studio that listens to a spoken question on the selected lines and speaks/syncs `axx-guide` highlights seamlessly.",
+      "gap": "Code Studio incorpora el botón directo ask-act-direct (Consultar Act aquí) ejecutando Axx.acts.chatAs y aplicando bloques axx-guide sin salir del editor; sigue pendiente activador por voz directo dentro de Code Studio.",
       "next_step": "Implementar/completar en `G6`."
     },
     {
@@ -3247,23 +3258,27 @@
         "backend/agents/overseer.py",
         "backend/actions/tools.py",
         "src-tauri/src/lib.rs",
-        "backend/mobile/shared_state.py"
+        "backend/mobile/shared_state.py",
+        "backend/agents/nexus_runtime.py#trace_id",
+        "backend/agents/http_api.py#X-Axx-Trace-Id"
       ],
       "test_refs": [
         "backend/tests/test_omnis_events.py",
         "backend/tests/test_multiagent_orchestration.py::test_orch03_and_e2e11_eventhub_monotonic_sse_replay_snapshot_and_redacted_flight_recorder",
         "backend/tests/test_omnis_overseer.py",
-        "backend/tests/test_performance_anomaly_strategy.py"
+        "backend/tests/test_performance_anomaly_strategy.py",
+        "backend/tests/test_maturity_missing_22.py"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-M5-VISUAL-CONTRAST-20261208",
-        "NEXUS-M6-PERF-PACKAGING-20261208"
+        "NEXUS-M6-PERF-PACKAGING-20261208",
+        "NEXUS-COMPLETION-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "Inspección K-019 (Observability Engine): archivos=7, pruebas=4. Símbolos clave: EventHub.publish_event, EventHub.export_flight_recorder, EventHub.replay_sse, redact_secrets, ResourceGovernor, evaluate_telemetry_window.",
       "permission_boundary": "Trazas, logs redactados, métricas y diagnósticos correlacionados.",
-      "gap": "No unified correlation trace ID linking HTTP request -> InferenceAdapter -> ActionExecutor -> child workers -> external connectors.; EventHub only covers Evolution 3.0 routes; CommandService/MobileGateway/Router use separate logs/tables.; evaluate_telemetry_window is a standalone evaluator not wired to continuous live WebView2/GPU/log-rate telemetry collection.",
+      "gap": "NexusCognitiveRuntime propaga trace_id (X-Axx-Trace-Id -> plan/execute -> step_results -> nexus_causal_edges -> Chronos -> EventHub -> CommandService.prepare); queda pendiente propagar trace_id hacia InferenceAdapter y workers/conectores hijos externos.",
       "next_step": "Ejecutar/completar cierre en G4."
     },
     {
@@ -3423,21 +3438,24 @@
         "backend/server.py",
         "backend/actions/file_workflows.py",
         "backend/actions/desktop_window_state.py",
-        "backend/actions/application_tools.py"
+        "backend/actions/application_tools.py",
+        "backend/server.py#_discover_desktop_apps"
       ],
       "test_refs": [
         "backend/tests/test_desktop_window_state.py",
         "backend/tests/test_file_workflows.py",
         "backend/tests/test_application_tools.py",
-        "1.AXX/scripts/test-desktop-commands.cjs"
+        "1.AXX/scripts/test-desktop-commands.cjs",
+        "backend/tests/test_delivery_contract.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-COMPLETION-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "Inspección S-006 (Morph Reach): archivos=5, pruebas=4. Símbolos clave: ReachHub, ReachSequence, find_files, FileBundleTool, WindowStateTool, ApplicationTool.",
       "permission_boundary": "Archivos, aplicaciones, arrastre y ventanas/monitores con resultados observables.",
-      "gap": "/axx-api/desktop/discover and /launch only support 3 hardcoded apps (notepad, calc, explorer); /axx-api/desktop/icon is a stub returning {'available': False, 'icon': None}.; ReachHub drag-and-drop only imports browser File objects into the tray, not native OS cross-monitor drag/drop or file transfer out.; Native desktop acceptance for window/monitor moves and full app catalog launches remains incomplete.",
+      "gap": "/axx-api/desktop/discover combina notepad/calc/explorer con enumeración Windows App Paths (winreg, excluyendo shells) y /axx-api/desktop/launch verifica proceso vivo (process.poll() is None); /axx-api/desktop/icon aún no extrae iconos nativos y plataformas no Windows no están soportadas.",
       "next_step": "Ejecutar/completar cierre en G4."
     },
     {
@@ -4250,21 +4268,26 @@
         "backend/agents/events.py",
         "backend/agents/http_api.py",
         "backend/workspaces/leases.py",
-        "backend/mobile/gateway.py"
+        "backend/mobile/gateway.py",
+        "backend/agents/maturity_engines.py#collect_digital_twin",
+        "backend/agents/http_api.py#/axx-api/agents/v1/nexus/digital-twin",
+        "backend/connect/chat_tools.py#axx_nexus_world_state"
       ],
       "test_refs": [
         "backend/tests/test_omnis_scene.py",
         "backend/tests/test_omnis_sentinel.py",
         "backend/tests/test_desktop_window_state.py",
-        "backend/tests/test_omnis_context.py"
+        "backend/tests/test_omnis_context.py",
+        "backend/tests/test_maturity_missing_22.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-COMPLETION-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "Inspección S-036 (Digital Twin / World State): archivos=8, pruebas=4. Símbolos clave: SentinelService.scene, scene.build, observe_desktop, observe_window_state, EventHub.context_snapshot, EvolutionHttpRuntime.omnis_overview.",
       "permission_boundary": "Estado observado de ventanas, recursos y dispositivos con frescura.",
-      "gap": "No unified Digital Twin / World State model combining windows, open files/projects, processes, devices, and resource leases with unified freshness guarantees.; Sentinel semantic scene is single-window, ephemeral in RAM, and expires after 30s.",
+      "gap": "collect_digital_twin (/axx-api/agents/v1/nexus/digital-twin y axx_nexus_world_state) consolida CPU/RAM/disco reales, agentes, conectores, leases y portapapeles opt-in junto a competitive.digital_twin_snapshot(); falta acoplamiento automático a ventana activa UIA sin llamada explícita de Sentinel.",
       "next_step": "Ejecutar/completar cierre en G4."
     },
     {
@@ -5478,19 +5501,23 @@
       "status": "PARTIAL",
       "code_refs": [
         "backend/actions/windows_automation.py",
-        "backend/anticipation.py"
+        "backend/anticipation.py",
+        "backend/agents/maturity_engines.py#clipboard_capture",
+        "backend/agents/http_api.py#/axx-api/agents/v1/nexus/maturity/clipboard"
       ],
       "test_refs": [
         "backend/actions/tests/test_windows_automation.py",
-        "backend/tests/test_anticipation_context_sources.py"
+        "backend/tests/test_anticipation_context_sources.py",
+        "backend/tests/test_maturity_missing_22.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-COMPLETION-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "Inspección D-022 (Historial de portapapeles y snippets): archivos=2, pruebas=2. Símbolos: read_clipboard_text, AnticipationService.",
       "permission_boundary": "Retención opt-in, exclusión sensible, búsqueda y acceso rápido.",
-      "gap": "Only ephemeral opt-in single-snapshot clipboard read exists (AnticipationService DEFAULTS['sources']['clipboard'] = False); no persistent clipboard history ring buffer, snippet store, sensitive-app exclusion list, search, or quick-paste UI.",
+      "gap": "Ring buffer SQLite opt-in (nexus_clipboard_history, máx. 200 entradas, fijado y búsqueda vía API y axx_nexus_maturity_action) con exclusión de KeePass/1Password/Bitwarden/secretos verificado en backend; faltan listener pasivo Win32 del portapapeles y panel UI dedicado.",
       "next_step": "Atender en G1–G9."
     },
     {

@@ -410,9 +410,11 @@ class NexusCognitiveRuntime:
         mode: str = 'command',
         context_refs: dict[str, Any] | None = None,
         hints: dict[str, Any] | None = None,
+        trace_id: str | None = None,
     ) -> dict[str, Any]:
         if conversation_id:
             identifier(conversation_id)
+        trace_id = trace_id or ('trace-' + uuid.uuid4().hex[:12])
         refs = dict(context_refs or {})
         intent = self.compile_intent(instruction, mode=mode, hints=hints)
         roots = [Path(r).resolve() for r in (refs.get('allowed_roots') or self.competitive.allowed_roots)]
@@ -435,6 +437,7 @@ class NexusCognitiveRuntime:
             plan_id = 'nxp-' + uuid.uuid4().hex[:12]
             payload = {
                 'plan_id': plan_id,
+                'trace_id': trace_id,
                 'mode': 'dictation',
                 'status': 'dictation_no_dispatch',
                 'intent': intent,
@@ -495,6 +498,7 @@ class NexusCognitiveRuntime:
         plan_id = 'nxp-' + uuid.uuid4().hex[:12]
         plan_obj = {
             'plan_id': plan_id,
+            'trace_id': trace_id,
             'mode': mode,
             'status': 'planned',
             'reasoning_strategy': reasoning_strategy,
@@ -673,6 +677,7 @@ class NexusCognitiveRuntime:
         hints: dict[str, Any] | None = None,
         approved_steps: list[str] | None = None,
         confirm_sensitive: bool = False,
+        trace_id: str | None = None,
     ) -> dict[str, Any]:
         if plan_id:
             with self._lock:
@@ -682,6 +687,7 @@ class NexusCognitiveRuntime:
             if row['status'] == 'revoked':
                 return {
                     'plan_id': plan_id,
+                    'trace_id': trace_id or ('trace-' + uuid.uuid4().hex[:12]),
                     'status': 'revoked',
                     'dispatched_operations': 0,
                     'step_results': {},
@@ -691,15 +697,18 @@ class NexusCognitiveRuntime:
             instruction = row['instruction']
             mode = row['mode']
             conversation_id = conversation_id or row['conversation_id']
+            trace_id = trace_id or plan_obj.get('trace_id') or ('trace-' + uuid.uuid4().hex[:12])
         else:
             if not instruction:
                 raise ValueError('Either instruction or plan_id is required')
+            trace_id = trace_id or ('trace-' + uuid.uuid4().hex[:12])
             plan_obj = self.plan(
                 instruction=instruction,
                 conversation_id=conversation_id,
                 mode=mode,
                 context_refs=context_refs,
                 hints=hints,
+                trace_id=trace_id,
             )
             plan_id = plan_obj['plan_id']
 
@@ -771,8 +780,9 @@ class NexusCognitiveRuntime:
                 prior_results=step_results,
                 allowed_roots=roots,
                 refs=refs,
+                trace_id=trace_id,
             )
-            step_results[sid] = outcome
+            step_results[sid] = dict(outcome, trace_id=trace_id, step_trace_id=f'{trace_id}:{sid}')
             if outcome.get('dispatched'):
                 dispatched += 1
             causation_id = f'cau-{uuid.uuid4().hex[:12]}'
@@ -792,6 +802,7 @@ class NexusCognitiveRuntime:
                 'from_step': previous_step_id,
                 'to_step': sid,
                 'link_kind': link_kind,
+                'trace_id': trace_id,
                 'causation_id': causation_id,
                 'evidence_sha256': ev_sha,
                 'verified_effect': bool(verified_flag),
@@ -802,13 +813,14 @@ class NexusCognitiveRuntime:
             kind='nexus_plan_executed',
             title=(instruction or '')[:140],
             source_ref=f'nexus_plan:{plan_id}',
-            detail={'steps_count': len(step_results), 'dispatched_operations': dispatched},
+            detail={'trace_id': trace_id, 'steps_count': len(step_results), 'dispatched_operations': dispatched},
             conversation_id=conversation_id,
         )
         if conversation_id and getattr(self.rt, 'event_hub', None) is not None:
             try:
                 self.rt.event_hub.emit(conversation_id, 'nexus.plan.completed', {
                     'plan_id': plan_id,
+                    'trace_id': trace_id,
                     'steps_count': len(step_results),
                     'dispatched_operations': dispatched,
                 })
@@ -817,6 +829,7 @@ class NexusCognitiveRuntime:
         self._update_plan_status(plan_id, 'completed')
         return {
             'plan_id': plan_id,
+            'trace_id': trace_id,
             'status': 'completed',
             'dispatched_operations': dispatched,
             'step_results': step_results,
@@ -844,6 +857,7 @@ class NexusCognitiveRuntime:
         prior_results: dict[str, Any],
         allowed_roots: list[Path],
         refs: dict[str, Any],
+        trace_id: str = '',
     ) -> dict[str, Any]:
         if family == 'chronos.timeline':
             res = self.competitive.absence_recovery(
@@ -986,7 +1000,7 @@ class NexusCognitiveRuntime:
             return {'family': family, 'dispatched': True, 'verified': True, 'sha256': snap['content_sha256'], 'data': snap}
 
         if family == 'digital_twin.inspect':
-            return {'family': family, 'dispatched': False, 'verified': True, 'data': self.competitive.digital_twin_snapshot()}
+            return {'family': family, 'dispatched': False, 'verified': True, 'data': self.maturity.collect_digital_twin(self.rt)}
 
         if family == 'automation.schedule':
             if getattr(self.rt, 'routines', None) is not None and bindings.get('schedule_routine'):
@@ -1042,7 +1056,7 @@ class NexusCognitiveRuntime:
                 operation_id=op_id,
                 conversation_id=conversation_id,
                 channel=str(bindings.get('channel') or 'desktop'),
-                correlation_id=plan_id,
+                correlation_id=trace_id or plan_id,
             )
             actual_op_id = prepared.get('operation_id', op_id)
             op_res = self.rt.command_service.execute(

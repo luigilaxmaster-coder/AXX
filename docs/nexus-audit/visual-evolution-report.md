@@ -28,4 +28,8 @@
 - `node 1.AXX/scripts/notch/test-notch-core.cjs` + `test-notch-obsidian.cjs`: **PASS**.
 - **P5/P6 on `a255ce4`**: All **6 Notch suites** (`core`, `obsidian`, `phase2`, `lyrics`, `personalization`, `agent-widgets`) PASS (`0` overflow tabs, `heapDeltaKb: 0`); real SwiftShader multi-angle & exploded industrial turbine renders (`build/nexus-integration/magic-pen-renders/unseen-industrial-turbine-iso.png` and `unseen-industrial-turbine-exploded.png`, `5181` triangles, `liveResources: 0`) verified visually alongside `spatial-scene.js` defensive guards.
 - Narrow + 2x DPI + `reducedMotion: 'reduce'` check: `prefersReduced: true`, `p7Transition: "none"`, `overflow1280: true`, `overflow420: true`.
+- **Resolución `test-notch-ui.cjs` y Pulido 3D/UX (`2026-12-08`)**:
+  - `1.AXX/scripts/notch/test-notch-ui.cjs` pasa end-to-end (**7/7 suites Notch PASS**).
+  - `1.AXX/scripts/spatial-scene.js`: soporte seguro de `param` objeto en `gear`/`coil`/`spring`, deduplicación de prefijo numérico en `.mp-part-label`, y factor de encuadre explotado `1.18x` verificado visualmente en `build/p5-polish-check.png` (`["01","Casing Shroud"]`..`["04","Exhaust Nozzle"]`, `liveAfterDispose: 0`).
+  - `1.AXX/scripts/magic-pen.css` y `1.AXX/scripts/notch/notch.css`: refinamiento de píldoras numéricas y tarjetas Obsidian con **`phase7-ui-harness` `31/31`** y **`0` defectos de contraste WCAG** en 18 vistas.
 - **Remaining Native Acceptance**: Final interactive desktop WebView2 (`build/tauri-target/release/Axx.exe`) and Android physical device (`mobile/android/app/build/outputs/apk/debug/app-debug.apk`) visual acceptance remain `BLOCKED` pending physical GPU/handset runs and explicit human visual approval.

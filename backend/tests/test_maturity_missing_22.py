@@ -236,6 +236,7 @@ class MaturityMissing22Tests(unittest.TestCase):
                 {'id': 'c1', 'type': 'function', 'function': {'name': 'axx_nexus_search_knowledge', 'arguments': json.dumps({'query': 'Release Alpha'})}},
                 {'id': 'c2', 'type': 'function', 'function': {'name': 'axx_nexus_maturity_action', 'arguments': json.dumps({'capability': 'camera_status', 'payload': {}})}},
                 {'id': 'c3', 'type': 'function', 'function': {'name': 'axx_nexus_plan_and_run', 'arguments': json.dumps({'instruction': 'Busca referencias del proyecto', 'mode': 'query'})}},
+                {'id': 'c4', 'type': 'function', 'function': {'name': 'axx_nexus_maturity_action', 'arguments': json.dumps({'capability': 'rewrite_with_tone', 'payload': {'text': 'Revenue reached 42.5% in Q4', 'tone': 'executive'}})}},
             ],
             tools,
             'req-chat-nexus-1',
@@ -243,11 +244,76 @@ class MaturityMissing22Tests(unittest.TestCase):
             commands=self.rt.command_service,
             omnis_runtime=self.rt,
         )
-        self.assertEqual(len(receipts), 3)
+        self.assertEqual(len(receipts), 4)
         self.assertEqual(receipts[0]['state'], 'succeeded')
         self.assertGreaterEqual(receipts[0]['output']['search']['count'], 1)
         self.assertFalse(receipts[1]['output']['camera_active'])
         self.assertEqual(receipts[2]['output']['status'], 'completed')
+        self.assertTrue(receipts[3]['output']['entities_preserved'])
+
+        receipts_r2 = chat_tools.dispatch_batch(
+            None,
+            [
+                {'id': 'c5', 'type': 'function', 'function': {'name': 'axx_nexus_world_state', 'arguments': json.dumps({})}},
+                {'id': 'c6', 'type': 'function', 'function': {'name': 'axx_nexus_verify_claims', 'arguments': json.dumps({
+                    'response_text': 'Release Alpha latency target is verified.',
+                    'evidence_sources': [{'source': 'project_brief.md', 'text': 'Release Alpha latency target is verified.'}],
+                })}},
+            ],
+            tools,
+            'req-chat-nexus-1',
+            {'conversation_id': 'conv-chat-nexus'},
+            round_index=1,
+            commands=self.rt.command_service,
+            omnis_runtime=self.rt,
+        )
+        self.assertEqual(len(receipts_r2), 2)
+        self.assertIn('host', receipts_r2[0]['output'])
+        self.assertEqual(receipts_r2[1]['output']['supported'], 1)
+
+    def test_clipboard_ring_fact_check_digital_twin_and_trace_propagation(self) -> None:
+        # D-022 opt-in clipboard ring with password manager & secret exclusions
+        with self.assertRaises(PermissionError):
+            self.mat.clipboard_capture(text='hello', opt_in=False)
+        blocked_app = self.mat.clipboard_capture(text='normal note', source_app='KeePassXC', opt_in=True)
+        self.assertFalse(blocked_app['captured'])
+        self.assertTrue(blocked_app['excluded'])
+        blocked_secret = self.mat.clipboard_capture(text='token: sk-abcdefghijklmnopqrstuvwxyz1234', source_app='Notepad', opt_in=True)
+        self.assertTrue(blocked_secret['excluded'])
+
+        ok_clip = self.mat.clipboard_capture(text='Quarterly review agenda item 7', source_app='Notes', window_title='Agenda', opt_in=True)
+        self.assertTrue(ok_clip['captured'])
+        self.mat.clipboard_pin(ok_clip['entry_id'], pinned=True)
+        found = self.mat.clipboard_search('agenda')
+        self.assertEqual(found['count'], 1)
+        self.assertTrue(found['entries'][0]['pinned'])
+
+        # F-050 claim-level verification vs contradictory & unsupported claims
+        fc = self.mat.fact_check_claims(
+            response_text='Latency reached 12.5 ms in production tests. Revenue grew by 99% yesterday. Mars base opened on Tuesday.',
+            evidence_sources=[
+                {'source': 'bench.md', 'text': 'Production latency measured 12.5 ms under steady load; annual revenue grew 18% this quarter.'},
+            ],
+        )
+        self.assertEqual(fc['claims_checked'], 3)
+        self.assertEqual(fc['supported'], 1)
+        self.assertEqual(fc['contradicted'], 1)
+        self.assertEqual(fc['unverified'], 1)
+
+        # S-036 Digital Twin + K-019 Trace ID end-to-end propagation
+        twin = self.mat.collect_digital_twin(self.rt)
+        self.assertGreaterEqual(twin['host']['cpu_count'], 1)
+        self.assertGreater(twin['host']['disk_total_gb'], 0)
+        self.assertGreaterEqual(twin['runtime']['clipboard_entries'], 1)
+
+        exec_res = self.rt.nexus.execute(
+            instruction='Busca en Chronos e inspecciona el estado digital twin',
+            mode='query',
+            trace_id='trace-e2e-nexus-77',
+        )
+        self.assertEqual(exec_res['trace_id'], 'trace-e2e-nexus-77')
+        self.assertTrue(all(v['trace_id'] == 'trace-e2e-nexus-77' for v in exec_res['step_results'].values()))
+        self.assertTrue(all(e['trace_id'] == 'trace-e2e-nexus-77' for e in exec_res['causal_edges']))
 
 
 if __name__ == '__main__':

@@ -657,6 +657,15 @@ class EvolutionHTTP:
         if path == '/axx-api/agents/v1/nexus/maturity/camera/status':
             self.handler._send_json(200, self.rt.nexus.maturity.camera_status())
             return True
+        if path == '/axx-api/agents/v1/nexus/digital-twin':
+            self.handler._send_json(200, self.rt.nexus.maturity.collect_digital_twin(self.rt))
+            return True
+        if path == '/axx-api/agents/v1/nexus/maturity/clipboard':
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
+            q_text = query.get('q', [''])[0]
+            limit = int(query.get('limit', ['20'])[0] or 20)
+            self.handler._send_json(200, self.rt.nexus.maturity.clipboard_search(q_text, limit=limit))
+            return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution GET endpoint: {path}'}})
         return True
@@ -1132,6 +1141,7 @@ class EvolutionHTTP:
             req_id = f'{run_id}-req-{idx + 1}'
             resolved = self._resolve_act(act_id)
             self.rt.acts.begin_execution(act_id, req_id, job_class='multiagent_background_batch' if body.get('scheduled_routine') else 'interactive_chat')
+            res = {}
             try:
                 self.rt.task_graph.ready_tasks(run_id)
                 self.rt.task_graph.lease_and_start_task(task_id, lease_id=f'lease-{task_id}', operation_id=f'op-{task_id}')
@@ -1279,7 +1289,7 @@ class EvolutionHTTP:
                     act_id,
                     req_id,
                     **self.rt.acts.usage_from_result(
-                        result,
+                        res,
                         default_provider=resolved.get('provider_name') or 'local',
                         default_model=resolved.get('model') or 'default',
                     ),
@@ -2490,16 +2500,19 @@ class EvolutionHTTP:
             self.handler._send_json(200, qa)
             return True
         if path == '/axx-api/agents/v1/nexus/plan':
+            req_trace = self.handler.headers.get('X-Axx-Trace-Id') or body.get('trace_id')
             res = self.rt.nexus.plan(
                 instruction=body['instruction'],
                 conversation_id=body.get('conversation_id'),
                 mode=body.get('mode', 'command'),
                 context_refs=body.get('context_refs'),
                 hints=body.get('hints'),
+                trace_id=req_trace,
             )
             self.handler._send_json(200, res)
             return True
         if path == '/axx-api/agents/v1/nexus/execute':
+            req_trace = self.handler.headers.get('X-Axx-Trace-Id') or body.get('trace_id')
             res = self.rt.nexus.execute(
                 instruction=body.get('instruction'),
                 plan_id=body.get('plan_id'),
@@ -2509,6 +2522,31 @@ class EvolutionHTTP:
                 hints=body.get('hints'),
                 approved_steps=body.get('approved_steps'),
                 confirm_sensitive=bool(body.get('confirm_sensitive', False)),
+                trace_id=req_trace,
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/maturity/clipboard/capture':
+            res = self.rt.nexus.maturity.clipboard_capture(
+                text=str(body.get('text') or ''),
+                source_app=str(body.get('source_app') or ''),
+                window_title=str(body.get('window_title') or ''),
+                opt_in=bool(body.get('opt_in', False)),
+                pinned=bool(body.get('pinned', False)),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/maturity/clipboard/pin':
+            res = self.rt.nexus.maturity.clipboard_pin(
+                str(body['entry_id']),
+                pinned=bool(body.get('pinned', True)),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/maturity/fact-check':
+            res = self.rt.nexus.maturity.fact_check_claims(
+                response_text=str(body.get('response_text') or ''),
+                evidence_sources=body.get('evidence_sources') or [],
             )
             self.handler._send_json(200, res)
             return True

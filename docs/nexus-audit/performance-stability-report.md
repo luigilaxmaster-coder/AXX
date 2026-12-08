@@ -39,3 +39,9 @@ Measured locally on candidate worktree `C:\Users\luigi\Desktop\axx2-nexus-conver
   - Physical interactive Desktop WebView2 execution & signing on Intel Iris Xe and RTX 4060 Ti hardware (`Axx.exe` GUI session).
   - Physical Android USB/LAN pairing, camera/microphone hardware corpus tests, and physical device acceptance on `app-debug.apk`.
   - Long-running native 2h/8h desktop soak under packaged interactive GUI + external OAuth credentials.
+
+## 4. Isolated Candidate Runtime, Speech & Regression Verification (`2026-12-08`)
+
+- **Isolated Windows Host (`build/tauri-target/release/Axx.exe` `0.23.19`)**: Booted with `LOCALAPPDATA`/`APPDATA` redirected to `build/isolated-localappdata` (`native-runtime.json`: `backendReady: true` on loopback port `52607`, `dockEpoch: 1`, `mouseHookReady: true`, `windowVisible: true`, startup `15.06 s`, zero impact on active user `%LOCALAPPDATA%\Axx`).
+- **Real Local ASR Transcription**: `OfflineTranscriptionService.transcribe` (`faster-whisper-base`, CPU `int8`, `external_calls: 0`) transcribed a local `4.24 s` WAV sample (`"Hello, I can help you with that."`, `inference: 703 ms`, `service_total: 4281 ms`); `transcribe-cpp` GGUF inference awaits local GGUF model files under `%LOCALAPPDATA%\Axx\models\dictation`.
+- **Post-Edit Regression**: **13 Python modules (`88 OK / 2 skipped / 0 failed`)**, **7/7 Notch suites (incl. fixed `test-notch-ui.cjs`)**, **31/31 `phase7-ui` (`0` contrast failures)**, **`4/4` `test-graphics-perf`**, **`test-dictation-engine.cjs` PASS**, and **`validate_companion.py PASS` (`118c8daf43bbbebecff8b4c9c45d31c30c76b5a6b530bbcdbf9471b7852c8ac6`)**.

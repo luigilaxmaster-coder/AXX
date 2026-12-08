@@ -40,10 +40,11 @@
         return buffer;
     }
     function settings(value = {}) {
-        if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(k => !['language', 'model', 'microphone', 'profile', 'dictionary', 'output'].includes(k))) throw Error('Ajustes de dictado inválidos.');
-        const result = { language: 'auto', model: '', microphone: '', profile: 'literal', dictionary: [], output: 'insert', ...value };
+        if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(k => !['language', 'model', 'microphone', 'profile', 'contextTone', 'dictionary', 'output'].includes(k))) throw Error('Ajustes de dictado inválidos.');
+        const result = { language: 'auto', model: '', microphone: '', profile: 'literal', contextTone: 'neutral', dictionary: [], output: 'insert', ...value };
         if (!/^(auto|[a-z]{2,3})$/.test(result.language) || typeof result.model !== 'string' || !/^[a-z0-9.-]{0,100}$/.test(result.model)
-            || typeof result.microphone !== 'string' || result.microphone.length > 1024 || !['literal', 'conversation', 'technical', 'code'].includes(result.profile)
+            || typeof result.microphone !== 'string' || result.microphone.length > 1024 || !['literal', 'conversation', 'technical', 'code', 'email'].includes(result.profile)
+            || !['neutral', 'formal', 'concise', 'code'].includes(result.contextTone)
             || !['insert', 'copy'].includes(result.output) || !Array.isArray(result.dictionary) || result.dictionary.length > 100) throw Error('Ajustes de dictado inválidos.');
         for (const pair of result.dictionary) if (!Array.isArray(pair) || pair.length !== 2 || pair.some(t => typeof t !== 'string' || !t.trim() || t.length > 120 || /[\x00-\x1f\x7f]/.test(t))) throw Error('El diccionario admite hasta 100 pares de texto.');
         return result;
@@ -56,8 +57,11 @@
             text = text.replace(new RegExp('(?<![\\p{L}\\p{N}_])' + escaped + '(?![\\p{L}\\p{N}_])', 'giu'), () => to);
         }
         text = text.trim().replace(/[ \t]+/g, ' ').replace(/\s+([,.;:!?])/g, '$1');
-        if (config.profile === 'conversation') {
+        if (config.profile === 'conversation' || config.profile === 'email' || config.contextTone === 'formal') {
             text = text.replace(/(^|[.!?]\s+)(\p{Ll})/gu, (_, lead, ch) => lead + ch.toUpperCase());
+        }
+        if (config.profile === 'email' && text && !/[.!?]$/.test(text)) {
+            text += '.';
         }
         return text;
     }

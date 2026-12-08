@@ -6,7 +6,7 @@
     "android_code": 53
   },
   "inputs": {
-    "1.AXX/Axx.html": "8934d122b7ad1e2f5aa00eec67a668696d1a2a978fbc25c840e13dfac7c497d8",
+    "1.AXX/Axx.html": "0918aacc6a54b3d62502238b24ded0bc622288f821e9c7f4346535ae39a10362",
     "1.AXX/magic-pen-live.html": "9ad4d381a2ada5956da33eebbd7e8a3df8f02baf60654e79795e84d889a89f26",
     "1.AXX/scripts/agents/acts-studio.js": "21c72edd22c86d6837a47113245d46e9f42946f8af62c23d6af908add83d5a0c",
     "1.AXX/scripts/anticipation.js": "48954b0e74271c7c89b133a5c2a49e2a01c20d49b84d843e9a20d62fbf95d89d",
@@ -34,7 +34,7 @@
     "backend/agents/continuity.py": "489bfb321f68abd6bb89cfcdce1f5a2fd1481996a5f7d6f05c495e88e754e6ca",
     "backend/agents/cua_reader.py": "b57da2bc39ada626e9c74cbe0cb25e84ac863e71705d5869b63078589e3ec95c",
     "backend/agents/events.py": "899de30d8aacaece45aea674d02f5bb016d629318b33c91cb3b056fe2bbcbdb7",
-    "backend/agents/http_api.py": "5d82a449cbdce79fd21655a7a3bc1eda44200a993b383ed2ddeda4d9dbd45171",
+    "backend/agents/http_api.py": "296ecc2a42ea86558ca8fa93e17104aacbcad9d1e8eb5a66eadbcbc0b5e667d0",
     "backend/agents/intelligence.py": "c3a2ccbbf91aad58be00fe5be54d027ff7613d064b628e6271216c7e6ea4eec2",
     "backend/agents/live_guide.py": "f0b3db7a9cf38882d22394de0dac86020594037aaf27c539796ff32dd0c3a253",
     "backend/agents/orchestrator.py": "b53330faf38b7d6deff0b929165b2b48fa4bc6768b8c86fc7c711f6955ac0697",
@@ -96,7 +96,7 @@
     "backend/mobile/windows_input.py": "4ea8a194d962a5d5bd7e7b9964857f05eaf5cc6dec610a9b963bbf8e000bc012",
     "backend/procedure_library.py": "4e99b934b9a1b082642d007b0e98b8850fbff02245a32892a27d30ce37bcead2",
     "backend/sentinel.py": "de19286dec8ad7e80c581a4f75d52eb3ebf1a7583d87708d119206453f613f01",
-    "backend/server.py": "7d2dd8846c31b9906c80cf42736cca50d29e574af1fbf55e3fe3d69df2ebbbe5",
+    "backend/server.py": "fab8600db05c61f8a30889d6f79955a9b2cc975e2ae216eae92dc9b8113f34c4",
     "backend/session_memory.py": "beadb710ba8475c809ed5f70e1abead08217f41ec3e2ed66a70afc1c0a766021",
     "backend/tests/test_credential_vault.py": "8cb946c0ed4a7d16a9633f64a96c5f29d2121361fa6787753350e697508fc5d3",
     "backend/tests/test_inference_budget.py": "9fe46d64007d6c06777712f4e2c120d8c4069750886e6c7bc10b536abe24f305",

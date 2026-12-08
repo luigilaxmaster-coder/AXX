@@ -66,6 +66,8 @@ function resolveAsset(reqUrl) {
                 anchorX: args.anchorX || 768, anchorY: args.anchorY || 0,
                 scaleFactor: 1, workX: 0, workY: 0, workWidth: 1536, workHeight: 816,
                 spaceLeft: 768, spaceRight: 768, spaceAbove: 408, spaceBelow: 408,
+                dockEpoch: Number.isFinite(args.dockEpoch) ? args.dockEpoch : 0,
+                geometryRevision: Number.isFinite(args.geometryRevision) ? args.geometryRevision : 0,
                 ready: true, displayId: '\\\\.\\DISPLAY1'
               };
             }
@@ -132,7 +134,11 @@ function resolveAsset(reqUrl) {
       Axx.notch.onAvatarDragEnd();
     });
     await page.waitForFunction(() => Axx.notch.getState().physical === 'docked');
-    await page.waitForTimeout(60);
+    await page.waitForFunction(() => {
+      const r = document.getElementById('axx-notch-shell')?.getBoundingClientRect();
+      return Boolean(r && r.width >= 180 && r.height >= 28);
+    });
+    await page.waitForTimeout(40);
 
     const dockedState = await page.evaluate(() => {
       // Force tendril and flow draw attempts while docked to verify hard gate

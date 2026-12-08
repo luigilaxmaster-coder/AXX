@@ -557,8 +557,11 @@ body:is(.axx-notch-approaching,.axx-notch-morphing) :is(.avatar-caption,#numeric
   border-radius: 18px;
   background: var(--notch-bg-panel);
   border: 1px solid var(--notch-border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  border-top-color: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 8px 24px rgba(0, 0, 0, 0.20);
+  backdrop-filter: blur(18px) saturate(145%);
   flex-shrink: 0;
+  transition: border-color 180ms var(--notch-ease), box-shadow 200ms var(--notch-ease);
 }
 .notch-surface-block[data-tone="approval"] {
   background: rgba(245, 201, 118, 0.08);

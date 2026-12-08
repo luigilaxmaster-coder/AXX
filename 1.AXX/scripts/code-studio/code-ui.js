@@ -20,7 +20,7 @@
       <aside class="axx-code-acts" aria-label="Acts en este proyecto"><h4>Acts</h4><div data-code="act-presence-slot"></div>
         <label class="setting">Act<select data-code="act"><option value="">Sin Acts</option></select></label>
         <label class="setting">Archivos de contexto<select data-code="context-files" multiple size="3" aria-label="Archivos para el Act"></select></label>
-        <div class="axx-code-stack"><button data-code="context-folder" type="button" disabled>Añadir carpeta actual al contexto</button><button data-code="act-task" type="button" disabled>Delegar archivo al Act</button><button data-code="ask-act" type="button" disabled>Pedir a un Act</button><button data-code="act-team-run" type="button" disabled>Equipo Dev → QA</button></div>
+        <div class="axx-code-stack"><button data-code="context-folder" type="button" disabled>Añadir carpeta actual al contexto</button><button data-code="act-task" type="button" disabled>Delegar archivo al Act</button><button data-code="ask-act" type="button" disabled>Pedir a un Act</button><button data-code="ask-act-direct" type="button" disabled>Consultar Act aquí (directo)</button><button data-code="act-team-run" type="button" disabled>Equipo Dev → QA</button></div>
         <ol class="axx-code-flow" aria-label="Pasos del trabajo del Act"><li data-step="worktree">Worktree propio</li><li data-step="patch">Parche y diff</li><li data-step="test">Pruebas</li><li data-step="review">Revisión</li><li data-step="integrate">Integración</li></ol>
         <div class="axx-code-stack"><button data-code="act-test" type="button" hidden>Probar en su worktree</button><label class="setting" data-code="review-row" hidden>Revisor<select data-code="reviewer"></select></label><button data-code="act-review" type="button" hidden>Pedir revisión</button><button data-code="act-integrate" type="button" hidden>Integrar trabajo del Act</button></div>
         <h4>Git y pruebas</h4><div class="axx-code-stack"><button data-code="git" type="button">Estado Git</button><button data-code="worktree" type="button">Crear worktree</button><button data-code="test" type="button">Ejecutar pruebas Python</button></div>
@@ -193,7 +193,7 @@
     active = id; const tab = tabs.get(id); editor.setModel(tab.model);
     ui('diff-editor').hidden = true;
     editor.updateOptions({readOnly:tab.read_only_degraded});
-    ui('save').disabled = tab.read_only_degraded; ui('diff').disabled = false; ui('reload').disabled=false; ui('lsp-check').disabled=false; ui('ask-act').disabled=false; syncActs();
+    ui('save').disabled = tab.read_only_degraded; ui('diff').disabled = false; ui('reload').disabled=false; ui('lsp-check').disabled=false; ui('ask-act').disabled=false; ui('ask-act-direct').disabled=false; syncActs();
     status(tab.read_only_degraded ? tab.truncation_notice : tab.path + ' · ' + tab.encoding + ' · ' + tab.line_ending);
     renderTabs(); draftStatus(tab); editor.focus();
   }
@@ -337,6 +337,35 @@
       + '","steps":[{"lines":[inicio,fin],"kind":"focus|reference|error|flow","note":"…"}]}``` (solo números de línea y notas; flow = recorrido de ejecución en orden).';
     Axx.companion?.openFeature?.('chat'); input.focus(); input.setSelectionRange(prefix.length, prefix.length);
     status(`Contexto enviado al chat (${context.files.length} archivo(s)). Escribe la petición y elige el Act con @ o el selector.`);
+  });
+  // Direct inline Act consultation from Code Studio (F-057 unified 1-click flow without switching tabs)
+  ui('ask-act-direct').onclick = () => attempt(async () => {
+    const tab = tabs.get(active); if (!tab || !editor) return;
+    const selectedAct = (Axx.acts?.acts || []).find(a => a.enabled && a.agent_id === ui('act')?.value)
+      || Axx.acts?.acts?.find(a => a.enabled);
+    if (!selectedAct || !Axx.acts?.chatAs) throw new Error('Selecciona un Act habilitado para consultar directamente.');
+    const question = prompt('Consulta directa a ' + selectedAct.name + ' sobre ' + tab.path + ':', 'Explica y señala posibles mejoras o riesgos');
+    if (!question?.trim()) return;
+    const range = editor.getSelection();
+    const entries = selectedContextEntries(tab);
+    const {context} = await api('POST','context/build',{project_id:tab.project_id,act_id:selectedAct.agent_id,selections:buildSelections(entries, tab, range)});
+    status('Consultando a ' + selectedAct.name + ' directamente…');
+    actPresence(selectedAct, 'working', 'analizando ' + tab.path);
+    const reply = await Axx.acts.chatAs(selectedAct, {...Axx.companion.data.prefs, prompt_mode:'conversation'}, [{role:'user', content:
+      question.trim() + '\n\nCodeContextPacket:\n' + JSON.stringify(context)
+      + '\n\nSi señalas líneas, termina con un bloque ```axx-guide {"path":"' + tab.path
+      + '","steps":[{"lines":[inicio,fin],"kind":"focus|reference|error|flow","note":"…"}]}```.'}], new AbortController().signal, () => {}, codePresence() || undefined);
+    const cleanReply = String(reply.text || '').replace(/^〔[^〕]*〕\s*/, '');
+    output('〔' + selectedAct.name + '〕 ' + cleanReply);
+    const match = cleanReply.match(/```axx-guide\s*(\{[\s\S]*?\})\s*```/);
+    if (match) {
+      try {
+        const parsed = checkedGuide(JSON.parse(match[1]), tab);
+        if (parsed) showGuide?.(parsed, tab);
+      } catch {}
+    }
+    actPresence(selectedAct, 'completed', 'consulta completada');
+    status('Respuesta de ' + selectedAct.name + ' recibida directamente en Code Studio.');
   });
   ui('git').onclick = () => attempt(async () => {
     if (!project) throw new Error('Abra primero un proyecto Git.');
