@@ -6,7 +6,7 @@
 
 ## 1. Qué puedes usar inmediatamente hoy con AXX Core (sin cuentas externas ni hardware extra)
 
-Dentro de **AXX Core** (`141` requisitos asignados a la superficie núcleo; **`128 VERIFIED_INTEGRATION`** y `0` bloqueos por cuentas cloud), el usuario dispone de forma inmediata desde la aplicación de escritorio, Chat, Voz/Dictado, Notch y Estudios:
+Dentro de **AXX Core** (`140` requisitos asignados a la superficie núcleo; **`128 VERIFIED_INTEGRATION`** y `0` bloqueos por cuentas cloud), el usuario dispone de forma inmediata desde la aplicación de escritorio, Chat, Voz/Dictado, Notch y Estudios:
 
 - **Asistente Cognitivo y Conversación Verificada (`NexusCognitiveRuntime`, `/axx-api/chat`, `chat_tools`)**: Planificación DAG con revisión en vuelo (`revise_plan`), pausa de seguridad ante entidades ambiguas o acciones sensibles, verificación automática de afirmaciones (`axx_auto_verification`) e inferencia local sin costo con **Ollama** (`llama3.2:1b`, `qwen2.5:7b-instruct`).
 - **Memoria Semántica Local y Trazabilidad (`KnowledgeFabricIndex`, `Chronos`)**: Indexación híbrida SQLite WAL (`FTS5` + vectores `np.float32` + grafo de entidades/relaciones), cuarentena anti-inyección para fuentes externas y recobro temporal tras reinicio.
@@ -37,12 +37,11 @@ Todas las verificaciones siguientes se ejecutaron en el host Windows actual sobr
 
 ---
 
-## 3. Limitaciones reales actuales dentro de AXX Core (`13 PARTIAL` en Core)
+## 3. Limitaciones reales actuales dentro de AXX Core (`12 PARTIAL` en Core)
 
-Manteniendo rigor absoluto sin falsos positivos, los siguientes `13` requisitos clasificados dentro de `AXX Core` conservan estado `PARTIAL` con brecha técnica documentada:
+Manteniendo rigor absoluto sin falsos positivos, los siguientes `12` requisitos clasificados dentro de `AXX Core` conservan estado `PARTIAL` con brecha técnica documentada:
 
 - **`F-062`, `D-001`, `S-009` (`OWNER_APPROVAL_REQUIRED`: 3)**: `MAGIC PEN — OMNI PROFESSIONAL` (`version=12`) permanece deliberadamente **inactivo** (`state='candidate'`, `default=False`) hasta revisión visual del propietario sobre [OMNI-V12-ACTIVATION-PROPOSAL.md](../magic-pen-vie/OMNI-V12-ACTIVATION-PROPOSAL.md) y `build/magic-pen-omni-v12/*.png`.
-- **`S-022` (`PACKAGING_OR_BUILD_REQUIRED`: 1)**: Interfaz Notch/controles validados en `7/7` suites Playwright y `phase7-ui`; la verificación UIA empaquetada sobre el nuevo binario (`scripts/verify_native_uia.ps1`) se ejecuta inmediatamente tras la compilación Windows del commit final.
 - **`K-015`**: El motor predictivo local opera sobre artefactos/rutinas locales verificadas sin inferencia predictiva sobre correo/calendario cloud externo (`SOURCE_PLANNING_READY=False`).
 - **`F-064`, `S-031`**: Aprendizaje y promoción de capacidades verificado en Windows sobre 2 dominios (`python_transform` + `workflow`), pendiente de revalidación cruzada en otros sistemas operativos.
 - **`D-005`, `D-006`**: Guía de dibujo usa descomposición heurística PIL sin coaching anatómico/perspectiva ni integración en lienzos externos; Educación aplica procedencia por pasos sin currículo persistente ni exámenes interactivos.
@@ -50,14 +49,14 @@ Manteniendo rigor absoluto sin falsos positivos, los siguientes `13` requisitos 
 
 ---
 
-## 4. Capacidades opcionales (`AXX Connect`: 86 · `AXX Devices`: 29) sin bloqueo del núcleo
+## 4. Capacidades opcionales (`AXX Connect`: 86 · `AXX Devices`: 30) sin bloqueo del núcleo
 
 1. **AXX Connect (`86 PARTIAL` — `0` bloqueos sobre AXX Core)**:
    - **`EXTERNAL_AUTH_REQUIRED` (`79`)**: Consolidadas en **10 grupos de cuenta** dentro del Centro de Activación (destacando **Google Workspace**, **Microsoft 365**, **GitHub**, **Slack** y **Notion**) más APIs cloud de diseño/gestión, mensajería (`Telegram` sin subida de ficheros aún), social/media y generación IA cloud pagada.
    - **`LOCAL_APPLICATION_REQUIRED` (`5`)**: `AutoCAD` (`C-037`), `SketchUp` (`C-038`), `Revit` (`C-040`/`D-007`) y `Docker Desktop` (`C-042`) — no instalados en este equipo.
    - **`CONFIGURATION_REQUIRED` (`2`)**: Instancias loopback de **n8n** (`C-046`) y **Home Assistant** (`C-047`) a la espera de la URL y token locales del usuario.
-2. **AXX Devices (`26 PARTIAL` + `3 UNSUPPORTED` Apple macOS/iOS)**:
-   - Teléfono Android físico vía USB/LAN para `app-debug.apk` (`9` requisitos), cámara física (`2`), micrófono físico WASAPI + pesos `.gguf` opt-in (`9`), modelos VLM (`3`), sesión gráfica interactiva / entrada física OS-foreground / doble DPI / WebView móvil (`S-005`, `D-004`, `S-037`: `3`), e integraciones exclusivas Apple (`C-018`..`C-020`: `3 UNSUPPORTED`).
+2. **AXX Devices (`27 PARTIAL` + `3 UNSUPPORTED` Apple macOS/iOS)**:
+   - Teléfono Android físico vía USB/LAN para `app-debug.apk` (`9` requisitos), cámara física (`2`), micrófono físico WASAPI + pesos `.gguf` opt-in (`9`), modelos VLM (`3`), sesión gráfica interactiva / entrada física OS-foreground / doble DPI / captura GDI+ `CopyFromScreen` de Notch (`S-005`, `S-022`, `D-004`, `S-037`: `4`), e integraciones exclusivas Apple (`C-018`..`C-020`: `3 UNSUPPORTED`).
 
 ---
 
@@ -105,5 +104,5 @@ Manteniendo rigor absoluto sin falsos positivos, los siguientes `13` requisitos 
 
 ## 10. Decisión formal de aceptación separada
 
-- **Estado de AXX Core (`141` requisitos: `128 VERIFIED_INTEGRATION`, `13 PARTIAL` acotados y sin bloqueos cloud/hardware, `0 MISSING`)**: **OPERACIONALMENTE LISTO PARA USO LOCAL Y ENTREGA CORE** tras completar la reconstrucción e instalación verificada sobre el commit final.
-- **Estado normativo global Project Genesis (`256/256` requisitos en `docs/nexus-audit/handoff.json`)**: Permanece **`BLOCKED`** exclusivamente por los **`125 PARTIAL`** dependientes de cuentas OAuth/cloud/pago (`86 AXX Connect`), hardware físico/modelos (`26 AXX Devices`), aprobación visual humana OMNI (`3`) o capacidades de ecosistema Apple (`3 UNSUPPORTED`).
+- **Estado de AXX Core (`140` requisitos: `128 VERIFIED_INTEGRATION`, `12 PARTIAL` acotados y sin bloqueos cloud/hardware, `0 MISSING`)**: **OPERACIONALMENTE LISTO PARA USO LOCAL Y ENTREGA CORE**, con binario Windows `v0.23.19` compilado (`9231e17`), verificado por UIA (`windowFound=true`, `backendReady=true`, `consoleWindowCount=0`) e instalado y arrancado en `%LOCALAPPDATA%\Programs\Axx` (`2,724` archivos onedir verificados, HTTP `401` autenticado en `127.0.0.1`).
+- **Estado normativo global Project Genesis (`256/256` requisitos en `docs/nexus-audit/handoff.json`)**: Permanece **`BLOCKED`** exclusivamente por los **`125 PARTIAL`** dependientes de cuentas OAuth/cloud/pago (`86 AXX Connect`), hardware físico/modelos/sesión interactiva (`27 AXX Devices`), aprobación visual humana OMNI (`3`) o capacidades de ecosistema Apple (`3 UNSUPPORTED`).

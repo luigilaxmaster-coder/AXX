@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "decision": "BLOCKED",
-  "audited_at": "2026-12-08T22:11:49.785221+00:00",
+  "audited_at": "2026-12-08T23:27:38.606909+00:00",
   "summary": "Auditoria final integral (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 128 VERIFIED_INTEGRATION, 125 PARTIAL, 0 MISSING, 3 UNSUPPORTED (0 UNASSESSED). Todos los requisitos internamente automatizables cerrados; restantes PARTIAL desglosados por dimension y bloqueo real (OAuth/API cloud, app local no instalada, asset/modelo GGUF/VLM, dispositivo fisico Android/camara/mic, aprobacion OMNI/UI).",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
   "next_action": "Seguir docs/nexus/GENESIS_OWNER_ACTIONS.md para pruebas fisicas GUI/Android, descarga opcional de GGUF/VLM, credenciales OAuth y firma/publicacion de release.",
@@ -66,9 +66,9 @@
   ],
   "blockers": [
     "EXTERNAL_AUTH_REQUIRED (79): Consolidated into 10 external provider groups (5 core recommended) inside Activation Center (`docs/nexus/GENESIS_ACTIVATION_GUIDE.md`); zero blocking of local AXX when absent.",
-    "PHYSICAL_DEVICE_REQUIRED (31): Hardware-only Android ADB/LAN, physical webcam, live mic WASAPI, and interactive desktop global-hook sessions.",
+    "PHYSICAL_DEVICE_REQUIRED (32): Hardware-only Android ADB/LAN, physical webcam, live mic WASAPI, and interactive desktop global-hook sessions.",
     "LOCAL_APPLICATION_REQUIRED (5): Uninstalled proprietary binaries on host (AutoCAD, SketchUp, Revit, Docker Desktop).",
-    "OWNER_APPROVAL_REQUIRED (3) / MODEL_ASSET_REQUIRED (4) / CONFIGURATION_REQUIRED (2) / PACKAGING_OR_BUILD_REQUIRED (1): OMNI visual approval, opt-in GGUF/VLM models, loopback n8n/HA URL+token, and post-rebuild UIA."
+    "OWNER_APPROVAL_REQUIRED (3) / MODEL_ASSET_REQUIRED (4) / CONFIGURATION_REQUIRED (2) / PACKAGING_OR_BUILD_REQUIRED (0): OMNI visual approval, opt-in GGUF/VLM models, loopback n8n/HA URL+token, and post-rebuild UIA."
   ],
   "evidence_refs": [
     "docs/nexus-audit/test-ledger.json",
@@ -4392,8 +4392,8 @@
       "dependencies": [],
       "finding": "S-022 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Las proyecciones reflejan el estado y los controles dependen de su autoridad de origen.",
-      "gap": "All Notch UI/controller/WCAG suites (`test-notch-ui.cjs`, `phase7-ui` 0 contrast defects) passed; final UIA smoke on rebuilt `Axx.exe` executes in post-commit packaging step.",
-      "next_step": "Execute `scripts/verify_native_uia.ps1` against newly rebuilt `build/tauri-target/release/Axx.exe`.",
+      "gap": "All 7 Notch UI/controller/WCAG suites (`test-notch-*.cjs`, `phase7-ui` 0 contrast defects) and native UIA on rebuilt `Axx.exe` (`v0.23.19`) passed (`windowFound=true`, `backendReady=true`, `desktop.ready=true`, `mouseHookReady=true`, `consoleWindowCount=0`, `50.12 MB`); OS `CopyFromScreen` raised `Controlador no válido` without interactive desktop surface handle (`INTERACTIVE_VISUAL_SESSION_REQUIRED`).",
+      "next_step": "Visual desktop observation of Dock/Free/Obsidian notch inside an unlocked interactive Windows session (`screenshotSaved=true`).",
       "title": "Project Singularity / Notch",
       "group": "plataforma"
     },

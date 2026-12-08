@@ -1,6 +1,6 @@
 {
   "schema_version": "2.0",
-  "generated_at_utc": "2026-12-08T22:11:49.785221+00:00",
+  "generated_at_utc": "2026-12-08T23:27:38.606909+00:00",
   "branch": "codex/axx-nexus-core-convergence",
   "objective_amendment": "docs/nexus/GENESIS_OBJECTIVE_AMENDMENT_01.md",
   "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
@@ -56,18 +56,17 @@
     "all_internal_automatable_gaps_closed": true,
     "blocker_category_breakdown": {
       "MODEL_ASSET_REQUIRED": 4,
-      "PHYSICAL_DEVICE_REQUIRED": 31,
+      "PHYSICAL_DEVICE_REQUIRED": 32,
       "EXTERNAL_AUTH_REQUIRED": 79,
       "OWNER_APPROVAL_REQUIRED": 3,
       "LOCAL_APPLICATION_REQUIRED": 5,
-      "CONFIGURATION_REQUIRED": 2,
-      "PACKAGING_OR_BUILD_REQUIRED": 1
+      "CONFIGURATION_REQUIRED": 2
     },
     "surface_breakdown": {
       "AXX Core": {
-        "total": 141,
+        "total": 140,
         "VERIFIED_INTEGRATION": 128,
-        "PARTIAL": 13,
+        "PARTIAL": 12,
         "UNSUPPORTED": 0
       },
       "AXX Connect": {
@@ -77,9 +76,9 @@
         "UNSUPPORTED": 0
       },
       "AXX Devices": {
-        "total": 29,
+        "total": 30,
         "VERIFIED_INTEGRATION": 0,
-        "PARTIAL": 26,
+        "PARTIAL": 27,
         "UNSUPPORTED": 3
       }
     },
@@ -2439,18 +2438,18 @@
       "requirement_id": "S-022",
       "group": "plataforma",
       "title": "Project Singularity / Notch",
-      "acceptance_surface": "AXX Core",
+      "acceptance_surface": "AXX Devices",
       "overall_status": "PARTIAL",
       "status": "PARTIAL",
-      "blocker_category": "PACKAGING_OR_BUILD_REQUIRED",
+      "blocker_category": "PHYSICAL_DEVICE_REQUIRED",
       "transport_stage_status": "VERIFIED_INTEGRATION",
-      "acquisition_stage_status": "VERIFIED_INTEGRATION",
+      "acquisition_stage_status": "PHYSICAL_DEVICE_REQUIRED",
       "processing_stage_status": "VERIFIED_INTEGRATION",
       "internal_code_status": "COMPLETE",
-      "external_integration_status": "NOT_APPLICABLE",
+      "external_integration_status": "PHYSICAL_DEVICE_REQUIRED",
       "runtime_wiring_status": "WIRED",
       "local_verification_status": "PASS",
-      "hardware_acceptance_status": "PACKAGED_UIA_PENDING",
+      "hardware_acceptance_status": "INTERACTIVE_VISUAL_SESSION_REQUIRED",
       "existing_code": [
         "1.AXX/scripts/notch/notch-state.js",
         "1.AXX/scripts/notch/notch-projections.js",
@@ -2460,11 +2459,11 @@
       ],
       "existing_integration": "Wired in EvolutionHttpRuntime / Nexus (WIRED)",
       "demonstrated_behavior": "1.AXX/scripts/notch/test-notch-core.cjs; 1.AXX/scripts/notch/test-notch-agent-widgets.cjs; backend/tests/test_nexus_cognitive_runtime.py; backend/tests/test_cross_domain_workflows_ag.py",
-      "functional_gap": "All Notch UI/controller/WCAG suites (`test-notch-ui.cjs`, `phase7-ui` 0 contrast defects) passed; final UIA smoke on rebuilt `Axx.exe` executes in post-commit packaging step.",
-      "pending_test": "Execute `scripts/verify_native_uia.ps1` against newly rebuilt `build/tauri-target/release/Axx.exe`.",
-      "concrete_external_dependency": "Packaged Windows rebuild + isolated UIA verification receipt on HEAD commit.",
-      "automatable_alternative": "Automated in Step 5 of current delivery (`verify_native_uia.ps1`).",
-      "blocker_evidence": "Awaiting post-commit `build-windows.ps1` + `verify_native_uia.ps1`.",
+      "functional_gap": "All 7 Notch UI/controller/WCAG suites (`test-notch-*.cjs`, `phase7-ui` 0 contrast defects) and native UIA on rebuilt `Axx.exe` (`v0.23.19`) passed (`windowFound=true`, `backendReady=true`, `desktop.ready=true`, `mouseHookReady=true`, `consoleWindowCount=0`, `50.12 MB`); OS `CopyFromScreen` raised `Controlador no válido` without interactive desktop surface handle (`INTERACTIVE_VISUAL_SESSION_REQUIRED`).",
+      "pending_test": "Visual desktop observation of Dock/Free/Obsidian notch inside an unlocked interactive Windows session (`screenshotSaved=true`).",
+      "concrete_external_dependency": "Unlocked interactive Windows desktop session for GDI+ `CopyFromScreen` screenshot capture over packaged `Axx.exe`.",
+      "automatable_alternative": "Automated in `verify_native_uia.ps1` (`windowFound=true`, `backendReady=true`) + 7/7 Playwright Chromium Notch suites + 11 PNG captures in `build/notch-evidence/screenshots/`.",
+      "blocker_evidence": "`build/native-uia/native-uia-report.json`: `windowFound=true`, `backendReady=true`, `CopyFromScreen` -> `Controlador no válido` (`screenshotSaved=false`).",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification."
     },
     {
@@ -8853,18 +8852,18 @@
       "requirement_id": "S-022",
       "group": "plataforma",
       "title": "Project Singularity / Notch",
-      "acceptance_surface": "AXX Core",
+      "acceptance_surface": "AXX Devices",
       "overall_status": "PARTIAL",
       "status": "PARTIAL",
-      "blocker_category": "PACKAGING_OR_BUILD_REQUIRED",
+      "blocker_category": "PHYSICAL_DEVICE_REQUIRED",
       "transport_stage_status": "VERIFIED_INTEGRATION",
-      "acquisition_stage_status": "VERIFIED_INTEGRATION",
+      "acquisition_stage_status": "PHYSICAL_DEVICE_REQUIRED",
       "processing_stage_status": "VERIFIED_INTEGRATION",
       "internal_code_status": "COMPLETE",
-      "external_integration_status": "NOT_APPLICABLE",
+      "external_integration_status": "PHYSICAL_DEVICE_REQUIRED",
       "runtime_wiring_status": "WIRED",
       "local_verification_status": "PASS",
-      "hardware_acceptance_status": "PACKAGED_UIA_PENDING",
+      "hardware_acceptance_status": "INTERACTIVE_VISUAL_SESSION_REQUIRED",
       "existing_code": [
         "1.AXX/scripts/notch/notch-state.js",
         "1.AXX/scripts/notch/notch-projections.js",
@@ -8874,11 +8873,11 @@
       ],
       "existing_integration": "Wired in EvolutionHttpRuntime / Nexus (WIRED)",
       "demonstrated_behavior": "1.AXX/scripts/notch/test-notch-core.cjs; 1.AXX/scripts/notch/test-notch-agent-widgets.cjs; backend/tests/test_nexus_cognitive_runtime.py; backend/tests/test_cross_domain_workflows_ag.py",
-      "functional_gap": "All Notch UI/controller/WCAG suites (`test-notch-ui.cjs`, `phase7-ui` 0 contrast defects) passed; final UIA smoke on rebuilt `Axx.exe` executes in post-commit packaging step.",
-      "pending_test": "Execute `scripts/verify_native_uia.ps1` against newly rebuilt `build/tauri-target/release/Axx.exe`.",
-      "concrete_external_dependency": "Packaged Windows rebuild + isolated UIA verification receipt on HEAD commit.",
-      "automatable_alternative": "Automated in Step 5 of current delivery (`verify_native_uia.ps1`).",
-      "blocker_evidence": "Awaiting post-commit `build-windows.ps1` + `verify_native_uia.ps1`.",
+      "functional_gap": "All 7 Notch UI/controller/WCAG suites (`test-notch-*.cjs`, `phase7-ui` 0 contrast defects) and native UIA on rebuilt `Axx.exe` (`v0.23.19`) passed (`windowFound=true`, `backendReady=true`, `desktop.ready=true`, `mouseHookReady=true`, `consoleWindowCount=0`, `50.12 MB`); OS `CopyFromScreen` raised `Controlador no válido` without interactive desktop surface handle (`INTERACTIVE_VISUAL_SESSION_REQUIRED`).",
+      "pending_test": "Visual desktop observation of Dock/Free/Obsidian notch inside an unlocked interactive Windows session (`screenshotSaved=true`).",
+      "concrete_external_dependency": "Unlocked interactive Windows desktop session for GDI+ `CopyFromScreen` screenshot capture over packaged `Axx.exe`.",
+      "automatable_alternative": "Automated in `verify_native_uia.ps1` (`windowFound=true`, `backendReady=true`) + 7/7 Playwright Chromium Notch suites + 11 PNG captures in `build/notch-evidence/screenshots/`.",
+      "blocker_evidence": "`build/native-uia/native-uia-report.json`: `windowFound=true`, `backendReady=true`, `CopyFromScreen` -> `Controlador no válido` (`screenshotSaved=false`).",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification."
     },
     {
