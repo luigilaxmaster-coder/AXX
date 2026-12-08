@@ -797,14 +797,13 @@
       "effect": "Measure idle/active CPU, RAM, WebGL frame time/heap, remote latency, DB backup/restore compatibility, packaging script readiness, and produce final verified differential 256-requirement handoff.",
       "budget": "Local source benchmarks, companion validation, handoff validation",
       "evidence_ids": [
-        "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-M5-VISUAL-CONTRAST-20261208",
-        "NEXUS-M6-PERF-PACKAGING-20261208",
-        "NEXUS-MATURITY-COMPANION-20261208"
+        "NEXUS-P1-WINDOWS-ANDROID-BUILD-20261208",
+        "NEXUS-P1-P8-SUITE-20261208",
+        "NEXUS-P1-P8-COMPANION-20261208"
       ],
-      "acceptance": "M1-M6 candidate verification passed (45/45 consolidated Python tests, 31/31 Phase7 UI + 0 contrast, 4/4 WebGL, M6 plan p95=22.97ms / exec p95=28.77ms / WAL backup 328 rows ok, companion PASS 287 inputs SHA-256 112de7dee41fda093b7f64f218347bec823811f5d1534c230bad6338a880b228); 70 VERIFIED_INTEGRATION / 183 PARTIAL / 0 MISSING / 3 UNSUPPORTED; hardware/OAuth/release packaging BLOCKED.",
+      "acceptance": "P1 full Windows/Android candidate build (axx-dictation-asr.exe, axx-backend.exe, cargo check EXIT=0, Axx.exe, NSIS installer, app-debug.apk), 48/48 consolidated Python tests, 31/31 UI + 0 contrast + 4/4 WebGL + 6 Notch suites, validate_companion PASS (287 inputs SHA-256 112de7dee41fda093b7f64f218347bec823811f5d1534c230bad6338a880b228); 71 VERIFIED_INTEGRATION / 182 PARTIAL / 0 MISSING / 3 UNSUPPORTED; interactive physical GUI/device soak, OAuth tokens & release authorization remain BLOCKED.",
       "rollback": "Do not install, push, or publish without explicit release authorization.",
-      "commit": "e08cc3fa2ce631ab5290af97aa8cb169205477fc"
+      "commit": "a255ce4c25f4aa80a2c24e63819f9c0eab317b6a"
     }
   ]
 }

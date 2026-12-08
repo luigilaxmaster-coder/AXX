@@ -28,7 +28,14 @@ Measured locally on candidate worktree `C:\Users\luigi\Desktop\axx2-nexus-conver
 - **`compileall`**: Clean bytecode compilation (`COMPILEALL_EXIT=0`) across `backend/agents/nexus_runtime.py`, `backend/agents/maturity_engines.py`, `backend/agents/competitive_systems.py`, `backend/connect/connectors.py`, `backend/agents/http_api.py`, `scripts/release.py`, and `scripts/validate_companion.py`.
 - **`cargo check --manifest-path src-tauri/Cargo.toml`**: Compiled crates cleanly using `cargo 1.96.0` until Tauri resource bundling validation failed (`CARGO_EXIT=101`: missing `../workers/dictation-asr/target/release/axx-dictation-asr.exe`, expected until release worker binaries are compiled prior to packaging).
 - **Android Manifest Inspection (`mobile/android/app/build.gradle`)**: `applicationId "com.axx.mobile"`, `versionCode 53`, `versionName "0.2.32-companion"`, cleanly separated from desktop `0.23.19`.
+- **P1 Candidate Build Verification (Commit `a255ce4c25f4aa80a2c24e63819f9c0eab317b6a`) — RESOLVED IN CANDIDATE**:
+  - `workers/dictation-asr/target/release/axx-dictation-asr.exe`: **3,707,392 bytes**, PE `0x8664` (`AMD64`), SHA-256 `495b7547b4b388d5590b812cb6d3c05ee5daa2a00330ee995a895391324b0cb5`, `cargo test --release --locked` `2/2` PASS, framed protocol smoke `AXX_ASR_V1 {"ok":false}` `rc=0`.
+  - `src-tauri/resources/axx-backend.exe` + `_internal/`: **46,158,363 bytes**, PE `0x8664`, SHA-256 `4a0fea00bb91b0b7f6c2b964186a49839b49edc5c0c134e0dda0908576da0b18`, `backend_bundle.py verify` PASS, `--verify-mobile-qr` PASS (`6711` bytes SVG), `--configure-native-gateway --help` `rc=0`.
+  - `cargo check --manifest-path src-tauri/Cargo.toml`: **`EXIT=0`** (all staged resources verified).
+  - `build/tauri-target/release/Axx.exe`: **17,251,328 bytes**, PE `0x8664`, SHA-256 `31f8f3bed1efaefaefa5a3c1efefa7733eb6a84b1e3a616aea2b4c88f4bc3993`.
+  - `build/tauri-target/release/bundle/nsis/Axx_0.23.19_x64-setup.exe`: **574,899,116 bytes** (`548.27 MiB`), SHA-256 `5a08531f7144b84b2c153809178fdf87b7c01893a34e84e11c1849a3740faffb`.
+  - `mobile/android/app/build/outputs/apk/debug/app-debug.apk`: **15,419,377 bytes**, SHA-256 `6541cf1040395eb883b67526c3728bf7f1b8c7f064133af3b7a661c1bcc59b1d` (`assembleDebug` + `testDebugUnitTest` + `lintDebug` `BUILD SUCCESSFUL`).
 - **Remaining External / Hardware Gates (Honestly `BLOCKED`)**:
-  - Packaged Windows Tauri worker/release binary build (`axx-dictation-asr.exe`, `Axx.exe`, `axx-backend.exe`), code signing, and physical Desktop WebView2 execution on Intel Iris Xe and RTX 4060 Ti hardware.
-  - Physical Android APK release build, signing, USB/LAN pairing, and physical device acceptance.
-  - Long-running native 30m/120m/8h desktop soak under packaged binary.
+  - Physical interactive Desktop WebView2 execution & signing on Intel Iris Xe and RTX 4060 Ti hardware (`Axx.exe` GUI session).
+  - Physical Android USB/LAN pairing, camera/microphone hardware corpus tests, and physical device acceptance on `app-debug.apk`.
+  - Long-running native 2h/8h desktop soak under packaged interactive GUI + external OAuth credentials.

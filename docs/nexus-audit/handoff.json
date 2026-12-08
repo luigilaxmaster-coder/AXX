@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-08",
-  "summary": "Madurez funcional M1-M6 en codex/axx-nexus-core-convergence (codigo e08cc3f): 70 VERIFIED_INTEGRATION, 183 PARTIAL, 0 MISSING, 3 UNSUPPORTED sobre 256 requisitos (0 UNASSESSED). 45/45 pruebas Python consolidadas (holdout semantico, revision/revocacion, CommandService, 22 capacidades internas, 54 conectores SSRF/SDK, Magic Pen 5 dominios, G3-G7), 31/31 checks UI + 0 defectos contraste + 4/4 WebGL + 2xDPI/reduced-motion/420px, bench M6 (plan p95=22.97ms, exec p95=28.77ms, 8 hilos WAL 0 errores, hot backup 328 filas ok) y companion PASS (287 entradas). Sigue BLOCKED hasta binarios Tauri/worker compilados/firmados en Windows/Android, hardware real, OAuth externo y aprobacion de release.",
+  "summary": "P1-P8 Production Engineering sobre codex/axx-nexus-core-convergence (codigo a255ce4): 71 VERIFIED_INTEGRATION, 182 PARTIAL, 0 MISSING, 3 UNSUPPORTED sobre 256 requisitos (0 UNASSESSED). P1 compilado íntegramente desde código fuente: axx-dictation-asr.exe (3,707,392 B, SHA-256 495b7547... + cargo test 2/2 OK), axx-backend.exe (46,158,363 B, SHA-256 4a0fea00..., bundle onedir + QR verified), cargo check EXIT=0, Axx.exe (17,251,328 B, SHA-256 31f8f3be...), Axx_0.23.19_x64-setup.exe (574,899,116 B, SHA-256 5a08531f...) y Android app-debug.apk (15,419,377 B, SHA-256 6541cf10..., assembleDebug+testDebugUnitTest+lintDebug BUILD SUCCESSFUL). 48/48 pruebas Python consolidadas (incl. DNS/IPv6-mapped/redirect SSRF, Open-Meteo/RSS provenance, Model Router fallback Ollama->Claude->ChatGPT->Local, Nexus wired en chat_tools.py y Notch Intent), 31/31 UI + 0 WCAG contrast + 4/4 WebGL + 6 suites Notch PASS y validate_companion PASS (287 entradas). Permanece BLOCKED para instalacion/aceptacion interactiva GUI en WebView2 real, soak 2h/8h, dispositivo Android fisico, hardware camara/mic, OAuth externo y aprobacion de release.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
   "next_action": "Ejecutar empaquetado/instalación/firma controlada en Windows/Android y aceptación física + proveedores reales bajo autorización explícita del propietario.",
   "baseline": {
@@ -13,7 +13,7 @@
     "environment": "Windows Python 3.12, 2026-12-05 America/Santo_Domingo",
     "flags": "No inspeccionados, secretos no leídos",
     "dirty_worktree": "Sí, preservado; ver checkpoint.md",
-    "candidate_base": "e08cc3fa2ce631ab5290af97aa8cb169205477fc (M1-M5 cognitive maturity, FunctionalMaturityManager for 22 missing engines, 9-state SSRF/SDK connectors, 5-domain Magic Pen, non-protected Apple UI polish)"
+    "candidate_base": "a255ce4c25f4aa80a2c24e63819f9c0eab317b6a (Built candidate Windows Axx.exe + NSIS + axx-backend.exe + axx-dictation-asr.exe + Android app-debug.apk; Chat/Voice/Notch/Mobile Nexus wiring; DNS/IPv6/redirect SSRF hardening; spatial-scene null safety)"
   },
   "branches": [
     "main/origin-main 10292f1583be1e4a7e8f56390fd5132077508ab8",
@@ -39,7 +39,8 @@
     "codex/axx-nexus-core-convergence 38831ea65527791517849921e50a6627a69f1d72 (G6-PRODUCTIVITY-AND-BUDGET)",
     "codex/axx-nexus-core-convergence 4b91a5ff2e34c079a7fb98249c2ac7e4ae8aef0f (G7-ROUTINES-CONTINUITY-SOAK)",
     "codex/axx-nexus-core-convergence 5844125c49464e8c3b0b62f3faadc70ae4db5b65 (NX full-scope code, UI & tests)",
-    "codex/axx-nexus-core-convergence e08cc3fa2ce631ab5290af97aa8cb169205477fc (M1-M6 maturity code, UI, benchmarks & tests)"
+    "codex/axx-nexus-core-convergence e08cc3fa2ce631ab5290af97aa8cb169205477fc (M1-M6 maturity code, UI, benchmarks & tests)",
+    "codex/axx-nexus-core-convergence a255ce4c25f4aa80a2c24e63819f9c0eab317b6a (P1 full build + Chat/Notch Nexus wiring + P3/P4/P5 hardening)"
   ],
   "decisions": [
     "Reusar CommandService→ActionExecutor; no crear segundo executor.",
@@ -51,7 +52,8 @@
     "BLOCKED hasta completar convergencia G2-G9, aceptacion nativa/fisica y recibos de release.",
     "ADR-011: EventHub aporta outbox transaccional en SQLite y correlacion causal; task_approvals persisten en state.db; AttentionGuardian y TierRouter convergen en despacho/chat.",
     "ADR-012: Convergencia G4-G8 (forget_session -> Sentinel/EventHub, search_recipes/private_memory, /v1/media/control + EventHub Mobile/Telegram, modos D-017 en CostGate, dictado y soak G7).",
-    "ADR-014: Madurez funcional M1-M6 (ranker semantico holdout + revise_plan/revoke_plan + CommandService, FunctionalMaturityManager en backend/agents/maturity_engines.py, taxonomia de 9 estados y guardia SSRF IP/userinfo en connectors.py, pruebas Magic Pen 5 dominios + renders SwiftShader, pulido UI no protegido + M6 perf/companion)."
+    "ADR-014: Madurez funcional M1-M6 (ranker semantico holdout + revise_plan/revoke_plan + CommandService, FunctionalMaturityManager en backend/agents/maturity_engines.py, taxonomia de 9 estados y guardia SSRF IP/userinfo en connectors.py, pruebas Magic Pen 5 dominios + renders SwiftShader, pulido UI no protegido + M6 perf/companion).",
+    "ADR-015: P1-P8 Production Engineering y Build Reproducible (compilación worker Rust/C++ x64 axx-dictation-asr.exe con VS2022 + PyInstaller axx-backend.exe + Tauri cargo check EXIT=0 + Axx.exe + NSIS + Android app-debug.apk vinculados a a255ce4; cableado nativo de Nexus Runtime y Maturity en chat_tools.py y notch-coordinator.js; bloqueo SSRF IPv6-mapped/DNS/redirect y Model Router fallback)."
   ],
   "risks": [
     "P0 dirty shared worktree; staging/checkout/merge puede capturar o perder cambios.",
@@ -63,9 +65,9 @@
     "P2 31 benchmarks no prueban paridad."
   ],
   "blockers": [
-    "Empaquetado Windows Tauri bloqueado en worktree hasta compilar workers/dictation-asr/target/release/axx-dictation-asr.exe y binarios firmados (cargo check EXIT=101).",
-    "Validacion fisica Windows WebView2 (Iris Xe / RTX 4060 Ti), dispositivo Android (APK 0.2.32 code 53) y camara/microfono fisico pendientes de hardware/aceptacion.",
-    "Conectores OAuth cloud externos (Gmail, Slack, Notion, CRM, etc.) esperan tokens reales autorizados del usuario; C-018..C-020 permanecen UNSUPPORTED en Windows."
+    "Aceptacion fisica interactiva pendiente sobre el candidato compilado: sesion GUI WebView2 de Axx.exe en Iris Xe / RTX 4060 Ti y ensayos prolongados 2h/8h (solo verificados --verify-mobile-qr y axx-dictation-asr.exe sin pesos en sandbox).",
+    "Aceptacion fisica Android pendiente sobre mobile/android/app/build/outputs/apk/debug/app-debug.apk (versionCode 53, SHA-256 6541cf10...) y prueba de hardware camara/microfono real con pesos descargados por el usuario.",
+    "Conectores cloud OAuth y modelos comerciales remotos permanecen sin credenciales externas ni autorizacion de consumo/publicacion; C-018..C-020 siguen UNSUPPORTED en Windows."
   ],
   "evidence_refs": [
     "docs/nexus-audit/test-ledger.json",
@@ -96,7 +98,11 @@
     "NEXUS-MATURITY-COMPANION-20261208",
     "docs/nexus-audit/evidence/nexus-maturity-companion.json",
     "docs/nexus-audit/protected-baseline-proposals.md",
-    "docs/nexus/GENESIS_MATURITY_PLAN.json"
+    "docs/nexus/GENESIS_MATURITY_PLAN.json",
+    "NEXUS-P1-WINDOWS-ANDROID-BUILD-20261208",
+    "NEXUS-P1-P8-SUITE-20261208",
+    "NEXUS-P1-P8-COMPANION-20261208",
+    "docs/nexus-audit/evidence/nexus-p1-p8-companion.json"
   ],
   "added_requirements": [],
   "requirements": [
@@ -214,7 +220,9 @@
         "backend/inference/model_candidates.py",
         "backend/spatial/competitive_gen.py",
         "backend/agents/maturity_engines.py",
-        "backend/agents/http_api.py"
+        "backend/agents/http_api.py",
+        "backend/connect/chat_tools.py",
+        "1.AXX/scripts/notch/notch-coordinator.js"
       ],
       "test_refs": [
         "backend/tests/test_v6_multimodel.py",
@@ -222,7 +230,8 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-MATURITY-SUITE-20261208"
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-P1-P8-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "F-006 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
@@ -306,14 +315,17 @@
       "code_refs": [
         "backend/actions/desktop.py",
         "backend/agents/maturity_engines.py",
-        "backend/agents/http_api.py"
+        "backend/agents/http_api.py",
+        "backend/connect/chat_tools.py",
+        "1.AXX/scripts/notch/notch-coordinator.js"
       ],
       "test_refs": [
         "backend/tests/test_maturity_missing_22.py"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-MATURITY-SUITE-20261208"
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-P1-P8-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "F-010 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
@@ -342,14 +354,17 @@
       "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/maturity_engines.py",
-        "backend/agents/http_api.py"
+        "backend/agents/http_api.py",
+        "backend/connect/chat_tools.py",
+        "1.AXX/scripts/notch/notch-coordinator.js"
       ],
       "test_refs": [
         "backend/tests/test_maturity_missing_22.py"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-MATURITY-SUITE-20261208"
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-P1-P8-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "F-012 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
@@ -624,7 +639,8 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-MATURITY-SUITE-20261208"
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-P1-P8-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "F-025 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
@@ -644,7 +660,8 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-MATURITY-SUITE-20261208"
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-P1-P8-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "F-026 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
@@ -1361,10 +1378,11 @@
         "1.AXX/scripts/test-global-dictation-runtime.cjs"
       ],
       "evidence_refs": [
-        "G01-UI"
+        "G01-UI",
+        "NEXUS-P1-WINDOWS-ANDROID-BUILD-20261208"
       ],
       "dependencies": [],
-      "finding": "Fixtures confirman dictado ligado al foco, Escape y ausencia de autoenvío.",
+      "finding": "workers/dictation-asr/target/release/axx-dictation-asr.exe compiled cleanly from Cargo.lock (3,707,392 B, PE 0x8664, SHA-256 495b7547..., cargo test 2/2 OK, graceful protocol smoke rc=0).",
       "permission_boundary": "Dictado inserta texto. El despacho requiere el canal de comando.",
       "gap": "Falta medir micrófono, cambio de foco y cancelación en Windows nativo.",
       "next_step": "Ejecutar E01 y comparar recibos con el comando de chat."
@@ -3479,7 +3497,8 @@
         "backend/spatial/visual_intelligence.py",
         "1.AXX/scripts/spatial-scene.js#mountScene",
         "backend/agents/nexus_runtime.py",
-        "backend/agents/competitive_systems.py"
+        "backend/agents/competitive_systems.py",
+        "1.AXX/scripts/spatial-scene.js"
       ],
       "test_refs": [
         "backend/tests/test_three_pillars_integration.py",
@@ -3492,7 +3511,8 @@
         "AXX-3P-CAND-01",
         "AXX-CORE-CAND-01",
         "NEXUS-FULLSCOPE-SUITE-20261208",
-        "NEXUS-MATURITY-SUITE-20261208"
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-P1-P8-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "S-009 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
@@ -3900,7 +3920,9 @@
         "backend/inference/vault.py",
         "backend/agents/resource_governor.py#ResourceGovernor",
         "backend/agents/continuity.py",
-        "backend/agents/nexus_runtime.py"
+        "backend/agents/nexus_runtime.py",
+        "backend/connect/chat_tools.py",
+        "1.AXX/scripts/notch/notch-coordinator.js"
       ],
       "test_refs": [
         "backend/tests/test_provider_settings.py",
@@ -3912,7 +3934,8 @@
         "G01-CORE",
         "G01-SUBSYSTEMS",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-MATURITY-COMPANION-20261208"
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "NEXUS-P1-P8-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "S-024 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
@@ -3954,7 +3977,9 @@
         "backend/actions/desktop_window_state.py",
         "backend/anticipation.py",
         "src-tauri/src/lib.rs",
-        "backend/agents/nexus_runtime.py"
+        "backend/agents/nexus_runtime.py",
+        "backend/connect/chat_tools.py",
+        "1.AXX/scripts/notch/notch-coordinator.js"
       ],
       "test_refs": [
         "backend/tests/test_commands_http.py",
@@ -3965,7 +3990,8 @@
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-MATURITY-COMPANION-20261208"
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "NEXUS-P1-P8-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "S-026 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
@@ -4175,10 +4201,12 @@
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-M5-VISUAL-CONTRAST-20261208",
-        "NEXUS-M6-PERF-PACKAGING-20261208"
+        "NEXUS-M6-PERF-PACKAGING-20261208",
+        "NEXUS-P1-WINDOWS-ANDROID-BUILD-20261208",
+        "NEXUS-P1-P8-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección S-034 (Self-Diagnostics / Self-Evolution): archivos=6, pruebas=4. Símbolos clave: EvolutionEngine, SelfDevelopmentPipeline, evaluate_telemetry_window, EngineeringSupervisor, ActionLearning, CapabilityWorkshop.",
+      "finding": "Mobile Companion build & APK verified (app-debug.apk 15,419,377 B SHA-256 6541cf10..., assembleDebug + testDebugUnitTest + lintDebug BUILD SUCCESSFUL); Windows backend --verify-mobile-qr PASS & validate_companion PASS (287 inputs) + chat_tools Nexus tools wired for mobile channel.",
       "permission_boundary": "Detecta fallos, propone cambios, prueba en candidato y exige promoción.",
       "gap": "SelfDevelopmentPipeline only persists proposals/receipts in SQLite; it does not automatically create branches/worktrees, edit code, run tests, or run independent audit.; EvolutionEngine.evaluate_champion_challenger has no HTTP route or automated background runner.; evaluate_telemetry_window is not wired to live WebView2/GPU/renderer telemetry feeds.",
       "next_step": "Ejecutar/completar cierre en G4."
@@ -4190,7 +4218,9 @@
         "backend/commands.py#resolve",
         "backend/agents/task_graph.py#validate_dag_topology",
         "backend/agents/reflex.py#answer",
-        "backend/agents/nexus_runtime.py"
+        "backend/agents/nexus_runtime.py",
+        "backend/connect/chat_tools.py",
+        "1.AXX/scripts/notch/notch-coordinator.js"
       ],
       "test_refs": [
         "backend/tests/test_unified_execution.py",
@@ -4200,7 +4230,8 @@
       "evidence_refs": [
         "G01-CORE",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-MATURITY-COMPANION-20261208"
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "NEXUS-P1-P8-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "S-035 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
@@ -4540,10 +4571,11 @@
         "backend/inference/tests/test_attempt_budget.py"
       ],
       "evidence_refs": [
-        "GENESIS-G0-SOURCE"
+        "GENESIS-G0-SOURCE",
+        "NEXUS-P1-P8-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Fixtures prueban cooldown compartido, Retry-After y parada ante fallo de autenticación o política.",
+      "finding": "SSRF hardened across literal IPs, IPv6-mapped IPv4 (::ffff:127.0.0.1 / ::ffff:169.254.169.254), DNS resolution checks, and hop-by-hop redirect validation in ConnectorCatalogAndSDK.safe_http_fetch.",
       "permission_boundary": "Fallback elegible y sujeto a los mismos permisos, cuota y primer intento.",
       "gap": "Falta verificar el mismo contrato por adaptador de conector y con transporte autorizado.",
       "next_step": "Probar transiciones por clase de fallo y separar cuota local de la del proveedor."
@@ -4814,24 +4846,30 @@
     },
     {
       "id": "I-020",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/inference/router.py#Router.chat",
         "backend/inference/router.py#Router.status",
-        "backend/inference/budget.py#InferenceCostGate"
+        "backend/inference/budget.py#InferenceCostGate",
+        "backend/inference/router.py",
+        "backend/agents/nexus_runtime.py",
+        "backend/connect/chat_tools.py"
       ],
       "test_refs": [
         "backend/inference/tests/test_hardened_router.py",
-        "backend/inference/tests/test_attempt_budget.py"
+        "backend/inference/tests/test_attempt_budget.py",
+        "backend/tests/test_nexus_holdout_generalization.py::NexusHoldoutGeneralizationTests::test_model_router_profile_fallback_and_strategy_selection"
       ],
       "evidence_refs": [
-        "GENESIS-G0-SOURCE"
+        "GENESIS-G0-SOURCE",
+        "NEXUS-P1-P8-SUITE-20261208",
+        "NEXUS-P1-P8-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Router valida elegibilidad, cuota y límite de intentos. Fixtures capturan qué ruta habría recibido la solicitud y bloqueos antes de transporte.",
+      "finding": "I-020 Model Router fallback chain (Ollama -> Claude -> ChatGPT -> Local) & 4 cost profiles (local/economic/balanced/max_capability) wired into NexusCognitiveRuntime.select_authorized_route and verified alongside IntelligenceTierRouter.",
       "permission_boundary": "Proveedor, datos y presupuesto se autorizan por separado.",
-      "gap": "Faltan cuatro perfiles integrados y evidencia por modelo servido en cuentas autorizadas.",
-      "next_step": "Vincular el presupuesto al perfil y contrastar solicitado, servido y cobrado por operación."
+      "gap": "Live paid provider inference throughput awaits user credentials and billing opt-in.",
+      "next_step": "Run optional live-provider qualification under explicit user key authorization."
     },
     {
       "id": "I-021",

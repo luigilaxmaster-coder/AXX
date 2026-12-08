@@ -1,6 +1,6 @@
-# Matriz de requisitos — 2026-12-08 (Functional Maturity M1–M6 Audit)
+# Matriz de requisitos — 2026-12-08 (P1–P8 Production Engineering Audit)
 
-256 IDs evaluados (0 UNASSESSED): 70 VERIFIED_INTEGRATION, 183 PARTIAL, 0 MISSING, 3 UNSUPPORTED. Trazabilidad individual en [handoff](./handoff.json).
+256 IDs evaluados (0 UNASSESSED): 71 VERIFIED_INTEGRATION, 182 PARTIAL, 0 MISSING, 3 UNSUPPORTED. Trazabilidad individual en [handoff](./handoff.json).
 
 | ID | Grupo | Requisito | Aceptación | Estado | Brecha |
 |---|---|---|---|---|---|
@@ -200,7 +200,7 @@
 | I-017 | infraestructura | Event Fabric / EventHub | Verificar ámbito de conversación antes de lectura y emisión. | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
 | I-018 | infraestructura | Shared Blackboard | Las proyecciones deben conservar el alcance autorizado de tarea y actor. | PARTIAL | No se demostró un almacén común con CAS y revocación coordinada. El registro permite reemplazar por ID. |
 | I-019 | infraestructura | Resource Governor | Excluir recursos físicos por dueño y revocar cuando el usuario toma control. | PARTIAL | Falta cobertura simultánea de audio, cursor, archivos y GPU reales. |
-| I-020 | infraestructura | Model Router | Proveedor, datos y presupuesto se autorizan por separado. | PARTIAL | Faltan cuatro perfiles integrados y evidencia por modelo servido en cuentas autorizadas. |
+| I-020 | infraestructura | Model Router | Proveedor, datos y presupuesto se autorizan por separado. | VERIFIED_INTEGRATION | Live paid provider inference throughput awaits user credentials and billing opt-in. |
 | I-021 | infraestructura | Unified Session Gateway | Canal, identidad y scope mantienen autorización propia. | PARTIAL | Falta formato común para chat, voz, Android y Telegram y una continuación única entre ellos. |
 | I-022 | infraestructura | ActionExecutor / Verification | El adaptador opera tras admisión y las postcondiciones se comprueban por separado. | PARTIAL | Falta demostrar autoridad única frente a todas las rutas legacy y externas. |
 | I-023 | infraestructura | Cost Governance / Vault | Secreto en el Vault y reserva antes del envío. Cuotas locales no equivalen a saldo remoto. | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |

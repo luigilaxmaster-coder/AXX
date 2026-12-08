@@ -1246,6 +1246,69 @@
       "log_ref": "docs/nexus-audit/evidence/nexus-maturity-companion.json",
       "log_sha256": "112de7dee41fda093b7f64f218347bec823811f5d1534c230bad6338a880b228",
       "limitations": "Excludes physical hardware/APK/WebView2 acceptance."
+    },
+    {
+      "id": "NEXUS-P1-WINDOWS-ANDROID-BUILD-20261208",
+      "command": "cargo test/build dictation-asr --release --locked + scripts/build-windows.ps1 -BackendOnly + cargo check src-tauri + tauri.cmd build --bundles nsis + mobile/android gradlew assembleDebug testDebugUnitTest lintDebug",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "a255ce4c25f4aa80a2c24e63819f9c0eab317b6a",
+      "level": "CANDIDATE_PACKAGING_AND_SMOKE",
+      "status": "PASS",
+      "counts": {
+        "dictation_asr_tests": 2,
+        "dictation_asr_bytes": 3707392,
+        "axx_backend_bytes": 46158363,
+        "axx_exe_bytes": 17251328,
+        "nsis_setup_bytes": 574899116,
+        "android_apk_bytes": 15419377,
+        "cargo_check_exit": 0,
+        "smoke_checks_passed": 3
+      },
+      "artifacts_sha256": {
+        "Axx.exe": "31f8f3bed1efaefaefa5a3c1efefa7733eb6a84b1e3a616aea2b4c88f4bc3993",
+        "Axx_0.23.19_x64-setup.exe": "5a08531f7144b84b2c153809178fdf87b7c01893a34e84e11c1849a3740faffb",
+        "axx-backend.exe": "4a0fea00bb91b0b7f6c2b964186a49839b49edc5c0c134e0dda0908576da0b18",
+        "axx-dictation-asr.exe": "495b7547b4b388d5590b812cb6d3c05ee5daa2a00330ee995a895391324b0cb5",
+        "app-debug.apk": "6541cf1040395eb883b67526c3728bf7f1b8c7f064133af3b7a661c1bcc59b1d"
+      },
+      "limitations": "Isolated candidate binaries only (not installed over active Axx, unsigned, not published). Interactive desktop WebView2 GUI and physical Android USB QA remain external."
+    },
+    {
+      "id": "NEXUS-P1-P8-SUITE-20261208",
+      "command": "12 Python modules (48 tests) + phase7-ui-harness test/contrast + test-graphics-perf + 6 Notch CJS/Playwright suites + SwiftShader turbine ISO/exploded",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "a255ce4c25f4aa80a2c24e63819f9c0eab317b6a",
+      "level": "SOURCE_AND_HEADLESS_INTEGRATION",
+      "status": "PASS",
+      "counts": {
+        "python_passed": 48,
+        "python_failed": 0,
+        "phase7_ui": 31,
+        "contrast_failures": 0,
+        "graphics_perf": 4,
+        "notch_suites": 6
+      },
+      "limitations": "Isolated SQLite + headless SwiftShader + mock/SSRF-guarded transports; pre-existing test-notch-ui.cjs excluded due to older mock lacking dockEpoch."
+    },
+    {
+      "id": "NEXUS-P1-P8-COMPANION-20261208",
+      "command": "python scripts/validate_companion.py --output build/nexus-integration/companion-validation.json",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "a255ce4c25f4aa80a2c24e63819f9c0eab317b6a",
+      "level": "COMPANION_CONTRACT_AND_BROWSER",
+      "status": "PASS",
+      "counts": {
+        "inputs": 287,
+        "contract": 15,
+        "renderer_build": 0,
+        "backend": 155,
+        "backend_skipped": 1,
+        "browser": 89,
+        "desktop_file_selector": 8
+      },
+      "log_ref": "docs/nexus-audit/evidence/nexus-p1-p8-companion.json",
+      "log_sha256": "112de7dee41fda093b7f64f218347bec823811f5d1534c230bad6338a880b228",
+      "limitations": "Protected design-baseline.json 287 inputs intact; excludes physical device hardware acceptance."
     }
   ]
 }

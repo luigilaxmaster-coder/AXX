@@ -26,5 +26,6 @@
 - `node 1.AXX/scripts/phase7-ui-harness.cjs contrast`: **0 text / 0 edge contrast failures (`total below threshold: 0`)** across all 18 light/dark views (`settings`, `ai`, `appearance`, `agent`, `sound`, `lab`, `personalize`, `chat`, `voices`).
 - `node 1.AXX/scripts/test-graphics-perf.cjs`: **4/4 PASSED** (`liveAfterDispose: 0`).
 - `node 1.AXX/scripts/notch/test-notch-core.cjs` + `test-notch-obsidian.cjs`: **PASS**.
+- **P5/P6 on `a255ce4`**: All **6 Notch suites** (`core`, `obsidian`, `phase2`, `lyrics`, `personalization`, `agent-widgets`) PASS (`0` overflow tabs, `heapDeltaKb: 0`); real SwiftShader multi-angle & exploded industrial turbine renders (`build/nexus-integration/magic-pen-renders/unseen-industrial-turbine-iso.png` and `unseen-industrial-turbine-exploded.png`, `5181` triangles, `liveResources: 0`) verified visually alongside `spatial-scene.js` defensive guards.
 - Narrow + 2x DPI + `reducedMotion: 'reduce'` check: `prefersReduced: true`, `p7Transition: "none"`, `overflow1280: true`, `overflow420: true`.
-- **Remaining Native Acceptance**: Final desktop WebView2 and Android physical device visual acceptance remain `BLOCKED` on packaged binary verification and explicit human visual approval.
+- **Remaining Native Acceptance**: Final interactive desktop WebView2 (`build/tauri-target/release/Axx.exe`) and Android physical device (`mobile/android/app/build/outputs/apk/debug/app-debug.apk`) visual acceptance remain `BLOCKED` pending physical GPU/handset runs and explicit human visual approval.
