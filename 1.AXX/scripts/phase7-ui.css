@@ -115,3 +115,79 @@ body.native.axx-resident[data-ui-theme] #panel[data-view=chat] :is(button,input,
 /* Forma y materiales */
 body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-appearance .p7-body>.appearance-preview-status{margin:0;border:0;background:transparent;padding:6px 0}
 body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-appearance .p7-body>:is(#forms,#palettes){margin:10px 0}
+
+/* ── Apple-inspired Spatial Liquid Obsidian Polish (non-protected layer) ───────────── */
+body.native.axx-resident[data-ui-theme]{
+  --nx-spring:cubic-bezier(.16,1,.3,1);
+  --nx-card-bg:color-mix(in srgb,var(--surface-raised,var(--surface)) 76%,transparent);
+  --nx-card-border:color-mix(in srgb,var(--ink) 12%,var(--line));
+  --nx-card-top:color-mix(in srgb,#fff 18%,var(--line));
+  --nx-card-shadow:0 8px 24px #00000014,inset 0 1px 0 color-mix(in srgb,#fff 16%,transparent);
+}
+body.native.axx-resident[data-ui-theme=dark]{
+  --nx-card-bg:color-mix(in srgb,#22232a 86%,transparent);
+  --nx-card-border:rgba(255,255,255,.11);
+  --nx-card-top:rgba(255,255,255,.20);
+  --nx-card-shadow:0 12px 32px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.08);
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-nav{
+  padding:8px 0 10px;
+  gap:6px;
+  background:color-mix(in srgb,var(--surface) 88%,transparent);
+  backdrop-filter:blur(18px) saturate(160%);
+  border-bottom:1px solid color-mix(in srgb,var(--ink) 8%,transparent);
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-nav button:not([data-palette]){
+  transition:background .18s var(--nx-spring),color .18s var(--nx-spring),transform .14s var(--nx-spring);
+  font-weight:500!important;
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-nav button:not([data-palette]):hover{
+  background:color-mix(in srgb,var(--ink) 9%,var(--surface-subtle))!important;
+  transform:translateY(-1px);
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-group{
+  padding:16px 18px 10px;
+  background:var(--nx-card-bg);
+  backdrop-filter:blur(20px) saturate(165%);
+  border:1px solid var(--nx-card-border);
+  border-top-color:var(--nx-card-top);
+  border-radius:16px;
+  box-shadow:var(--nx-card-shadow);
+  transition:border-color .2s var(--nx-spring),box-shadow .22s var(--nx-spring);
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-group>header h3{
+  font-size:15.5px;
+  font-weight:650;
+  letter-spacing:-.022em;
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-row{
+  padding:11px 0;
+  border-bottom:1px solid color-mix(in srgb,var(--ink) 8%,transparent);
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-tabs{
+  padding:3px;
+  border-radius:12px;
+  background:color-mix(in srgb,var(--surface-subtle) 85%,transparent);
+  border:1px solid var(--nx-card-border);
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-tabs button:not([data-palette]){
+  border-radius:9px!important;
+  transition:background .18s var(--nx-spring),color .18s var(--nx-spring),box-shadow .18s var(--nx-spring);
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #p7-ai-state{
+  backdrop-filter:blur(12px);
+  box-shadow:inset 0 1px 0 color-mix(in srgb,#fff 12%,transparent);
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #p7-ai-state[data-state=pending]::before{
+  box-shadow:0 0 0 3px color-mix(in srgb,#f59e0b 26%,transparent);
+  animation:nx-ai-pulse 1.8s ease-in-out infinite;
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-appearance .appearance-actions{
+  backdrop-filter:blur(22px) saturate(165%);
+  box-shadow:0 -8px 28px rgba(0,0,0,.22),inset 0 1px 0 var(--nx-card-top);
+}
+@keyframes nx-ai-pulse{50%{box-shadow:0 0 0 5px color-mix(in srgb,#f59e0b 10%,transparent)}}
+@media (prefers-reduced-motion:reduce){
+  body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) :is(.p7-nav button,.p7-group,.p7-tabs button){transition:none;transform:none}
+  body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #p7-ai-state[data-state=pending]::before{animation:none}
+}

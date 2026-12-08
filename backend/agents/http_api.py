@@ -30,6 +30,8 @@ from backend.agents.cua_reader import CuaReader
 from backend.agents.autopilot import AutopilotEngine
 from backend.agents.forgotten_work import audit_forgotten_work
 from backend.agents.mutable_handoff import MutableHandoffCoordinator
+from backend.agents.nexus_runtime import NexusCognitiveRuntime
+from backend.connect.connectors import ConnectorCatalogAndSDK
 from backend.agents.evolution_engine import EvolutionEngine
 from backend.agents.self_development import SelfDevelopmentPipeline
 from backend.agents.engineering_supervisor import EngineeringSupervisor
@@ -209,6 +211,11 @@ class EvolutionHttpRuntime:
         self.evolution = EvolutionEngine(omnis_db)
         self.self_dev = SelfDevelopmentPipeline(omnis_db)
         self.supervisor = EngineeringSupervisor(self.base_dir / 'infinity_supervisor.db')
+        self.connectors = ConnectorCatalogAndSDK(omnis_db, allowed_roots=[self.base_dir])
+        self.nexus = NexusCognitiveRuntime(self, allowed_roots=[self.base_dir])
+        self.nexus.connector_registry = self.connectors
+        if self.chat_store is not None and hasattr(self.chat_store, 'register_forget_hook'):
+            self.chat_store.register_forget_hook(self.nexus.competitive.forget_conversation)
 
     def omnis_overview(self) -> dict[str, Any]:
         """Unified live snapshot of OMNIS cognitive state for Desktop, Notch, Avatar, and Mobile."""
@@ -290,6 +297,8 @@ class EvolutionHttpRuntime:
         self.code_lsp.close()
         self.code_dap.close()
         for svc in (
+            self.nexus,
+            self.connectors,
             self.supervisor,
             self.autopilot,
             self.mutable_handoff,
@@ -627,6 +636,23 @@ class EvolutionHTTP:
             return True
         if path == '/axx-api/agents/v1/supervisor/agents':
             self.handler._send_json(200, {'agents': self.rt.supervisor.list_agents()})
+            return True
+        if path == '/axx-api/agents/v1/nexus/status':
+            self.handler._send_json(200, self.rt.nexus.status())
+            return True
+        if path == '/axx-api/agents/v1/nexus/capabilities':
+            self.handler._send_json(200, self.rt.nexus.discover_capabilities())
+            return True
+        if path == '/axx-api/agents/v1/nexus/connectors':
+            self.handler._send_json(200, {'connectors': list(self.rt.connectors.list_connectors().values())})
+            return True
+        if path == '/axx-api/agents/v1/competitive/goals':
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
+            cid = query.get('conversation_id', [None])[0]
+            self.handler._send_json(200, self.rt.nexus.competitive.list_goals(conversation_id=cid))
+            return True
+        if path == '/axx-api/agents/v1/competitive/digital-twin':
+            self.handler._send_json(200, self.rt.nexus.competitive.digital_twin_snapshot())
             return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution GET endpoint: {path}'}})
@@ -2459,6 +2485,66 @@ class EvolutionHTTP:
         if path == '/axx-api/spatial/v2/diorama/qa':
             qa = evaluate_diorama_qa(body['scene'])
             self.handler._send_json(200, qa)
+            return True
+        if path == '/axx-api/agents/v1/nexus/plan':
+            res = self.rt.nexus.plan(
+                instruction=body['instruction'],
+                conversation_id=body.get('conversation_id'),
+                mode=body.get('mode', 'command'),
+                context_refs=body.get('context_refs'),
+                hints=body.get('hints'),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/execute':
+            res = self.rt.nexus.execute(
+                instruction=body.get('instruction'),
+                plan_id=body.get('plan_id'),
+                conversation_id=body.get('conversation_id'),
+                mode=body.get('mode', 'command'),
+                context_refs=body.get('context_refs'),
+                hints=body.get('hints'),
+                approved_steps=body.get('approved_steps'),
+                confirm_sensitive=bool(body.get('confirm_sensitive', False)),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/connectors/register':
+            res = self.rt.connectors.register_sdk_connector(body['manifest'])
+            self.handler._send_json(200, {'connector': res})
+            return True
+        if path == '/axx-api/agents/v1/nexus/connectors/revoke':
+            res = self.rt.connectors.revoke_connector(body['connector_id'], reason=body.get('reason', 'user_revoked'))
+            self.handler._send_json(200, {'connector': res})
+            return True
+        if path == '/axx-api/agents/v1/competitive/search':
+            res = self.rt.nexus.competitive.universal_search(
+                body['query'],
+                act_id=body.get('act_id'),
+                limit=int(body.get('limit', 25)),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/competitive/chronos':
+            res = self.rt.nexus.competitive.absence_recovery(
+                since_ts=float(body.get('since_ts', 0.0)),
+                conversation_id=body.get('conversation_id'),
+                project_ref=body.get('project_ref'),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/competitive/goals':
+            res = self.rt.nexus.competitive.upsert_goal(
+                goal_id=body['goal_id'],
+                title=body['title'],
+                conversation_id=body.get('conversation_id'),
+                parent_goal_id=body.get('parent_goal_id'),
+                priority=int(body.get('priority', 50)),
+                budget_usd=float(body.get('budget_usd', 1.0)),
+                deadline_utc=body.get('deadline_utc'),
+                criteria=body.get('criteria'),
+            )
+            self.handler._send_json(200, res)
             return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution POST endpoint: {path}'}})

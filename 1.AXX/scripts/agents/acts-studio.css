@@ -26,9 +26,9 @@
 /* Library: a responsive grid of light thumbnails (cached SVG, never one live 3D renderer per card). */
 .axx-acts-studio .axx-acts-library { display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:10px; margin:2px 0; max-height:min(62vh, 720px); overflow:auto; padding:2px; }
 .axx-acts-studio .axx-acts-card { --state:#8a94a6; position:relative; display:grid; grid-template-columns:64px minmax(0,1fr); gap:8px 12px; align-items:start;
-  padding:12px; border:1px solid var(--acts-line); border-radius:14px; background:var(--acts-soft); transition:border-color .2s, box-shadow .2s; }
-.axx-acts-studio .axx-acts-card::before { content:''; position:absolute; inset:0 auto 0 0; width:3px; border-radius:14px 0 0 14px; background:var(--state); opacity:.85; }
-.axx-acts-studio .axx-acts-card:hover, .axx-acts-studio .axx-acts-card:focus-within { border-color:color-mix(in srgb, var(--state) 55%, transparent); box-shadow:0 4px 18px rgba(0,0,0,.08); }
+  padding:14px; border:1px solid var(--acts-line); border-top-color:color-mix(in srgb,#fff 14%,var(--acts-line)); border-radius:16px; background:var(--acts-soft); backdrop-filter:blur(16px) saturate(145%); box-shadow:0 8px 24px rgba(0,0,0,.10), inset 0 1px 0 rgba(255,255,255,.08); transition:border-color .2s cubic-bezier(.16,1,.3,1), box-shadow .22s cubic-bezier(.16,1,.3,1), transform .18s cubic-bezier(.16,1,.3,1); }
+.axx-acts-studio .axx-acts-card::before { content:''; position:absolute; inset:0 auto 0 0; width:3px; border-radius:16px 0 0 16px; background:var(--state); opacity:.9; }
+.axx-acts-studio .axx-acts-card:hover, .axx-acts-studio .axx-acts-card:focus-within { border-color:color-mix(in srgb, var(--state) 58%, transparent); box-shadow:0 12px 28px rgba(0,0,0,.14); transform:translateY(-1px); }
 .axx-acts-studio .axx-acts-thumb img { display:block; width:64px; height:64px; border-radius:16px; box-shadow:0 0 0 1px rgba(255,255,255,.06), 0 6px 16px rgba(0,0,0,.18); }
 .axx-acts-studio .axx-acts-meta { min-width:0; display:grid; gap:4px; }
 .axx-acts-studio .axx-acts-title { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
