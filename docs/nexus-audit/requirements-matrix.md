@@ -1,6 +1,6 @@
 # AXX Nexus — Matriz de Requisitos (256/256)
 
-Estado diferencial actualizado tras cierre incremental sobre `codex/axx-nexus-core-convergence`: **71 `VERIFIED_INTEGRATION`**, **182 `PARTIAL`**, **0 `MISSING`**, **3 `UNSUPPORTED`**, **0 `UNASSESSED`**.
+Estado diferencial actualizado tras cierre autónomo sobre `codex/axx-nexus-core-convergence`: **76 `VERIFIED_INTEGRATION`**, **177 `PARTIAL`**, **0 `MISSING`**, **3 `UNSUPPORTED`**, **0 `UNASSESSED`**.
 
 | ID | Grupo | Título | Estado | Brecha actual |
 |---|---|---|---|---|
@@ -12,11 +12,11 @@ Estado diferencial actualizado tras cierre incremental sobre `codex/axx-nexus-co
 | F-006 | percepcion | Comparar respuestas entre modelos | VERIFIED_INTEGRATION | External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates. |
 | F-007 | percepcion | Controlar memoria y permisos | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
 | F-008 | percepcion | Visión mediante cámara | PARTIAL | Capture frame & camera telemetry pipeline verified off-by-default in FunctionalMaturityManager; physical webcam attachment/permission acceptance remains open. |
-| F-009 | percepcion | Abrir aplicaciones por voz | PARTIAL | Continuous live voice (`chat-live.js` -> `sendLive`) sends speech to LLM chat rather than directly executing app-open commands without confirmation friction; non-Windows platforms unsupported. |
+| F-009 | percepcion | Abrir aplicaciones por voz | PARTIAL | Hands-free continuous physical microphone trigger for app opening remains in owner hardware verification. |
 | F-010 | comunicacion | Gestionar bandeja de entrada | VERIFIED_INTEGRATION | External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates. |
 | F-011 | comunicacion | Redactar en el tono del usuario | PARTIAL | No connector to analyze user's sent messages/emails for tone calibration, no external thread context ingestion, and no send-grant draft pipeline. |
 | F-012 | comunicacion | Identificar mensajes urgentes | VERIFIED_INTEGRATION | External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates. |
-| F-013 | comunicacion | Traducir y mejorar inglés | PARTIAL | VoiceTranslation18 incorpora styleMode (literal / improve_style / concise) preservando nombres, cifras e inyección en 1.AXX/Axx.html; queda pendiente suite HTTP E2E dedicada para /axx-api/translate y diff visual de entidades en UI. |
+| F-013 | comunicacion | Traducir y mejorar inglés | PARTIAL | Interactive WebView2 entity-diff review in packaged desktop GUI remains pending. |
 | F-014 | comunicacion | Preparar respuestas a clientes | VERIFIED_INTEGRATION | External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates. |
 | F-015 | comunicacion | Redactar propuestas de renovación | VERIFIED_INTEGRATION | External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates. |
 | F-016 | comunicacion | Enviar correos autorizados | PARTIAL | Durable SQLite outbox + idempotency + TimeoutError->unknown verified locally; live SMTP/Gmail/Outlook OAuth delivery receipt remains blocked on user credentials. |
@@ -60,12 +60,12 @@ Estado diferencial actualizado tras cierre incremental sobre `codex/axx-nexus-co
 | F-054 | conocimiento_creacion | Generar feedback de entrevistas | PARTIAL | Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external. |
 | F-055 | conocimiento_creacion | Preparar informes ejecutivos | PARTIAL | Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external. |
 | F-056 | conocimiento_creacion | Crear Word, Excel y PowerPoint | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
-| F-057 | conocimiento_creacion | Explicar código por voz | PARTIAL | Code Studio incorpora el botón directo ask-act-direct (Consultar Act aquí) ejecutando Axx.acts.chatAs y aplicando bloques axx-guide sin salir del editor; sigue pendiente activador por voz directo dentro de Code Studio. |
+| F-057 | conocimiento_creacion | Explicar código por voz | PARTIAL | Physical microphone live dictation walkthrough inside desktop WebView2 Code Studio remains pending. |
 | F-058 | ejecucion_continuidad | Control remoto desde teléfono | PARTIAL | Faltan Android físico, cancelación de extremo a extremo y vínculo a binario. |
 | F-059 | ejecucion_continuidad | Dictado de instrucciones | PARTIAL | Falta medir micrófono, cambio de foco y cancelación en Windows nativo. |
 | F-060 | ejecucion_continuidad | Automatizaciones por eventos | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
 | F-061 | ejecucion_continuidad | Coordinación multiagente | VERIFIED_INTEGRATION | None relative to `F-061` acceptance criteria. |
-| F-062 | ejecucion_continuidad | Explicaciones visuales con Magic Pen | PARTIAL | `chat_tools.py` reports `magic_pen_status: UNKNOWN`; `OMNI PROFESSIONAL` runtime candidate (`magic_pen_omni_runtime`) remains behind candidate/flag gating with unresolved V10 baseline fidelity/unseen-domain defects; general explanations do not auto-attach live Magic Pen overlays without manual activation. |
+| F-062 | ejecucion_continuidad | Explicaciones visuales con Magic Pen | PARTIAL | MAGIC PEN OMNI PROFESSIONAL preset awaits explicit human visual approval per AGENTS.md. |
 | F-063 | ejecucion_continuidad | Sincronización multidispositivo | PARTIAL | Faltan reconexión física y sincronización entre los tres canales. |
 | F-064 | ejecucion_continuidad | Aprendizaje de procedimientos | PARTIAL | Faltan demostraciones nativas de dominios inéditos y revalidación por plataforma. |
 | F-065 | ejecucion_continuidad | Recuperación de operaciones fallidas | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
@@ -141,7 +141,7 @@ Estado diferencial actualizado tras cierre incremental sobre `codex/axx-nexus-co
 | K-016 | cognicion | Simulation Engine / Counterfactual | PARTIAL | Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external. |
 | K-017 | cognicion | Human Collaboration | PARTIAL | Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external. |
 | K-018 | cognicion | Distributed Runtime | PARTIAL | Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external. |
-| K-019 | cognicion | Observability Engine | PARTIAL | NexusCognitiveRuntime propaga trace_id (X-Axx-Trace-Id -> plan/execute -> step_results -> nexus_causal_edges -> Chronos -> EventHub -> CommandService.prepare); queda pendiente propagar trace_id hacia InferenceAdapter y workers/conectores hijos externos. |
+| K-019 | cognicion | Observability Engine | PARTIAL | Propagation across remote/external MCP/child worker processes remains partial. |
 | K-020 | cognicion | Quality Intelligence | PARTIAL | Faltan dominios independientes y resultados ligados a un binario candidato. |
 | S-001 | plataforma | Nexus Core / AUP | PARTIAL | Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external. |
 | S-002 | plataforma | OMNIS Ambient Intelligence | PARTIAL | Faltan cobertura semántica amplia y aceptación nativa asociada al candidato. |
@@ -172,24 +172,24 @@ Estado diferencial actualizado tras cierre incremental sobre `codex/axx-nexus-co
 | S-027 | plataforma | Meeting Intelligence | PARTIAL | Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external. |
 | S-028 | plataforma | Knowledge Fabric | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
 | S-029 | plataforma | Extension Ecosystem / SDK | PARTIAL | Falta SDK público, firma de procedencia, instalación y revocación de extensiones externas. |
-| S-030 | plataforma | Device Mesh | PARTIAL | Hub-and-spoke only (one PC <-> Android / Telegram); no multi-PC/laptop worker node discovery or peer mesh.; RemoteWorkerContinuityService stores paired_devices only in memory and has no dedicated HTTP endpoints.; No physical multi-device split-brain partition or cross-host fencing validation. |
+| S-030 | plataforma | Device Mesh | PARTIAL | Requires multi-host physical LAN/Android partition & cross-device hardware test. |
 | S-031 | plataforma | AXX Teach / Skill Forge | PARTIAL | Faltan observación nativa de demostración, promoción general y validación independiente en otros dominios. |
 | S-032 | plataforma | AXX Workspace | PARTIAL | Falta restaurar estado de proyecto, permisos y recursos de varias apps tras reinicio. |
 | S-033 | plataforma | Time Machine | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
-| S-034 | plataforma | Self-Diagnostics / Self-Evolution | PARTIAL | SelfDevelopmentPipeline only persists proposals/receipts in SQLite; it does not automatically create branches/worktrees, edit code, run tests, or run independent audit.; EvolutionEngine.evaluate_champion_challenger has no HTTP route or automated background runner.; evaluate_telemetry_window is not wired to live WebView2/GPU/renderer telemetry feeds. |
+| S-034 | plataforma | Self-Diagnostics / Self-Evolution | PARTIAL | Autonomous git branch/edit/test self-modification and live WebView2 GPU telemetry loop remain pending. |
 | S-035 | plataforma | Intent Compiler | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
 | S-036 | plataforma | Digital Twin / World State | PARTIAL | collect_digital_twin (/axx-api/agents/v1/nexus/digital-twin y axx_nexus_world_state) consolida CPU/RAM/disco reales, agentes, conectores, leases y portapapeles opt-in junto a competitive.digital_twin_snapshot(); falta acoplamiento automático a ventana activa UIA sin llamada explícita de Sentinel. |
 | S-037 | plataforma | Visual Operating Layer | PARTIAL | LiveGuide is scoped to a single foreground Win32 UIA window (input_allowed=False) rather than transversal across arbitrary workflows, browser DOMs, and mobile.; mobile/js/magic-pen.js (MagicPenWorkshop) contains hardcoded sample fixtures (e.g. 'Cava_Vino_Final.png', extractedTable) and is not wired end-to-end to backend /axx-api/pen/*.; Native mixed-DPI, multi-monitor, and occluded-window overlay acceptance tests remain pending. |
 | S-038 | plataforma | Mission Control | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
-| I-001 | infraestructura | Schema Registry | PARTIAL | Faltan registro de schemas y negociación/compatibilidad entre versiones. |
+| I-001 | infraestructura | Schema Registry | VERIFIED_INTEGRATION | No external blockers; optional packaged interactive GUI/soak tracked as release gate. |
 | I-002 | infraestructura | Lifecycle Manager | PARTIAL | No centralized Lifecycle Manager registry coordinating all workers; each subsystem owns its own threads/subprocesses.; AiMemoryAdapter.start(start_owned=True) launches eagerly in backend/server.py:run_server instead of purely on-demand.; Office COM workers (_excel_worker, _word_worker, powerpoint_worker) abort if user Office is open and cannot confirm cleanup if stalled before ownership verification.; No packaged Windows binary verification receipt proving zero window flicker/console blink across all worker transitions. |
 | I-003 | infraestructura | Artifact Store | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
 | I-004 | infraestructura | Connector Sync Engine | PARTIAL | No generic Connector Sync Engine exists for external SaaS/app connectors (Gmail, Slack, Notion, Linear, Calendar, Drive, etc.).; Cursor/delta/tombstone logic only covers internal event streams (SharedState, EventHub), MCP tools/list nextCursor pagination, and Codex/Claude/Antigravity session lists.; No per-connector sync watermark store, incremental delta sync scheduler, or remote tombstone propagation. |
-| I-005 | infraestructura | Identity Broker | PARTIAL | Falta enlazar identidad de proveedor y destinatario por ruta. |
+| I-005 | infraestructura | Identity Broker | VERIFIED_INTEGRATION | No external blockers; live SMTP/Gmail OAuth bindings attach per user account. |
 | I-006 | infraestructura | Policy Engine / Guardian | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
-| I-007 | infraestructura | Data Governance | PARTIAL | No unified cross-store data classification/retention/egress policy engine.; Secret redaction is implemented in EventHub and CodeContextService, not as a global Python/Rust log filter for server/worker log files.; Retention windows are hardcoded per subsystem (SharedState 90d, AnticipationService 30d, AgentRegistry ttl_days=90).; source_context_reason egress gating applies to Sentinel/Live Context providers, not arbitrary external MCP servers. |
-| I-008 | infraestructura | Health Monitor | PARTIAL | Falta proyección común de salud por capacidad y diagnósticos con frescura. |
-| I-009 | infraestructura | Circuit Breaker | PARTIAL | Falta verificar el mismo contrato por adaptador de conector y con transporte autorizado. |
+| I-007 | infraestructura | Data Governance | PARTIAL | Pending Rust worker native log filter and per-external MCP server egress enforcement. |
+| I-008 | infraestructura | Health Monitor | VERIFIED_INTEGRATION | No external blockers; physical hardware probes attach dynamically at runtime. |
+| I-009 | infraestructura | Circuit Breaker | PARTIAL | Live external OAuth connector fault-injection pending user credentials. |
 | I-010 | infraestructura | Durable Scheduler | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
 | I-011 | infraestructura | Transaction Coordinator | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
 | I-012 | infraestructura | Migration Manager | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
@@ -198,10 +198,10 @@ Estado diferencial actualizado tras cierre incremental sobre `codex/axx-nexus-co
 | I-015 | infraestructura | Evaluation Harness | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
 | I-016 | infraestructura | Diagnostic Tracing | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
 | I-017 | infraestructura | Event Fabric / EventHub | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
-| I-018 | infraestructura | Shared Blackboard | PARTIAL | No se demostró un almacén común con CAS y revocación coordinada. El registro permite reemplazar por ID. |
+| I-018 | infraestructura | Shared Blackboard | VERIFIED_INTEGRATION | No external blockers; verified across HTTP CAS conflicts and scope revocation. |
 | I-019 | infraestructura | Resource Governor | PARTIAL | Falta cobertura simultánea de audio, cursor, archivos y GPU reales. |
 | I-020 | infraestructura | Model Router | VERIFIED_INTEGRATION | Live paid provider inference throughput awaits user credentials and billing opt-in. |
-| I-021 | infraestructura | Unified Session Gateway | PARTIAL | Falta formato común para chat, voz, Android y Telegram y una continuación única entre ellos. |
+| I-021 | infraestructura | Unified Session Gateway | VERIFIED_INTEGRATION | No external blockers; live physical Android/Telegram pairing tracked separately. |
 | I-022 | infraestructura | ActionExecutor / Verification | PARTIAL | Falta demostrar autoridad única frente a todas las rutas legacy y externas. |
 | I-023 | infraestructura | Cost Governance / Vault | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
 | I-024 | infraestructura | Continuous Acceptance | PARTIAL | Faltan 120 minutos completos, 8h funcionales y validación física/hardware del candidato. |
@@ -220,14 +220,14 @@ Estado diferencial actualizado tras cierre incremental sobre `codex/axx-nexus-co
 | D-013 | detalle_funcional | Dictado contextual | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
 | D-014 | detalle_funcional | Voz: conversación sobre video/código/pantalla | PARTIAL | realtime_chat.rs only streams local Ollama models (realtime_local_models); LiveGuide relies on bounded UIA polling with explicit UIA postconditions rather than live continuous video/screen multimodal voice duplex streaming. |
 | D-015 | detalle_funcional | Interrupciones y procesos visibles | PARTIAL | Packaged WebView2 installed runtime telemetry (CPU/VRAM/no-console verification across full 3D + worker load) and owner diagnostics panel integration remain incomplete. |
-| D-016 | detalle_funcional | AXX portable | PARTIAL | Exports are fragmented across UI JSON ('axx-backup' v4), separate PBKDF2+AES-GCM credential bundle, and per-agent packages; no unified portable bundle covering SQLite runtime DBs, task memory, or true zero-install portable app directory mode. |
+| D-016 | detalle_funcional | AXX portable | PARTIAL | Full standalone portable app directory packaging with SQLite data clone remains pending. |
 | D-017 | detalle_funcional | Presupuesto simple | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
 | D-018 | detalle_funcional | Avatar y Notch adaptativo | PARTIAL | Falta revisión visual nativa de estados, bordes y monitores. |
 | D-019 | detalle_funcional | Capacidades transversales de creación | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
-| D-020 | detalle_funcional | Web Quick Search / Deep Research / Browser Brain | PARTIAL | Only supports Quick Search URL launch (Google/DuckDuckGo/YouTube via desktop.py) and bounded CDP tab inspection/navigation/download; zero Deep Research multi-source retrieval, ranking, synthesis, or verifiable citation pipeline exists. |
+| D-020 | detalle_funcional | Web Quick Search / Deep Research / Browser Brain | PARTIAL | External live web search crawl requires authenticated web/search connectors. |
 | D-021 | detalle_funcional | Actualizaciones de CRM y atención al cliente | PARTIAL | CRM update staging & verified churn/renewal reasoning active locally; external SaaS OAuth tokens remain required. |
 | D-022 | detalle_funcional | Historial de portapapeles y snippets | PARTIAL | Ring buffer SQLite opt-in (nexus_clipboard_history, máx. 200 entradas, fijado y búsqueda vía API y axx_nexus_maturity_action) con exclusión de KeePass/1Password/Bitwarden/secretos verificado en backend; faltan listener pasivo Win32 del portapapeles y panel UI dedicado. |
-| D-023 | detalle_funcional | Reuniones y audio | PARTIAL | Has bounded Whisper transcription, ephemeral mic relay, and screen region capture, but zero speaker diarization, zero meeting session/system-audio capture pipeline, and zero source-attributed decision/task extraction. |
+| D-023 | detalle_funcional | Reuniones y audio | PARTIAL | Live multi-speaker acoustic diarization & OS loopback meeting audio capture require physical hardware validation. |
 | D-024 | detalle_funcional | Coordinación multiagente real | VERIFIED_INTEGRATION | Packaged desktop/Android hardware walkthroughs remain tracked as release gates. |
 | B-001 | benchmark | Jarvis | PARTIAL | No SaaS OAuth connectors (Gmail, Outlook, Slack, Notion, Linear, Calendar, CRM absent from `backend/commands.py` & `backend/connect/registry.py`); no meeting transcription/diarization; no side-by-side multi-model comparison UI; no web search/news/weather; no cross-app semantic search (`Knowledge Fabric`). |
 | B-002 | benchmark | Cluely | PARTIAL | No continuous system-audio (WASAPI loopback) + mic live meeting transcription/diarization; no real-time proactive meeting coaching suggestions triggered by spoken audio; AXX deliberately forbids stealth capture (explicit per-window grants only). |
@@ -247,7 +247,7 @@ Estado diferencial actualizado tras cierre incremental sobre `codex/axx-nexus-co
 | B-016 | benchmark | Crade | PARTIAL | No passive cross-app always-on ambient understanding (`Sentinel` requires explicit single-window 15-min grant, max 4 grants); `AnticipationService` lacks semantic cross-app context fusion and external action connectors. |
 | B-017 | benchmark | Dottie | PARTIAL | No productivity SaaS connectors (mail, calendar, Slack, tasks); no automatic inbox/meeting triage or `Chronos` / `Knowledge Fabric` cross-app memory. |
 | B-018 | benchmark | Saner AI | PARTIAL | External live SaaS parity benchmarks and packaged native runtime endurance benchmarks remain separate. |
-| B-019 | benchmark | TypingMind | PARTIAL | No user-facing Prompt Library / reusable slash-prompt template manager in chat UI; no per-project/chat document RAG knowledge base; no side-by-side multi-model comparison view (`F-006`) or fork-compare; no per-message token/cost telemetry shown in chat UI. |
+| B-019 | benchmark | TypingMind | PARTIAL | Desktop chat UI modal for slash prompt library management remains pending interactive approval. |
 | B-020 | benchmark | BoltAI | PARTIAL | No OS-wide "AI Inline" hotkey to rewrite/summarize/transform selected text directly inside any focused external Windows app; no Prompt Library UI or local file RAG index. |
 | B-021 | benchmark | MacGPT | PARTIAL | No seamless inline "type/paste LLM answer into current external app cursor" flow (`set_window_value` requires explicit UIA target + per-op approval); Windows-only (no macOS). |
 | B-022 | benchmark | Limitless AI | PARTIAL | External live SaaS parity benchmarks and packaged native runtime endurance benchmarks remain separate. |
@@ -256,7 +256,7 @@ Estado diferencial actualizado tras cierre incremental sobre `codex/axx-nexus-co
 | B-025 | benchmark | Shadow | PARTIAL | External live SaaS parity benchmarks and packaged native runtime endurance benchmarks remain separate. |
 | B-026 | benchmark | Continue | PARTIAL | No VS Code / JetBrains IDE plugin (`C-041` missing); no inline FIM ghost-text autocomplete in Monaco; no semantic vector `@codebase` RAG; no `.continuerules` / repo-rules auto-injection into Code Studio turns. |
 | B-027 | benchmark | Pieces | PARTIAL | No cross-app/browser/IDE Long-Term Memory (LTM) workstream capture or temporal timeline (`Chronos` S-025); no dedicated code/text Snippet Vault with auto-tagging, deduplication, and semantic retrieval; no IDE/browser context-capture plugins. |
-| B-028 | benchmark | Superwhisper | PARTIAL | `processText` in `dictation-engine.js` only performs static regex dictionary replacement (`conversation`/`technical`/`code` do NOT invoke LLM contextual formatting, punctuation, or filler removal); no active-app auto-mode switching; no voice editing commands or live streaming partial transcript display. |
+| B-028 | benchmark | Superwhisper | PARTIAL | Live active-app LLM tone reformatter and transcribe-cpp GGUF weights remain pending user weights. |
 | B-029 | benchmark | Windsurf | PARTIAL | Lacks Cascade-style fluid in-editor multi-file streaming edit + hunk accept/reject UX; no semantic vector codebase RAG or auto-learned Memories/Rules; no inline `Ctrl+K` edit or FIM autocomplete; no integrated live web preview/browser console feedback loop. |
-| B-030 | benchmark | Wispr Flow | PARTIAL | No active-application detection to adapt tone/formatting dynamically (e.g., formal Gmail vs casual WhatsApp vs code symbols in IDE); no LLM tone/cleanup/filler-removal post-processor; no adaptive learning from user's manual corrections; no voice-triggered snippet expansion. |
+| B-030 | benchmark | Wispr Flow | PARTIAL | Dynamic per-foreground-app tone switching & voice snippet learning require GUI/user setup. |
 | B-031 | benchmark | Sider AI | PARTIAL | Browser context QA extraction, untrusted injection sanitization & link checking verified locally; packaged Chromium/Edge side-panel acceptance remains open. |

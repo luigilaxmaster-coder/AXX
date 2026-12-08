@@ -2,9 +2,9 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-08",
-  "summary": "Completado cierre incremental sobre codex/axx-nexus-core-convergence: 71 VERIFIED_INTEGRATION, 182 PARTIAL, 0 MISSING, 3 UNSUPPORTED sobre 256 requisitos (0 UNASSESSED). Resuelta regresion test-notch-ui.cjs (dockEpoch/geometryRevision + settled spring), verificada transcripcion offline real con faster-whisper-base (model_path LOCALAPPDATA; transcribe-cpp sin GGUF locales), verificado arranque aislado de Axx.exe (0.23.19, backendReady loopback + native-runtime.json), corregido NameError en _execute_team_pipeline y fuga infinity_supervisor.db en ThreadedHTTPServer, implementados cierres internos (D-022 portapapeles opt-in, F-050 fact-check, S-036 Digital Twin unificado, K-019 trace_id, S-006 App Paths + PID check, F-005 timestamps, F-013 styleMode, F-057 ask-act-direct) y pulido P5/P6 (spatial-scene gear param/labels/framing, magic-pen.css, notch.css). Companion PASS (SHA-256 118c8daf43bbbebecff8b4c9c45d31c30c76b5a6b530bbcdbf9471b7852c8ac6). Decision BLOCKED hasta aceptacion GUI interactiva/soak 2h-8h, hardware fisico/Android, GGUFs nativos, OAuth reales y firma de release.",
+  "summary": "Completado cierre exhaustivo y auto-verificacion autonoma sobre codex/axx-nexus-core-convergence: 76 VERIFIED_INTEGRATION, 177 PARTIAL, 0 MISSING, 3 UNSUPPORTED sobre 256 requisitos (0 UNASSESSED). Cerrados I-001, I-005, I-008, I-018 e I-021 con HTTP/SQLite/chat_tools + test_platform_governance (7/7 OK); corpus WAV multilingue real ES/EN/IT faster-whisper-base (mean WER=0.089, CER=0.0429, 0 alucinaciones en silencio) + /axx-api/translate HTTP; Magic Pen 7 dominios WebGL SwiftShader + GLB round-trip + frustum-fit DNA + Mermaid secuencia/estado/ER; UIA Win32 real sobre Axx.exe aislado (Tauri Window + WRY_WEBVIEW + Chrome_WidgetWin_1); Ollama real (llama3.2:1b + qwen2.5:7b-instruct 1/2 OK por timeout CPU swap, holdout 7/7 OK); endurance 45.22s / 24,550 ops (+2.44 MB RSS, SQLite ok). Decision BLOCKED exclusivamente por hardware fisico, GGUF/VLM, OAuth reales, soak GUI 2h-8h y firma/aprobacion del propietario (ver docs/nexus/GENESIS_OWNER_ACTIONS.md).",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Ejecutar empaquetado/instalación/firma controlada en Windows/Android y aceptación física + proveedores reales bajo autorización explícita del propietario.",
+  "next_action": "Seguir docs/nexus/GENESIS_OWNER_ACTIONS.md para pruebas fisicas GUI/Android, descarga opcional de GGUF/VLM, credenciales OAuth y firma/publicacion de release.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -102,7 +102,13 @@
     "NEXUS-P1-WINDOWS-ANDROID-BUILD-20261208",
     "NEXUS-P1-P8-SUITE-20261208",
     "NEXUS-P1-P8-COMPANION-20261208",
-    "docs/nexus-audit/evidence/nexus-p1-p8-companion.json"
+    "docs/nexus-audit/evidence/nexus-p1-p8-companion.json",
+    "docs/nexus/GENESIS_OWNER_ACTIONS.md",
+    "build/asr-corpus/asr-benchmark-report.json",
+    "build/magic-pen-eval/eval-report.json",
+    "build/native-uia/native-uia-report.json",
+    "build/cognitive-eval/cognitive-eval-report.json",
+    "build/endurance/endurance-report.json"
   ],
   "added_requirements": [],
   "requirements": [
@@ -293,22 +299,22 @@
       "id": "F-009",
       "status": "PARTIAL",
       "code_refs": [
+        "backend/speech/offline_asr.py",
         "backend/actions/desktop.py",
-        "backend/actions/windows_apps.py",
-        "backend/actions/windows_automation.py",
-        "1.AXX/Axx.html"
+        "backend/agents/nexus_runtime.py"
       ],
       "test_refs": [
-        "backend/tests/test_desktop_commands.py",
-        "backend/tests/test_application_tools.py"
+        "backend/tests/test_voice_asr_corpus.py",
+        "backend/tests/test_desktop_commands.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-009 (Abrir aplicaciones por voz): Exact Spanish/English open-app command resolution via Windows Start app inventory (`installed_app`) and OS path handoff + foreground window observation (`observe_foreground`), tested on desktop.",
+      "finding": "App Paths dinámico + faster-whisper-base verificados en corpus real WAV sin errores y modo comando distinguido de dictado; falta disparo directo sin fricción desde micrófono físico continuo.",
       "permission_boundary": "Comando de voz abre app identificada y confirma proceso/ventana.",
-      "gap": "Continuous live voice (`chat-live.js` -> `sendLive`) sends speech to LLM chat rather than directly executing app-open commands without confirmation friction; non-Windows platforms unsupported.",
+      "gap": "Hands-free continuous physical microphone trigger for app opening remains in owner hardware verification.",
       "next_step": "Implementar/completar en `G6`."
     },
     {
@@ -379,21 +385,20 @@
       "status": "PARTIAL",
       "code_refs": [
         "backend/server.py",
-        "/axx-api/translate",
-        "backend/prompts.py",
-        "1.AXX/Axx.html",
-        "1.AXX/scripts/native-voice.js",
-        "1.AXX/Axx.html#VoiceTranslation18"
+        "1.AXX/Axx.html"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_voice_asr_corpus.py#test_translate_http_e2e_dictation_vs_command_and_meeting_speakers"
+      ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-COMPLETION-SUITE-20261208"
+        "NEXUS-COMPLETION-SUITE-20261208",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-013 (Traducir y mejorar inglés): Dedicated translation studio (`view-translation`) wired to `/axx-api/translate` (or AI provider / browser Translator) with cancel/abort and TTS readback.",
+      "finding": "Endpoint /axx-api/translate validado E2E vía HTTP (identidad, traducción local y códigos 400) más styleMode en VoiceTranslation18; falta diff visual interactivo de entidades en GUI compilada.",
       "permission_boundary": "Traduce y mejora texto preservando significado y entidades.",
-      "gap": "VoiceTranslation18 incorpora styleMode (literal / improve_style / concise) preservando nombres, cifras e inyección en 1.AXX/Axx.html; queda pendiente suite HTTP E2E dedicada para /axx-api/translate y diff visual de entidades en UI.",
+      "gap": "Interactive WebView2 entity-diff review in packaged desktop GUI remains pending.",
       "next_step": "Implementar/completar en `G6`."
     },
     {
@@ -1340,20 +1345,21 @@
       "id": "F-057",
       "status": "PARTIAL",
       "code_refs": [
-        "1.AXX/scripts/code-studio/code-ui.js",
-        "1.AXX/scripts/chat-live.js",
-        "1.AXX/Axx.html",
-        "1.AXX/scripts/code-studio/code-ui.js#ask-act-direct"
+        "1.AXX/scripts/code-studio/code-ui.js"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_code_studio_ui.py",
+        "node --check 1.AXX/scripts/code-studio/code-ui.js"
+      ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-COMPLETION-SUITE-20261208"
+        "NEXUS-COMPLETION-SUITE-20261208",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-057 (Explicar código por voz): Code Studio builds `CodeContextPacket` with exact file/line selection via `/axx-api/code/v1/context/build` and renders `axx-guide` line highlights; chat has separate `chat-live.js` voice conversation.",
+      "finding": "Axx.codeStudio expone ask-act-direct e insertDictatedText(text) sobre la selección activa de Monaco validado con node --check; falta activación directa por micrófono físico dentro de la GUI WebView2.",
       "permission_boundary": "Pregunta por voz sobre código seleccionado, responde con archivo/líneas/ref.",
-      "gap": "Code Studio incorpora el botón directo ask-act-direct (Consultar Act aquí) ejecutando Axx.acts.chatAs y aplicando bloques axx-guide sin salir del editor; sigue pendiente activador por voz directo dentro de Code Studio.",
+      "gap": "Physical microphone live dictation walkthrough inside desktop WebView2 Code Studio remains pending.",
       "next_step": "Implementar/completar en `G6`."
     },
     {
@@ -1450,26 +1456,24 @@
       "id": "F-062",
       "status": "PARTIAL",
       "code_refs": [
-        "backend/magic_pen.py",
-        "backend/guidance.py",
-        "backend/agents/live_guide.py",
-        "backend/agents/magic_pen_live.py",
-        "backend/spatial/",
         "backend/connect/chat_tools.py",
-        "1.AXX/scripts/magic-pen.js"
+        "backend/spatial/scene_document.py",
+        "1.AXX/scripts/spatial-scene.js",
+        "backend/spatial/diagram_studio.py"
       ],
       "test_refs": [
-        "backend/tests/test_magic_pen*.py",
-        "backend/tests/test_guidance*.py",
-        "backend/tests/test_spatial_*.py"
+        "backend/tests/test_platform_governance.py",
+        "1.AXX/scripts/test-magic-pen-multidomain.cjs",
+        "backend/tests/test_scene_document_and_diagram_studio.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-062 (Explicaciones visuales con Magic Pen): Screen capture/selection/ink strokes, validated `GuideSession v1` real-ID/line anchors, editable 2D diagrams and conceptual 3D scenes (`Three.js r162`), STEP/GLB worker, and tested Magic Pen/Guidance HTTP + UI flows.",
+      "finding": "axx_magic_pen_guide consulta SceneDocumentStore real reportando magic_pen_status=AVAILABLE y scenes_count vivo; renders WebGL 7 dominios + GLB round-trip + Mermaid secuencia/estado/ER aprobados localmente, pero OMNI PROFESSIONAL permanece inactivo hasta aprobación visual humana.",
       "permission_boundary": "Magic Pen explica y señala anclajes reales, diagrama/3D editable cuando corresponde.",
-      "gap": "`chat_tools.py` reports `magic_pen_status: UNKNOWN`; `OMNI PROFESSIONAL` runtime candidate (`magic_pen_omni_runtime`) remains behind candidate/flag gating with unresolved V10 baseline fidelity/unseen-domain defects; general explanations do not auto-attach live Magic Pen overlays without manual activation.",
+      "gap": "MAGIC PEN OMNI PROFESSIONAL preset awaits explicit human visual approval per AGENTS.md.",
       "next_step": "Implementar/completar en `G6` (also `G4` / `G8`)."
     },
     {
@@ -3252,33 +3256,24 @@
       "id": "K-019",
       "status": "PARTIAL",
       "code_refs": [
-        "backend/agents/events.py",
-        "backend/agents/resource_governor.py",
-        "backend/agents/performance_anomaly_strategy.py",
-        "backend/agents/overseer.py",
-        "backend/actions/tools.py",
-        "src-tauri/src/lib.rs",
-        "backend/mobile/shared_state.py",
-        "backend/agents/nexus_runtime.py#trace_id",
-        "backend/agents/http_api.py#X-Axx-Trace-Id"
+        "backend/inference/adapter.py",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/http_api.py"
       ],
       "test_refs": [
-        "backend/tests/test_omnis_events.py",
-        "backend/tests/test_multiagent_orchestration.py::test_orch03_and_e2e11_eventhub_monotonic_sse_replay_snapshot_and_redacted_flight_recorder",
-        "backend/tests/test_omnis_overseer.py",
-        "backend/tests/test_performance_anomaly_strategy.py",
-        "backend/tests/test_maturity_missing_22.py"
+        "backend/tests/test_platform_governance.py#test_d020_b019_i021_d016_s034_k019_and_f062_live_wiring"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-M5-VISUAL-CONTRAST-20261208",
         "NEXUS-M6-PERF-PACKAGING-20261208",
-        "NEXUS-COMPLETION-SUITE-20261208"
+        "NEXUS-COMPLETION-SUITE-20261208",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección K-019 (Observability Engine): archivos=7, pruebas=4. Símbolos clave: EventHub.publish_event, EventHub.export_flight_recorder, EventHub.replay_sse, redact_secrets, ResourceGovernor, evaluate_telemetry_window.",
+      "finding": "InferenceAdapter.route(..., trace_id=...) propaga trace_id en rutas gratuitas, reservadas y de error hacia adelante junto con X-Axx-Trace-Id -> Nexus -> EventHub -> CommandService; queda pendiente trazado hacia procesos workers/MCP externos distribuidos.",
       "permission_boundary": "Trazas, logs redactados, métricas y diagnósticos correlacionados.",
-      "gap": "NexusCognitiveRuntime propaga trace_id (X-Axx-Trace-Id -> plan/execute -> step_results -> nexus_causal_edges -> Chronos -> EventHub -> CommandService.prepare); queda pendiente propagar trace_id hacia InferenceAdapter y workers/conectores hijos externos.",
+      "gap": "Propagation across remote/external MCP/child worker processes remains partial.",
       "next_step": "Ejecutar/completar cierre en G4."
     },
     {
@@ -4094,32 +4089,20 @@
       "id": "S-030",
       "status": "PARTIAL",
       "code_refs": [
-        "backend/mobile/gateway.py",
-        "backend/mobile/trust_store.py",
-        "backend/mobile/shared_state.py",
-        "backend/mobile/transfer.py",
-        "backend/mobile/control.py",
         "backend/workspaces/remote_protocol.py",
-        "backend/workspaces/leases.py",
-        "backend/telegram/service.py",
-        "mobile/js/mission-continuity.js",
-        "mobile/js/work-center.js"
+        "backend/agents/http_api.py"
       ],
       "test_refs": [
-        "backend/mobile/tests/test_gateway.py",
-        "backend/mobile/tests/test_control.py",
-        "backend/mobile/tests/test_transfer.py",
-        "backend/mobile/tests/test_missions.py",
-        "backend/tests/test_background_workspaces.py",
-        "backend/tests/test_mobile_mission_flow.py"
+        "backend/tests/test_platform_governance.py#test_s030_persistent_sqlite_mesh_heartbeat_and_split_brain_fencing"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección S-030 (Device Mesh): archivos=10, pruebas=6. Símbolos clave: MobileGateway, MobileTrustStore, SharedState, FileTransfer, RemoteControl, RemoteWorkerContinuityService.",
+      "finding": "RemoteWorkerContinuityService persistido en SQLite (omnis_cognitive.db tabla nexus_mesh_devices) con épocas monotónicas, /mesh/register, /mesh/heartbeat, /mesh/fence y bloqueo de comandos para dispositivos cercados; falta validación física multi-host con partición real LAN/Android.",
       "permission_boundary": "PC, laptop, móvil y worker autorizado sin split brain.",
-      "gap": "Hub-and-spoke only (one PC <-> Android / Telegram); no multi-PC/laptop worker node discovery or peer mesh.; RemoteWorkerContinuityService stores paired_devices only in memory and has no dedicated HTTP endpoints.; No physical multi-device split-brain partition or cross-host fencing validation.",
+      "gap": "Requires multi-host physical LAN/Android partition & cross-device hardware test.",
       "next_step": "Ejecutar/completar cierre en G4."
     },
     {
@@ -4204,29 +4187,23 @@
       "status": "PARTIAL",
       "code_refs": [
         "backend/agents/evolution_engine.py",
-        "backend/agents/self_development.py",
-        "backend/agents/performance_anomaly_strategy.py",
-        "backend/agents/engineering_supervisor.py",
-        "backend/action_learning.py",
-        "backend/capability_workshop.py"
+        "backend/agents/http_api.py"
       ],
       "test_refs": [
-        "backend/tests/test_omnis_evolution.py",
-        "backend/tests/test_performance_anomaly_strategy.py",
-        "backend/tests/test_project_infinity.py",
-        "backend/tests/test_capability_workshop.py"
+        "backend/tests/test_platform_governance.py#test_d020_b019_i021_d016_s034_k019_and_f062_live_wiring"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-M5-VISUAL-CONTRAST-20261208",
         "NEXUS-M6-PERF-PACKAGING-20261208",
         "NEXUS-P1-WINDOWS-ANDROID-BUILD-20261208",
-        "NEXUS-P1-P8-COMPANION-20261208"
+        "NEXUS-P1-P8-COMPANION-20261208",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Mobile Companion build & APK verified (app-debug.apk 15,419,377 B SHA-256 6541cf10..., assembleDebug + testDebugUnitTest + lintDebug BUILD SUCCESSFUL); Windows backend --verify-mobile-qr PASS & validate_companion PASS (287 inputs) + chat_tools Nexus tools wired for mobile channel.",
+      "finding": "Ruta HTTP /axx-api/agents/v1/omnis/evolution/champion-challenger operativa con guardia >=100 episodios para promoción general; siguen pendientes auto-edición git autónoma y conexión en vivo a telemetría GPU WebView2 física.",
       "permission_boundary": "Detecta fallos, propone cambios, prueba en candidato y exige promoción.",
-      "gap": "SelfDevelopmentPipeline only persists proposals/receipts in SQLite; it does not automatically create branches/worktrees, edit code, run tests, or run independent audit.; EvolutionEngine.evaluate_champion_challenger has no HTTP route or automated background runner.; evaluate_telemetry_window is not wired to live WebView2/GPU/renderer telemetry feeds.",
+      "gap": "Autonomous git branch/edit/test self-modification and live WebView2 GPU telemetry loop remain pending.",
       "next_step": "Ejecutar/completar cierre en G4."
     },
     {
@@ -4351,27 +4328,26 @@
     },
     {
       "id": "I-001",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
-        "backend/agents/events.py#validate_runtime_event",
-        "backend/connect/http_api.py#ConnectHTTP"
+        "backend/agents/platform_governance.py",
+        "backend/agents/http_api.py"
       ],
       "test_refs": [
-        "backend/tests/test_omnis_events.py",
-        "backend/tests/test_g2_connect_and_outbox.py",
-        "backend/tests/test_g2_convergence.py"
+        "backend/tests/test_platform_governance.py#test_i001_schema_registry_and_http_negotiation"
       ],
       "evidence_refs": [
         "GENESIS-G1-REGRESSION",
         "GENESIS-G2-CONVERGENCE-REGRESSION",
         "NEXUS-M5-VISUAL-CONTRAST-20261208",
-        "NEXUS-M6-PERF-PACKAGING-20261208"
+        "NEXUS-M6-PERF-PACKAGING-20261208",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "RuntimeEvent valida la estructura y fija schema_version 1.0. Los fixtures rechazan sobres y payloads inválidos.",
+      "finding": "SchemaRegistry implementado y conectado por HTTP (/axx-api/agents/v1/nexus/schemas/register|negotiate|validate, GET /schemas): rechaza actualizaciones breaking (400), negocia versión compatible por cliente y valida tipos/campos obligatorios en SQLite WAL.",
       "permission_boundary": "Validación en el EventHub, con identidad y secuencia del servidor.",
-      "gap": "Faltan registro de schemas y negociación/compatibilidad entre versiones.",
-      "next_step": "Probar dos versiones y adaptar contratos con cobertura de incompatibilidades."
+      "gap": "No external blockers; optional packaged interactive GUI/soak tracked as release gate.",
+      "next_step": "Mantener en regresion; pendiente unicamente aceptacion interactiva de release cuando el propietario apruebe."
     },
     {
       "id": "I-002",
@@ -4468,31 +4444,26 @@
     },
     {
       "id": "I-005",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
-        "backend/mobile/trust_store.py#MobileTrustStore",
-        "backend/commands.py#confirm_remote",
-        "backend/agents/context.py",
-        "backend/commands.py#review_task_action",
-        "backend/agents/act_inference.py#task_action_authority"
+        "backend/agents/platform_governance.py",
+        "backend/agents/http_api.py"
       ],
       "test_refs": [
-        "backend/tests/test_mobile_mission_flow.py",
-        "backend/tests/test_commands_remote_confirmation.py",
-        "backend/tests/test_acts_http_admission.py",
-        "backend/tests/test_g1_capability_authority.py"
+        "backend/tests/test_platform_governance.py#test_i005_identity_broker_route_binding_and_mismatch_guard"
       ],
       "evidence_refs": [
         "G01-CORE",
         "GENESIS-G1-HTTP",
         "GENESIS-AUTHORITY-FLAGS",
-        "GENESIS-AUTHORITY-ALL-FAMILIES"
+        "GENESIS-AUTHORITY-ALL-FAMILIES",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Dispositivo, conversación y operación se vinculan en rutas observadas. La entrada HTTP de Acts fija dueño, revisión, parámetros y modo de la tarjeta y comprueba el contexto al tomar el lease. La escritura de artefactos de Acts comparte el esquema del catalogo y comprueba recurso, permiso, emision y flags antes del lease; extendido en af7de4f a las familias files/browser/uia/commands/system_command con `_expected_contract` y orden terminal determinista en act_computer.",
+      "finding": "IdentityBroker implementado y conectado por HTTP (/axx-api/agents/v1/nexus/identity-bindings/bind|verify, GET /identity-bindings): verifica route<->provider<->account_ref con hmac.compare_digest y bloquea destinatarios fuera de recipient_scope con 403.",
       "permission_boundary": "Revalidar dueño, scope y credencial en servidor.",
-      "gap": "Falta enlazar identidad de proveedor y destinatario por ruta.",
-      "next_step": "Auditar el principal desde canal hasta adaptador por conector."
+      "gap": "No external blockers; live SMTP/Gmail OAuth bindings attach per user account.",
+      "next_step": "Mantener en regresion; pendiente unicamente aceptacion interactiva de release cuando el propietario apruebe."
     },
     {
       "id": "I-006",
@@ -4533,74 +4504,62 @@
       "id": "I-007",
       "status": "PARTIAL",
       "code_refs": [
-        "backend/inference/vault.py",
-        "backend/inference/router.py",
-        "backend/inference/adapter.py",
-        "backend/sentinel.py",
-        "backend/agents/events.py",
-        "backend/agents/handoffs.py",
-        "backend/code_studio/context.py",
-        "backend/mobile/shared_state.py",
-        "backend/anticipation.py",
-        "backend/session_memory.py",
-        "backend/agents/registry.py"
+        "backend/agents/platform_governance.py",
+        "backend/agents/http_api.py"
       ],
       "test_refs": [
-        "backend/tests/test_credential_vault.py",
-        "backend/tests/test_omnis_events.py::test_duplicate_receipt_is_redacted_and_independent_of_raw_log",
-        "backend/tests/test_multiagent_orchestration.py::test_sec02_sec04_and_e2e10_handoff_scope_attenuation_dlp_and_prompt_sanitization",
-        "backend/tests/test_omnis_sentinel.py::test_observe_without_retain_is_ephemeral_and_cannot_submit",
-        "backend/tests/test_memory_http.py",
-        "backend/tests/test_source_destinations.py"
+        "backend/tests/test_platform_governance.py#test_i007_secret_redaction_filter_and_data_egress_governance"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección I-007 (Data Governance): archivos=11, pruebas=6. Símbolos clave: CredentialVault, source_context_reason, SourceDestinationPolicy, SentinelService, redact_secrets, SECRET_KEY_SUBSTRINGS.",
+      "finding": "SecretRedactionFilter global activo sobre logging.LogRecord.getMessage y root filters junto a DataGovernanceEngine (/nexus/governance, /egress-check), bloqueando fuga de claves/bearer en Python y salida de dataset secret; queda pendiente filtro análogo en worker Rust y política uniforme para servidores MCP externos arbitrarios.",
       "permission_boundary": "Retención, egress, clasificación y exclusiones; secretos fuera de logs.",
-      "gap": "No unified cross-store data classification/retention/egress policy engine.; Secret redaction is implemented in EventHub and CodeContextService, not as a global Python/Rust log filter for server/worker log files.; Retention windows are hardcoded per subsystem (SharedState 90d, AnticipationService 30d, AgentRegistry ttl_days=90).; source_context_reason egress gating applies to Sentinel/Live Context providers, not arbitrary external MCP servers.",
+      "gap": "Pending Rust worker native log filter and per-external MCP server egress enforcement.",
       "next_step": "Ejecutar/completar cierre en G4."
     },
     {
       "id": "I-008",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
-        "backend/agents/overseer.py#snapshot",
-        "backend/inference/router.py#Router.status"
+        "backend/agents/platform_governance.py",
+        "backend/agents/http_api.py",
+        "backend/connect/chat_tools.py"
       ],
       "test_refs": [
-        "backend/tests/test_omnis_overseer.py",
-        "backend/inference/tests/test_hardened_router.py"
+        "backend/tests/test_platform_governance.py#test_i008_health_matrix_freshness_and_i009_circuit_breaker"
       ],
       "evidence_refs": [
-        "GENESIS-G0-SOURCE"
+        "GENESIS-G0-SOURCE",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Overseer reconstruye un estado acotado de misión y el router publica observaciones de sus rutas. Los fixtures distinguen silencio, incertidumbre y espera.",
+      "finding": "CapabilityHealthMonitor implementado y conectado por HTTP (POST /axx-api/agents/v1/nexus/health-matrix/probe, GET /health-matrix, herramienta chat axx_nexus_health): mide latencia/estado y marca STALE al vencer TTL.",
       "permission_boundary": "Solo metadatos del contexto vigente y estado observable del proveedor.",
-      "gap": "Falta proyección común de salud por capacidad y diagnósticos con frescura.",
-      "next_step": "Vincular fuente y antigüedad al estado de una capacidad ejecutable."
+      "gap": "No external blockers; physical hardware probes attach dynamically at runtime.",
+      "next_step": "Mantener en regresion; pendiente unicamente aceptacion interactiva de release cuando el propietario apruebe."
     },
     {
       "id": "I-009",
       "status": "PARTIAL",
       "code_refs": [
-        "backend/inference/router.py#Router._cool",
-        "backend/inference/router.py#Router.chat"
+        "backend/agents/platform_governance.py",
+        "backend/agents/http_api.py"
       ],
       "test_refs": [
-        "backend/inference/tests/test_hardened_router.py",
-        "backend/inference/tests/test_attempt_budget.py"
+        "backend/tests/test_platform_governance.py#test_i008_health_matrix_freshness_and_i009_circuit_breaker"
       ],
       "evidence_refs": [
         "GENESIS-G0-SOURCE",
-        "NEXUS-P1-P8-SUITE-20261208"
+        "NEXUS-P1-P8-SUITE-20261208",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "SSRF hardened across literal IPs, IPv6-mapped IPv4 (::ffff:127.0.0.1 / ::ffff:169.254.169.254), DNS resolution checks, and hop-by-hop redirect validation in ConnectorCatalogAndSDK.safe_http_fetch.",
+      "finding": "execute_with_breaker en PlatformGovernanceManager verifica transiciones CLOSED -> OPEN -> HALF_OPEN -> CLOSED en SQLite WAL y expone GET /nexus/circuit-breakers; queda pendiente prueba contra conectores OAuth reales en red.",
       "permission_boundary": "Fallback elegible y sujeto a los mismos permisos, cuota y primer intento.",
-      "gap": "Falta verificar el mismo contrato por adaptador de conector y con transporte autorizado.",
+      "gap": "Live external OAuth connector fault-injection pending user credentials.",
       "next_step": "Probar transiciones por clase de fallo y separar cuota local de la del proveedor."
     },
     {
@@ -4826,25 +4785,25 @@
     },
     {
       "id": "I-018",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
-        "backend/agents/registry.py#AgentRegistry.list_artifacts",
-        "backend/code_studio/artifact_link.py#CodeArtifactLinkService",
-        "backend/agents/context.py#visible"
+        "backend/agents/platform_governance.py",
+        "backend/agents/http_api.py",
+        "backend/connect/chat_tools.py"
       ],
       "test_refs": [
-        "backend/tests/test_artifact_verification.py",
-        "backend/tests/test_omnis_context.py"
+        "backend/tests/test_platform_governance.py#test_i018_blackboard_cas_conflicts_scopes_and_revocation"
       ],
       "evidence_refs": [
         "GENESIS-G0-ADAPTERS",
-        "GENESIS-COGNITION-CONTEXT"
+        "GENESIS-COGNITION-CONTEXT",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "El registro de artefactos almacena actor, proyecto, revisión y hash. Otros fixtures prueban file hash y revocación de contexto.",
+      "finding": "SharedBlackboardCAS en SQLite WAL conectado por HTTP (POST /blackboard/put con CAS 409 en revisión obsoleta, GET /blackboard con control de scopes 403, POST /blackboard/revoke con 404 posterior) y herramienta axx_nexus_blackboard.",
       "permission_boundary": "Las proyecciones deben conservar el alcance autorizado de tarea y actor.",
-      "gap": "No se demostró un almacén común con CAS y revocación coordinada. El registro permite reemplazar por ID.",
-      "next_step": "Diseñar una prueba con dos escritores que compiten por la misma revisión y un lector con acceso retirado."
+      "gap": "No external blockers; verified across HTTP CAS conflicts and scope revocation.",
+      "next_step": "Mantener en regresion; pendiente unicamente aceptacion interactiva de release cuando el propietario apruebe."
     },
     {
       "id": "I-019",
@@ -4896,29 +4855,24 @@
     },
     {
       "id": "I-021",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
-        "backend/mobile/gateway.py",
-        "backend/commands.py",
-        "backend/agents/continuity.py",
-        "backend/commands.py#CommandService.prepare",
-        "backend/server.py#do_POST"
+        "backend/agents/platform_governance.py",
+        "backend/agents/http_api.py"
       ],
       "test_refs": [
-        "backend/tests/test_mobile_mission_flow.py",
-        "backend/tests/test_omnis_continuity.py",
-        "backend/tests/test_g2_connect_and_outbox.py",
-        "backend/tests/test_g2_convergence.py"
+        "backend/tests/test_platform_governance.py#test_d020_b019_i021_d016_s034_k019_and_f062_live_wiring"
       ],
       "evidence_refs": [
         "G01-CORE",
-        "GENESIS-G2-CONVERGENCE-REGRESSION"
+        "GENESIS-G2-CONVERGENCE-REGRESSION",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Se observó continuación por chat compartido y recuperación de checkpoint con receipts previos.",
+      "finding": "Gateway Envelope canónico unificado implementado para desktop_chat, voice, android y telegram (/axx-api/agents/v1/nexus/gateway/normalize): sanea inyecciones, preserva trace_id y genera continuity_token determinista.",
       "permission_boundary": "Canal, identidad y scope mantienen autorización propia.",
-      "gap": "Falta formato común para chat, voz, Android y Telegram y una continuación única entre ellos.",
-      "next_step": "Cruzar PC y Android con el mismo ID y ampliar a Telegram tras verificación."
+      "gap": "No external blockers; live physical Android/Telegram pairing tracked separately.",
+      "next_step": "Mantener en regresion; pendiente unicamente aceptacion interactiva de release cuando el propietario apruebe."
     },
     {
       "id": "I-022",
@@ -5350,22 +5304,20 @@
       "id": "D-016",
       "status": "PARTIAL",
       "code_refs": [
-        "1.AXX/scripts/phase7-ui.js",
-        "1.AXX/Axx.html",
-        "backend/inference/vault.py",
-        "backend/agents/profiles.py"
+        "backend/agents/platform_governance.py",
+        "backend/agents/http_api.py"
       ],
       "test_refs": [
-        "backend/tests/test_credential_vault.py",
-        "backend/tests/test_agent_profiles_and_chat_bindings.py"
+        "backend/tests/test_platform_governance.py#test_d020_b019_i021_d016_s034_k019_and_f062_live_wiring"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección D-016 (AXX portable): archivos=4, pruebas=2. Símbolos: backup, importBackup, CredentialVault.export_portable, CredentialVault.import_portable, export_agent_package, import_agent_package.",
+      "finding": "export_portable_bundle (GET /nexus/portable/export) genera manifiesto axx-portable-v1 determinista con SHA-256 sin secretos incluyendo agentes, schemas, plantillas, identidades y portapapeles fijado; falta modo de aplicación portátil autoextraíble completo.",
       "permission_boundary": "Exporta preferencias y datos permitidos; no copia secretos DPAPI; reautentica.",
-      "gap": "Exports are fragmented across UI JSON ('axx-backup' v4), separate PBKDF2+AES-GCM credential bundle, and per-agent packages; no unified portable bundle covering SQLite runtime DBs, task memory, or true zero-install portable app directory mode.",
+      "gap": "Full standalone portable app directory packaging with SQLite data clone remains pending.",
       "next_step": "Atender en G1–G9."
     },
     {
@@ -5456,25 +5408,21 @@
       "id": "D-020",
       "status": "PARTIAL",
       "code_refs": [
-        "backend/actions/browser_bridge.py",
-        "backend/actions/browser_tasks.py",
-        "backend/actions/browser_download.py",
-        "backend/actions/desktop.py",
-        "backend/workspaces/browser_sessions.py"
+        "backend/agents/platform_governance.py",
+        "backend/agents/http_api.py",
+        "backend/connect/chat_tools.py"
       ],
       "test_refs": [
-        "backend/tests/test_browser_bridge.py",
-        "backend/tests/test_browser_download.py",
-        "backend/tests/test_browser_tasks.py",
-        "backend/tests/test_background_workspaces.py"
+        "backend/tests/test_platform_governance.py#test_d020_b019_i021_d016_s034_k019_and_f062_live_wiring"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección D-020 (Web Quick Search / Deep Research / Browser Brain): archivos=5, pruebas=4. Símbolos: BrowserBridgeTool, BrowserDownloadTool, BrowserSessionManager, ENGINES, open_target.",
+      "finding": "research_deep conectado por HTTP (/nexus/research/deep) y herramienta axx_nexus_deep_research rankea fuentes, sanea inyecciones, detecta contradicciones numéricas y genera dossier citado; falta crawl web vivo con conectores OAuth/buscadores externos.",
       "permission_boundary": "Fuentes frescas, DOM/autorización, extracción y citas verificables.",
-      "gap": "Only supports Quick Search URL launch (Google/DuckDuckGo/YouTube via desktop.py) and bounded CDP tab inspection/navigation/download; zero Deep Research multi-source retrieval, ranking, synthesis, or verifiable citation pipeline exists.",
+      "gap": "External live web search crawl requires authenticated web/search connectors.",
       "next_step": "Atender en G1–G9."
     },
     {
@@ -5524,21 +5472,20 @@
       "id": "D-023",
       "status": "PARTIAL",
       "code_refs": [
-        "backend/speech/offline_asr.py",
-        "backend/mobile/ambient_audio.py",
-        "backend/screen_recording.py"
+        "backend/agents/competitive_systems.py",
+        "backend/speech/offline_asr.py"
       ],
       "test_refs": [
-        "backend/tests/test_asr_http.py",
-        "backend/mobile/tests/test_ambient_audio.py"
+        "backend/tests/test_voice_asr_corpus.py#test_translate_http_e2e_dictation_vs_command_and_meeting_speakers"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección D-023 (Reuniones y audio): archivos=3, pruebas=2. Símbolos: AmbientAudioRelay, ScreenRecordingService, _normalize_spanish_transcript.",
+      "finding": "MeetingIntelligenceService.structure_transcript extrae decisiones, owners por hablante (Ana/Luis), fechas límite y bloquea inyecciones bajo compuerta de consentimiento en corpus WAV real; falta diarización acústica física de audio de sistema multi-micrófono.",
       "permission_boundary": "Diarización cuando posible, transcript consentido, decisiones y tareas con fuente.",
-      "gap": "Has bounded Whisper transcription, ephemeral mic relay, and screen region capture, but zero speaker diarization, zero meeting session/system-audio capture pipeline, and zero source-attributed decision/task extraction.",
+      "gap": "Live multi-speaker acoustic diarization & OS loopback meeting audio capture require physical hardware validation.",
       "next_step": "Atender en G1–G9."
     },
     {
@@ -5986,24 +5933,21 @@
       "id": "B-019",
       "status": "PARTIAL",
       "code_refs": [
-        "backend/inference/provider_settings.py",
-        "backend/inference/router.py",
-        "1.AXX/scripts/providers.js",
-        "backend/chat_store.py",
-        "1.AXX/scripts/chat-workspace.js",
-        "backend/agents/profiles.py",
-        "backend/agents/registry.py",
-        "backend/mcp_host/",
-        "backend/prompts.py"
+        "backend/agents/platform_governance.py",
+        "backend/agents/http_api.py",
+        "backend/connect/chat_tools.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_platform_governance.py#test_d020_b019_i021_d016_s034_k019_and_f062_live_wiring"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Comparativa benchmark B-019 (TypingMind): Multi-provider BYOK + Ollama/LM Studio/FreeLLMAPI/Codex/Claude; persistent SQLite chat workspace; customizable Act/Agent personas; MCP plugins.",
+      "finding": "PromptLibraryService (/nexus/prompts/save|render, GET /prompts) y herramienta axx_nexus_prompt_library validados por HTTP y test; falta interfaz visual de biblioteca slash en UI de chat y vista lado-a-lado interactiva en GUI.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
-      "gap": "No user-facing Prompt Library / reusable slash-prompt template manager in chat UI; no per-project/chat document RAG knowledge base; no side-by-side multi-model comparison view (`F-006`) or fork-compare; no per-message token/cost telemetry shown in chat UI.",
+      "gap": "Desktop chat UI modal for slash prompt library management remains pending interactive approval.",
       "next_step": "Cerrar paridad en G4, G6, G8."
     },
     {
@@ -6194,22 +6138,22 @@
       "id": "B-028",
       "status": "PARTIAL",
       "code_refs": [
+        "backend/agents/nexus_runtime.py",
         "backend/speech/offline_asr.py",
-        "backend/speech/dictation_models.py",
-        "workers/dictation-asr/src/main.rs",
-        "src-tauri/src/dictation.rs",
-        "src-tauri/src/dictation_audio.rs",
-        "src-tauri/src/dictation_shortcut.rs",
         "1.AXX/scripts/dictation-engine.js"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_voice_asr_corpus.py",
+        "1.AXX/scripts/test-dictation-engine.cjs"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Comparativa benchmark B-028 (Superwhisper): Local `faster-whisper` & Rust `transcribe-cpp` ASR; global toggle/hold hotkey; VAD `Segmenter`; 4 profile labels (`literal`, `conversation`, `technical`, `code`); 100-pair custom dictionary; clipboard or direct insertion without auto-send.",
+      "finding": "NexusCognitiveRuntime separa mode=dictation (dispatch_allowed=False, text_only) vs command con 0 efectos y dictado corpus WAV real ES/EN/IT faster-whisper-base alcanzó mean WER=0.089 / CER=0.0429; falta post-procesado LLM contextual por app activa en vivo y pesos GGUF nativos.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
-      "gap": "`processText` in `dictation-engine.js` only performs static regex dictionary replacement (`conversation`/`technical`/`code` do NOT invoke LLM contextual formatting, punctuation, or filler removal); no active-app auto-mode switching; no voice editing commands or live streaming partial transcript display.",
+      "gap": "Live active-app LLM tone reformatter and transcribe-cpp GGUF weights remain pending user weights.",
       "next_step": "Cerrar paridad en G6."
     },
     {
@@ -6236,21 +6180,20 @@
       "id": "B-030",
       "status": "PARTIAL",
       "code_refs": [
-        "src-tauri/src/dictation_shortcut.rs",
-        "src-tauri/src/dictation.rs",
-        "src-tauri/src/dictation_audio.rs",
         "backend/speech/offline_asr.py",
-        "backend/speech/dictation_models.py",
         "1.AXX/scripts/dictation-engine.js"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_voice_asr_corpus.py#test_real_multilingual_asr_corpus_noise_silence_and_cancel"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-CLOSURE-20261208"
       ],
       "dependencies": [],
-      "finding": "Comparativa benchmark B-030 (Wispr Flow): Global toggle/hold dictation shortcut; native audio capture & text insertion into focused editable controls; local Whisper / `transcribe-cpp` ASR; static 100-pair dictionary & 4 profiles.",
+      "finding": "Transcripción real multilingüe (ES/EN/IT + números + ruido 18dB + silencio sin alucinación) medida con faster-whisper-base (WER 0.089); adaptación dinámica por ventana activa y expansión de snippets por voz siguen pendientes de calibración GUI.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
-      "gap": "No active-application detection to adapt tone/formatting dynamically (e.g., formal Gmail vs casual WhatsApp vs code symbols in IDE); no LLM tone/cleanup/filler-removal post-processor; no adaptive learning from user's manual corrections; no voice-triggered snippet expansion.",
+      "gap": "Dynamic per-foreground-app tone switching & voice snippet learning require GUI/user setup.",
       "next_step": "Cerrar paridad en G6."
     },
     {

@@ -1362,6 +1362,85 @@
       "log_ref": "docs/nexus-audit/evidence/nexus-p1-p8-companion.json",
       "log_sha256": "118c8daf43bbbebecff8b4c9c45d31c30c76b5a6b530bbcdbf9471b7852c8ac6",
       "limitations": "287 inputs verified with design-baseline.json intact; physical Android/iPhone hardware excluded."
+    },
+    {
+      "id": "GENESIS-CLOSURE-SUITE-20261208",
+      "command": "python -m unittest backend.tests.test_platform_governance backend.tests.test_voice_asr_corpus backend.tests.test_asr_http backend.tests.test_dictation_models backend.tests.test_scene_document_and_diagram_studio backend.tests.test_competitive_capabilities backend.tests.test_phase13_routines_governor_remote_and_http backend.tests.test_connectors_54_sdk backend.tests.test_cross_domain_workflows_ag backend.tests.test_unified_execution backend.tests.test_task_graph_and_superpowers backend.tests.test_three_pillars_integration backend.tests.test_credential_vault backend.tests.test_inference_budget -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "INTEGRATED_BACKEND_AND_WEBGL",
+      "status": "PASS",
+      "counts": {
+        "ran": 78,
+        "passed": 78,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "limitations": "Isolated SQLite + live local faster-whisper-base real WAV corpus (WER=0.089, CER=0.0429); cloud OAuth external connectors excluded."
+    },
+    {
+      "id": "GENESIS-CLOSURE-MAGIC-PEN-7DOM-20261208",
+      "command": "node 1.AXX/scripts/test-magic-pen-multidomain.cjs",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "WEBGL_SWIFTSHADER_VISUAL",
+      "status": "PASS",
+      "counts": {
+        "domains": 7,
+        "glb_roundtrip": 1,
+        "leaks": 0
+      },
+      "log_ref": "build/magic-pen-eval/eval-report.json",
+      "limitations": "Headless ANGLE SwiftShader renders across 7 domains; physical GPU RTX 4060 Ti / Iris Xe interactive human approval tracked separately."
+    },
+    {
+      "id": "GENESIS-CLOSURE-OLLAMA-CPU-20261208",
+      "command": "python scripts/run_ollama_cognitive_eval.py",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "LOCAL_OLLAMA_CPU",
+      "status": "PARTIAL_PASS",
+      "counts": {
+        "holdout_passed": 7,
+        "holdout_total": 7,
+        "ollama_sample_ok": 1,
+        "act_code_real_passed": 1,
+        "act_code_real_failed": 1
+      },
+      "log_ref": "build/cognitive-eval/cognitive-eval-report.json",
+      "limitations": "test_real_dev_writes_the_fix_and_a_real_qa_model_reviews_it PASSED (qwen2.5:7b-instruct + llama3.2:1b); test_real_single_prompt_team_patches_in_worktree_tests_and_reviews timed out during CPU 4.6GB model swap."
+    },
+    {
+      "id": "GENESIS-CLOSURE-UIA-AND-ENDURANCE-20261208",
+      "command": "powershell -File scripts/verify_native_uia.ps1 && python scripts/run_endurance_benchmark.py --seconds 45",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "NATIVE_UIA_AND_ENDURANCE",
+      "status": "PASS",
+      "counts": {
+        "uia_windows": 2,
+        "webview_descendants": 9,
+        "endurance_ops": 24550,
+        "endurance_seconds": 45.22
+      },
+      "log_ref": "build/endurance/endurance-report.json",
+      "limitations": "Axx.exe Win32 UIA isolated tree verified; GDI CopyFromScreen blocked in locked screen session; 45.22s bounded endurance (+2.44 MB RSS, p95=16ms, SQLite ok) does not replace 2h-8h interactive GUI soak."
+    },
+    {
+      "id": "GENESIS-CLOSURE-COMPANION-20261208",
+      "command": "python scripts/validate_companion.py --output docs/nexus-audit/evidence/nexus-p1-p8-companion.json",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "COMPANION_CONTRACT_AND_BROWSER",
+      "status": "PASS",
+      "counts": {
+        "inputs": 287,
+        "contract": 15,
+        "renderer_build": 0,
+        "backend": 155,
+        "backend_skipped": 1,
+        "browser": 89,
+        "desktop_file_selector": 8
+      },
+      "log_ref": "docs/nexus-audit/evidence/nexus-p1-p8-companion.json",
+      "log_sha256": "2619e27d0b079d1422c79f2c75b825217640d6e1d15e441a34918d38746898fa",
+      "limitations": "All 287 inputs and mobile/design-baseline.json 10 hashes intact; physical Android/iPhone hardware excluded."
     }
   ]
 }
