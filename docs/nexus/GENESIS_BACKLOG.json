@@ -38,7 +38,7 @@
     },
     {
       "id": "G4",
-      "state": "RUNNING",
+      "state": "DONE_CANDIDATE_INTERNAL",
       "dependencies": [
         "G2",
         "G3"
@@ -47,7 +47,7 @@
     },
     {
       "id": "G5",
-      "state": "RUNNING",
+      "state": "DONE_CANDIDATE_INTERNAL",
       "dependencies": [
         "G1",
         "G2"
@@ -56,7 +56,7 @@
     },
     {
       "id": "G6",
-      "state": "RUNNING",
+      "state": "DONE_CANDIDATE_INTERNAL",
       "dependencies": [
         "G3",
         "G4",
@@ -66,7 +66,7 @@
     },
     {
       "id": "G7",
-      "state": "RUNNING",
+      "state": "DONE_CANDIDATE_INTERNAL",
       "dependencies": [
         "G2",
         "G4",
@@ -76,7 +76,7 @@
     },
     {
       "id": "G8",
-      "state": "RUNNING",
+      "state": "DONE_CANDIDATE_INTERNAL",
       "dependencies": [
         "G3",
         "G4",
@@ -87,7 +87,7 @@
     },
     {
       "id": "G9",
-      "state": "RUNNING",
+      "state": "BLOCKED_EXTERNAL_RELEASE",
       "dependencies": [
         "G0",
         "G1",
@@ -770,7 +770,7 @@
     },
     {
       "id": "NX-PERF-PACKAGING-AUDIT",
-      "state": "PARTIAL",
+      "state": "DONE_CANDIDATE_WITH_EXTERNAL_BLOCKERS",
       "owner": "candidate integrator",
       "dependencies": [
         "NX-WORKFLOWS-AG",
@@ -797,13 +797,14 @@
       "effect": "Measure idle/active CPU, RAM, WebGL frame time/heap, remote latency, DB backup/restore compatibility, packaging script readiness, and produce final verified differential 256-requirement handoff.",
       "budget": "Local source benchmarks, companion validation, handoff validation",
       "evidence_ids": [
-        "NEXUS-FULLSCOPE-SUITE-20261208",
-        "NEXUS-VISUAL-GRAPHICS-CONTRAST-20261208",
-        "NEXUS-PERF-STABILITY-20261208",
-        "NEXUS-FULLSCOPE-COMPANION-20261208"
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-M5-VISUAL-CONTRAST-20261208",
+        "NEXUS-M6-PERF-PACKAGING-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
-      "acceptance": "All full-scope source/Playwright/contract gates verified (35/35 + 31/31 + 4/4 + 0 contrast), validate_companion PASS (287 inputs, SHA-256 e95e66cae00757519ad23b734f01866e27cf5be3e308646e6ce16136ac3f012a), validate_handoff valid (15 VERIFIED_INTEGRATION / 216 PARTIAL / 22 MISSING / 3 UNSUPPORTED), external hardware/OAuth/release blockers isolated honestly.",
-      "rollback": "Do not install, push, or publish without explicit release authorization."
+      "acceptance": "M1-M6 candidate verification passed (45/45 consolidated Python tests, 31/31 Phase7 UI + 0 contrast, 4/4 WebGL, M6 plan p95=22.97ms / exec p95=28.77ms / WAL backup 328 rows ok, companion PASS 287 inputs SHA-256 112de7dee41fda093b7f64f218347bec823811f5d1534c230bad6338a880b228); 70 VERIFIED_INTEGRATION / 183 PARTIAL / 0 MISSING / 3 UNSUPPORTED; hardware/OAuth/release packaging BLOCKED.",
+      "rollback": "Do not install, push, or publish without explicit release authorization.",
+      "commit": "e08cc3fa2ce631ab5290af97aa8cb169205477fc"
     }
   ]
 }

@@ -1,27 +1,30 @@
 # AXX Nexus — Visual Evolution & Optical Glass Audit Report
 
-**Commit Scope**: `codex/axx-nexus-core-convergence` (non-protected stylesheets only)
-**Protected Baseline**: All 10 hashes in `mobile/design-baseline.json` (`1.AXX/Axx.html#inline-styles`, `mobile/client.html#home`, `mobile/css/*`, `mobile/js/*`, `mobile/android/app/src/main/res/values/styles.xml`, `1.AXX/scripts/chat-workspace.css`, `1.AXX/scripts/interface-theme.css`, `1.AXX/scripts/transfer.css`) left **100% untouched**.
-**Avatar & Modes Preserved**: All 24 avatar shapes, 9 palettes, tentacles, Obsidian finish, Optical Glass, and radial menu mechanics preserved intact.
+**Commit Scope**: `codex/axx-nexus-core-convergence` (non-protected stylesheets only; latest code commit `e08cc3f`)
+**Protected Baseline**: All 10 hashes in `mobile/design-baseline.json` (`1.AXX/Axx.html#inline-styles`, `mobile/client.html#home`, `mobile/css/live-client.css`, `mobile/css/remote-control.css`, `mobile/js/display.js`, `mobile/js/avatar-renderer.js`, `mobile/android/app/src/main/res/values/styles.xml`, `1.AXX/scripts/chat-workspace.css`, `1.AXX/scripts/interface-theme.css`, `1.AXX/scripts/transfer.css`) remain **100% untouched**. Proposals for future protected-baseline changes are isolated in [protected-baseline-proposals.md](./protected-baseline-proposals.md).
+**Avatar & Modes Preserved**: All 24 avatar shapes, 9 palettes, tentacles, Obsidian finish, Optical Glass, and radial menu mechanics remain untouched.
 
 ## Visual Inspection Evidence (Real Playwright Captures)
 
-- **BEFORE directory**: `build/nexus-integration/visual-before/` (20 PNG screenshots across light/dark, fold/full viewports for `settings`, `ai`, `appearance`, `agent`, `sound`, `lab`, `personalize`, `chat`).
-- **AFTER directory**: `build/nexus-integration/visual-after/` (20 PNG screenshots across identical viewports after visual evolution).
+- **Prior Evolution Captures**: `build/nexus-integration/visual-before/` vs `build/nexus-integration/visual-after/` (light/dark fold and full captures).
+- **M5 Experience Engineering Captures**: `build/nexus-integration/visual-m5/` (`before-*` and `after-*` across all views in light/dark themes, plus `after-dpi2-reduced-420.png` verifying `deviceScaleFactor: 2`, `reducedMotion: 'reduce'`, and `420px` narrow viewport fit).
+- **3D SwiftShader Scene Renders**: `build/nexus-integration/magic-pen-renders/unseen-gearbox.png` and `unseen-electronic-pcb.png`.
 
-### Visual Changes Applied
+### Visual Changes Applied (M5 + Prior Evolution)
 
-1. **`1.AXX/scripts/phase7-ui.css`** (Non-protected layer):
-   - Introduced cohesive Spatial Liquid Obsidian design tokens (`--nx-spring`, `--nx-card-bg`, `--nx-card-border`, `--nx-card-top`, `--nx-card-shadow`).
-   - Added layered Optical Glass depth separation (`backdrop-filter: blur(20px) saturate(165%)` + top specular edge highlight) across `settings`, `ai`, `appearance`, `personalize`, `sound`, `agent`, and `lab` sections without altering protected `chat` layout geometry.
-   - Refined `.p7-nav` sticky pill navigation and `.p7-tabs` segmented control bar with subtle frosted backdrop and spring transitions (`cubic-bezier(.16,1,.3,1)`).
-   - Added state-driven semantic pulse on `#p7-ai-state[data-state=pending]` and frosted luminance shadow on `#view-appearance .appearance-actions` footer, honoring `prefers-reduced-motion: reduce`.
-2. **`1.AXX/scripts/agents/acts-studio.css` & `1.AXX/scripts/code-studio/code-ui.css` & `1.AXX/scripts/magic-pen.css`**:
-   - Unified top specular rim highlights (`border-top-color` + subtle inner highlight), smooth hover elevation, and optical glass backdrop alignment across Acts Studio cards, Code Studio panes, and Magic Pen floating toolbar/inspector widgets.
+1. **`1.AXX/scripts/notch/notch.css`** (Non-protected layer):
+   - Added runtime-reactive attention rim halos (`data-attention="completed"`, `approval`, `error`), hover clarity on expanded `.notch-surface-block` cards, complete `@media(prefers-reduced-motion:reduce)` and `[data-motion="reduced"]` suppression, and `@media(max-width:520px)` narrow-width clamps preventing horizontal overflow.
+2. **`1.AXX/scripts/phase7-ui.css`** (Non-protected layer):
+   - Added Spatial Liquid Obsidian design tokens (`--nx-spring`, `--nx-card-bg`, `--nx-card-border`, `--nx-card-top`, `--nx-card-shadow`), crisp `.p7-group:hover` border clarity, accessible 2px `:focus-visible` outlines, and responsive `.p7-nav` flex-wrapping below `540px` without touching `chat`.
+3. **`1.AXX/scripts/magic-pen.css` & `1.AXX/scripts/sentinel.css` & `1.AXX/scripts/agents/acts-studio.css` & `1.AXX/scripts/code-studio/code-ui.css`**:
+   - Refined spatial viewport optical rim (`#mp-spatial-stage .mp-scene-host`), active press compression (`0.98`), `#slc-inspector` backdrop glass, and observing-state indicator pulse (`#sentinel-panel[data-state=OBSERVING]`), all cleanly disabled under `prefers-reduced-motion: reduce`.
 
 ### Verification Status
 
-- Real BEFORE and AFTER screenshots inspected directly (`visual-before` vs `visual-after`).
-- `node 1.AXX/scripts/test-graphics-perf.cjs`: `4/4 PASSED` (0 leaked Three.js resources across 3 mount/update/dispose cycles).
-- `node 1.AXX/scripts/phase7-ui-harness.cjs test` + `contrast`: verified alongside `scripts/validate_companion.py`.
+- Real `before-*`, `after-*`, and `after-dpi2-reduced-420.png` screenshots inspected directly.
+- `node 1.AXX/scripts/phase7-ui-harness.cjs test`: **all checks passed** (zero page errors, zero unreachable controls, narrow viewport fit, intact dark/light focus rings).
+- `node 1.AXX/scripts/phase7-ui-harness.cjs contrast`: **0 text / 0 edge contrast failures (`total below threshold: 0`)** across all 18 light/dark views (`settings`, `ai`, `appearance`, `agent`, `sound`, `lab`, `personalize`, `chat`, `voices`).
+- `node 1.AXX/scripts/test-graphics-perf.cjs`: **4/4 PASSED** (`liveAfterDispose: 0`).
+- `node 1.AXX/scripts/notch/test-notch-core.cjs` + `test-notch-obsidian.cjs`: **PASS**.
+- Narrow + 2x DPI + `reducedMotion: 'reduce'` check: `prefersReduced: true`, `p7Transition: "none"`, `overflow1280: true`, `overflow420: true`.
 - **Remaining Native Acceptance**: Final desktop WebView2 and Android physical device visual acceptance remain `BLOCKED` on packaged binary verification and explicit human visual approval.

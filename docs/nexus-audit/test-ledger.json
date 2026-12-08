@@ -1176,6 +1176,76 @@
       "receipt_ref": "docs/nexus-audit/evidence/nexus-fullscope-companion.json",
       "receipt_sha256": "e95e66cae00757519ad23b734f01866e27cf5be3e308646e6ce16136ac3f012a",
       "limitations": "Paired source compatibility gate PASS on final source commit 5844125 with all 10 mobile/design-baseline.json hashes untouched. Physical Android APK, packaged Windows installer, live external OAuth accounts, and release signoff remain separate."
+    },
+    {
+      "id": "NEXUS-MATURITY-SUITE-20261208",
+      "command": "python -m unittest backend.tests.test_nexus_holdout_generalization backend.tests.test_nexus_cognitive_runtime backend.tests.test_maturity_missing_22 backend.tests.test_competitive_capabilities backend.tests.test_cross_domain_workflows_ag backend.tests.test_connectors_54_sdk backend.tests.test_magic_pen_advanced_quality backend.tests.test_g3_cross_system_unseen backend.tests.test_g4_memory_and_perception backend.tests.test_g5_connectors_mobile_telegram backend.tests.test_g6_productivity_and_budget backend.tests.test_g7_routines_continuity_soak -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "e08cc3fa2ce631ab5290af97aa8cb169205477fc",
+      "level": "SOURCE_INTEGRATION",
+      "status": "PASS",
+      "counts": {
+        "ran": 45,
+        "passed": 45,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "limitations": "Isolated temporary SQLite/workspace directories and local mocks; live external OAuth and physical OS hardware excluded."
+    },
+    {
+      "id": "NEXUS-M5-VISUAL-CONTRAST-20261208",
+      "command": "node 1.AXX/scripts/phase7-ui-harness.cjs test; node 1.AXX/scripts/phase7-ui-harness.cjs contrast; node 1.AXX/scripts/test-graphics-perf.cjs; node 1.AXX/scripts/notch/test-notch-core.cjs; node 1.AXX/scripts/notch/test-notch-obsidian.cjs",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "e08cc3fa2ce631ab5290af97aa8cb169205477fc",
+      "level": "HEADLESS_BROWSER",
+      "status": "PASS",
+      "counts": {
+        "phase7_ui": 31,
+        "contrast_failures": 0,
+        "graphics_perf": 4,
+        "notch_suites": 2
+      },
+      "log_ref": "build/nexus-integration/visual-m5/",
+      "limitations": "Headless Chromium SwiftShader + fake native host; does not replace physical WebView2 or Android device visual acceptance."
+    },
+    {
+      "id": "NEXUS-M6-PERF-PACKAGING-20261208",
+      "command": "M6 latency/WAL concurrency/hot-backup benchmark + python scripts/release.py check + cargo check --manifest-path src-tauri/Cargo.toml",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "e08cc3fa2ce631ab5290af97aa8cb169205477fc",
+      "level": "LOCAL_BENCHMARK_PREFLIGHT",
+      "status": "PASS_WITH_PACKAGING_BLOCKER",
+      "counts": {
+        "plan_p95_ms": 22.965,
+        "exec_p95_ms": 28.768,
+        "conc_8threads_errors": 0,
+        "backup_rows": 328,
+        "release_check": 0,
+        "cargo_check_exit": 101
+      },
+      "log_ref": "docs/nexus-audit/performance-stability-report.md",
+      "limitations": "cargo check failed EXIT=101 at bundle resource validation due to unbuilt release worker ../workers/dictation-asr/target/release/axx-dictation-asr.exe."
+    },
+    {
+      "id": "NEXUS-MATURITY-COMPANION-20261208",
+      "command": "python scripts/validate_companion.py --output build/nexus-integration/companion-validation.json",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "e08cc3fa2ce631ab5290af97aa8cb169205477fc",
+      "level": "COMPANION_CONTRACT_AND_BROWSER",
+      "status": "PASS",
+      "counts": {
+        "inputs": 287,
+        "contract": 15,
+        "renderer_build": 0,
+        "backend": 155,
+        "backend_skipped": 1,
+        "browser": 89,
+        "desktop_file_selector": 8
+      },
+      "log_ref": "docs/nexus-audit/evidence/nexus-maturity-companion.json",
+      "log_sha256": "112de7dee41fda093b7f64f218347bec823811f5d1534c230bad6338a880b228",
+      "limitations": "Excludes physical hardware/APK/WebView2 acceptance."
     }
   ]
 }

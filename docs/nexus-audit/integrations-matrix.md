@@ -1,6 +1,6 @@
 # Nexus 54 Integrations & Extension SDK Matrix
 
-Audited source baseline across all C-001..C-054 connectors + dynamic SDK.
+Audited source baseline across all C-001..C-054 connectors + dynamic SDK (hardened in `e08cc3f` with 9-state taxonomy `MATURITY_STATES`: `CATALOG_ONLY`, `CONTRACT_READY`, `ADAPTER_IMPLEMENTED`, `CONTRACT_TESTED`, `LIVE_READ_VERIFIED`, `LIVE_WRITE_VERIFIED`, `NATIVE_ACCEPTED`, `BLOCKED_AUTH`, `UNSUPPORTED`, plus private-IP/userinfo SSRF guards and secret redaction in `backend/connect/connectors.py`).
 
 | Req ID | Connector ID | Title | Family | Mechanism | Availability | Operations | Scopes | Notes |
 |---|---|---|---|---|---|---|---|---|

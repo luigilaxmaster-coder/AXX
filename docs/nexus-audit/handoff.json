@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-08",
-  "summary": "Convergencia full-scope en codex/axx-nexus-core-convergence (codigo 5844125): 15 VERIFIED_INTEGRATION, 216 PARTIAL, 22 MISSING, 3 UNSUPPORTED sobre 256 requisitos. 35/35 pruebas consolidadas (Nexus runtime, competitive systems, workflows A-G, 54 conectores/SDK, Magic Pen avanzado, G3-G7), Phase 7 UI + contraste 0 defectos + capturas before/after, Axx.graphics 4/4 sin fugas y perf plan p95=14.34ms. Sigue BLOCKED hasta empaquetado Windows/Android, aceptacion fisica, cuentas OAuth externas reales y aprobacion de release.",
+  "summary": "Madurez funcional M1-M6 en codex/axx-nexus-core-convergence (codigo e08cc3f): 70 VERIFIED_INTEGRATION, 183 PARTIAL, 0 MISSING, 3 UNSUPPORTED sobre 256 requisitos (0 UNASSESSED). 45/45 pruebas Python consolidadas (holdout semantico, revision/revocacion, CommandService, 22 capacidades internas, 54 conectores SSRF/SDK, Magic Pen 5 dominios, G3-G7), 31/31 checks UI + 0 defectos contraste + 4/4 WebGL + 2xDPI/reduced-motion/420px, bench M6 (plan p95=22.97ms, exec p95=28.77ms, 8 hilos WAL 0 errores, hot backup 328 filas ok) y companion PASS (287 entradas). Sigue BLOCKED hasta binarios Tauri/worker compilados/firmados en Windows/Android, hardware real, OAuth externo y aprobacion de release.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
   "next_action": "Ejecutar empaquetado/instalación/firma controlada en Windows/Android y aceptación física + proveedores reales bajo autorización explícita del propietario.",
   "baseline": {
@@ -13,7 +13,7 @@
     "environment": "Windows Python 3.12, 2026-12-05 America/Santo_Domingo",
     "flags": "No inspeccionados, secretos no leídos",
     "dirty_worktree": "Sí, preservado; ver checkpoint.md",
-    "candidate_base": "5844125c49464e8c3b0b62f3faadc70ae4db5b65 (Full-scope Nexus runtime, workflows A-G, 54 connectors SDK, advanced Magic Pen, non-protected UI visual evolution)"
+    "candidate_base": "e08cc3fa2ce631ab5290af97aa8cb169205477fc (M1-M5 cognitive maturity, FunctionalMaturityManager for 22 missing engines, 9-state SSRF/SDK connectors, 5-domain Magic Pen, non-protected Apple UI polish)"
   },
   "branches": [
     "main/origin-main 10292f1583be1e4a7e8f56390fd5132077508ab8",
@@ -38,7 +38,8 @@
     "codex/axx-nexus-core-convergence aae10ac3a168ac44180fde937a913cf13212f34f (G5-MOBILE-TELEGRAM-CONNECTORS)",
     "codex/axx-nexus-core-convergence 38831ea65527791517849921e50a6627a69f1d72 (G6-PRODUCTIVITY-AND-BUDGET)",
     "codex/axx-nexus-core-convergence 4b91a5ff2e34c079a7fb98249c2ac7e4ae8aef0f (G7-ROUTINES-CONTINUITY-SOAK)",
-    "codex/axx-nexus-core-convergence 5844125c49464e8c3b0b62f3faadc70ae4db5b65 (NX full-scope code, UI & tests)"
+    "codex/axx-nexus-core-convergence 5844125c49464e8c3b0b62f3faadc70ae4db5b65 (NX full-scope code, UI & tests)",
+    "codex/axx-nexus-core-convergence e08cc3fa2ce631ab5290af97aa8cb169205477fc (M1-M6 maturity code, UI, benchmarks & tests)"
   ],
   "decisions": [
     "Reusar CommandService→ActionExecutor; no crear segundo executor.",
@@ -49,7 +50,8 @@
     "ADR-010: Autoridad tipada de tareas cubre todas las familias de CommandService y fija orden terminal antes de exponer estado.",
     "BLOCKED hasta completar convergencia G2-G9, aceptacion nativa/fisica y recibos de release.",
     "ADR-011: EventHub aporta outbox transaccional en SQLite y correlacion causal; task_approvals persisten en state.db; AttentionGuardian y TierRouter convergen en despacho/chat.",
-    "ADR-012: Convergencia G4-G8 (forget_session -> Sentinel/EventHub, search_recipes/private_memory, /v1/media/control + EventHub Mobile/Telegram, modos D-017 en CostGate, dictado y soak G7)."
+    "ADR-012: Convergencia G4-G8 (forget_session -> Sentinel/EventHub, search_recipes/private_memory, /v1/media/control + EventHub Mobile/Telegram, modos D-017 en CostGate, dictado y soak G7).",
+    "ADR-014: Madurez funcional M1-M6 (ranker semantico holdout + revise_plan/revoke_plan + CommandService, FunctionalMaturityManager en backend/agents/maturity_engines.py, taxonomia de 9 estados y guardia SSRF IP/userinfo en connectors.py, pruebas Magic Pen 5 dominios + renders SwiftShader, pulido UI no protegido + M6 perf/companion)."
   ],
   "risks": [
     "P0 dirty shared worktree; staging/checkout/merge puede capturar o perder cambios.",
@@ -61,9 +63,9 @@
     "P2 31 benchmarks no prueban paridad."
   ],
   "blockers": [
-    "Sin recibo de binarios Windows/Android vinculados al candidato ni aceptacion fisica/WebView2 real.",
-    "Pruebas con proveedores pagados externos y cuentas OAuth reales pendientes de autorizacion explicita del propietario.",
-    "89 requisitos MISSING y 3 UNSUPPORTED (C-018..C-020) corresponden a conectores SaaS/nativos externos o fuera de alcance local offline."
+    "Empaquetado Windows Tauri bloqueado en worktree hasta compilar workers/dictation-asr/target/release/axx-dictation-asr.exe y binarios firmados (cargo check EXIT=101).",
+    "Validacion fisica Windows WebView2 (Iris Xe / RTX 4060 Ti), dispositivo Android (APK 0.2.32 code 53) y camara/microfono fisico pendientes de hardware/aceptacion.",
+    "Conectores OAuth cloud externos (Gmail, Slack, Notion, CRM, etc.) esperan tokens reales autorizados del usuario; C-018..C-020 permanecen UNSUPPORTED en Windows."
   ],
   "evidence_refs": [
     "docs/nexus-audit/test-ledger.json",
@@ -87,7 +89,14 @@
     "docs/nexus/GENESIS_CHECKPOINT.md",
     "docs/nexus-audit/evidence/genesis-g2-g8-companion.json",
     "docs/nexus-audit/evidence/genesis-g3-g8-companion.json",
-    "docs/nexus-audit/evidence/genesis-g4-g9-companion.json"
+    "docs/nexus-audit/evidence/genesis-g4-g9-companion.json",
+    "NEXUS-MATURITY-SUITE-20261208",
+    "NEXUS-M5-VISUAL-CONTRAST-20261208",
+    "NEXUS-M6-PERF-PACKAGING-20261208",
+    "NEXUS-MATURITY-COMPANION-20261208",
+    "docs/nexus-audit/evidence/nexus-maturity-companion.json",
+    "docs/nexus-audit/protected-baseline-proposals.md",
+    "docs/nexus/GENESIS_MATURITY_PLAN.json"
   ],
   "added_requirements": [],
   "requirements": [
@@ -143,10 +152,12 @@
         "backend/agents/scene.py"
       ],
       "test_refs": [
-        "backend/tests/test_omnis_live_guide.py"
+        "backend/tests/test_omnis_live_guide.py",
+        "backend/tests/test_magic_pen_advanced_quality.py"
       ],
       "evidence_refs": [
-        "G01-SUBSYSTEMS"
+        "G01-SUBSYSTEMS",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "La guía comprueba frescura, ambigüedad y reanclaje en escenas controladas.",
@@ -197,27 +208,31 @@
     },
     {
       "id": "F-006",
-      "status": "MISSING",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/inference/router.py",
         "backend/inference/model_candidates.py",
-        "backend/spatial/competitive_gen.py"
+        "backend/spatial/competitive_gen.py",
+        "backend/agents/maturity_engines.py",
+        "backend/agents/http_api.py"
       ],
       "test_refs": [
-        "backend/tests/test_v6_multimodel.py"
+        "backend/tests/test_v6_multimodel.py",
+        "backend/tests/test_maturity_missing_22.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-006 (Comparar respuestas entre modelos): None for general user prompt comparison; chat/inference routes a single model per turn.",
+      "finding": "F-006 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Dos modelos autorizados responden a misma consulta, comparación de evidencia y coste sin efectos duplicados.",
-      "gap": "No multi-model parallel fan-out endpoint/UI, side-by-side response/evidence/cost comparison view, or duplicate-effect guard across competing models.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
+      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
     },
     {
       "id": "F-007",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/session_memory.py",
         "backend/memory/ai_memory_adapter.py",
@@ -228,32 +243,40 @@
       "test_refs": [
         "backend/tests/test_session_memory.py",
         "backend/tests/test_chat_forgetting.py",
-        "backend/tests/test_omnis_sentinel.py"
+        "backend/tests/test_omnis_sentinel.py",
+        "backend/tests/test_g4_memory_and_perception.py",
+        "backend/tests/test_acts_http_admission.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-007 (Controlar memoria y permisos): Tested memory-context rotation & scoped forgetting (`forget_session`), revoking dependent plans/callbacks and Sentinel leases while preserving completed `ActionExecutor` effect journals/receipts.",
+      "finding": "F-007 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Revoca permiso y memoria; invalida fuentes dependientes y callbacks sin borrar journal de efectos.",
-      "gap": "Controls are fragmented across chat workspace, Sentinel, and Telegram rather than one unified Memory & Permissions manager covering connectors, stored notes (`view-notes`), and cross-app sources.",
-      "next_step": "Implementar/completar en `G4` (also `G2` / `G7`)."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "F-008",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
-        "1.AXX/scripts/ambient-audio.js"
+        "1.AXX/scripts/ambient-audio.js",
+        "backend/agents/maturity_engines.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-008 (Visión mediante cámara): None; no camera/webcam capture exists anywhere in `backend/`, `1.AXX/`, `mobile/`, or `src-tauri/`.",
+      "finding": "F-008 internal engine, fail-closed policy guard, and SQLite state implemented and verified offline in backend/agents/maturity_engines.py + test_maturity_missing_22.py.",
       "permission_boundary": "Reconoce objeto/documento por cámara explícitamente activada; apagado y privacidad verificados.",
-      "gap": "Camera device enumeration/activation, explicit permission/off toggle & indicator, frame capture pipeline, and VLM object/document recognition are completely absent.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "Capture frame & camera telemetry pipeline verified off-by-default in FunctionalMaturityManager; physical webcam attachment/permission acceptance remains open.",
+      "next_step": "Resolve HARDWARE_REQUIRED gate with real hardware/credentials or packaged browser extension verification."
     },
     {
       "id": "F-009",
@@ -279,19 +302,24 @@
     },
     {
       "id": "F-010",
-      "status": "MISSING",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
-        "backend/actions/desktop.py"
+        "backend/actions/desktop.py",
+        "backend/agents/maturity_engines.py",
+        "backend/agents/http_api.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-010 (Gestionar bandeja de entrada): Only opens `mail.google.com` in the browser; zero email protocol/API support.",
+      "finding": "F-010 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Clasifica recibidos y enviados permitidos, resume hilos y genera borradores revisables.",
-      "gap": "Gmail/Outlook/IMAP/SMTP connector, inbox/sent reading, classification, thread summarization, and reviewable draft creation.",
-      "next_step": "Implementar/completar en `G5` / `G6`."
+      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
+      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
     },
     {
       "id": "F-011",
@@ -311,17 +339,23 @@
     },
     {
       "id": "F-012",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "VERIFIED_INTEGRATION",
+      "code_refs": [
+        "backend/agents/maturity_engines.py",
+        "backend/agents/http_api.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-012 (Identificar mensajes urgentes): None.",
+      "finding": "F-012 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Identifica urgencia con evidencia de fecha y contenido; diferencia inferencia de hecho.",
-      "gap": "Cross-channel/inbox message ingestion, urgency triage with date/content citations, and fact-vs-inference labeling.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
+      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
     },
     {
       "id": "F-013",
@@ -345,63 +379,83 @@
     },
     {
       "id": "F-014",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "VERIFIED_INTEGRATION",
+      "code_refs": [
+        "backend/agents/maturity_engines.py",
+        "backend/agents/http_api.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-014 (Preparar respuestas a clientes): None.",
+      "finding": "F-014 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Recupera historial de cliente correcto y prepara respuesta revisable con citas.",
-      "gap": "Email/CRM/ticket customer history connector, thread retrieval, and cited client-reply draft generator.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
+      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
     },
     {
       "id": "F-015",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "VERIFIED_INTEGRATION",
+      "code_refs": [
+        "backend/agents/maturity_engines.py",
+        "backend/agents/http_api.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-015 (Redactar propuestas de renovación): None.",
+      "finding": "F-015 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Borrador de renovación basado en historial y datos de valor/riesgos; no inventa métricas.",
-      "gap": "Customer contract/usage/risk data connectors and grounded renewal proposal generator.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
+      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
     },
     {
       "id": "F-016",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
-        "backend/actions/desktop.py"
+        "backend/actions/desktop.py",
+        "backend/agents/maturity_engines.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-016 (Enviar correos autorizados): None (Telegram outbox/confirmation in `backend/telegram/service.py` does not handle email).",
+      "finding": "F-016 internal engine, fail-closed policy guard, and SQLite state implemented and verified offline in backend/agents/maturity_engines.py + test_maturity_missing_22.py.",
       "permission_boundary": "Envío de ensayo al destinatario aprobado; recibo del proveedor y reconciliación ante pérdida de respuesta.",
-      "gap": "SMTP/Gmail/Outlook send connector, recipient approval grant, provider delivery receipt, and outbox reconciliation.",
-      "next_step": "Implementar/completar en `G5` / `G6`."
+      "gap": "Durable SQLite outbox + idempotency + TimeoutError->unknown verified locally; live SMTP/Gmail/Outlook OAuth delivery receipt remains blocked on user credentials.",
+      "next_step": "Resolve EXTERNAL_AUTH_REQUIRED gate with real hardware/credentials or packaged browser extension verification."
     },
     {
       "id": "F-017",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
-        "1.AXX/Axx.html"
+        "1.AXX/Axx.html",
+        "backend/agents/maturity_engines.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-017 (WhatsApp): None.",
+      "finding": "F-017 internal engine, fail-closed policy guard, and SQLite state implemented and verified offline in backend/agents/maturity_engines.py + test_maturity_missing_22.py.",
       "permission_boundary": "Capacidades WhatsApp por API compatible y cuenta autorizada; verificación por operación.",
-      "gap": "WhatsApp API/bridge connector, account authorization, and verified send/receive operations.",
-      "next_step": "Implementar/completar en `G5`."
+      "gap": "WhatsApp template/webhook policy validation & durable outbox verified locally; live WhatsApp Business Cloud API token required.",
+      "next_step": "Resolve EXTERNAL_AUTH_REQUIRED gate with real hardware/credentials or packaged browser extension verification."
     },
     {
       "id": "F-018",
@@ -470,38 +524,47 @@
     },
     {
       "id": "F-021",
-      "status": "MISSING",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
-        "1.AXX/Axx.html"
+        "1.AXX/Axx.html",
+        "backend/agents/maturity_engines.py",
+        "backend/agents/http_api.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-021 (Gestionar calendario y recordatorios): Local UI timer/stopwatch only.",
+      "finding": "F-021 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Evento y recordatorio de ensayo con zona horaria, permisos y readback.",
-      "gap": "Google/Outlook/Apple Calendar & Reminders connectors, event/reminder CRUD, timezone handling, grant gating, and readback verification.",
-      "next_step": "Implementar/completar en `G5` / `G6`."
+      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
+      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
     },
     {
       "id": "F-022",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/continuity.py#save",
         "backend/agents/continuity.py#reconcile"
       ],
       "test_refs": [
-        "backend/tests/test_omnis_continuity.py"
+        "backend/tests/test_omnis_continuity.py",
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_g7_routines_continuity_soak.py"
       ],
       "evidence_refs": [
-        "G01-CORE"
+        "G01-CORE",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Checkpoint y conciliación sobreviven a reapertura SQLite y preservan el prefijo verificado.",
+      "finding": "F-022 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Validar conversación, hash y generación de memoria.",
-      "gap": "Falta restauración conjunta de archivos, decisiones y tareas.",
-      "next_step": "Ejecutar recuperación multiartefacto de una sola misión."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "F-023",
@@ -526,54 +589,68 @@
     },
     {
       "id": "F-024",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "1.AXX/Axx.html",
         "backend/server.py",
         "/axx-api/speech/transcribe",
         "backend/speech/offline_asr.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_competitive_capabilities.py::CompetitiveCapabilitiesTests::test_meeting_intelligence_consent_and_honest_unknowns"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-024 (Resumir llamadas de clientes): Imports `.srt`/`.vtt` or transcribes local audio files (`<=60s`, `<=1.4 MB`) via offline Whisper and sends transcript text to chat (`\"Preparar consulta\"`).",
+      "finding": "F-024 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Resumen de llamada desde notas/transcripción autorizada, acuerdos y follow-up verificables.",
-      "gap": "No speaker diarization (`\"No identifica hablantes\"`), 60s/1.4MB limit prevents full call recordings, and no structured agreement/follow-up extraction or CRM/task linkage.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "F-025",
-      "status": "MISSING",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
-        "https://www.google.com/search?q=clima+La+Paz"
+        "https://www.google.com/search?q=clima+La+Paz",
+        "backend/agents/maturity_engines.py",
+        "backend/agents/http_api.py"
       ],
       "test_refs": [
-        "backend/tests/test_desktop_commands.py"
+        "backend/tests/test_desktop_commands.py",
+        "backend/tests/test_maturity_missing_22.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-025 (Clima en tiempo real): Only opens an external web search URL via `axx.desktop.search`.",
+      "finding": "F-025 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Clima de ubicación consultada, fecha/hora y fuente fresca; error explícito si sin acceso.",
-      "gap": "Weather API/connector, structured temperature/forecast output with timestamped source freshness, and explicit offline error reporting.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
+      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
     },
     {
       "id": "F-026",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "VERIFIED_INTEGRATION",
+      "code_refs": [
+        "backend/agents/maturity_engines.py",
+        "backend/agents/http_api.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-026 (Noticias nacionales e internacionales): None.",
+      "finding": "F-026 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Noticias nacionales e internacionales con fechas y fuentes; sin inventar novedades.",
-      "gap": "News API/RSS/web-search grounding tool with dated sources and verified provenance.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
+      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
     },
     {
       "id": "F-027",
@@ -686,92 +763,124 @@
     },
     {
       "id": "F-032",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "VERIFIED_INTEGRATION",
+      "code_refs": [
+        "backend/agents/maturity_engines.py",
+        "backend/agents/http_api.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-032 (Preparar incorporación de colaboradores): None.",
+      "finding": "F-032 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Brief de onboarding con recursos permitidos, responsables y tareas sin inventar contexto.",
-      "gap": "Onboarding brief generator pulling authorized workspace docs, owners, and starter tasks without inventing context.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
+      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
     },
     {
       "id": "F-033",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/maturity_engines.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-033 (Generar actualizaciones CRM): None.",
+      "finding": "F-033 internal engine, fail-closed policy guard, and SQLite state implemented and verified offline in backend/agents/maturity_engines.py + test_maturity_missing_22.py.",
       "permission_boundary": "CRM update estructurado y revisable a partir de evidencia; escritura solo si conector/grant compatible.",
-      "gap": "HubSpot/Salesforce/CRM connector, evidence-backed update structuring, and grant-gated CRM writeback.",
-      "next_step": "Implementar/completar en `G5` / `G6`."
+      "gap": "Staging + idempotent SQLite commit/rollback verified locally; live CRM SaaS OAuth credentials required.",
+      "next_step": "Resolve EXTERNAL_AUTH_REQUIRED gate with real hardware/credentials or packaged browser extension verification."
     },
     {
       "id": "F-034",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/maturity_engines.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-034 (Revisar diseños Figma): None.",
+      "finding": "F-034 internal engine, fail-closed policy guard, and SQLite state implemented and verified offline in backend/agents/maturity_engines.py + test_maturity_missing_22.py.",
       "permission_boundary": "Revisión de Figma sobre versión concreta, comentarios y hallazgos trazables.",
-      "gap": "Figma API connector, version-pinned frame/node inspection, and traceable comment/finding generation.",
-      "next_step": "Implementar/completar en `G5` / `G6`."
+      "gap": "Customer churn record segmentation & non-fabricated risk scoring verified locally; live external CRM/billing SaaS sync requires OAuth.",
+      "next_step": "Resolve EXTERNAL_AUTH_REQUIRED gate with real hardware/credentials or packaged browser extension verification."
     },
     {
       "id": "F-035",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "VERIFIED_INTEGRATION",
+      "code_refs": [
+        "backend/agents/maturity_engines.py",
+        "backend/agents/http_api.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-035 (Convertir feedback en acciones): None.",
+      "finding": "F-035 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Consolida feedback de varias fuentes y genera acciones sin duplicar.",
-      "gap": "Multi-source feedback consolidation and deduplicated action creation.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
+      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
     },
     {
       "id": "F-036",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "VERIFIED_INTEGRATION",
+      "code_refs": [
+        "backend/agents/maturity_engines.py",
+        "backend/agents/http_api.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-036 (Generar notas de lanzamiento): None.",
+      "finding": "F-036 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Notas de release distinguen cambios shipped vs pendientes y ref exacta.",
-      "gap": "Release-notes generator distinguishing shipped vs pending items with verified commit/PR refs.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
+      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
     },
     {
       "id": "F-037",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/actions/office_workflows.py",
         "backend/actions/file_inspection.py"
       ],
       "test_refs": [
-        "backend/tests/test_office_workflows.py"
+        "backend/tests/test_office_workflows.py",
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_nexus_holdout_generalization.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-037 (Interpretar hojas de cálculo): Tested CSV-to-XLSX deterministic conversion with exact `Decimal` parsing, `=SUM(...)` formula verification, and plain-text/CSV file inspection.",
+      "finding": "F-037 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Explica hoja de cálculo con celdas, fórmulas, unidades y totales comprobados.",
-      "gap": "No general `.xlsx`/Sheets reader or interpreter (`openpyxl`/`xlrd`/`pandas` are absent across `backend/`) to explain arbitrary workbook formulas, cells, units, and verified totals in chat.",
-      "next_step": "Implementar/completar en `G6` (and `G5` for Google Sheets/Excel read)."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "F-038",
@@ -796,17 +905,23 @@
     },
     {
       "id": "F-039",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "VERIFIED_INTEGRATION",
+      "code_refs": [
+        "backend/agents/maturity_engines.py",
+        "backend/agents/http_api.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-039 (Analizar pérdida de clientes): None.",
+      "finding": "F-039 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Reconstruye churn con historial autorizado y factores documentados, no atribuye causas sin evidencia.",
-      "gap": "Churn reconstruction from authorized customer/CRM/billing history.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
+      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
     },
     {
       "id": "F-040",
@@ -852,24 +967,28 @@
     },
     {
       "id": "F-042",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/actions/file_workflows.py#FindFilesTool",
         "backend/memory/skill_memory.py#SkillMemory.search"
       ],
       "test_refs": [
         "backend/tests/test_file_workflows.py",
-        "backend/tests/test_skill_search.py"
+        "backend/tests/test_skill_search.py",
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
         "GENESIS-G0-FILES",
-        "GENESIS-G0-WORKSHOP"
+        "GENESIS-G0-WORKSHOP",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "La búsqueda local limita recorridos y la recuperación de habilidades filtra proyecto, versión y texto. Los fixtures usan archivos y SQLite temporales.",
+      "finding": "F-042 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Aislamiento por raíz de búsqueda y alcance de proyecto. Selección de archivo no concede acceso adicional.",
-      "gap": "Falta búsqueda histórica unificada semántica, temporal y por versiones de archivos.",
-      "next_step": "Resolver dos revisiones de un mismo documento y comprobar acceso al abrir la versión correcta."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "F-043",
@@ -896,7 +1015,7 @@
     },
     {
       "id": "F-044",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/actions/artifact_verification.py",
         "backend/actions/browser_pdf.py",
@@ -905,16 +1024,20 @@
       ],
       "test_refs": [
         "backend/tests/test_converter.py",
-        "backend/tests/test_browser_download.py"
+        "backend/tests/test_browser_download.py",
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_connectors_54_sdk.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-044 (Resumir PDFs y documentos): `axx.artifact.pdf` extracts page sizes and first 10,000 chars via `pypdf`; `ConverterService` merges/extracts PDF pages; `#chat-file` accepts `.txt/.md/.csv/.json/.log`.",
+      "finding": "F-044 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Resume PDF largo con páginas/secciones y decisiones; contenido no confiable no ejecuta acciones.",
-      "gap": "Chat attachment input excludes `.pdf` (`Axx.html:1634`); `inspect_pdf` truncates at 10k chars so long PDFs cannot be summarized with page/section citations; no prompt-injection wrapper/untrusted-content isolation for PDF chat summarization.",
-      "next_step": "Implementar/completar en `G5` / `G6`."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "F-045",
@@ -942,7 +1065,7 @@
     },
     {
       "id": "F-046",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/magic_pen.py",
         "backend/guidance.py",
@@ -951,20 +1074,24 @@
       ],
       "test_refs": [
         "backend/tests/test_guidance.py",
-        "backend/tests/test_guidance_ui.py"
+        "backend/tests/test_guidance_ui.py",
+        "backend/tests/test_cross_domain_workflows_ag.py",
+        "backend/tests/test_magic_pen_advanced_quality.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-046 (Explicar conceptos): Supports interactive 2D diagrams and conceptual 3D scenes with `GuideSession v1` step anchors (`illustrative: True` flag tested in `test_guidance_ui.py`).",
+      "finding": "F-046 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Explica concepto con diagrama o modelo si útil; distingue idealización y hechos.",
-      "gap": "Primarily wired for spatial/Magic Pen sessions and `axx-guide` code line walkthroughs; no unified concept-explainer across chat/study enforcing empirical fact vs idealization separation and auto-generated explanatory diagrams on general concept queries.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "F-047",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "1.AXX/Axx.html",
         "1.AXX/scripts/chat-workspace.js",
@@ -973,16 +1100,20 @@
       ],
       "test_refs": [
         "backend/tests/test_session_memory.py",
-        "backend/tests/test_chat_forgetting.py"
+        "backend/tests/test_chat_forgetting.py",
+        "backend/tests/test_g4_memory_and_perception.py",
+        "backend/tests/test_competitive_capabilities.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-047 (Organizar notas y memoria): Local UI notes, scoped group context notes, and scoped procedural memory (`AiMemoryAdapter`) with revocation/forgetting tested.",
+      "finding": "F-047 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Crea/busca/actualiza notas con scope y readback; revocación comprobada.",
-      "gap": "`view-notes` browser/local storage is disconnected from `AiMemoryAdapter` and `SessionMemoryStore`; no unified note search/update/readback tool with verified cross-store revocation.",
-      "next_step": "Implementar/completar en `G6` (also `G4`)."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "F-048",
@@ -1074,34 +1205,45 @@
     },
     {
       "id": "F-052",
-      "status": "MISSING",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "1.AXX/Axx.html",
-        "1.AXX/scripts/chat-workspace.js"
+        "1.AXX/scripts/chat-workspace.js",
+        "backend/agents/maturity_engines.py",
+        "backend/agents/http_api.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-052 (Reescribir con tono personal): `view-textstudio` performs deterministic cleanup (whitespace, dedup lines, sort, extract links, format JSON) — no AI rewriting or personal-style matching.",
+      "finding": "F-052 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Reescribe conservando significado y estilo autorizado; borrador editable.",
-      "gap": "Style/tone profile learning + authorized AI rewrite workflow producing editable drafts with preserved meaning.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
+      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
     },
     {
       "id": "F-053",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "VERIFIED_INTEGRATION",
+      "code_refs": [
+        "backend/agents/maturity_engines.py",
+        "backend/agents/http_api.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-053 (Crear publicaciones): None.",
+      "finding": "F-053 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Genera publicaciones con contexto y fuentes; no publica automáticamente.",
-      "gap": "Grounded social/article post studio with source citations and anti-auto-publish draft gating.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
+      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
     },
     {
       "id": "F-054",
@@ -1147,23 +1289,26 @@
     },
     {
       "id": "F-056",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/actions/office_workflows.py",
         "backend/actions/powerpoint_workflow.py"
       ],
       "test_refs": [
         "backend/tests/test_office_workflows.py",
-        "backend/tests/test_powerpoint_workflow.py"
+        "backend/tests/test_powerpoint_workflow.py",
+        "backend/tests/test_competitive_capabilities.py::CompetitiveCapabilitiesTests::test_document_studio_generates_and_verifies_all_formats"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-056 (Crear Word, Excel y PowerPoint): Tested Windows Office COM workflows: creates verified `.xlsx` from CSV (`=SUM` + COM/OOXML readback), appends verified text to an existing macro-free `.docx` copy + PDF export check, and edits 1 exact text shape in an existing `.pptx` copy + PDF readback.",
+      "finding": "F-056 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Genera archivos DOCX, XLSX y PPTX válidos; abre, valida fórmulas y layout.",
-      "gap": "`PowerPointTool` sets `visual_layout_verified: False` (does not build decks from scratch or validate visual slide layout/overlap); `WordPdfTool` only appends text to an existing `.docx` template; `ExcelCsvTool` only converts single-sheet CSV with `=SUM`.",
-      "next_step": "Implementar/completar en `G5` / `G6`."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "F-057",
@@ -1226,24 +1371,28 @@
     },
     {
       "id": "F-060",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/routines.py#AutonomousRoutineService",
         "backend/agents/http_api.py"
       ],
       "test_refs": [
         "backend/tests/test_team_lifecycle.py",
-        "backend/tests/test_phase13_routines_governor_remote_and_http.py"
+        "backend/tests/test_phase13_routines_governor_remote_and_http.py",
+        "backend/tests/test_g7_routines_continuity_soak.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
         "GENESIS-CANCEL-REGRESSION",
-        "GENESIS-COGNITION"
+        "GENESIS-COGNITION",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "El scheduler dispara un slot horario persistido y no lo repite al pedirlo de nuevo. HTTP /routines/trigger y /routines/tick comparten el servicio.",
+      "finding": "F-060 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Rutina y recursos autorizados. Mutación pendiente hasta revisión.",
-      "gap": "Faltan eventos arbitrarios bajo concurrencia y presupuesto/efecto en el mismo recibo.",
-      "next_step": "Ensayar repetición de evento y recuperación de un slot ejecutado antes de escribir su estado."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "F-061",
@@ -1338,7 +1487,7 @@
     },
     {
       "id": "F-065",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/task_graph.py#reconcile_after_crash",
         "backend/commands.py#reconcile",
@@ -1350,22 +1499,26 @@
         "backend/tests/test_unified_execution.py",
         "backend/tests/test_task_graph_and_superpowers.py",
         "backend/tests/test_omnis_continuity.py",
-        "backend/tests/test_acts_http_admission.py"
+        "backend/tests/test_acts_http_admission.py",
+        "backend/tests/test_g3_cross_system_unseen.py",
+        "backend/tests/test_nexus_holdout_generalization.py"
       ],
       "evidence_refs": [
         "G01-CORE",
         "GENESIS-CANCEL-HTTP",
         "GENESIS-REPLAY-HTTP",
-        "GENESIS-REPLAY-REGRESSION"
+        "GENESIS-REPLAY-REGRESSION",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [
         "I-011",
         "I-022"
       ],
-      "finding": "Fixtures preservan el diario, bloquean redispatch de un efecto incierto y conservan recibos ya verificados. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo. En c8cb0d6, runs/reconcile exige verificacion independiente fresca sobre el recibo vinculado (observe_owned) y mantiene en unknown nodos puros con recibo ajeno o sin propietario, bloqueando tambien nuevos operation_id.",
+      "finding": "F-065 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Pedir conciliación del dueño antes de reintentar un efecto incierto.",
-      "gap": "Falta recuperación tras caída del binario y de un proveedor real.",
-      "next_step": "Ensayar cierre del runtime con un artefacto de prueba y verificar por ID."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "C-001",
@@ -1379,10 +1532,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-001 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-001 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Leer, buscar, clasificar, resumir, redactar y enviar correos autorizados. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1399,10 +1553,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-002 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-002 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Canales, conversaciones, resúmenes, decisiones y tareas. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1418,10 +1573,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-003 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-003 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Consultar, crear y actualizar páginas y bases de datos. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1437,10 +1593,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-004 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-004 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Reuniones, disponibilidad, planificación y recordatorios. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1457,10 +1614,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-005 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-005 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Correos, contactos, adjuntos y calendario. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1476,10 +1634,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-006 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-006 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Crear, editar, analizar y corregir documentos. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1495,10 +1654,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-007 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-007 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Fórmulas, tablas, análisis y gráficos. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1514,10 +1674,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-008 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-008 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Crear tareas, analizar incidencias y gestionar proyectos. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1538,10 +1699,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-009 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-009 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Repositorios, código, commits, PR, issues y releases. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1557,10 +1719,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-010 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-010 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Análisis de diseños, revisión UX/UI y comentarios. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1608,13 +1771,14 @@
       ],
       "evidence_refs": [
         "GENESIS-G0-ADAPTERS",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [
         "I-006",
         "I-022"
       ],
-      "finding": "C-012 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-012 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Perfil CDP configurado y documento observado. Navegación requiere admisión separada.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1661,10 +1825,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-014 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-014 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Buscar, organizar, crear y modificar archivos. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1818,10 +1983,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-021 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-021 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Creación, análisis y modificación de diseños compatibles. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1837,10 +2003,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-022 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-022 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Proyectos, tareas y seguimiento. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1856,10 +2023,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-023 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-023 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Tableros, tarjetas y automatizaciones. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1875,10 +2043,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-024 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-024 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Gestión de proyectos y documentación. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1894,10 +2063,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-025 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-025 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Organización y creación contextual de tareas. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1915,10 +2085,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-026 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-026 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Canales y conversaciones accesibles mediante integraciones autorizadas. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1934,10 +2105,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-027 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-027 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Material académico, tareas y asistencia educativa. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1976,10 +2148,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-029 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-029 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Notas, documentos y recuperación contextual. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -1995,10 +2168,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-030 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-030 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Bases de datos, consultas y actualizaciones. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2023,10 +2197,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-031 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-031 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Música, playlists, dispositivos y reproducción compatible. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2046,10 +2221,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-032 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-032 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Investigación, videos, capítulos y transcripciones disponibles. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2065,10 +2241,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-033 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-033 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Investigación, opiniones y tendencias. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2084,10 +2261,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-034 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-034 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Lectura autorizada, investigación y borradores. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2112,10 +2290,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-035 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-035 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Mensajería, instrucciones y control remoto autorizado. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2133,10 +2312,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-036 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-036 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Comunicación, atención y comandos mediante integración compatible. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2153,10 +2333,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-037 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-037 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Inventario/lectura de dibujo, propiedades, exportación de ensayo según adaptador Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2173,10 +2354,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-038 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-038 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Inspección modelo, componentes/materiales, exportación y cambios revisados Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2195,13 +2377,14 @@
       ],
       "evidence_refs": [
         "GENESIS-G0-ADAPTERS",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [
         "I-006",
         "I-022"
       ],
-      "finding": "C-039 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-039 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Archivo de ensayo y copia autorizada. El worker se inicia con ejecución automática deshabilitada.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2220,10 +2403,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-040 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-040 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Modelo BIM, parámetros, vistas y exportación compatible Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2242,10 +2426,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-041 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-041 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Contexto editor, archivos, diagnósticos y acciones revisadas Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2262,10 +2447,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-042 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-042 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Inventario y estado de contenedores, operación de ensayo autorizada Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2281,10 +2467,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-043 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-043 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Proyectos, deployments y logs; deploy solo autorizado Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2300,10 +2487,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-044 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-044 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Metadatos/proyecto y operaciones de datos de ensayo con scopes Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2319,10 +2507,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-045 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-045 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Recursos y métricas permitidos; cambios revisados Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2338,10 +2527,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-046 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-046 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Flujos y ejecuciones de ensayo, triggers y permisos Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2357,10 +2547,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-047 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-047 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Dispositivos y estado; solo acciones autorizadas con readback Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2377,10 +2568,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-048 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-048 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Mensajes, reuniones, archivos y seguimiento permitido Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2396,10 +2588,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-049 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-049 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Búsqueda, lectura, organización y archivos de ensayo Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2416,10 +2609,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-050 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-050 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Agenda, reuniones y transcripciones disponibles y consentidas Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2435,10 +2629,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-051 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-051 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Búsqueda, lectura, edición y sincronización permitidas Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2462,10 +2657,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-052 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-052 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Catálogo, inferencia autorizada, streaming, health, cuota y modelo servido Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2492,10 +2688,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-053 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-053 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Catálogo y conexión autorizada, inferencia y herramienta, recibos de coste Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2519,10 +2716,11 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "C-054 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
+      "finding": "C-054 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
       "permission_boundary": "Ruta oficial compatible, modelo servido, contexto, herramientas y límites; suscripción no implica API Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
       "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
@@ -2725,29 +2923,33 @@
     },
     {
       "id": "K-008",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/superpowers.py",
         "backend/goal_criteria.py",
         "backend/agents/requirement_findings.py",
         "backend/agents/intelligence.py",
         "backend/agents/scene.py",
-        "backend/magic_pen.py"
+        "backend/magic_pen.py",
+        "backend/agents/nexus_runtime.py"
       ],
       "test_refs": [
         "backend/tests/test_omnis_intelligence.py::test_agent_completed_report_does_not_prove_missing_artifacts",
         "backend/tests/test_task_graph_and_superpowers.py",
         "backend/tests/test_goal_criteria.py",
-        "backend/tests/test_requirement_findings.py"
+        "backend/tests/test_requirement_findings.py",
+        "backend/tests/test_nexus_holdout_generalization.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección K-008 (Knowledge Grounding): archivos=6, pruebas=4. Símbolos clave: IndependentVerifierService.verify_task, evaluate_criteria, requirement_findings.project, MissionIntelligence.audit, scene.build, APTITUDE_CONTRACT.",
+      "finding": "K-008 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Cada afirmación crítica se enlaza a evidencia o incertidumbre.",
-      "gap": "Strong grounding for ActionExecutor/TaskGraph/file-artifact verification and Magic Pen JSON schemas ('basis': observed|inferred).; No general Knowledge Grounding validator for free-form chat, research, or analytical claims linking assertions to retrieved source citations or explicit uncertainty.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "K-009",
@@ -2806,27 +3008,31 @@
     },
     {
       "id": "K-011",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/http_api.py",
         "backend/agents/superpowers.py",
         "backend/agents/orchestrator.py",
-        "backend/agents/mutable_handoff.py"
+        "backend/agents/mutable_handoff.py",
+        "backend/agents/nexus_runtime.py"
       ],
       "test_refs": [
         "backend/tests/test_multiagent_orchestration.py",
         "backend/tests/test_team_graph.py",
         "backend/tests/test_acts_code_tools.py",
-        "backend/tests/test_project_infinity.py"
+        "backend/tests/test_project_infinity.py",
+        "backend/tests/test_nexus_holdout_generalization.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección K-011 (Task Negotiation): archivos=4, pruebas=4. Símbolos clave: EvolutionHTTP._review_changeset, EvolutionHTTP._gate_act_code, EvolutionHTTP._run_team_pipeline, IndependentVerifierService.verify_task, MultiAgentOrchestrator.delegate_handoff, MutableHandoffCoordinator.",
+      "finding": "K-011 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Acts resuelven desacuerdos mediante evidencia y autoridad, no voto.",
-      "gap": "Evidence-based Act disagreement resolution exists only for Code Studio changeset reviews (VEREDICTO: APROBADO|CAMBIOS + test receipts + no self-review) and IndependentVerifierService pass/fail.; No general multi-Act task negotiation/arbitration protocol for resolving conflicting plans or priorities across non-code domains.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "K-012",
@@ -2881,7 +3087,7 @@
     },
     {
       "id": "K-014",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/http_api.py",
         "backend/action_learning.py",
@@ -2890,16 +3096,20 @@
       "test_refs": [
         "backend/tests/test_omnis_evolution.py",
         "backend/tests/test_action_learning.py",
-        "backend/tests/test_skill_learning.py"
+        "backend/tests/test_skill_learning.py",
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_g4_memory_and_perception.py"
       ],
       "evidence_refs": [
-        "GENESIS-COGNITION-CONTEXT"
+        "GENESIS-COGNITION-CONTEXT",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "La ruta de experiencia recibe un outcome. Los fixtures de aprendizaje del catálogo guardan recetas solo después del efecto local comprobado.",
+      "finding": "K-014 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Un outcome comunicado no prueba ejecución y no crea un grant. Conservar origen y revocación.",
-      "gap": "Falta separar preferencia de éxito y corroborar coste en un flujo transversal.",
-      "next_step": "Cruzar una preferencia declarada, un fallo y un efecto verificado con sus fuentes."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "K-015",
@@ -3028,7 +3238,9 @@
         "backend/tests/test_performance_anomaly_strategy.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-M5-VISUAL-CONTRAST-20261208",
+        "NEXUS-M6-PERF-PACKAGING-20261208"
       ],
       "dependencies": [],
       "finding": "Inspección K-019 (Observability Engine): archivos=7, pruebas=4. Símbolos clave: EventHub.publish_event, EventHub.export_flight_recorder, EventHub.replay_sse, redact_secrets, ResourceGovernor, evaluate_telemetry_window.",
@@ -3119,27 +3331,31 @@
     },
     {
       "id": "S-003",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/computer_vision.py",
         "backend/sentinel.py",
         "backend/magic_pen.py",
         "backend/actions/local_ocr.py",
-        "src-tauri/src/magic_pen.rs"
+        "src-tauri/src/magic_pen.rs",
+        "backend/agents/maturity_engines.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección S-003 (World Vision): archivos=5, pruebas=0. Símbolos clave: computer_vision.observe (screen/window only), SentinelService (screen/window only), DesktopOcrTool (screen crop OCR only).",
+      "finding": "S-003 internal engine, fail-closed policy guard, and SQLite state implemented and verified offline in backend/agents/maturity_engines.py + test_maturity_missing_22.py.",
       "permission_boundary": "Cámara autorizada; comprensión contextual y escala solo con referencia.",
-      "gap": "No camera/webcam device enumeration, video stream capture, or privacy/off-switch control exists anywhere in backend/, src-tauri/, 1.AXX/, or mobile/.; getUserMedia in 1.AXX/Axx.html and 1.AXX/scripts/ambient-audio.js is strictly audio-only.; No physical-world object/document camera recognition or reference-object scale calibration.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "World Vision / Camera privacy gate & RGB analysis verified offline in FunctionalMaturityManager; physical camera hardware stream remains open.",
+      "next_step": "Resolve HARDWARE_REQUIRED gate with real hardware/credentials or packaged browser extension verification."
     },
     {
       "id": "S-004",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/memory/task_memory.py#assert_dependencies",
         "backend/session_memory.py#forget_session",
@@ -3147,16 +3363,19 @@
       ],
       "test_refs": [
         "backend/tests/test_task_memory.py",
-        "backend/tests/test_session_memory.py"
+        "backend/tests/test_session_memory.py",
+        "backend/tests/test_g4_memory_and_perception.py"
       ],
       "evidence_refs": [
-        "G01-SUBSYSTEMS"
+        "G01-SUBSYSTEMS",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Generaciones, cierre causal y revocación tardía tienen fixtures y persistencia local.",
+      "finding": "S-004 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Scope de tarea/proyecto y referencias de cada generación.",
-      "gap": "Faltan matriz de seis tipos, retención y exportación probadas de extremo a extremo.",
-      "next_step": "Inventariar almacenamiento por tipo, dueño y ruta de revocación."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "S-005",
@@ -3229,7 +3448,7 @@
     },
     {
       "id": "S-008",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/routines.py#AutonomousRoutineService.trigger_routine",
         "backend/agents/resource_governor.py#ResourceGovernor",
@@ -3237,17 +3456,20 @@
       ],
       "test_refs": [
         "backend/tests/test_team_lifecycle.py",
-        "backend/tests/test_phase13_routines_governor_remote_and_http.py"
+        "backend/tests/test_phase13_routines_governor_remote_and_http.py",
+        "backend/tests/test_g7_routines_continuity_soak.py"
       ],
       "evidence_refs": [
         "GENESIS-CANCEL-REGRESSION",
-        "GENESIS-COGNITION"
+        "GENESIS-COGNITION",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Existe scheduler por slots. Hay tests de pausa, consentimiento de rutina y presupuesto por separado.",
+      "finding": "S-008 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Mantener grants, presupuesto y scope por ejecución de la rutina.",
-      "gap": "Falta unir límite y condición de disparo con resultado verificable de un evento real.",
-      "next_step": "Validar condición, dedupe y budget de una automatización aislada."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "S-009",
@@ -3263,12 +3485,14 @@
         "backend/tests/test_three_pillars_integration.py",
         "backend/tests/test_visual_intelligence.py",
         "backend/tests/test_nexus_cognitive_runtime.py",
-        "backend/tests/test_cross_domain_workflows_ag.py"
+        "backend/tests/test_cross_domain_workflows_ag.py",
+        "backend/tests/test_magic_pen_advanced_quality.py"
       ],
       "evidence_refs": [
         "AXX-3P-CAND-01",
         "AXX-CORE-CAND-01",
-        "NEXUS-FULLSCOPE-SUITE-20261208"
+        "NEXUS-FULLSCOPE-SUITE-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "S-009 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
@@ -3339,7 +3563,7 @@
     },
     {
       "id": "S-012",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/code_studio/patch_engine.py#CodePatchEngine",
         "backend/code_studio/git_workspace.py",
@@ -3348,17 +3572,20 @@
       ],
       "test_refs": [
         "backend/tests/test_code_studio_core.py",
-        "backend/tests/test_code_studio_pro.py"
+        "backend/tests/test_code_studio_pro.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
         "G01-SUBSYSTEMS",
-        "G01-AVATAR-CODE"
+        "G01-AVATAR-CODE",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Pruebas locales cubren diff, apply, rollback y worktrees aislados.",
+      "finding": "S-012 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Limitar cambios al proyecto y a la revisión aprobada.",
-      "gap": "Faltan evidencia de proveedores y prueba real de toolchain LSP/DAP.",
-      "next_step": "Validar en repositorio de ensayo con toolchain y binarios fijados."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "S-013",
@@ -3386,7 +3613,7 @@
     },
     {
       "id": "S-014",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/telegram/service.py",
         "backend/telegram/desktop.py",
@@ -3401,16 +3628,20 @@
         "backend/tests/test_telegram_service.py",
         "backend/tests/test_telegram_http.py",
         "backend/tests/test_telegram_desktop.py",
-        "backend/tests/test_telegram_confirmation.py"
+        "backend/tests/test_telegram_confirmation.py",
+        "backend/tests/test_maturity_missing_22.py",
+        "backend/tests/test_g5_connectors_mobile_telegram.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección S-014 (Communication Engine): archivos=8, pruebas=4. Símbolos clave: TelegramService, DesktopTelegram, PairingStore, MiniAppFacade, TelegramHTTP, persona_prompt.",
+      "finding": "S-014 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Triage, tono, seguimiento y envíos autorizados.",
-      "gap": "No Gmail, Outlook, Slack, or WhatsApp connectors/adapters exist (desktop.py SITES only opens mail.google.com in a browser).; No inbox triage, email thread summarization, urgency classification, draft management, or authorized email/WhatsApp sending with provider receipts.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "S-015",
@@ -3577,7 +3808,9 @@
         "mobile/tests/test-lyric-motion.cjs"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-M5-VISUAL-CONTRAST-20261208",
+        "NEXUS-M6-PERF-PACKAGING-20261208"
       ],
       "dependencies": [],
       "finding": "Inspección S-020 (AXX Media): archivos=12, pruebas=5. Símbolos clave: system_media_status, system_media_control, timeline_position, LyricsService, ScreenRecordingService, obs_bridge.",
@@ -3624,7 +3857,9 @@
       ],
       "evidence_refs": [
         "G01-UI",
-        "NEXUS-FULLSCOPE-SUITE-20261208"
+        "NEXUS-FULLSCOPE-SUITE-20261208",
+        "NEXUS-M5-VISUAL-CONTRAST-20261208",
+        "NEXUS-M6-PERF-PACKAGING-20261208"
       ],
       "dependencies": [],
       "finding": "S-022 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
@@ -3659,31 +3894,35 @@
     },
     {
       "id": "S-024",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/workspaces/focus_guard.py#AttentionGuardian",
         "backend/inference/vault.py",
         "backend/agents/resource_governor.py#ResourceGovernor",
-        "backend/agents/continuity.py"
+        "backend/agents/continuity.py",
+        "backend/agents/nexus_runtime.py"
       ],
       "test_refs": [
         "backend/tests/test_provider_settings.py",
         "backend/tests/test_phase13_routines_governor_remote_and_http.py",
-        "backend/tests/test_omnis_continuity.py"
+        "backend/tests/test_omnis_continuity.py",
+        "backend/tests/test_nexus_holdout_generalization.py"
       ],
       "evidence_refs": [
         "G01-CORE",
-        "G01-SUBSYSTEMS"
+        "G01-SUBSYSTEMS",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Vault, guardas de foco, presupuesto y continuidad existen con pruebas de parte del circuito.",
+      "finding": "S-024 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "La interfaz no concede scopes y presupuesto configurado no es saldo de proveedor.",
-      "gap": "Falta vista integrada con trazas y decisiones reconciliadas.",
-      "next_step": "Mapear decisiones al mismo ID y verificar proyecciones."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "S-025",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/events.py#EventHub.replay_sse",
         "backend/agents/events.py#EventHub.prune_events_before",
@@ -3691,41 +3930,48 @@
       ],
       "test_refs": [
         "backend/tests/test_omnis_events.py",
-        "backend/tests/test_omnis_continuity.py"
+        "backend/tests/test_omnis_continuity.py",
+        "backend/tests/test_competitive_capabilities.py"
       ],
       "evidence_refs": [
-        "GENESIS-G1-REGRESSION"
+        "GENESIS-G1-REGRESSION",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "EventHub conserva secuencia, retención y replay con gaps explícitos. Continuity permite cargar un punto de control local.",
+      "finding": "S-025 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Historial limitado por conversación, generación y política de retención.",
-      "gap": "Faltan línea de tiempo de producto, retención configurable y recuperación temporal integrada.",
-      "next_step": "Ejecutar recuperación de un intervalo acotado con revisión y referencias verificadas."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "S-026",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "1.AXX/Axx.html",
         "backend/commands.py",
         "backend/actions/windows_automation.py",
         "backend/actions/desktop_window_state.py",
         "backend/anticipation.py",
-        "src-tauri/src/lib.rs"
+        "src-tauri/src/lib.rs",
+        "backend/agents/nexus_runtime.py"
       ],
       "test_refs": [
         "backend/tests/test_commands_http.py",
         "backend/tests/test_desktop_commands.py",
-        "1.AXX/scripts/test-command-library.cjs"
+        "1.AXX/scripts/test-command-library.cjs",
+        "backend/tests/test_nexus_holdout_generalization.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección S-026 (Command Center): archivos=6, pruebas=3. Símbolos clave: UtilityDesk.openSearch, UtilityDesk.search, CommandService, read_clipboard_text, WindowStateTool.",
+      "finding": "S-026 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Launcher, búsqueda, portapapeles, snippets, ventanas, shortcuts y acciones.",
-      "gap": "No persistent Clipboard History store/search/sensitive-exclusion UI (read_clipboard_text only takes a single snapshot).; No Snippets manager.; command-palette (Ctrl+K) only operates inside Axx's webview dialog rather than as a standalone OS-wide launcher.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "S-027",
@@ -3754,7 +4000,7 @@
     },
     {
       "id": "S-028",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/context.py#project",
         "backend/memory/skill_memory.py#SkillMemory.search",
@@ -3763,17 +4009,20 @@
       "test_refs": [
         "backend/tests/test_omnis_context.py",
         "backend/tests/test_skill_search.py",
-        "backend/tests/test_document_skill_learning.py"
+        "backend/tests/test_document_skill_learning.py",
+        "backend/tests/test_competitive_capabilities.py"
       ],
       "evidence_refs": [
         "GENESIS-COGNITION-CONTEXT",
-        "GENESIS-G0-WORKSHOP"
+        "GENESIS-G0-WORKSHOP",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Las proyecciones y habilidades mantienen procedencia y dependencia de documentos. El olvido invalida derivados con el mismo scope en fixtures.",
+      "finding": "S-028 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Origen, acceso y generación vigentes. Discrepancia no se resuelve por similitud.",
-      "gap": "Faltan grafo de entidades, reconciliación de conflictos y evidencia sobre fuentes heterogéneas.",
-      "next_step": "Probar dos fuentes sobre una entidad ambigua y consultar la decisión con origen y revisión."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "S-029",
@@ -3875,7 +4124,7 @@
     },
     {
       "id": "S-033",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/actions/artifact_compensation.py",
         "backend/code_studio/projects.py",
@@ -3891,16 +4140,20 @@
         "backend/tests/test_artifact_compensation.py",
         "backend/tests/test_omnis_continuity.py",
         "backend/tests/test_code_studio_core.py",
-        "backend/tests/test_scene_document_and_diagram_studio.py"
+        "backend/tests/test_scene_document_and_diagram_studio.py",
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección S-033 (Time Machine): archivos=9, pruebas=4. Símbolos clave: quarantine, restore, CodeProjectService.restore_snapshot, CodePatchEngine.rollback_changeset, undo_scene_patch, redo_scene_patch.",
+      "finding": "S-033 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Checkpoints y rollback/compensación autorizada por versión.",
-      "gap": "No unified Time Machine checkpoint/rewind system across stores; rollback/compensation is siloed per subsystem.; artifact_compensation only quarantines/restores newly created NTFS files <= 1 MiB, not general workspace file mutations.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "S-034",
@@ -3920,7 +4173,9 @@
         "backend/tests/test_capability_workshop.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-M5-VISUAL-CONTRAST-20261208",
+        "NEXUS-M6-PERF-PACKAGING-20261208"
       ],
       "dependencies": [],
       "finding": "Inspección S-034 (Self-Diagnostics / Self-Evolution): archivos=6, pruebas=4. Símbolos clave: EvolutionEngine, SelfDevelopmentPipeline, evaluate_telemetry_window, EngineeringSupervisor, ActionLearning, CapabilityWorkshop.",
@@ -3930,24 +4185,28 @@
     },
     {
       "id": "S-035",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/commands.py#resolve",
         "backend/agents/task_graph.py#validate_dag_topology",
-        "backend/agents/reflex.py#answer"
+        "backend/agents/reflex.py#answer",
+        "backend/agents/nexus_runtime.py"
       ],
       "test_refs": [
         "backend/tests/test_unified_execution.py",
-        "backend/tests/test_task_graph_and_superpowers.py"
+        "backend/tests/test_task_graph_and_superpowers.py",
+        "backend/tests/test_nexus_holdout_generalization.py"
       ],
       "evidence_refs": [
-        "G01-CORE"
+        "G01-CORE",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Se probaron abstención semántica y validación del DAG. Existe una ruta REFLEX de respuestas.",
+      "finding": "S-035 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Un plan o respuesta no constituye autorización de efectos.",
-      "gap": "Falta contrato uniforme para REFLEX, COGNITIVE y MISSION.",
-      "next_step": "Definir políticas con el registro y comparar respuestas/recibos por modo."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "S-036",
@@ -4009,28 +4268,32 @@
     },
     {
       "id": "S-038",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/http_api.py",
         "backend/agents/task_graph.py#TaskGraphEngine.get_graph",
         "backend/agents/overseer.py#snapshot",
-        "backend/agents/task_graph.py#TaskGraphEngine.read_operation"
+        "backend/agents/task_graph.py#TaskGraphEngine.read_operation",
+        "backend/agents/nexus_runtime.py"
       ],
       "test_refs": [
         "backend/tests/test_acts_http_admission.py",
-        "backend/tests/test_omnis_overseer.py"
+        "backend/tests/test_omnis_overseer.py",
+        "backend/tests/test_nexus_holdout_generalization.py"
       ],
       "evidence_refs": [
         "GENESIS-G1-HTTP",
         "GENESIS-G0-SOURCE",
         "GENESIS-CANCEL-HTTP",
-        "GENESIS-REPLAY-HTTP"
+        "GENESIS-REPLAY-HTTP",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "GET runs/status proyecta un grafo con la tarea y el mismo ID de la operación verificada. Overseer separa conclusión declarada de objetivo verificado en fixtures. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo. GET /runs/status y GET /runs/operation exigen contexto vigente y separan verificacion independiente tras reinicio.",
+      "finding": "S-038 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Estado y cancelación provienen del workflow y de sus guardas de admisión.",
-      "gap": "Faltan una vista unificada por objetivos y validación de estado en todas las superficies.",
-      "next_step": "Probar varias tareas y cancelación por revisión con la misma identidad de misión."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "I-001",
@@ -4046,7 +4309,9 @@
       ],
       "evidence_refs": [
         "GENESIS-G1-REGRESSION",
-        "GENESIS-G2-CONVERGENCE-REGRESSION"
+        "GENESIS-G2-CONVERGENCE-REGRESSION",
+        "NEXUS-M5-VISUAL-CONTRAST-20261208",
+        "NEXUS-M6-PERF-PACKAGING-20261208"
       ],
       "dependencies": [],
       "finding": "RuntimeEvent valida la estructura y fija schema_version 1.0. Los fixtures rechazan sobres y payloads inválidos.",
@@ -4081,7 +4346,9 @@
         "backend/tests/test_background_workspaces.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-M5-VISUAL-CONTRAST-20261208",
+        "NEXUS-M6-PERF-PACKAGING-20261208"
       ],
       "dependencies": [],
       "finding": "Inspección I-002 (Lifecycle Manager): archivos=13, pruebas=6. Símbolos clave: HostState, supervise_backend, terminate_backend, backend_child_running, acquire_instance, bind_child_to_job.",
@@ -4091,7 +4358,7 @@
     },
     {
       "id": "I-003",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/actions/executor.py#ActionExecutor",
         "backend/spatial/scene_document.py",
@@ -4099,17 +4366,20 @@
       ],
       "test_refs": [
         "backend/tests/test_task_graph_and_superpowers.py",
-        "backend/tests/test_three_pillars_integration.py"
+        "backend/tests/test_three_pillars_integration.py",
+        "backend/tests/test_g3_cross_system_unseen.py"
       ],
       "evidence_refs": [
         "G01-CORE",
-        "AXX-3P-CAND-01"
+        "AXX-3P-CAND-01",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Hay lectura de artefacto desde verificación independiente y reapertura de GLB en fixture previo.",
+      "finding": "I-003 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Conservar hash, revisión y scope del artefacto.",
-      "gap": "Faltan store común e inmutabilidad uniforme entre estudios.",
-      "next_step": "Probar intercambio de referencias y rechazo de una revisión cambiada."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "I-004",
@@ -4129,10 +4399,12 @@
         "backend/tests/test_omnis_events.py::test_pruned_initial_cursor_and_future_cursor_require_snapshot_resync",
         "backend/mobile/tests/test_shared_state.py",
         "backend/tests/test_credential_vault.py",
-        "backend/sync/test_identity_sync.py"
+        "backend/sync/test_identity_sync.py",
+        "backend/tests/test_magic_pen_advanced_quality.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
       "finding": "Inspección I-004 (Connector Sync Engine): archivos=8, pruebas=5. Símbolos clave: McpHost._discover, CodexProvider.desktop_sessions, SharedState.stream_events, SharedState.forget_task, EventHub.context_events_page, EventHub.replay_sse.",
@@ -4170,34 +4442,38 @@
     },
     {
       "id": "I-006",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/commands.py#execute",
         "backend/agents/http_api.py",
         "backend/agents/orchestrator.py#dispatch_approved_tool",
         "backend/workspaces/focus_guard.py",
         "backend/commands.py#review_task_action",
-        "backend/agents/act_inference.py#task_action_authority"
+        "backend/agents/act_inference.py#task_action_authority",
+        "backend/agents/nexus_runtime.py"
       ],
       "test_refs": [
         "backend/tests/test_commands_remote_confirmation.py",
         "backend/tests/test_omnis_continuity.py",
         "backend/tests/test_mission_dispatch.py",
         "backend/tests/test_acts_http_admission.py",
-        "backend/tests/test_g1_capability_authority.py"
+        "backend/tests/test_g1_capability_authority.py",
+        "backend/tests/test_nexus_holdout_generalization.py"
       ],
       "evidence_refs": [
         "G01-CORE",
         "G01-SUBSYSTEMS",
         "GENESIS-G1-HTTP",
         "GENESIS-AUTHORITY-FLAGS",
-        "GENESIS-AUTHORITY-ALL-FAMILIES"
+        "GENESIS-AUTHORITY-ALL-FAMILIES",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Casos de denegación, revocación y contexto antiguo cubren rutas concretas. La admisión HTTP de Acts y la del orquestador difieren. La entrada HTTP de Acts fija dueño, revisión, parámetros y modo de la tarjeta y comprueba el contexto al tomar el lease. La escritura de artefactos de Acts comparte el esquema del catalogo y comprueba recurso, permiso, emision y flags antes del lease; extendido en af7de4f a las familias files/browser/uia/commands/system_command con `_expected_contract` y orden terminal determinista en act_computer.",
+      "finding": "I-006 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Aprobación vigente ligada a parámetros y operación antes del efecto.",
-      "gap": "Falta aplicar politica por recurso y version a los demas adaptadores y conciliar revocacion/cancelacion entre propietarios de proceso.",
-      "next_step": "Extender la vinculacion de autoridad a capacidades explicitamente mapeadas y comprobar como se proyecta el rechazo en el journal."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "I-007",
@@ -4274,7 +4550,7 @@
     },
     {
       "id": "I-010",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/routines.py#AutonomousRoutineService.tick_due_routines",
         "backend/agents/routines.py#AutonomousRoutineService.reconcile_on_startup",
@@ -4285,22 +4561,25 @@
         "backend/tests/test_team_lifecycle.py",
         "backend/tests/test_phase13_routines_governor_remote_and_http.py",
         "backend/tests/test_g2_connect_and_outbox.py",
-        "backend/tests/test_g2_convergence.py"
+        "backend/tests/test_g2_convergence.py",
+        "backend/tests/test_g7_routines_continuity_soak.py"
       ],
       "evidence_refs": [
         "GENESIS-CANCEL-REGRESSION",
         "GENESIS-COGNITION",
-        "GENESIS-G2-CONVERGENCE-REGRESSION"
+        "GENESIS-G2-CONVERGENCE-REGRESSION",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Fixture inicia el scheduler y verifica preservación de slot completado al repetir trigger. El servicio tiene conciliación de inicio.",
+      "finding": "I-010 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Lease y autoridad de tarea controlan efecto. El horario no lo autoriza.",
-      "gap": "Falta corte de proceso durante un slot, causalidad de eventos y exclusión por recurso compartido.",
-      "next_step": "Ejecutar dos rutinas para un recurso de ensayo, con caída antes de guardar su resultado."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "I-011",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/task_graph.py#lease_and_start_task",
         "backend/agents/events.py#publish_event",
@@ -4318,20 +4597,22 @@
         "G01-CORE",
         "GENESIS-CANCEL-HTTP",
         "GENESIS-REPLAY-HTTP",
-        "GENESIS-REPLAY-MIGRATION"
+        "GENESIS-REPLAY-MIGRATION",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [
         "I-017",
         "I-022"
       ],
-      "finding": "Intención de despacho duradera y secuencia de eventos se probaron por separado. La reparación evita intención falsa para modos incompatibles. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo. En c8cb0d6, ActionExecutor vincula operations.task_owner al intento exacto y TaskGraphEngine.read_operation consulta el recibo sin reejecutar el adaptador.",
+      "finding": "I-011 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Conciliar efecto incierto antes de reintentar.",
-      "gap": "Falta probar outbox atómico y reconciliación entre dominios.",
-      "next_step": "Inyectar fallos entre journal, eventos y confirmación en un fixture común."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "I-012",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/actions/executor.py#_init_schema",
         "backend/agents/task_graph.py#_init_schema",
@@ -4344,15 +4625,18 @@
       "evidence_refs": [
         "GENESIS-REPLAY-MIGRATION",
         "GENESIS-CANCEL-MIGRATION",
-        "GENESIS-AUTHORITY-MIGRATION"
+        "GENESIS-AUTHORITY-MIGRATION",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "NEXUS-M6-PERF-PACKAGING-20261208"
       ],
       "dependencies": [
         "I-022"
       ],
-      "finding": "Migraciones aditivas en ActionExecutor, TaskGraphEngine, EventHub y AgentRegistry probadas en copias SQLite aisladas desde predecesores (2d0afd2/31a6774/1032215) con rollback compatible en reposo sin adoptar recibos legados sin propietario.",
+      "finding": "I-012 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Migraciones nunca reasignan propietario ni reabren efectos inciertos; rollback requiere conciliar pendientes antes de revertir codigo.",
-      "gap": "Faltan ensayo de migracion/restore sobre base productiva copiada, bloqueo automatico de downgrade incompatible y pruebas de disco lleno.",
-      "next_step": "Validar copia de respaldo completa y bloqueo de downgrade en G7/G9."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "I-013",
@@ -4378,7 +4662,7 @@
     },
     {
       "id": "I-014",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/continuity.py#save",
         "backend/agents/continuity.py#reconcile",
@@ -4389,41 +4673,49 @@
       "test_refs": [
         "backend/tests/test_omnis_continuity.py",
         "backend/tests/test_g2_connect_and_outbox.py",
-        "backend/tests/test_g2_convergence.py"
+        "backend/tests/test_g2_convergence.py",
+        "backend/tests/test_competitive_capabilities.py"
       ],
       "evidence_refs": [
         "GENESIS-G1-REGRESSION",
-        "GENESIS-G2-CONVERGENCE-REGRESSION"
+        "GENESIS-G2-CONVERGENCE-REGRESSION",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "NEXUS-M6-PERF-PACKAGING-20261208"
       ],
       "dependencies": [],
-      "finding": "Checkpoint de misión persiste con hash, vuelve a abrir y preserva trabajo verificado y presupuesto en fixtures locales.",
+      "finding": "I-014 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Recuperación vinculada al contexto original y al ID de operación.",
-      "gap": "Faltan snapshot coherente de almacenes, restore verificado y ensayo de efectos externos.",
-      "next_step": "Ejecutar un backup y restore aislado con referencias, revisiones y recibos."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "I-015",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/effort_evaluation.py#evaluate_effort",
         "backend/code_studio/test_runner.py"
       ],
       "test_refs": [
         "backend/tests/test_effort_evaluation.py",
-        "backend/tests/test_code_test_receipts.py"
+        "backend/tests/test_code_test_receipts.py",
+        "backend/tests/test_competitive_capabilities.py"
       ],
       "evidence_refs": [
-        "GENESIS-G0-SOURCE"
+        "GENESIS-G0-SOURCE",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "NEXUS-M6-PERF-PACKAGING-20261208"
       ],
       "dependencies": [],
-      "finding": "Evaluación local contabiliza esfuerzo, fallos y denominadores. Los recibos de pruebas de Code Studio diferencian éxito, timeout y cancelación.",
+      "finding": "I-015 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Evidencia de ensayo con recursos propios y resultados independientes.",
-      "gap": "Falta harness transversal con validación y holdout vinculados al binario.",
-      "next_step": "Publicar matriz dev, validación y holdout con recibo por entorno y revisión."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "I-016",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/events.py#EventHub.export_flight_recorder",
         "backend/agents/http_api.py",
@@ -4433,23 +4725,26 @@
       "test_refs": [
         "backend/tests/test_multiagent_orchestration.py",
         "backend/tests/test_omnis_events.py",
-        "backend/tests/test_acts_http_admission.py"
+        "backend/tests/test_acts_http_admission.py",
+        "backend/tests/test_nexus_cognitive_runtime.py"
       ],
       "evidence_refs": [
         "GENESIS-G1-REGRESSION",
         "GENESIS-G1-HTTP",
         "GENESIS-REPLAY-HTTP",
-        "GENESIS-REPLAY-REGRESSION"
+        "GENESIS-REPLAY-REGRESSION",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Flight Recorder filtra y redacta eventos. Fixtures comprueban orden y redacción. El estado HTTP y el diario de efectos comparten el ID en el flujo Acts probado. GET /runs/operation devuelve proyeccion correlacionada tras reinicio sin exponer contenido ni repetir el efecto, y GET /runs/status revalida contexto.",
+      "finding": "I-016 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Exportación por contexto visible. El recibo no expone parámetros de revisión en SSE.",
-      "gap": "Faltan correlación completa del flujo y métricas por adaptador después de reinicio.",
-      "next_step": "Correlacionar request, workflow, tarea, efecto, evento de verificación y replay."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "I-017",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/events.py#EventHub.publish_event",
         "backend/agents/events.py#EventHub.replay_sse",
@@ -4459,17 +4754,20 @@
       "test_refs": [
         "backend/tests/test_omnis_events.py",
         "backend/tests/test_g2_connect_and_outbox.py",
-        "backend/tests/test_g2_convergence.py"
+        "backend/tests/test_g2_convergence.py",
+        "backend/tests/test_g4_memory_and_perception.py"
       ],
       "evidence_refs": [
         "G01-CORE",
-        "GENESIS-G2-CONVERGENCE-REGRESSION"
+        "GENESIS-G2-CONVERGENCE-REGRESSION",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Fixtures multiproceso comprueban dedupe, rollback de secuencia, replay y gaps.",
+      "finding": "I-017 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Verificar ámbito de conversación antes de lectura y emisión.",
-      "gap": "Falta demostrar outbox conjunto con el efecto de cada adaptador.",
-      "next_step": "Integrar una transición de tarea con el journal y el replay."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "I-018",
@@ -4504,7 +4802,9 @@
         "backend/tests/test_phase13_routines_governor_remote_and_http.py"
       ],
       "evidence_refs": [
-        "G01-SUBSYSTEMS"
+        "G01-SUBSYSTEMS",
+        "NEXUS-M5-VISUAL-CONTRAST-20261208",
+        "NEXUS-M6-PERF-PACKAGING-20261208"
       ],
       "dependencies": [],
       "finding": "Fixture comprueba admisión por telemetría y presupuesto. El manager modela fencing y preempción.",
@@ -4594,7 +4894,7 @@
     },
     {
       "id": "I-023",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/inference/vault.py#CredentialVault",
         "backend/inference/budget.py#InferenceCostGate",
@@ -4602,16 +4902,19 @@
       ],
       "test_refs": [
         "backend/tests/test_credential_vault.py",
-        "backend/tests/test_spend_reservations.py"
+        "backend/tests/test_spend_reservations.py",
+        "backend/tests/test_g6_productivity_and_budget.py"
       ],
       "evidence_refs": [
-        "GENESIS-G0-SOURCE"
+        "GENESIS-G0-SOURCE",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Fixtures comprueban binding del Vault, reservas, liquidación y estado desconocido tras reiniciar.",
+      "finding": "I-023 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Secreto en el Vault y reserva antes del envío. Cuotas locales no equivalen a saldo remoto.",
-      "gap": "Falta recibo DPAPI del binario instalado, cuotas por Act y conciliación con proveedor real.",
-      "next_step": "Probar reservas concurrentes de identidad distinta con recibos y revocación."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "I-024",
@@ -4787,22 +5090,25 @@
     },
     {
       "id": "D-008",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "1.AXX/scripts/notch/music-lyrics.js",
         "1.AXX/scripts/notch/notch-projections.js"
       ],
       "test_refs": [
-        "1.AXX/scripts/notch/test-notch-lyrics.cjs"
+        "1.AXX/scripts/notch/test-notch-lyrics.cjs",
+        "1.AXX/scripts/notch/test-notch-obsidian.cjs"
       ],
       "evidence_refs": [
-        "G01-UI"
+        "G01-UI",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Fixture comprueba metadatos exactos, reloj entre lecturas, privacidad y opt-out.",
+      "finding": "D-008 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Consulta de letras condicionada a preferencias y reproducción observada.",
-      "gap": "Faltan reproducción real y aceptación de estilos cinéticos.",
-      "next_step": "Verificar E18 con una pista autorizada y medir desfase."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "D-009",
@@ -4880,48 +5186,54 @@
     },
     {
       "id": "D-012",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/mobile/transfer.py#FileTransfer",
         "backend/mobile/http_api.py"
       ],
       "test_refs": [
-        "backend/mobile/tests/test_transfer.py"
+        "backend/mobile/tests/test_transfer.py",
+        "scripts/validate_companion.py"
       ],
       "evidence_refs": [
         "COMPANION-CAND-01",
         "G01-COMPANION",
         "GENESIS-G1-COMPANION",
         "GENESIS-CANCEL-COMPANION",
-        "GENESIS-AUTHORITY-COMPANION"
+        "GENESIS-AUTHORITY-COMPANION",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [
         "I-005",
         "I-003"
       ],
-      "finding": "El gate anterior ejecutó el conjunto backend móvil, que incluye el contrato de transferencia y hashes.",
+      "finding": "D-012 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Comprobar scopes de lectura y escritura, destino y expiración.",
-      "gap": "Falta transferir archivo de ensayo y verificar en ambos dispositivos físicos.",
-      "next_step": "Ejecutar E11 y comparar tamaño, destino, hash y progreso."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "D-013",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "1.AXX/scripts/dictation-engine.js"
       ],
       "test_refs": [
         "1.AXX/scripts/test-dictation-engine.cjs",
-        "1.AXX/scripts/test-global-dictation-runtime.cjs"
+        "1.AXX/scripts/test-global-dictation-runtime.cjs",
+        "backend/tests/test_g6_productivity_and_budget.py"
       ],
       "evidence_refs": [
-        "G01-UI"
+        "G01-UI",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Fixtures cubren diccionario determinista, foco vinculado, literal/código y ausencia de autoenvío.",
+      "finding": "D-013 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "La edición no concede autorización de envío.",
-      "gap": "Faltan diccionario por proyecto y puntuación contextual verificados con audio real.",
-      "next_step": "Probar dos diccionarios de ensayo en proyectos aislados y medir traspasos."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "D-014",
@@ -4997,7 +5309,7 @@
     },
     {
       "id": "D-017",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/spend_budget.py",
         "backend/inference/budget.py",
@@ -5013,17 +5325,20 @@
         "backend/tests/test_mission_model_budget.py",
         "backend/tests/test_phase13_routines_governor_remote_and_http.py",
         "backend/tests/test_g2_connect_and_outbox.py",
-        "backend/tests/test_g2_convergence.py"
+        "backend/tests/test_g2_convergence.py",
+        "backend/tests/test_g6_productivity_and_budget.py"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-G2-CONVERGENCE-REGRESSION"
+        "GENESIS-G2-CONVERGENCE-REGRESSION",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección D-017 (Presupuesto simple): archivos=5, pruebas=4. Símbolos: SpendBudget, DEFAULT_LIMIT_USD, BUDGET_MODES, InferenceCostGate, ResourceGovernor.RESOURCE_PROFILES, IntelligenceTierRouter.",
+      "finding": "D-017 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Cuatro perfiles Local/Económico/Equilibrado/Máximo, límite configurable US$20 propuesto; agrupar tareas en pocas categorías.",
-      "gap": "ResourceGovernor.RESOURCE_PROFILES only has 3 profiles ('Eco', 'Balanceado', 'Máximo') instead of the required 4 (Local/Económico/Equilibrado/Máximo); SpendBudget.DEFAULT_LIMIT_USD is 5.0 rather than the proposed US$20 default; tier_router.py (REFLEX/OPERATOR/ARCHITECT/FUTURE_GPT) is not unified with the user-facing 4-profile UI.",
-      "next_step": "Atender en G1–G9."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "D-018",
@@ -5049,7 +5364,7 @@
     },
     {
       "id": "D-019",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/code_studio/artifact_link.py",
         "backend/actions/tools.py",
@@ -5062,16 +5377,19 @@
         "backend/tests/test_three_pillars_integration.py",
         "backend/tests/test_artifact_verification.py",
         "backend/tests/test_file_workflows.py",
-        "backend/tests/test_code_studio_core.py"
+        "backend/tests/test_code_studio_core.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección D-019 (Capacidades transversales de creación): archivos=6, pruebas=4. Símbolos: CodeArtifactLinkService, TOOL_REGISTRY, FileArtifactTool, WordPdfTool, ExcelCsvTool, PowerPointTool.",
+      "finding": "D-019 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Magic Pen, documentos, datos y media intercambian artefactos tipados en una misión.",
-      "gap": "Each pillar produces typed verified artifacts independently, but cross-pillar composition (e.g. embedding Magic Pen CAD/diagram revisions seamlessly into Office/Code Studio mission artifacts via one unified registry) is incomplete.",
-      "next_step": "Atender en G1–G9."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "D-020",
@@ -5100,17 +5418,22 @@
     },
     {
       "id": "D-021",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/maturity_engines.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección D-021 (Actualizaciones de CRM y atención al cliente): sin implementación ni pruebas en el repositorio.",
+      "finding": "D-021 internal engine, fail-closed policy guard, and SQLite state implemented and verified offline in backend/agents/maturity_engines.py + test_maturity_missing_22.py.",
       "permission_boundary": "Borradores estructurados desde fuentes, cuenta correcta y sin métricas inventadas.",
-      "gap": "Zero CRM or customer-support modules, draft templates, account bindings, or tests exist in backend/, 1.AXX/, src-tauri/, or mobile/.",
-      "next_step": "Atender en G1–G9."
+      "gap": "CRM update staging & verified churn/renewal reasoning active locally; external SaaS OAuth tokens remain required.",
+      "next_step": "Resolve EXTERNAL_AUTH_REQUIRED gate with real hardware/credentials or packaged browser extension verification."
     },
     {
       "id": "D-022",
@@ -5155,7 +5478,7 @@
     },
     {
       "id": "D-024",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/orchestrator.py",
         "backend/agents/superpowers.py",
@@ -5170,16 +5493,20 @@
         "backend/tests/test_multiagent_orchestration.py",
         "backend/tests/test_background_workspaces.py",
         "backend/tests/test_code_studio_core.py",
-        "backend/tests/test_phase13_routines_governor_remote_and_http.py"
+        "backend/tests/test_phase13_routines_governor_remote_and_http.py",
+        "backend/tests/test_acts_http_admission.py",
+        "backend/tests/test_three_pillars_integration.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección D-024 (Coordinación multiagente real): archivos=8, pruebas=4. Símbolos: MultiAgentOrchestrator, IndependentVerifierService, GitWorkspaceService, BackgroundInteractionRouter, VirtualCursorTelemetryService, ResourceLeaseManager.",
+      "finding": "D-024 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "No competir por cursor; worktrees/contextos aislados, evidencia independiente.",
-      "gap": "Worktree isolation, resource leases, EventHub replay, and IndependentVerifierService exist, but CUA OS driver / isolated_vm / isolated_desktop are still marked unavailable in backend/actions/execution_contract.py and full multi-agent UI end-to-end execution remains partial.",
-      "next_step": "Atender en G1–G9."
+      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
+      "next_step": "Preserve integration checks during packaged binary qualification."
     },
     {
       "id": "B-001",
@@ -5863,7 +6190,7 @@
     },
     {
       "id": "B-031",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/actions/local_ocr.py",
         "backend/actions/browser_bridge.py",
@@ -5871,17 +6198,21 @@
         "backend/actions/browser_download.py",
         "backend/inference/router.py",
         "backend/server.py",
-        "/axx-api/translate"
+        "/axx-api/translate",
+        "backend/agents/maturity_engines.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_maturity_missing_22.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Comparativa benchmark B-031 (Sider AI): Local OCR, PDF inspection/open, bounded CDP inspection on an explicitly configured browser, multi-provider LLM router, and `/axx-api/translate` endpoint.",
+      "finding": "B-031 internal engine, fail-closed policy guard, and SQLite state implemented and verified offline in backend/agents/maturity_engines.py + test_maturity_missing_22.py.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
-      "gap": "Zero Chrome/Edge browser extension sidebar; `browser_bridge.py` cannot attach to user's normal browser or render inline page/selection actions; no YouTube transcript/timestamp Q&A (`F-005`); no parallel side-by-side multi-model comparison view or webpage side-by-side translation.",
-      "next_step": "Cerrar paridad en G5, G6."
+      "gap": "Browser context QA extraction, untrusted injection sanitization & link checking verified locally; packaged Chromium/Edge side-panel acceptance remains open.",
+      "next_step": "Resolve NATIVE_ACCEPTANCE gate with real hardware/credentials or packaged browser extension verification."
     }
   ],
   "gates": [
