@@ -54,6 +54,7 @@ class MultiAgentOrchestrator:
         command_service=None,
         act_authority=None,
         feature_flags=None,
+        focus_guard=None,
     ):
         self.task_graph = task_graph
         self.event_hub = event_hub
@@ -63,6 +64,7 @@ class MultiAgentOrchestrator:
         self.command_service = command_service
         self.act_authority = act_authority
         self.feature_flags = feature_flags
+        self.focus_guard = focus_guard
         self.handoffs: dict[str, dict[str, Any]] = {}
         self.pending_approvals: dict[str, dict[str, Any]] = {}
         self._approval_lock = threading.RLock()
@@ -458,11 +460,42 @@ class MultiAgentOrchestrator:
             if card['tool_name'] == 'file_artifact_writer':
                 expected_artifact = (contract['target'], contract['version'])
             expected_contract = (card['tool_name'], contract['version'], canonical(contract['inputs']))
-            return self.task_graph.dispatch_task_via_executor(
-                task_id, lease_id=lease_id, operation_id=operation_id, delivery_mode=mode,
-                _approval_gate=self._approval_lock, _validate_admission=validate_admission,
-                _expected_artifact=expected_artifact, _expected_contract=expected_contract,
-            )
+            host_lease = None
+            if mode == 'foreground' and self.focus_guard is not None:
+                fg_policy = 'ask'
+                if self.act_authority is not None:
+                    fg_policy = ((self.act_authority.registry.get_profile(card['agent_id']).get('workspace') or {}).get('foreground_policy') or 'ask')
+                if fg_policy in ('isolated_only', 'deny'):
+                    self.focus_guard.evaluate_foreground_request(
+                        foreground_policy=fg_policy,
+                        owner_run_id=node['run_id'],
+                    )
+                busy, busy_reason = self.focus_guard.is_human_busy()
+                if busy:
+                    raise ApprovalRequiredPendingError(f'Foreground host busy ({busy_reason}); dispatch paused')
+                if fg_policy == 'ask':
+                    host_lease = self.focus_guard.lease_manager.acquire_lease(
+                        lease_id=f'host-fg-{operation_id}',
+                        owner_run_id=node['run_id'],
+                        resource_type='host_input',
+                        resource_key=self.focus_guard.host_resource_key,
+                    )
+                    self.focus_guard.grant_explicit_foreground_approval(operation_id)
+                    self.focus_guard.evaluate_foreground_request(
+                        foreground_policy='ask',
+                        owner_run_id=node['run_id'],
+                        fencing_token=host_lease['fencing_token'],
+                        approval_token=operation_id,
+                    )
+            try:
+                return self.task_graph.dispatch_task_via_executor(
+                    task_id, lease_id=lease_id, operation_id=operation_id, delivery_mode=mode,
+                    _approval_gate=self._approval_lock, _validate_admission=validate_admission,
+                    _expected_artifact=expected_artifact, _expected_contract=expected_contract,
+                )
+            finally:
+                if host_lease is not None:
+                    self.focus_guard.lease_manager.release_lease(host_lease['lease_id'])
 
     def dispatch_approved_tool(
         self,

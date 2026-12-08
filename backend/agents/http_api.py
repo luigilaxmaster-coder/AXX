@@ -146,6 +146,8 @@ class EvolutionHttpRuntime:
         if self.magic_pen is not None:
             self.magic_pen.live_guide = self.live_guide
         self.governor = ResourceGovernor(self.db_path)
+        self.leases = ResourceLeaseManager(self.db_path)
+        self.focus_guard = AttentionGuardian(self.leases)
         context_enabled = lambda: self.flags.is_enabled('omnis_core_v1')
         self.acts = ActInferenceService(self.registry, self.event_hub, governor=self.governor,
                                         context_enabled=context_enabled)
@@ -159,7 +161,11 @@ class EvolutionHttpRuntime:
             command_service=self.command_service,
             act_authority=self.acts,
             feature_flags=self.flags,
+            focus_guard=self.focus_guard,
         )
+        if self.command_service is not None:
+            self.command_service.focus_guard = self.focus_guard
+            self.command_service.event_hub = self.event_hub
         self.routines = AutonomousRoutineService(
             self.db_path,
             dispatcher=self._dispatch_routine,
@@ -168,8 +174,6 @@ class EvolutionHttpRuntime:
             governor=self.governor,
         )
 
-        self.leases = ResourceLeaseManager(self.db_path)
-        self.focus_guard = AttentionGuardian(self.leases)
         self.browsers = BrowserSessionManager(self.leases, profiles_root=self.base_dir / 'browser_profiles')
         self.vms = IsolatedVMProvider(self.leases, allow_simulated_sandbox=allow_simulated_sandbox)
         self.cursors = VirtualCursorTelemetryService()
@@ -711,10 +715,19 @@ class EvolutionHTTP:
         self.rt.acts.record(conversation_id, request_id, {'act_id': changeset['agent_id']}, 'handoff.created',
                             {'kind': 'act_review', 'to_agent_id': reviewer, 'changeset_id': changeset_id})
         self.rt.acts.begin_execution(reviewer, request_id)
+        result = None
         try:
             result, model = self._infer_act(act, envelope, conversation_id)
         finally:
-            self.rt.acts.end_execution(reviewer, request_id)
+            self.rt.acts.end_execution(
+                reviewer,
+                request_id,
+                **self.rt.acts.usage_from_result(
+                    result,
+                    default_provider=act.get('provider_name') or 'local',
+                    default_model=act.get('model') or 'default',
+                ),
+            )
         if model is None or not model['model_verified']:
             raise ActInferenceError('MODEL_MISMATCH' if model else result.get('error', {}).get('code', 'UPSTREAM_ERROR'),
                                     'El revisor no respondió con su propio modelo.')
@@ -1233,8 +1246,15 @@ class EvolutionHTTP:
                     **step_extra,
                 })
             finally:
-                self.rt.acts.end_execution(act_id, req_id, provider=resolved.get('provider_name') or 'local',
-                                           model=resolved.get('model') or 'default')
+                self.rt.acts.end_execution(
+                    act_id,
+                    req_id,
+                    **self.rt.acts.usage_from_result(
+                        result,
+                        default_provider=resolved.get('provider_name') or 'local',
+                        default_model=resolved.get('model') or 'default',
+                    ),
+                )
 
         self.rt.event_hub.publish_event(
             conversation_id=conversation_id,

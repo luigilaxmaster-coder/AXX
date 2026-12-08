@@ -190,10 +190,19 @@ class ActComputerRunner:
         envelope = {'provider_name': '', 'model': '', 'task': 'chat', 'request_id': request_id, 'generation': {'max_tokens': 400},
                     'messages': [{'role': 'system', 'content': COMPUTER_POLICY}, {'role': 'user', 'content': user}]}
         self.rt.acts.begin_execution(run['act_id'], request_id)
+        result = None
         try:
             result, model = self.infer(act, envelope, run['conversation_id'], run['_cancel'])
         finally:
-            self.rt.acts.end_execution(run['act_id'], request_id)
+            self.rt.acts.end_execution(
+                run['act_id'],
+                request_id,
+                **self.rt.acts.usage_from_result(
+                    result,
+                    default_provider=act.get('provider_name') or 'local',
+                    default_model=act.get('model') or 'default',
+                ),
+            )
         if not result.get('ok') or model is None or not model.get('model_verified'):
             raise ValueError('El Act no respondió con su propio modelo verificado; AXX no ejecuta gestos sin esa verificación.')
         run['model'] = model.get('served_model') or model.get('responder_model') or act.get('model')

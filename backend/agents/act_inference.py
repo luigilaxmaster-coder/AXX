@@ -102,6 +102,45 @@ class ActInferenceService:
         with self._lock:
             return {aid: len(runs) for aid, runs in self._active_by_act.items() if runs}
 
+    def _persisted_act_spend(self, act_id: str) -> float:
+        if self.governor is None:
+            return 0.0
+        with self.governor.lock, self.governor._connect() as db:
+            row = db.execute(
+                'SELECT COALESCE(SUM(cost_usd), 0.0) AS total FROM cost_ledger WHERE agent_id=?',
+                (act_id,),
+            ).fetchone()
+            return float(row['total']) if row else 0.0
+
+    @staticmethod
+    def usage_from_result(
+        result: dict[str, Any] | None,
+        *,
+        default_provider: str = 'local',
+        default_model: str = 'default',
+    ) -> dict[str, Any]:
+        res = result if isinstance(result, dict) else {}
+        usage = res.get('usage') if isinstance(res.get('usage'), dict) else {}
+        budget = res.get('budget') if isinstance(res.get('budget'), dict) else {}
+        route = res.get('route') if isinstance(res.get('route'), dict) else {}
+        in_tok = int(usage.get('input_tokens') or usage.get('prompt_tokens') or 0)
+        out_tok = int(usage.get('output_tokens') or usage.get('completion_tokens') or 0)
+        if 'charged_micro_usd' in budget:
+            cost_usd = float(budget['charged_micro_usd']) / 1_000_000.0
+        elif 'charged_usd' in budget:
+            cost_usd = float(budget['charged_usd'])
+        elif 'cost_usd' in usage:
+            cost_usd = float(usage['cost_usd'])
+        else:
+            cost_usd = 0.0
+        return {
+            'input_tokens': max(0, in_tok),
+            'output_tokens': max(0, out_tok),
+            'cost_usd': max(0.0, cost_usd),
+            'provider': str(route.get('provider') or route.get('provider_name') or default_provider or 'local'),
+            'model': str(route.get('configured_model') or route.get('model') or default_model or 'default'),
+        }
+
     def begin_execution(self, act_id: str, run_id: str, *, job_class: str = 'interactive_chat') -> dict[str, Any]:
         profile = self.registry.get_profile(act_id)
         if not profile['enabled'] or profile.get('draining'):
@@ -113,7 +152,8 @@ class ActInferenceService:
             current = self._active_by_act.setdefault(act_id, set())
             if run_id not in current and len(current) >= max_jobs:
                 raise ActInferenceError('ACT_CONCURRENCY_LIMIT', f'El Act alcanzó su límite de {max_jobs} trabajos simultáneos.')
-            if max_cost > 0 and self._spend_by_act.get(act_id, 0.0) >= max_cost:
+            spent = max(self._spend_by_act.get(act_id, 0.0), self._persisted_act_spend(act_id))
+            if max_cost > 0 and spent >= max_cost:
                 raise ActInferenceError('ACT_BUDGET_EXCEEDED', f'El Act alcanzó su presupuesto ({max_cost:.2f} USD).')
             if self.governor is not None:
                 admission = self.governor.evaluate_job_admission(job_class)

@@ -239,6 +239,8 @@ class CommandService:
         self.dispatch_guard = None
         self.channel_guard = None
         self.mission_guard = None
+        self.focus_guard = None
+        self.event_hub = None
         self.change_revision = 0
         self.lock = threading.RLock()
         self.execution_gate = threading.Lock()
@@ -878,7 +880,7 @@ class CommandService:
             "SELECT 1 FROM chat_conversations WHERE id=? AND mode='unrestricted' AND archived=0",
             (conversation_id,)).fetchone())
 
-    def prepare(self, command_id, inputs, source='text', operation_id=None, *, conversation_id=None, command_mode=None, delivery_mode=None, memory_scope=None, memory_context_id=None, _memory_dependencies=(), _document_references=(), channel='desktop'):
+    def prepare(self, command_id, inputs, source='text', operation_id=None, *, conversation_id=None, command_mode=None, delivery_mode=None, memory_scope=None, memory_context_id=None, _memory_dependencies=(), _document_references=(), channel='desktop', correlation_id=None):
         if channel not in ('desktop', 'model', 'telegram', 'mobile'):
             raise ValueError('Canal de comandos inválido')
         if command_mode == 'unrestricted' and channel != 'desktop':
@@ -897,6 +899,8 @@ class CommandService:
             raise ValueError('El comando documental no tiene modo ejecutable.')
         if command_id == 'axx.shell.powershell' and source != 'text':
             raise ValueError('Escribe el script PowerShell y revisa su aprobación.')
+        if correlation_id is not None and (not isinstance(correlation_id, str) or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,160}', correlation_id)):
+            raise ValueError('correlation_id inválido')
         op_id = str(uuid.uuid4()) if operation_id is None else operation_id
         if not isinstance(op_id, str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', op_id):
             raise ValueError('operation_id inválido')
@@ -972,6 +976,8 @@ class CommandService:
                       'state': state, 'requires_approval': approval, 'postconditions_passed': False,
                       'evidence': {}, 'output': None, 'cancel_requested': False,
                       'error': None if enabled else {'code': 'NOT_IMPLEMENTED', 'message': command['blocked_reason']}}
+            if correlation_id is not None:
+                result['correlation_id'] = correlation_id
             if command_id in compensation.COMMAND_ACTIONS:
                 result['source_operation_id'] = inputs['source_operation_id']
             if selected_scope is not None: result['memory_scope'] = selected_scope
@@ -1157,6 +1163,10 @@ class CommandService:
                                 leases.enter_context(self.mission_guard(operation_id) or nullcontext())
                             except ValueError as exc:
                                 raise ActionExecutionError(str(exc)) from exc
+                        if current.get('delivery_mode') == 'foreground' and self.focus_guard is not None:
+                            busy, reason = self.focus_guard.is_human_busy()
+                            if busy:
+                                raise ActionExecutionError(f'FOREGROUND_BUSY: {reason}')
                         try:
                             self._assert_memory_scope(current)
                         except ValueError as exc:

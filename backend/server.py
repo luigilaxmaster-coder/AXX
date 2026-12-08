@@ -869,7 +869,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 if set(body) - {'model', 'stream', 'axx_task', 'messages', 'temperature', 'max_tokens', 'tools',
                                 'request_id', 'conversation_id', 'deadline_ms', 'sensitivity',
                                 'provider', 'allow_fallback', 'mode', 'provider_name', 'selection_mode', 'memory_scope', 'memory_context_id', 'axx_tools',
-                                'act_id', 'act_revision', 'mobile_device_id', 'live_context'}:
+                                'act_id', 'act_revision', 'mobile_device_id', 'live_context', 'subsystem', 'tier_override'}:
                     raise ValueError('Unsupported chat fields')
                 if 'mobile_device_id' in body and self.request_channel != 'mobile':
                     raise ValueError('Unsupported chat fields')
@@ -887,6 +887,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 for key in ('request_id', 'conversation_id', 'deadline_ms', 'sensitivity', 'selection_mode'):
                     if key in body:
                         envelope[key] = body[key]
+                tier_choice = None
                 act = acts = None
                 act_exec_id = None
                 if 'act_id' in body:
@@ -901,7 +902,25 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     acts.record(captured_memory['memory_context_id'] or body.get('conversation_id'), body.get('request_id'), act, 'run.started',
                                 {'requested_provider': act['provider_name'], 'requested_model': act['model'],
                                  'selection_mode': act['selection_mode'], 'revision': act['revision']})
+                elif envelope.get('selection_mode') == 'tier':
+                    evolution = getattr(self.server, 'evolution_runtime', None)
+                    if evolution is None:
+                        raise ValueError('IntelligenceTierRouter is unavailable')
+                    tier_choice = evolution.tier_router.resolve(
+                        str(body.get('subsystem') or 'chat'),
+                        (self.adapter.config if self.adapter is not None else {'providers': []}),
+                        mission_id=captured_memory['task_id'],
+                        operation_id=body.get('request_id'),
+                        tier_override=body.get('tier_override'),
+                    )
+                    if tier_choice.get('remote_inference'):
+                        if not tier_choice.get('provider_name') or not tier_choice.get('model'):
+                            raise ValueError(f"Tier {tier_choice['tier']} has no enabled provider configured")
+                        envelope['provider_name'] = tier_choice['provider_name']
+                        envelope['model'] = tier_choice['model']
+                        envelope['selection_mode'] = 'manual'
                 context_lease = None
+                result = None
                 try:
                     tool_catalog = {}
                     tool_status = None
@@ -936,7 +955,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     omnis_rt = getattr(self.server, 'evolution_runtime', None)
                     if act is None and envelope.get('task') == 'chat':
                         op_ctx = chat_tools.build_operational_context(
-                            self.adapter.config,
+                            (self.adapter.config if self.adapter is not None else {'providers': []}),
                             envelope,
                             omnis_runtime=omnis_rt,
                             tool_names=list(tool_catalog.keys()),
@@ -958,12 +977,23 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                 'requested_provider_name': envelope.get('provider_name'), 'requested_model': envelope.get('model'),
                                 'model_calls': 0, 'upstream_attempts': 0, 'attempt_budget_used': 0,
                                 'source': local_answer['source'], 'kind': local_answer['kind']}}
+                    elif tier_choice is not None and not tier_choice.get('remote_inference'):
+                        request_id = envelope.get('request_id') or uuid.uuid4().hex
+                        if not isinstance(request_id, str) or not 1 <= len(request_id) <= 128:
+                            raise ValueError('Invalid request identity')
+                        result = {'ok': True, 'request_id': request_id,
+                            'message': {'role': 'assistant', 'content': 'Modo REFLEX determinista activo: sin inferencia remota ni llamadas a modelos.'},
+                            'route': {'provider_name': 'axx-reflex', 'model': tier_choice['model'], 'cognitive_level': 'REFLEX',
+                                'tier': tier_choice, 'remote_inference': False,
+                                'model_calls': 0, 'upstream_attempts': 0, 'attempt_budget_used': 0}}
                     else:
                         result = self.adapter.route(envelope, **({
                         'cancel_event': context_lease['cancel_event'], 'source_policy': context_lease['source_policy']
                         } if context_lease else {}), **({'budget_context': {'priority': 'human', 'subsystem': 'chat',
                             **({'mission_id': captured_memory['task_id']} if captured_memory['task_id'] else {})}}
                             if getattr(self.adapter, 'cost_gate', None) is not None else {}))
+                        if tier_choice is not None and isinstance(result.get('route'), dict):
+                            result['route']['tier'] = tier_choice
                     self._check_memory(captured_memory)
                     if context_lease:
                         context_lease['validate']()
@@ -1118,8 +1148,15 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     if context_lease:
                         context_lease['release']()
                     if act is not None and acts is not None and act_exec_id is not None:
-                        acts.end_execution(act['act_id'], act_exec_id, provider=act.get('provider_name') or 'local',
-                                           model=act.get('model') or 'default')
+                        acts.end_execution(
+                            act['act_id'],
+                            act_exec_id,
+                            **acts.usage_from_result(
+                                result,
+                                default_provider=act.get('provider_name') or 'local',
+                                default_model=act.get('model') or 'default',
+                            ),
+                        )
             elif path == '/axx-api/chat/cancel':
                 request_id = body.get('request_id')
                 if not isinstance(request_id, str):
@@ -1374,7 +1411,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     return
                 fields = {
                     'resolve': {'text', 'source', 'context', 'project_id'},
-                    'prepare': {'command_id', 'inputs', 'source', 'operation_id', 'conversation_id', 'command_mode', 'delivery_mode'},
+                    'prepare': {'command_id', 'inputs', 'source', 'operation_id', 'conversation_id', 'command_mode', 'delivery_mode', 'correlation_id'},
                     'execute': {'operation_id', 'approved'},
                     'cancel': {'operation_id'},
                     'reconcile': {'operation_id'},
@@ -1428,7 +1465,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                             body['command_mode'] = stored_mode
                     result = self.commands.prepare(body.get('command_id'), body.get('inputs', {}),
                         body.get('source', 'text'), body.get('operation_id'), conversation_id=body.get('conversation_id'), command_mode=body.get('command_mode'), delivery_mode=body.get('delivery_mode'),
-                        channel=self.request_channel,
+                        channel=self.request_channel, correlation_id=body.get('correlation_id'),
                         **{key:copy.deepcopy(body[key]) for key in ('memory_scope','memory_context_id') if key in body})
                 elif action == 'execute':
                     result = self.commands.execute(body.get('operation_id'), body.get('approved', False))
