@@ -690,5 +690,13 @@
     return res;
   };
   window.addEventListener('beforeunload', event => { if ([...tabs.values()].some(tab => tab.dirty)) { event.preventDefault(); event.returnValue = ''; } });
-  Axx.codeStudio = {flushDrafts:() => Promise.all([...tabs.values()].filter(t=>!t.read_only_degraded).map(t=>persistDraft(t))),open:() => entry.click(), close:() => { if (!host.hidden) setOpen(false); }, openFile, browse, teamWork, showTeamResult, showGuide, get activeFile(){const t=tabs.get(active);return t&&!t.read_only_degraded?t:null;}, get editor(){return editor;}, get diffEditor(){return diffEditor;}, get tabs(){return tabs;}};
+  function insertDictatedText(text) {
+    if (!editor || host.hidden || !active || typeof text !== 'string' || !text) return false;
+    const sel = editor.getSelection();
+    if (!sel) return false;
+    editor.executeEdits('axx.dictation', [{ range: sel, text, forceMoveMarkers: true }]);
+    editor.focus();
+    return true;
+  }
+  Axx.codeStudio = {flushDrafts:() => Promise.all([...tabs.values()].filter(t=>!t.read_only_degraded).map(t=>persistDraft(t))),open:() => entry.click(), close:() => { if (!host.hidden) setOpen(false); }, openFile, browse, teamWork, showTeamResult, showGuide, insertDictatedText, get activeFile(){const t=tabs.get(active);return t&&!t.read_only_degraded?t:null;}, get editor(){return editor;}, get diffEditor(){return diffEditor;}, get tabs(){return tabs;}};
 })(window.Axx);
