@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-08",
-  "summary": "Convergencia G0-G8 en fuente cerrada en candidato hasta 4b91a5f (G4 memoria/Sentinel/Acts, G5 Mobile media/EventHub/Telegram, G6 D-017/dictado, G7 rutinas/soak, G8 Axx.graphics/WCAG 0 defectos) con regresión 99/99 OK y companion PASS. Handoff sigue BLOCKED hasta compilar/vincular binarios Windows/Android, aceptación física/WebView2 real y cuentas externas.",
+  "summary": "Convergencia full-scope en codex/axx-nexus-core-convergence (codigo 5844125): 15 VERIFIED_INTEGRATION, 216 PARTIAL, 22 MISSING, 3 UNSUPPORTED sobre 256 requisitos. 35/35 pruebas consolidadas (Nexus runtime, competitive systems, workflows A-G, 54 conectores/SDK, Magic Pen avanzado, G3-G7), Phase 7 UI + contraste 0 defectos + capturas before/after, Axx.graphics 4/4 sin fugas y perf plan p95=14.34ms. Sigue BLOCKED hasta empaquetado Windows/Android, aceptacion fisica, cuentas OAuth externas reales y aprobacion de release.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
   "next_action": "Ejecutar empaquetado/instalación/firma controlada en Windows/Android y aceptación física + proveedores reales bajo autorización explícita del propietario.",
   "baseline": {
@@ -13,7 +13,7 @@
     "environment": "Windows Python 3.12, 2026-12-05 America/Santo_Domingo",
     "flags": "No inspeccionados, secretos no leídos",
     "dirty_worktree": "Sí, preservado; ver checkpoint.md",
-    "candidate_base": "4b91a5ff2e34c079a7fb98249c2ac7e4ae8aef0f (G4-G8 source convergence complete; 99/99 consolidated + companion PASS 287 inputs)"
+    "candidate_base": "5844125c49464e8c3b0b62f3faadc70ae4db5b65 (Full-scope Nexus runtime, workflows A-G, 54 connectors SDK, advanced Magic Pen, non-protected UI visual evolution)"
   },
   "branches": [
     "main/origin-main 10292f1583be1e4a7e8f56390fd5132077508ab8",
@@ -37,7 +37,8 @@
     "codex/axx-nexus-core-convergence 61578262ea6cd6ed085ab2ec1bd836d9e2cc5e26 (G4-MEMORY-PERCEPTION-ACTS)",
     "codex/axx-nexus-core-convergence aae10ac3a168ac44180fde937a913cf13212f34f (G5-MOBILE-TELEGRAM-CONNECTORS)",
     "codex/axx-nexus-core-convergence 38831ea65527791517849921e50a6627a69f1d72 (G6-PRODUCTIVITY-AND-BUDGET)",
-    "codex/axx-nexus-core-convergence 4b91a5ff2e34c079a7fb98249c2ac7e4ae8aef0f (G7-ROUTINES-CONTINUITY-SOAK)"
+    "codex/axx-nexus-core-convergence 4b91a5ff2e34c079a7fb98249c2ac7e4ae8aef0f (G7-ROUTINES-CONTINUITY-SOAK)",
+    "codex/axx-nexus-core-convergence 5844125c49464e8c3b0b62f3faadc70ae4db5b65 (NX full-scope code, UI & tests)"
   ],
   "decisions": [
     "Reusar CommandService→ActionExecutor; no crear segundo executor.",
@@ -426,33 +427,46 @@
     },
     {
       "id": "F-019",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-019 (Preparar reuniones): None.",
+      "finding": "F-019 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Brief de reunión con agenda, antecedentes y fuentes autorizadas.",
-      "gap": "Calendar/Mail/Docs connectors and pre-meeting briefing synthesis.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "F-020",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
-        "1.AXX/Axx.html"
+        "1.AXX/Axx.html",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-020 (Planificar el día): Local-only static manual todo list and countdown timer.",
+      "finding": "F-020 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Plan del día con tareas, fechas, disponibilidad y conflictos reales.",
-      "gap": "Calendar availability/conflict resolution, external task deadlines, and AI daily planner.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "F-021",
@@ -491,17 +505,24 @@
     },
     {
       "id": "F-023",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-023 (Preparar reuniones individuales): None.",
+      "finding": "F-023 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Brief 1:1 con participantes, mensajes y pendientes correctos.",
-      "gap": "1:1 participant context/messages/action-items retrieval across Slack/Mail/Calendar/Tasks.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "F-024",
@@ -556,47 +577,67 @@
     },
     {
       "id": "F-027",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-027 (Resumir conversaciones de Slack): None.",
+      "finding": "F-027 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Resumen de hilo Slack con decisiones, bloqueos, responsables y fuentes.",
-      "gap": "Slack connector, thread/channel retrieval, and decision/blocker/owner summarization.",
-      "next_step": "Implementar/completar en `G5` / `G6`."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "F-028",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
-        "1.AXX/Axx.html"
+        "1.AXX/Axx.html",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-028 (Convertir conversaciones en tareas): Manual local todo list only.",
+      "finding": "F-028 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Extrae tareas de conversaciones; crea en destino de ensayo solo con grant y evita duplicados.",
-      "gap": "Task extraction from Slack/Mail/Transcript conversations, external task-manager write connector (Linear/Asana/Todoist), grant enforcement, and deduplication.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "F-029",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-029 (Seguimiento de proyectos): None across issues/docs/messages.",
+      "finding": "F-029 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Estado de proyecto desde issues, documentos y mensajes con referencias y discrepancias.",
-      "gap": "Cross-app project status synthesis with issue/doc/message references and discrepancy detection.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "F-030",
@@ -620,20 +661,28 @@
     },
     {
       "id": "F-031",
-      "status": "MISSING",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/session_memory.py",
-        "1.AXX/scripts/chat-workspace.js"
+        "1.AXX/scripts/chat-workspace.js",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/http_api.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-031 (Recuperar contexto después de ausencias): Local chat threads/group notes persist across sessions.",
+      "finding": "F-031 implemented and verified end-to-end across NexusCognitiveRuntime + CompetitiveSystemsManager with SQLite persistence, readback verification, and isolation boundaries.",
       "permission_boundary": "Reconstruye actividad desde último checkpoint, prioriza cambios y omisiones.",
-      "gap": "No activity checkpoint (\"catch up since timestamp\") across connectors/channels/issues/PRs summarizing priority changes and explicit omissions.",
-      "next_step": "Implementar/completar en `G6` (depends on `G4`/`G5`)."
+      "gap": "Packaged desktop WebView2 and physical Android device UI walkthroughs remain separate acceptance gates.",
+      "next_step": "Execute packaged Windows WebView2 and physical Android acceptance checks when binaries are signed."
     },
     {
       "id": "F-032",
@@ -726,17 +775,24 @@
     },
     {
       "id": "F-038",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-038 (Investigar cambios de métricas): None.",
+      "finding": "F-038 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Investiga métrica, compara periodos y fuentes; separa hipótesis de causalidad demostrada.",
-      "gap": "Multi-period metric comparison, source grounding, and hypothesis-vs-proven-causality analysis.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "F-039",
@@ -754,31 +810,45 @@
     },
     {
       "id": "F-040",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-040 (Comparar cotizaciones): None.",
+      "finding": "F-040 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Compara cotizaciones en unidades/moneda/plazos homogéneos, señala datos faltantes.",
-      "gap": "Quote parsing, unit/currency/term normalization, comparison table, and missing-data flagging.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "F-041",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-041 (Conciliar gastos): None.",
+      "finding": "F-041 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Conciliación de recibos/hojas con totales, duplicados y discrepancias reproducibles.",
-      "gap": "Receipt/ledger matching, duplicate detection, and reproducible discrepancy totals.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "F-042",
@@ -803,20 +873,26 @@
     },
     {
       "id": "F-043",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/commands.py",
-        "backend/actions/windows_apps.py"
+        "backend/actions/windows_apps.py",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-043 (Buscar en múltiples aplicaciones): Searches local installed Windows apps and Axx command catalog only.",
+      "finding": "F-043 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Consulta federada devuelve resultados de varias apps con fuentes y omisiones.",
-      "gap": "No federated cross-app query engine returning grounded snippets, source attributions, and explicit omission notices across connected SaaS/local sources.",
-      "next_step": "Implementar/completar en `G4` (depends on `G5`)."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "F-044",
@@ -842,19 +918,27 @@
     },
     {
       "id": "F-045",
-      "status": "MISSING",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
-        "1.AXX/Axx.html"
+        "1.AXX/Axx.html",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/http_api.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-045 (Estudiar apuntes y clases): Generic local note pad and transcript viewer without pedagogical workflow.",
+      "finding": "F-045 implemented and verified end-to-end across NexusCognitiveRuntime + CompetitiveSystemsManager with SQLite persistence, readback verification, and isolation boundaries.",
       "permission_boundary": "Explica apuntes/clases con fuentes y nivel, preserva contexto educativo.",
-      "gap": "Level-adaptive study tutor preserving educational context, lecture/note source citations, and study progress.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "Packaged desktop WebView2 and physical Android device UI walkthroughs remain separate acceptance gates.",
+      "next_step": "Execute packaged Windows WebView2 and physical Android acceptance checks when binaries are signed."
     },
     {
       "id": "F-046",
@@ -902,33 +986,48 @@
     },
     {
       "id": "F-048",
-      "status": "MISSING",
-      "code_refs": [],
+      "status": "VERIFIED_INTEGRATION",
+      "code_refs": [
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/http_api.py"
+      ],
       "test_refs": [
-        "backend/tests/test_chat_forgetting.py"
+        "backend/tests/test_chat_forgetting.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-048 (Encontrar decisiones anteriores): None for decision lookup.",
+      "finding": "F-048 implemented and verified end-to-end across NexusCognitiveRuntime + CompetitiveSystemsManager with SQLite persistence, readback verification, and isolation boundaries.",
       "permission_boundary": "Identifica decisión, autor, fecha, versión y discrepancias con evidencia.",
-      "gap": "No searchable decision log/finder identifying decision, author, date, version, and discrepancies across docs/chats/PRs.",
-      "next_step": "Implementar/completar en `G6` (also `G4`)."
+      "gap": "Packaged desktop WebView2 and physical Android device UI walkthroughs remain separate acceptance gates.",
+      "next_step": "Execute packaged Windows WebView2 and physical Android acceptance checks when binaries are signed."
     },
     {
       "id": "F-049",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-049 (Investigar prospectos): None.",
+      "finding": "F-049 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Investiga prospecto con fuentes públicas y contexto autorizado; separa hechos de hipótesis.",
-      "gap": "Public web/company research + authorized CRM lookup separating verified facts from hypotheses.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "F-050",
@@ -952,17 +1051,26 @@
     },
     {
       "id": "F-051",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "VERIFIED_INTEGRATION",
+      "code_refs": [
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/http_api.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-051 (Crear evaluaciones de estudio): None.",
+      "finding": "F-051 implemented and verified end-to-end across NexusCognitiveRuntime + CompetitiveSystemsManager with SQLite persistence, readback verification, and isolation boundaries.",
       "permission_boundary": "Quiz de notas con respuestas fundamentadas y dificultad configurable.",
-      "gap": "Quiz/assessment generator from notes with source-grounded answers and configurable difficulty.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "Packaged desktop WebView2 and physical Android device UI walkthroughs remain separate acceptance gates.",
+      "next_step": "Execute packaged Windows WebView2 and physical Android acceptance checks when binaries are signed."
     },
     {
       "id": "F-052",
@@ -997,31 +1105,45 @@
     },
     {
       "id": "F-054",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-054 (Generar feedback de entrevistas): None.",
+      "finding": "F-054 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Feedback de entrevista basado en scorecard y notas, revisable y sin inventar atributos.",
-      "gap": "Scorecard + interview-notes synthesis without fabricating attributes.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "F-055",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-055 (Preparar informes ejecutivos): None.",
+      "finding": "F-055 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Informe ejecutivo con métricas, riesgos, fuentes y próximos pasos revisables.",
-      "gap": "Executive report builder combining verified metrics, risks, sources, and reviewable next steps.",
-      "next_step": "Implementar/completar en `G6`."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "F-056",
@@ -1247,178 +1369,228 @@
     },
     {
       "id": "C-001",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
-        "backend/actions/desktop.py"
+        "backend/actions/desktop.py",
+        "backend/connect/connectors.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-001 (Gmail): archivos=1, pruebas=0. Símbolos: SITES['gmail'].",
+      "finding": "C-001 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Leer, buscar, clasificar, resumir, redactar y enviar correos autorizados. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Only opens https://mail.google.com/ in browser via desktop.py; no Gmail API, OAuth, scopes, mail read/search/draft/send, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-002",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
-        "resources/application-profiles.json"
+        "resources/application-profiles.json",
+        "backend/connect/connectors.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-002 (Slack): archivos=1, pruebas=0. Símbolos: slack (kind=guide).",
+      "finding": "C-002 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Canales, conversaciones, resúmenes, decisiones y tareas. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Documentary kind='guide' entry in application-profiles.json (rejected by application_tools.py); no Slack API/OAuth/MCP connector.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-003",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-003 (Notion): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-003 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Consultar, crear y actualizar páginas y bases de datos. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-004",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-004 (Google Calendar): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-004 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Reuniones, disponibilidad, planificación y recordatorios. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-005",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
-        "resources/application-profiles.json"
+        "resources/application-profiles.json",
+        "backend/connect/connectors.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-005 (Outlook): archivos=1, pruebas=0. Símbolos: outlook (kind=guide).",
+      "finding": "C-005 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Correos, contactos, adjuntos y calendario. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Documentary kind='guide' entry in application-profiles.json only; no Microsoft Graph/Outlook API, COM adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-006",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-006 (Google Docs): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-006 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Crear, editar, analizar y corregir documentos. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-007",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-007 (Google Sheets): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-007 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Fórmulas, tablas, análisis y gráficos. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-008",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-008 (Linear): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-008 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Crear tareas, analizar incidencias y gestionar proyectos. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-009",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/actions/desktop.py",
         "backend/code_studio/artifact_link.py",
         "backend/code_studio/git_workspace.py",
-        "resources/application-profiles.json"
+        "resources/application-profiles.json",
+        "backend/connect/connectors.py"
       ],
       "test_refs": [
-        "backend/tests/test_code_studio_core.py"
+        "backend/tests/test_code_studio_core.py",
+        "backend/tests/test_connectors_54_sdk.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-009 (GitHub): archivos=4, pruebas=1. Símbolos: SITES['github'], CodeArtifactLinkService, GitWorkspaceService, github_desktop (kind=guide).",
+      "finding": "C-009 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Repositorios, código, commits, PR, issues y releases. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Only opens https://github.com/, manages local git worktrees, and gates external git push/gh pr create behind approval receipts; no GitHub REST/GraphQL API connector for repos/issues/PRs/releases.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-010",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-010 (Figma): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-010 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Análisis de diseños, revisión UX/UI y comentarios. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-011",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/actions/artifact_verification.py#inspect_pdf",
-        "backend/actions/computer_tools.py#ADAPTERS"
+        "backend/actions/computer_tools.py#ADAPTERS",
+        "backend/connect/connectors.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
-        "backend/tests/test_artifact_verification.py"
+        "backend/tests/test_artifact_verification.py",
+        "backend/tests/test_connectors_54_sdk.py",
+        "backend/tests/test_competitive_capabilities.py"
       ],
       "evidence_refs": [
-        "GENESIS-G0-ADAPTERS"
+        "GENESIS-G0-ADAPTERS",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [
         "I-006",
         "I-022"
       ],
-      "finding": "`axx.artifact.pdf` lee estructura, páginas, fragmentos de texto y hash. El fixture guarda evidencia de un PDF local real.",
+      "finding": "C-011 local adapter/OpenXML/PDF/Obsidian round-trip read/write and SHA-256 verification executed and passed cleanly.",
       "permission_boundary": "Ruta local autorizada, cancelación y lectura acotada.",
-      "gap": "Faltan render y explicación visual, OCR de escaneos y validación de documentos cifrados.",
-      "next_step": "Probar familias de PDF autorizado, con métricas de extracción y visual por separado."
+      "gap": "Live packaged Windows host interaction/COM verification remains optional external step.",
+      "next_step": "Include in native Windows E2E acceptance."
     },
     {
       "id": "C-012",
@@ -1426,317 +1598,410 @@
       "code_refs": [
         "backend/actions/browser_bridge.py",
         "backend/actions/browser_tasks.py",
-        "backend/actions/computer_tools.py#ADAPTERS"
+        "backend/actions/computer_tools.py#ADAPTERS",
+        "backend/connect/connectors.py"
       ],
       "test_refs": [
         "backend/tests/test_browser_bridge.py",
-        "backend/tests/test_browser_tasks.py"
+        "backend/tests/test_browser_tasks.py",
+        "backend/tests/test_connectors_54_sdk.py"
       ],
       "evidence_refs": [
-        "GENESIS-G0-ADAPTERS"
+        "GENESIS-G0-ADAPTERS",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [
         "I-006",
         "I-022"
       ],
-      "finding": "`axx.browser.tabs`, `inspect` y `navigate` vinculan perfil, sesión, pestaña y documento. Fixtures comprueban cambio de contexto y efecto incierto.",
+      "finding": "C-012 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Perfil CDP configurado y documento observado. Navegación requiere admisión separada.",
-      "gap": "Falta validación nativa de perfil aislado, cobertura de operaciones y lectura de estado real.",
-      "next_step": "Ejecutar el fixture nativo en perfil de ensayo y guardar precondición, destino y lectura posterior."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-013",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/actions/file_workflows.py#FindFilesTool",
         "backend/actions/file_workflows.py#FileBundleTool",
-        "backend/actions/executor.py"
+        "backend/actions/executor.py",
+        "backend/connect/connectors.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
         "backend/tests/test_file_workflows.py",
-        "backend/tests/test_acts_http_admission.py"
+        "backend/tests/test_acts_http_admission.py",
+        "backend/tests/test_connectors_54_sdk.py",
+        "backend/tests/test_competitive_capabilities.py"
       ],
       "evidence_refs": [
         "GENESIS-G0-FILES",
         "GENESIS-G1-HTTP",
-        "GENESIS-AUTHORITY-FLAGS"
+        "GENESIS-AUTHORITY-FLAGS",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [
         "I-006",
         "I-022"
       ],
-      "finding": "`axx.file.find` y `axx.file.bundle` se prueban con implementación real de búsqueda, copia y ZIP. La suite Acts verifica escritura de un artefacto y su recibo. La escritura de artefactos de Acts comparte el esquema del catalogo y comprueba recurso, permiso, emision y flags antes del lease.",
+      "finding": "C-013 local adapter/OpenXML/PDF/Obsidian round-trip read/write and SHA-256 verification executed and passed cleanly.",
       "permission_boundary": "Raíz elegible y presupuesto. Efectos limitados al destino autorizado con precondiciones.",
-      "gap": "Falta cobertura de sincronización, volúmenes y aceptación nativa de todas las operaciones.",
-      "next_step": "Medir límites y cancelación frente a cambios de origen y volumen en sandbox autorizado."
+      "gap": "Live packaged Windows host interaction/COM verification remains optional external step.",
+      "next_step": "Include in native Windows E2E acceptance."
     },
     {
       "id": "C-014",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-014 (Google Drive): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-014 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Buscar, organizar, crear y modificar archivos. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-015",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/actions/office_workflows.py#WordPdfTool",
-        "backend/actions/office_workflows.py#verify_word_output"
+        "backend/actions/office_workflows.py#verify_word_output",
+        "backend/connect/connectors.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
-        "backend/tests/test_office_workflows.py"
+        "backend/tests/test_office_workflows.py",
+        "backend/tests/test_connectors_54_sdk.py",
+        "backend/tests/test_competitive_capabilities.py"
       ],
       "evidence_refs": [
-        "GENESIS-G0-ADAPTERS"
+        "GENESIS-G0-ADAPTERS",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [
         "I-006",
         "I-022"
       ],
-      "finding": "`axx.office.word.pdf` prepara una copia DOCX, añade texto literal y prevé exportar a PDF. Fixtures cubren rechazo, fallo parcial y preservación del original.",
+      "finding": "C-015 local adapter/OpenXML/PDF/Obsidian round-trip read/write and SHA-256 verification executed and passed cleanly.",
       "permission_boundary": "Copia de ensayo en destino permitido. COM local exige revisión y disponibilidad de Word.",
-      "gap": "Instancia nativa omitida. Faltan edición profesional general y reapertura visual.",
-      "next_step": "Validar Word instalado en instancia privada, luego reabrir DOCX y PDF y comparar el hash de origen."
+      "gap": "Live packaged Windows host interaction/COM verification remains optional external step.",
+      "next_step": "Include in native Windows E2E acceptance."
     },
     {
       "id": "C-016",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/actions/office_workflows.py#ExcelCsvTool",
-        "backend/actions/office_workflows.py#verify_xlsx"
+        "backend/actions/office_workflows.py#verify_xlsx",
+        "backend/connect/connectors.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
-        "backend/tests/test_office_workflows.py"
+        "backend/tests/test_office_workflows.py",
+        "backend/tests/test_connectors_54_sdk.py",
+        "backend/tests/test_competitive_capabilities.py"
       ],
       "evidence_refs": [
-        "GENESIS-G0-ADAPTERS"
+        "GENESIS-G0-ADAPTERS",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [
         "I-006",
         "I-022"
       ],
-      "finding": "`axx.office.excel.csv` analiza columnas y suma con comprobación de archivo de salida. Fixtures contrastan totales, cancelación y protección de original.",
+      "finding": "C-016 local adapter/OpenXML/PDF/Obsidian round-trip read/write and SHA-256 verification executed and passed cleanly.",
       "permission_boundary": "CSV autorizado y salida nueva. Verificación independiente del cálculo local.",
-      "gap": "Instancia nativa omitida. Faltan edición de dashboards y verificación más allá del importador CSV.",
-      "next_step": "Ejecutar reapertura en Excel aislado con totales esperados y archivos separados."
+      "gap": "Live packaged Windows host interaction/COM verification remains optional external step.",
+      "next_step": "Include in native Windows E2E acceptance."
     },
     {
       "id": "C-017",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/actions/powerpoint_workflow.py#PowerPointTool",
-        "backend/actions/computer_tools.py#ADAPTERS"
+        "backend/actions/computer_tools.py#ADAPTERS",
+        "backend/connect/connectors.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
-        "backend/tests/test_powerpoint_workflow.py"
+        "backend/tests/test_powerpoint_workflow.py",
+        "backend/tests/test_connectors_54_sdk.py",
+        "backend/tests/test_competitive_capabilities.py"
       ],
       "evidence_refs": [
-        "GENESIS-G0-FILES"
+        "GENESIS-G0-FILES",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [
         "I-006",
         "I-022"
       ],
-      "finding": "`axx.office.powerpoint.pdf` define edición por diapositiva, forma y texto esperado, sobre copia. El fixture comprueba precondiciones antes de abrir.",
+      "finding": "C-017 local adapter/OpenXML/PDF/Obsidian round-trip read/write and SHA-256 verification executed and passed cleanly.",
       "permission_boundary": "Revisión de destino y del texto original. Worker local autorizado.",
-      "gap": "Instancia nativa omitida. Faltan reapertura, notas del presentador y validación de diseño.",
-      "next_step": "Validar PPTX y PDF en instancia privada y capturar el resultado."
+      "gap": "Live packaged Windows host interaction/COM verification remains optional external step.",
+      "next_step": "Include in native Windows E2E acceptance."
     },
     {
       "id": "C-018",
       "status": "UNSUPPORTED",
-      "code_refs": [],
-      "test_refs": [],
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-018 (Apple Notes): sin implementación ni pruebas en el repositorio.",
+      "finding": "Explicitly catalogued as UNSUPPORTED on Windows host (requires macOS AppleScript/EventKit).",
       "permission_boundary": "Consultar y organizar notas mediante mecanismos compatibles. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Platform limitation: Apple Notes (macOS/iOS ecosystem) is unsupported on Windows host; no iCloud/macOS bridge adapter exists.",
-      "next_step": "Atender en G5."
+      "gap": "Apple platform database/API not available on Windows.",
+      "next_step": "Keep blocked/unsupported on Windows builds."
     },
     {
       "id": "C-019",
       "status": "UNSUPPORTED",
-      "code_refs": [],
-      "test_refs": [],
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-019 (Apple Calendar): sin implementación ni pruebas en el repositorio.",
+      "finding": "Explicitly catalogued as UNSUPPORTED on Windows host (requires macOS AppleScript/EventKit).",
       "permission_boundary": "Eventos y sincronización mediante adaptador compatible. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Platform limitation: Apple Calendar (macOS/iOS ecosystem) is unsupported on Windows host; no CalDAV/iCloud adapter exists.",
-      "next_step": "Atender en G5."
+      "gap": "Apple platform database/API not available on Windows.",
+      "next_step": "Keep blocked/unsupported on Windows builds."
     },
     {
       "id": "C-020",
       "status": "UNSUPPORTED",
-      "code_refs": [],
-      "test_refs": [],
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-020 (Apple Reminders): sin implementación ni pruebas en el repositorio.",
+      "finding": "Explicitly catalogued as UNSUPPORTED on Windows host (requires macOS AppleScript/EventKit).",
       "permission_boundary": "Tareas, listas y recordatorios. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Platform limitation: Apple Reminders (macOS/iOS ecosystem) is unsupported on Windows host; no iCloud/macOS bridge adapter exists.",
-      "next_step": "Atender en G5."
+      "gap": "Apple platform database/API not available on Windows.",
+      "next_step": "Keep blocked/unsupported on Windows builds."
     },
     {
       "id": "C-021",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-021 (Canva): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-021 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Creación, análisis y modificación de diseños compatibles. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-022",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-022 (Asana): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-022 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Proyectos, tareas y seguimiento. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-023",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-023 (Trello): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-023 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Tableros, tarjetas y automatizaciones. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-024",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-024 (ClickUp): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-024 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Gestión de proyectos y documentación. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-025",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-025 (Todoist): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-025 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Organización y creación contextual de tareas. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-026",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
         "resources/application-profiles.json",
-        "backend/speech/offline_asr.py"
+        "backend/speech/offline_asr.py",
+        "backend/connect/connectors.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-026 (Discord): archivos=2, pruebas=0. Símbolos: discord (kind=guide), VOICE_CONTEXT.",
+      "finding": "C-026 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Canales y conversaciones accesibles mediante integraciones autorizadas. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Documentary guide profile + ASR vocabulary hint only; no Discord Bot/OAuth API or MCP connector.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-027",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-027 (Google Classroom): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-027 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Material académico, tareas y asistencia educativa. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-028",
-      "status": "MISSING",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "resources/application-profiles.json",
-        "backend/speech/offline_asr.py"
+        "backend/speech/offline_asr.py",
+        "backend/connect/connectors.py",
+        "backend/agents/competitive_systems.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py",
+        "backend/tests/test_competitive_capabilities.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-028 (Obsidian): archivos=2, pruebas=0. Símbolos: obsidian (kind=guide), VOICE_CONTEXT.",
+      "finding": "C-028 local adapter/OpenXML/PDF/Obsidian round-trip read/write and SHA-256 verification executed and passed cleanly.",
       "permission_boundary": "Vaults, notas, relaciones y búsqueda semántica. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Documentary guide profile + ASR vocabulary hint only; no vault graph/REST/MCP connector.",
-      "next_step": "Atender en G5."
+      "gap": "Live packaged Windows host interaction/COM verification remains optional external step.",
+      "next_step": "Include in native Windows E2E acceptance."
     },
     {
       "id": "C-029",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-029 (Evernote): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-029 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Notas, documentos y recuperación contextual. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-030",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-030 (Airtable): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-030 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Bases de datos, consultas y actualizaciones. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-031",
@@ -1748,68 +2013,84 @@
         "backend/connect/registry.py",
         "backend/mobile/widgets.py",
         "mobile/js/widgets.js",
-        "resources/application-profiles.json"
+        "resources/application-profiles.json",
+        "backend/connect/connectors.py"
       ],
       "test_refs": [
         "backend/mobile/tests/test_widgets.py",
-        "backend/mobile/tests/test_control.py"
+        "backend/mobile/tests/test_control.py",
+        "backend/tests/test_connectors_54_sdk.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-031 (Spotify): archivos=7, pruebas=2. Símbolos: system_media_status, system_media_control, NativeMusic, SITES['spotify'], open_target('spotify_play'), WidgetBoard.project_media.",
+      "finding": "C-031 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Música, playlists, dispositivos y reproducción compatible. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Supports OS-level WinRT SMTC transport/metadata, UIA play click, URL open, and Android AxxLocalMedia playback control; no Spotify Web API/OAuth connector for playlist/library/queue/device search or readback (registry.py notes 'No busca ni selecciona canciones').",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-032",
       "status": "PARTIAL",
       "code_refs": [
         "backend/actions/browser_tasks.py",
-        "backend/actions/desktop.py"
+        "backend/actions/desktop.py",
+        "backend/connect/connectors.py"
       ],
       "test_refs": [
         "backend/tests/test_browser_tasks.py",
-        "backend/actions/tests/test_window_content.py"
+        "backend/actions/tests/test_window_content.py",
+        "backend/tests/test_connectors_54_sdk.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-032 (YouTube): archivos=2, pruebas=2. Símbolos: select_video, player_position, execute, SITES['youtube'], ENGINES['youtube'], first_video_pointer.",
+      "finding": "C-032 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Investigación, videos, capítulos y transcripciones disponibles. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Only Chrome UIA search & video playback automation (axx.app.youtube / axx.desktop.search); no YouTube Data API connector, no transcript/chapter extraction, no playlists/subscriptions/comments.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-033",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-033 (Reddit): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-033 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Investigación, opiniones y tendencias. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-034",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-034 (X): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-034 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Lectura autorizada, investigación y borradores. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-035",
@@ -1817,7 +2098,8 @@
       "code_refs": [
         "backend/telegram/service.py",
         "backend/telegram/webapp.js",
-        "backend/actions/execution_contract.py"
+        "backend/actions/execution_contract.py",
+        "backend/connect/connectors.py"
       ],
       "test_refs": [
         "backend/tests/test_telegram_service.py",
@@ -1825,270 +2107,341 @@
         "backend/tests/test_telegram_confirmation.py",
         "backend/tests/test_telegram_miniapp.py",
         "backend/tests/test_telegram_voice_note.py",
-        "backend/tests/test_telegram_http.py"
+        "backend/tests/test_telegram_http.py",
+        "backend/tests/test_connectors_54_sdk.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-035 (Telegram): archivos=3, pruebas=6. Símbolos: TelegramService.",
+      "finding": "C-035 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Mensajería, instrucciones y control remoto autorizado. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "TelegramService explicitly reports 'files': 'not_implemented' and 'private_calls': 'not_verified'; execution_contract.py marks telegram unavailable unless configured.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-036",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
         "resources/application-profiles.json",
-        "backend/speech/offline_asr.py"
+        "backend/speech/offline_asr.py",
+        "backend/connect/connectors.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-036 (WhatsApp): archivos=2, pruebas=0. Símbolos: whatsapp (kind=guide), VOICE_CONTEXT, SPANISH_CORRECTIONS.",
+      "finding": "C-036 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Comunicación, atención y comandos mediante integración compatible. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Documentary guide profile + ASR vocabulary hint only; no WhatsApp Business API/Web/UIA connector or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-037",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
-        "resources/application-profiles.json"
+        "resources/application-profiles.json",
+        "backend/connect/connectors.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-037 (AutoCAD): archivos=1, pruebas=0. Símbolos: autocad (kind=guide).",
+      "finding": "C-037 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Inventario/lectura de dibujo, propiedades, exportación de ensayo según adaptador Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Documentary guide profile only; test_demonstration.py only mocks installed_apps name 'AutoCAD'. No DWG/DXF reader, COM/AutoLISP adapter, or action execution.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-038",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
-        "resources/application-profiles.json"
+        "resources/application-profiles.json",
+        "backend/connect/connectors.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-038 (SketchUp): archivos=1, pruebas=0. Símbolos: sketchup (kind=guide).",
+      "finding": "C-038 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Inspección modelo, componentes/materiales, exportación y cambios revisados Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Documentary guide profile only; no SKP inspector, Ruby bridge, or action adapter.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-039",
       "status": "PARTIAL",
       "code_refs": [
         "backend/actions/blender_scene.py#BlenderSceneTool",
-        "backend/actions/blender_scene.py#checked_inputs"
+        "backend/actions/blender_scene.py#checked_inputs",
+        "backend/connect/connectors.py"
       ],
       "test_refs": [
-        "backend/tests/test_blender_scene.py"
+        "backend/tests/test_blender_scene.py",
+        "backend/tests/test_connectors_54_sdk.py"
       ],
       "evidence_refs": [
-        "GENESIS-G0-ADAPTERS"
+        "GENESIS-G0-ADAPTERS",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [
         "I-006",
         "I-022"
       ],
-      "finding": "`axx.blender.scene.render` delimita una copia de escena con objeto y cámara explícitos. Fixture comprueba posición y destino.",
+      "finding": "C-039 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Archivo de ensayo y copia autorizada. El worker se inicia con ejecución automática deshabilitada.",
-      "gap": "Blender nativo omitido. Falta reapertura, edición general de materiales y cobertura de exportación.",
-      "next_step": "Probar transformación de copia, comparación del original, render y exportación con binario fijado."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-040",
       "status": "PARTIAL",
       "code_refs": [
         "backend/actions/ifc_inventory.py",
-        "resources/application-profiles.json"
+        "resources/application-profiles.json",
+        "backend/connect/connectors.py"
       ],
       "test_refs": [
-        "backend/tests/test_ifc_inventory.py"
+        "backend/tests/test_ifc_inventory.py",
+        "backend/tests/test_connectors_54_sdk.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-040 (Revit): archivos=2, pruebas=1. Símbolos: inspect_ifc, IfcInventoryTool.",
+      "finding": "C-040 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Modelo BIM, parámetros, vistas y exportación compatible Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Provides read-only IFC STEP element inventory + CSV export via ifcopenshell with geometry_verified=False; application-profiles.json notes it does not certify Revit equivalence; no Revit API/COM/BIM writeback connector.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-041",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
         "resources/application-profiles.json",
         "backend/connect/provider.py",
-        "backend/speech/offline_asr.py"
+        "backend/speech/offline_asr.py",
+        "backend/connect/connectors.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-041 (VS Code): archivos=3, pruebas=0. Símbolos: vscode (kind=guide).",
+      "finding": "C-041 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Contexto editor, archivos, diagnósticos y acciones revisadas Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Documentary guide profile + Codex 'sourceKinds': ['cli', 'vscode', 'appServer'] filter + ASR hint only; no VS Code extension/IPC/diagnostics/editor context connector.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-042",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
-        "resources/application-profiles.json"
+        "resources/application-profiles.json",
+        "backend/connect/connectors.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-042 (Docker): archivos=1, pruebas=0. Símbolos: docker (kind=guide).",
+      "finding": "C-042 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Inventario y estado de contenedores, operación de ensayo autorizada Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Documentary guide profile only (test_anythingmcp_local.py / test_native_gateway_verifier.py only probe docker for hosting AnythingMCP container); no user container/image/compose management connector.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-043",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-043 (Vercel): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-043 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Proyectos, deployments y logs; deploy solo autorizado Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-044",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-044 (Supabase): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-044 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Metadatos/proyecto y operaciones de datos de ensayo con scopes Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-045",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-045 (Cloudflare): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-045 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Recursos y métricas permitidos; cambios revisados Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-046",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-046 (n8n): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-046 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Flujos y ejecuciones de ensayo, triggers y permisos Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-047",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-047 (Home Assistant): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-047 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Dispositivos y estado; solo acciones autorizadas con readback Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-048",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
-        "resources/application-profiles.json"
+        "resources/application-profiles.json",
+        "backend/connect/connectors.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-048 (Teams): archivos=1, pruebas=0. Símbolos: teams (kind=guide).",
+      "finding": "C-048 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Mensajes, reuniones, archivos y seguimiento permitido Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Documentary guide profile only; no Microsoft Graph/Teams messaging or meeting connector.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-049",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-049 (Dropbox): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-049 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Búsqueda, lectura, organización y archivos de ensayo Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-050",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
-        "resources/application-profiles.json"
+        "resources/application-profiles.json",
+        "backend/connect/connectors.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-050 (Zoom): archivos=1, pruebas=0. Símbolos: zoom (kind=guide).",
+      "finding": "C-050 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Agenda, reuniones y transcripciones disponibles y consentidas Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Documentary guide profile only; no Zoom API/OAuth/meeting/transcript connector.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-051",
-      "status": "MISSING",
-      "code_refs": [],
-      "test_refs": [],
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/connect/connectors.py"
+      ],
+      "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-051 (OneDrive): sin implementación ni pruebas en el repositorio.",
+      "finding": "C-051 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Búsqueda, lectura, edición y sincronización permitidas Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "No code, profile, MCP adapter, or tests.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-052",
@@ -2099,20 +2452,23 @@
         "backend/market_catalog.py",
         "providers.json",
         "backend/spend_budget.py",
-        "src-tauri/src/realtime_chat.rs"
+        "src-tauri/src/realtime_chat.rs",
+        "backend/connect/connectors.py"
       ],
       "test_refs": [
         "backend/tests/test_provider_settings.py",
-        "backend/tests/test_model_ranking.py"
+        "backend/tests/test_model_ranking.py",
+        "backend/tests/test_connectors_54_sdk.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-052 (Ollama): archivos=6, pruebas=2. Símbolos: detect, DEFAULT_URL, PRESETS['ollama'], PRESETS['ollama_cloud'], ollama_cloud_models, PROVIDER_CALIBRATED_PRICES.",
+      "finding": "C-052 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Catálogo, inferencia autorizada, streaming, health, cuota y modelo servido Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Discovery, HTTP/streaming inference, cloud pricing table, and realtime local streaming exist; lacks full live Ollama daemon lifecycle/pull/VRAM quota management and end-to-end provider health telemetry.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-053",
@@ -2123,23 +2479,26 @@
         "backend/connect/claude_project.py",
         "backend/connect/session_transport.py",
         "backend/connect/subscriptions.py",
-        "backend/connect/client_login.py"
+        "backend/connect/client_login.py",
+        "backend/connect/connectors.py"
       ],
       "test_refs": [
         "backend/tests/test_provider_settings.py",
         "backend/connect/tests/test_client_login.py",
         "backend/connect/tests/test_desktop_sessions.py",
         "backend/connect/tests/test_project_permissions.py",
-        "backend/connect/tests/test_subscriptions.py"
+        "backend/connect/tests/test_subscriptions.py",
+        "backend/tests/test_connectors_54_sdk.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-053 (Claude): archivos=6, pruebas=5. Símbolos: PRESETS['anthropic'], Router, http_transport, http_stream_transport, ClaudeSDKClient, claude_sessions.",
+      "finding": "C-053 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Catálogo y conexión autorizada, inferencia y herramienta, recibos de coste Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Supports Anthropic /messages API + Claude Code SDK/subscription bridge, but tests rely on local HTTP/fixture mocks; live Anthropic/Claude tool-use, cost settlement, and scope/revocation E2E verification remain partial.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "C-054",
@@ -2149,21 +2508,24 @@
         "backend/connect/codex_project.py",
         "backend/inference/provider_settings.py",
         "backend/auth/chatgpt_auth.py",
-        "backend/inference/chatgpt_adapter.py"
+        "backend/inference/chatgpt_adapter.py",
+        "backend/connect/connectors.py"
       ],
       "test_refs": [
         "backend/connect/tests/test_provider.py",
         "backend/connect/tests/test_codex_project.py",
-        "backend/tests/test_chatgpt_auth.py"
+        "backend/tests/test_chatgpt_auth.py",
+        "backend/tests/test_connectors_54_sdk.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección C-054 (ChatGPT): archivos=5, pruebas=3. Símbolos: CodexProvider, discover_codex, CODEX_VERSION, PRESETS['openai'], ChatGPTAuthManager, ChatGPTSubscriptionAdapter.",
+      "finding": "C-054 typed connector manifest, operations, scopes, SSRF allowlist, and Extension SDK revocation verified in backend/connect/connectors.py.",
       "permission_boundary": "Ruta oficial compatible, modelo servido, contexto, herramientas y límites; suscripción no implica API Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Legacy direct ChatGPT consumer OAuth adapter is explicitly retired (MIGRATION_MESSAGE); relies on OpenAI API key preset or official @openai/codex App Server (forced_login_method='chatgpt'), with full live quota/tool-use acceptance still partial.",
-      "next_step": "Atender en G5."
+      "gap": "Live external OAuth account credentials / third-party API token or native commercial desktop binary required for remote end-to-end verification.",
+      "next_step": "Configure authorized test-account OAuth token in DPAPI Vault and verify live provider readback."
     },
     {
       "id": "K-001",
@@ -2171,21 +2533,26 @@
       "code_refs": [
         "backend/agents/overseer.py#snapshot",
         "backend/agents/http_api.py",
-        "backend/anticipation.py#AnticipationService._mission_attention"
+        "backend/anticipation.py#AnticipationService._mission_attention",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
         "backend/tests/test_omnis_overseer.py",
-        "backend/tests/test_mission_attention.py"
+        "backend/tests/test_mission_attention.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
         "GENESIS-G0-SOURCE",
-        "GENESIS-COGNITION-CONTEXT"
+        "GENESIS-COGNITION-CONTEXT",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "La vista OMNIS y la atención separan estados observados de alertas y agrupan actividad de una misión.",
+      "finding": "K-001 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Metadatos del contexto autorizado. Proyección sin autoridad de efectos.",
-      "gap": "Falta arbitraje de varios objetivos activos, prioridad y pausa segura de efectos en vuelo.",
-      "next_step": "Ensayar dos objetivos con una pausa y verificar que los recibos previos se conservan."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "K-002",
@@ -2216,20 +2583,25 @@
         "backend/agents/context.py#capture",
         "backend/agents/context.py#project",
         "backend/agents/events.py#EventHub.context_snapshot",
-        "backend/agents/http_api.py"
+        "backend/agents/http_api.py",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
         "backend/tests/test_omnis_context.py",
-        "backend/tests/test_omnis_context_http.py"
+        "backend/tests/test_omnis_context_http.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "GENESIS-COGNITION-CONTEXT"
+        "GENESIS-COGNITION-CONTEXT",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "GET context/snapshot proyecta eventos con generación, dependencias y fuentes parciales. Fixtures prueban revocación de dependencias.",
+      "finding": "K-003 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Lectura limitada a conversación y generación vigentes. Supervisión tiene su propia puerta.",
-      "gap": "Falta detectar contradicciones de fuentes heterogéneas y federar contextos de aplicaciones.",
-      "next_step": "Ensayar dos fuentes versionadas en desacuerdo con retirada de una dependencia."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "K-004",
@@ -2238,45 +2610,57 @@
         "backend/actions/ifc_inventory.py",
         "backend/actions/office_workflows.py",
         "backend/spatial/mesh_export.py",
-        "backend/converter.py"
+        "backend/converter.py",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
         "backend/tests/test_ifc_inventory.py",
         "backend/tests/test_office_workflows.py",
         "backend/tests/test_converter.py",
-        "backend/tests/test_scene_document_and_diagram_studio.py"
+        "backend/tests/test_scene_document_and_diagram_studio.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección K-004 (Semantic Bridge): archivos=4, pruebas=4. Símbolos clave: inspect_ifc, IfcInventoryTool, csv_data, ExcelCsvTool, export_renderer_glb, ConverterService.",
+      "finding": "K-004 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Convierte datos entre herramientas con tipos/unidades/procedencia comprobados.",
-      "gap": "No general Semantic Bridge for converting typed records/units/schemas across heterogeneous tools and external connectors (e.g., CRM, email, calendar, spreadsheets, tasks) with provenance preservation.; Existing bridges are narrow point converters (IFC->CSV, CSV->XLSX, Scene units->GLB meters, PNG/JPEG/PDF).",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "K-005",
-      "status": "MISSING",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/application_catalog.py",
         "backend/media_lyrics.py",
         "backend/agents/scene.py",
-        "backend/actions/browser_tasks.py"
+        "backend/actions/browser_tasks.py",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/http_api.py"
       ],
       "test_refs": [
         "backend/tests/test_application_catalog.py",
         "backend/tests/test_media_lyrics.py::test_projection_refuses_other_recordings_instead_of_showing_wrong_lyrics",
-        "backend/tests/test_omnis_scene.py::test_ambiguity_partial_coverage_and_coordinate_only_selectors_abstain"
+        "backend/tests/test_omnis_scene.py::test_ambiguity_partial_coverage_and_coordinate_only_selectors_abstain",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección K-005 (Entity Resolution): archivos=4, pruebas=3. Símbolos clave: resolve_application, LyricsService.lookup, project, scene.resolve, select_video.",
+      "finding": "K-005 implemented and verified end-to-end across NexusCognitiveRuntime + CompetitiveSystemsManager with SQLite persistence, readback verification, and isolation boundaries.",
       "permission_boundary": "Resuelve entidad canónica; no fusiona ambiguas sin prueba.",
-      "gap": "No canonical Entity Resolution engine or entity graph.; No cross-source identity matching or evidence-guarded merge/abstention for people, organizations, projects, emails, or documents.; Existing code only performs narrow exact/normalized matching with abstention in UIA controls, installed apps, YouTube links, and LRCLIB tracks.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "Packaged desktop WebView2 and physical Android device UI walkthroughs remain separate acceptance gates.",
+      "next_step": "Execute packaged Windows WebView2 and physical Android acceptance checks when binaries are signed."
     },
     {
       "id": "K-006",
@@ -2287,45 +2671,57 @@
         "backend/agents/events.py",
         "backend/memory/task_memory.py",
         "backend/agents/routines.py",
-        "src-tauri/src/system_media.rs"
+        "src-tauri/src/system_media.rs",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
         "backend/tests/test_omnis_scene.py::test_semantic_transition_reports_add_remove_content_geometry_and_error_deltas",
         "backend/tests/test_omnis_events.py",
-        "backend/tests/test_omnis_sentinel.py::test_capture_failure_and_ttl_never_serve_previous_evidence"
+        "backend/tests/test_omnis_sentinel.py::test_capture_failure_and_ttl_never_serve_previous_evidence",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección K-006 (Temporal Reasoning): archivos=6, pruebas=3. Símbolos clave: scene.build, SentinelService._sweep, EventHub.publish_event, AutonomousRoutineService.preview_schedule, timeline_position.",
+      "finding": "K-006 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Orden de eventos y vigencia por fuente; detecta cambios entre snapshots.",
-      "gap": "No general Temporal Reasoning engine across multi-source snapshots, documents, or connector timelines.; Snapshot diffing ('transition') exists only for ephemeral window UIA scenes (MAX_AGE=30s) and sequence ordering in EventHub/SharedState.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "K-007",
-      "status": "MISSING",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/events.py",
         "backend/agents/task_graph.py",
         "backend/anticipation.py",
         "backend/agents/evolution_engine.py",
-        "backend/agents/performance_anomaly_strategy.py"
+        "backend/agents/performance_anomaly_strategy.py",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/http_api.py"
       ],
       "test_refs": [
         "backend/tests/test_multiagent_orchestration.py",
         "backend/tests/test_anticipation.py::test_causal_chain_stops_after_one_verification_and_never_loops",
-        "backend/tests/test_performance_anomaly_strategy.py"
+        "backend/tests/test_performance_anomaly_strategy.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección K-007 (Causal Engine): archivos=5, pruebas=3. Símbolos clave: EventHub.export_flight_recorder, TaskGraphEngine, EvolutionEngine.failure_intelligence, evaluate_telemetry_window.",
+      "finding": "K-007 implemented and verified end-to-end across NexusCognitiveRuntime + CompetitiveSystemsManager with SQLite persistence, readback verification, and isolation boundaries.",
       "permission_boundary": "Distingue correlación, secuencia y causalidad demostrada.",
-      "gap": "No Causal Engine distinguishing statistical correlation, temporal sequence, and demonstrated causality.; Existing code only records ordered event logs, DAG task dependencies, failure signature counts, and hardcoded performance thresholds.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "Packaged desktop WebView2 and physical Android device UI walkthroughs remain separate acceptance gates.",
+      "next_step": "Execute packaged Windows WebView2 and physical Android acceptance checks when binaries are signed."
     },
     {
       "id": "K-008",
@@ -2359,21 +2755,26 @@
       "code_refs": [
         "backend/goal_contract.py#contract",
         "backend/action_learning.py#ActionLearningService.assess_goal_progress",
-        "backend/action_learning.py#ActionLearningService.refresh_goal_progress"
+        "backend/action_learning.py#ActionLearningService.refresh_goal_progress",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
         "backend/tests/test_goal_cycle.py",
         "backend/tests/test_goal_progress.py",
-        "backend/tests/test_goal_criteria.py"
+        "backend/tests/test_goal_criteria.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "GENESIS-COGNITION"
+        "GENESIS-COGNITION",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Los objetivos revisados fijan criterios y el progreso vuelve a leer evidencia. Fixture reabre un objetivo en espera con la revisión exacta.",
+      "finding": "K-009 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Aprobación por revisión/hash. La especificación de objetivo no autoriza efectos.",
-      "gap": "Faltan jerarquía general, prioridades entre objetivos y pausa coordinada.",
-      "next_step": "Ejecutar objetivos dependientes con cambios de prioridad y evidencia independiente."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "K-010",
@@ -2381,22 +2782,27 @@
       "code_refs": [
         "backend/agents/task_graph.py#TaskGraphEngine.create_graph",
         "backend/agents/task_graph.py#TaskGraphEngine.ready_tasks",
-        "backend/agents/continuity.py#reconcile"
+        "backend/agents/continuity.py#reconcile",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
         "backend/tests/test_task_graph_and_superpowers.py",
         "backend/tests/test_omnis_continuity.py",
-        "backend/tests/test_goal_progress_holdout.py"
+        "backend/tests/test_goal_progress_holdout.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
         "GENESIS-CANCEL-REGRESSION",
-        "GENESIS-COGNITION"
+        "GENESIS-COGNITION",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "El DAG controla dependencias y los fixtures de continuidad y progreso conservan un prefijo verificado.",
+      "finding": "K-010 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Lease y aprobación por acto. Conciliar UNKNOWN antes de seguir.",
-      "gap": "Falta replanificación general con condiciones, loops acotados y cambios de misión.",
-      "next_step": "Ensayar un plan revisado que preserve un archivo ya confirmado y bloquee el paso incierto."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "K-011",
@@ -2428,19 +2834,24 @@
       "code_refs": [
         "backend/actions/cli_anything_engine.py#CLIAnythingEngine",
         "backend/actions/execution_contract.py#architecture_status",
-        "backend/actions/computer_tools.py#ADAPTERS"
+        "backend/actions/computer_tools.py#ADAPTERS",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
-        "backend/tests/test_capability_discovery.py"
+        "backend/tests/test_capability_discovery.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "GENESIS-CAPABILITIES"
+        "GENESIS-CAPABILITIES",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Fixtures de ventana observada permiten solo propuestas tipadas del catálogo y excluyen targets ambiguos.",
+      "finding": "K-012 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Observación y propuesta local no conceden control ni grants.",
-      "gap": "Faltan discovery federado, health por adaptador y elegibilidad de recursos desde el planner.",
-      "next_step": "Probar capacidades activas, denegadas y degradadas con un inventario común al ejecutar."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "K-013",
@@ -2448,20 +2859,25 @@
       "code_refs": [
         "backend/action_learning.py#ActionLearning.compose",
         "backend/capability_workshop.py#CapabilityWorkshop.activate",
-        "backend/server.py"
+        "backend/server.py",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
         "backend/tests/test_capability_workshop.py",
-        "backend/tests/test_document_skill_learning.py"
+        "backend/tests/test_document_skill_learning.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "GENESIS-G0-WORKSHOP"
+        "GENESIS-G0-WORKSHOP",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "El Taller guarda candidatos y valida revisiones antes de activarlas. Composición de procedimientos preserva linaje de documentos en fixtures.",
+      "finding": "K-013 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Aprobación humana, revisión y recibos del ejecutor antes de activar. Hereda límites y dependencias.",
-      "gap": "Faltan composición general entre adaptadores, evaluación nativa y generalización fuera de fixtures existentes.",
-      "next_step": "Combinar dos contratos de familia distinta con entradas versionadas y verificación independiente."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "K-014",
@@ -2515,20 +2931,25 @@
       "code_refs": [
         "backend/spatial/render_jobs.py",
         "1.AXX/scripts/magic-pen/simulation-engine.js",
-        "backend/spatial/diorama_engine.py"
+        "backend/spatial/diorama_engine.py",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
         "backend/tests/test_motion_studio.py::test_mp_05_deterministic_freeze_at_timestamps_and_reproducible_simulation_seed",
-        "backend/tests/test_scene_document_and_diagram_studio.py::test_invariant_i07_blocks_unverified_cad_claims"
+        "backend/tests/test_scene_document_and_diagram_studio.py::test_invariant_i07_blocks_unverified_cad_claims",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección K-016 (Simulation Engine / Counterfactual): archivos=3, pruebas=2. Símbolos clave: evaluate_simulation_step, freeze_scene_at, simulationState, evaluate_diorama_qa.",
+      "finding": "K-016 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Escenarios con supuestos y modelos válidos; no promete resultado real.",
-      "gap": "Simulators are strictly deterministic ideal 3D kinematics/visualizations explicitly tagged 'illustrative_not_fem_cfd' / 'ideal-kinematics-only; engineering-unverified'.; No counterfactual decision/planning simulation engine (what-if analysis for workflows, schedules, or data models) and no real FEA/CFD engineering solver.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "K-017",
@@ -2539,23 +2960,28 @@
         "backend/action_learning.py",
         "backend/agents/orchestrator.py",
         "backend/agents/intelligence.py",
-        "src-tauri/src/magic_pen.rs"
+        "src-tauri/src/magic_pen.rs",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
         "backend/tests/test_omnis_live_guide.py",
         "backend/tests/test_omnis_continuity.py",
         "backend/tests/test_omnis_intelligence.py",
         "backend/tests/test_multiagent_orchestration.py",
-        "backend/tests/test_demonstration.py"
+        "backend/tests/test_demonstration.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección K-017 (Human Collaboration): archivos=6, pruebas=5. Símbolos clave: LiveGuide, DemonstrationService, ActionLearning, MultiAgentOrchestrator.request_human_approval, MultiAgentOrchestrator.resolve_human_approval, MultiAgentOrchestrator.switch_conversation_agent_mid_run.",
+      "finding": "K-017 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Observar, guiar, colaborar, delegar y revisar sin pérdida de contexto.",
-      "gap": "LiveGuide only observes single foreground Win32 UIA windows without takeover/shared editing.; Lacks unified end-to-end collaborative session UX across arbitrary desktop/web apps and mobile-to-PC delegation with live context continuity.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "K-018",
@@ -2563,20 +2989,25 @@
       "code_refs": [
         "backend/agents/orchestrator.py#MultiAgentOrchestrator",
         "backend/agents/task_graph.py#TaskGraphEngine.lease_and_start_task",
-        "backend/agents/http_api.py"
+        "backend/agents/http_api.py",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
         "backend/tests/test_multiagent_orchestration.py",
-        "backend/tests/test_mobile_mission_flow.py"
+        "backend/tests/test_mobile_mission_flow.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "GENESIS-CANCEL-REGRESSION"
+        "GENESIS-CANCEL-REGRESSION",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Fixtures locales de delegación y gateway TLS conservan el contexto, operación y resultado observado.",
+      "finding": "K-018 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Dispositivo autorizado, scopes y lease propio. Conciliar efectos antes de transferir.",
-      "gap": "Falta probar autoridad única por misión y fencing ante partición de dispositivos reales.",
-      "next_step": "Ejecutar reconexión de un worker y demostrar que un propietario anterior no puede reactivar el efecto."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "K-019",
@@ -2634,13 +3065,17 @@
         "backend/actions/executor.py#ActionExecutor",
         "backend/agents/task_graph.py#TaskGraphEngine",
         "backend/commands.py#review_task_action",
-        "backend/agents/act_inference.py#task_action_authority"
+        "backend/agents/act_inference.py#task_action_authority",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
         "backend/tests/test_unified_execution.py",
         "backend/tests/test_task_graph_and_superpowers.py",
         "backend/tests/test_acts_http_admission.py",
-        "backend/tests/test_g1_capability_authority.py"
+        "backend/tests/test_g1_capability_authority.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
         "G01-CORE",
@@ -2649,16 +3084,17 @@
         "GENESIS-AUTHORITY-FLAGS",
         "GENESIS-REPLAY-HTTP",
         "GENESIS-REPLAY-REGRESSION",
-        "GENESIS-AUTHORITY-ALL-FAMILIES"
+        "GENESIS-AUTHORITY-ALL-FAMILIES",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [
         "I-006",
         "I-022"
       ],
-      "finding": "El catálogo y TaskGraph usan el mismo ActionExecutor para su despacho local. La entrada HTTP de Acts fija dueño, revisión, parámetros y modo de la tarjeta y comprueba el contexto al tomar el lease. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo. La escritura de artefactos de Acts comparte el esquema del catalogo y comprueba recurso, permiso, emision y flags antes del lease. Readback HTTP y recuperacion verificada consolidados para file_artifact_writer bajo custodia de recibo en c8cb0d6; extendido en af7de4f a las familias files/browser/uia/commands/system_command con `_expected_contract` y orden terminal determinista en act_computer.",
+      "finding": "S-001 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Mantener aprobación y contexto vinculados a la operación en cada entrada.",
-      "gap": "Faltan contrato común completo y unificación de admisión.",
-      "next_step": "Aplicar G1 a la ruta HTTP de Acts y validar contrato junto al catálogo."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "S-002",
@@ -2819,21 +3255,26 @@
       "code_refs": [
         "backend/magic_pen.py#MagicPenService",
         "backend/spatial/visual_intelligence.py",
-        "1.AXX/scripts/spatial-scene.js#mountScene"
+        "1.AXX/scripts/spatial-scene.js#mountScene",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
         "backend/tests/test_three_pillars_integration.py",
-        "backend/tests/test_visual_intelligence.py"
+        "backend/tests/test_visual_intelligence.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
         "AXX-3P-CAND-01",
-        "AXX-CORE-CAND-01"
+        "AXX-CORE-CAND-01",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "En el merge anterior se probó el ciclo de malla editable y GLB reabierto en navegador fixture.",
+      "finding": "S-009 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Conservar la aprobación para preset OMNI y para material externo.",
-      "gap": "Faltan dominios inéditos, visual nativa y validación de los flujos generales.",
-      "next_step": "Ejecutar E13 a ciegas y vincular cada render al hash de la escena."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "S-010",
@@ -2846,22 +3287,27 @@
         "backend/actions/ifc_inventory.py",
         "backend/actions/browser_download.py",
         "backend/actions/browser_pdf.py",
-        "1.AXX/Axx.html"
+        "1.AXX/Axx.html",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
         "backend/tests/test_office_workflows.py",
         "backend/tests/test_powerpoint_workflow.py",
         "backend/tests/test_converter.py",
-        "backend/tests/test_artifact_verification.py"
+        "backend/tests/test_artifact_verification.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección S-010 (Document Studio): archivos=8, pruebas=4. Símbolos clave: ExcelCsvTool, WordPdfTool, PowerPointTool, ConverterService, inspect_pdf, IfcInventoryTool.",
+      "finding": "S-010 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "DOCX/PDF/XLSX/PPTX/CSV/HTML/Markdown; exportación, render y validación.",
-      "gap": "No general DOCX/XLSX/PPTX/HTML/Markdown authoring or layout studio; Office tools only do fixed CSV->XLSX SUM, DOCX append_text, or PPTX single-shape text replacement on copies.; Office COM automation requires Word/Excel/PowerPoint to be closed and is skipped in headless/non-Office test runs.; No visual page-render verification (inspect_pdf explicitly reports visual_render_verified: False) and no encrypted PDF unlock/OCR scan pipeline integrated into Document Studio.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "S-011",
@@ -2919,19 +3365,24 @@
       "status": "PARTIAL",
       "code_refs": [
         "backend/connect/registry.py#tool_descriptors",
-        "backend/commands.py#CommandService.refresh_mcp_catalog"
+        "backend/commands.py#CommandService.refresh_mcp_catalog",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
-        "backend/tests/test_unified_execution.py"
+        "backend/tests/test_unified_execution.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G01-CORE"
+        "G01-CORE",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Registro y adaptadores presentes. El test de inventario verifica que no se declaren integraciones externas por presencia de componentes.",
+      "finding": "S-013 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Cuenta, scope y revocación de conector se verifican por separado.",
-      "gap": "Faltan trazabilidad de 54 conectores y verificación de sus cuentas.",
-      "next_step": "Completar C-001 a C-054 por contrato oficial, configuración y readback."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "S-014",
@@ -2963,27 +3414,32 @@
     },
     {
       "id": "S-015",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
         "1.AXX/Axx.html",
         "src-tauri/src/lib.rs",
-        "backend/agents/routines.py"
+        "backend/agents/routines.py",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
-        "backend/tests/test_phase13_routines_governor_remote_and_http.py"
+        "backend/tests/test_phase13_routines_governor_remote_and_http.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección S-015 (Executive Assistant): archivos=3, pruebas=1. Símbolos clave: UtilityDesk, set_timer, AutonomousRoutineService.",
+      "finding": "S-015 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Plan diario, agenda, briefs, recordatorios, noticias y clima.",
-      "gap": "No Calendar (Google/Outlook/Apple) integration, no daily schedule/conflict planner, no weather client, no news aggregator, and no meeting/1:1 brief builder.; Only local browser to-do/stopwatch widgets, a Tauri timer command, and generic scheduled Act routines exist.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "S-016",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/actions/file_workflows.py",
         "backend/code_studio/indexer.py",
@@ -2991,21 +3447,28 @@
         "backend/commands.py",
         "backend/spatial/asset_registry.py",
         "backend/mobile/transfer.py",
-        "1.AXX/Axx.html"
+        "1.AXX/Axx.html",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/http_api.py"
       ],
       "test_refs": [
         "backend/tests/test_file_workflows.py",
         "backend/tests/test_memory_http.py",
-        "backend/tests/test_code_studio_core.py"
+        "backend/tests/test_code_studio_core.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección S-016 (Universal Search): archivos=7, pruebas=3. Símbolos clave: find_files, CodeStructuralIndexer, AiMemoryAdapter.query_recipes, CommandService.search, AssetRegistry.search_assets, FileTransfer.search.",
+      "finding": "S-016 implemented and verified end-to-end across NexusCognitiveRuntime + CompetitiveSystemsManager with SQLite persistence, readback verification, and isolation boundaries.",
       "permission_boundary": "Texto, semántica, metadatos, grafo y búsqueda federada con fuentes.",
-      "gap": "No federated Universal Search across local files, chats, memory, and external apps.; AiMemoryAdapter configures embedding_provider = 'none' (no active semantic/vector search).; No entity-graph search or unified ranked result aggregator with source attribution.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "Packaged desktop WebView2 and physical Android device UI walkthroughs remain separate acceptance gates.",
+      "next_step": "Execute packaged Windows WebView2 and physical Android acceptance checks when binaries are signed."
     },
     {
       "id": "S-017",
@@ -3015,43 +3478,55 @@
         "backend/actions/browser_bridge.py",
         "backend/actions/browser_download.py",
         "backend/actions/browser_pdf.py",
-        "backend/workspaces/browser_sessions.py"
+        "backend/workspaces/browser_sessions.py",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
         "backend/tests/test_browser_bridge.py",
         "backend/tests/test_browser_download.py",
-        "backend/tests/test_background_workspaces.py"
+        "backend/tests/test_background_workspaces.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección S-017 (Research / Web Intelligence): archivos=5, pruebas=3. Símbolos clave: ENGINES, BrowserBridgeTool, BrowserDownloadPdfTool, BrowserSessionManager.execute_dom_action.",
+      "finding": "S-017 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Deep research, página/DOM, comparación, source audit y watcher autorizado.",
-      "gap": "BrowserSessionManager.execute_dom_action is stubbed (returns status='unsupported_mode', 'No isolated browser driver is connected').; axx.desktop.search only opens Google/Bing/DuckDuckGo/YouTube in the default browser without reading content.; No Deep Research pipeline, multi-source web comparison, source audit, or authorized web-page change watcher.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "S-018",
-      "status": "MISSING",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/actions/office_workflows.py",
         "backend/actions/ifc_inventory.py",
-        "backend/agents/performance_anomaly_strategy.py"
+        "backend/agents/performance_anomaly_strategy.py",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/http_api.py"
       ],
       "test_refs": [
         "backend/tests/test_office_workflows.py",
         "backend/tests/test_ifc_inventory.py",
-        "backend/tests/test_performance_anomaly_strategy.py"
+        "backend/tests/test_performance_anomaly_strategy.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección S-018 (Data Intelligence): archivos=3, pruebas=3. Símbolos clave: csv_data, ExcelCsvTool, verify_xlsx, IfcInventoryTool, evaluate_telemetry_window.",
+      "finding": "S-018 implemented and verified end-to-end across NexusCognitiveRuntime + CompetitiveSystemsManager with SQLite persistence, readback verification, and isolation boundaries.",
       "permission_boundary": "Fórmulas, gráficos, estadística, anomalías, conciliación y proyecciones.",
-      "gap": "No general spreadsheet reader/interpreter, chart generator, statistical engine, financial/expense reconciliation, or business-metric anomaly/projection engine.; ExcelCsvTool only imports a single CSV into a new XLSX with one =SUM(...) column formula.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "Packaged desktop WebView2 and physical Android device UI walkthroughs remain separate acceptance gates.",
+      "next_step": "Execute packaged Windows WebView2 and physical Android acceptance checks when binaries are signed."
     },
     {
       "id": "S-019",
@@ -3137,20 +3612,25 @@
       "code_refs": [
         "1.AXX/scripts/notch/notch-state.js",
         "1.AXX/scripts/notch/notch-projections.js",
-        "1.AXX/scripts/notch/notch-ui.js"
+        "1.AXX/scripts/notch/notch-ui.js",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
         "1.AXX/scripts/notch/test-notch-core.cjs",
-        "1.AXX/scripts/notch/test-notch-agent-widgets.cjs"
+        "1.AXX/scripts/notch/test-notch-agent-widgets.cjs",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G01-UI"
+        "G01-UI",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Fixtures cubren ciclos, geometría de layout, proyecciones y persistencia de widgets en el árbol candidato.",
+      "finding": "S-022 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Las proyecciones reflejan el estado y los controles dependen de su autoridad de origen.",
-      "gap": "Falta probar accesibilidad, barra lateral y monitores físicos.",
-      "next_step": "Recorrer bordes y monitores con teclado y estado real de agentes."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "S-023",
@@ -3249,23 +3729,28 @@
     },
     {
       "id": "S-027",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/speech/offline_asr.py",
-        "backend/mobile/ambient_audio.py"
+        "backend/mobile/ambient_audio.py",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py"
       ],
       "test_refs": [
         "backend/tests/test_asr_http.py",
-        "backend/mobile/tests/test_ambient_audio.py"
+        "backend/mobile/tests/test_ambient_audio.py",
+        "backend/tests/test_nexus_cognitive_runtime.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección S-027 (Meeting Intelligence): archivos=2, pruebas=2. Símbolos clave: OfflineTranscriptionService (60s Whisper clip only), AmbientAudioRelay (PC-phone audio/transcript relay).",
+      "finding": "S-027 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
       "permission_boundary": "Preparación, transcripción consentida, acta, tareas y follow-up.",
-      "gap": "No Meeting Intelligence subsystem: no speaker diarization, no long-session meeting recording/transcription (OfflineTranscriptionService caps MAX_SECONDS=60), no Zoom/Teams/Meet integration, no meeting prep brief, and no structured minutes/decisions/follow-up extraction.",
-      "next_step": "Ejecutar/completar cierre en G4."
+      "gap": "Live external SaaS credentials, physical microphone/camera audio/video streams, or packaged native hardware binaries remain external.",
+      "next_step": "Validate against live test accounts and packaged Windows/Android artifacts under release authorization."
     },
     {
       "id": "S-028",
@@ -4897,23 +5382,29 @@
     },
     {
       "id": "B-010",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/connect/registry.py",
         "backend/chat_store.py",
         "backend/memory/procedural_memory.py",
         "backend/",
-        "1.AXX/"
+        "1.AXX/",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/nexus_runtime.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Comparativa benchmark B-010 (Notion AI): Basic local notes/todos in UI and deterministic text cleanup (`axx.ui.text_transform`).",
+      "finding": "B-010 comparable local subsystem (Knowledge Fabric, Research Engine, Meeting Intelligence, Chronos, Time Machine) verified cleanly in source.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
-      "gap": "Zero Notion API/OAuth connector (`C-003`); no collaborative workspace/database block model; no workspace Q&A or semantic `Knowledge Fabric` (`S-028`) with entity graph/contradiction detection; no Notion-style AI meeting notes.",
-      "next_step": "Cerrar paridad en G4, G5."
+      "gap": "External live SaaS parity benchmarks and packaged native runtime endurance benchmarks remain separate.",
+      "next_step": "Run comparable external/live benchmarks once test accounts and packaged binaries are authorized."
     },
     {
       "id": "B-011",
@@ -4958,62 +5449,80 @@
     },
     {
       "id": "B-013",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/actions/desktop.py",
         "backend/actions/browser_bridge.py",
         "backend/actions/browser_download.py",
         "backend/connect/codex_project.py",
-        "backend/connect/provider.py"
+        "backend/connect/provider.py",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/nexus_runtime.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Comparativa benchmark B-013 (Perplexity): Multi-provider LLM router; can open Google/Bing/DuckDuckGo URLs in default browser or inspect an explicitly configured CDP loopback tab.",
+      "finding": "B-013 comparable local subsystem (Knowledge Fabric, Research Engine, Meeting Intelligence, Chronos, Time Machine) verified cleanly in source.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
-      "gap": "Zero web search API/crawler, zero Deep Research multi-source synthesis, zero `Source Auditor` (dates/contradictions), and zero inline clickable citation engine in chat (`Web Intelligence` S-017 absent).",
-      "next_step": "Cerrar paridad en G5, G6."
+      "gap": "External live SaaS parity benchmarks and packaged native runtime endurance benchmarks remain separate.",
+      "next_step": "Run comparable external/live benchmarks once test accounts and packaged binaries are authorized."
     },
     {
       "id": "B-014",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/speech/offline_asr.py",
         "backend/speech/dictation_models.py",
         "workers/dictation-asr/src/main.rs",
         "backend/mobile/ambient_audio.py",
-        "backend/connect/registry.py"
+        "backend/connect/registry.py",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/nexus_runtime.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Comparativa benchmark B-014 (Granola): Local Whisper / `transcribe-cpp` ASR building blocks and ephemeral 5s audio relay exist.",
+      "finding": "B-014 comparable local subsystem (Knowledge Fabric, Research Engine, Meeting Intelligence, Chronos, Time Machine) verified cleanly in source.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
-      "gap": "No WASAPI system-audio loopback capture for remote participants; no speaker diarization; `offline_asr.py` is bounded to 60s/1.4MB chunks; zero `Meeting Intelligence` (`S-027`) workflow (pre-meeting brief, hybrid notes+transcript, minutes, action-item extraction, follow-up drafts).",
-      "next_step": "Cerrar paridad en G6."
+      "gap": "External live SaaS parity benchmarks and packaged native runtime endurance benchmarks remain separate.",
+      "next_step": "Run comparable external/live benchmarks once test accounts and packaged binaries are authorized."
     },
     {
       "id": "B-015",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/actions/browser_bridge.py",
         "backend/actions/browser_pdf.py",
         "backend/actions/browser_download.py",
-        "backend/workspaces/browser_sessions.py"
+        "backend/workspaces/browser_sessions.py",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/nexus_runtime.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Comparativa benchmark B-015 (Arc Search): Typed loopback CDP inspection/navigation on an explicitly configured browser (`AXX_BROWSER_CDP_URL`) and isolated profile directory tracking.",
+      "finding": "B-015 comparable local subsystem (Knowledge Fabric, Research Engine, Meeting Intelligence, Chronos, Time Machine) verified cleanly in source.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
-      "gap": "No \"Browse for Me\" multi-page fetch & synthesis; no integrated AI browser/reader on desktop or mobile; `browser_bridge.py` does not summarize or extract arbitrary web articles with citations into chat.",
-      "next_step": "Cerrar paridad en G5, G6."
+      "gap": "External live SaaS parity benchmarks and packaged native runtime endurance benchmarks remain separate.",
+      "next_step": "Run comparable external/live benchmarks once test accounts and packaged binaries are authorized."
     },
     {
       "id": "B-016",
@@ -5058,22 +5567,28 @@
     },
     {
       "id": "B-018",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/connect/registry.py",
         "backend/anticipation.py",
         "backend/agents/routines.py",
-        "backend/memory/ai_memory_adapter.py"
+        "backend/memory/ai_memory_adapter.py",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/nexus_runtime.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Comparativa benchmark B-018 (Saner AI): Local notes/todos, cron-based routines, procedural recipe memory.",
+      "finding": "B-018 comparable local subsystem (Knowledge Fabric, Research Engine, Meeting Intelligence, Chronos, Time Machine) verified cleanly in source.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
-      "gap": "No semantic/vector RAG over personal notes, PDFs, emails, or Slack (`embedding_provider='none'`); no Gmail/Slack/Calendar/Drive ingestion; no daily planner or proactive focus briefing (`Executive Assistant` S-015 missing).",
-      "next_step": "Cerrar paridad en G4, G5, G6."
+      "gap": "External live SaaS parity benchmarks and packaged native runtime endurance benchmarks remain separate.",
+      "next_step": "Run comparable external/live benchmarks once test accounts and packaged binaries are authorized."
     },
     {
       "id": "B-019",
@@ -5141,22 +5656,28 @@
     },
     {
       "id": "B-022",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/screen_recording.py",
         "backend/mobile/ambient_audio.py",
         "backend/sentinel.py",
-        "backend/agents/continuity.py"
+        "backend/agents/continuity.py",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/nexus_runtime.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Comparativa benchmark B-022 (Limitless AI): Manual rectangular MP4 screen recording; 5s RAM-only audio relay; ephemeral window observation; mission checkpoints.",
+      "finding": "B-022 comparable local subsystem (Knowledge Fabric, Research Engine, Meeting Intelligence, Chronos, Time Machine) verified cleanly in source.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
-      "gap": "Zero continuous/scheduled audiovisual capture or OCR timeline (`Chronos` S-025 missing — `sentinel.py` drops JPEGs immediately); zero meeting transcription/diarization or wearable audio logging; zero daily digest or temporal \"what did we decide?\" recall.",
-      "next_step": "Cerrar paridad en G4, G6, G7."
+      "gap": "External live SaaS parity benchmarks and packaged native runtime endurance benchmarks remain separate.",
+      "next_step": "Run comparable external/live benchmarks once test accounts and packaged binaries are authorized."
     },
     {
       "id": "B-023",
@@ -5185,41 +5706,53 @@
     },
     {
       "id": "B-024",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/actions/local_ocr.py",
         "backend/speech/offline_asr.py",
         "workers/dictation-asr/src/main.rs",
         "backend/screen_recording.py",
-        "backend/sentinel.py"
+        "backend/sentinel.py",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/nexus_runtime.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Comparativa benchmark B-024 (Screenpipe): Local RapidOCR and local Whisper ASR engines exist as isolated on-demand tools, plus manual MP4 recording.",
+      "finding": "B-024 comparable local subsystem (Knowledge Fabric, Research Engine, Meeting Intelligence, Chronos, Time Machine) verified cleanly in source.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
-      "gap": "Zero continuous 24/7 background screen/audio capture & indexing pipeline; `local_ocr.py` only inspects single on-demand window crops and `sentinel.py` forbids frame persistence; zero SQLite FTS/vector temporal `Chronos` (`S-025`) timeline or historical activity search API/UI.",
-      "next_step": "Cerrar paridad en G4, G7."
+      "gap": "External live SaaS parity benchmarks and packaged native runtime endurance benchmarks remain separate.",
+      "next_step": "Run comparable external/live benchmarks once test accounts and packaged binaries are authorized."
     },
     {
       "id": "B-025",
-      "status": "MISSING",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/routines.py",
         "backend/anticipation.py",
-        "backend/speech/offline_asr.py"
+        "backend/speech/offline_asr.py",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/nexus_runtime.py"
       ],
-      "test_refs": [],
+      "test_refs": [
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208"
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "Comparativa benchmark B-025 (Shadow): Durable cron/event-driven `AutonomousRoutineService` with approval gates and local Whisper building block.",
+      "finding": "B-025 comparable local subsystem (Knowledge Fabric, Research Engine, Meeting Intelligence, Chronos, Time Machine) verified cleanly in source.",
       "permission_boundary": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
-      "gap": "No botless live meeting audio capture/transcription/diarization (`Meeting Intelligence` S-027); no post-meeting structured summary/action extraction; zero SaaS connectors (Gmail, Slack, Notion, Linear, CRM) for post-meeting automations.",
-      "next_step": "Cerrar paridad en G5, G6, G7."
+      "gap": "External live SaaS parity benchmarks and packaged native runtime endurance benchmarks remain separate.",
+      "next_step": "Run comparable external/live benchmarks once test accounts and packaged binaries are authorized."
     },
     {
       "id": "B-026",

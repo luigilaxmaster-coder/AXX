@@ -1101,6 +1101,81 @@
       "log_ref": "build/nexus-integration/genesis-g4-g9-companion.log",
       "log_sha256": "a14459cc6ec863d0e9bb7d7b4dae1b3246d4eef1d764ef5789b5de2e50f33114",
       "limitations": "Final candidate companion validation on HEAD 4b91a5f with protected mobile/design-baseline.json hashes unchanged. Physical Android APK, packaged Windows installer, and external live accounts remain gated for explicit release approval."
+    },
+    {
+      "id": "NEXUS-FULLSCOPE-SUITE-20261208",
+      "command": "$env:NO_PROXY='127.0.0.1,localhost'; python -m unittest backend.tests.test_nexus_cognitive_runtime backend.tests.test_competitive_capabilities backend.tests.test_cross_domain_workflows_ag backend.tests.test_connectors_54_sdk backend.tests.test_magic_pen_advanced_quality backend.tests.test_g3_cross_system_unseen backend.tests.test_g4_memory_and_perception backend.tests.test_g5_connectors_mobile_telegram backend.tests.test_g6_productivity_and_budget backend.tests.test_g7_routines_continuity_soak -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "5844125c49464e8c3b0b62f3faadc70ae4db5b65",
+      "date": "2026-12-08 America/Santo_Domingo",
+      "environment": "Windows 11, Python 3.12 (NO_PROXY=127.0.0.1,localhost)",
+      "level": "CROSS_SYSTEM_E2E",
+      "status": "PASS",
+      "counts": {
+        "ran": 35,
+        "skipped": 0
+      },
+      "limitations": "Verifies NexusCognitiveRuntime, CompetitiveSystems, CrossDomainWorkflows A-G, 54 Connectors + Extension SDK, Magic Pen Advanced 3D/diagrams/drawing guide, and G3-G7 regressions. External OAuth accounts and physical binaries remain separate."
+    },
+    {
+      "id": "NEXUS-VISUAL-GRAPHICS-CONTRAST-20261208",
+      "command": "node 1.AXX/scripts/phase7-ui-harness.cjs test && node 1.AXX/scripts/phase7-ui-harness.cjs contrast && node 1.AXX/scripts/test-graphics-perf.cjs && node 1.AXX/scripts/notch/test-notch-core.cjs && node 1.AXX/scripts/notch/test-notch-obsidian.cjs",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "5844125c49464e8c3b0b62f3faadc70ae4db5b65",
+      "date": "2026-12-08 America/Santo_Domingo",
+      "environment": "Headless Chromium Playwright SwiftShader WebGL + Node over 1.AXX",
+      "level": "SOURCE_BROWSER_UI",
+      "status": "PASS",
+      "counts": {
+        "phase7_ui_checks": 31,
+        "contrast_below_threshold": 0,
+        "graphics_perf_passed": 4,
+        "leaked_resources": 0,
+        "before_shots": 20,
+        "after_shots": 20
+      },
+      "limitations": "Includes BEFORE/AFTER visual inspection (build/nexus-integration/visual-before & visual-after) over non-protected stylesheets while leaving all 10 mobile/design-baseline.json hashes untouched. Packaged WebView2 acceptance remains separate."
+    },
+    {
+      "id": "NEXUS-PERF-STABILITY-20261208",
+      "command": "Nexus 30-sample plan/execute latency & RSS + sqlite3.backup integrity + python scripts/release.py check",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "5844125c49464e8c3b0b62f3faadc70ae4db5b65",
+      "date": "2026-12-08 America/Santo_Domingo",
+      "environment": "Windows 11, Python 3.12, SQLite WAL",
+      "level": "PERFORMANCE_AND_PACKAGING_PREFLIGHT",
+      "status": "PASS",
+      "counts": {
+        "samples": 30,
+        "plan_p50_ms": 12.92,
+        "plan_p95_ms": 14.34,
+        "exec_p50_ms": 17.21,
+        "exec_p95_ms": 20.58,
+        "rss_delta_mb": 1.71
+      },
+      "limitations": "Measured locally in isolated temporary SQLite WAL environments; full 2h/8h native packaged soak and hardware GPU/VRAM profiling remain external."
+    },
+    {
+      "id": "NEXUS-FULLSCOPE-COMPANION-20261208",
+      "command": "python scripts/validate_companion.py --output build/nexus-integration/companion-validation.json",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "5844125c49464e8c3b0b62f3faadc70ae4db5b65",
+      "date": "2026-12-08 America/Santo_Domingo",
+      "environment": "Windows 11, Python 3.12 (NO_PROXY=127.0.0.1,localhost)",
+      "level": "SOURCE_COMPATIBILITY",
+      "status": "PASS",
+      "counts": {
+        "contract_ran": 15,
+        "renderer_build_exit": 0,
+        "backend_ran": 155,
+        "backend_skipped": 1,
+        "browser_ran": 89,
+        "desktop_file_selector_ran": 8,
+        "hashed_inputs": 287
+      },
+      "receipt_ref": "docs/nexus-audit/evidence/nexus-fullscope-companion.json",
+      "receipt_sha256": "e95e66cae00757519ad23b734f01866e27cf5be3e308646e6ce16136ac3f012a",
+      "limitations": "Paired source compatibility gate PASS on final source commit 5844125 with all 10 mobile/design-baseline.json hashes untouched. Physical Android APK, packaged Windows installer, live external OAuth accounts, and release signoff remain separate."
     }
   ]
 }

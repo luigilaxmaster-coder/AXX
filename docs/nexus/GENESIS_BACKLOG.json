@@ -38,56 +38,56 @@
     },
     {
       "id": "G4",
-      "state": "DONE",
+      "state": "RUNNING",
       "dependencies": [
         "G2",
         "G3"
       ],
-      "next": "Complete on candidate: cross-store session forgetting wired to EventHub/Sentinel, SQLite fallback procedural search, and Act private memory search verified."
+      "next": "Baseline G4 slice done (6157826); reopened for full Nexus Cognitive Runtime, Entity Resolution (K-005), Causal Engine (K-007), Chronos, Universal Search, Knowledge Fabric, Meeting Intelligence, Research Engine, Skill Forge, Executive Control, and cross-domain workflows A-G."
     },
     {
       "id": "G5",
-      "state": "DONE",
+      "state": "RUNNING",
       "dependencies": [
         "G1",
         "G2"
       ],
-      "next": "Complete on candidate (local TLS/contracts): MobileGateway /v1/media/control, EventHub correlation for Mobile/Telegram, and MCP admission contracts verified. Live external paid accounts remain external."
+      "next": "Baseline G5 mobile/telegram slice done (aae10ac); reopened for full audit & typed connector catalog + Extension SDK covering all 54 C-001..C-054 entries."
     },
     {
       "id": "G6",
-      "state": "DONE",
+      "state": "RUNNING",
       "dependencies": [
         "G3",
         "G4",
         "G5"
       ],
-      "next": "Complete on candidate: CostGate 4-mode budget_mode enforcement, dictation processText cleanup, and speech/code verification."
+      "next": "Baseline G6 budget/dictation slice done (38831ea); reopened for Document Studio, Data Intelligence, Creative/Studio verification, and Magic Pen advanced unseen 3D assemblies, dynamic diagrams, and interactive app/drawing guides."
     },
     {
       "id": "G7",
-      "state": "DONE",
+      "state": "RUNNING",
       "dependencies": [
         "G2",
         "G4",
         "G5"
       ],
-      "next": "Complete on candidate: AutonomousRoutineService retry/interruption EventHub telemetry and continuity/routine restart soak verified."
+      "next": "Baseline G7 routines/continuity soak done (4b91a5f); reopened for Digital Twin, Time Machine checkpoint/rollback, Self-Evolution sandbox gating, and Device Mesh coordination verification."
     },
     {
       "id": "G8",
-      "state": "DONE",
+      "state": "RUNNING",
       "dependencies": [
         "G3",
         "G4",
         "G6",
         "G7"
       ],
-      "next": "Complete on source/headless WebGL: 0 contrast defects across 18 views and 0 WebGL leaks across Axx.graphics cycles. Packaged WebView2 acceptance remains separate."
+      "next": "Baseline G8 WebGL/contrast slice done (01992c9); reopened for Apple-inspired visual evolution across non-protected UI layers (with before/after captures preserving mobile/design-baseline.json) and active/idle CPU, RAM, latency benchmarks."
     },
     {
       "id": "G9",
-      "state": "PARTIAL",
+      "state": "RUNNING",
       "dependencies": [
         "G0",
         "G1",
@@ -99,7 +99,7 @@
         "G7",
         "G8"
       ],
-      "next": "Candidate source convergence complete through 4b91a5f with G9 regression + companion PASS; handoff remains BLOCKED until packaged Windows/Android builds, physical hardware checks, live external provider checks, and explicit release signoff."
+      "next": "Reopened for full differential 256-requirement audit, integrated regression + companion receipt, packaging readiness check, and honest separation of external physical/credential blockers."
     }
   ],
   "units": [
@@ -577,6 +577,233 @@
         "GENESIS-G4-G9-COMPANION"
       ],
       "rollback": "Do not merge/install/publish until physical and native acceptance gates complete."
+    },
+    {
+      "id": "NX-COGNITIVE-RUNTIME",
+      "state": "DONE",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "G3-CROSS-SYSTEM-UNSEEN",
+        "G4-MEMORY-PERCEPTION-ACTS"
+      ],
+      "requirements": [
+        "K-001",
+        "K-003",
+        "K-005",
+        "K-007",
+        "K-009",
+        "K-010",
+        "K-012",
+        "S-001"
+      ],
+      "files": [
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/http_api.py",
+        "backend/tests/test_nexus_cognitive_runtime.py"
+      ],
+      "effect": "Unify Intent Compilation, Entity Resolution, Context Fusion, Capability Discovery, Causal Graph, Executive Goal Control, and Dynamic TaskGraph Planning over authoritative CommandService/ActionExecutor/Guardian.",
+      "budget": "Local SQLite, HTTP and stub model/provider fixtures",
+      "acceptance": "Arbitrary natural instructions resolve capabilities dynamically without manual module selection and dispatch verified multi-tool TaskGraphs with causal telemetry and independent readback.",
+      "commit": "5844125c49464e8c3b0b62f3faadc70ae4db5b65",
+      "evidence": "docs/nexus-audit/test-ledger.json",
+      "evidence_ids": [
+        "NEXUS-FULLSCOPE-SUITE-20261208"
+      ],
+      "rollback": "Revert unit commit cleanly; existing TaskGraph/CommandService routes stay compatible."
+    },
+    {
+      "id": "NX-COMPETITIVE-CAPABILITIES",
+      "state": "DONE",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "NX-COGNITIVE-RUNTIME"
+      ],
+      "requirements": [
+        "K-004",
+        "K-006",
+        "K-013",
+        "K-016",
+        "K-017",
+        "K-018",
+        "F-031",
+        "F-045",
+        "S-015",
+        "S-016",
+        "S-017",
+        "S-018",
+        "S-027"
+      ],
+      "files": [
+        "backend/agents/competitive_systems.py",
+        "backend/agents/http_api.py",
+        "backend/tests/test_competitive_capabilities.py"
+      ],
+      "effect": "Implement integrated Chronos temporal timeline & absence recovery, Universal Search, Knowledge Fabric, Meeting Intelligence, Research Engine, Skill Forge, Digital Twin, Time Machine checkpoint recovery, Self-Evolution sandbox gate, and Human Collaboration modes.",
+      "budget": "Local SQLite, temp workspace and deterministic document/CSV fixtures",
+      "acceptance": "All competitive & cognitive engines operate against real local stores with citation/version enforcement, isolated rollback recovery, and zero fabricated external outputs.",
+      "commit": "5844125c49464e8c3b0b62f3faadc70ae4db5b65",
+      "evidence": "docs/nexus-audit/test-ledger.json",
+      "evidence_ids": [
+        "NEXUS-FULLSCOPE-SUITE-20261208"
+      ],
+      "rollback": "Revert unit commit cleanly."
+    },
+    {
+      "id": "NX-WORKFLOWS-AG",
+      "state": "DONE",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "NX-COGNITIVE-RUNTIME",
+        "NX-COMPETITIVE-CAPABILITIES"
+      ],
+      "requirements": [
+        "B-001",
+        "D-020",
+        "D-023",
+        "F-040",
+        "F-041",
+        "S-010"
+      ],
+      "files": [
+        "backend/tests/test_cross_domain_workflows_ag.py"
+      ],
+      "effect": "Execute and verify unseen cross-domain workflows A-G across Research/Doc/Slides, Data/Diagrams/Viz, Screen Perception/Pointing/Exec, Code/Tests/Docs/Magic Pen, Comms/Calendar/Tasks/Mobile, 3D Gen/Edit/Export/Review, and Persistent Automation/Recovery while preserving sensor_fusion.",
+      "budget": "Local deterministic and SQLite/Worktree/HTTP fixtures",
+      "acceptance": "Workflows A-G plus sensor_fusion pass end-to-end with verified readback and zero cross-project leaks.",
+      "commit": "5844125c49464e8c3b0b62f3faadc70ae4db5b65",
+      "evidence": "docs/nexus-audit/test-ledger.json",
+      "evidence_ids": [
+        "NEXUS-FULLSCOPE-SUITE-20261208"
+      ],
+      "rollback": "Revert workflow test/extension commit cleanly."
+    },
+    {
+      "id": "NX-CONNECTORS-54",
+      "state": "DONE",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "G5-MOBILE-TELEGRAM-CONNECTORS",
+        "NX-COGNITIVE-RUNTIME"
+      ],
+      "requirements": [
+        "C-001",
+        "C-002",
+        "C-003",
+        "C-009",
+        "C-018",
+        "C-019",
+        "C-020",
+        "C-054",
+        "S-013"
+      ],
+      "files": [
+        "backend/connect/connectors.py",
+        "backend/agents/http_api.py",
+        "backend/tests/test_connectors_54_sdk.py",
+        "docs/nexus-audit/integrations-matrix.md"
+      ],
+      "effect": "Audit and wire typed Connector manifests, Extension SDK dynamic registration/revocation, and local/HTTP/MCP/UIA adapters across all 54 C-001..C-054 integrations (with C-018..C-020 marked UNSUPPORTED on Windows).",
+      "budget": "Local HTTP/MCP/file/UIA contract mocks; no fabricated remote OAuth credentials",
+      "acceptance": "54/54 connector specs audited; Extension SDK registers new connector dynamically without editing planner; contract tests pass while live cloud OAuth credentials stay honestly BLOCKED.",
+      "commit": "5844125c49464e8c3b0b62f3faadc70ae4db5b65",
+      "evidence": "docs/nexus-audit/test-ledger.json",
+      "evidence_ids": [
+        "NEXUS-FULLSCOPE-SUITE-20261208"
+      ],
+      "rollback": "Revert connector extension commit cleanly; /v1 and existing Connect routes stay compatible."
+    },
+    {
+      "id": "NX-MAGIC-PEN-ADVANCED",
+      "state": "DONE",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "G3-CROSS-SYSTEM-UNSEEN",
+        "G6-PRODUCTIVITY-AND-BUDGET"
+      ],
+      "requirements": [
+        "S-009",
+        "I-004",
+        "I-019"
+      ],
+      "files": [
+        "backend/tests/test_magic_pen_advanced_quality.py"
+      ],
+      "effect": "Verify unseen multi-part PBR/mechanical 3D assemblies, kinematic/exploded/section checks, deterministic vs illustrative simulation markers, editable dynamic diagrams, GLB round-trip fidelity, UIA pointing overlays, and interactive drawing/app guides.",
+      "budget": "Local Three.js / Chromium headless SwiftShader & backend spatial pipeline",
+      "acceptance": "Unseen holdout assemblies, GLB round-trip metrics, diagram interactions, and drawing/pointing guides pass; OMNI remains inactive pending visual/native signoff.",
+      "commit": "5844125c49464e8c3b0b62f3faadc70ae4db5b65",
+      "evidence": "docs/nexus-audit/test-ledger.json",
+      "evidence_ids": [
+        "NEXUS-FULLSCOPE-SUITE-20261208"
+      ],
+      "rollback": "Revert advanced test/spatial commit cleanly."
+    },
+    {
+      "id": "NX-VISUAL-APPLE-EVOLUTION",
+      "state": "DONE",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "G8-GRAPHICS-AND-PERF-TELEMETRY"
+      ],
+      "requirements": [
+        "I-001",
+        "I-002",
+        "I-014",
+        "S-022"
+      ],
+      "files": [
+        "1.AXX/scripts/phase7-ui.css",
+        "1.AXX/scripts/agents/acts-studio.css",
+        "1.AXX/scripts/code-studio/code-ui.css",
+        "1.AXX/scripts/magic-pen.css",
+        "docs/nexus-audit/visual-evolution-report.md"
+      ],
+      "effect": "Capture real before/after Playwright screenshots across non-protected UI views, evolve shared tokens/typography/depth/state-driven motion with Apple-inspired clarity, and preserve all 10 mobile/design-baseline.json protected hashes.",
+      "budget": "Local Playwright + companion validation",
+      "acceptance": "Before/after screenshots inspected, 0 contrast defects, 0 WebGL leaks, companion validation PASS with protected hashes untouched.",
+      "commit": "5844125c49464e8c3b0b62f3faadc70ae4db5b65",
+      "evidence": "docs/nexus-audit/test-ledger.json",
+      "evidence_ids": [
+        "NEXUS-VISUAL-GRAPHICS-CONTRAST-20261208"
+      ],
+      "rollback": "Revert visual CSS/layer commit cleanly."
+    },
+    {
+      "id": "NX-PERF-PACKAGING-AUDIT",
+      "state": "PARTIAL",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "NX-WORKFLOWS-AG",
+        "NX-CONNECTORS-54",
+        "NX-MAGIC-PEN-ADVANCED",
+        "NX-VISUAL-APPLE-EVOLUTION"
+      ],
+      "requirements": [
+        "I-012",
+        "K-019",
+        "S-034"
+      ],
+      "files": [
+        "docs/nexus-audit/performance-stability-report.md",
+        "docs/nexus-audit/handoff.json",
+        "docs/nexus-audit/requirements-matrix.md",
+        "docs/nexus-audit/requirements-matrix.csv",
+        "docs/nexus-audit/test-ledger.json",
+        "docs/nexus-audit/ADRs.md",
+        "docs/nexus-audit/checkpoint.md",
+        "docs/nexus/GENESIS_CHECKPOINT.md",
+        "docs/nexus/GENESIS_BACKLOG.json"
+      ],
+      "effect": "Measure idle/active CPU, RAM, WebGL frame time/heap, remote latency, DB backup/restore compatibility, packaging script readiness, and produce final verified differential 256-requirement handoff.",
+      "budget": "Local source benchmarks, companion validation, handoff validation",
+      "evidence_ids": [
+        "NEXUS-FULLSCOPE-SUITE-20261208",
+        "NEXUS-VISUAL-GRAPHICS-CONTRAST-20261208",
+        "NEXUS-PERF-STABILITY-20261208",
+        "NEXUS-FULLSCOPE-COMPANION-20261208"
+      ],
+      "acceptance": "All full-scope source/Playwright/contract gates verified (35/35 + 31/31 + 4/4 + 0 contrast), validate_companion PASS (287 inputs, SHA-256 e95e66cae00757519ad23b734f01866e27cf5be3e308646e6ce16136ac3f012a), validate_handoff valid (15 VERIFIED_INTEGRATION / 216 PARTIAL / 22 MISSING / 3 UNSUPPORTED), external hardware/OAuth/release blockers isolated honestly.",
+      "rollback": "Do not install, push, or publish without explicit release authorization."
     }
   ]
 }
