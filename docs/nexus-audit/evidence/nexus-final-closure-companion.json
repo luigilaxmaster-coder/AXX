@@ -34,7 +34,7 @@
     "backend/agents/continuity.py": "489bfb321f68abd6bb89cfcdce1f5a2fd1481996a5f7d6f05c495e88e754e6ca",
     "backend/agents/cua_reader.py": "b57da2bc39ada626e9c74cbe0cb25e84ac863e71705d5869b63078589e3ec95c",
     "backend/agents/events.py": "899de30d8aacaece45aea674d02f5bb016d629318b33c91cb3b056fe2bbcbdb7",
-    "backend/agents/http_api.py": "97156bea6337828a1905c51f1cd71cb5a6680ae5634faddb43355d544b54ff48",
+    "backend/agents/http_api.py": "9b29192e88592cd85458c6136a18e76e54eec7362ea8aa231a02da50be27ecf2",
     "backend/agents/intelligence.py": "c3a2ccbbf91aad58be00fe5be54d027ff7613d064b628e6271216c7e6ea4eec2",
     "backend/agents/live_guide.py": "f0b3db7a9cf38882d22394de0dac86020594037aaf27c539796ff32dd0c3a253",
     "backend/agents/orchestrator.py": "b53330faf38b7d6deff0b929165b2b48fa4bc6768b8c86fc7c711f6955ac0697",
