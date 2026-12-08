@@ -79,20 +79,24 @@ class ConnectHTTP:
             return values[0]
         if not self.service:
             raise ValueError('Axx Connect is unavailable')
+        def require_provider():
+            if not self.provider:
+                raise ValueError('Axx Connect provider is unavailable')
+            return self.provider
         if path == '/axx-api/connect/status':
             result = self.service.status()
             result['instance_id'] = self.h.server.instance_id
             result['engine'] = self._engine(synchronous=one('engine', '0') == '1')
         elif path == '/axx-api/connect/sessions':
-            result = self.provider.desktop_sessions(one('provider', 'codex'), one('cursor'))
+            result = require_provider().desktop_sessions(one('provider', 'codex'), one('cursor'))
         elif path == '/axx-api/connect/usage':
-            result = self.provider.session_usage(one('provider', 'codex'))
+            result = require_provider().session_usage(one('provider', 'codex'))
         elif path == '/axx-api/connect/subscriptions':
             refresh = one('refresh', '0') in ('1', 'true')
-            result = self.provider.subscription_status(one('provider'), refresh=refresh)
+            result = require_provider().subscription_status(one('provider'), refresh=refresh)
         elif path == '/axx-api/connect/subscriptions/setup':
             from .subscriptions import bridge_setup
-            result = bridge_setup(self.provider.subscription_directory, one('provider'))
+            result = bridge_setup(require_provider().subscription_directory, one('provider'))
         elif path == '/axx-api/connect/client/login':
             from .client_login import status
             result = status(one('provider'))
@@ -106,14 +110,14 @@ class ConnectHTTP:
                 return True
             result = self.service._task_projection(task)
         elif path == '/axx-api/connect/run':
-            result = self.provider.get(one('request_id'), after=int(one('after', 0)))
+            result = require_provider().get(one('request_id'), after=int(one('after', 0)))
         elif path == '/axx-api/connect/ui/claim':
             result = self.service.ui_claim()
         elif path == '/axx-api/connect/history':
             with self.service.lock:
                 tasks = [self.service._task_projection(json.loads(row[0])) for row in self.service.db.execute('SELECT result_json FROM connect_tasks ORDER BY created_at DESC LIMIT 50')]
                 operations = [self.service._task_projection(operation) for operation in self.h.commands.operations()]
-            result = {'operations': operations, 'tasks': tasks, 'runs': self.provider.history()}
+            result = {'operations': operations, 'tasks': tasks, 'runs': self.provider.history() if self.provider else []}
         else:
             self.h._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': 'Unknown Axx Connect route'}})
             return True

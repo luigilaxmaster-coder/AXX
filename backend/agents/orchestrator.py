@@ -237,6 +237,21 @@ class MultiAgentOrchestrator:
             _task_binding=binding,
         )
 
+    def _shared_event_journal(self) -> bool:
+        return (
+            self.task_graph.db_path != ':memory:'
+            and Path(self.task_graph.db_path).resolve() == Path(self.event_hub.db_path).resolve()
+        )
+
+    def _get_approval_card(self, operation_id: str) -> dict[str, Any] | None:
+        card = self.pending_approvals.get(operation_id)
+        if card is not None:
+            return card
+        persisted = self.task_graph.get_approval(operation_id)
+        if persisted is not None:
+            self.pending_approvals[operation_id] = persisted
+        return persisted
+
     def request_human_approval(
         self,
         *,
@@ -248,6 +263,7 @@ class MultiAgentOrchestrator:
         tool_name: str,
         risk_class: str,
         parameters: dict[str, Any] | None = None,
+        correlation_id: str | None = None,
         _task_binding: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Pause a sensitive tool invocation and emit tool.prepared + approval.requested (E2E-14)."""
@@ -262,32 +278,59 @@ class MultiAgentOrchestrator:
             'parameters': deepcopy(parameters or {}),
             'status': 'pending',
         }
+        if correlation_id is not None:
+            card['correlation_id'] = correlation_id
         if _task_binding is not None:
             card.update(_task_binding)
         with self._approval_lock:
-            previous = self.pending_approvals.get(operation_id)
-            intent_keys = card.keys() - {'status', 'expires_at_ms'}
+            previous = self._get_approval_card(operation_id)
+            intent_keys = card.keys() - {'status', 'expires_at_ms', 'resolved_by'}
             if previous:
-                if any(canonical(previous.get(key)) != canonical(card[key]) for key in intent_keys):
+                if any(canonical(previous.get(key)) != canonical(card.get(key)) for key in intent_keys):
                     raise ApprovalRequiredPendingError('Operation already has a different approval')
                 return deepcopy(previous)
-            self.event_hub.publish_event(
-                conversation_id=conversation_id,
-                run_id=run_id,
-                agent_id=agent_id,
-                event_type='tool.prepared',
-                payload={'operation_id': operation_id, 'tool_name': tool_name, 'task_id': task_id},
-            )
             review = {'operation_id': operation_id, 'tool_name': tool_name, 'risk_class': risk_class}
             if _task_binding is not None:
                 review.update(delivery_mode=card['delivery_mode'], expires_at_ms=card['expires_at_ms'])
-            self.event_hub.publish_event(
-                conversation_id=conversation_id,
-                run_id=run_id,
-                agent_id=agent_id,
-                event_type='approval.requested',
-                payload=review,
-            )
+            if self._shared_event_journal():
+                with self.task_graph.lock, self.task_graph._connect() as db, db:
+                    db.execute('BEGIN IMMEDIATE')
+                    self.task_graph.upsert_approval_in_tx(db, card)
+                    self.event_hub.enqueue_outbox(
+                        db,
+                        conversation_id=conversation_id, run_id=run_id, agent_id=agent_id,
+                        event_type='tool.prepared',
+                        payload={'operation_id': operation_id, 'tool_name': tool_name, 'task_id': task_id},
+                        correlation_id=correlation_id, operation_id=operation_id, task_id=task_id,
+                    )
+                    self.event_hub.enqueue_outbox(
+                        db,
+                        conversation_id=conversation_id, run_id=run_id, agent_id=agent_id,
+                        event_type='approval.requested',
+                        payload=review,
+                        correlation_id=correlation_id, operation_id=operation_id, task_id=task_id,
+                    )
+                self.event_hub.flush_outbox(conversation_id=conversation_id)
+            else:
+                self.event_hub.publish_event(
+                    conversation_id=conversation_id,
+                    run_id=run_id,
+                    agent_id=agent_id,
+                    event_type='tool.prepared',
+                    payload={'operation_id': operation_id, 'tool_name': tool_name, 'task_id': task_id},
+                    correlation_id=correlation_id, operation_id=operation_id, task_id=task_id,
+                )
+                self.event_hub.publish_event(
+                    conversation_id=conversation_id,
+                    run_id=run_id,
+                    agent_id=agent_id,
+                    event_type='approval.requested',
+                    payload=review,
+                    correlation_id=correlation_id, operation_id=operation_id, task_id=task_id,
+                )
+                with self.task_graph.lock, self.task_graph._connect() as db, db:
+                    db.execute('BEGIN IMMEDIATE')
+                    self.task_graph.upsert_approval_in_tx(db, card)
             self.pending_approvals[operation_id] = card
             return deepcopy(card)
 
@@ -299,7 +342,7 @@ class MultiAgentOrchestrator:
         actor: str = 'user',
     ) -> dict[str, Any]:
         with self._approval_lock:
-            card = self.pending_approvals.get(operation_id)
+            card = self._get_approval_card(operation_id)
             if not card:
                 raise LookupError(f'Pending approval not found: {operation_id}')
             status = 'approved' if approved else 'denied'
@@ -312,13 +355,35 @@ class MultiAgentOrchestrator:
                     raise ApprovalRequiredPendingError('A denied task approval cannot be reused')
                 if not approved and self.task_graph.get_task(card['task_id'])['dispatched']:
                     raise ApprovalRequiredPendingError('Task already dispatched; inspect its operation before changing it')
-            self.event_hub.publish_event(
-                conversation_id=card['conversation_id'],
-                run_id=card['run_id'],
-                agent_id=card['agent_id'],
-                event_type='approval.resolved',
-                payload={'operation_id': operation_id, 'approved': approved, 'actor': actor},
-            )
+            updated = deepcopy(card)
+            updated.update(status=status, resolved_by=actor)
+            corr_id = updated.get('correlation_id')
+            if self._shared_event_journal():
+                with self.task_graph.lock, self.task_graph._connect() as db, db:
+                    db.execute('BEGIN IMMEDIATE')
+                    self.task_graph.upsert_approval_in_tx(db, updated)
+                    self.event_hub.enqueue_outbox(
+                        db,
+                        conversation_id=updated['conversation_id'],
+                        run_id=updated['run_id'],
+                        agent_id=updated['agent_id'],
+                        event_type='approval.resolved',
+                        payload={'operation_id': operation_id, 'approved': approved, 'actor': actor},
+                        correlation_id=corr_id, operation_id=operation_id, task_id=updated['task_id'],
+                    )
+                self.event_hub.flush_outbox(conversation_id=updated['conversation_id'])
+            else:
+                self.event_hub.publish_event(
+                    conversation_id=updated['conversation_id'],
+                    run_id=updated['run_id'],
+                    agent_id=updated['agent_id'],
+                    event_type='approval.resolved',
+                    payload={'operation_id': operation_id, 'approved': approved, 'actor': actor},
+                    correlation_id=corr_id, operation_id=operation_id, task_id=updated['task_id'],
+                )
+                with self.task_graph.lock, self.task_graph._connect() as db, db:
+                    db.execute('BEGIN IMMEDIATE')
+                    self.task_graph.upsert_approval_in_tx(db, updated)
             card.update(status=status, resolved_by=actor)
             if not approved and card['tool_name'] != 'routine.execute':
                 self.task_graph.cancel_task(card['task_id'], reason=f'Denied by {actor}')
@@ -337,7 +402,7 @@ class MultiAgentOrchestrator:
             identifier(operation_id)
         operation_id = node['operation_id'] if operation_id is None else operation_id
         with self._approval_lock:
-            card = self.pending_approvals.get(operation_id)
+            card = self._get_approval_card(operation_id)
             if not card or card['status'] != 'approved' or card['task_id'] != task_id or 'delivery_mode' not in card:
                 raise ApprovalRequiredPendingError('Task requires an explicit approval for its stored action')
             mode = card['delivery_mode'] if delivery_mode is None else resolve_mode(card['tool_name'], delivery_mode)
@@ -408,9 +473,10 @@ class MultiAgentOrchestrator:
         execute_fn,
     ) -> dict[str, Any]:
         """Dispatch a sensitive tool ONLY if its approval card was explicitly approved, then verify via IndependentVerifier (E2E-14 / ORCH-04)."""
-        if operation_id not in self.pending_approvals:
+        with self._approval_lock:
+            card = self._get_approval_card(operation_id)
+        if card is None:
             raise ApprovalRequiredPendingError(f'No approval card exists for operation_id={operation_id!r}')
-        card = self.pending_approvals[operation_id]
         if card['status'] != 'approved':
             raise ApprovalRequiredPendingError(
                 f"Cannot dispatch operation {operation_id!r}: approval status is {card['status']!r}"
@@ -431,6 +497,9 @@ class MultiAgentOrchestrator:
             agent_id=card['agent_id'],
             event_type='tool.dispatched',
             payload={'operation_id': operation_id, 'tool_name': card['tool_name']},
+            correlation_id=card.get('correlation_id'),
+            operation_id=operation_id,
+            task_id=card['task_id'],
         )
 
         result = execute_fn()
@@ -458,5 +527,8 @@ class MultiAgentOrchestrator:
             agent_id=verifier_agent_id,
             event_type='tool.verified',
             payload={'operation_id': operation_id, 'task_id': card['task_id'], 'state': verified_task['state']},
+            correlation_id=card.get('correlation_id'),
+            operation_id=operation_id,
+            task_id=card['task_id'],
         )
         return verified_task

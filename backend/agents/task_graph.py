@@ -229,6 +229,7 @@ class TaskGraphEngine:
         *,
         command_service=None,
         action_executor=None,
+        event_hub=None,
         max_parallel_workers: int = 2,
         max_delegate_depth: int = 2,
         clock=None,
@@ -236,6 +237,7 @@ class TaskGraphEngine:
         self.db_path = str(db_path)
         self.command_service = command_service
         self.action_executor = action_executor or getattr(command_service, 'executor', None)
+        self.event_hub = event_hub
         self.max_parallel_workers = max(1, min(int(max_parallel_workers), 8))
         self.max_delegate_depth = max(0, min(int(max_delegate_depth), 8))
         self.clock = clock or (lambda: int(time.time() * 1000))
@@ -317,6 +319,29 @@ class TaskGraphEngine:
                 db.execute(
                     'CREATE INDEX IF NOT EXISTS idx_task_graph_nodes_run ON task_graph_nodes(run_id, state)'
                 )
+                db.execute(
+                    '''
+                    CREATE TABLE IF NOT EXISTS task_approvals (
+                        operation_id TEXT PRIMARY KEY,
+                        task_id TEXT NOT NULL,
+                        run_id TEXT NOT NULL,
+                        conversation_id TEXT NOT NULL,
+                        agent_id TEXT NOT NULL,
+                        tool_name TEXT NOT NULL,
+                        risk_class TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        resolved_by TEXT,
+                        delivery_mode TEXT,
+                        expires_at_ms INTEGER,
+                        correlation_id TEXT,
+                        card_json TEXT NOT NULL,
+                        created_at_ms INTEGER NOT NULL,
+                        updated_at_ms INTEGER NOT NULL,
+                        CHECK(json_valid(card_json))
+                    )
+                    '''
+                )
+                db.execute('CREATE INDEX IF NOT EXISTS idx_task_approvals_task ON task_approvals(task_id, status)')
                 db.execute('BEGIN IMMEDIATE')
                 columns = {row['name'] for row in db.execute('PRAGMA table_info(task_graph_nodes)')}
                 if 'cancel_requested' not in columns:
@@ -331,6 +356,47 @@ class TaskGraphEngine:
             if self._persistent_conn is not None:
                 self._persistent_conn.close()
                 self._persistent_conn = None
+
+    def upsert_approval_in_tx(self, db: sqlite3.Connection, card: dict[str, Any]) -> None:
+        """Persist or update a TaskApproval card inside an active write transaction."""
+        now_ms = self.clock()
+        encoded = json.dumps(card, ensure_ascii=False, allow_nan=False)
+        existing = db.execute(
+            'SELECT created_at_ms FROM task_approvals WHERE operation_id=?',
+            (card['operation_id'],),
+        ).fetchone()
+        created_ms = int(existing['created_at_ms']) if existing else now_ms
+        db.execute(
+            '''
+            INSERT INTO task_approvals (
+                operation_id, task_id, run_id, conversation_id, agent_id, tool_name,
+                risk_class, status, resolved_by, delivery_mode, expires_at_ms,
+                correlation_id, card_json, created_at_ms, updated_at_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(operation_id) DO UPDATE SET
+                status=excluded.status,
+                resolved_by=excluded.resolved_by,
+                delivery_mode=excluded.delivery_mode,
+                expires_at_ms=excluded.expires_at_ms,
+                correlation_id=excluded.correlation_id,
+                card_json=excluded.card_json,
+                updated_at_ms=excluded.updated_at_ms
+            ''',
+            (
+                card['operation_id'], card['task_id'], card['run_id'], card['conversation_id'],
+                card['agent_id'], card['tool_name'], card['risk_class'], card['status'],
+                card.get('resolved_by'), card.get('delivery_mode'), card.get('expires_at_ms'),
+                card.get('correlation_id'), encoded, created_ms, now_ms,
+            ),
+        )
+
+    def get_approval(self, operation_id: str) -> dict[str, Any] | None:
+        with self.lock, self._connect() as db:
+            row = db.execute(
+                'SELECT card_json FROM task_approvals WHERE operation_id=?',
+                (operation_id,),
+            ).fetchone()
+            return json.loads(row['card_json']) if row else None
 
     def create_graph(
         self,

@@ -27,6 +27,7 @@ from . import overseer
 from . import continuity
 
 ID_RE = re.compile(r'^[A-Za-z0-9_.:-]{1,160}$')
+CHANNEL_RE = re.compile(r'^[a-z0-9_.:-]{1,64}$')
 MAX_PAYLOAD_BYTES = 256 * 1024
 MAX_PAYLOAD_NODES = 4096
 MAX_PAYLOAD_DEPTH = 32
@@ -37,6 +38,12 @@ VALID_EVENT_TYPES = frozenset({
     'run.started',
     'task.started',
     'task.progress',
+    'task.completed',
+    'task.failed',
+    'task.cancelled',
+    'task.unknown',
+    'operation.prepared',
+    'operation.reconciled',
     'tool.prepared',
     'approval.requested',
     'approval.resolved',
@@ -45,6 +52,8 @@ VALID_EVENT_TYPES = frozenset({
     'artifact.created',
     'handoff.created',
     'handoff.completed',
+    'budget.exceeded',
+    'guardian.blocked',
     'run.failed',
     'run.unknown',
     'run.completed',
@@ -140,10 +149,11 @@ def validate_runtime_event(payload: dict[str, Any]) -> dict[str, Any]:
         'timestamp',
         'payload',
     }
+    optional = {'correlation_id', 'causation_id', 'operation_id', 'task_id', 'channel'}
     missing = required - set(payload.keys())
     if missing:
         raise RuntimeEventValidationError(f'Missing required RuntimeEvent fields: {sorted(missing)}')
-    unknown = set(payload.keys()) - required
+    unknown = set(payload.keys()) - (required | optional)
     if unknown:
         raise RuntimeEventValidationError(f'Unknown RuntimeEvent fields: {sorted(unknown)}')
 
@@ -154,6 +164,15 @@ def validate_runtime_event(payload: dict[str, Any]) -> dict[str, Any]:
         val = payload.get(field)
         if not isinstance(val, str) or not ID_RE.fullmatch(val):
             raise RuntimeEventValidationError(f'Invalid {field}: {val!r}')
+    for field in ('correlation_id', 'causation_id', 'operation_id', 'task_id'):
+        if field in payload and payload[field] is not None:
+            val = payload[field]
+            if not isinstance(val, str) or not ID_RE.fullmatch(val):
+                raise RuntimeEventValidationError(f'Invalid {field}: {val!r}')
+    if 'channel' in payload and payload['channel'] is not None:
+        ch = payload['channel']
+        if not isinstance(ch, str) or not CHANNEL_RE.fullmatch(ch):
+            raise RuntimeEventValidationError(f'Invalid channel: {ch!r}')
 
     seq = payload.get('seq')
     if not isinstance(seq, int) or isinstance(seq, bool) or seq < 1:
@@ -224,11 +243,38 @@ class EventHub:
                         last_seq INTEGER NOT NULL DEFAULT 0,
                         min_retained_seq INTEGER NOT NULL DEFAULT 1
                     );
+
+                    CREATE TABLE IF NOT EXISTS runtime_event_outbox (
+                        outbox_id TEXT PRIMARY KEY,
+                        conversation_id TEXT NOT NULL,
+                        run_id TEXT NOT NULL,
+                        agent_id TEXT NOT NULL,
+                        type TEXT NOT NULL,
+                        payload_json TEXT NOT NULL,
+                        event_id TEXT,
+                        correlation_id TEXT,
+                        causation_id TEXT,
+                        operation_id TEXT,
+                        task_id TEXT,
+                        channel TEXT,
+                        memory_scope_json TEXT,
+                        memory_context_id TEXT,
+                        memory_dependencies_json TEXT,
+                        context_source TEXT,
+                        created_at_ms INTEGER NOT NULL,
+                        published_seq INTEGER
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_runtime_event_outbox_pending
+                        ON runtime_event_outbox(published_seq, created_at_ms);
                     '''
                 )
                 db.execute('BEGIN IMMEDIATE')
                 db.execute('CREATE INDEX IF NOT EXISTS runtime_event_run_seq '
                            'ON runtime_events(conversation_id,run_id,seq)')
+                ev_cols = {row['name'] for row in db.execute('PRAGMA table_info(runtime_events)')}
+                for col in ('correlation_id', 'causation_id', 'operation_id', 'task_id', 'channel'):
+                    if col not in ev_cols:
+                        db.execute(f'ALTER TABLE runtime_events ADD COLUMN {col} TEXT')
                 runtime_context.initialize(db)
                 continuity.initialize(db)
 
@@ -420,6 +466,279 @@ class EventHub:
                     count += 1
             return {'replayed_events': count, 'effects_dispatched': 0, 'coverage': 'partial'}
 
+    def _resolve_event_binding(
+        self,
+        db: sqlite3.Connection,
+        conversation_id: str,
+        run_id: str,
+        event_context: dict[str, Any] | None,
+        context_source: str | None,
+    ) -> tuple[dict[str, Any], str | None]:
+        bound_row = db.execute('SELECT * FROM runtime_run_bindings WHERE conversation_id=? AND run_id=?',
+                               (conversation_id, run_id)).fetchone()
+        if bound_row and bound_row['retired']:
+            raise RuntimeEventValidationError('MEMORY_REVOKED: original run admission was retired')
+        if not bound_row and db.execute('SELECT 1 FROM runtime_events WHERE conversation_id=? AND run_id=? LIMIT 1',
+                                         (conversation_id, run_id)).fetchone():
+            raise RuntimeEventValidationError('LEGACY_CONTEXT_UNATTRIBUTED: existing run requires manual reconciliation')
+        if event_context is None and bound_row:
+            event_context = runtime_context.row_binding(bound_row)
+            if context_source is None:
+                context_source = bound_row['context_source']
+        if event_context is None:
+            event_context = runtime_context.capture(db, conversation_id)
+            if event_context['memory_scope']['generation'] != 0:
+                raise RuntimeEventValidationError('MEMORY_CONTEXT_REQUIRED: capture new work explicitly')
+        binding = runtime_context.validate(db, conversation_id, event_context)
+        if context_source is not None and context_source not in runtime_context.SOURCES:
+            raise RuntimeEventValidationError('Invalid context source')
+        runtime_context.bind_run(db, conversation_id, run_id, binding, context_source)
+        return binding, context_source
+
+    def _insert_event_in_tx(
+        self,
+        db: sqlite3.Connection,
+        *,
+        conversation_id: str,
+        run_id: str,
+        agent_id: str,
+        event_type: str,
+        payload: dict[str, Any] | None = None,
+        event_id: str | None = None,
+        event_context: dict[str, Any] | None = None,
+        context_source: str | None = None,
+        correlation_id: str | None = None,
+        causation_id: str | None = None,
+        operation_id: str | None = None,
+        task_id: str | None = None,
+        channel: str | None = None,
+        now_ms: int | None = None,
+    ) -> dict[str, Any]:
+        ts_ms = self.clock() if now_ms is None else int(now_ms)
+        ts_iso = datetime.fromtimestamp(ts_ms / 1000.0, tz=timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+        causal_fields = {
+            k: v for k, v in (
+                ('correlation_id', correlation_id),
+                ('causation_id', causation_id),
+                ('operation_id', operation_id),
+                ('task_id', task_id),
+                ('channel', channel),
+            ) if v is not None
+        }
+        validated = validate_runtime_event({
+            'schema_version': '1.0', 'event_id': event_id if event_id is not None else 'pending',
+            'seq': 1, 'conversation_id': conversation_id, 'run_id': run_id,
+            'agent_id': agent_id, 'type': event_type, 'timestamp': ts_iso,
+            'payload': {} if payload is None else payload,
+            **causal_fields,
+        })
+        safe_payload = redact_secrets(validated['payload'])
+        binding, context_source = self._resolve_event_binding(
+            db, conversation_id, run_id, event_context, context_source
+        )
+        if event_id is not None:
+            existing = db.execute('SELECT * FROM runtime_events WHERE event_id=?', (event_id,)).fetchone()
+            if existing:
+                if not runtime_context.visible(db, existing):
+                    raise RuntimeEventValidationError('MEMORY_REVOKED: original event is no longer reusable')
+                if existing['memory_scope_json'] and (
+                    runtime_context.canonical(runtime_context.row_binding(existing)) != runtime_context.canonical(binding)
+                    or existing['context_source'] != context_source
+                ):
+                    raise RuntimeEventValidationError('EVENT_ID_CONFLICT: event context differs')
+                original = json.loads(existing['event_json'])
+                fields = ('conversation_id', 'run_id', 'agent_id', 'type', 'payload')
+                incoming = dict(validated, payload=safe_payload)
+                old = json.dumps({key: original[key] for key in fields}, sort_keys=True,
+                                 ensure_ascii=False, separators=(',', ':'))
+                new = json.dumps({key: incoming[key] for key in fields}, sort_keys=True,
+                                 ensure_ascii=False, separators=(',', ':'))
+                if old != new:
+                    raise RuntimeEventValidationError('EVENT_ID_CONFLICT: retained event content differs')
+                return original
+        row = db.execute(
+            'SELECT last_seq, min_retained_seq FROM runtime_event_counters WHERE conversation_id=?',
+            (conversation_id,),
+        ).fetchone()
+        next_seq = (int(row['last_seq']) + 1) if row else 1
+        min_retained = int(row['min_retained_seq']) if row else 1
+        db.execute(
+            'INSERT OR REPLACE INTO runtime_event_counters (conversation_id, last_seq, min_retained_seq) VALUES (?, ?, ?)',
+            (conversation_id, next_seq, min_retained),
+        )
+        ev_id = event_id if event_id is not None else f'evt-{conversation_id}-{next_seq}'
+        if event_id is None and len(ev_id) > 160:
+            ev_id = f'evt-{hashlib.sha256(conversation_id.encode()).hexdigest()}-{next_seq}'
+        if event_id is None and db.execute('SELECT 1 FROM runtime_events WHERE event_id=?', (ev_id,)).fetchone():
+            ev_id = f'evt-{uuid.uuid4().hex}'
+        event_obj = validate_runtime_event(
+            {
+                'schema_version': '1.0',
+                'event_id': ev_id,
+                'seq': next_seq,
+                'conversation_id': conversation_id,
+                'run_id': run_id,
+                'agent_id': agent_id,
+                'type': event_type,
+                'timestamp': ts_iso,
+                'payload': safe_payload,
+                **causal_fields,
+            }
+        )
+        db.execute(
+            '''
+            INSERT INTO runtime_events
+                (event_id, conversation_id, seq, run_id, agent_id, type, event_json, created_at_ms,
+                 memory_scope_json, memory_context_id, memory_dependencies_json, context_source,
+                 correlation_id, causation_id, operation_id, task_id, channel)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''',
+            (
+                ev_id,
+                conversation_id,
+                next_seq,
+                run_id,
+                agent_id,
+                event_type,
+                json.dumps(event_obj, ensure_ascii=False),
+                ts_ms,
+                runtime_context.canonical(binding['memory_scope']),
+                binding['memory_context_id'],
+                runtime_context.canonical(binding['memory_dependencies']),
+                context_source,
+                correlation_id,
+                causation_id,
+                operation_id,
+                task_id,
+                channel,
+            ),
+        )
+        if context_source is not None:
+            runtime_context.project(db, event_obj, binding, context_source, ts_ms)
+        return event_obj
+
+    def enqueue_outbox(
+        self,
+        db: sqlite3.Connection,
+        *,
+        outbox_id: str | None = None,
+        conversation_id: str,
+        run_id: str,
+        agent_id: str,
+        event_type: str,
+        payload: dict[str, Any] | None = None,
+        event_id: str | None = None,
+        event_context: dict[str, Any] | None = None,
+        context_source: str | None = None,
+        correlation_id: str | None = None,
+        causation_id: str | None = None,
+        operation_id: str | None = None,
+        task_id: str | None = None,
+        channel: str | None = None,
+    ) -> str:
+        """Persist a validated, redacted outbox entry inside the caller's write transaction."""
+        now_ms = self.clock()
+        ts_iso = datetime.fromtimestamp(now_ms / 1000.0, tz=timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+        causal_fields = {
+            k: v for k, v in (
+                ('correlation_id', correlation_id),
+                ('causation_id', causation_id),
+                ('operation_id', operation_id),
+                ('task_id', task_id),
+                ('channel', channel),
+            ) if v is not None
+        }
+        validated = validate_runtime_event({
+            'schema_version': '1.0', 'event_id': event_id if event_id is not None else 'pending',
+            'seq': 1, 'conversation_id': conversation_id, 'run_id': run_id,
+            'agent_id': agent_id, 'type': event_type, 'timestamp': ts_iso,
+            'payload': {} if payload is None else payload,
+            **causal_fields,
+        })
+        safe_payload = redact_secrets(validated['payload'])
+        binding, context_source = self._resolve_event_binding(
+            db, conversation_id, run_id, event_context, context_source
+        )
+        oid = outbox_id or f'outbox-{uuid.uuid4().hex}'
+        db.execute(
+            '''
+            INSERT INTO runtime_event_outbox (
+                outbox_id, conversation_id, run_id, agent_id, type, payload_json, event_id,
+                correlation_id, causation_id, operation_id, task_id, channel,
+                memory_scope_json, memory_context_id, memory_dependencies_json, context_source,
+                created_at_ms, published_seq
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+            ''',
+            (
+                oid, conversation_id, run_id, agent_id, event_type,
+                json.dumps(safe_payload, ensure_ascii=False), event_id,
+                correlation_id, causation_id, operation_id, task_id, channel,
+                runtime_context.canonical(binding['memory_scope']),
+                binding['memory_context_id'],
+                runtime_context.canonical(binding['memory_dependencies']),
+                context_source,
+                now_ms,
+            ),
+        )
+        return oid
+
+    def _flush_outbox_in_tx(
+        self,
+        db: sqlite3.Connection,
+        *,
+        conversation_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        if conversation_id is not None:
+            pending = db.execute(
+                'SELECT * FROM runtime_event_outbox WHERE published_seq IS NULL AND conversation_id=? '
+                'ORDER BY created_at_ms ASC, rowid ASC',
+                (conversation_id,),
+            ).fetchall()
+        else:
+            pending = db.execute(
+                'SELECT * FROM runtime_event_outbox WHERE published_seq IS NULL '
+                'ORDER BY created_at_ms ASC, rowid ASC'
+            ).fetchall()
+        flushed: list[dict[str, Any]] = []
+        for row in pending:
+            binding = runtime_context.row_binding(row) if row['memory_scope_json'] else None
+            try:
+                ev = self._insert_event_in_tx(
+                    db,
+                    conversation_id=row['conversation_id'],
+                    run_id=row['run_id'],
+                    agent_id=row['agent_id'],
+                    event_type=row['type'],
+                    payload=json.loads(row['payload_json']),
+                    event_id=row['event_id'],
+                    event_context=binding,
+                    context_source=row['context_source'],
+                    correlation_id=row['correlation_id'],
+                    causation_id=row['causation_id'],
+                    operation_id=row['operation_id'],
+                    task_id=row['task_id'],
+                    channel=row['channel'],
+                    now_ms=row['created_at_ms'],
+                )
+                db.execute(
+                    'UPDATE runtime_event_outbox SET published_seq=? WHERE outbox_id=?',
+                    (ev['seq'], row['outbox_id']),
+                )
+                flushed.append(ev)
+            except RuntimeEventValidationError:
+                db.execute(
+                    'UPDATE runtime_event_outbox SET published_seq=-1 WHERE outbox_id=?',
+                    (row['outbox_id'],),
+                )
+        return flushed
+
+    def flush_outbox(self, *, conversation_id: str | None = None) -> list[dict[str, Any]]:
+        """Flush committed outbox rows into runtime_events with monotonic sequence numbers."""
+        with self.lock, self._connect() as db:
+            with db:
+                db.execute('BEGIN IMMEDIATE')
+                return self._flush_outbox_in_tx(db, conversation_id=conversation_id)
+
     def publish_event(
         self,
         *,
@@ -431,6 +750,11 @@ class EventHub:
         event_id: str | None = None,
         event_context: dict[str, Any] | None = None,
         context_source: str | None = None,
+        correlation_id: str | None = None,
+        causation_id: str | None = None,
+        operation_id: str | None = None,
+        task_id: str | None = None,
+        channel: str | None = None,
     ) -> dict[str, Any]:
         """Atomically publish, or return an identical retained event's original receipt.
 
@@ -438,121 +762,28 @@ class EventHub:
         Deduplication covers retained events only; pruning ends that guarantee.
         This journal is not an authority to retry an external effect.
         """
-        now_ms = self.clock()
-        ts_iso = datetime.fromtimestamp(now_ms / 1000.0, tz=timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-        validated = validate_runtime_event({
-            'schema_version': '1.0', 'event_id': event_id if event_id is not None else 'pending',
-            'seq': 1, 'conversation_id': conversation_id, 'run_id': run_id,
-            'agent_id': agent_id, 'type': event_type, 'timestamp': ts_iso,
-            'payload': {} if payload is None else payload,
-        })
-        safe_payload = redact_secrets(validated['payload'])
-
         with self.lock, self._connect() as db:
             with db:
                 # RLock protects one hub only. Acquire the database write lock
                 # before reading counters so separate hubs/processes serialize.
                 db.execute('BEGIN IMMEDIATE')
-                bound_row = db.execute('SELECT * FROM runtime_run_bindings WHERE conversation_id=? AND run_id=?',
-                                       (conversation_id, run_id)).fetchone()
-                if bound_row and bound_row['retired']:
-                    raise RuntimeEventValidationError('MEMORY_REVOKED: original run admission was retired')
-                if not bound_row and db.execute('SELECT 1 FROM runtime_events WHERE conversation_id=? AND run_id=? LIMIT 1',
-                                                 (conversation_id, run_id)).fetchone():
-                    raise RuntimeEventValidationError('LEGACY_CONTEXT_UNATTRIBUTED: existing run requires manual reconciliation')
-                if event_context is None and bound_row:
-                    event_context = runtime_context.row_binding(bound_row)
-                    if context_source is None:
-                        context_source = bound_row['context_source']
-                if event_context is None:
-                    event_context = runtime_context.capture(db, conversation_id)
-                    if event_context['memory_scope']['generation'] != 0:
-                        raise RuntimeEventValidationError('MEMORY_CONTEXT_REQUIRED: capture new work explicitly')
-                binding = runtime_context.validate(db, conversation_id, event_context)
-                if context_source is not None and context_source not in runtime_context.SOURCES:
-                    raise RuntimeEventValidationError('Invalid context source')
-                runtime_context.bind_run(db, conversation_id, run_id, binding, context_source)
-                if event_id is not None:
-                    existing = db.execute('SELECT * FROM runtime_events WHERE event_id=?',
-                                          (event_id,)).fetchone()
-                    if existing:
-                        if not runtime_context.visible(db, existing):
-                            raise RuntimeEventValidationError('MEMORY_REVOKED: original event is no longer reusable')
-                        if existing['memory_scope_json'] and (
-                            runtime_context.canonical(runtime_context.row_binding(existing)) != runtime_context.canonical(binding)
-                            or existing['context_source'] != context_source
-                        ):
-                            raise RuntimeEventValidationError('EVENT_ID_CONFLICT: event context differs')
-                        original = json.loads(existing['event_json'])
-                        fields = ('conversation_id', 'run_id', 'agent_id', 'type', 'payload')
-                        incoming = dict(validated, payload=safe_payload)
-                        old = json.dumps({key: original[key] for key in fields}, sort_keys=True,
-                                         ensure_ascii=False, separators=(',', ':'))
-                        new = json.dumps({key: incoming[key] for key in fields}, sort_keys=True,
-                                         ensure_ascii=False, separators=(',', ':'))
-                        if old != new:
-                            raise RuntimeEventValidationError('EVENT_ID_CONFLICT: retained event content differs')
-                        return original
-                row = db.execute(
-                    'SELECT last_seq, min_retained_seq FROM runtime_event_counters WHERE conversation_id=?',
-                    (conversation_id,),
-                ).fetchone()
-                next_seq = (int(row['last_seq']) + 1) if row else 1
-                min_retained = int(row['min_retained_seq']) if row else 1
-
-                db.execute(
-                    '''
-                    INSERT OR REPLACE INTO runtime_event_counters (conversation_id, last_seq, min_retained_seq)
-                    VALUES (?, ?, ?)
-                    ''',
-                    (conversation_id, next_seq, min_retained),
+                self._flush_outbox_in_tx(db, conversation_id=conversation_id)
+                return self._insert_event_in_tx(
+                    db,
+                    conversation_id=conversation_id,
+                    run_id=run_id,
+                    agent_id=agent_id,
+                    event_type=event_type,
+                    payload=payload,
+                    event_id=event_id,
+                    event_context=event_context,
+                    context_source=context_source,
+                    correlation_id=correlation_id,
+                    causation_id=causation_id,
+                    operation_id=operation_id,
+                    task_id=task_id,
+                    channel=channel,
                 )
-
-                ev_id = event_id if event_id is not None else f'evt-{conversation_id}-{next_seq}'
-                if event_id is None and len(ev_id) > 160:
-                    ev_id = f'evt-{hashlib.sha256(conversation_id.encode()).hexdigest()}-{next_seq}'
-                if event_id is None and db.execute('SELECT 1 FROM runtime_events WHERE event_id=?', (ev_id,)).fetchone():
-                    # An explicit source ID may occupy the legacy generated
-                    # namespace. Do not permanently stall the next sequence.
-                    ev_id = f'evt-{uuid.uuid4().hex}'
-                event_obj = validate_runtime_event(
-                    {
-                        'schema_version': '1.0',
-                        'event_id': ev_id,
-                        'seq': next_seq,
-                        'conversation_id': conversation_id,
-                        'run_id': run_id,
-                        'agent_id': agent_id,
-                        'type': event_type,
-                        'timestamp': ts_iso,
-                        'payload': safe_payload,
-                    }
-                )
-                db.execute(
-                    '''
-                    INSERT INTO runtime_events
-                        (event_id, conversation_id, seq, run_id, agent_id, type, event_json, created_at_ms,
-                         memory_scope_json,memory_context_id,memory_dependencies_json,context_source)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ''',
-                    (
-                        ev_id,
-                        conversation_id,
-                        next_seq,
-                        run_id,
-                        agent_id,
-                        event_type,
-                        json.dumps(event_obj, ensure_ascii=False),
-                        now_ms,
-                        runtime_context.canonical(binding['memory_scope']),
-                        binding['memory_context_id'],
-                        runtime_context.canonical(binding['memory_dependencies']),
-                        context_source,
-                    ),
-                )
-                if context_source is not None:
-                    runtime_context.project(db, event_obj, binding, context_source, now_ms)
-                return event_obj
 
     def prune_events_before(self, conversation_id: str, min_retained_seq: int) -> None:
         """Advance retention atomically; never advertise history that no longer exists."""
@@ -586,6 +817,14 @@ class EventHub:
     ) -> dict[str, Any]:
         """Replay gapless events after Last-Event-ID, or return a snapshot fallback if pruned (ORCH-03)."""
         with self.lock, self._connect() as db:
+            has_pending = db.execute(
+                'SELECT 1 FROM runtime_event_outbox WHERE published_seq IS NULL AND conversation_id=? LIMIT 1',
+                (conversation_id,),
+            ).fetchone() is not None
+            if has_pending:
+                with db:
+                    db.execute('BEGIN IMMEDIATE')
+                    self._flush_outbox_in_tx(db, conversation_id=conversation_id)
             with db:
                 # A read transaction binds cursor, watermark and rows to one
                 # SQLite snapshot, including when another process prunes.
@@ -665,20 +904,29 @@ class EventHub:
 
     def export_flight_recorder(self, conversation_id: str, *, run_id: str | None = None) -> dict[str, Any]:
         """Export a complete, secret-redacted Flight Recorder trace for a conversation/run (E2E-11)."""
-        with self.lock, self._connect() as db, db:
-            db.execute('BEGIN')
-            if run_id:
-                rows = db.execute(
-                    'SELECT * FROM runtime_events WHERE conversation_id=? AND run_id=? ORDER BY seq ASC',
-                    (conversation_id, run_id),
-                ).fetchall()
-            else:
-                rows = db.execute(
-                    'SELECT * FROM runtime_events WHERE conversation_id=? ORDER BY seq ASC',
-                    (conversation_id,),
-                ).fetchall()
-            visibility_cache: dict = {}
-            events = [redact_secrets(json.loads(r['event_json'])) for r in rows if runtime_context.visible(db, r, visibility_cache)]
+        with self.lock, self._connect() as db:
+            has_pending = db.execute(
+                'SELECT 1 FROM runtime_event_outbox WHERE published_seq IS NULL AND conversation_id=? LIMIT 1',
+                (conversation_id,),
+            ).fetchone() is not None
+            if has_pending:
+                with db:
+                    db.execute('BEGIN IMMEDIATE')
+                    self._flush_outbox_in_tx(db, conversation_id=conversation_id)
+            with db:
+                db.execute('BEGIN')
+                if run_id:
+                    rows = db.execute(
+                        'SELECT * FROM runtime_events WHERE conversation_id=? AND run_id=? ORDER BY seq ASC',
+                        (conversation_id, run_id),
+                    ).fetchall()
+                else:
+                    rows = db.execute(
+                        'SELECT * FROM runtime_events WHERE conversation_id=? ORDER BY seq ASC',
+                        (conversation_id,),
+                    ).fetchall()
+                visibility_cache: dict = {}
+                events = [redact_secrets(json.loads(r['event_json'])) for r in rows if runtime_context.visible(db, r, visibility_cache)]
 
         return {
             'schema_version': '1.0',

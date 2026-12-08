@@ -126,9 +126,14 @@ class EvolutionHttpRuntime:
             self.chat_store.register_forget_hook(self.bindings.scrub_forgotten_conversation)
             self.chat_store.register_forget_hook(self._cancel_conversation_teams)
 
-        self.task_graph = TaskGraphEngine(self.db_path, action_executor=self.action_executor)
-        self.verifier = IndependentVerifierService(action_executor=self.action_executor)
         self.event_hub = EventHub(self.db_path)
+        self.task_graph = TaskGraphEngine(
+            self.db_path,
+            command_service=self.command_service,
+            action_executor=self.action_executor,
+            event_hub=self.event_hub,
+        )
+        self.verifier = IndependentVerifierService(action_executor=self.action_executor)
         self.sentinel = SentinelService(self.event_hub, self.flags, self.inference_adapter)
         self.sentinel.cua_reader = CuaReader(os.environ.get('AXX_CUA_DRIVER_PATH'), self.base_dir)
         self.intelligence = MissionIntelligence(self)
