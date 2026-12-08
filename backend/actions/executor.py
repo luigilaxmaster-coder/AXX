@@ -102,6 +102,7 @@ class ActionExecutor:
 
     def execute_action(self, tool_name: str, inputs: dict, operation_id: str | None = None, cancel_event=None,
                        *, allow_parallel_read=False, delivery_mode=None, _expected_artifact: tuple[str, str] | None = None,
+                       _expected_contract: tuple[str, str, str] | None = None,
                        _task_owner: str | None = None) -> dict:
         try:
             mode = resolve_mode(tool_name, delivery_mode)
@@ -113,6 +114,8 @@ class ActionExecutor:
             if not allow_parallel_read:
                 self.wait_for_reads()
                 pin = {'_expected_artifact': _expected_artifact} if _expected_artifact is not None else {}
+                if _expected_contract is not None:
+                    pin['_expected_contract'] = _expected_contract
                 if _task_owner is not None:
                     pin['_task_owner'] = _task_owner
                 return self._execute_action(tool_name, inputs, operation_id, cancel_event, delivery_mode=mode,
@@ -178,6 +181,7 @@ class ActionExecutor:
     def _execute_action(self, tool_name: str, inputs: dict, operation_id: str | None = None, cancel_event=None,
                         *, allow_parallel_read=False, delivery_mode=None,
                         _expected_artifact: tuple[str, str] | None = None,
+                        _expected_contract: tuple[str, str, str] | None = None,
                         _task_owner: str | None = None) -> dict:
         """Executes a registered tool with full pre- and post-condition verification."""
         if not isinstance(tool_name, str) or not isinstance(inputs, dict):
@@ -220,6 +224,15 @@ class ActionExecutor:
             permitted[tool_name] = tool.parameter_names
         if tool_name not in self.dynamic_tools and set(inputs) - permitted.get(tool_name, set()):
             raise ActionExecutionError('Unexpected action inputs')
+        if _expected_contract is not None and (
+                tool is not get_tool(tool_name)
+                or (tool_name, getattr(tool, 'version', '1.0.0'),
+                    json.dumps(inputs, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False))
+                != _expected_contract):
+            return {'operation_id': op_id, 'tool_name': tool_name, 'state': 'failed',
+                    'preconditions_passed': False, 'postconditions_passed': False, 'dispatch_status': 'not_attempted',
+                    'effect_status': 'not_observed', 'error': 'El contrato o adaptador revisado cambió al despachar.',
+                    'duration_ms': 0, 'evidence': {}}
         if tool_name == 'file_artifact_writer' and isinstance(inputs.get('path'), str):
             candidate = Path(inputs['path'])
             candidate = (self.workspace_root / candidate) if not candidate.is_absolute() else candidate

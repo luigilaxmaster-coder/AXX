@@ -292,6 +292,79 @@ class ActInferenceService:
             raise PermissionError('El Act necesita un permiso axx.computer/files vigente para este destino.')
         return {'profile_revision': snapshot['revision'], 'grants': grants}
 
+    def task_action_authority(self, act_id: str, contract: dict[str, Any], mode: str, *, transaction=None) -> dict[str, Any]:
+        """Authorize a cataloged task action across file, browser, UIA, command and system families."""
+        if contract.get('id') == 'axx.artifact.write':
+            return self.artifact_write_authority(act_id, contract['target'], mode, transaction=transaction)
+        try:
+            snapshot = self.registry.workspace_authority(act_id, include_commands=True, transaction=transaction)
+        except AgentNotFoundError:
+            raise PermissionError('Se requiere un Act registrado para ejecutar esta capacidad.') from None
+        if not snapshot['enabled'] or snapshot['draining']:
+            raise PermissionError('El Act ya no está habilitado para ejecutar esta capacidad.')
+        workspace = snapshot['workspace']
+        if mode == 'foreground' and workspace.get('foreground_policy') == 'deny':
+            raise PermissionError('La política de foco del Act rechaza el modo revisado.')
+        if mode == 'isolated' and workspace.get('runtime') != 'isolated_vm':
+            raise PermissionError('El entorno del Act no habilita ejecución aislada.')
+
+        def match_grants(tool_id: str, allowed_ops: tuple[str, ...], scope: str, denied_msg: str) -> list[dict[str, Any]]:
+            matched = [
+                grant for grant in snapshot['grants']
+                if grant.get('tool_id') == tool_id
+                and set(json.loads(grant['operation_kinds_json'])) & set(allowed_ops)
+                and fnmatch.fnmatchcase(scope, grant['resource_pattern'])
+            ]
+            if not matched or any(grant['approval_mode'] == 'deny' for grant in matched):
+                raise PermissionError(denied_msg)
+            return matched
+
+        def check_file_targets(targets: list[str]) -> list[dict[str, Any]]:
+            roots = workspace.get('allowed_roots') or []
+            collected: list[dict[str, Any]] = []
+            for item in targets:
+                path = Path(item)
+                if not path.is_absolute() or (roots and not any(Path(root).is_absolute() and path.is_relative_to(root) for root in roots)):
+                    raise PermissionError('La ruta queda fuera de allowed_roots del Act.')
+                collected.extend(match_grants('axx.computer', ('files',), item,
+                                              'El Act necesita un permiso axx.computer/files vigente para este recurso.'))
+            return collected
+
+        family = contract['family']
+        file_targets = contract.get('file_targets') or []
+        scope_target = contract['scope_target']
+        grants: list[dict[str, Any]] = []
+
+        if family == 'files':
+            if not file_targets:
+                raise PermissionError('La capacidad de archivo requiere un recurso objetivo explícito.')
+            grants.extend(check_file_targets(file_targets))
+        elif family == 'browser':
+            if workspace.get('runtime') not in ('browser', 'isolated_vm'):
+                raise PermissionError('El entorno del Act no habilita sesiones de navegador aislado.')
+            grants.extend(match_grants('axx.computer', ('browser',), scope_target,
+                                       'El Act necesita un permiso axx.computer/browser vigente.'))
+            if file_targets:
+                grants.extend(check_file_targets(file_targets))
+        elif family == 'uia':
+            if contract.get('requires_image_authorized') and contract['inputs'].get('image_authorized') is not True:
+                raise PermissionError('La propuesta visual requiere image_authorized=True.')
+            grants.extend(match_grants('axx.computer', ('uia',), scope_target,
+                                       'El Act necesita un permiso axx.computer/uia vigente para operar esta ventana o aplicación.'))
+            if file_targets:
+                grants.extend(check_file_targets(file_targets))
+        elif family == 'commands':
+            grants.extend(match_grants('axx.commands', ('read', 'command', 'execute', '*'), scope_target,
+                                       'El Act necesita un permiso axx.commands vigente para esta consulta o comando.'))
+        elif family == 'system_command':
+            grants.extend(match_grants('axx.commands', ('system_command',), scope_target,
+                                       'El Act necesita un permiso explícito axx.commands/system_command vigente.'))
+        else:
+            raise PermissionError(f'Familia de capacidad sin autoridad registrada: {family}')
+
+        deduped = {g['grant_id']: g for g in grants}
+        return {'profile_revision': snapshot['revision'], 'grants': [deduped[k] for k in sorted(deduped)]}
+
     def _authorize_grant(self, act_id: str, tool_id: str, operation: str, scope: str, denied_msg: str) -> dict[str, Any]:
         try:
             profile = self.registry.get_profile(act_id)

@@ -639,24 +639,31 @@ class AgentRegistry:
                 })
             return result
 
-    def workspace_authority(self, agent_id: str, *, transaction=None) -> dict[str, Any]:
+    def workspace_authority(self, agent_id: str, *, include_commands: bool = False, transaction=None) -> dict[str, Any]:
         """Read the profile and live workspace grants from one registry snapshot."""
         _check_id(agent_id, 'agent_id')
         if transaction is not None:
-            return self._read_workspace_authority(transaction, agent_id)
+            return self._read_workspace_authority(transaction, agent_id, include_commands=include_commands)
         with self.lock, self._connect() as db, db:
             db.execute('BEGIN')
-            return self._read_workspace_authority(db, agent_id)
+            return self._read_workspace_authority(db, agent_id, include_commands=include_commands)
 
-    def _read_workspace_authority(self, db, agent_id):
+    def _read_workspace_authority(self, db, agent_id, *, include_commands: bool = False):
         profile = db.execute('SELECT revision, enabled, draining, workspace_json FROM agent_profiles WHERE agent_id=?',
                              (agent_id,)).fetchone()
         if profile is None:
             raise AgentNotFoundError(f'AgentProfile not found: {agent_id}')
-        grants = db.execute('''SELECT grant_id, issuance, resource_pattern, operation_kinds_json, approval_mode, expires_at_ms
-                               FROM agent_permissions WHERE agent_id=? AND tool_id='axx.computer'
-                               AND (expires_at_ms IS NULL OR expires_at_ms>?) ORDER BY grant_id''',
-                            (agent_id, self.clock())).fetchall()
+        if include_commands:
+            grants = db.execute('''SELECT grant_id, tool_id, issuance, resource_pattern, operation_kinds_json,
+                                          approval_mode, expires_at_ms
+                                   FROM agent_permissions WHERE agent_id=? AND tool_id IN ('axx.computer', 'axx.commands')
+                                   AND (expires_at_ms IS NULL OR expires_at_ms>?) ORDER BY tool_id, grant_id''',
+                                (agent_id, self.clock())).fetchall()
+        else:
+            grants = db.execute('''SELECT grant_id, issuance, resource_pattern, operation_kinds_json, approval_mode, expires_at_ms
+                                   FROM agent_permissions WHERE agent_id=? AND tool_id='axx.computer'
+                                   AND (expires_at_ms IS NULL OR expires_at_ms>?) ORDER BY grant_id''',
+                                (agent_id, self.clock())).fetchall()
         return {'revision': profile['revision'], 'enabled': bool(profile['enabled']),
                 'draining': bool(profile['draining']), 'workspace': json.loads(profile['workspace_json']),
                 'grants': [dict(grant) for grant in grants]}

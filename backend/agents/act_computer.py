@@ -137,16 +137,19 @@ class ActComputerRunner:
                     raise ValueError(f"El gesto {n} no se verificó ({step['state']}): {step.get('error') or 'revisa la aplicación'}. AXX detiene al Act.")
             else:
                 run['summary'] = f"Se alcanzó el límite de {run['max_steps']} gestos sin que el Act declarara la tarea terminada."
-            run['state'] = 'completed'
             self.rt.acts.record(conversation_id, run_id, {'act_id': run['act_id']}, 'run.completed',
                                 {'kind': 'act_computer', 'steps': len(run['steps']), 'summary': run['summary'][:200]})
-        except Exception as exc:  # every stop is reported; the executor already blocked uncertain effects
-            run['state'] = 'cancelled' if cancel.is_set() else 'failed'
-            run['error'] = str(exc)[:500]
-            self.rt.acts.record(conversation_id, run_id, {'act_id': run['act_id']}, 'run.cancelled' if cancel.is_set() else 'run.failed',
-                                {'kind': 'act_computer', 'steps': len(run['steps']), 'error': run['error'][:200]})
-        finally:
             run['finished_at_ms'] = int(time.time() * 1000)
+            run['state'] = 'completed'
+        except Exception as exc:  # every stop is reported; the executor already blocked uncertain effects
+            terminal_state = 'cancelled' if cancel.is_set() else 'failed'
+            run['error'] = str(exc)[:500]
+            self.rt.acts.record(conversation_id, run_id, {'act_id': run['act_id']}, f'run.{terminal_state}',
+                                {'kind': 'act_computer', 'steps': len(run['steps']), 'error': run['error'][:200]})
+            run['finished_at_ms'] = int(time.time() * 1000)
+            run['state'] = terminal_state
+        finally:
+            run['finished_at_ms'] = run.get('finished_at_ms') or int(time.time() * 1000)
 
     @staticmethod
     def _check(cancel: threading.Event) -> None:

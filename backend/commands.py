@@ -644,6 +644,117 @@ class CommandService:
             return {'id': command_id, 'version': tool.version, 'input_schema': deepcopy(entry['parameters']),
                     'inputs': normalized, 'target': str(target)}
 
+    def _resolve_task_command_id(self, tool_name: str, inputs: dict, command_id: str | None) -> str:
+        if command_id is not None:
+            if not isinstance(command_id, str) or self.adapters.get(command_id, {}).get('tool') != tool_name:
+                raise PermissionError('La capacidad solicitada no coincide con el catálogo registrado.')
+            return command_id
+        matches = [cid for cid, spec in self.adapters.items() if spec.get('tool') == tool_name]
+        if len(matches) == 1:
+            return matches[0]
+        if tool_name == 'file_inspection' and isinstance(inputs, dict):
+            return 'axx.file.compare' if 'other_path' in inputs else 'axx.file.sha256'
+        raise PermissionError('La capacidad solicitada no tiene un adaptador único registrado.')
+
+    def _task_destination_target(self, raw: str) -> str:
+        from .actions.tools import artifact_path_error
+        if not isinstance(raw, str) or not raw or PureWindowsPath(raw).is_absolute() or PureWindowsPath(raw).drive:
+            raise PermissionError('El destino revisado debe ser una ruta relativa dentro de artifacts.')
+        if compensation.reserved_path(raw) or artifact_path_error(raw):
+            raise PermissionError('El destino revisado usa una ruta reservada o no permitida.')
+        target = (self.executor.workspace_root / raw).resolve()
+        if not target.is_relative_to(self.executor.workspace_root):
+            raise PermissionError('El destino revisado queda fuera de artifacts.')
+        return str(target)
+
+    def _task_source_target(self, raw: str) -> str:
+        from .actions.tools import artifact_path_error
+        if not isinstance(raw, str) or not Path(raw).is_absolute() or artifact_path_error(raw):
+            raise PermissionError('La ruta revisada debe ser una ruta local absoluta permitida.')
+        return str(Path(raw).resolve())
+
+    def review_task_action(self, tool_name: str, inputs: dict, *, command_id: str | None = None) -> dict:
+        """Read the catalog contract and canonical resource targets for any registered adapter."""
+        if tool_name == 'file_artifact_writer' and command_id in (None, 'axx.artifact.write'):
+            return self.review_artifact_write(tool_name, inputs)
+        from .actions.tools import get_tool
+
+        with self.lock:
+            resolved_id = self._resolve_task_command_id(tool_name, inputs, command_id)
+            entry = self.commands.get(resolved_id, {})
+            tool = get_tool(tool_name)
+            if (entry.get('execution_enabled') is not True
+                    or self.adapters.get(resolved_id, {}).get('tool') != tool_name
+                    or tool is None or self.executor.dynamic_tools.get(tool_name) is not None):
+                raise PermissionError('La capacidad solicitada no está disponible en el catálogo.')
+            had_pid = isinstance(inputs, dict) and 'pid' in inputs
+            normalized_inputs = self._validate_inputs(resolved_id, inputs, check_files=False, require_new=False)
+            if resolved_id == 'axx.process.inspect' and not had_pid:
+                normalized_inputs.pop('pid', None)
+
+            risk = entry.get('risk', 'read')
+            file_targets: list[str] = []
+            scope_target = resolved_id
+            requires_image_authorized = False
+
+            if resolved_id in ('axx.file.find', 'axx.file.sha256', 'axx.file.compare',
+                               'axx.artifact.pdf', 'axx.artifact.media', 'axx.artifact.ocr',
+                               'axx.file.bundle', 'axx.office.excel.csv', 'axx.office.word.pdf',
+                               'axx.office.powerpoint.pdf', 'axx.blender.scene.render',
+                               'axx.ifc.inventory.csv', 'axx.artifact.quarantine', 'axx.artifact.restore'):
+                family = 'files'
+                if resolved_id == 'axx.file.find':
+                    file_targets.append(self._task_source_target(normalized_inputs['directory']))
+                for key in ('path', 'other_path', 'source'):
+                    if key in normalized_inputs:
+                        file_targets.append(self._task_source_target(normalized_inputs[key]))
+                if 'paths' in normalized_inputs:
+                    file_targets.extend(self._task_source_target(p) for p in normalized_inputs['paths'])
+                if 'destination' in normalized_inputs:
+                    file_targets.append(self._task_destination_target(normalized_inputs['destination']))
+                if resolved_id in ('axx.artifact.quarantine', 'axx.artifact.restore'):
+                    source = compensation.load_source(self.db, self.executor.workspace_root, normalized_inputs['source_operation_id'])
+                    file_targets.append(str(Path(source['path']).resolve()))
+                    file_targets.append(str(Path(source['quarantine_path']).resolve()))
+                scope_target = file_targets[0] if file_targets else resolved_id
+            elif resolved_id.startswith('axx.browser.'):
+                family = 'browser'
+                scope_target = normalized_inputs.get('browser_session') or '*'
+                if resolved_id == 'axx.browser.download_pdf':
+                    file_targets.append(self._task_destination_target(normalized_inputs['destination']))
+            elif resolved_id in ('axx.system.telemetry', 'axx.process.inspect', 'axx.architecture.status',
+                                 'axx.desktop.list_apps', 'axx.desktop.list_windows', 'axx.app.catalog'):
+                family = 'commands'
+            elif risk == 'system_command':
+                family = 'system_command'
+            else:
+                family = 'uia'
+                if resolved_id == 'axx.desktop.explorer.folder':
+                    file_targets.append(self._task_source_target(normalized_inputs['path']))
+                if resolved_id == 'axx.desktop.ground':
+                    requires_image_authorized = True
+                if 'window_id' in normalized_inputs:
+                    scope_target = str(normalized_inputs['window_id'])
+                elif 'application' in normalized_inputs:
+                    scope_target = normalized_inputs['application']
+                elif 'window_title' in normalized_inputs:
+                    scope_target = normalized_inputs['window_title']
+                else:
+                    scope_target = '*'
+
+            return {
+                'id': resolved_id,
+                'version': getattr(tool, 'version', '1.0.0'),
+                'risk': risk,
+                'family': family,
+                'input_schema': deepcopy(entry.get('parameters', {})),
+                'inputs': normalized_inputs,
+                'file_targets': file_targets,
+                'scope_target': scope_target,
+                'requires_image_authorized': requires_image_authorized,
+                'target': file_targets[0] if file_targets else scope_target,
+            }
+
     @staticmethod
     def _recovery_view(result):
         if (result and result.get('state') == 'unknown' and result.get('command_id') in READ_ONLY_COMMANDS
