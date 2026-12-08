@@ -39,12 +39,13 @@ def status_text(status):
 
 
 class TelegramService:
-    def __init__(self, data_dir, chats, commands, adapter, preferences, appearance=None, speech=None):
+    def __init__(self, data_dir, chats, commands, adapter, preferences, appearance=None, speech=None, event_hub=None):
         self.data_dir = Path(data_dir)
         self.chats, self.commands, self.adapter = chats, commands, adapter
         self.preferences = preferences
         self.appearance = appearance or (lambda: None)
         self.speech = speech
+        self.event_hub = event_hub
         self.lock = threading.Lock()
         self.process = None
         self.bot_process = None
@@ -316,6 +317,28 @@ class TelegramService:
                     db.execute("UPDATE confirmations SET state='done',response=? WHERE operation_id=?", (json.dumps(result, ensure_ascii=False), operation_id))
                     db.execute('UPDATE inbox SET state=?,response=? WHERE operation_id=?', (result['state'], json.dumps(result, ensure_ascii=False), operation_id))
                 if decision=='confirm':self._inbox_memory(operation_id,manual=True)
+                if self.event_hub is not None:
+                    try:
+                        with self._db() as db:
+                            conv_row = db.execute('SELECT memory_context_id FROM inbox WHERE operation_id=?', (operation_id,)).fetchone()
+                        conv_id = str((conv_row[0] if conv_row and conv_row[0] else None) or operation_id)
+                        self.event_hub.publish_event(
+                            conversation_id=conv_id,
+                            run_id=operation_id,
+                            agent_id='telegram',
+                            event_type='approval.resolved',
+                            payload={
+                                'kind': 'telegram.decision',
+                                'decision': decision,
+                                'state': result.get('state', 'unknown'),
+                                'postconditions_passed': bool(result.get('postconditions_passed')),
+                            },
+                            correlation_id=operation_id,
+                            operation_id=operation_id,
+                            channel='telegram',
+                        )
+                    except Exception:
+                        LOG.debug('Could not bridge Telegram decision to EventHub', exc_info=True)
                 return result
             except Exception:
                 with self._db() as db:

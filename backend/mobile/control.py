@@ -193,6 +193,46 @@ class RemoteControl:
         with self.lock:
             if self.lease and (device is None or self.lease['device_id']==device):self.release(reason='disconnected')
 
+    MEDIA_KEYS = {
+        'play_pause': 'MediaPlayPause',
+        'next': 'MediaNext',
+        'previous': 'MediaPrevious',
+        'volume_up': 'VolumeUp',
+        'volume_down': 'VolumeDown',
+        'mute': 'VolumeMute',
+    }
+
+    def media_tap(self, device, action):
+        """Send one bounded media/volume key tap over the existing input.control boundary."""
+        if not isinstance(action, str) or action not in self.MEDIA_KEYS:
+            raise ValueError('Acción multimedia desconocida')
+        key = self.MEDIA_KEYS[action]
+        with self.lock:
+            self._state()
+            if not self._allowed(device):
+                raise ValueError('Autoriza el control desde este teléfono en Axx en la PC')
+            native = self._native()
+            reused = (
+                self.lease is not None
+                and self.lease.get('state') == 'granted'
+                and self.lease.get('device_id') == device
+            )
+            if self.lease and self.lease.get('state') == 'granted' and not reused:
+                raise ValueError('Ya existe una sesión de control activa en la PC')
+            lease_id = self.lease['lease_id'] if reused else str(uuid.uuid4())
+            if not reused:
+                native.grant(lease_id, 1.0)
+            try:
+                native.events(lease_id, [
+                    {'type': 'key', 'key': key, 'down': True},
+                    {'type': 'key', 'key': key, 'down': False},
+                ])
+            finally:
+                if not reused and (not hasattr(native, 'lease') or getattr(native, 'lease', None) == lease_id):
+                    native.cancel('media_tap_released')
+        return {'ok': True, 'action': action, 'key': key}
+
     def close(self):
         self.disconnect()
-        if self.native:self.native.close()
+        if self.native and callable(getattr(self.native, 'close', None)):
+            self.native.close()

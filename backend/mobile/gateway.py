@@ -158,6 +158,7 @@ class MobileGateway:
         self._avatar_lock = threading.Lock()
         self._avatar_sequence = 0
         self._avatar_events = deque(maxlen=128)
+        self.event_hub = None
 
     def notify_events(self):
         with self._event_cond:
@@ -169,8 +170,40 @@ class MobileGateway:
         except Exception:
             LOG.debug('Could not record mobile event %s', event_type, exc_info=True)
             return None
+        if self.event_hub is not None and isinstance(data, dict) and event_type in (
+            'operation.changed', 'mission.corrected', 'chat.completed', 'media.control'
+        ):
+            try:
+                conv_id = str(data.get('conversation_id') or data.get('operation_id') or 'mobile-gateway')
+                op_id = data.get('operation_id')
+                run_id = str(op_id or data.get('command_id') or event_type)
+                summary = {k: v for k, v in data.items() if k in ('state', 'phase', 'action', 'key', 'command_id')}
+                self.event_hub.publish_event(
+                    conversation_id=conv_id,
+                    run_id=run_id,
+                    agent_id='mobile-gateway',
+                    event_type='task.progress',
+                    payload={'kind': f'mobile.{event_type}', **summary},
+                    correlation_id=str(data.get('correlation_id') or op_id or conv_id),
+                    operation_id=op_id,
+                    channel='mobile',
+                )
+            except Exception:
+                LOG.debug('Could not bridge mobile event %s to EventHub', event_type, exc_info=True)
         self.notify_events()
         return cursor
+
+    def media_control(self, device_id, body):
+        if not isinstance(body, dict) or set(body) != {'action'}:
+            raise ValueError('Invalid media control request')
+        result = self.control.media_tap(device_id, body['action'])
+        self.emit_event('media.control', {
+            'action': result['action'],
+            'key': result['key'],
+            'conversation_id': 'mobile-media',
+            'operation_id': f"media-{result['action']}-{int(time.time() * 1000)}",
+        })
+        return result
 
     def engine_available(self):
         preferences = dict(self.preferences or {})
@@ -837,6 +870,8 @@ class MobileGateway:
                 connection.close()
         gateway = cls(state_path, data_dir, call)
         gateway.desktop_call = lambda method, path, body: call(method, path, body, desktop=True)
+        evo = getattr(server, 'evolution_runtime', None)
+        gateway.event_hub = getattr(evo, 'event_hub', None)
         return gateway
 
     def status(self):
@@ -1083,6 +1118,7 @@ class MobileGateway:
                                                     'events_stream': True,
                                                     'live_sync': True,
                                                     'action_brain': True,
+                                                    'media_control': True,
                                                     'widgets': True,
                                                     'lyrics': True,
                                                     **({'mission_continuity':True,'omnis_status':True} if gateway.share_history else {})}}})
@@ -1146,6 +1182,10 @@ class MobileGateway:
                             if not self._authorize('query' if operation=='release' else 'input.control'):return
                             result=getattr(gateway.control,operation)(self.device_id,body)
                             self._send(200, {'ok':True,'data':result});return
+                        if path == '/v1/media/control':
+                            if not self._authorize('input.control'): return
+                            self._send(200, {'ok': True, 'data': gateway.media_control(self.device_id, body)})
+                            return
                         if path == '/v1/avatar/customize':
                             if not self._authorize('input.control'):return
                             result = gateway.avatar_customize(self.device_id, body)

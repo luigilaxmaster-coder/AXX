@@ -2019,8 +2019,11 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
         publish_endpoint(state_dir, server)
         publish_endpoint(state_dir, server, telegram=True)
         from backend.telegram.service import TelegramService
-        handler.telegram = TelegramService(state_dir, chats, commands, adapter, lambda: server.mobile.preferences,
-                                           appearance=lambda: server.mobile.appearance, speech=speech)
+        handler.telegram = TelegramService(
+            state_dir, chats, commands, adapter, lambda: server.mobile.preferences,
+            appearance=lambda: server.mobile.appearance, speech=speech,
+            event_hub=server.evolution_runtime.event_hub,
+        )
         handler.telegram.connection = server.core_bound
 
         commands.channel_guard = server.commands_authorized
