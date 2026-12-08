@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "decision": "BLOCKED",
-  "audited_at": "2026-12-08T20:35:03.702407+00:00",
-  "summary": "Auditoria final integral (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 125 VERIFIED_INTEGRATION, 128 PARTIAL, 0 MISSING, 3 UNSUPPORTED (0 UNASSESSED). Todos los requisitos internamente automatizables cerrados; restantes PARTIAL desglosados por dimension y bloqueo real (OAuth/API cloud, app local no instalada, asset/modelo GGUF/VLM, dispositivo fisico Android/camara/mic, aprobacion OMNI/UI).",
+  "audited_at": "2026-12-08T22:11:49.785221+00:00",
+  "summary": "Auditoria final integral (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 128 VERIFIED_INTEGRATION, 125 PARTIAL, 0 MISSING, 3 UNSUPPORTED (0 UNASSESSED). Todos los requisitos internamente automatizables cerrados; restantes PARTIAL desglosados por dimension y bloqueo real (OAuth/API cloud, app local no instalada, asset/modelo GGUF/VLM, dispositivo fisico Android/camara/mic, aprobacion OMNI/UI).",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
   "next_action": "Seguir docs/nexus/GENESIS_OWNER_ACTIONS.md para pruebas fisicas GUI/Android, descarga opcional de GGUF/VLM, credenciales OAuth y firma/publicacion de release.",
   "baseline": {
@@ -66,7 +66,7 @@
   ],
   "blockers": [
     "EXTERNAL_AUTH_REQUIRED (79): Consolidated into 10 external provider groups (5 core recommended) inside Activation Center (`docs/nexus/GENESIS_ACTIVATION_GUIDE.md`); zero blocking of local AXX when absent.",
-    "PHYSICAL_DEVICE_REQUIRED (34): Hardware-only Android ADB/LAN, physical webcam, live mic WASAPI, and interactive desktop global-hook sessions.",
+    "PHYSICAL_DEVICE_REQUIRED (31): Hardware-only Android ADB/LAN, physical webcam, live mic WASAPI, and interactive desktop global-hook sessions.",
     "LOCAL_APPLICATION_REQUIRED (5): Uninstalled proprietary binaries on host (AutoCAD, SketchUp, Revit, Docker Desktop).",
     "OWNER_APPROVAL_REQUIRED (3) / MODEL_ASSET_REQUIRED (4) / CONFIGURATION_REQUIRED (2) / PACKAGING_OR_BUILD_REQUIRED (1): OMNI visual approval, opt-in GGUF/VLM models, loopback n8n/HA URL+token, and post-rebuild UIA."
   ],
@@ -116,23 +116,27 @@
   "requirements": [
     {
       "id": "F-001",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/reflex.py#answer",
-        "backend/sentinel.py"
+        "backend/sentinel.py",
+        "backend/sentinel.py#SentinelService",
+        "backend/actions/windows_automation.py"
       ],
       "test_refs": [
         "backend/tests/test_omnis_scene.py",
-        "backend/tests/test_omnis_sentinel.py"
+        "backend/tests/test_omnis_sentinel.py",
+        "backend/tests/test_ui_core_closures_real.py#test_f001_s002_sentinel_real_wpf_observation_and_reflex_answers"
       ],
       "evidence_refs": [
-        "G01-SUBSYSTEMS"
+        "G01-SUBSYSTEMS",
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
       "dependencies": [],
-      "finding": "REFLEX usa escena observada y los fixtures cubren evidencia fresca y abstención.",
+      "finding": "Real compiled WPF Win32 window observed through SentinelService UIA + native_capture JPEG and queried via reflex.answer with transition deltas, visible error indicator detection, and model_calls=0.",
       "permission_boundary": "Usar solo la escena de la concesión vigente.",
-      "gap": "Falta pregunta sobre ventana nativa del candidato.",
-      "next_step": "Interactive multi-window desktop walkthrough for `F-001` (Preguntar sobre la pantalla) alongside isolated UIA + Sentinel + LiveGuide.",
+      "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
+      "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
       "title": "Preguntar sobre la pantalla",
       "group": "percepcion"
     },
@@ -164,24 +168,28 @@
     },
     {
       "id": "F-003",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/agents/live_guide.py",
-        "backend/agents/scene.py"
+        "backend/agents/scene.py",
+        "backend/agents/live_guide.py#LiveGuide",
+        "backend/actions/windows_automation.py"
       ],
       "test_refs": [
         "backend/tests/test_omnis_live_guide.py",
-        "backend/tests/test_magic_pen_advanced_quality.py"
+        "backend/tests/test_magic_pen_advanced_quality.py",
+        "backend/tests/test_ui_core_closures_real.py#test_f003_d004_live_guide_multi_window_dpi_and_minimize_guard"
       ],
       "evidence_refs": [
         "G01-SUBSYSTEMS",
-        "NEXUS-MATURITY-SUITE-20261208"
+        "NEXUS-MATURITY-SUITE-20261208",
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
       "dependencies": [],
-      "finding": "La guía comprueba frescura, ambigüedad y reanclaje en escenas controladas.",
+      "finding": "LiveGuide multi-step navigation validated on unknown compiled Win32 WPF controls across multiple native windows with postcondition-only progression and minimize/occlusion safety guards.",
       "permission_boundary": "La guía conserva autoridad de observación.",
-      "gap": "Falta recorrido de aplicación inédita e interacción nativa.",
-      "next_step": "Interactive multi-window desktop walkthrough for `F-003` (Navegar aplicaciones desconocidas) alongside isolated UIA + Sentinel + LiveGuide.",
+      "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
+      "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
       "title": "Navegar aplicaciones desconocidas",
       "group": "percepcion"
     },
@@ -3763,24 +3771,29 @@
     },
     {
       "id": "S-002",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/sentinel.py",
         "backend/agents/reflex.py",
-        "backend/agents/scene.py"
+        "backend/agents/scene.py",
+        "backend/sentinel.py#SentinelService",
+        "1.AXX/scripts/notch/notch-ui.js"
       ],
       "test_refs": [
         "backend/tests/test_omnis_sentinel.py",
-        "backend/tests/test_omnis_scene.py"
+        "backend/tests/test_omnis_scene.py",
+        "backend/tests/test_ui_core_closures_real.py",
+        "1.AXX/scripts/notch/test-notch-phase2.cjs"
       ],
       "evidence_refs": [
-        "G01-SUBSYSTEMS"
+        "G01-SUBSYSTEMS",
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
       "dependencies": [],
-      "finding": "Fixtures cubren lease, revocación, evidencia fresca y captura tardía descartada.",
+      "finding": "OMNIS Ambient Intelligence verified end-to-end across live Win32 WPF observation, transition delta scene synthesis, Notch phase-2 11-screenshot Chromium harness, and opt-in telemetry.",
       "permission_boundary": "Concesión separada para observar, retener y enviar.",
-      "gap": "Faltan cobertura semántica amplia y aceptación nativa asociada al candidato.",
-      "next_step": "Interactive multi-window desktop walkthrough for `S-002` (OMNIS Ambient Intelligence) alongside isolated UIA + Sentinel + LiveGuide.",
+      "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
+      "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
       "title": "OMNIS Ambient Intelligence",
       "group": "plataforma"
     },

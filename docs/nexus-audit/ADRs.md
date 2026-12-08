@@ -153,3 +153,17 @@ Decisión aplicada sobre `codex/axx-nexus-core-convergence` tras completar las p
 3. **Pruebas Profundas, Bugfix Proxy Loopback y Reclasificación Final (`125 / 128 / 0 / 3`)**:
    - Verificadas las 6 pruebas técnicas profundas en `backend/tests/test_deep_capability_proofs.py`: RAG híbrido vs léxico + revocación de scope, precisión analítica FEM (`< 1e-6`) y convergencia CFD Poiseuille, Creative Studio determinista vs cloud fail-closed, Chrome MV3 con Playwright + subproceso `native_messaging_host.py` (corrigiendo bypass de proxy OS loopback con `ProxyHandler({})` tras detectar error `HTTP 400 Direct IP access is not allowed`), `code.cmd` CLI + ejecución viva en Node de `extensions/axx-vscode/extension.js` contra `EvolutionHttpRuntime`, y propagación `trace_id`/`I-013`/`I-019` manteniendo `MAGIC PEN — OMNI PROFESSIONAL` inactivo tras inspección visual real de `build/p5-polish-check.png`.
    - Promovidos `K-019`, `I-013` e `I-019`: balance final **`125 VERIFIED_INTEGRATION`**, **`128 PARTIAL`** (`79 EXTERNAL_AUTH_REQUIRED`, `34 PHYSICAL_DEVICE_REQUIRED`, `5 LOCAL_APPLICATION_REQUIRED`, `4 MODEL_ASSET_REQUIRED`, `3 OWNER_APPROVAL_REQUIRED`, `2 CONFIGURATION_REQUIRED`, `1 PACKAGING_OR_BUILD_REQUIRED`), **`0 MISSING`**, **`3 UNSUPPORTED`**, **`0 UNASSESSED`**. Ver guía de usuario en [GENESIS_ACTIVATION_GUIDE.md](../nexus/GENESIS_ACTIVATION_GUIDE.md).
+
+## ADR-022 — Separación de Aceptación (AXX Core / Connect / Devices), Refinamiento OMNI V12 Inactivo y Entrega Core
+
+Decisión aplicada sobre `codex/axx-nexus-core-convergence` para cerrar la entrega verificada del producto base sin diluir la matriz normativa completa de Project Genesis:
+
+1. **Tres Superficies Operativas sin Fragmentar el Runtime (`build/update_final_reclassification.py`, [GENESIS_CORE_ACCEPTANCE.md](../nexus/GENESIS_CORE_ACCEPTANCE.md))**:
+   - Todo requisito del conjunto `256/256` incorpora `acceptance_surface`: **`AXX Core` (`141`)**, **`AXX Connect` (`86`)** y **`AXX Devices` (`29`)**, conservando un único runtime, instalador y tabla normativa de estados.
+   - El fallo, revocación o ausencia de cualquier cuenta externa o aplicación opcional de `AXX Connect` / `AXX Devices` nunca bloquea `AXX Core` (`test_activation_center_and_local_apis.py`, `test_axx_core_isolated_e2e.py`).
+2. **Magic Pen OMNI Professional (`V12`) Refinado e Inactivo por Política (`1.AXX/scripts/spatial-scene.js`, `backend/spatial/geometric_skill_registry.py`)**:
+   - Corregido el perfil helicoidal en `HelixCurve`, agregado chaflán mecanizado en `gear`, reparado corte de sección `DoubleSide` con restauración en `finally`, añadidas skills compuestas planetaria/óptica e inspeccionados los 4 ensamblajes V12 multi-ángulo (`test_magic_pen_omni_v12_acceptance`).
+   - `MAGIC PEN — OMNI PROFESSIONAL` (`version=12`) permanece **`state='candidate'`, `default=False`** hasta aprobación visual explícita conforme a [OMNI-V12-ACTIVATION-PROPOSAL.md](../magic-pen-vie/OMNI-V12-ACTIVATION-PROPOSAL.md).
+3. **Cierre UIA Nativo WPF, Cancelación GGUF y Entrega Verificada (`128 / 125 / 0 / 3`)**:
+   - `F-001`, `F-003` y `S-002` promovidos a `VERIFIED_INTEGRATION` tras comprobación en vivo sobre ventanas WPF Win32 compiladas (`test_ui_core_closures_real.py` `4/4 OK`).
+   - Añadida cancelación cooperativa de descarga GGUF (`/axx-api/agents/v1/nexus/activation/models/cancel`) y navegación directa desde Notch hacia el Centro de Activación.

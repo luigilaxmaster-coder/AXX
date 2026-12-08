@@ -317,8 +317,8 @@
       for (const ap of allApps) {
         const item = make('div', 'nx-item');
         const info = make('div', 'nx-item-info');
-        info.append(make('strong', '', ap.name), make('small', '', (ap.activation_steps && ap.activation_steps[0]) || (ap.detected ? 'Detectado localmente' : 'Opcional; requiere instalación manual del usuario')));
-        const ctrl = make('div', 'nx-item-actions'); ctrl.append(nxBadge(ap.state, ap.detected || ap.manifest_present ? 'Disponible' : 'Requiere app'));
+        info.append(make('strong', '', ap.name), make('small', '', (ap.activation_steps && ap.activation_steps[0]) || (ap.installed ? 'Detectado localmente' : 'Opcional; requiere instalación manual del usuario')));
+        const ctrl = make('div', 'nx-item-actions'); ctrl.append(nxBadge(ap.state, ap.installed || ap.manifest_present || ap.cli_detected ? 'Disponible' : 'Requiere app'));
         item.append(info, ctrl); appList.append(item);
       }
       relayout();
@@ -362,13 +362,19 @@
         ctrl.append(selBtn);
         if (!m.available && m.task === 'dictation') {
           const dlBtn = make('button', '', 'Instalar opt-in'); dlBtn.type = 'button';
+          const cancelBtn = make('button', '', 'Cancelar'); cancelBtn.type = 'button'; cancelBtn.hidden = true;
+          cancelBtn.onclick = async () => {
+            cancelBtn.disabled = true;
+            try { await Axx.backendRequest('POST', '/axx-api/agents/v1/nexus/activation/models/cancel', { model_id: m.id }); }
+            catch {}
+          };
           dlBtn.onclick = async () => {
-            dlBtn.disabled = true; meta.textContent = `Verificando SHA-256 para ${m.id}...`;
+            dlBtn.disabled = true; cancelBtn.hidden = false; cancelBtn.disabled = false; meta.textContent = `Descargando y verificando SHA-256 para ${m.id}...`;
             try { await Axx.backendRequest('POST', '/axx-api/agents/v1/nexus/activation/models/install', { model_id: m.id, approved: true, allow_network: true }); renderModels(await Axx.backendRequest('GET', '/axx-api/agents/v1/nexus/activation/models')); }
             catch (e) { meta.textContent = String(e.message || e); }
-            finally { dlBtn.disabled = false; }
+            finally { dlBtn.disabled = false; cancelBtn.hidden = true; }
           };
-          ctrl.append(dlBtn);
+          ctrl.append(dlBtn, cancelBtn);
         }
         item.append(info, ctrl); list.append(item);
       }

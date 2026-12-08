@@ -3292,6 +3292,10 @@ class EvolutionHTTP:
             except ValueError as exc:
                 self.handler._send_json(422, {'error': {'code': 'MODEL_INSTALL_ERROR', 'message': str(exc)}})
             return True
+        if path == '/axx-api/agents/v1/nexus/activation/models/cancel':
+            res = self.rt.activation.cancel_model_download(str(body.get('model_id') or ''))
+            self.handler._send_json(200, res)
+            return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution POST endpoint: {path}'}})
         return True

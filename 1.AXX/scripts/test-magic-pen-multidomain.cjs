@@ -197,7 +197,7 @@ function startStaticServer(rootDir) {
         const qa = view.qa();
         const heroUrl = view.studioCapture({ preset: 'hero', backdrop: 'dark_studio', bloom: true, pixelRatio: 1 });
         const expUrl = view.studioCapture({ preset: 'isometric', exploded: true, backdrop: 'dark_studio', bloom: true, pixelRatio: 1 });
-        const secUrl = dom.section ? view.studioCapture({ preset: 'side', section: dom.section, backdrop: 'light_studio', pixelRatio: 1 }) : null;
+        const secUrl = dom.section ? view.studioCapture({ preset: 'section_3q', section: dom.section, backdrop: 'light_studio', pixelRatio: 1 }) : null;
         const captureMs = +(performance.now() - t0).toFixed(1);
 
         const measureCoverage = async dataUrl => {

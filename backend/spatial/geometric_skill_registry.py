@@ -23,6 +23,8 @@ VERSION = '1.0'
 _COMMON = {'oid', 'label', 'group', 'position', 'rotation'}
 _META = {
     'spur_gear': ('mechanical', ['toothed_profile', 'bore'], ['extrude']),
+    'planetary_gear_train_assembly': ('mechanical', ['toothed_profile', 'internal_ring_teeth', 'carrier_spider', 'stepped_axis', 'fasteners'], ['extrude', 'revolve']),
+    'optical_lens_barrel_assembly': ('transparent', ['annular_race', 'aperture_iris', 'convex_optic', 'mounting_holes'], ['revolve', 'extrude']),
     'bearing': ('mechanical', ['annular_race', 'bore'], ['revolve']),
     'bearing_assembly': ('mechanical', ['annular_race', 'bore', 'rolling_elements', 'cage'], ['revolve', 'radial_instances']),
     'shaft_stepped': ('mechanical', ['stepped_axis', 'journals'], ['revolve']),
@@ -112,6 +114,16 @@ def _specs(name: str) -> dict[str, dict]:
                 'width': dict(type='number', minimum=.08, maximum=3, default=.25),
                 'ball_count': dict(type='integer', minimum=6, maximum=24, default=10),
                 'material_key': dict(type='string', enum=list(MATERIAL_LIBRARY), default='steel_machined')}
+    if name == 'planetary_gear_train_assembly':
+        return {'ring_outer_r': dict(type='number', minimum=.8, maximum=5, default=1.45),
+                'sun_teeth': dict(type='integer', minimum=8, maximum=16, default=12),
+                'planet_teeth': dict(type='integer', minimum=6, maximum=12, default=8),
+                'face_width': dict(type='number', minimum=.15, maximum=1.5, default=.42),
+                'bore_r': dict(type='number', minimum=.06, maximum=.6, default=.16)}
+    if name == 'optical_lens_barrel_assembly':
+        return {'outer_r': dict(type='number', minimum=.4, maximum=3.5, default=.95),
+                'length': dict(type='number', minimum=.4, maximum=4.5, default=1.4),
+                'lens_curvature': dict(type='number', minimum=.04, maximum=.45, default=.16)}
     if name in GENERATOR_CATALOG:
         result = {}
         for key, p in inspect.signature(GENERATOR_CATALOG[name]).parameters.items():
@@ -221,6 +233,10 @@ def _parameters(name: str, params: Any) -> dict:
         raise ValueError('gear bore intersects tooth roots')
     if name == 'shaft_stepped' and out['journal_r'] > out['base_r']:
         raise ValueError('journal must not exceed shaft radius')
+    if name == 'planetary_gear_train_assembly':
+        ring_inner = out['ring_outer_r'] * .76
+        if out['bore_r'] >= ring_inner * .22:
+            raise ValueError('sun bore exceeds pitch geometry clearances')
     if name == 'coil_spring' and (out['wire'] >= out['radius'] or out['height']/out['turns'] <= out['wire']*2):
         raise ValueError('spring wire overlaps adjacent turns')
     if name == 'ribbed_housing' and out['wall']*2 >= min(out['width'], out['height'], out['depth']):
@@ -287,7 +303,9 @@ class GeometricSkillRegistry:
         if not isinstance(reserved, list) or len(reserved) > 999 or any(not isinstance(v, str) or not re.fullmatch(r'o[1-9][0-9]{0,2}', v) for v in reserved):
             raise ValueError('Invalid reserved_ids')
         # Reserve the full contiguous range before invoking a multi-object builder.
-        count = (9 if skill_id == 'aerodynamic_rotor_assembly' else 7 if skill_id == 'finned_heat_exchanger_assembly' else 5 if skill_id == 'bearing_assembly' else p.get('strands', 1) if skill_id == 'braided_route'
+        count = (10 if skill_id == 'planetary_gear_train_assembly' else 9 if skill_id == 'aerodynamic_rotor_assembly'
+                 else 7 if skill_id == 'finned_heat_exchanger_assembly' else 5 if skill_id == 'bearing_assembly'
+                 else 4 if skill_id == 'optical_lens_barrel_assembly' else p.get('strands', 1) if skill_id == 'braided_route'
                  else 2 if skill_id in ('smd_field', 'fastener_field') else 1)
         if start+count > 1000 or any(f'o{i}' in reserved for i in range(start, start+count)):
             raise ValueError('Object ID range exhausted or reserved')
@@ -343,6 +361,146 @@ class GeometricSkillRegistry:
             ir = dict(surface_class='thin_shell', semantic_type=name, attachments=copy.deepcopy(anchors),
                       editable_params=copy.deepcopy(p), bounding_dimensions=size)
             return [obj], [ir], anchors
+        if name == 'planetary_gear_train_assembly':
+            R_outer = p['ring_outer_r']
+            R_ring_root = R_outer * .82
+            R_ring_tip = R_outer * .72
+            sun_t, plan_t = p['sun_teeth'], p['planet_teeth']
+            ring_t = sun_t + 2 * plan_t
+            m_rad = R_ring_tip / (ring_t * .5) if ring_t > 0 else .05
+            R_sun = max(p['bore_r'] * 1.45, min(R_ring_tip * .42, m_rad * sun_t * .5))
+            radial_gap = R_ring_tip - R_sun
+            R_planet = max(.10, radial_gap * .45)
+            pitch_r = R_sun + radial_gap * .49
+            fw = p['face_width']
+            bore = p['bore_r']
+
+            def gear_profile(r_tip: float, n_teeth: int) -> list[list[float]]:
+                n_t = max(6, min(16, n_teeth))
+                r_rt = r_tip * .82
+                pts = []
+                for idx in range(n_t):
+                    a0 = idx / n_t * math.tau
+                    da = math.tau / n_t
+                    pts.append([round(math.cos(a0) * r_rt, 5), round(math.sin(a0) * r_rt, 5)])
+                    pts.append([round(math.cos(a0 + da * .22) * r_tip, 5), round(math.sin(a0 + da * .22) * r_tip, 5)])
+                    pts.append([round(math.cos(a0 + da * .52) * r_tip, 5), round(math.sin(a0 + da * .52) * r_tip, 5)])
+                    pts.append([round(math.cos(a0 + da * .74) * r_rt, 5), round(math.sin(a0 + da * .74) * r_rt, 5)])
+                return pts
+
+            def circle_pts(r_c: float, n_c: int = 16) -> list[list[float]]:
+                return [[round(math.cos(i / n_c * math.tau) * r_c, 5), round(math.sin(i / n_c * math.tau) * r_c, 5)] for i in range(n_c)]
+
+            objects = []
+            # 1. Outer Ring Gear Housing with internal ring teeth profile hole
+            ring_outer_poly = circle_pts(R_outer, 36)
+            n_internal = min(16, ring_t)
+            ring_inner_hole = []
+            for idx in range(n_internal):
+                a0 = idx / n_internal * math.tau
+                da = math.tau / n_internal
+                ring_inner_hole.append([round(math.cos(a0) * R_ring_root, 5), round(math.sin(a0) * R_ring_root, 5)])
+                ring_inner_hole.append([round(math.cos(a0 + da * .22) * R_ring_tip, 5), round(math.sin(a0 + da * .22) * R_ring_tip, 5)])
+                ring_inner_hole.append([round(math.cos(a0 + da * .52) * R_ring_tip, 5), round(math.sin(a0 + da * .52) * R_ring_tip, 5)])
+                ring_inner_hole.append([round(math.cos(a0 + da * .74) * R_ring_root, 5), round(math.sin(a0 + da * .74) * R_ring_root, 5)])
+            ring_geom = {'op': 'extrude', 'profile': ring_outer_poly, 'holes': [ring_inner_hole],
+                         'depth': fw * 1.15, 'bevel': min(.014, fw * .05), 'bevel_segments': 2, 'fit': 'none'}
+            objects.append(dict(id=ids.next(), label=f'{label} corona dentada exterior'[:100], group=group, shape='procedural',
+                                size=[R_outer * 2, R_outer * 2, fw * 1.15], position=[0, 0, 0], rotation=[90, 0, 0],
+                                geometry=ring_geom, explode=[0, fw * 1.2, 0], **copy.deepcopy(MATERIAL_LIBRARY['aluminum_anodized_dark'])))
+
+            # 2. Brass Sun Gear
+            sun_hole = circle_pts(bore, 16)
+            sun_geom = {'op': 'extrude', 'profile': gear_profile(R_sun, sun_t), 'holes': [sun_hole],
+                        'depth': fw, 'bevel': min(.012, fw * .04), 'bevel_segments': 2, 'fit': 'none'}
+            objects.append(dict(id=ids.next(), label=f'{label} engranaje solar'[:100], group=group, shape='procedural',
+                                size=[R_sun * 2, R_sun * 2, fw], position=[0, 0, 0], rotation=[90, 0, 0],
+                                geometry=sun_geom, explode=[0, fw * 2.1, 0], **copy.deepcopy(MATERIAL_LIBRARY['brass_turned'])))
+
+            # 3..5. Three pitch-meshed Planet Gears + 6..8 Carrier Pins
+            p_bore = min(bore * .75, R_planet * .32)
+            p_hole = circle_pts(p_bore, 14)
+            p_geom = {'op': 'extrude', 'profile': gear_profile(R_planet, plan_t), 'holes': [p_hole],
+                      'depth': fw * .94, 'bevel': min(.01, fw * .04), 'bevel_segments': 2, 'fit': 'none'}
+            for idx in range(3):
+                ang = idx * math.tau / 3.0
+                px = round(math.cos(ang) * pitch_r, 5)
+                pz = round(math.sin(ang) * pitch_r, 5)
+                objects.append(dict(id=ids.next(), label=f'{label} satélite #{idx + 1}'[:100], group=group, shape='procedural',
+                                    size=[R_planet * 2, R_planet * 2, fw * .94], position=[px, 0, pz],
+                                    rotation=[90, 0, round(math.degrees(ang), 2)],
+                                    geometry=copy.deepcopy(p_geom), explode=[px * .45, fw * 1.6, pz * .45],
+                                    **copy.deepcopy(MATERIAL_LIBRARY['steel_machined'])))
+                pin_prof = [[0.0, -fw * .72], [p_bore * .96, -fw * .72], [p_bore * .96, fw * .72], [0.0, fw * .72]]
+                objects.append(dict(id=ids.next(), label=f'{label} pasador portador #{idx + 1}'[:100], group=group, shape='procedural',
+                                    size=[p_bore * 1.92, fw * 1.44, p_bore * 1.92], position=[px, -fw * .18, pz],
+                                    rotation=[0, 0, 0], geometry={'op': 'revolve', 'profile': pin_prof, 'segments': 24},
+                                    explode=[px * .45, -fw * 1.1, pz * .45], **copy.deepcopy(MATERIAL_LIBRARY['copper_polished'])))
+
+            # 9. Carrier Spider Flange underneath planets linking all pins solidly
+            carrier_r = pitch_r + p_bore * 1.55
+            carrier_prof = circle_pts(carrier_r, 24)
+            carrier_geom = {'op': 'extrude', 'profile': carrier_prof, 'holes': [circle_pts(bore * 1.12, 16)],
+                            'depth': fw * .28, 'bevel': min(.01, fw * .03), 'bevel_segments': 2, 'fit': 'none'}
+            objects.append(dict(id=ids.next(), label=f'{label} brida portadora'[:100], group=group, shape='procedural',
+                                size=[carrier_r * 2, carrier_r * 2, fw * .28], position=[0, -fw * .72, 0],
+                                rotation=[90, 0, 0], geometry=carrier_geom, explode=[0, -fw * 1.85, 0],
+                                **copy.deepcopy(MATERIAL_LIBRARY['aluminum_brushed'])))
+
+            # 10. Stepped Splined Central Input Shaft
+            shaft_h = fw * 2.2
+            shaft_prof = [[0.0, -shaft_h * .45], [bore * 1.35, -shaft_h * .45], [bore * 1.35, -fw * .3],
+                          [bore * .96, -fw * .28], [bore * .96, shaft_h * .55], [0.0, shaft_h * .55]]
+            objects.append(dict(id=ids.next(), label=f'{label} eje central estriado'[:100], group=group, shape='procedural',
+                                size=[bore * 2.7, shaft_h, bore * 2.7], position=[0, fw * .45, 0], rotation=[0, 0, 0],
+                                geometry={'op': 'revolve', 'profile': shaft_prof, 'segments': 32},
+                                explode=[0, fw * 3.1, 0], **copy.deepcopy(MATERIAL_LIBRARY['steel_machined'])))
+
+            anchors = {'center': [0, 0, 0], 'shaft_top': [0, fw * 1.55, 0], 'carrier_base': [0, -fw * .86, 0]}
+            ir = [dict(surface_class='mechanical', semantic_type=o['label'], attachments={},
+                       editable_params=copy.deepcopy(p), bounding_dimensions=o['size']) for o in objects]
+            return objects, ir, anchors
+
+        if name == 'optical_lens_barrel_assembly':
+            R_out, L_bar, curv = p['outer_r'], p['length'], p['lens_curvature']
+            R_in = R_out * .76
+            hL = L_bar * .5
+            barrel_prof = [[R_in, -hL], [R_out, -hL], [R_out, -hL * .35], [R_out * 1.04, -hL * .32],
+                           [R_out * 1.04, hL * .28], [R_out, hL * .32], [R_out, hL], [R_in * .94, hL],
+                           [R_in * .94, hL * .78], [R_in, hL * .72], [R_in, -hL]]
+            objects = [
+                dict(id=ids.next(), label=f'{label} cuerpo óptico moleteado'[:100], group=group, shape='procedural',
+                     size=[R_out * 2.08, L_bar, R_out * 2.08], position=[0, 0, 0], rotation=[90, 0, 0],
+                     geometry={'op': 'revolve', 'profile': barrel_prof, 'segments': 48},
+                     explode=[0, 0, -L_bar * .65], **copy.deepcopy(MATERIAL_LIBRARY['aluminum_anodized_dark'])),
+                dict(id=ids.next(), label=f'{label} anillo diafragma'[:100], group=group, shape='procedural',
+                     size=[R_in * 2, L_bar * .12, R_in * 2], position=[0, 0, -hL * .18], rotation=[90, 0, 0],
+                     geometry={'op': 'revolve', 'profile': [[R_in * .62, -L_bar * .06], [R_in * .98, -L_bar * .06],
+                                                            [R_in * .98, L_bar * .06], [R_in * .62, L_bar * .06], [R_in * .62, -L_bar * .06]],
+                               'segments': 36},
+                     explode=[0, 0, L_bar * .2], **copy.deepcopy(MATERIAL_LIBRARY['brass_turned'])),
+            ]
+            # Biconvex optical glass lens element
+            r_glass = R_in * .93
+            lens_prof = [[0.0, -curv], [r_glass * .65, -curv * .72], [r_glass, -curv * .18],
+                         [r_glass, curv * .18], [r_glass * .65, curv * .72], [0.0, curv]]
+            objects.append(dict(id=ids.next(), label=f'{label} lente óptica biconvexa'[:100], group=group, shape='procedural',
+                                size=[r_glass * 2, curv * 2, r_glass * 2], position=[0, 0, hL * .52], rotation=[90, 0, 0],
+                                geometry={'op': 'revolve', 'profile': lens_prof, 'segments': 48},
+                                explode=[0, 0, L_bar * .95], **copy.deepcopy(MATERIAL_LIBRARY['tempered_glass'])))
+            # Rear bolted mount flange
+            flange_out = [[round(math.cos(i / 24 * math.tau) * R_out * 1.18, 5), round(math.sin(i / 24 * math.tau) * R_out * 1.18, 5)] for i in range(24)]
+            flange_hole = [[round(math.cos(i / 18 * math.tau) * R_in * .82, 5), round(math.sin(i / 18 * math.tau) * R_in * .82, 5)] for i in range(18)]
+            objects.append(dict(id=ids.next(), label=f'{label} brida trasera'[:100], group=group, shape='procedural',
+                                size=[R_out * 2.36, R_out * 2.36, L_bar * .12], position=[0, 0, -hL * .94], rotation=[0, 0, 0],
+                                geometry={'op': 'extrude', 'profile': flange_out, 'holes': [flange_hole],
+                                          'depth': L_bar * .12, 'bevel': .008, 'bevel_segments': 2, 'fit': 'none'},
+                                explode=[0, 0, -L_bar * 1.25], **copy.deepcopy(MATERIAL_LIBRARY['steel_machined'])))
+            anchors = {'front_pupil': [0, 0, hL], 'rear_mount': [0, 0, -hL], 'center': [0, 0, 0]}
+            ir = [dict(surface_class='transparent', semantic_type=o['label'], attachments={},
+                       editable_params=copy.deepcopy(p), bounding_dimensions=o['size']) for o in objects]
+            return objects, ir, anchors
+
         if name == 'finned_heat_exchanger_assembly':
             length, width, thickness = p['length'], p['width'], p['thickness']
             tank_length = length * .075

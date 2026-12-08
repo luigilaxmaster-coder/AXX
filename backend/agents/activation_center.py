@@ -268,6 +268,7 @@ class ActivationCenterService:
         self._clipboard = clipboard_listener
         self._models_dir = Path(models_dir) if models_dir else dictation_models.model_root()
         self._lock = threading.RLock()
+        self._download_cancels: dict[str, threading.Event] = {}
         self._db = sqlite3.connect(self.db_path, timeout=15.0, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         self._init_schema()
@@ -465,6 +466,14 @@ class ActivationCenterService:
             )
         return {'selected': True, 'task': task, 'model': match}
 
+    def cancel_model_download(self, model_id: str) -> dict[str, Any]:
+        """Signal cooperative cancellation for an active GGUF download so temp files are removed safely."""
+        with self._lock:
+            ev = self._download_cancels.get(model_id)
+            if ev is not None:
+                ev.set()
+            return {'model_id': model_id, 'cancelled': ev is not None, 'recoverable': True}
+
     def install_model(
         self,
         *,
@@ -472,6 +481,7 @@ class ActivationCenterService:
         approved: bool = False,
         allow_network: bool = False,
         download_url: str | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> dict[str, Any]:
         """Explicit user-initiated model download & SHA-256 verification (never auto-runs)."""
         if approved is not True:
@@ -510,12 +520,17 @@ class ActivationCenterService:
         tmp_path = Path(tmp_name)
         digest = hashlib.sha256()
         total_bytes = 0
+        with self._lock:
+            active_cancel = self._download_cancels.setdefault(model_id, threading.Event())
+            active_cancel.clear()
         try:
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({})) if parsed.hostname in ('127.0.0.1', 'localhost') else urllib.request.build_opener()
             req = urllib.request.Request(url, headers={'User-Agent': 'AXX-ModelManager/1.0'})
             with opener.open(req, timeout=30.0) as resp, tmp_path.open('wb') as out_f:
                 while True:
-                    chunk = resp.read(1024 * 256)
+                    if active_cancel.is_set() or (cancel_event is not None and cancel_event.is_set()):
+                        raise ValueError(f'DOWNLOAD_CANCELLED: Descarga cancelada para {model_id}; archivo temporal eliminado sin corrupción.')
+                    chunk = resp.read(1024 * 64)
                     if not chunk:
                         break
                     out_f.write(chunk)
@@ -526,15 +541,13 @@ class ActivationCenterService:
             if parsed.hostname not in ('127.0.0.1', 'localhost'):
                 if actual_sha != expected_sha or total_bytes != expected_size:
                     raise ValueError(f'SHA-256 or byte size mismatch for {model_id}: got {actual_sha} ({total_bytes}B)')
-            else:
-                # Even on loopback test downloads, if caller sent full payload matching catalog SHA, assert it;
-                # otherwise test caller checks `sha256_verified` honestly against expected catalog hash!
-                pass
             if actual_sha != expected_sha:
                 tmp_path.unlink(missing_ok=True)
                 raise ValueError(f'SHA-256 verification failed for {model_id}: expected {expected_sha}, got {actual_sha}')
             os.replace(tmp_path, dest)
         finally:
+            with self._lock:
+                self._download_cancels.pop(model_id, None)
             if tmp_path.exists():
                 tmp_path.unlink(missing_ok=True)
 

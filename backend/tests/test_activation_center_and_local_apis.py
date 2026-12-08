@@ -73,6 +73,22 @@ class _LoopbackMockServices(BaseHTTPRequestHandler):
         if self.path == '/model.gguf':
             self._send(200, self.model_payload, content_type='application/octet-stream')
             return
+        if self.path == '/slow-model.gguf':
+            import time as _t
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/octet-stream')
+            self.send_header('Content-Length', str(len(self.model_payload)))
+            self.end_headers()
+            mid = len(self.model_payload) // 2
+            self.wfile.write(self.model_payload[:mid])
+            self.wfile.flush()
+            _t.sleep(0.35)
+            try:
+                self.wfile.write(self.model_payload[mid:])
+                self.wfile.flush()
+            except OSError:
+                pass
+            return
         self._send(404, {'error': f'unknown GET {self.path}'})
 
     def do_POST(self) -> None:  # noqa: N802
@@ -294,8 +310,69 @@ class ActivationCenterAndLocalApiTests(unittest.TestCase):
             })
             self.assertEqual(st_sel, 200, sel_res)
             self.assertTrue(sel_res['selected'])
+
+            # Mid-download cancellation over HTTP cleans .part temp file and recovers on retry
+            dest_file = Path(ok_res['path'])
+            dest_file.unlink(missing_ok=True)
+            results: list[tuple[int, dict]] = []
+
+            def _do_install() -> None:
+                results.append(self.api.request('POST', '/axx-api/agents/v1/nexus/activation/models/install', {
+                    'model_id': 'whisper-small',
+                    'approved': True,
+                    'allow_network': True,
+                    'download_url': f'http://127.0.0.1:{self.mock_port}/slow-model.gguf',
+                }))
+
+            t = threading.Thread(target=_do_install, daemon=True)
+            t.start()
+            import time as _t
+            _t.sleep(0.12)
+            st_can, can_res = self.api.request('POST', '/axx-api/agents/v1/nexus/activation/models/cancel', {
+                'model_id': 'whisper-small',
+            })
+            t.join(timeout=5.0)
+            self.assertEqual(st_can, 200, can_res)
+            self.assertTrue(can_res['cancelled'])
+            self.assertTrue(results and results[0][0] == 422, results)
+            self.assertIn('DOWNLOAD_CANCELLED', json.dumps(results[0][1]))
+            self.assertFalse(dest_file.exists())
+            self.assertEqual(list(dest_file.parent.glob('*.part')), [])
+
+            # Recovery: fresh install after cancellation succeeds cleanly
+            st_retry, retry_res = self.api.request('POST', '/axx-api/agents/v1/nexus/activation/models/install', {
+                'model_id': 'whisper-small',
+                'approved': True,
+                'allow_network': True,
+                'download_url': f'http://127.0.0.1:{self.mock_port}/model.gguf',
+            })
+            self.assertEqual(st_retry, 200, retry_res)
+            self.assertTrue(retry_res['sha256_verified'])
         finally:
             dictation_models.CATALOG['models'] = orig_models
+
+    def test_provider_revocation_and_optional_local_apps_never_block_core(self) -> None:
+        for cid in ('google_workspace', 'microsoft_365', 'github', 'slack', 'notion'):
+            st, res = self.api.request('POST', '/axx-api/agents/v1/nexus/activation/connections/revoke', {
+                'connection_id': cid,
+                'reason': 'optional_disconnect',
+            })
+            self.assertEqual(st, 200, res)
+            self.assertTrue(res['core_axx_operational'])
+
+        st_ov, ov = self.api.request('GET', '/axx-api/agents/v1/nexus/activation/overview')
+        self.assertEqual(st_ov, 200)
+        self.assertTrue(ov['core_axx_operational'])
+        self.assertTrue(ov['progressive_degradation'])
+        apps = {a['connector_id']: a for a in ov['local_apps_and_extensions']['applications']}
+        for opt_cid in ('connect.autocad', 'connect.sketchup', 'connect.revit', 'connect.docker'):
+            self.assertIn(apps[opt_cid]['state'], ('AVAILABLE', 'LOCAL_APP_REQUIRED'))
+            self.assertFalse(apps[opt_cid]['auto_install_allowed'])
+        core_caps = {c['id']: c for c in ov['capabilities']}
+        self.assertEqual(core_caps['core_nexus']['state'], 'AVAILABLE')
+        self.assertEqual(core_caps['code_studio']['state'], 'AVAILABLE')
+        self.assertEqual(core_caps['magic_pen_solvers']['state'], 'AVAILABLE')
+        self.assertEqual(core_caps['creative_studio']['state'], 'AVAILABLE')
 
 
 if __name__ == '__main__':

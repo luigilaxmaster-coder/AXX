@@ -1,6 +1,6 @@
 # Project Genesis — Owner External / Hardware Decisions & Actions (`codex/axx-nexus-core-convergence`)
 
-Bajo [GENESIS_OBJECTIVE_AMENDMENT_01.md](./GENESIS_OBJECTIVE_AMENDMENT_01.md), `ADR-019`, `ADR-020` y `ADR-021`, todas las capacidades internas automatizables están completadas, cableadas bajo autoridad única y verificadas (**`125 VERIFIED_INTEGRATION`**, **`128 PARTIAL`**, **`0 MISSING`**, **`3 UNSUPPORTED`**, **`0 UNASSESSED`**). **Ningún requisito permanece bloqueado por ensayos de 2h/8h ni por acceso a segunda PC física.**
+Bajo [GENESIS_OBJECTIVE_AMENDMENT_01.md](./GENESIS_OBJECTIVE_AMENDMENT_01.md), `ADR-019`, `ADR-020`, `ADR-021` y `ADR-022`, todas las capacidades internas automatizables están completadas, cableadas bajo autoridad única y verificadas (**`128 VERIFIED_INTEGRATION`**, **`125 PARTIAL`**, **`0 MISSING`**, **`3 UNSUPPORTED`**, **`0 UNASSESSED`**), organizadas en tres superficies operativas (**`141 AXX Core`**, **`86 AXX Connect`**, **`29 AXX Devices`**). **Ningún requisito permanece bloqueado por ensayos de 2h/8h ni por acceso a segunda PC física.**
 
 Para uso práctico agrupado por servicio, abre la [Guía Práctica de Activación](./GENESIS_ACTIVATION_GUIDE.md) o el **Centro de activación y conexiones** dentro de **Ajustes → Conexiones**. Las únicas acciones que dependen del propietario, cuentas externas o hardware son:
 

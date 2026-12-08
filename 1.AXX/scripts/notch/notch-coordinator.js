@@ -694,7 +694,8 @@
         { id: 'local:voice', title: 'Activar Voz / Dictado editable', badge: 'Voice Studio', category: 'voice', cmd: 'voice', available: true },
         { id: 'local:code-studio', title: 'Abrir Axx Code Studio (Agentes)', badge: 'Agentes', category: 'agents', cmd: 'code studio', available: true },
         { id: 'local:telemetry', title: 'Medir recursos de este PC (CPU / RAM / Disco)', badge: 'Sistema', category: 'system', commandId: 'axx.system.telemetry', available: Boolean(root.Axx?.desktop?.ready) },
-        { id: 'nexus:search', title: 'Nexus: Buscar contexto en archivos, Chronos y Knowledge Fabric', badge: 'Nexus', category: 'system', cmd: 'nexus: busca referencias y actividad reciente', available: Boolean(root.Axx?.desktop?.ready) }
+        { id: 'nexus:search', title: 'Nexus: Buscar contexto en archivos, Chronos y Knowledge Fabric', badge: 'Nexus', category: 'system', cmd: 'nexus: busca referencias y actividad reciente', available: Boolean(root.Axx?.desktop?.ready) },
+        { id: 'local:activation-center', title: 'Centro de activación, cuentas y modelos (Nexus)', badge: 'Ajustes', category: 'system', cmd: 'activation center', available: true }
       ];
       const catalog = root.Axx?.commandLibrary?.commands;
       if (Array.isArray(catalog)) {
@@ -859,6 +860,12 @@
         dispatch({ type: 'OPEN_STAGE', content: 'agents' });
         if (document.querySelector('.axx-code-studio')?.hidden) Axx.codeStudio?.open?.();
         syncStagePanel(true, 'agents');
+        return;
+      }
+      if (lower === 'activation center' || lower === 'centro de activacion') {
+        Axx.ui?.openSettings?.('activation');
+        document.getElementById('nx-activation-center')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        dispatch({ type: 'SET_CONTENT_MODE', content: 'home', size: 'compact' });
         return;
       }
       const parsed = typeof Axx.parseIntent === 'function' ? Axx.parseIntent(raw) : null;

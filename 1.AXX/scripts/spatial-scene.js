@@ -66,16 +66,17 @@ function geometry(shape, [x, y, z], param) {
                 s.lineTo(Math.cos(a1)*rOuter,Math.sin(a1)*rOuter);s.lineTo(Math.cos(a2)*rOuter,Math.sin(a2)*rOuter);s.lineTo(Math.cos(a3)*rRoot,Math.sin(a3)*rRoot);
             }
             s.closePath();const hole=new THREE.Path();hole.absarc(0,0,rHole,0,Math.PI*2,true);s.holes.push(hole);
-            const g=new THREE.ExtrudeGeometry(s,{depth:1,bevelEnabled:false,steps:1});g.translate(0,0,-.5);g.rotateX(Math.PI/2);return scaled(g,x,y,z);
+            const g=new THREE.ExtrudeGeometry(s,{depth:1,bevelEnabled:true,bevelThickness:.02,bevelSize:.012,bevelSegments:2,steps:1});g.translate(0,0,-.5);g.rotateX(Math.PI/2);return scaled(g,x,y,z);
         }
         case 'coil':
         case 'spring': {
             const rawP=(param&&typeof param==='object')?(param.turns??param.value):param;
             const turns=Math.max(2,Math.min(12,Number.isFinite(Number(rawP))?Number(rawP):4.5));
+            const wireR=Math.max(.012,Math.min(x,z)*.048), rx=Math.max(.02,x*.42-wireR), rz=Math.max(.02,z*.42-wireR), spanY=Math.max(.04,y-wireR*2);
             class HelixCurve extends THREE.Curve{
-                getPoint(t){const a=t*Math.PI*2*turns;return new THREE.Vector3(Math.cos(a)*.42,t-.5,Math.sin(a)*.42);}
+                getPoint(t){const a=t*Math.PI*2*turns;return new THREE.Vector3(Math.cos(a)*rx,(t-.5)*spanY,Math.sin(a)*rz);}
             }
-            const g=new THREE.TubeGeometry(new HelixCurve(),Math.round(turns*24),.08,12,false);return scaled(g,x,y,z);
+            return new THREE.TubeGeometry(new HelixCurve(),Math.round(turns*28),wireR,12,false);
         }
         case 'l_bracket': {
             const t=Math.min(.45,Math.max(.06,param??.18)),s=new THREE.Shape();
@@ -626,7 +627,8 @@ export function mountScene(container, scene, {reducedMotion = false, onPick = ()
     trackResource('renderTarget', environment.texture || environment, 0, 'studio-environment');
     const finishBank=createFinishTextures();
     if (finishBank) trackResource('texture', finishBank, 128 * 128 * 4 * 10, 'finish-texture-bank');
-    world.add(new THREE.HemisphereLight(0xf2f7ff, 0x182434, 0.85));
+    const hemiLight = new THREE.HemisphereLight(0xf2f7ff, 0x182434, 0.85);
+    world.add(hemiLight);
     const sun = new THREE.DirectionalLight(0xfffaf2, 2.25); sun.position.set(6, 10, 8); world.add(sun);
     const fill = new THREE.DirectionalLight(0xa6c5f2, 1.15); fill.position.set(-6, 4, 6); world.add(fill);
     const rim = new THREE.DirectionalLight(0x8ac4ff, 1.55); rim.position.set(-4, 6, -8); world.add(rim);
@@ -987,9 +989,9 @@ export function mountScene(container, scene, {reducedMotion = false, onPick = ()
         setCameraPreset,
         setRgbEnabled,
         studioCapture({preset='hero',rgb=true,exploded:wantExploded=false,section=null,zoom=1,pixelRatio=2,backdrop=null,bloom=true}={}){
-            const saved={...view,target:view.target.clone()},prevPR=renderer.getPixelRatio(),prevRgb=rgbEnabled,prevExp=exploded;
-            const prevClip=renderer.localClippingEnabled,clipMap=new Map();
-            for(const m of meshes.values())for(const mat of m.userData.materials)clipMap.set(mat,mat.clippingPlanes);
+            const saved={...view,target:view.target.clone()},prevPR=renderer.getPixelRatio(),prevRgb=rgbEnabled,prevExp=exploded,prevHemi=hemiLight.intensity;
+            const prevClip=renderer.localClippingEnabled,clipMap=new Map(),sideMap=new Map();
+            for(const m of meshes.values())for(const mat of m.userData.materials){clipMap.set(mat,mat.clippingPlanes);sideMap.set(mat,mat.side);}
             const restore=beginInspection();
             try{
                 renderer.setPixelRatio(Math.min(2,Math.max(1,pixelRatio)));
@@ -1002,12 +1004,16 @@ export function mountScene(container, scene, {reducedMotion = false, onPick = ()
                     const ax=section.axis,off=Number.isFinite(section.offset)?section.offset:-center[ax];
                     const plane=new THREE.Plane(new THREE.Vector3(ax==='x'?1:0,ax==='y'?1:0,ax==='z'?1:0),off);
                     renderer.localClippingEnabled=true;
-                    for(const mat of clipMap.keys())mat.clippingPlanes=[plane];
+                    hemiLight.intensity=Math.max(prevHemi,1.35);
+                    for(const mat of clipMap.keys()){
+                        mat.clippingPlanes=[plane];
+                        if(mat.depthWrite!==false)mat.side=THREE.DoubleSide;
+                    }
                 }
                 const box=new THREE.Box3();meshes.forEach(m=>{if(m.visible)box.expandByObject(m);});
                 const bsize=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3()),r=Math.max(.5,bsize.length()/2);
                 const map={hero:[.68,1.12,2.18],front:[0,Math.PI/2,2.15],rear:[Math.PI,Math.PI/2,2.15],side:[Math.PI/2,Math.PI/2,2.15],
-                    left:[-Math.PI/2,Math.PI/2,2.15],top:[0,.14,2.15],bottom:[0,Math.PI-.14,2.15],bottom_3q:[.55,Math.PI-.85,2.05],
+                    section_3q:[.72,1.05,2.12],left:[-Math.PI/2,Math.PI/2,2.15],top:[0,.14,2.15],bottom:[0,Math.PI-.14,2.15],bottom_3q:[.55,Math.PI-.85,2.05],
                     isometric:[Math.PI/4,Math.atan(Math.SQRT2),2.15],macro:[.62,1.1,1.15]};
                 const p=map[preset]||map.hero;
                 const explodeScale=wantExploded?1.18:1.0;
@@ -1055,9 +1061,11 @@ export function mountScene(container, scene, {reducedMotion = false, onPick = ()
                 return comp.toDataURL('image/png');
             }finally{
                 exploded=prevExp;
+                hemiLight.intensity=prevHemi;
                 renderer.setPixelRatio(prevPR);
                 renderer.localClippingEnabled=prevClip;
                 for(const [mat,planes] of clipMap)mat.clippingPlanes=planes;
+                for(const [mat,sideVal] of sideMap)mat.side=sideVal;
                 setRgbEnabled(prevRgb);
                 restore();
                 Object.assign(view,saved);
