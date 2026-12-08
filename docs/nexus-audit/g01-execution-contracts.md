@@ -70,3 +70,13 @@ Revisión independiente de solo lectura: la respuesta de verificación negativa 
 | Estado y compatibilidad | La respuesta añade metadatos de capacidad a la revisión del escritor. `CommandService` conserva su ruta de usuario y no crea un segundo registro para Acts. Las demás herramientas de Acts mantienen su política actual. |
 
 La revisión independiente detectó que un flag comprobado solo al entrar a HTTP podía cambiar mientras la tarea esperaba. `b702c4c` incorpora esa comprobación al lease. La prueba usa la implementación real de precondiciones y desactiva uno de los flags antes de reclamar la tarea. Ninguno de los dos casos registra intento ni escribe. Se ensayó la reemisión idéntica de permisos y el préstamo de una raíz más amplia rechazada por el perfil. Los fixtures de aceptación ahora otorgan permisos explícitos en el runtime aislado. Los scripts de pruebas con proveedores y host nativo se revisaron sintácticamente y sus ensayos completos siguen pendientes.
+
+## Quinto incremento · Readback, custodia de recibos y verificación en recuperación
+
+| Punto de control | Contrato observado (`c8cb0d6`) |
+|---|---|
+| Custodia de recibo | `ActionExecutor` vincula cada despacho de `TaskGraphEngine` mediante `operations.task_owner` y `_operation_owner(node)` (`executor_delivery_mode` persistido en `task_graph_nodes`). Comandos ordinarios mantienen `task_owner IS NULL`; un recibo ajeno o sin dueño nunca se adopta en `reconcile_after_crash` ni en `IndependentVerifierService.verify_task` cuando `executor_managed=1`. |
+| Readback sin replay | `GET /axx-api/agents/v1/runs/operation` exige `run_id`, `task_id`, `operation_id`, diario compartido con `ActionExecutor` y `EventHub.require_run_context` en la misma transacción; devuelve proyección sin parámetros ni bytes del artefacto y sin reintentar el adaptador. `GET /axx-api/agents/v1/runs/status` revalida igualmente `require_run_context` cuando existe `conversation_id`. |
+| Verificación en recuperación | `reconcile_after_crash` pasa despachos vinculados con recibo `succeeded` a `verifying` (`verifying_from_journal`), y `POST /runs/reconcile` invoca `_verify_dispatched_task` (`observe_owned` sobre el artefacto en disco + `complete_verified_task` con `_expected_operation` y revalidación de contexto en `BEGIN IMMEDIATE`). Nodos inciertos marcados `is_pure` quedan `unknown` y no admiten reintentos ni siquiera con un `operation_id` nuevo. |
+| Migración y rollback | Probado en SQLite aislado desde `2d0afd2` → `c8cb0d6` → `2d0afd2`: comandos legados conservan readback válido, despachos legados `executor_managed` sin propietario pasan a `unknown`, y el predecesor reabre la base migrada sin errores. |
+

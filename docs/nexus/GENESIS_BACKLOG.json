@@ -161,7 +161,7 @@
     },
     {
       "id": "G1-JOURNAL-REPLAY",
-      "state": "TODO",
+      "state": "DONE",
       "owner": "candidate integrator",
       "dependencies": [
         "G1-ACTS-ADMISSION"
@@ -176,15 +176,25 @@
       ],
       "files": [
         "backend/agents/task_graph.py",
-        "backend/agents/events.py",
-        "backend/agents/continuity.py",
-        "backend/actions/executor.py"
+        "backend/agents/http_api.py",
+        "backend/agents/recovery.py",
+        "backend/agents/superpowers.py",
+        "backend/actions/executor.py",
+        "backend/tests/test_acts_http_admission.py"
       ],
-      "effect": "Correlate one operation with its dispatch, verification, ordered replay and recovery.",
-      "budget": "Local SQLite and artifact fixtures",
-      "acceptance": "Duplicate, uncertain, failed and verified outcomes preserve effects and expose one consistent state.",
+      "effect": "Correlate one operation with its owner-bound receipt, bounded readback, independent verification and recovery.",
+      "budget": "Local SQLite, HTTP and artifact fixtures",
+      "acceptance": "Duplicate, uncertain, legacy unowned, revoked and verified outcomes preserve effects and expose one consistent state.",
+      "commit": "c8cb0d64eb25c80aa2a71ac9ab7e8be65ac28f95",
       "evidence": "docs/nexus-audit/test-ledger.json",
-      "rollback": "Keep journals and disable a projection only after comparing current consumers."
+      "evidence_ids": [
+        "GENESIS-REPLAY-HTTP",
+        "GENESIS-REPLAY-REGRESSION",
+        "GENESIS-REPLAY-ACTIONS",
+        "GENESIS-REPLAY-MIGRATION",
+        "GENESIS-REPLAY-COMPANION"
+      ],
+      "rollback": "Keep journals and additive columns; reconcile pending verifying/running tasks before reverting candidate code."
     },
     {
       "id": "G1-ACTS-CANCELLATION",

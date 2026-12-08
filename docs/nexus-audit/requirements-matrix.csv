@@ -1,4 +1,4 @@
-id,group,title,acceptance,source,gate,status
+"id","group","title","acceptance","source","gate","status"
 "F-001","percepcion","Preguntar sobre la pantalla","Respuesta sobre un elemento visible con referencia a observación reciente y abstención si no es identificable.","02_Nexus_original.txt · checklist 65","G6","PARTIAL"
 "F-002","percepcion","Conversar por voz sobre lo visible","Pregunta hablada sobre ventana actual; conserva turno y fuente sin convertir dictado en comando.","02_Nexus_original.txt · checklist 65","G6","UNASSESSED"
 "F-003","percepcion","Navegar aplicaciones desconocidas","Guía paso a paso en app de ensayo inédita; anclaje fresco y modo guía sin click.","02_Nexus_original.txt · checklist 65","G6","PARTIAL"
@@ -187,7 +187,7 @@ id,group,title,acceptance,source,gate,status
 "I-009","infraestructura","Circuit Breaker","Backoff acotado, auth no reintentada, fallback compatible.","02_Nexus_original.txt y ampliación posterior de Core Convergence","G1–G9","PARTIAL"
 "I-010","infraestructura","Durable Scheduler","Espera/cron, causalidad, reinicio y exclusión por recurso.","02_Nexus_original.txt y ampliación posterior de Core Convergence","G1–G9","PARTIAL"
 "I-011","infraestructura","Transaction Coordinator","Outbox, intent-to-dispatch, conciliación y compensaciones.","02_Nexus_original.txt y ampliación posterior de Core Convergence","G1–G9","PARTIAL"
-"I-012","infraestructura","Migration Manager","Migraciones aditivas, ensayo, compatibilidad y rollback.","02_Nexus_original.txt y ampliación posterior de Core Convergence","G1–G9","UNASSESSED"
+"I-012","infraestructura","Migration Manager","Migraciones aditivas, ensayo, compatibilidad y rollback.","02_Nexus_original.txt y ampliación posterior de Core Convergence","G1–G9","PARTIAL"
 "I-013","infraestructura","Plugin Sandbox","Extensiones con procedencia, límites y no privilegios implícitos.","02_Nexus_original.txt y ampliación posterior de Core Convergence","G1–G9","PARTIAL"
 "I-014","infraestructura","Backup & Restore","Snapshot coherente, recuperación y no repetición de efectos.","02_Nexus_original.txt y ampliación posterior de Core Convergence","G1–G9","PARTIAL"
 "I-015","infraestructura","Evaluation Harness","Dev/validación/holdout, evidencia por commit/binario.","02_Nexus_original.txt y ampliación posterior de Core Convergence","G1–G9","PARTIAL"

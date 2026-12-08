@@ -693,6 +693,94 @@
       "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-05-b702c4c\\genesis-g1-capability-companion.log",
       "log_sha256": "e4098e2100e15291a6bd2166e9fc860f0fa530580778ebf7c73e9850d15ff4a1",
       "limitations": "Paired source checks. Source-only test fixture cleanup in a593e46 does not change any of the 287 inputs. Physical acceptance requires separate evidence."
+    },
+    {
+      "id": "GENESIS-REPLAY-HTTP",
+      "command": "python -m unittest backend.tests.test_acts_http_admission -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "c8cb0d64eb25c80aa2a71ac9ab7e8be65ac28f95",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "HTTP_LOCAL_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 37,
+        "skipped": 0
+      },
+      "limitations": "Loopback HTTP, temporary SQLite and real NTFS artifact creation. Covers operation readback across restarts, owner-bound receipts, rejection of legacy unowned receipts in recovery and IndependentVerifierService, context retirement during execute/recovery verification and on runs/status, pure-task UNKNOWN blocking with fresh operation_id, and cross-process cancel reconciliation."
+    },
+    {
+      "id": "GENESIS-REPLAY-REGRESSION",
+      "command": "$env:NO_PROXY='127.0.0.1,localhost'; python -m unittest backend.tests.test_acts_http_admission backend.tests.test_unified_execution backend.tests.test_acts_inference.ActProfileTests backend.tests.test_task_graph_and_superpowers backend.tests.test_multiagent_orchestration backend.tests.test_team_lifecycle backend.tests.test_omnis_continuity backend.tests.test_omnis_events backend.tests.test_mobile_mission_flow -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "c8cb0d64eb25c80aa2a71ac9ab7e8be65ac28f95",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "HTTP_LOCAL_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 97,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g1-replay-regression.log",
+      "log_sha256": "950d7bb86295fef771b9a8220f7585d9d6ced9bc19456ef53bd7a0059be1867b",
+      "limitations": "NO_PROXY=127.0.0.1,localhost set for sandbox loopback urllib calls. Note: backend.tests.test_commands_http passed 23/24 under NO_PROXY=127.0.0.1,localhost; test_mobile_tls_executes_once_and_keeps_file_write_approval_on_pc failed in the sandbox proxy environment because MobileGateway.network captures host_resolver at __init__ before the test overrides gateway.host_resolver."
+    },
+    {
+      "id": "GENESIS-REPLAY-ACTIONS",
+      "command": "python -m unittest discover -s backend/actions/tests -q; python -m unittest backend.tests.test_action_learning backend.tests.test_artifact_compensation -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "c8cb0d64eb25c80aa2a71ac9ab7e8be65ac28f95",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "SOURCE_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "actions_ran": 41,
+        "learning_and_compensation_ran": 40,
+        "skipped": 0
+      },
+      "limitations": "Local fixtures; no installed desktop binary or physical device."
+    },
+    {
+      "id": "GENESIS-REPLAY-MIGRATION",
+      "command": "Isolated Python migration and rollback probe loading ActionExecutor and TaskGraphEngine from git show 2d0afd2:*, inserting a legacy command row and legacy managed task row in temporary SQLite, migrating to c8cb0d6, verifying readback and unknown blocking, and reopening with 2d0afd2.",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "c8cb0d64eb25c80aa2a71ac9ab7e8be65ac28f95",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "environment": "Windows 11 Home 26300, Python 3.12.10",
+      "level": "SOURCE_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 1,
+        "skipped": 0
+      },
+      "log_ref": "build/nexus-integration/genesis-g1-replay-migration.log",
+      "log_sha256": "fa83e066d5ab425bc9bc9abce35301fe7d7f325435d6d38adb9ca20da4b9f175",
+      "limitations": "Quiescent temporary SQLite database; no live production database or active binary migration."
+    },
+    {
+      "id": "GENESIS-REPLAY-COMPANION",
+      "command": "python scripts/validate_companion.py --output build/nexus-integration/genesis-g1-replay-companion.json",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "c8cb0d64eb25c80aa2a71ac9ab7e8be65ac28f95",
+      "date": "2026-12-07 America/Santo_Domingo",
+      "level": "SOURCE_COMPATIBILITY",
+      "status": "PASS",
+      "counts": {
+        "contract_ran": 15,
+        "renderer_build_exit": 0,
+        "backend_ran": 155,
+        "backend_skipped": 1,
+        "browser_ran": 89,
+        "desktop_file_selector_ran": 8,
+        "hashed_inputs": 287
+      },
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-g1-replay-companion.json",
+      "receipt_sha256": "2fa32d06f314230d4f285fdc27cc3a3ab3cea29a0f1eea57aa66181893f6a0a5",
+      "log_ref": "build/nexus-integration/genesis-g1-replay-companion.log",
+      "log_sha256": "7599d6338648930ad63e0a8b17a4b1dc883285ceddee23567c55bdde90059694",
+      "limitations": "Paired source checks with hashed inputs. Physical Android, installed Windows binary, live provider, performance and soak acceptance remain separate."
     }
   ]
 }

@@ -1,10 +1,10 @@
 {
   "schema_version": "1.0",
   "decision": "BLOCKED",
-  "audited_at": "2026-12-05",
-  "summary": "G0/G1 en curso. 75 PARTIAL y 181 UNASSESSED. Actos HTTP de escritura de artefactos comparten contrato, permiso y flags con el runtime. Handoff BLOCKED.",
+  "audited_at": "2026-12-07",
+  "summary": "G0/G1 en curso. 76 PARTIAL y 180 UNASSESSED. G1-JOURNAL-REPLAY cerrado en c8cb0d6 con custodia de recibos, readback con contexto, verificacion fresca en recuperacion y sonda de migracion/rollback. Handoff BLOCKED.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Construir replay durable del efecto verificado y conservar UNKNOWN. Extender G1 a capacidades mapeadas conservando alcance, revision y compatibilidad.",
+  "next_action": "Extender G1-CAPABILITY-AUTHORITY a las familias restantes de adaptadores, avanzar trazabilidad G0 (I-002, I-004, I-007, K/S/D) y baseline visual G8.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -13,7 +13,7 @@
     "environment": "Windows Python 3.12, 2026-12-05 America/Santo_Domingo",
     "flags": "No inspeccionados, secretos no leídos",
     "dirty_worktree": "Sí, preservado; ver checkpoint.md",
-    "candidate_base": "b702c4cd81fce476385ce198c22c94cc7232a9c2 (admisión de artefactos y flags transaccionales)"
+    "candidate_base": "c8cb0d64eb25c80aa2a71ac9ab7e8be65ac28f95 (readback con contexto, custodia de recibos y verificacion en recuperacion)"
   },
   "branches": [
     "main/origin-main 10292f1583be1e4a7e8f56390fd5132077508ab8",
@@ -26,7 +26,8 @@
     "codex/axx-nexus-core-convergence e458b996d450fbbefa89b42eb7269298f0bcbc29 (G1: modo de entrega validado antes del lease)",
     "codex/axx-nexus-core-convergence 2fb5505abf122f8cc12206c41bda51a6e2bdbf3e",
     "codex/axx-nexus-core-convergence 12094f74941c2a659b27172865cd62b35ea08951",
-    "codex/axx-nexus-core-convergence b702c4cd81fce476385ce198c22c94cc7232a9c2"
+    "codex/axx-nexus-core-convergence b702c4cd81fce476385ce198c22c94cc7232a9c2",
+    "codex/axx-nexus-core-convergence c8cb0d64eb25c80aa2a71ac9ab7e8be65ac28f95 (G1-JOURNAL-REPLAY)"
   ],
   "decisions": [
     "Reusar CommandService→ActionExecutor; no crear segundo executor.",
@@ -46,8 +47,8 @@
     "P2 31 benchmarks no prueban paridad."
   ],
   "blockers": [
-    "181 requisitos esperan evaluacion individual y 75 PARTIAL conservan brechas explicitas.",
-    "Faltan mapeo de autoridad de los demas adaptadores, cancelacion entre procesos y replay correlacionado.",
+    "180 requisitos esperan evaluacion individual y 76 PARTIAL conservan brechas explicitas.",
+    "Faltan mapeo de autoridad de los demas adaptadores y cancelacion entre procesos.",
     "Sin recibo de binarios Windows/Android vinculado al candidato ni aceptacion fisica.",
     "Sin evidencia completa de proveedor, holdout visual, rendimiento y soak funcional."
   ],
@@ -65,7 +66,9 @@
     "docs/nexus-audit/evidence/genesis-g1-companion.json",
     "docs/nexus-audit/local-capability-contracts.md",
     "docs/nexus-audit/evidence/genesis-g1-cancel-companion.json",
-    "docs/nexus-audit/evidence/genesis-g1-capability-companion.json"
+    "docs/nexus-audit/evidence/genesis-g1-capability-companion.json",
+    "docs/nexus-audit/evidence/genesis-g1-replay-companion.json",
+    "docs/nexus/ANTIGRAVITY_TAKEOVER.md SHA256 7235501FE232749D016792F1C1CD6432FEFE85404EBDB43F211786B0CD7E1FEB"
   ],
   "added_requirements": [],
   "requirements": [
@@ -1028,7 +1031,9 @@
       "code_refs": [
         "backend/agents/task_graph.py#reconcile_after_crash",
         "backend/commands.py#reconcile",
-        "backend/agents/continuity.py#reconcile"
+        "backend/agents/continuity.py#reconcile",
+        "backend/agents/http_api.py#_verify_dispatched_task",
+        "backend/agents/recovery.py#reconcile_interrupted_run"
       ],
       "test_refs": [
         "backend/tests/test_unified_execution.py",
@@ -1038,13 +1043,15 @@
       ],
       "evidence_refs": [
         "G01-CORE",
-        "GENESIS-CANCEL-HTTP"
+        "GENESIS-CANCEL-HTTP",
+        "GENESIS-REPLAY-HTTP",
+        "GENESIS-REPLAY-REGRESSION"
       ],
       "dependencies": [
         "I-011",
         "I-022"
       ],
-      "finding": "Fixtures preservan el diario, bloquean redispatch de un efecto incierto y conservan recibos ya verificados. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo.",
+      "finding": "Fixtures preservan el diario, bloquean redispatch de un efecto incierto y conservan recibos ya verificados. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo. En c8cb0d6, runs/reconcile exige verificacion independiente fresca sobre el recibo vinculado (observe_owned) y mantiene en unknown nodos puros con recibo ajeno o sin propietario, bloqueando tambien nuevos operation_id.",
       "permission_boundary": "Pedir conciliación del dueño antes de reintentar un efecto incierto.",
       "gap": "Falta recuperación tras caída del binario y de un proveedor real.",
       "next_step": "Ensayar cierre del runtime con un artefacto de prueba y verificar por ID."
@@ -2240,13 +2247,15 @@
         "G01-CORE",
         "GENESIS-G1-HTTP",
         "GENESIS-CANCEL-HTTP",
-        "GENESIS-AUTHORITY-FLAGS"
+        "GENESIS-AUTHORITY-FLAGS",
+        "GENESIS-REPLAY-HTTP",
+        "GENESIS-REPLAY-REGRESSION"
       ],
       "dependencies": [
         "I-006",
         "I-022"
       ],
-      "finding": "El catálogo y TaskGraph usan el mismo ActionExecutor para su despacho local. La entrada HTTP de Acts fija dueño, revisión, parámetros y modo de la tarjeta y comprueba el contexto al tomar el lease. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo. La escritura de artefactos de Acts comparte el esquema del catalogo y comprueba recurso, permiso, emision y flags antes del lease.",
+      "finding": "El catálogo y TaskGraph usan el mismo ActionExecutor para su despacho local. La entrada HTTP de Acts fija dueño, revisión, parámetros y modo de la tarjeta y comprueba el contexto al tomar el lease. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo. La escritura de artefactos de Acts comparte el esquema del catalogo y comprueba recurso, permiso, emision y flags antes del lease. Readback HTTP y recuperacion verificada consolidados para file_artifact_writer bajo custodia de recibo en c8cb0d6.",
       "permission_boundary": "Mantener aprobación y contexto vinculados a la operación en cada entrada.",
       "gap": "Faltan contrato común completo y unificación de admisión.",
       "next_step": "Aplicar G1 a la ruta HTTP de Acts y validar contrato junto al catálogo."
@@ -2913,7 +2922,8 @@
       "code_refs": [
         "backend/agents/http_api.py",
         "backend/agents/task_graph.py#TaskGraphEngine.get_graph",
-        "backend/agents/overseer.py#snapshot"
+        "backend/agents/overseer.py#snapshot",
+        "backend/agents/task_graph.py#TaskGraphEngine.read_operation"
       ],
       "test_refs": [
         "backend/tests/test_acts_http_admission.py",
@@ -2922,10 +2932,11 @@
       "evidence_refs": [
         "GENESIS-G1-HTTP",
         "GENESIS-G0-SOURCE",
-        "GENESIS-CANCEL-HTTP"
+        "GENESIS-CANCEL-HTTP",
+        "GENESIS-REPLAY-HTTP"
       ],
       "dependencies": [],
-      "finding": "GET runs/status proyecta un grafo con la tarea y el mismo ID de la operación verificada. Overseer separa conclusión declarada de objetivo verificado en fixtures. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo.",
+      "finding": "GET runs/status proyecta un grafo con la tarea y el mismo ID de la operación verificada. Overseer separa conclusión declarada de objetivo verificado en fixtures. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo. GET /runs/status y GET /runs/operation exigen contexto vigente y separan verificacion independiente tras reinicio.",
       "permission_boundary": "Estado y cancelación provienen del workflow y de sus guardas de admisión.",
       "gap": "Faltan una vista unificada por objetivos y validación de estado en todas las superficies.",
       "next_step": "Probar varias tareas y cancelación por revisión con la misma identidad de misión."
@@ -3130,7 +3141,9 @@
       "code_refs": [
         "backend/agents/task_graph.py#lease_and_start_task",
         "backend/agents/events.py#publish_event",
-        "backend/actions/executor.py"
+        "backend/actions/executor.py",
+        "backend/actions/executor.py#ActionExecutor.get_owned_operation",
+        "backend/agents/task_graph.py#TaskGraphEngine.read_operation"
       ],
       "test_refs": [
         "backend/tests/test_task_graph_and_superpowers.py",
@@ -3140,30 +3153,43 @@
       ],
       "evidence_refs": [
         "G01-CORE",
-        "GENESIS-CANCEL-HTTP"
+        "GENESIS-CANCEL-HTTP",
+        "GENESIS-REPLAY-HTTP",
+        "GENESIS-REPLAY-MIGRATION"
       ],
       "dependencies": [
         "I-017",
         "I-022"
       ],
-      "finding": "Intención de despacho duradera y secuencia de eventos se probaron por separado. La reparación evita intención falsa para modos incompatibles. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo.",
+      "finding": "Intención de despacho duradera y secuencia de eventos se probaron por separado. La reparación evita intención falsa para modos incompatibles. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo. En c8cb0d6, ActionExecutor vincula operations.task_owner al intento exacto y TaskGraphEngine.read_operation consulta el recibo sin reejecutar el adaptador.",
       "permission_boundary": "Conciliar efecto incierto antes de reintentar.",
       "gap": "Falta probar outbox atómico y reconciliación entre dominios.",
       "next_step": "Inyectar fallos entre journal, eventos y confirmación en un fixture común."
     },
     {
       "id": "I-012",
-      "status": "UNASSESSED",
-      "code_refs": [],
-      "test_refs": [],
-      "evidence_refs": [
-        "AUDIT-BASELINE"
+      "status": "PARTIAL",
+      "code_refs": [
+        "backend/actions/executor.py#_init_schema",
+        "backend/agents/task_graph.py#_init_schema",
+        "backend/agents/events.py#_init_schema",
+        "backend/agents/registry.py"
       ],
-      "dependencies": [],
-      "finding": "Título/criterio/procedencia preservados; inspección individual de source/test/efecto pendiente. Código no implica operación.",
-      "permission_boundary": "Ningún icono concede acceso; mantener principal, cuenta, scopes, consentimiento y grants existentes.",
-      "gap": "Evidencia individual insuficiente para clasificar.",
-      "next_step": "Mapear símbolos/tests/permisos/receipt del gate, guardar hashes/commit/limitación."
+      "test_refs": [
+        "backend/tests/test_acts_http_admission.py"
+      ],
+      "evidence_refs": [
+        "GENESIS-REPLAY-MIGRATION",
+        "GENESIS-CANCEL-MIGRATION",
+        "GENESIS-AUTHORITY-MIGRATION"
+      ],
+      "dependencies": [
+        "I-022"
+      ],
+      "finding": "Migraciones aditivas en ActionExecutor, TaskGraphEngine, EventHub y AgentRegistry probadas en copias SQLite aisladas desde predecesores (2d0afd2/31a6774/1032215) con rollback compatible en reposo sin adoptar recibos legados sin propietario.",
+      "permission_boundary": "Migraciones nunca reasignan propietario ni reabren efectos inciertos; rollback requiere conciliar pendientes antes de revertir codigo.",
+      "gap": "Faltan ensayo de migracion/restore sobre base productiva copiada, bloqueo automatico de downgrade incompatible y pruebas de disco lleno.",
+      "next_step": "Validar copia de respaldo completa y bloqueo de downgrade en G7/G9."
     },
     {
       "id": "I-013",
@@ -3232,7 +3258,9 @@
       "status": "PARTIAL",
       "code_refs": [
         "backend/agents/events.py#EventHub.export_flight_recorder",
-        "backend/agents/http_api.py"
+        "backend/agents/http_api.py",
+        "backend/agents/task_graph.py#TaskGraphEngine.read_operation",
+        "backend/agents/http_api.py#EvolutionHTTP.get"
       ],
       "test_refs": [
         "backend/tests/test_multiagent_orchestration.py",
@@ -3241,10 +3269,12 @@
       ],
       "evidence_refs": [
         "GENESIS-G1-REGRESSION",
-        "GENESIS-G1-HTTP"
+        "GENESIS-G1-HTTP",
+        "GENESIS-REPLAY-HTTP",
+        "GENESIS-REPLAY-REGRESSION"
       ],
       "dependencies": [],
-      "finding": "Flight Recorder filtra y redacta eventos. Fixtures comprueban orden y redacción. El estado HTTP y el diario de efectos comparten el ID en el flujo Acts probado.",
+      "finding": "Flight Recorder filtra y redacta eventos. Fixtures comprueban orden y redacción. El estado HTTP y el diario de efectos comparten el ID en el flujo Acts probado. GET /runs/operation devuelve proyeccion correlacionada tras reinicio sin exponer contenido ni repetir el efecto, y GET /runs/status revalida contexto.",
       "permission_boundary": "Exportación por contexto visible. El recibo no expone parámetros de revisión en SSE.",
       "gap": "Faltan correlación completa del flujo y métricas por adaptador después de reinicio.",
       "next_step": "Correlacionar request, workflow, tarea, efecto, evento de verificación y replay."
@@ -3357,7 +3387,8 @@
       "code_refs": [
         "backend/actions/executor.py#ActionExecutor.execute_action",
         "backend/commands.py#CommandService.reconcile",
-        "backend/agents/task_graph.py#TaskGraphEngine.dispatch_task_via_executor"
+        "backend/agents/task_graph.py#TaskGraphEngine.dispatch_task_via_executor",
+        "backend/agents/superpowers.py#IndependentVerifierService.verify_task"
       ],
       "test_refs": [
         "backend/tests/test_unified_execution.py",
@@ -3368,10 +3399,13 @@
         "G01-CORE",
         "GENESIS-G1-HTTP",
         "GENESIS-CANCEL-HTTP",
-        "GENESIS-AUTHORITY-FLAGS"
+        "GENESIS-AUTHORITY-FLAGS",
+        "GENESIS-REPLAY-HTTP",
+        "GENESIS-REPLAY-REGRESSION",
+        "GENESIS-REPLAY-ACTIONS"
       ],
       "dependencies": [],
-      "finding": "Se probaron escritura local, cancelación, UNKNOWN, verificación y primer intento intacto con modo inválido. La entrada HTTP de Acts fija dueño, revisión, parámetros y modo de la tarjeta y comprueba el contexto al tomar el lease. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo. La escritura de artefactos de Acts comparte el esquema del catalogo y comprueba recurso, permiso, emision y flags antes del lease.",
+      "finding": "Se probaron escritura local, cancelación, UNKNOWN, verificación y primer intento intacto con modo inválido. La entrada HTTP de Acts fija dueño, revisión, parámetros y modo de la tarjeta y comprueba el contexto al tomar el lease. La cancelación HTTP de Acts se concilia con el recibo del ejecutor, incluso tras terminar un proceso de ensayo. La escritura de artefactos de Acts comparte el esquema del catalogo y comprueba recurso, permiso, emision y flags antes del lease. Ningun comando ordinario ni tarea heredada executor_managed puede adoptar recibos ajenos o sin propietario al reintentar, conciliar o verificar.",
       "permission_boundary": "El adaptador opera tras admisión y las postcondiciones se comprueban por separado.",
       "gap": "Falta demostrar autoridad única frente a todas las rutas legacy y externas.",
       "next_step": "Completar inventario de adaptadores y ensayar efectos via catálogo y Acts."
