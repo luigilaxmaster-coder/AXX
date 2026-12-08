@@ -1706,3 +1706,57 @@ body.axx-notch-docked :is(#flow-pill,#flow-fan,#flow-all,#flow-sheet,#a11-action
   #axx-notch-shell[data-size="expanded"] .notch-body { padding:10px 14px 12px; }
   .notch-provider-allowances { grid-template-columns:1fr; }
 }
+
+/* Section 12 Apple-inspired Design Coherence, Hairline Depth, Typography & Motion Polish */
+#axx-notch-root {
+  --notch-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --notch-text-muted: #b0bac9;
+}
+#axx-notch-root[data-theme="paper"] {
+  --notch-text: #111827;
+  --notch-text-muted: #475569;
+  --notch-border: rgba(17, 24, 39, 0.14);
+  --notch-divider: rgba(17, 24, 39, 0.10);
+  --notch-bg-panel: rgba(255, 255, 255, 0.72);
+  --notch-bg-hover: rgba(17, 24, 39, 0.06);
+}
+#axx-notch-shell,
+.notch-surface-block,
+.notch-provider-card,
+.notch-usage-card,
+.notch-chat-context-widget,
+.notch-more-menu {
+  border-top-color: color-mix(in srgb, #ffffff 22%, var(--notch-border));
+}
+.notch-view-heading h2,
+.notch-chat-hero h2,
+.notch-agent-title h2 {
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+.notch-eyebrow {
+  letter-spacing: 0.12em;
+  font-weight: 650;
+}
+#axx-notch-root .notch-quick-action,
+#axx-notch-root .notch-pill-btn,
+#axx-notch-root .notch-mode-link,
+#axx-notch-root .notch-more-item,
+#axx-notch-root .notch-provider-card {
+  transition: background-color 160ms var(--notch-spring), border-color 180ms var(--notch-spring), box-shadow 200ms var(--notch-spring), transform 140ms var(--notch-spring);
+}
+#axx-notch-root .notch-body,
+#axx-notch-root .notch-surface-block,
+#axx-notch-root .notch-chat-main {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  #axx-notch-root,
+  #axx-notch-root *,
+  #axx-notch-root *::before,
+  #axx-notch-root *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

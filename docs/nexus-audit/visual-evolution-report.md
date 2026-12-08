@@ -40,3 +40,16 @@
 - **Inspección Visual Final, Corrección `planetary_gearbox` y Popover Slash UI (`2026-12-08`)**:
   - Inspección directa de renders en `build/magic-pen-eval/` detectó que los planetas de `planetary_gearbox` sobresalían por el anillo azul exterior en vista explotada (`planetary_gearbox-exploded.png`); corregido en `1.AXX/scripts/test-magic-pen-multidomain.cjs` ampliando `ring_housing` y separando axialmente `flange_cap`, `ring_housing`, `sun_gear`/`Carrier` y `input_shaft`, verificado visualmente sin interpenetración en `planetary_gearbox-hero.png` y `planetary_gearbox-exploded.png` (`2032` triángulos, `51.14%` cobertura).
   - `1.AXX/scripts/phase7-ui.js`: cableado no intrusivo `Axx.promptLibrary.attachSlashPopover` sobre `#chat-input` (`/axx-api/agents/v1/nexus/prompts`) sin alterar los 10 hashes protegidos de `mobile/design-baseline.json`, con **`phase7-ui-harness` PASS**, **`0` defectos WCAG en 18 vistas**, **`4/4` `test-graphics-perf`** y **`test-notch-core` + `test-notch-ui` PASS**.
+
+## Final Closure UI, Code Studio & Apple-Craft Polish (`ADR-020`)
+
+- **Code Studio FIM / Hunk / CAS / Rollback UI (`1.AXX/scripts/code-studio/code-diff.js`, `code-ui.js`, `code-ui.css`)**:
+  - Ghost-text FIM en línea (`Alt+\`, `Tab`/aceptar) conectado a `/axx-api/code/v1/fim-suggest`.
+  - Tarjetas colapsables multarchivo con badges CAS (`packet_sha256`, `expected_base_sha256`), aceptación/rechazo granular por hunk (`/hunk-preview`), veredicto Developer vs QA (`approved` / `changes` / `pending`), compuerta explícita de confirmación sin auto-aplicación, y rollback exacto.
+- **Pulido Apple-Craft en Capas No Protegidas (`code-ui.css`, `magic-pen.css`, `notch.css`)**:
+  - Bordes hairline translúcidos 1px, jerarquía tipográfica clara, curvas spring `cubic-bezier(0.16, 1, 0.3, 1)` con `prefers-reduced-motion`, protección contra desbordamiento horizontal y preservación íntegra de los 10 hashes de `mobile/design-baseline.json`.
+- **Evidencia Verificada en Chromium Real**:
+  - `node 1.AXX/scripts/test-code-studio-ui-e2e.cjs`: **6/6 PASS** (`0` pageerrors, `0` horizontal overflow claro/oscuro).
+  - `node 1.AXX/scripts/phase7-ui-harness.cjs test`: **31/31 PASS**; `phase7-ui-harness.cjs contrast`: **0 fallos WCAG en 18 vistas claro/oscuro**.
+  - `node 1.AXX/scripts/notch/test-notch-ui.cjs`: **PASS**; `node 1.AXX/scripts/test-graphics-perf.cjs`: **4/4 PASSED**.
+  - `python scripts/validate_companion.py`: **PASS** (`design-baseline.json` intacto al 100%).

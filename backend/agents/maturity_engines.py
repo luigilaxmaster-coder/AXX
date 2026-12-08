@@ -854,3 +854,159 @@ class FunctionalMaturityManager:
             'injection_quarantined': san['injection_detected'],
             'quarantined_patterns': san.get('matched_patterns', []),
         }
+
+    # ---- F-005: Authorized Local Video Analysis (Keyframes + Timestamps + Audio) ----
+    def analyze_authorized_video(
+        self,
+        *,
+        video_path: str | Path,
+        question: str = '',
+        subtitle_cues: list[dict[str, Any]] | None = None,
+        sample_interval_s: float = 1.0,
+        max_frames: int = 8,
+    ) -> dict[str, Any]:
+        p = Path(video_path).resolve()
+        if not p.is_file():
+            raise FileNotFoundError(f'Video file not found: {p}')
+        import cv2
+        import numpy as np
+
+        cap = cv2.VideoCapture(str(p))
+        if not cap.isOpened():
+            raise ValueError(f'Unable to open authorized video stream: {p}')
+        try:
+            fps = float(cap.get(cv2.CAP_PROP_FPS) or 25.0)
+            if fps <= 0:
+                fps = 25.0
+            total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+            duration_s = round(total_frames / fps, 3) if total_frames > 0 else 0.0
+            step_frames = max(1, int(round(max(0.25, float(sample_interval_s)) * fps)))
+            keyframes: list[dict[str, Any]] = []
+            idx = 0
+            while len(keyframes) < max(1, min(int(max_frames), 24)):
+                cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
+                ok, frame = cap.read()
+                if not ok or frame is None:
+                    break
+                sec = round(idx / fps, 2)
+                mm = int(sec // 60)
+                ss = sec % 60
+                mean_bgr = frame.mean(axis=(0, 1))
+                luma = float(0.114 * mean_bgr[0] + 0.587 * mean_bgr[1] + 0.299 * mean_bgr[2])
+                edges = float(cv2.Canny(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), 80, 160).mean())
+                keyframes.append({
+                    'frame_index': idx,
+                    'timestamp_s': sec,
+                    'timestamp_label': f'{mm:02d}:{ss:05.2f}',
+                    'width': int(frame.shape[1]),
+                    'height': int(frame.shape[0]),
+                    'mean_luma': round(luma, 2),
+                    'edge_density': round(edges, 2),
+                    'dominant_channel': ('red' if mean_bgr[2] >= mean_bgr[1] and mean_bgr[2] >= mean_bgr[0]
+                                         else ('green' if mean_bgr[1] >= mean_bgr[0] else 'blue')),
+                    'frame_sha256': hashlib.sha256(np.ascontiguousarray(frame).tobytes()).hexdigest()[:16],
+                })
+                idx += step_frames
+                if total_frames > 0 and idx >= total_frames:
+                    break
+        finally:
+            cap.release()
+
+        cues = [dict(c) for c in (subtitle_cues or [])]
+        q_terms = [t.casefold() for t in re.findall(r'[A-Za-z0-9_áéíóúñÁÉÍÓÚÑ-]{3,}', question or '')]
+        matched_cues = [
+            c for c in cues
+            if not q_terms or any(t in str(c.get('text') or '').casefold() for t in q_terms)
+        ][:8]
+        return {
+            'video_path': str(p),
+            'video_sha256': hashlib.sha256(p.read_bytes()).hexdigest(),
+            'fps': round(fps, 3),
+            'frame_count': total_frames,
+            'duration_seconds': duration_s,
+            'keyframes_sampled': len(keyframes),
+            'keyframes': keyframes,
+            'matched_cues': matched_cues,
+            'evidence_mode': 'local_cv2_keyframes_and_transcript',
+        }
+
+    # ---- F-013: Structured Translation / Improvement Diff & Entity Preservation ----
+    def diff_translation_entities(self, *, source_text: str, revised_text: str) -> dict[str, Any]:
+        import difflib
+
+        src = str(source_text or '')
+        rev = str(revised_text or '')
+        ent_re = re.compile(r'\b(?:[A-Z][A-Za-z0-9_.-]{1,}|[0-9]+(?:\.[0-9]+)?%?|https?://\S+)\b')
+        src_entities = sorted(set(ent_re.findall(src)))
+        rev_entities = set(ent_re.findall(rev))
+        preserved = [e for e in src_entities if e in rev_entities]
+        missing = [e for e in src_entities if e not in rev_entities]
+        added = sorted(e for e in rev_entities if e not in src_entities)
+        udiff = ''.join(
+            difflib.unified_diff(
+                src.splitlines(keepends=True),
+                rev.splitlines(keepends=True),
+                fromfile='source',
+                tofile='revised',
+            )
+        )
+        return {
+            'entities_total': len(src_entities),
+            'entities_preserved': preserved,
+            'entities_missing': missing,
+            'entities_added': added,
+            'all_entities_preserved': len(missing) == 0,
+            'unified_diff': udiff,
+        }
+
+    # ---- K-002: Attention Engine Stimulus Arbitration & Inference Rate Budget ----
+    def arbitrate_stimuli(
+        self,
+        *,
+        stimuli: list[dict[str, Any]],
+        max_inferences_per_sec: float = 2.0,
+        window_seconds: float = 1.0,
+        privacy_blocked_sources: set[str] | None = None,
+    ) -> dict[str, Any]:
+        blocked = {s.casefold() for s in (privacy_blocked_sources or {'password_manager', 'incognito', 'vault'})}
+        budget = max(1, int(float(max_inferences_per_sec) * max(0.25, float(window_seconds))))
+        accepted: list[dict[str, Any]] = []
+        suppressed: list[dict[str, Any]] = []
+        scored: list[tuple[float, dict[str, Any]]] = []
+        for item in stimuli or []:
+            src = str(item.get('source') or '').casefold()
+            if src in blocked or item.get('sensitive'):
+                suppressed.append({**item, 'suppressed_reason': 'privacy_policy'})
+                continue
+            rel = max(0.0, min(1.0, float(item.get('relevance', 0.5))))
+            urg = max(0.0, min(1.0, float(item.get('urgency', 0.5))))
+            score = round(0.55 * urg + 0.45 * rel, 4)
+            scored.append((score, item))
+        scored.sort(key=lambda pair: -pair[0])
+        for idx, (score, item) in enumerate(scored):
+            if idx < budget:
+                accepted.append({**item, 'priority_score': score, 'dispatched': True})
+            else:
+                suppressed.append({**item, 'priority_score': score, 'suppressed_reason': 'inference_rate_budget'})
+        return {
+            'inference_budget_in_window': budget,
+            'accepted_count': len(accepted),
+            'suppressed_count': len(suppressed),
+            'accepted': accepted,
+            'suppressed': suppressed,
+            'per_frame_llm_inference': False,
+        }
+
+    # ---- F-050: Automatic Post-Response Verification Hook ----
+    def auto_verify_chat_response(
+        self,
+        *,
+        response_text: str,
+        evidence_sources: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        fc = self.fact_check_claims(response_text=response_text, evidence_sources=evidence_sources or [])
+        return {
+            **fc,
+            'auto_verified': True,
+            'requires_user_review': bool(fc.get('discrepancies')) or int(fc.get('unverified_claims', 0)) > 0,
+        }

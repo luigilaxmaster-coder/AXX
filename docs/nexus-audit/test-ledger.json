@@ -1535,6 +1535,86 @@
       },
       "log_ref": "build/endurance/endurance-extended-report.json",
       "limitations": "Substituted automated multi-subsystem endurance, concurrency, recovery & handle-leak verification (290->289 handles) per GENESIS_OBJECTIVE_AMENDMENT_01 (2h/8h human GUI soaks removed)."
+    },
+    {
+      "id": "GENESIS-FINAL-WIRED-INTEGRATION-20261208",
+      "command": "python -m unittest backend.tests.test_final_wired_integration backend.tests.test_coordinator_final_closures -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "HTTP_NEXUS_CHAT_TOOLS_E2E",
+      "status": "PASS",
+      "counts": {
+        "ran": 6,
+        "ok": 6,
+        "errors": 0,
+        "failures": 0
+      },
+      "log_ref": "backend/tests/test_final_wired_integration.py",
+      "limitations": "Synthetic local OpenCV video sample; live webcam hardware not used."
+    },
+    {
+      "id": "GENESIS-FINAL-SUBSYSTEMS-AND-LIVE-OLLAMA-20261208",
+      "command": "python -m unittest backend.tests.test_browser_ext_and_clipboard backend.tests.test_knowledge_fabric_rag backend.tests.test_creative_and_scientific_solvers backend.tests.test_connectors_54_sdk backend.tests.test_internal_closure_step5 backend.tests.test_acts_code_tools -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "SUBSYSTEMS_AND_LIVE_OLLAMA_LOCAL",
+      "status": "PASS",
+      "counts": {
+        "ran": 46,
+        "ok": 46,
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0
+      },
+      "log_ref": "backend/tests/test_connectors_54_sdk.py",
+      "limitations": "Live Ollama tested with qwen2.5:7b-instruct + llama3.2:1b; Docker/AutoCAD/SketchUp/Revit binaries not installed; paid cloud keys excluded."
+    },
+    {
+      "id": "GENESIS-FINAL-UI-CRAFT-AND-WEBGL-20261208",
+      "command": "node 1.AXX/scripts/test-code-studio-ui-e2e.cjs; node 1.AXX/scripts/phase7-ui-harness.cjs test; node 1.AXX/scripts/phase7-ui-harness.cjs contrast; node 1.AXX/scripts/notch/test-notch-ui.cjs; node 1.AXX/scripts/test-graphics-perf.cjs",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "HEADLESS_CHROMIUM_WEBGL_WCAG",
+      "status": "PASS",
+      "counts": {
+        "code_studio_e2e": 6,
+        "phase7_ui": 31,
+        "wcag_contrast_defects": 0,
+        "graphics_perf": 4,
+        "notch_ui": 1
+      },
+      "log_ref": "1.AXX/scripts/test-code-studio-ui-e2e.cjs",
+      "limitations": "Headless Chromium + SwiftShader WebGL."
+    },
+    {
+      "id": "GENESIS-FINAL-ANDROID-UNIT-20261208",
+      "command": "gradlew.bat testDebugUnitTest --offline --no-daemon",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\mobile\\android",
+      "level": "JVM_GRADLE_OFFLINE",
+      "status": "PASS",
+      "counts": {
+        "tasks": 54,
+        "build_successful": true
+      },
+      "log_ref": "mobile/android/app/build.gradle",
+      "limitations": "adb devices -l empty; no physical Android device attached for on-device execution."
+    },
+    {
+      "id": "GENESIS-FINAL-ENDURANCE-REOPEN-20261208",
+      "command": "python -u build/endurance/run_extended_endurance.py (AXX_ENDURANCE_SECONDS=330)",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "level": "MULTI_SUBSYSTEM_LEAK_FREE_SOAK",
+      "status": "PASS",
+      "counts": {
+        "actual_duration_s": 337.44,
+        "cycles": 517,
+        "docs_verified": 519,
+        "nexus_executions": 259,
+        "breaker_recoveries": 25,
+        "unexpected_errors": 0,
+        "rss_mb_delta": 0.93,
+        "handles_delta": -11,
+        "reopen_handle_delta": 0
+      },
+      "log_ref": "build/endurance/endurance-extended-report.json",
+      "limitations": "Substituted automated multi-subsystem endurance & 5-cycle reopen leak verification per GENESIS_OBJECTIVE_AMENDMENT_01."
     }
   ]
 }

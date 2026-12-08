@@ -316,6 +316,225 @@ class Connectors54AndSdkTests(unittest.TestCase):
         with self.assertRaises(CircuitOpenError):
             self.rt.connectors.execute_operation(connector_id='connect.slack', operation='search', params={}, approved=True)
 
+    def test_mechanism_taxonomy_and_no_false_oauth_on_local_apps(self) -> None:
+        from backend.connect.connectors import (
+            MECHANISM_CATEGORIES,
+            build_operation_contract,
+            classify_connector_mechanism,
+        )
+
+        authorized_12 = {
+            'api_cloud', 'oauth', 'api_local', 'cli', 'ipc', 'native_messaging',
+            'extension', 'plugin', 'native_automation', 'sdk', 'local_files', 'inference_provider',
+        }
+        self.assertEqual(MECHANISM_CATEGORIES, authorized_12 | {'unsupported'})
+
+        catalog = self.rt.connectors.list_connectors()
+        self.assertEqual(len(catalog), 54)
+        for cid, spec in catalog.items():
+            cat = classify_connector_mechanism(spec)
+            self.assertIn(cat, MECHANISM_CATEGORIES)
+            self.assertEqual(spec['mechanism_category'], cat)
+            self.assertIsInstance(spec['requires_oauth'], bool)
+            self.assertIsInstance(spec['local_alternative_available'], bool)
+            self.assertIsInstance(spec['installed_binary_status'], dict)
+            if cid in ('connect.apple_notes', 'connect.apple_calendar', 'connect.apple_reminders'):
+                self.assertEqual(cat, 'unsupported')
+            else:
+                self.assertIn(cat, authorized_12)
+
+        # Verify classify_connector_mechanism covers every one of the 12 categories cleanly
+        for mech_name in authorized_12:
+            self.assertEqual(
+                classify_connector_mechanism({'id': f'test.{mech_name}', 'mechanism': mech_name}),
+                mech_name,
+            )
+
+        local_ids = {
+            'connect.pdf_reader', 'connect.browser_context', 'connect.local_files',
+            'connect.word', 'connect.excel', 'connect.powerpoint', 'connect.obsidian',
+            'connect.autocad', 'connect.sketchup', 'connect.blender', 'connect.revit',
+            'connect.vscode', 'connect.docker', 'connect.n8n', 'connect.home_assistant',
+            'connect.ollama', 'connect.spotify', 'connect.youtube',
+        }
+        for lid in local_ids:
+            spec = catalog[lid]
+            self.assertFalse(spec['requires_oauth'], f'{lid} must not require OAuth')
+            for op in spec['operations']:
+                contract = build_operation_contract(spec, op)
+                self.assertFalse(contract['external_oauth_required'], f'{lid}.{op} must not require external OAuth')
+
+        self.assertEqual(catalog['connect.n8n']['mechanism_category'], 'api_local')
+        self.assertEqual(catalog['connect.home_assistant']['mechanism_category'], 'api_local')
+        self.assertEqual(catalog['connect.browser_context']['mechanism_category'], 'extension')
+        self.assertIn('native_messaging', catalog['connect.browser_context'].get('bridge_mechanisms', []))
+
+    def test_real_blender_vscode_office_cad_docker_ollama_and_browser_companion(self) -> None:
+        import struct
+        from backend.connect.connectors import _find_blender_exe
+
+        catalog = self.rt.connectors.list_connectors()
+
+        # 1. Blender 4.5 real probe & headless GLB roundtrip when blender.exe is installed
+        blender_exe = _find_blender_exe()
+        probe_bl = self.rt.connectors.execute_operation(
+            connector_id='connect.blender', operation='probe_blender_exe', approved=False,
+        )
+        self.assertTrue(probe_bl['verified'])
+        if blender_exe:
+            self.assertEqual(catalog['connect.blender']['availability'], 'operational')
+            self.assertTrue(probe_bl['output']['available'])
+            self.assertIn('Blender', probe_bl['output']['version_output'])
+            out_glb = self.work / 'cube_roundtrip.glb'
+            rt_bl = self.rt.connectors.execute_operation(
+                connector_id='connect.blender',
+                operation='export_glb_roundtrip',
+                params={'output_path': str(out_glb)},
+                approved=True,
+            )
+            self.assertTrue(rt_bl['output']['roundtrip_verified'])
+            self.assertEqual(rt_bl['output']['magic'], 'glTF')
+            self.assertEqual(rt_bl['output']['glb_version'], 2)
+            self.assertTrue(out_glb.exists())
+        else:
+            self.assertEqual(probe_bl['output']['status'], 'binary_not_installed')
+
+        # 2. VS Code workspace_status + code_studio_bridge + lsp_probe
+        ws_res = self.rt.connectors.execute_operation(
+            connector_id='connect.vscode',
+            operation='workspace_status',
+            params={'workspace_path': str(self.work)},
+            approved=False,
+        )
+        self.assertTrue(ws_res['verified'])
+        self.assertTrue(ws_res['output']['extension_manifest_present'])
+        self.assertEqual(ws_res['output']['extension_name'], 'axx-vscode')
+        bridge_res = self.rt.connectors.execute_operation(
+            connector_id='connect.vscode', operation='code_studio_bridge', approved=False,
+        )
+        self.assertIn('/axx-api/code/v1/fim-suggest', bridge_res['output']['endpoints'])
+        self.assertIn('/axx-api/code/v1/hunk-preview', bridge_res['output']['endpoints'])
+        self.assertIn('/axx-api/code/v1/context/build', bridge_res['output']['endpoints'])
+
+        # 3. Ollama loopback probe (NO_PROXY / ProxyHandler({})), graceful daemon_stopped if serve is off
+        ol_health = self.rt.connectors.execute_operation(
+            connector_id='connect.ollama', operation='health_check', params={'timeout': 0.8}, approved=False,
+        )
+        self.assertIn(ol_health['output']['status'], ('running', 'daemon_stopped'))
+        self.assertFalse(ol_health['output']['requires_oauth'])
+        ol_models = self.rt.connectors.execute_operation(
+            connector_id='connect.ollama', operation='list_models', params={'timeout': 0.8}, approved=False,
+        )
+        self.assertIn(ol_models['output']['status'], ('running', 'daemon_stopped'))
+        self.assertIsInstance(ol_models['output'].get('models', []), list)
+
+        # 4. Office COM registration probe (headless winreg check, never launches GUI) + OpenXML operational
+        for cid, expected_progid in (
+            ('connect.word', 'Word.Application'),
+            ('connect.excel', 'Excel.Application'),
+            ('connect.powerpoint', 'PowerPoint.Application'),
+        ):
+            self.assertEqual(catalog[cid]['availability'], 'operational')
+            com_res = self.rt.connectors.execute_operation(
+                connector_id=cid, operation='office_com_probe', approved=False,
+            )
+            self.assertEqual(com_res['output']['progid'], expected_progid)
+            self.assertTrue(com_res['output']['openxml_operational'])
+
+        # 5. Docker, AutoCAD, SketchUp, Revit honest status & file contract checks
+        dk_res = self.rt.connectors.execute_operation(
+            connector_id='connect.docker', operation='probe_daemon', approved=False,
+        )
+        self.assertIn(dk_res['output']['status'], ('cli_missing', 'daemon_stopped', 'running'))
+        self.assertFalse(dk_res['output']['requires_oauth'])
+
+        dxf_file = self.work / 'sample_plan.dxf'
+        dxf_file.write_text('0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n0\nENDSEC\n0\nEOF\n', encoding='utf-8')
+        acad_res = self.rt.connectors.execute_operation(
+            connector_id='connect.autocad', operation='dxf_export_prepare', params={'path': str(dxf_file)}, approved=False,
+        )
+        self.assertTrue(acad_res['output']['valid_dxf'])
+        self.assertEqual(acad_res['output']['entity_count'], 1)
+        self.assertIn(acad_res['output']['binary_status'], ('binary_not_installed', 'installed'))
+
+        glb_file = self.work / 'sample_model.glb'
+        glb_payload = b'{"asset":{"version":"2.0"}}   '
+        glb_chunk = struct.pack('<II', len(glb_payload), 0x4E4F534A) + glb_payload
+        glb_total = 12 + len(glb_chunk)
+        glb_file.write_bytes(struct.pack('<4sII', b'glTF', 2, glb_total) + glb_chunk)
+        skp_res = self.rt.connectors.execute_operation(
+            connector_id='connect.sketchup', operation='glb_exchange_check', params={'path': str(glb_file)}, approved=False,
+        )
+        self.assertTrue(skp_res['output']['valid_glb'])
+        self.assertEqual(skp_res['output']['magic'], 'glTF')
+
+        ifc_file = self.work / 'building.ifc'
+        ifc_file.write_text(
+            "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [CoordinationView]'),'2;1');\n"
+            "FILE_NAME('building.ifc','2026-12-08T00:00:00',('Architect'),('AXX'),'IFC4','','');\n"
+            "FILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n#1=IFCPROJECT('0',$,'Demo',$,$,$,$,$,$);\n"
+            "#2=IFCWALL('1',$,'Wall-1',$,$,$,$,$);\nENDSEC;\nEND-ISO-10303-21;\n",
+            encoding='utf-8',
+        )
+        revit_res = self.rt.connectors.execute_operation(
+            connector_id='connect.revit', operation='ifc_scene_contract', params={'path': str(ifc_file)}, approved=False,
+        )
+        self.assertTrue(revit_res['output']['valid_ifc'])
+        self.assertEqual(revit_res['output']['schema'], 'IFC4')
+        self.assertEqual(revit_res['output']['entity_count'], 2)
+
+        # 6. Browser companion manifest check & local API connectors (n8n / Home Assistant)
+        br_res = self.rt.connectors.execute_operation(
+            connector_id='connect.browser_context', operation='extension_status', approved=False,
+        )
+        self.assertEqual(br_res['output']['mechanism_category'], 'extension')
+        self.assertIn('native_messaging', br_res['output']['bridge_mechanisms'])
+
+        for local_api_cid, op_name in (('connect.n8n', 'list_workflows'), ('connect.home_assistant', 'get_states')):
+            api_res = self.rt.connectors.execute_operation(
+                connector_id=local_api_cid, operation=op_name, approved=True,
+            )
+            self.assertIn(api_res['output']['status'], ('daemon_stopped', 'running'))
+            self.assertFalse(api_res['output']['requires_oauth'])
+
+    def test_axx_vscode_extension_manifest_and_guards(self) -> None:
+        import shutil
+        import subprocess
+
+        ext_dir = ROOT / 'extensions' / 'axx-vscode'
+        pkg_path = ext_dir / 'package.json'
+        js_path = ext_dir / 'extension.js'
+        readme_path = ext_dir / 'README.md'
+        self.assertTrue(pkg_path.exists())
+        self.assertTrue(js_path.exists())
+        self.assertTrue(readme_path.exists())
+
+        pkg = json.loads(pkg_path.read_text(encoding='utf-8'))
+        self.assertEqual(pkg['name'], 'axx-vscode')
+        self.assertEqual(pkg['engines']['vscode'], '^1.85.0')
+        self.assertEqual(pkg['main'], './extension.js')
+        cmd_ids = {c['command'] for c in pkg['contributes']['commands']}
+        self.assertEqual(
+            cmd_ids,
+            {'axx.explainSelection', 'axx.inlineSuggest', 'axx.previewHunks', 'axx.openCodeStudio'},
+        )
+        props = pkg['contributes']['configuration']['properties']
+        self.assertIn('axx.baseUrl', props)
+        self.assertEqual(props['axx.baseUrl']['default'], 'http://127.0.0.1:8765')
+        self.assertIn('axx.bearerToken', props)
+
+        js_text = js_path.read_text(encoding='utf-8')
+        for endpoint in ('/axx-api/code/v1/fim-suggest', '/axx-api/code/v1/hunk-preview', '/axx-api/code/v1/context/build'):
+            self.assertIn(endpoint, js_text)
+        self.assertIn('Authorization: `Bearer ${token}`', js_text)
+        self.assertIn('modal: true', js_text)
+
+        node_exe = shutil.which('node')
+        if node_exe:
+            kw = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}
+            proc = subprocess.run([node_exe, '--check', str(js_path)], capture_output=True, text=True, timeout=5, check=False, **kw)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

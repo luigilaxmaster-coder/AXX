@@ -7,13 +7,50 @@
   host.innerHTML = `<header class="axx-code-head"><h3>Code Studio</h3><p data-code="status" role="status" aria-live="polite">Abra una carpeta para editar sus archivos.</p>
       <button data-code="toggle-acts" type="button" aria-pressed="true" title="Mostrar u ocultar el panel de Acts">Panel Acts</button></header>
     <details data-code="project-settings" open><summary>Carpeta del proyecto</summary><div class="axx-code-project"><label class="setting">Proyecto guardado<select data-code="recent"><option value="">Seleccionar…</option></select></label><button data-code="open-recent" type="button">Abrir proyecto guardado</button><form data-code="project-form"><label class="setting">Ruta local<input data-code="root" required placeholder="C:\\Proyectos\\mi-proyecto"></label><button type="submit">Abrir proyecto</button></form></div></details>
-    <div class="axx-code-toolbar" role="toolbar" aria-label="Archivo"><button data-code="parent" type="button">Subir carpeta</button><button data-code="save" type="button" disabled>Guardar archivo</button><button data-code="diff" type="button" disabled>Comparar con disco</button><button data-code="reload" type="button" disabled>Descartar borrador y recargar</button><button data-code="lsp-check" type="button" disabled>Diagnósticos y LSP</button></div>
+    <div class="axx-code-toolbar" role="toolbar" aria-label="Archivo"><button data-code="parent" type="button">Subir carpeta</button><button data-code="save" type="button" disabled>Guardar archivo</button><button data-code="diff" type="button" disabled>Comparar con disco</button><button data-code="reload" type="button" disabled>Descartar borrador y recargar</button><button data-code="lsp-check" type="button" disabled>Diagnósticos y LSP</button><button data-code="fim-suggest" type="button" disabled title="Solicitar sugerencia contextual inline (Alt+\\)">Sugerencia FIM</button><button data-code="hunk-review" type="button" disabled title="Previsualizar hunks multiarchivo con verificación CAS">Revisar hunks CAS</button></div>
     <div class="axx-code-body">
       <aside class="axx-code-side" aria-label="Explorador"><h4>Explorador</h4><nav data-code="browser" class="axx-code-browser" aria-label="Archivos del proyecto"></nav>
         <h4>Borradores y recuperación</h4><nav data-code="drafts" aria-label="Borradores recuperables"></nav><div data-code="recovery" role="status"></div></aside>
       <main class="axx-code-main"><div data-code="tabs" class="axx-code-tabs" role="tablist" aria-label="Archivos abiertos"></div>
         <div data-code="editor" class="axx-code-editor" aria-label="Editor de código"></div>
         <div data-code="diff-editor" class="axx-code-editor" aria-label="Comparación de cambios" hidden></div>
+        <div data-code="fim-bar" class="axx-code-fimbar" role="region" aria-label="Sugerencia inline FIM" hidden>
+          <span class="axx-code-fim-badge" data-code="fim-reason">FIM</span>
+          <code class="axx-code-fim-preview" data-code="fim-preview"></code>
+          <button data-code="fim-accept" type="button" class="axx-code-pill-primary">Aceptar (Tab)</button>
+          <button data-code="fim-dismiss" type="button">Descartar</button>
+        </div>
+        <section data-code="hunk-drawer" class="axx-hunk-drawer" aria-label="Revisión multiarchivo de hunks y CAS" hidden>
+          <header class="axx-hunk-head">
+            <div class="axx-hunk-title-group">
+              <h4>Revisión multiarchivo · CAS &amp; Hunks</h4>
+              <div class="axx-hunk-meta" data-code="cas-meta"></div>
+            </div>
+            <div class="axx-hunk-head-actions">
+              <span class="axx-qa-badge" data-code="qa-verdict" data-verdict="pending">QA: Pendiente</span>
+              <button data-code="hunk-close" type="button" aria-label="Cerrar revisión de hunks">×</button>
+            </div>
+          </header>
+          <div data-code="hunk-files" class="axx-hunk-files"></div>
+          <footer class="axx-hunk-footer" data-code="hunk-footer">
+            <div class="axx-hunk-coord">
+              <button data-code="hunk-propose" type="button">Proponer ChangeSet</button>
+              <button data-code="hunk-run-tests" type="button">Ejecutar pruebas</button>
+              <button data-code="hunk-qa-review" type="button">Revisión QA</button>
+              <span class="axx-test-badge" data-code="hunk-test-badge" hidden></span>
+            </div>
+            <div class="axx-hunk-gate">
+              <label class="axx-hunk-confirm-label">
+                <input type="checkbox" data-code="hunk-confirm-check">
+                <span>Confirmo aplicar los hunks aceptados al proyecto</span>
+              </label>
+              <div class="axx-hunk-apply-row">
+                <button data-code="hunk-apply" type="button" class="axx-code-pill-primary" disabled>Aplicar ChangeSet</button>
+                <button data-code="hunk-rollback" type="button" class="axx-code-pill-danger" disabled>Rollback</button>
+              </div>
+            </div>
+          </footer>
+        </section>
         <div data-code="guide" class="axx-code-guidebar" role="group" aria-label="Guía sobre el código" hidden><span data-code="guide-text" aria-live="polite"></span>
           <button data-code="guide-prev" type="button">Anterior</button><button data-code="guide-next" type="button">Siguiente</button><button data-code="guide-close" type="button" aria-label="Cerrar guía">×</button></div>
         <p data-code="draft-status" class="axx-code-statusbar" role="status" aria-live="polite"></p></main>
@@ -63,6 +100,24 @@
       monaco = await import(new URL('editor.js',base).href);
       editor = monaco.editor.create(ui('editor'), {automaticLayout:true,minimap:{enabled:false},fontSize:13,
         theme:document.body.dataset.uiTheme === 'light' ? 'vs' : 'vs-dark',ariaLabel:'Código del archivo'});
+      editor.onKeyDown(event => {
+        if (activeFim) {
+          if (event.keyCode === monaco.KeyCode.Tab) {
+            event.preventDefault(); event.stopPropagation();
+            acceptFimSuggest();
+            return;
+          }
+          if (event.keyCode === monaco.KeyCode.Escape) {
+            event.preventDefault(); event.stopPropagation();
+            clearFim();
+            return;
+          }
+        }
+        if (event.altKey && event.code === 'Backslash') {
+          event.preventDefault(); event.stopPropagation();
+          void attempt(() => requestFimSuggest());
+        }
+      });
       registerLsp();
       return editor;
     })().catch(error => { loading = null; throw error; });
@@ -91,6 +146,7 @@
   }
   function changed(tab) {
     if(tab.suppress||tab.read_only_degraded)return;
+    if(activeFim && activeFim.tab === tab) clearFim();
     tab.dirty=tab.model.getValue()!==tab.base;tab.generation++;renderTabs();draftStatus(tab);
     clearTimeout(tab.timer);tab.timer=setTimeout(()=>void persistDraft(tab).catch(()=>{}),250);
     scheduleLsp(tab);
@@ -191,9 +247,10 @@
   }
   function select(id) {
     active = id; const tab = tabs.get(id); editor.setModel(tab.model);
+    clearFim();
     ui('diff-editor').hidden = true;
     editor.updateOptions({readOnly:tab.read_only_degraded});
-    ui('save').disabled = tab.read_only_degraded; ui('diff').disabled = false; ui('reload').disabled=false; ui('lsp-check').disabled=false; ui('ask-act').disabled=false; ui('ask-act-direct').disabled=false; syncActs();
+    ui('save').disabled = tab.read_only_degraded; ui('diff').disabled = false; ui('reload').disabled=false; ui('lsp-check').disabled=false; ui('fim-suggest').disabled = tab.read_only_degraded; ui('hunk-review').disabled = false; ui('ask-act').disabled=false; ui('ask-act-direct').disabled=false; syncActs();
     status(tab.read_only_degraded ? tab.truncation_notice : tab.path + ' · ' + tab.encoding + ' · ' + tab.line_ending);
     renderTabs(); draftStatus(tab); editor.focus();
   }
@@ -258,6 +315,343 @@
       tab.generation++;try{await persistDraft(tab);}catch(error){status('Archivo guardado en disco; borrador pendiente: '+(error.message||error));return;}renderTabs(); status(tab.dirty ? 'Guardado; hay cambios posteriores sin guardar.' : 'Archivo guardado y verificado en disco.');
     } finally { ui('save').disabled = Boolean(tab.read_only_degraded); }
   });
+  // ---- Inline Fill-In-The-Middle (FIM) contextual suggestion (/axx-api/code/v1/fim-suggest) ----
+  let activeFim = null, fimDeco = null;
+  function clearFim() {
+    activeFim = null;
+    fimDeco?.clear();
+    ui('fim-bar').hidden = true;
+    ui('fim-preview').textContent = '';
+  }
+  async function requestFimSuggest() {
+    const tab = tabs.get(active);
+    if (!tab || !editor || tab.read_only_degraded) throw new Error('Abre un archivo editable para solicitar FIM.');
+    const pos = editor.getPosition() || { lineNumber: 1, column: 1 };
+    const offset = tab.model.getOffsetAt(pos);
+    const value = tab.model.getValue();
+    const res = await api('POST', 'fim-suggest', {
+      project_id: tab.project_id,
+      path: tab.path,
+      prefix: value.slice(0, offset),
+      suffix: value.slice(offset),
+      language: language(tab.path),
+    });
+    if (!res || !res.insertion) {
+      clearFim();
+      status('Sin sugerencia FIM contextual en esta posición.');
+      return res;
+    }
+    activeFim = { tab, position: pos, insertion: String(res.insertion), reason: res.reason || 'context', language: res.language || language(tab.path) };
+    ui('fim-reason').textContent = 'FIM · ' + activeFim.reason;
+    ui('fim-preview').textContent = activeFim.insertion.trim() || activeFim.insertion;
+    ui('fim-bar').hidden = false;
+    fimDeco ||= editor.createDecorationsCollection();
+    fimDeco.set([{
+      range: new monaco.Range(pos.lineNumber, pos.column, pos.lineNumber, pos.column),
+      options: { after: { content: activeFim.insertion.split('\n')[0].slice(0, 80), inlineClassName: 'axx-code-fim-ghost' } },
+    }]);
+    editor.focus();
+    status('Sugerencia FIM lista (' + activeFim.reason + '). Pulsa Tab o Aceptar para insertarla.');
+    return activeFim;
+  }
+  function acceptFimSuggest() {
+    if (!activeFim || tabs.get(active) !== activeFim.tab || !editor || !monaco) {
+      clearFim(); return false;
+    }
+    const { position, insertion } = activeFim;
+    clearFim();
+    editor.executeEdits('axx.fim', [{
+      range: new monaco.Range(position.lineNumber, position.column, position.lineNumber, position.column),
+      text: insertion,
+      forceMoveMarkers: true,
+    }]);
+    editor.focus();
+    status('Sugerencia FIM insertada.');
+    return true;
+  }
+  ui('fim-suggest').onclick = () => attempt(() => requestFimSuggest());
+  ui('fim-accept').onclick = () => acceptFimSuggest();
+  ui('fim-dismiss').onclick = () => { clearFim(); editor?.focus(); };
+
+  // ---- Interactive Multi-File Hunk / CAS / ChangeSet Review & Rollback Drawer ----
+  let hunkSession = null;
+  function renderHunkDrawer() {
+    const drawer = ui('hunk-drawer');
+    if (!hunkSession) { drawer.hidden = true; return; }
+    drawer.hidden = false;
+    const st = hunkSession.getState();
+
+    const meta = ui('cas-meta');
+    meta.replaceChildren();
+    const pktChip = document.createElement('span');
+    pktChip.className = 'axx-cas-chip';
+    pktChip.dataset.packetSha256 = st.packet_sha256;
+    pktChip.title = 'CAS packet_sha256: ' + st.packet_sha256;
+    pktChip.textContent = 'CAS ' + (st.packet_sha256 ? st.packet_sha256.slice(0, 12) : '—');
+    const countChip = document.createElement('span');
+    countChip.className = 'axx-cas-chip';
+    countChip.textContent = `${st.files.length} archivo(s) · ${st.accepted_count}/${st.total_hunks} hunks aceptados`;
+    meta.append(pktChip, countChip);
+    if (st.changeset?.changeset_id) {
+      const csChip = document.createElement('span');
+      csChip.className = 'axx-cas-chip';
+      csChip.dataset.changesetStatus = st.changeset.status || 'proposed';
+      csChip.textContent = `${st.changeset.changeset_id} · ${st.changeset.status}`;
+      meta.append(csChip);
+    }
+
+    const qaBadge = ui('qa-verdict');
+    qaBadge.dataset.verdict = st.verdict.state;
+    qaBadge.textContent = st.verdict.label;
+    qaBadge.title = st.verdict.summary || '';
+
+    const testBadge = ui('hunk-test-badge');
+    if (st.testReceipt) {
+      testBadge.hidden = false;
+      testBadge.dataset.passed = String(Boolean(st.testReceipt.passed));
+      testBadge.textContent = st.testReceipt.passed ? 'Pruebas: PASS' : 'Pruebas: FAIL';
+    } else {
+      testBadge.hidden = true;
+    }
+
+    const filesHost = ui('hunk-files');
+    filesHost.replaceChildren();
+    for (const file of st.files) {
+      const card = document.createElement('details');
+      card.className = 'axx-hunk-file';
+      card.dataset.path = file.path;
+      card.open = !file.collapsed;
+      card.ontoggle = () => hunkSession?.setCollapsed(file.path, !card.open);
+
+      const summary = document.createElement('summary');
+      summary.className = 'axx-hunk-file-summary';
+      const pathEl = document.createElement('strong');
+      pathEl.className = 'axx-hunk-path';
+      pathEl.textContent = file.path;
+      const shaEl = document.createElement('code');
+      shaEl.className = 'axx-cas-chip';
+      shaEl.dataset.baseSha256 = file.expected_base_sha256;
+      shaEl.title = 'expected_base_sha256: ' + file.expected_base_sha256;
+      shaEl.textContent = 'base ' + (file.expected_base_sha256 ? file.expected_base_sha256.slice(0, 8) : '—');
+      const cntEl = document.createElement('span');
+      cntEl.className = 'axx-hunk-count';
+      cntEl.textContent = `${file.accepted_hunks.length}/${file.total_hunks}`;
+      const fileActs = document.createElement('span');
+      fileActs.className = 'axx-hunk-file-actions';
+      const btnAccAll = document.createElement('button');
+      btnAccAll.type = 'button';
+      btnAccAll.dataset.fileAction = 'accept-all';
+      btnAccAll.textContent = 'Aceptar todo';
+      btnAccAll.onclick = e => { e.preventDefault(); e.stopPropagation(); void attempt(() => toggleFileHunks(file.path, true)); };
+      const btnRejAll = document.createElement('button');
+      btnRejAll.type = 'button';
+      btnRejAll.dataset.fileAction = 'reject-all';
+      btnRejAll.textContent = 'Rechazar todo';
+      btnRejAll.onclick = e => { e.preventDefault(); e.stopPropagation(); void attempt(() => toggleFileHunks(file.path, false)); };
+      fileActs.append(btnAccAll, btnRejAll);
+      summary.append(pathEl, shaEl, cntEl, fileActs);
+
+      const hunkList = document.createElement('div');
+      hunkList.className = 'axx-hunk-list';
+      for (const h of file.hunks) {
+        const hCard = document.createElement('article');
+        hCard.className = 'axx-hunk-card';
+        hCard.dataset.hunkIndex = String(h.index);
+        hCard.dataset.accepted = String(h.accepted);
+
+        const hBar = document.createElement('div');
+        hBar.className = 'axx-hunk-bar';
+        const hHeader = document.createElement('code');
+        hHeader.className = 'axx-hunk-header';
+        hHeader.textContent = h.header;
+        const pills = document.createElement('div');
+        pills.className = 'axx-hunk-pills';
+        pills.setAttribute('role', 'group');
+        pills.setAttribute('aria-label', `Decisión para ${file.path} hunk ${h.index + 1}`);
+        const accBtn = document.createElement('button');
+        accBtn.type = 'button';
+        accBtn.className = 'axx-hunk-pill';
+        accBtn.dataset.hunkAction = 'accept';
+        accBtn.setAttribute('aria-pressed', String(h.accepted));
+        accBtn.textContent = 'Aceptar';
+        accBtn.onclick = () => attempt(() => toggleSingleHunk(file.path, h.index, true));
+        const rejBtn = document.createElement('button');
+        rejBtn.type = 'button';
+        rejBtn.className = 'axx-hunk-pill';
+        rejBtn.dataset.hunkAction = 'reject';
+        rejBtn.setAttribute('aria-pressed', String(!h.accepted));
+        rejBtn.textContent = 'Rechazar';
+        rejBtn.onclick = () => attempt(() => toggleSingleHunk(file.path, h.index, false));
+        pills.append(accBtn, rejBtn);
+        hBar.append(hHeader, pills);
+
+        const pre = document.createElement('pre');
+        pre.className = 'axx-hunk-diff';
+        for (const line of h.lines) {
+          const span = document.createElement('span');
+          span.className = `axx-diff-line axx-diff-${line.type}`;
+          span.textContent = line.text + '\n';
+          pre.append(span);
+        }
+        hCard.append(hBar, pre);
+        hunkList.append(hCard);
+      }
+      card.append(summary, hunkList);
+      filesHost.append(card);
+    }
+
+    ui('hunk-propose').disabled = !st.canPropose;
+    ui('hunk-run-tests').disabled = !st.project_id;
+    ui('hunk-qa-review').disabled = !st.changeset?.changeset_id;
+    const confirmBox = ui('hunk-confirm-check');
+    confirmBox.checked = st.userConfirmedApply;
+    confirmBox.disabled = !st.changeset || st.changeset.status !== 'proposed' || st.accepted_count === 0;
+    ui('hunk-apply').disabled = !st.canApply;
+    ui('hunk-rollback').disabled = !st.canRollback;
+  }
+
+  async function toggleSingleHunk(filePath, hunkIndex, accepted) {
+    if (!hunkSession) return;
+    const payload = hunkSession.toggleHunk(filePath, hunkIndex, accepted);
+    const preview = await api('POST', 'hunk-preview', payload);
+    hunkSession.applyPreviewResponse(preview);
+    renderHunkDrawer();
+    status(`Hunk #${hunkIndex + 1} en ${filePath}: ${accepted ? 'aceptado' : 'rechazado'}.`);
+  }
+
+  async function toggleFileHunks(filePath, accepted) {
+    if (!hunkSession) return;
+    const payload = hunkSession.toggleFileAll(filePath, accepted);
+    const preview = await api('POST', 'hunk-preview', payload);
+    hunkSession.applyPreviewResponse(preview);
+    renderHunkDrawer();
+    status(`${filePath}: todos los hunks ${accepted ? 'aceptados' : 'rechazados'}.`);
+  }
+
+  async function openHunkReview({ packet, file_edits, preview, changeset, reviews } = {}) {
+    if (!window.AxxCodeDiff?.createHunkReviewSession) {
+      throw new Error('AxxCodeDiff no está disponible.');
+    }
+    const session = window.AxxCodeDiff.createHunkReviewSession({ packet, file_edits, preview, changeset, reviews });
+    if (!preview && packet?.packet_sha256 && Array.isArray(file_edits) && file_edits.length) {
+      const prevRes = await api('POST', 'hunk-preview', session.buildHunkPreviewPayload());
+      session.applyPreviewResponse(prevRes);
+    }
+    hunkSession = session;
+    renderHunkDrawer();
+    return hunkSession.getState();
+  }
+
+  ui('hunk-close').onclick = () => { hunkSession = null; renderHunkDrawer(); };
+  ui('hunk-confirm-check').onchange = () => {
+    if (!hunkSession) return;
+    hunkSession.setConfirmation(ui('hunk-confirm-check').checked);
+    renderHunkDrawer();
+  };
+  ui('hunk-review').onclick = () => attempt(async () => {
+    if (!project) throw new Error('Abre primero un proyecto.');
+    const openTabs = [...tabs.values()].filter(t => t.project_id === project.project_id && !t.read_only_degraded);
+    if (!openTabs.length) throw new Error('Abre al menos un archivo para revisar hunks.');
+    const dirtyTabs = openTabs.filter(t => t.dirty);
+    const targetTabs = (dirtyTabs.length ? dirtyTabs : openTabs).slice(0, 8);
+    const selections = targetTabs.map(t => ({ path: t.path, sha256: t.sha256 }));
+    const { context } = await api('POST', 'context/build', { project_id: project.project_id, selections });
+    const file_edits = targetTabs.map(t => {
+      const hunks = window.AxxCodeDiff.buildHunksFromText(t.base, t.model.getValue());
+      return {
+        path: t.path,
+        expected_base_sha256: t.sha256,
+        ...(hunks.length ? { hunks } : { new_content: t.model.getValue() }),
+      };
+    });
+    await openHunkReview({ packet: context, file_edits });
+    status(`Preview CAS listo (${context.files.length} archivo(s) · ${context.packet_sha256.slice(0, 12)}).`);
+  });
+  ui('hunk-propose').onclick = () => attempt(async () => {
+    if (!hunkSession) return;
+    const st = hunkSession.getState();
+    const payload = hunkSession.buildProposePayload({
+      workspace_id: actWork?.workspace_id || st.project_id,
+      agent_id: ui('act')?.value || 'user',
+      test_report_refs: st.testReceipt?.report_id ? [st.testReceipt.report_id] : undefined,
+    });
+    const res = await api('POST', 'changesets/propose', payload);
+    hunkSession.setChangeSet(res.changeset);
+    renderHunkDrawer();
+    status(`ChangeSet propuesto (${res.changeset.changeset_id}). Marca la casilla de confirmación para poder aplicar.`);
+  });
+  ui('hunk-run-tests').onclick = () => attempt(async () => {
+    if (!hunkSession) return;
+    const st = hunkSession.getState();
+    await allowTests();
+    status('Ejecutando pruebas para el ChangeSet…');
+    const res = await api('POST', 'tests/run', {
+      project_id: st.project_id,
+      workspace_id: actWork?.workspace_id || st.project_id,
+      report_id: 'test-' + crypto.randomUUID(),
+      command: ['python', '-m', 'unittest', 'discover', '-v'],
+    });
+    hunkSession.setTestReceipt(res.receipt);
+    renderHunkDrawer();
+    output('Salida: ' + res.receipt.exit_code + '\n' + (res.receipt.stdout_preview || '') + '\n' + (res.receipt.stderr_preview || ''));
+    status(res.receipt.passed ? 'Pruebas del ChangeSet superadas.' : 'Las pruebas detectaron errores.');
+  });
+  ui('hunk-qa-review').onclick = () => attempt(async () => {
+    if (!hunkSession) return;
+    const st = hunkSession.getState();
+    if (!st.changeset?.changeset_id) throw new Error('Propón primero el ChangeSet antes de pedir revisión QA.');
+    const authorId = st.changeset.agent_id || '';
+    const reviewer = (Axx.acts?.acts || []).find(a => a.enabled && a.agent_id !== authorId)
+      || { agent_id: ui('reviewer')?.value || 'act-qa', name: 'QA' };
+    const { review } = await api('POST', 'changesets/review', {
+      act_id: reviewer.agent_id,
+      changeset_id: st.changeset.changeset_id,
+      conversation_id: Axx.chatWorkspace?.active?.id,
+    });
+    hunkSession.addReview(review);
+    renderHunkDrawer();
+    status(`Veredicto QA (${reviewer.name || reviewer.agent_id}): ${review.verdict}`);
+  });
+  ui('hunk-apply').onclick = () => attempt(async () => {
+    if (!hunkSession) return;
+    const st = hunkSession.getState();
+    if (!st.canApply) throw new Error('Confirma explícitamente antes de aplicar el ChangeSet.');
+    const res = await api('POST', 'changesets/apply', { changeset_id: st.changeset.changeset_id });
+    hunkSession.setChangeSet(res.changeset);
+    for (const file of st.files) {
+      const t = tabs.get(key(st.project_id, file.path));
+      if (t && !t.dirty) {
+        try {
+          const doc = await api('POST', 'documents/read', { project_id: st.project_id, path: file.path });
+          t.base = doc.content; t.sha256 = doc.sha256; t.suppress = true;
+          try { t.model.setValue(doc.content); } finally { t.suppress = false; }
+        } catch {}
+      }
+    }
+    renderHunkDrawer();
+    status(`ChangeSet aplicado (${res.changeset.changeset_id}). Rollback disponible.`);
+  });
+  ui('hunk-rollback').onclick = () => attempt(async () => {
+    if (!hunkSession) return;
+    const st = hunkSession.getState();
+    if (!st.canRollback) return;
+    const rolled = await api('POST', 'changesets/rollback', { changeset_id: st.changeset.changeset_id });
+    hunkSession.setChangeSet({ ...st.changeset, status: 'rolled_back' });
+    for (const file of st.files) {
+      const t = tabs.get(key(st.project_id, file.path));
+      if (t) {
+        try {
+          const doc = await api('POST', 'documents/read', { project_id: st.project_id, path: file.path });
+          t.base = doc.content; t.sha256 = doc.sha256; t.dirty = false; t.suppress = true;
+          try { t.model.setValue(doc.content); } finally { t.suppress = false; }
+        } catch {}
+      }
+    }
+    renderTabs();
+    renderHunkDrawer();
+    status(`Rollback completado para ${st.changeset.changeset_id} (${(rolled.files || []).length} archivo(s)).`);
+  });
+
   function showDiff(original, modified, path) {
     ui('diff-editor').hidden = false;
     if (!diffEditor) diffEditor = monaco.editor.createDiffEditor(ui('diff-editor'), {automaticLayout:true,readOnly:true,renderSideBySide:false,
@@ -698,5 +1092,5 @@
     editor.focus();
     return true;
   }
-  Axx.codeStudio = {flushDrafts:() => Promise.all([...tabs.values()].filter(t=>!t.read_only_degraded).map(t=>persistDraft(t))),open:() => entry.click(), close:() => { if (!host.hidden) setOpen(false); }, openFile, browse, teamWork, showTeamResult, showGuide, insertDictatedText, get activeFile(){const t=tabs.get(active);return t&&!t.read_only_degraded?t:null;}, get editor(){return editor;}, get diffEditor(){return diffEditor;}, get tabs(){return tabs;}};
+  Axx.codeStudio = {flushDrafts:() => Promise.all([...tabs.values()].filter(t=>!t.read_only_degraded).map(t=>persistDraft(t))),open:() => entry.click(), close:() => { if (!host.hidden) setOpen(false); }, openFile, browse, teamWork, showTeamResult, showGuide, insertDictatedText, openHunkReview, getHunkReviewState:() => hunkSession ? hunkSession.getState() : null, requestFimSuggest, acceptFimSuggest, dismissFimSuggest:clearFim, get activeFile(){const t=tabs.get(active);return t&&!t.read_only_degraded?t:null;}, get editor(){return editor;}, get diffEditor(){return diffEditor;}, get tabs(){return tabs;}};
 })(window.Axx);

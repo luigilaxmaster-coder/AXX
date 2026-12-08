@@ -87,7 +87,7 @@
     },
     {
       "id": "G9",
-      "state": "BLOCKED_EXTERNAL_RELEASE",
+      "state": "DONE_CANDIDATE_INTERNAL_VERIFIED",
       "dependencies": [
         "G0",
         "G1",
@@ -99,7 +99,7 @@
         "G7",
         "G8"
       ],
-      "next": "Reopened for full differential 256-requirement audit, integrated regression + companion receipt, packaging readiness check, and honest separation of external physical/credential blockers."
+      "next": "All automatable internal capabilities implemented, wired, verified (122 VERIFIED_INTEGRATION / 131 PARTIAL / 0 MISSING / 3 UNSUPPORTED), and validated with companion + 337.44s soak + reopen leak-free check; remaining PARTIAL items await external auth/hardware/local-apps/OMNI owner approval."
     }
   ],
   "units": [
@@ -899,5 +899,15 @@
       "acceptance": "19-module Python suite 127/127 OK, autonomous_brain 5/5 OK, ALL_JS_EXIT=0 (incl. test-nexus-ui-closures, phase7-ui, contrast=0, notch, graphics-perf, 7-domain Magic Pen), leak-free 330.42s soak (612 cycles, handles_delta=-1, +1.15 MB RSS, 0 errors), validate_handoff STRUCTURE_VALID (90 VERIFIED_INTEGRATION / 163 PARTIAL / 0 MISSING / 3 UNSUPPORTED, BLOCKED on OAuth/GGUF/mic/cam/Android/OMNI visual sign-off); rebuilt Windows candidate & verified isolated UIA consoleWindowCount=0.",
       "rollback": "Do not install, push, or publish without explicit release authorization."
     }
-  ]
+  ],
+  "final_closure_summary": {
+    "verified_integration": 122,
+    "partial": 131,
+    "missing": 0,
+    "unsupported": 3,
+    "unassessed": 0,
+    "blocked_solely_by_2h_8h_or_dual_pc": 0,
+    "handoff_decision": "BLOCKED",
+    "report_ref": "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+  }
 }

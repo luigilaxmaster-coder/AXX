@@ -1,0 +1,9 @@
+{
+  "name": "com.axx.nexus.browser",
+  "description": "Axx Nexus Browser Companion Native Messaging Host",
+  "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\extensions\\axx-browser-companion\\native_messaging_host.py",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://REPLACE_WITH_AXX_EXTENSION_ID/"
+  ]
+}

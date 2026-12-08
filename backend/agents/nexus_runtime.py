@@ -20,6 +20,13 @@ from typing import Any
 from backend.agents.context import identifier
 from backend.agents.competitive_systems import CompetitiveSystemsManager, _utc_iso
 from backend.agents.maturity_engines import FunctionalMaturityManager
+from backend.spatial.scientific_solvers import (
+    solve_cfd_channel_2d,
+    solve_educational_approximation,
+    solve_fem_truss_2d,
+    solve_kinematic_linkage,
+    validate_simulation_output,
+)
 
 VALID_MODES = frozenset({'dictation', 'query', 'guide', 'command', 'mission', 'automation'})
 
@@ -135,6 +142,20 @@ FAMILY_SPECS: dict[str, dict[str, Any]] = {
         'outputs': ['connector_receipt'],
         'risk': 'external_write',
         'cues': ('gmail', 'slack', 'notion', 'github', 'linear', 'calendar', 'telegram', 'whatsapp', 'discord', 'outlook', 'conector', 'obsidian', 'vault', 'ticket', 'issue'),
+    },
+    'creative.studio': {
+        'description': 'Synthesize or edit guarded local PBR texture maps, images, storyboards, or turntable video and verify artifact hashes.',
+        'inputs': ['action', 'material', 'prompt', 'panels', 'approved', 'allow_paid', 'budget_usd'],
+        'outputs': ['creative_artifact'],
+        'risk': 'workspace_write',
+        'cues': ('pbr', 'texture', 'textura', 'storyboard', 'turntable', 'renderiza', 'edita imagen', 'image_edit', 'creative studio', 'video render'),
+    },
+    'spatial.simulate': {
+        'description': 'Run strictly separated 2D FEM structural truss, 2D incompressible CFD, kinematic linkage, or educational engineering solvers.',
+        'inputs': ['discipline', 'nodes', 'elements', 'loads', 'supports', 'nx', 'ny'],
+        'outputs': ['simulation_result'],
+        'risk': 'read',
+        'cues': ('fem', 'finite element', 'cfd', 'navier', 'reynolds', 'truss', 'deflection', 'deformación', 'simula', 'simulate', 'kinematic', 'cinemática', 'fluido'),
     },
 }
 
@@ -368,6 +389,18 @@ class NexusCognitiveRuntime:
                 'risk': 'external_send',
                 'requires_approval': True,
             },
+            'creative.studio': {
+                'provider': 'runtime.creative_studio',
+                'status': 'operational' if getattr(self.rt, 'creative_studio', None) is not None else 'unavailable',
+                'risk': 'workspace_write',
+                'requires_approval': True,
+            },
+            'spatial.simulate': {
+                'provider': 'spatial.scientific_solvers',
+                'status': 'operational',
+                'risk': 'read',
+                'requires_approval': False,
+            },
         }
         cmd_count = 0
         if getattr(self.rt, 'command_service', None) is not None:
@@ -577,6 +610,8 @@ class NexusCognitiveRuntime:
             'time_machine.snapshot': 70,
             'automation.schedule': 80,
             'connect.action': 85,
+            'creative.studio': 88,
+            'spatial.simulate': 42,
             'mobile.deliver': 90,
         }
         return sorted(list(dict.fromkeys(families)), key=lambda f: rank.get(f, 99))
@@ -587,6 +622,8 @@ class NexusCognitiveRuntime:
             'data.reconcile': 'DataIntelligenceService.reconcile_csv_and_expenses',
             'time_machine.snapshot': 'TimeMachineService.sha256_verify',
             'spatial.scene3d': 'SceneDocumentStore.revision_readback',
+            'spatial.simulate': 'scientific_solvers.validate_simulation_output',
+            'creative.studio': 'CreativeStudioService.ArtifactStore.verify',
             'mobile.deliver': 'MobileTransferSha256Receipt',
             'connect.action': 'ConnectorContractReadback',
         }.get(fam, 'DeterministicPayloadVerification')
@@ -752,7 +789,16 @@ class NexusCognitiveRuntime:
         dispatched = 0
         previous_step_id = 'intent'
         roots = [Path(r).resolve() for r in (refs.get('allowed_roots') or self.competitive.allowed_roots)]
-        cancel_ev = self._revocation_events.setdefault(plan_id, threading.Event())
+        with self._lock:
+            if self._is_revoked(plan_id):
+                return {
+                    'plan_id': plan_id,
+                    'status': 'revoked',
+                    'dispatched_operations': 0,
+                    'step_results': {},
+                    'causal_edges': [],
+                }
+            cancel_ev = self._revocation_events.setdefault(plan_id, threading.Event())
         try:
             for step in plan_obj['steps']:
                 if cancel_ev.is_set() or self._is_revoked(plan_id):
@@ -902,7 +948,34 @@ class NexusCognitiveRuntime:
                     canonical_name=bindings.get('canonical_name', bindings['entity_id']),
                     source_ref=bindings.get('source_ref', f'nexus:{plan_id}'),
                 )
-            res = self.competitive.query_fabric(str(bindings.get('query') or ''))
+            query_text = str(bindings.get('query') or instruction)
+            res = self.competitive.query_fabric(query_text)
+            kf = getattr(self.rt, 'knowledge_fabric', None)
+            if kf is not None:
+                if bindings.get('doc_id') and bindings.get('content') is not None:
+                    res['indexed_document'] = kf.index_document(
+                        doc_id=str(bindings['doc_id']),
+                        source_kind=str(bindings.get('source_kind') or 'document'),
+                        source_ref=str(bindings.get('source_ref') or f'nexus:{plan_id}'),
+                        content=str(bindings['content']),
+                        project_id=str(bindings.get('project_id') or 'default'),
+                        scope=str(bindings.get('scope') or 'default'),
+                        title=str(bindings.get('title') or ''),
+                    )
+                if query_text.strip():
+                    proj_id = str(bindings.get('project_id') or 'default')
+                    allowed_scopes = bindings.get('allowed_scopes')
+                    res['hybrid_hits'] = kf.search(
+                        query_text,
+                        project_id=proj_id,
+                        allowed_scopes=allowed_scopes,
+                        limit=int(bindings.get('limit', 8)),
+                    )
+                    res['related_context'] = kf.get_related_context(
+                        query=query_text,
+                        project_id=proj_id,
+                        allowed_scopes=allowed_scopes,
+                    )
             return {'family': family, 'dispatched': False, 'verified': True, 'data': res}
 
         if family == 'meeting.intel':
@@ -1062,6 +1135,102 @@ class NexusCognitiveRuntime:
                 )
                 return {'family': family, 'dispatched': True, 'verified': bool(res.get('verified')), 'data': res}
             raise ValueError('connect.action requires connector_id in context_refs')
+
+        if family == 'creative.studio':
+            cs = getattr(self.rt, 'creative_studio', None)
+            if cs is None:
+                raise RuntimeError('CreativeStudioService authority unavailable')
+            action = str(bindings.get('action') or 'texture_map')
+            approved = bool(bindings.get('approved', False))
+            if action == 'texture_map':
+                out = cs.texture_map(
+                    material=str(bindings.get('material') or 'brushed_metal'),
+                    size=int(bindings.get('size', 256)),
+                    output_stem=str(bindings.get('output_stem') or f'{plan_id}_mat'),
+                    approved=approved,
+                    run_id=plan_id,
+                )
+            elif action == 'image_edit':
+                out = cs.image_edit(
+                    source_path=str(bindings['source_path']),
+                    operations=bindings.get('operations') or [],
+                    output_stem=str(bindings.get('output_stem') or f'{plan_id}_edit'),
+                    approved=approved,
+                    allowed_roots=allowed_roots or None,
+                    run_id=plan_id,
+                )
+            elif action == 'storyboard_render':
+                out = cs.storyboard_render(
+                    panels=bindings.get('panels') or [],
+                    title=str(bindings.get('title') or instruction[:80]),
+                    output_stem=str(bindings.get('output_stem') or f'{plan_id}_board'),
+                    approved=approved,
+                    run_id=plan_id,
+                )
+            elif action == 'image_generate':
+                out = cs.image_generate(
+                    prompt=str(bindings.get('prompt') or instruction),
+                    approved=approved,
+                    allow_paid=bool(bindings.get('allow_paid', False)),
+                    provider_authorized=bool(bindings.get('provider_authorized', False)),
+                    budget_approved=bool(bindings.get('budget_approved', False)),
+                    budget_usd=float(bindings.get('budget_usd', 0.0)),
+                    preferred_provider=bindings.get('preferred_provider'),
+                    dry_run=bool(bindings.get('dry_run', False)),
+                    run_id=plan_id,
+                )
+            elif action == 'video_generate':
+                out = cs.video_generate(
+                    keyframes=bindings.get('keyframes'),
+                    storyboard_panels=bindings.get('storyboard_panels'),
+                    prompt=bindings.get('prompt'),
+                    backend=str(bindings.get('backend') or 'cv2_or_ffmpeg'),
+                    output_stem=str(bindings.get('output_stem') or f'{plan_id}_video'),
+                    approved=approved,
+                    allow_paid=bool(bindings.get('allow_paid', False)),
+                    provider_authorized=bool(bindings.get('provider_authorized', False)),
+                    budget_approved=bool(bindings.get('budget_approved', False)),
+                    budget_usd=float(bindings.get('budget_usd', 0.0)),
+                    preferred_provider=bindings.get('preferred_provider'),
+                    dry_run=bool(bindings.get('dry_run', False)),
+                    run_id=plan_id,
+                )
+            else:
+                raise ValueError(f'Unsupported creative.studio action: {action}')
+            return {'family': family, 'dispatched': True, 'verified': True, 'data': out}
+
+        if family == 'spatial.simulate':
+            disc = str(bindings.get('discipline') or 'educational_approximation').strip()
+            if disc == 'fem_static_linear':
+                raw = solve_fem_truss_2d(
+                    nodes=bindings['nodes'],
+                    elements=bindings['elements'],
+                    loads=bindings['loads'],
+                    supports=bindings['supports'],
+                )
+            elif disc == 'cfd_incompressible_2d':
+                raw = solve_cfd_channel_2d(
+                    nx=int(bindings.get('nx', 25)),
+                    ny=int(bindings.get('ny', 15)),
+                    mode=str(bindings.get('cfd_mode') or 'channel'),
+                    inlet_velocity_ms=float(bindings.get('inlet_velocity_ms', 0.1)),
+                    kinematic_viscosity_m2_s=float(bindings.get('kinematic_viscosity_m2_s', 1.0e-3)),
+                )
+            elif disc == 'kinematic_ideal':
+                raw = solve_kinematic_linkage(
+                    link_lengths_m=bindings['link_lengths_m'],
+                    joint_angles_rad=bindings['joint_angles_rad'],
+                    base_xy=tuple(bindings.get('base_xy') or (0.0, 0.0)),
+                )
+            elif disc == 'educational_approximation':
+                raw = solve_educational_approximation(
+                    concept=str(bindings.get('concept') or 'reynolds_estimate'),
+                    inputs=bindings.get('inputs') or {'density_kg_m3': 1.2, 'velocity_ms': 0.5, 'characteristic_length_m': 0.1, 'dynamic_viscosity_pa_s': 1.8e-5},
+                )
+            else:
+                raise ValueError(f'Unsupported simulation discipline: {disc}')
+            contract = validate_simulation_output(raw, claimed_discipline=disc)
+            return {'family': family, 'dispatched': False, 'verified': True, 'data': {**raw, 'contract_validation': contract}}
 
         if family.startswith('command:'):
             if getattr(self.rt, 'command_service', None) is None:

@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Axx Browser Companion</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1120;
+      --panel: #111827;
+      --border: #1f2937;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #38bdf8;
+      --warn-bg: #451a03;
+      --warn-border: #f59e0b;
+      --warn-text: #fde68a;
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 12px;
+      font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+      font-size: 13px;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    h1 {
+      font-size: 14px;
+      margin: 0;
+    }
+    .trust-pill {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--accent);
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+    label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    input, select, textarea {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #020617;
+      color: var(--text);
+      font-size: 12px;
+      margin-bottom: 8px;
+    }
+    .row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    button {
+      cursor: pointer;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #1e293b;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    button.primary {
+      background: #0284c7;
+      border-color: #0ea5e9;
+      color: #ffffff;
+    }
+    .quarantine-banner {
+      display: none;
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px solid var(--warn-border);
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      font-size: 12px;
+      margin-bottom: 10px;
+    }
+    .quarantine-banner.visible {
+      display: block;
+    }
+    .meta-line {
+      font-size: 12px;
+      margin-bottom: 4px;
+      word-break: break-word;
+    }
+    .meta-key {
+      color: var(--muted);
+      font-weight: 600;
+    }
+    pre {
+      white-space: pre-wrap;
+      word-break: break-word;
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      max-height: 180px;
+      overflow-y: auto;
+      font-size: 12px;
+      margin: 6px 0 0 0;
+    }
+    ul {
+      margin: 6px 0 0 0;
+      padding-left: 18px;
+      max-height: 120px;
+      overflow-y: auto;
+    }
+    li {
+      margin-bottom: 3px;
+      word-break: break-all;
+    }
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    #status-line {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    #status-line.error {
+      color: var(--danger);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Axx Browser Companion</h1>
+    <span class="trust-pill">Read-Only &bull; Untrusted DOM</span>
+  </header>
+
+  <div id="quarantine-banner" class="quarantine-banner" role="alert"></div>
+
+  <section class="card">
+    <label for="bridge-mode">Bridge Transport</label>
+    <select id="bridge-mode">
+      <option value="native">Native Messaging (com.axx.nexus.browser)</option>
+      <option value="http">Authenticated Loopback Bridge (/axx-api/.../extract-article)</option>
+    </select>
+
+    <label for="bridge-url">Loopback Bridge URL</label>
+    <input id="bridge-url" type="text" value="http://127.0.0.1:8787/axx-api/agents/v1/nexus/maturity/extract-article" />
+
+    <label for="bearer-token">Bearer Token (session-only)</label>
+    <input id="bearer-token" type="password" placeholder="Optional for native mode; required for HTTP mode" autocomplete="off" />
+
+    <label for="origin-allowlist">Origin Allowlist (comma-separated, optional)</label>
+    <input id="origin-allowlist" type="text" placeholder="https://docs.example.org" />
+
+    <label for="question-input">Question / Extraction Focus</label>
+    <input id="question-input" type="text" placeholder="What does this page specify?" />
+
+    <div class="row">
+      <button id="btn-extract" class="primary" type="button">Extract Active Tab</button>
+      <button id="btn-send" type="button">Send to Axx</button>
+    </div>
+    <div id="status-line">Ready. Page DOM is always treated as untrusted data.</div>
+  </section>
+
+  <section class="card">
+    <label for="highlight-selector">Visual Guide Highlight Selector (Read-Only)</label>
+    <input id="highlight-selector" type="text" placeholder="e.g. h1, #submit-btn" />
+    <label for="highlight-label">Guide Step Label</label>
+    <input id="highlight-label" type="text" placeholder="Review section heading" />
+    <div class="row">
+      <button id="btn-highlight" type="button">Highlight Target</button>
+      <button id="btn-clear-highlight" type="button">Clear Highlight</button>
+    </div>
+  </section>
+
+  <section class="card" id="context-output">
+    <div class="meta-line"><span class="meta-key">Trust Flag:</span> <span id="out-untrusted">-</span></div>
+    <div class="meta-line"><span class="meta-key">Title:</span> <span id="out-title">-</span></div>
+    <div class="meta-line"><span class="meta-key">URL:</span> <span id="out-url">-</span></div>
+    <div class="meta-line"><span class="meta-key">Canonical:</span> <span id="out-canonical">-</span></div>
+    <div class="meta-line"><span class="meta-key">Author:</span> <span id="out-author">-</span></div>
+    <div class="meta-line"><span class="meta-key">Published:</span> <span id="out-published">-</span></div>
+    <div class="meta-line"><span class="meta-key">Selection:</span></div>
+    <pre id="out-selection">(none)</pre>
+    <div class="meta-line" style="margin-top: 8px;"><span class="meta-key">Sanitized Excerpt:</span></div>
+    <pre id="out-excerpt">(none)</pre>
+    <div class="meta-line" style="margin-top: 8px;"><span class="meta-key">Links:</span></div>
+    <ul id="out-links"></ul>
+  </section>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>

@@ -355,3 +355,55 @@ body.native.axx-resident[data-ui-theme] #mp-desktop :is(#mp-live-status,#mp-hist
 #mp-desktop .mp-spatial-actions button:active:not(:disabled){transform:scale(.98)}
 @media (max-width:520px){#mp-desktop #mp-widget{max-width:calc(100vw - 16px);overflow-x:hidden}}
 @media (prefers-reduced-motion:reduce){#mp-desktop #mp-spatial-stage button,#mp-desktop .mp-spatial-actions button,#mp-desktop .mp-part-label{transition:none!important;transform:none!important}}
+
+/* Section 12 Apple-inspired Spatial Liquid Obsidian & Light Surface Coherence */
+#view-magicpen{
+  --mp-spring:cubic-bezier(.16,1,.3,1);
+  --mp-hairline:color-mix(in srgb,var(--mp-ink) 14%,var(--mp-line));
+  --mp-hairline-top:color-mix(in srgb,#ffffff 24%,var(--mp-line));
+}
+body[data-ui-theme="light"] #view-magicpen{
+  --mp-ink:var(--ink,#111827);
+  --mp-muted:var(--secondary,#475569);
+  --mp-line:var(--line,#cbd5e1);
+  --mp-hairline:color-mix(in srgb,var(--ink,#111827) 14%,var(--line,#cbd5e1));
+  --mp-hairline-top:rgba(255,255,255,.78);
+}
+body[data-ui-theme="dark"] #view-magicpen{
+  --mp-muted:var(--secondary,#c3c8d4);
+}
+#mp-desktop :is(#mp-toolbar,#mp-widget,#mp-more-panel){
+  border:1px solid var(--mp-hairline);
+  border-top-color:var(--mp-hairline-top);
+}
+#mp-desktop :is(.mp-geometry-library,.mp-ranking-item,.mp-scene-picked,.mp-geometry-library-item){
+  border-color:var(--mp-hairline);
+  transition:border-color .18s var(--mp-spring),background-color .18s var(--mp-spring),box-shadow .2s var(--mp-spring);
+}
+#mp-desktop .mp-head-copy strong{
+  letter-spacing:-.018em;
+  font-weight:620;
+}
+#mp-desktop .mp-visual-flow strong{
+  font-size:13.5px;
+  letter-spacing:-.012em;
+}
+#mp-desktop #mp-toolbar button,
+#mp-desktop #mp-more-panel button,
+#mp-desktop .mp-visual-controls button,
+#mp-desktop .mp-scene button{
+  transition:background-color .16s var(--mp-spring),border-color .16s var(--mp-spring),transform .14s var(--mp-spring),box-shadow .18s var(--mp-spring);
+}
+#mp-desktop :is(.mp-geometry-library,.mp-ranking-list,.mp-scene-picked,#mp-answers){
+  min-width:0;
+  max-width:100%;
+}
+@media (prefers-reduced-motion:reduce){
+  #mp-desktop,
+  #mp-desktop *,
+  #mp-desktop *::before,
+  #mp-desktop *::after{
+    animation:none!important;
+    transition:none!important;
+  }
+}

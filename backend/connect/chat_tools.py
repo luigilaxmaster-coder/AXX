@@ -333,6 +333,45 @@ OMNIS_CHAT_TOOLS: dict[str, dict[str, Any]] = {
         'description': '[OBSERVACIÓN] Devuelve la matriz viva de salud, latencia, vigencia (TTL) y circuit breakers de capacidades.',
         'parameters': {'type': 'object', 'properties': {}, 'additionalProperties': False},
     },
+    'axx_nexus_simulate': {
+        'command_id': 'nexus.spatial.simulate',
+        'owner': 'spatial_scientific_solvers',
+        'effect_class': 'read',
+        'experimental': False,
+        'description': (
+            '[SIMULACIÓN] Ejecuta simulaciones científicas separando estrictamente FEM 2D verificado (`fem_static_linear`), '
+            'CFD Navier-Stokes 2D (`cfd_incompressible_2d`), cinemática rígida ideal (`kinematic_ideal`) y aproximaciones educativas.'
+        ),
+        'parameters': {
+            'type': 'object',
+            'properties': {
+                'discipline': {'type': 'string', 'enum': ['fem_static_linear', 'cfd_incompressible_2d', 'kinematic_ideal', 'educational_approximation']},
+                'params': {'type': 'object'},
+                'require_engineering_verified': {'type': 'boolean'},
+            },
+            'required': ['discipline', 'params'],
+            'additionalProperties': False,
+        },
+    },
+    'axx_nexus_creative': {
+        'command_id': 'nexus.creative.studio',
+        'owner': 'creative_studio',
+        'effect_class': 'write',
+        'experimental': False,
+        'description': (
+            '[ESTUDIO CREATIVO] Consulta rutas/artefactos verificados (`list_artifacts`, `select_route`) o ejecuta síntesis local PBR/storyboard '
+            'respetando aprobación explícita y guardas de pago/presupuesto.'
+        ),
+        'parameters': {
+            'type': 'object',
+            'properties': {
+                'action': {'type': 'string', 'enum': ['list_artifacts', 'select_route', 'texture_map', 'storyboard_render']},
+                'params': {'type': 'object'},
+            },
+            'required': ['action'],
+            'additionalProperties': False,
+        },
+    },
 }
 
 
@@ -803,7 +842,10 @@ def _execute_omnis_tool(
         q = str(inputs.get('query') or '').strip()
         found = nx.competitive.universal_search(q, roots=nx.competitive.allowed_roots)
         fabric = nx.competitive.query_fabric(q)
-        return {'consultative': True, 'verification': 'consultative_read', 'output': {'search': found, 'fabric': fabric}}
+        kf = getattr(omnis_runtime, 'knowledge_fabric', None)
+        kf_hits = kf.search(q, limit=10) if (kf is not None and q) else []
+        kf_graph = kf.get_related_context(query=q, limit=10) if (kf is not None and q) else {'entities': [], 'edges': [], 'related_documents': [], 'chunks': []}
+        return {'consultative': True, 'verification': 'consultative_read', 'output': {'search': found, 'fabric': fabric, 'knowledge_fabric_hits': kf_hits, 'knowledge_graph': kf_graph}}
     if tool_name == 'axx_nexus_maturity_action':
         nx = getattr(omnis_runtime, 'nexus', None) if omnis_runtime is not None else None
         mat = getattr(nx, 'maturity', None) if nx is not None else None
@@ -859,6 +901,29 @@ def _execute_omnis_tool(
                 response_text=str(p.get('response_text') or ''),
                 evidence_sources=p.get('evidence_sources') or [],
             )
+        elif cap == 'video_analyze':
+            if p.get('consent') is not True:
+                raise PermissionError('Authorized consent=True required for video analysis')
+            out = mat.analyze_authorized_video(
+                video_path=str(p.get('video_path') or ''),
+                question=str(p.get('question') or ''),
+                subtitle_cues=p.get('subtitle_cues'),
+                sample_interval_s=float(p.get('sample_interval_s', 1.0)),
+                max_frames=int(p.get('max_frames', 8)),
+            )
+        elif cap == 'translate_diff':
+            out = mat.diff_translation_entities(
+                source_text=str(p.get('source_text') or ''),
+                revised_text=str(p.get('revised_text') or p.get('translated_text') or ''),
+            )
+        elif cap == 'attention_arbitrate':
+            blocked = set(p['privacy_blocked_sources']) if isinstance(p.get('privacy_blocked_sources'), list) else None
+            out = mat.arbitrate_stimuli(
+                stimuli=p.get('stimuli') or [],
+                max_inferences_per_sec=float(p.get('max_inferences_per_sec', 2.0)),
+                window_seconds=float(p.get('window_seconds', 1.0)),
+                privacy_blocked_sources=blocked,
+            )
         else:
             raise ValueError(f'Unsupported capability: {cap}')
         return {'consultative': True, 'verification': 'maturity_engine', 'output': out}
@@ -906,6 +971,57 @@ def _execute_omnis_tool(
             return {'state': 'blocked', 'postconditions_passed': False, 'error': {'code': 'GOVERNANCE_UNAVAILABLE', 'message': 'PlatformGovernanceManager no disponible.'}}
         out = {'health': gov.health_matrix(), 'breakers': gov.list_circuit_breakers(), 'governance': gov.governance_summary()}
         return {'consultative': True, 'verification': 'health_matrix_read', 'output': out}
+    if tool_name == 'axx_nexus_simulate':
+        from backend.spatial.scientific_solvers import (
+            solve_cfd_channel_2d,
+            solve_educational_approximation,
+            solve_fem_truss_2d,
+            solve_kinematic_linkage,
+            validate_simulation_output,
+        )
+        disc = str(inputs.get('discipline') or '').strip()
+        params = dict(inputs.get('params') or {})
+        if disc == 'fem_static_linear':
+            raw = solve_fem_truss_2d(**params)
+        elif disc == 'cfd_incompressible_2d':
+            raw = solve_cfd_channel_2d(**params)
+        elif disc == 'kinematic_ideal':
+            raw = solve_kinematic_linkage(**params)
+        elif disc == 'educational_approximation':
+            raw = solve_educational_approximation(**params)
+        else:
+            raise ValueError(f'Unsupported simulation discipline: {disc}')
+        contract = validate_simulation_output(
+            raw,
+            claimed_discipline=disc,
+            require_engineering_verified=bool(inputs.get('require_engineering_verified', False)),
+        )
+        return {'consultative': True, 'verification': 'scientific_solver_contract', 'output': {**raw, 'contract_validation': contract}}
+    if tool_name == 'axx_nexus_creative':
+        cs = getattr(omnis_runtime, 'creative_studio', None) if omnis_runtime is not None else None
+        if cs is None:
+            return {'state': 'blocked', 'postconditions_passed': False, 'error': {'code': 'CREATIVE_UNAVAILABLE', 'message': 'CreativeStudioService no disponible.'}}
+        act = str(inputs.get('action') or 'list_artifacts')
+        params = dict(inputs.get('params') or {})
+        if act == 'list_artifacts':
+            return {'consultative': True, 'verification': 'artifact_store_read', 'output': {'artifacts': cs.artifacts.list_artifacts(modality=params.get('modality'))}}
+        if act == 'select_route':
+            from backend.agents.creative_studio import select_modality_route
+            out = select_modality_route(
+                params.get('providers') or cs.providers,
+                modality=str(params.get('modality') or 'texture_map'),
+                budget_usd=float(params.get('budget_usd', 0.0)),
+                allow_paid=bool(params.get('allow_paid', False)),
+                preferred_provider=params.get('preferred_provider'),
+            )
+            return {'consultative': True, 'verification': 'modality_route_selected', 'output': out}
+        if act == 'texture_map':
+            out = cs.texture_map(**params)
+            return {'consultative': False, 'verification': 'artifact_sha256_verified', 'output': out}
+        if act == 'storyboard_render':
+            out = cs.storyboard_render(**params)
+            return {'consultative': False, 'verification': 'artifact_sha256_verified', 'output': out}
+        raise ValueError(f'Unsupported creative action: {act}')
     raise KeyError(tool_name)
 
 

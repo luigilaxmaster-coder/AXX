@@ -74,6 +74,25 @@ from backend.spatial.mesh_export import export_renderer_glb
 from backend.spatial.render_jobs import export_motion_mp4, freeze_scene_at, encode_rendered_frames
 from backend.spatial.scene_document import SceneDocumentStore, validate_scene_document_v2, import_presentation_plan_v1
 from backend.spatial.offline_glb import validate_offline_glb
+from backend.spatial.scientific_solvers import (
+    ScientificSolverError,
+    solve_cfd_channel_2d,
+    solve_educational_approximation,
+    solve_fem_truss_2d,
+    solve_kinematic_linkage,
+    validate_simulation_output,
+)
+from backend.actions.clipboard_listener import Win32ClipboardListener
+from backend.agents.creative_studio import (
+    BudgetGuardError,
+    CreativeRouteError,
+    CreativeStudioError,
+    CreativeStudioService,
+    CredentialRequiredError,
+    PaymentApprovalRequiredError,
+    PermissionGuardError,
+)
+from backend.memory.knowledge_fabric import KnowledgeFabricIndex
 from backend.workspaces.browser_sessions import BrowserSessionManager
 from backend.workspaces.focus_guard import AttentionGuardian
 from backend.workspaces.leases import ResourceLeaseManager
@@ -222,8 +241,13 @@ class EvolutionHttpRuntime:
         install_global_secret_redaction_filter()
         self.lifecycle = LifecycleManagerRegistry()
         self.connectors = ConnectorCatalogAndSDK(omnis_db, allowed_roots=[self.base_dir], governance=self.governance)
+        self.knowledge_fabric = KnowledgeFabricIndex(self.base_dir / 'knowledge_fabric.db')
+        self.creative_studio = CreativeStudioService(self.base_dir / 'creative_studio')
         self.nexus = NexusCognitiveRuntime(self, allowed_roots=[self.base_dir])
         self.nexus.connector_registry = self.connectors
+        self.nexus.knowledge_fabric = self.knowledge_fabric
+        self.nexus.creative_studio = self.creative_studio
+        self.clipboard_listener = Win32ClipboardListener(opt_in=False, manager=self.nexus.maturity)
         for wid, svc in (
             ('live_guide', self.live_guide),
             ('intelligence', self.intelligence),
@@ -233,6 +257,9 @@ class EvolutionHttpRuntime:
             ('nexus', self.nexus),
             ('remote', self.remote),
             ('connectors', self.connectors),
+            ('knowledge_fabric', self.knowledge_fabric),
+            ('creative_artifacts', self.creative_studio.artifacts),
+            ('clipboard_listener', self.clipboard_listener),
             ('supervisor', self.supervisor),
             ('autopilot', self.autopilot),
             ('evolution', self.evolution),
@@ -317,9 +344,15 @@ class EvolutionHttpRuntime:
         with self.team_lock:
             for event in self.team_cancellations.values():
                 event.set()
+        try:
+            self.clipboard_listener.stop()
+        except Exception:
+            pass
         self.lifecycle.drain_and_shutdown()
         for svc in (
             self.nexus,
+            self.knowledge_fabric,
+            self.creative_studio.artifacts,
             self.governance,
             self.mutable_handoff,
             self.self_dev,
@@ -750,6 +783,62 @@ class EvolutionHTTP:
                 self.handler._send_json(200, self.rt.governance.restore_workspace_snapshot(pid, rt=self.rt))
             except KeyError as exc:
                 self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/nexus/knowledge/stats':
+            pid = str(query.get('project_id', ['default'])[0] or 'default')
+            self.handler._send_json(200, self.rt.knowledge_fabric.stats(project_id=pid))
+            return True
+        if path == '/axx-api/agents/v1/nexus/knowledge/search':
+            q_text = str(query.get('q', [''])[0] or '')
+            pid = str(query.get('project_id', ['default'])[0] or 'default')
+            mode = str(query.get('mode', ['hybrid'])[0] or 'hybrid')
+            limit = int(query.get('limit', ['10'])[0] or 10)
+            scopes_raw = query.get('scopes', [''])[0]
+            scopes = [s for s in scopes_raw.split(',') if s] if scopes_raw else None
+            kinds_raw = query.get('source_kinds', [''])[0]
+            kinds = [s for s in kinds_raw.split(',') if s] if kinds_raw else None
+            hits = self.rt.knowledge_fabric.search(
+                q_text,
+                project_id=pid,
+                allowed_scopes=scopes,
+                source_kinds=kinds,
+                mode=mode,
+                limit=limit,
+            )
+            self.handler._send_json(200, {'hits': hits})
+            return True
+        if path == '/axx-api/agents/v1/nexus/knowledge/graph':
+            q_text = query.get('q', [None])[0]
+            doc_id = query.get('doc_id', [None])[0]
+            pid = str(query.get('project_id', ['default'])[0] or 'default')
+            depth = int(query.get('depth', ['2'])[0] or 2)
+            limit = int(query.get('limit', ['20'])[0] or 20)
+            scopes_raw = query.get('scopes', [''])[0]
+            scopes = [s for s in scopes_raw.split(',') if s] if scopes_raw else None
+            res = self.rt.knowledge_fabric.get_related_context(
+                query=q_text,
+                doc_id=doc_id,
+                project_id=pid,
+                allowed_scopes=scopes,
+                depth=depth,
+                limit=limit,
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/creative/artifacts':
+            modality = query.get('modality', [None])[0]
+            self.handler._send_json(200, {'artifacts': self.rt.creative_studio.artifacts.list_artifacts(modality=modality)})
+            return True
+        if path == '/axx-api/agents/v1/nexus/maturity/clipboard/listener/status':
+            cl = self.rt.clipboard_listener
+            self.handler._send_json(200, {
+                'opt_in': cl.opt_in,
+                'running': cl.is_running,
+                'poll_cycles': cl.poll_cycles,
+                'deduplicated_count': cl.deduplicated_count,
+                'ignored_sensitive_count': cl.ignored_sensitive_count,
+                'entries': cl.list_entries(),
+            })
             return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution GET endpoint: {path}'}})
@@ -2970,6 +3059,153 @@ class EvolutionHTTP:
                     champion_id=body.get('champion_id'),
                     eval_tier=tier,
                 )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/knowledge/index':
+            try:
+                res = self.rt.knowledge_fabric.index_document(
+                    doc_id=str(body['doc_id']),
+                    source_kind=str(body['source_kind']),
+                    source_ref=str(body['source_ref']),
+                    content=str(body['content']),
+                    project_id=str(body.get('project_id') or 'default'),
+                    scope=str(body.get('scope') or 'default'),
+                    title=str(body.get('title') or ''),
+                    doc_sha256=body.get('doc_sha256'),
+                    metadata=body.get('metadata'),
+                    force=bool(body.get('force', False)),
+                )
+                self.handler._send_json(200, res)
+            except PermissionError as exc:
+                self.handler._send_json(403, {'error': {'code': 'FORBIDDEN', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/nexus/knowledge/search':
+            hits = self.rt.knowledge_fabric.search(
+                str(body['query']),
+                project_id=str(body.get('project_id') or 'default'),
+                allowed_scopes=body.get('allowed_scopes'),
+                source_kinds=body.get('source_kinds'),
+                mode=str(body.get('mode') or 'hybrid'),
+                limit=int(body.get('limit', 10)),
+            )
+            self.handler._send_json(200, {'hits': hits})
+            return True
+        if path == '/axx-api/agents/v1/nexus/knowledge/sync':
+            src_db = body.get('db_path') or self.rt.db_path
+            res = self.rt.knowledge_fabric.sync_from_neural_memory(
+                db_path=src_db,
+                project_id=str(body.get('project_id') or 'default'),
+                scope=str(body.get('scope') or 'neural_memory'),
+                prune_missing=bool(body.get('prune_missing', True)),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/knowledge/revoke':
+            res = self.rt.knowledge_fabric.revoke_scope(
+                str(body['scope']),
+                project_id=str(body.get('project_id') or 'default'),
+                reason=str(body.get('reason') or 'user_revoked'),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/creative/execute':
+            act = str(body.get('action') or '').strip()
+            params = dict(body.get('params') or {})
+            try:
+                if act == 'texture_map':
+                    res = self.rt.creative_studio.texture_map(**params)
+                elif act == 'image_edit':
+                    res = self.rt.creative_studio.image_edit(**params)
+                elif act == 'storyboard_render':
+                    res = self.rt.creative_studio.storyboard_render(**params)
+                elif act == 'image_generate':
+                    res = self.rt.creative_studio.image_generate(**params)
+                elif act == 'video_generate':
+                    res = self.rt.creative_studio.video_generate(**params)
+                else:
+                    raise ValueError(f'Unsupported creative action: {act}')
+                self.handler._send_json(200, res)
+            except (PermissionGuardError, PaymentApprovalRequiredError, CredentialRequiredError) as exc:
+                self.handler._send_json(403, {'error': {'code': exc.code, 'message': str(exc)}})
+            except (BudgetGuardError, CreativeRouteError, CreativeStudioError) as exc:
+                self.handler._send_json(400, {'error': {'code': exc.code, 'message': str(exc)}})
+            return True
+        if path == '/axx-api/spatial/v2/simulate':
+            disc = str(body.get('discipline') or '').strip()
+            params = dict(body.get('params') or {})
+            try:
+                if disc == 'fem_static_linear':
+                    raw = solve_fem_truss_2d(**params)
+                elif disc == 'cfd_incompressible_2d':
+                    raw = solve_cfd_channel_2d(**params)
+                elif disc == 'kinematic_ideal':
+                    raw = solve_kinematic_linkage(**params)
+                elif disc == 'educational_approximation':
+                    raw = solve_educational_approximation(**params)
+                else:
+                    raise ValueError(f'Unsupported simulation discipline: {disc}')
+                contract = validate_simulation_output(
+                    raw,
+                    claimed_discipline=disc,
+                    require_engineering_verified=bool(body.get('require_engineering_verified', False)),
+                )
+                self.handler._send_json(200, {**raw, 'contract_validation': contract})
+            except ScientificSolverError as exc:
+                self.handler._send_json(422, {'error': {'code': type(exc).__name__, 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/nexus/maturity/clipboard/listener/start':
+            try:
+                self.rt.clipboard_listener.start(opt_in=body.get('opt_in'))
+                self.handler._send_json(200, {
+                    'opt_in': self.rt.clipboard_listener.opt_in,
+                    'running': self.rt.clipboard_listener.is_running,
+                })
+            except PermissionError as exc:
+                self.handler._send_json(403, {'error': {'code': 'OPT_IN_REQUIRED', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/nexus/maturity/clipboard/listener/stop':
+            self.rt.clipboard_listener.stop()
+            self.handler._send_json(200, {
+                'opt_in': self.rt.clipboard_listener.opt_in,
+                'running': self.rt.clipboard_listener.is_running,
+            })
+            return True
+        if path == '/axx-api/agents/v1/nexus/maturity/clipboard/listener/purge':
+            self.rt.clipboard_listener.disable_and_purge()
+            self.handler._send_json(200, {
+                'opt_in': self.rt.clipboard_listener.opt_in,
+                'running': self.rt.clipboard_listener.is_running,
+                'entries': [],
+            })
+            return True
+        if path == '/axx-api/agents/v1/nexus/maturity/video-analyze':
+            if body.get('consent') is not True:
+                self.handler._send_json(403, {'error': {'code': 'CONSENT_REQUIRED', 'message': 'Authorized consent=True required for video analysis'}})
+                return True
+            res = self.rt.nexus.maturity.analyze_authorized_video(
+                video_path=str(body.get('video_path') or ''),
+                question=str(body.get('question') or ''),
+                subtitle_cues=body.get('subtitle_cues'),
+                sample_interval_s=float(body.get('sample_interval_s', 1.0)),
+                max_frames=int(body.get('max_frames', 8)),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/maturity/translate-diff':
+            res = self.rt.nexus.maturity.diff_translation_entities(
+                source_text=str(body.get('source_text') or ''),
+                revised_text=str(body.get('revised_text') or body.get('translated_text') or ''),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/maturity/attention/arbitrate':
+            blocked = set(body['privacy_blocked_sources']) if isinstance(body.get('privacy_blocked_sources'), list) else None
+            res = self.rt.nexus.maturity.arbitrate_stimuli(
+                stimuli=body.get('stimuli') or [],
+                max_inferences_per_sec=float(body.get('max_inferences_per_sec', 2.0)),
+                window_seconds=float(body.get('window_seconds', 1.0)),
+                privacy_blocked_sources=blocked,
+            )
             self.handler._send_json(200, res)
             return True
 

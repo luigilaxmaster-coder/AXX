@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Axx Browser Companion",
+  "version": "1.0.0",
+  "description": "Read-only active-tab context companion and non-privileged visual guide for Axx Nexus.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "sidePanel",
+    "storage",
+    "nativeMessaging"
+  ],
+  "action": {
+    "default_title": "Open Axx Browser Companion"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}

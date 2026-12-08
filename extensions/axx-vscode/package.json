@@ -1,0 +1,61 @@
+{
+  "name": "axx-vscode",
+  "displayName": "AXX Nexus Code Bridge",
+  "description": "Lightweight loopback bridge between VS Code and AXX Code Studio (/axx-api/code/v1/*) with prompt-injection guards and explicit confirmation.",
+  "version": "0.1.0",
+  "publisher": "axx-nexus",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "activationEvents": [
+    "onCommand:axx.explainSelection",
+    "onCommand:axx.inlineSuggest",
+    "onCommand:axx.previewHunks",
+    "onCommand:axx.openCodeStudio"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "axx.explainSelection",
+        "title": "AXX: Explain Selection"
+      },
+      {
+        "command": "axx.inlineSuggest",
+        "title": "AXX: Inline FIM Suggest"
+      },
+      {
+        "command": "axx.previewHunks",
+        "title": "AXX: Preview Hunks"
+      },
+      {
+        "command": "axx.openCodeStudio",
+        "title": "AXX: Open Code Studio"
+      }
+    ],
+    "configuration": {
+      "title": "AXX Nexus Code Bridge",
+      "properties": {
+        "axx.baseUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:8765",
+          "description": "Loopback AXX server base URL (127.0.0.1 or localhost only)."
+        },
+        "axx.projectId": {
+          "type": "string",
+          "default": "",
+          "description": "Registered AXX Code Studio project_id (defaults to workspace folder name)."
+        },
+        "axx.bearerToken": {
+          "type": "string",
+          "default": "",
+          "description": "Optional loopback Bearer token (if unset, prompts securely via VS Code SecretStorage)."
+        }
+      }
+    }
+  }
+}

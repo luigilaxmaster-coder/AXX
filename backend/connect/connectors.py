@@ -6,21 +6,28 @@ and strict revocation enforcement. Never fabricates live external OAuth credenti
 """
 from __future__ import annotations
 
+import base64
 import copy
 import hashlib
+import importlib.util
 import ipaddress
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import socket
 import sqlite3
+import struct
 import subprocess
+import tempfile
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any, Callable
+import zipfile
 
 from pypdf import PdfReader
 
@@ -30,12 +37,28 @@ from backend.agents.platform_governance import CircuitOpenError, SecretRedaction
 CONNECTOR_IDS_RE = re.compile(r'^[A-Za-z0-9_.:-]{2,80}$')
 FORBIDDEN_HOSTS = frozenset({'169.254.169.254', 'metadata.google.internal', 'metadata.azure.internal'})
 FORBIDDEN_SDK_SCOPES = frozenset({'security_authority', 'bypass_guardian', 'shell_unrestricted', 'system_admin', 'grant_self'})
+MECHANISM_CATEGORIES = frozenset({
+    'api_cloud',
+    'oauth',
+    'api_local',
+    'cli',
+    'ipc',
+    'native_messaging',
+    'extension',
+    'plugin',
+    'native_automation',
+    'sdk',
+    'local_files',
+    'inference_provider',
+    'unsupported',
+})
 MATURITY_STATES = frozenset({
     'CATALOG_ONLY', 'CONTRACT_READY', 'ADAPTER_IMPLEMENTED', 'CONTRACT_TESTED',
     'LIVE_READ_VERIFIED', 'LIVE_WRITE_VERIFIED', 'NATIVE_ACCEPTED', 'BLOCKED_AUTH', 'UNSUPPORTED',
 })
 READ_ONLY_OPERATIONS = frozenset({
     'read', 'search', 'read_pdf', 'extract_pages', 'read_docx', 'verify_docx', 'verify_xlsx', 'verify_pptx',
+    'office_com_probe', 'extension_status', 'code_studio_bridge', 'dxf_export_prepare', 'ifc_scene_contract',
     'list_issues', 'list_prs', 'read_pr', 'list_events', 'freebusy', 'search_vault', 'read_note',
     'list_models', 'health_check', 'probe_daemon', 'workspace_status', 'list_sessions', 'extract_authorized_dom',
     'sha256', 'compare', 'download_meta', 'list_designs', 'list_tasks', 'list_cards', 'read_messages',
@@ -47,6 +70,228 @@ READ_ONLY_OPERATIONS = frozenset({
     'read_page', 'query_db', 'cad_contract_check', 'glb_exchange_check', 'bim_metadata_check', 'probe_blender_exe',
     'parse_pr_payload',
 })
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_WIN_NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0) if os.name == 'nt' else 0
+
+
+def _subprocess_kwargs() -> dict[str, Any]:
+    return {'creationflags': _WIN_NO_WINDOW} if _WIN_NO_WINDOW else {}
+
+
+def _find_executable(names: list[str], extra_candidates: list[Path] | None = None) -> str | None:
+    for name in names:
+        hit = shutil.which(name)
+        if hit:
+            return hit
+    for cand in (extra_candidates or []):
+        try:
+            if cand.exists() and cand.is_file():
+                return str(cand)
+        except OSError:
+            continue
+    return None
+
+
+def _find_blender_exe() -> str | None:
+    candidates: list[Path] = []
+    bf_root = Path('C:/Program Files/Blender Foundation')
+    try:
+        if bf_root.exists():
+            found = sorted(bf_root.glob('Blender */blender.exe'), reverse=True)
+            candidates.extend(found)
+    except OSError:
+        pass
+    return _find_executable(['blender', 'blender.exe'], candidates)
+
+
+def _find_vscode_cli() -> str | None:
+    local_app = Path(os.environ.get('LOCALAPPDATA', str(Path.home() / 'AppData' / 'Local')))
+    return _find_executable(
+        ['code.cmd', 'code.CMD', 'code'],
+        [
+            local_app / 'Programs' / 'Microsoft VS Code' / 'bin' / 'code.CMD',
+            Path('C:/Program Files/Microsoft VS Code/bin/code.cmd'),
+        ],
+    )
+
+
+def _find_ollama_exe() -> str | None:
+    local_app = Path(os.environ.get('LOCALAPPDATA', str(Path.home() / 'AppData' / 'Local')))
+    return _find_executable(
+        ['ollama', 'ollama.exe'],
+        [local_app / 'Programs' / 'Ollama' / 'ollama.exe'],
+    )
+
+
+def _find_docker_exe() -> str | None:
+    return _find_executable(
+        ['docker', 'docker.exe'],
+        [Path('C:/Program Files/Docker/Docker/resources/bin/docker.exe')],
+    )
+
+
+def _query_winreg_progid(progid: str) -> str | None:
+    if os.name != 'nt':
+        return None
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, f'{progid}\\CLSID') as key:
+            val, _ = winreg.QueryValueEx(key, '')
+            return str(val)
+    except OSError:
+        return None
+
+
+def _probe_office_status(progid: str) -> dict[str, Any]:
+    office_dirs = [Path('C:/Program Files/Microsoft Office'), Path('C:/Program Files (x86)/Microsoft Office')]
+    dir_present = any(d.exists() for d in office_dirs)
+    clsid = _query_winreg_progid(progid)
+    win32com_ok = importlib.util.find_spec('win32com.client') is not None
+    installed = bool(clsid or dir_present)
+    return {
+        'installed': installed,
+        'status': 'installed' if installed else 'openxml_only',
+        'progid': progid,
+        'com_registered': bool(clsid),
+        'clsid': clsid,
+        'win32com_available': win32com_ok,
+        'office_install_dir_present': dir_present,
+        'openxml_ready': True,
+    }
+
+
+def _probe_installed_binary_status(spec: dict[str, Any]) -> dict[str, Any]:
+    cid = str(spec.get('id') or '')
+    cat = classify_connector_mechanism(spec)
+    if cat == 'unsupported':
+        return {'installed': False, 'status': 'unsupported_os', 'executable': None}
+    if cid == 'connect.blender':
+        exe = _find_blender_exe()
+        return {'installed': bool(exe), 'status': 'installed' if exe else 'binary_not_installed', 'executable': exe}
+    if cid == 'connect.vscode':
+        exe = _find_vscode_cli()
+        ext_manifest = _REPO_ROOT / 'extensions' / 'axx-vscode' / 'package.json'
+        return {
+            'installed': bool(exe),
+            'status': 'installed' if exe else 'cli_missing',
+            'executable': exe,
+            'extension_manifest_present': ext_manifest.exists(),
+        }
+    if cid == 'connect.ollama':
+        exe = _find_ollama_exe()
+        return {'installed': bool(exe), 'status': 'installed' if exe else 'cli_missing', 'executable': exe}
+    if cid == 'connect.docker':
+        exe = _find_docker_exe()
+        return {'installed': bool(exe), 'status': 'cli_present' if exe else 'cli_missing', 'executable': exe}
+    if cid == 'connect.word':
+        return _probe_office_status('Word.Application')
+    if cid == 'connect.excel':
+        return _probe_office_status('Excel.Application')
+    if cid == 'connect.powerpoint':
+        return _probe_office_status('PowerPoint.Application')
+    if cid == 'connect.obsidian':
+        local_app = Path(os.environ.get('LOCALAPPDATA', str(Path.home() / 'AppData' / 'Local')))
+        obs_dir = local_app / 'Obsidian'
+        obs_prog = local_app / 'Programs' / 'Obsidian'
+        exe = _find_executable(['obsidian', 'Obsidian.exe'], [obs_prog / 'Obsidian.exe', obs_dir / 'Obsidian.exe'])
+        installed = bool(exe or obs_dir.exists() or obs_prog.exists())
+        return {'installed': installed, 'status': 'installed' if installed else 'markdown_vault_only', 'executable': exe}
+    if cid == 'connect.autocad':
+        exe = _find_executable(['acad', 'acad.exe'], sorted(Path('C:/Program Files/Autodesk').glob('AutoCAD*/acad.exe')) if Path('C:/Program Files/Autodesk').exists() else [])
+        clsid = _query_winreg_progid('AutoCAD.Application')
+        installed = bool(exe or clsid)
+        return {'installed': installed, 'status': 'installed' if installed else 'binary_not_installed', 'executable': exe, 'com_registered': bool(clsid), 'contract_checks_ready': True}
+    if cid == 'connect.sketchup':
+        exe = _find_executable(['sketchup', 'SketchUp.exe'], sorted(Path('C:/Program Files/SketchUp').glob('SketchUp*/SketchUp.exe')) if Path('C:/Program Files/SketchUp').exists() else [])
+        clsid = _query_winreg_progid('SketchUp.Application')
+        installed = bool(exe or clsid)
+        return {'installed': installed, 'status': 'installed' if installed else 'binary_not_installed', 'executable': exe, 'com_registered': bool(clsid), 'contract_checks_ready': True}
+    if cid == 'connect.revit':
+        exe = _find_executable(['revit', 'Revit.exe'], sorted(Path('C:/Program Files/Autodesk').glob('Revit*/Revit.exe')) if Path('C:/Program Files/Autodesk').exists() else [])
+        clsid = _query_winreg_progid('Revit.Application')
+        installed = bool(exe or clsid)
+        return {'installed': installed, 'status': 'installed' if installed else 'binary_not_installed', 'executable': exe, 'com_registered': bool(clsid), 'contract_checks_ready': True}
+    if cid == 'connect.browser_context':
+        companion_manifest = _REPO_ROOT / 'extensions' / 'axx-browser-companion' / 'manifest.json'
+        pw_ok = importlib.util.find_spec('playwright') is not None
+        return {
+            'installed': bool(companion_manifest.exists() or pw_ok),
+            'status': 'extension_and_playwright_ready' if (companion_manifest.exists() and pw_ok) else ('playwright_ready' if pw_ok else ('extension_manifest_only' if companion_manifest.exists() else 'runtime_missing')),
+            'companion_manifest_present': companion_manifest.exists(),
+            'companion_manifest_path': str(companion_manifest),
+            'playwright_available': pw_ok,
+        }
+    if cid == 'connect.github':
+        gh_exe = _find_executable(['gh', 'gh.exe'])
+        return {'installed': bool(gh_exe), 'status': 'gh_cli_installed' if gh_exe else 'remote_oauth_service', 'executable': gh_exe}
+    if cat in ('oauth', 'api_cloud'):
+        return {'installed': False, 'status': 'remote_service', 'executable': None}
+    if cat == 'api_local':
+        return {'installed': False, 'status': 'local_service_unconfigured', 'executable': None}
+    if cat == 'local_files':
+        return {'installed': True, 'status': 'builtin_local_adapter', 'executable': None}
+    if cat == 'native_automation':
+        return {'installed': os.name == 'nt', 'status': 'windows_smtc_available' if os.name == 'nt' else 'unsupported_os', 'executable': None}
+    if cat == 'inference_provider':
+        return {'installed': True, 'status': 'provider_bridge_configured', 'executable': None}
+    return {'installed': False, 'status': cat, 'executable': None}
+
+
+def classify_connector_mechanism(spec: dict[str, Any]) -> str:
+    """Normalize any connector spec into one of the 12 authorized mechanism categories (or 'unsupported')."""
+    if not isinstance(spec, dict):
+        raise ValueError('Connector spec must be a dict')
+    if spec.get('availability') == 'unsupported' or spec.get('mechanism') == 'unsupported_os':
+        return 'unsupported'
+    explicit = spec.get('mechanism_category')
+    if explicit in MECHANISM_CATEGORIES:
+        return str(explicit)
+    mech = str(spec.get('mechanism') or '').casefold()
+    mapping = {
+        'official_rest_oauth': 'oauth',
+        'oauth': 'oauth',
+        'cloud_api_token': 'api_cloud',
+        'bot_token_cloud': 'api_cloud',
+        'api_cloud': 'api_cloud',
+        'local_http_api': 'api_local',
+        'loopback_http': 'api_local',
+        'api_local': 'api_local',
+        'local_cli': 'cli',
+        'local_vault_cli': 'cli',
+        'cli': 'cli',
+        'ipc': 'ipc',
+        'named_pipe': 'ipc',
+        'unix_socket': 'ipc',
+        'native_messaging': 'native_messaging',
+        'browser_extension': 'extension',
+        'ide_extension': 'extension',
+        'extension': 'extension',
+        'plugin': 'plugin',
+        'app_plugin': 'plugin',
+        'native_automation': 'native_automation',
+        'windows_uia_media': 'native_automation',
+        'com_automation': 'native_automation',
+        'sdk': 'sdk',
+        'sdk_extension': 'sdk',
+        'native_sdk': 'sdk',
+        'local_files': 'local_files',
+        'local_adapter': 'local_files',
+        'openxml': 'local_files',
+        'inference_provider': 'inference_provider',
+        'local_inference_http': 'inference_provider',
+        'inference_bridge': 'inference_provider',
+    }
+    if mech in mapping:
+        return mapping[mech]
+    if str(spec.get('provenance') or '').startswith('sdk'):
+        return 'sdk'
+    if spec.get('allowed_hosts'):
+        hosts = [str(h).casefold() for h in spec['allowed_hosts']]
+        if all(h in ('127.0.0.1', 'localhost') for h in hosts):
+            return 'api_local'
+        return 'api_cloud'
+    return 'local_files'
 
 
 class ConnectorConflictError(ValueError):
@@ -82,7 +327,9 @@ def build_operation_contract(spec: dict[str, Any], operation: str) -> dict[str, 
     override = OPERATION_CONTRACTS.get((cid, operation), {})
     mutating = override.get('mutating', operation not in READ_ONLY_OPERATIONS)
     req_params = list(override.get('required_params', []))
-    av = spec.get('availability', '')
+    cat = classify_connector_mechanism(spec)
+    req_oauth = bool(spec.get('requires_oauth', cat == 'oauth'))
+    local_alt = bool(spec.get('local_alternative_available', cat not in ('oauth', 'api_cloud', 'unsupported')))
     return {
         'connector_id': cid,
         'requirement_id': spec.get('requirement_id', 'SDK-CUSTOM'),
@@ -93,7 +340,10 @@ def build_operation_contract(spec: dict[str, Any], operation: str) -> dict[str, 
         'required_scopes': list(spec.get('scopes') or []),
         'allowed_hosts': list(spec.get('allowed_hosts') or []),
         'mechanism': spec.get('mechanism'),
-        'external_oauth_required': av == 'authorization_required' or (av == 'degraded' and bool(spec.get('allowed_hosts'))),
+        'mechanism_category': cat,
+        'requires_oauth': req_oauth,
+        'local_alternative_available': local_alt,
+        'external_oauth_required': req_oauth,
         'idempotent_supported': True,
         'rate_limit_rpm': int(spec.get('rate_limit_rpm', 60)),
     }
@@ -101,9 +351,10 @@ def build_operation_contract(spec: dict[str, Any], operation: str) -> dict[str, 
 
 def _maturity_stage_for(spec: dict[str, Any]) -> str:
     av = spec.get('availability', '')
-    if av == 'unsupported':
+    cat = classify_connector_mechanism(spec)
+    if av == 'unsupported' or cat == 'unsupported':
         return 'UNSUPPORTED'
-    if av == 'operational' and spec.get('mechanism') == 'local_adapter':
+    if av == 'operational' and not spec.get('requires_oauth', cat == 'oauth') and cat not in ('oauth', 'api_cloud'):
         return 'CONTRACT_TESTED'
     if av == 'connected':
         return 'CONTRACT_READY'
@@ -126,8 +377,12 @@ def _spec(
     requires_approval: bool = True,
     unsupported_reason: str | None = None,
     notes: str = '',
+    mechanism_category: str | None = None,
+    requires_oauth: bool | None = None,
+    local_alternative_available: bool | None = None,
+    bridge_mechanisms: list[str] | None = None,
 ) -> dict[str, Any]:
-    return {
+    entry: dict[str, Any] = {
         'requirement_id': req_id,
         'id': cid,
         'title': title,
@@ -143,144 +398,215 @@ def _spec(
         'version': '1.0.0',
         'provenance': 'builtin_catalog',
     }
+    if mechanism_category is not None:
+        entry['mechanism_category'] = mechanism_category
+    cat = classify_connector_mechanism(entry)
+    entry['mechanism_category'] = cat
+    entry['requires_oauth'] = bool(cat == 'oauth') if requires_oauth is None else bool(requires_oauth)
+    entry['local_alternative_available'] = (
+        bool(cat in {'api_local', 'cli', 'ipc', 'native_messaging', 'extension', 'plugin', 'native_automation', 'sdk', 'local_files', 'inference_provider'})
+        if local_alternative_available is None
+        else bool(local_alternative_available)
+    )
+    if bridge_mechanisms is not None:
+        entry['bridge_mechanisms'] = list(bridge_mechanisms)
+    binary_status = _probe_installed_binary_status(entry)
+    entry['installed_binary_status'] = binary_status
+    if cid == 'connect.blender':
+        entry['availability'] = 'operational' if binary_status.get('installed') else 'degraded'
+    return entry
 
 
 BUILTIN_CONNECTOR_SPECS: list[dict[str, Any]] = [
     _spec('C-001', 'connect.gmail', 'Gmail', 'comms.email', 'official_rest_oauth', 'authorization_required',
           ['search', 'read', 'draft', 'send'], scopes=['gmail.readonly', 'gmail.compose', 'gmail.send'],
-          allowed_hosts=['gmail.googleapis.com'], notes='OAuth token stored in DPAPI Vault; draft allowed read/write, send requires explicit grant.'),
+          allowed_hosts=['gmail.googleapis.com'], mechanism_category='oauth', requires_oauth=True, local_alternative_available=False,
+          notes='OAuth token stored in DPAPI Vault; draft allowed read/write, send requires explicit grant.'),
     _spec('C-002', 'connect.slack', 'Slack', 'comms.chat', 'official_rest_oauth', 'authorization_required',
           ['search', 'read_channel', 'draft', 'post_message'], scopes=['channels:read', 'chat:write'],
-          allowed_hosts=['slack.com', 'api.slack.com'], notes='Requires workspace OAuth token; no user impersonation.'),
+          allowed_hosts=['slack.com', 'api.slack.com'], mechanism_category='oauth', requires_oauth=True, local_alternative_available=False,
+          notes='Requires workspace OAuth token; no user impersonation.'),
     _spec('C-003', 'connect.notion', 'Notion', 'workspace.notes', 'official_rest_oauth', 'authorization_required',
           ['search', 'read_page', 'append_block', 'query_db'], scopes=['read_content', 'insert_content'],
-          allowed_hosts=['api.notion.com']),
+          allowed_hosts=['api.notion.com'], mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
     _spec('C-004', 'connect.google_calendar', 'Google Calendar', 'calendar', 'official_rest_oauth', 'authorization_required',
           ['list_events', 'freebusy', 'create_event'], scopes=['calendar.readonly', 'calendar.events'],
-          allowed_hosts=['www.googleapis.com']),
+          allowed_hosts=['www.googleapis.com'], mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
     _spec('C-005', 'connect.outlook', 'Outlook', 'comms.email', 'official_rest_oauth', 'authorization_required',
           ['search', 'read', 'draft', 'send', 'list_events'], scopes=['Mail.Read', 'Mail.Send', 'Calendars.ReadWrite'],
-          allowed_hosts=['graph.microsoft.com']),
+          allowed_hosts=['graph.microsoft.com'], mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
     _spec('C-006', 'connect.google_docs', 'Google Docs', 'office.docs', 'official_rest_oauth', 'authorization_required',
-          ['read_doc', 'create_doc', 'append_text'], scopes=['documents'], allowed_hosts=['docs.googleapis.com']),
+          ['read_doc', 'create_doc', 'append_text'], scopes=['documents'], allowed_hosts=['docs.googleapis.com'],
+          mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
     _spec('C-007', 'connect.google_sheets', 'Google Sheets', 'office.docs', 'official_rest_oauth', 'authorization_required',
-          ['read_range', 'append_rows'], scopes=['spreadsheets'], allowed_hosts=['sheets.googleapis.com']),
+          ['read_range', 'append_rows'], scopes=['spreadsheets'], allowed_hosts=['sheets.googleapis.com'],
+          mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
     _spec('C-008', 'connect.linear', 'Linear', 'project.issues', 'official_rest_oauth', 'authorization_required',
-          ['list_issues', 'create_issue', 'update_status'], scopes=['read', 'write'], allowed_hosts=['api.linear.app']),
+          ['list_issues', 'create_issue', 'update_status'], scopes=['read', 'write'], allowed_hosts=['api.linear.app'],
+          mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
     _spec('C-009', 'connect.github', 'GitHub', 'project.issues', 'official_rest_oauth', 'authorization_required',
           ['list_issues', 'list_prs', 'read_pr', 'create_comment', 'parse_pr_payload'], scopes=['repo:status', 'read:user'],
-          allowed_hosts=['api.github.com'],
+          allowed_hosts=['api.github.com'], mechanism_category='oauth', requires_oauth=True, local_alternative_available=True,
           notes='Offline PR/diff/issue payload contract parser + gh CLI status local; REST write/fetch requires GitHub OAuth.'),
     _spec('C-010', 'connect.figma', 'Figma', 'design', 'official_rest_oauth', 'authorization_required',
-          ['read_file', 'list_comments', 'post_comment'], scopes=['file_read'], allowed_hosts=['api.figma.com']),
+          ['read_file', 'list_comments', 'post_comment'], scopes=['file_read'], allowed_hosts=['api.figma.com'],
+          mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
     _spec('C-011', 'connect.pdf_reader', 'PDF Reader', 'office.docs', 'local_adapter', 'operational',
           ['read_pdf', 'extract_pages', 'create_pdf'], scopes=['workspace_read', 'workspace_write'], requires_approval=False,
+          mechanism_category='local_files', requires_oauth=False, local_alternative_available=True,
           notes='Operational locally via pypdf and DocumentStudio.'),
-    _spec('C-012', 'connect.browser_context', 'Browser Context', 'workspace.browser', 'local_adapter', 'operational',
-          ['list_sessions', 'extract_authorized_dom'], scopes=['browser_isolated'], requires_approval=False,
-          notes='Operational in isolated Playwright profiles; never scrapes unauthorized sessions.'),
+    _spec('C-012', 'connect.browser_context', 'Browser Context', 'workspace.browser', 'browser_extension', 'operational',
+          ['list_sessions', 'extract_authorized_dom', 'extension_status'], scopes=['browser_isolated'], requires_approval=False,
+          mechanism_category='extension', requires_oauth=False, local_alternative_available=True,
+          bridge_mechanisms=['extension', 'native_messaging', 'api_local'],
+          notes='Browser extension + native messaging / loopback bridge + isolated Playwright profiles; checks extensions/axx-browser-companion/manifest.json.'),
     _spec('C-013', 'connect.local_files', 'Local Files', 'storage', 'local_adapter', 'operational',
           ['read', 'sha256', 'compare', 'search'], scopes=['workspace_read'], requires_approval=False,
+          mechanism_category='local_files', requires_oauth=False, local_alternative_available=True,
           notes='Operational via ActionExecutor + UniversalSearch with root boundary enforcement.'),
     _spec('C-014', 'connect.google_drive', 'Google Drive', 'storage', 'official_rest_oauth', 'authorization_required',
-          ['search', 'download_meta', 'upload'], scopes=['drive.readonly', 'drive.file'], allowed_hosts=['www.googleapis.com']),
+          ['search', 'download_meta', 'upload'], scopes=['drive.readonly', 'drive.file'], allowed_hosts=['www.googleapis.com'],
+          mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
     _spec('C-015', 'connect.word', 'Microsoft Word', 'office.docs', 'local_adapter', 'operational',
-          ['create_docx', 'verify_docx', 'read_docx'], scopes=['workspace_write'], requires_approval=False,
-          notes='Operational via OpenXML DOCX writer/reader without requiring desktop MS Word.'),
+          ['create_docx', 'verify_docx', 'read_docx', 'office_com_probe'], scopes=['workspace_write'], requires_approval=False,
+          mechanism_category='local_files', requires_oauth=False, local_alternative_available=True,
+          notes='Operational via OpenXML DOCX writer/reader + headless Word.Application COM registration probe.'),
     _spec('C-016', 'connect.excel', 'Microsoft Excel', 'office.docs', 'local_adapter', 'operational',
-          ['create_xlsx', 'verify_xlsx', 'reconcile_csv'], scopes=['workspace_write'], requires_approval=False,
-          notes='Operational via OpenXML XLSX writer/reader and DataIntelligence.'),
+          ['create_xlsx', 'verify_xlsx', 'reconcile_csv', 'office_com_probe'], scopes=['workspace_write'], requires_approval=False,
+          mechanism_category='local_files', requires_oauth=False, local_alternative_available=True,
+          notes='Operational via OpenXML XLSX writer/reader + headless Excel.Application COM registration probe.'),
     _spec('C-017', 'connect.powerpoint', 'PowerPoint', 'office.docs', 'local_adapter', 'operational',
-          ['create_pptx', 'verify_pptx'], scopes=['workspace_write'], requires_approval=False,
-          notes='Operational via OpenXML PPTX deck builder & structural verifier.'),
+          ['create_pptx', 'verify_pptx', 'office_com_probe'], scopes=['workspace_write'], requires_approval=False,
+          mechanism_category='local_files', requires_oauth=False, local_alternative_available=True,
+          notes='Operational via OpenXML PPTX deck builder & structural verifier + headless PowerPoint.Application COM registration probe.'),
     _spec('C-018', 'connect.apple_notes', 'Apple Notes', 'workspace.notes', 'unsupported_os', 'unsupported',
-          [], unsupported_reason='macOS/AppleScript/Notes database unavailable on Windows host.'),
+          [], mechanism_category='unsupported', requires_oauth=False, local_alternative_available=False,
+          unsupported_reason='macOS/AppleScript/Notes database unavailable on Windows host.'),
     _spec('C-019', 'connect.apple_calendar', 'Apple Calendar', 'calendar', 'unsupported_os', 'unsupported',
-          [], unsupported_reason='macOS EventKit unavailable on Windows host.'),
+          [], mechanism_category='unsupported', requires_oauth=False, local_alternative_available=False,
+          unsupported_reason='macOS EventKit unavailable on Windows host.'),
     _spec('C-020', 'connect.apple_reminders', 'Apple Reminders', 'calendar', 'unsupported_os', 'unsupported',
-          [], unsupported_reason='macOS EventKit unavailable on Windows host.'),
+          [], mechanism_category='unsupported', requires_oauth=False, local_alternative_available=False,
+          unsupported_reason='macOS EventKit unavailable on Windows host.'),
     _spec('C-021', 'connect.canva', 'Canva', 'design', 'official_rest_oauth', 'authorization_required',
-          ['list_designs', 'export_asset'], scopes=['design:meta:read'], allowed_hosts=['api.canva.com']),
+          ['list_designs', 'export_asset'], scopes=['design:meta:read'], allowed_hosts=['api.canva.com'],
+          mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
     _spec('C-022', 'connect.asana', 'Asana', 'project.issues', 'official_rest_oauth', 'authorization_required',
-          ['list_tasks', 'create_task'], scopes=['default'], allowed_hosts=['app.asana.com']),
+          ['list_tasks', 'create_task'], scopes=['default'], allowed_hosts=['app.asana.com'],
+          mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
     _spec('C-023', 'connect.trello', 'Trello', 'project.issues', 'official_rest_oauth', 'authorization_required',
-          ['list_cards', 'create_card'], scopes=['read', 'write'], allowed_hosts=['api.trello.com']),
+          ['list_cards', 'create_card'], scopes=['read', 'write'], allowed_hosts=['api.trello.com'],
+          mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
     _spec('C-024', 'connect.clickup', 'ClickUp', 'project.issues', 'official_rest_oauth', 'authorization_required',
-          ['list_tasks', 'update_task'], scopes=['task:read', 'task:write'], allowed_hosts=['api.clickup.com']),
+          ['list_tasks', 'update_task'], scopes=['task:read', 'task:write'], allowed_hosts=['api.clickup.com'],
+          mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
     _spec('C-025', 'connect.todoist', 'Todoist', 'project.issues', 'official_rest_oauth', 'authorization_required',
-          ['list_tasks', 'create_task'], scopes=['data:read_write'], allowed_hosts=['api.todoist.com']),
-    _spec('C-026', 'connect.discord', 'Discord', 'comms.chat', 'official_rest_oauth', 'authorization_required',
+          ['list_tasks', 'create_task'], scopes=['data:read_write'], allowed_hosts=['api.todoist.com'],
+          mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
+    _spec('C-026', 'connect.discord', 'Discord', 'comms.chat', 'cloud_api_token', 'authorization_required',
           ['read_messages', 'send_bot_message'], scopes=['bot'], allowed_hosts=['discord.com'],
+          mechanism_category='api_cloud', requires_oauth=False, local_alternative_available=False,
           notes='Authorized bot token only; self-botting prohibited.'),
     _spec('C-027', 'connect.google_classroom', 'Google Classroom', 'workspace.education', 'official_rest_oauth', 'authorization_required',
-          ['list_courses', 'list_coursework'], scopes=['classroom.courses.readonly'], allowed_hosts=['classroom.googleapis.com']),
+          ['list_courses', 'list_coursework'], scopes=['classroom.courses.readonly'], allowed_hosts=['classroom.googleapis.com'],
+          mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
     _spec('C-028', 'connect.obsidian', 'Obsidian', 'workspace.notes', 'local_adapter', 'operational',
           ['search_vault', 'read_note', 'write_note'], scopes=['workspace_read', 'workspace_write'], requires_approval=False,
+          mechanism_category='local_files', requires_oauth=False, local_alternative_available=True,
           notes='Direct Markdown + wikilink local vault adapter under allowed workspace roots.'),
     _spec('C-029', 'connect.evernote', 'Evernote', 'workspace.notes', 'official_rest_oauth', 'authorization_required',
-          ['search_notes', 'read_note'], scopes=['read_note'], allowed_hosts=['api.evernote.com']),
+          ['search_notes', 'read_note'], scopes=['read_note'], allowed_hosts=['api.evernote.com'],
+          mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
     _spec('C-030', 'connect.airtable', 'Airtable', 'workspace.db', 'official_rest_oauth', 'authorization_required',
-          ['list_records', 'create_record'], scopes=['data.records:read', 'data.records:write'], allowed_hosts=['api.airtable.com']),
+          ['list_records', 'create_record'], scopes=['data.records:read', 'data.records:write'], allowed_hosts=['api.airtable.com'],
+          mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
     _spec('C-031', 'connect.spotify', 'Spotify', 'media', 'windows_uia_media', 'degraded',
           ['play', 'pause', 'next', 'previous', 'web_metadata'], scopes=['local_media_session'],
-          allowed_hosts=['api.spotify.com'], notes='Local Windows SMTC controls play/pause/skip; Web API search requires Spotify OAuth.'),
+          allowed_hosts=['api.spotify.com'], mechanism_category='native_automation', requires_oauth=False, local_alternative_available=True,
+          notes='Local Windows SMTC controls play/pause/skip without OAuth; optional Web API search uses Spotify OAuth.'),
     _spec('C-032', 'connect.youtube', 'YouTube', 'media', 'windows_uia_media', 'degraded',
           ['play_observed', 'data_api_search'], scopes=['youtube.readonly'], allowed_hosts=['www.googleapis.com'],
-          notes='Browser media controls active; Data API requires OAuth/API key.'),
+          mechanism_category='native_automation', requires_oauth=False, local_alternative_available=True,
+          notes='Local browser media controls active without OAuth; optional Data API requires API key/OAuth.'),
     _spec('C-033', 'connect.reddit', 'Reddit', 'comms.social', 'official_rest_oauth', 'authorization_required',
-          ['search_posts', 'read_thread'], scopes=['read'], allowed_hosts=['oauth.reddit.com']),
+          ['search_posts', 'read_thread'], scopes=['read'], allowed_hosts=['oauth.reddit.com'],
+          mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
     _spec('C-034', 'connect.x', 'X', 'comms.social', 'official_rest_oauth', 'authorization_required',
-          ['read_timeline', 'draft_post', 'publish_post'], scopes=['tweet.read', 'tweet.write'], allowed_hosts=['api.x.com']),
-    _spec('C-035', 'connect.telegram', 'Telegram', 'comms.chat', 'local_vault_cli', 'operational',
+          ['read_timeline', 'draft_post', 'publish_post'], scopes=['tweet.read', 'tweet.write'], allowed_hosts=['api.x.com'],
+          mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
+    _spec('C-035', 'connect.telegram', 'Telegram', 'comms.chat', 'cloud_api_token', 'operational',
           ['poll_updates', 'decide_operation', 'send_reply'], scopes=['telegram_bot_vault'], requires_approval=True,
-          notes='Wired through backend/telegram/service.py + EventHub.'),
-    _spec('C-036', 'connect.whatsapp', 'WhatsApp', 'comms.chat', 'official_rest_oauth', 'authorization_required',
+          mechanism_category='api_cloud', requires_oauth=False, local_alternative_available=True,
+          notes='Bot token vault wired through backend/telegram/service.py + EventHub.'),
+    _spec('C-036', 'connect.whatsapp', 'WhatsApp', 'comms.chat', 'cloud_api_token', 'authorization_required',
           ['send_template', 'receive_webhook'], scopes=['whatsapp_business_messaging'], allowed_hosts=['graph.facebook.com'],
+          mechanism_category='api_cloud', requires_oauth=False, local_alternative_available=False,
           notes='Cloud API official webhook/token only; unauthorized unofficial scraping avoided.'),
-    _spec('C-037', 'connect.autocad', 'AutoCAD', 'cad.3d', 'local_adapter', 'degraded',
-          ['dxf_export_prepare', 'cad_contract_check'], scopes=['workspace_write'],
-          notes='COM automation requires local AutoCAD installation; contract metadata + CAD geometry checks operational.'),
-    _spec('C-038', 'connect.sketchup', 'SketchUp', 'cad.3d', 'local_adapter', 'degraded',
-          ['glb_exchange_check', 'scene_bridge'], scopes=['workspace_write'],
-          notes='Offline GLB/geometry bridge operational; native SKP binary requires SketchUp SDK.'),
-    _spec('C-039', 'connect.blender', 'Blender', 'cad.3d', 'local_adapter', 'degraded',
-          ['export_glb_roundtrip', 'probe_blender_exe'], scopes=['workspace_write'],
-          notes='Offline GLB validated; physical Blender binary renders depend on installed blender.exe.'),
-    _spec('C-040', 'connect.revit', 'Revit', 'cad.3d', 'local_adapter', 'degraded',
-          ['ifc_scene_contract', 'bim_metadata_check'], scopes=['workspace_read'],
-          notes='Native Revit COM requires Autodesk Revit binary; spatial metadata validation active.'),
-    _spec('C-041', 'connect.vscode', 'VS Code', 'dev.tools', 'local_vault_cli', 'operational',
+    _spec('C-037', 'connect.autocad', 'AutoCAD', 'cad.3d', 'com_automation', 'degraded',
+          ['dxf_export_prepare', 'cad_contract_check'], scopes=['workspace_write'], requires_approval=False,
+          mechanism_category='native_automation', requires_oauth=False, local_alternative_available=True,
+          notes='COM automation requires local AutoCAD installation; offline DXF ASCII export & CAD contract validation operational.'),
+    _spec('C-038', 'connect.sketchup', 'SketchUp', 'cad.3d', 'native_sdk', 'degraded',
+          ['glb_exchange_check', 'scene_bridge'], scopes=['workspace_write'], requires_approval=False,
+          mechanism_category='sdk', requires_oauth=False, local_alternative_available=True,
+          notes='Offline GLB magic/header validation & geometry bridge operational; native SKP requires SketchUp SDK/app.'),
+    _spec('C-039', 'connect.blender', 'Blender', 'cad.3d', 'local_cli', 'degraded',
+          ['export_glb_roundtrip', 'probe_blender_exe'], scopes=['workspace_write'], requires_approval=False,
+          mechanism_category='cli', requires_oauth=False, local_alternative_available=True,
+          notes='Headless Blender CLI (`--version` and `--background --python-expr` GLB roundtrip) operational when blender.exe is installed.'),
+    _spec('C-040', 'connect.revit', 'Revit', 'cad.3d', 'com_automation', 'degraded',
+          ['ifc_scene_contract', 'bim_metadata_check'], scopes=['workspace_read'], requires_approval=False,
+          mechanism_category='native_automation', requires_oauth=False, local_alternative_available=True,
+          notes='Native Revit COM requires Autodesk Revit binary; offline IFC STEP header & BIM metadata contract checks active.'),
+    _spec('C-041', 'connect.vscode', 'VS Code', 'dev.tools', 'ide_extension', 'operational',
           ['code_studio_bridge', 'lsp_probe', 'workspace_status'], scopes=['workspace_read'], requires_approval=False,
-          notes='Local workspace files + Code Studio indexer + CLI `code` probe operational.'),
-    _spec('C-042', 'connect.docker', 'Docker', 'dev.tools', 'local_vault_cli', 'operational',
+          mechanism_category='extension', requires_oauth=False, local_alternative_available=True,
+          bridge_mechanisms=['extension', 'cli', 'api_local'],
+          notes='Local workspace files + extensions/axx-vscode + Code Studio endpoints + CLI `code` probe operational.'),
+    _spec('C-042', 'connect.docker', 'Docker', 'dev.tools', 'local_cli', 'degraded',
           ['probe_daemon', 'list_containers'], scopes=['docker_read'], requires_approval=False,
-          notes='Local Docker CLI probe; daemon availability depends on Docker Desktop running.'),
-    _spec('C-043', 'connect.vercel', 'Vercel', 'infra', 'official_rest_oauth', 'authorization_required',
-          ['list_deployments', 'get_logs'], scopes=['read'], allowed_hosts=['api.vercel.com']),
-    _spec('C-044', 'connect.supabase', 'Supabase', 'infra', 'official_rest_oauth', 'authorization_required',
-          ['list_projects', 'read_schema'], scopes=['projects:read'], allowed_hosts=['api.supabase.com']),
-    _spec('C-045', 'connect.cloudflare', 'Cloudflare', 'infra', 'official_rest_oauth', 'authorization_required',
-          ['list_zones', 'worker_status'], scopes=['zone:read'], allowed_hosts=['api.cloudflare.com']),
-    _spec('C-046', 'connect.n8n', 'n8n', 'automation', 'official_rest_oauth', 'authorization_required',
-          ['list_workflows', 'trigger_webhook'], scopes=['workflow:read', 'workflow:execute'], allowed_hosts=['localhost', '127.0.0.1']),
-    _spec('C-047', 'connect.home_assistant', 'Home Assistant', 'iot', 'official_rest_oauth', 'authorization_required',
-          ['get_states', 'call_service'], scopes=['state:read', 'service:call'], allowed_hosts=['localhost', '127.0.0.1']),
+          mechanism_category='cli', requires_oauth=False, local_alternative_available=False,
+          notes='Local Docker CLI probe; honestly reports cli_missing or daemon_stopped when unavailable.'),
+    _spec('C-043', 'connect.vercel', 'Vercel', 'infra', 'cloud_api_token', 'authorization_required',
+          ['list_deployments', 'get_logs'], scopes=['read'], allowed_hosts=['api.vercel.com'],
+          mechanism_category='api_cloud', requires_oauth=False, local_alternative_available=False),
+    _spec('C-044', 'connect.supabase', 'Supabase', 'infra', 'cloud_api_token', 'authorization_required',
+          ['list_projects', 'read_schema'], scopes=['projects:read'], allowed_hosts=['api.supabase.com'],
+          mechanism_category='api_cloud', requires_oauth=False, local_alternative_available=False),
+    _spec('C-045', 'connect.cloudflare', 'Cloudflare', 'infra', 'cloud_api_token', 'authorization_required',
+          ['list_zones', 'worker_status'], scopes=['zone:read'], allowed_hosts=['api.cloudflare.com'],
+          mechanism_category='api_cloud', requires_oauth=False, local_alternative_available=False),
+    _spec('C-046', 'connect.n8n', 'n8n', 'automation', 'local_http_api', 'degraded',
+          ['list_workflows', 'trigger_webhook'], scopes=['workflow:read', 'workflow:execute'], allowed_hosts=['localhost', '127.0.0.1'],
+          mechanism_category='api_local', requires_oauth=False, local_alternative_available=True,
+          notes='Local loopback n8n HTTP/webhook API; never classified as cloud OAuth.'),
+    _spec('C-047', 'connect.home_assistant', 'Home Assistant', 'iot', 'local_http_api', 'degraded',
+          ['get_states', 'call_service'], scopes=['state:read', 'service:call'], allowed_hosts=['localhost', '127.0.0.1'],
+          mechanism_category='api_local', requires_oauth=False, local_alternative_available=True,
+          notes='Local loopback Home Assistant REST API; never classified as cloud OAuth.'),
     _spec('C-048', 'connect.teams', 'Teams', 'comms.chat', 'official_rest_oauth', 'authorization_required',
-          ['list_chats', 'post_message'], scopes=['Chat.ReadWrite'], allowed_hosts=['graph.microsoft.com']),
+          ['list_chats', 'post_message'], scopes=['Chat.ReadWrite'], allowed_hosts=['graph.microsoft.com'],
+          mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
     _spec('C-049', 'connect.dropbox', 'Dropbox', 'storage', 'official_rest_oauth', 'authorization_required',
-          ['list_folder', 'download_meta'], scopes=['files.metadata.read'], allowed_hosts=['api.dropboxapi.com']),
+          ['list_folder', 'download_meta'], scopes=['files.metadata.read'], allowed_hosts=['api.dropboxapi.com'],
+          mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
     _spec('C-050', 'connect.zoom', 'Zoom', 'comms.meetings', 'official_rest_oauth', 'authorization_required',
-          ['list_meetings', 'read_transcript'], scopes=['meeting:read', 'recording:read'], allowed_hosts=['api.zoom.us']),
+          ['list_meetings', 'read_transcript'], scopes=['meeting:read', 'recording:read'], allowed_hosts=['api.zoom.us'],
+          mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
     _spec('C-051', 'connect.onedrive', 'OneDrive', 'storage', 'official_rest_oauth', 'authorization_required',
-          ['list_children', 'download_meta'], scopes=['Files.Read'], allowed_hosts=['graph.microsoft.com']),
-    _spec('C-052', 'connect.ollama', 'Ollama', 'llm', 'local_vault_cli', 'operational',
+          ['list_children', 'download_meta'], scopes=['Files.Read'], allowed_hosts=['graph.microsoft.com'],
+          mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
+    _spec('C-052', 'connect.ollama', 'Ollama', 'llm', 'local_inference_http', 'operational',
           ['list_models', 'health_check'], scopes=['loopback_ollama'], requires_approval=False,
-          allowed_hosts=['127.0.0.1', 'localhost'], notes='Wired through backend/ollama_models.py and InferenceRouter.'),
-    _spec('C-053', 'connect.claude', 'Claude', 'llm', 'official_rest_oauth', 'operational',
+          allowed_hosts=['127.0.0.1', 'localhost'], mechanism_category='inference_provider', requires_oauth=False, local_alternative_available=True,
+          notes='Loopback Ollama HTTP probe (/api/tags, /api/ps) bypassing proxy; gracefully reports daemon_stopped when serve is off.'),
+    _spec('C-053', 'connect.claude', 'Claude', 'llm', 'inference_bridge', 'operational',
           ['subscription_status', 'infer'], scopes=['claude_connect'], allowed_hosts=['api.anthropic.com'],
+          mechanism_category='inference_provider', requires_oauth=False, local_alternative_available=True,
           notes='Subscription/API bridge present in backend/connect/claude_project.py & provider.py.'),
-    _spec('C-054', 'connect.chatgpt', 'ChatGPT', 'llm', 'official_rest_oauth', 'operational',
+    _spec('C-054', 'connect.chatgpt', 'ChatGPT', 'llm', 'inference_bridge', 'operational',
           ['subscription_status', 'infer'], scopes=['codex_connect'], allowed_hosts=['api.openai.com', 'chatgpt.com'],
+          mechanism_category='inference_provider', requires_oauth=False, local_alternative_available=True,
           notes='Subscription/API bridge present in backend/connect/codex_project.py & provider.py.'),
 ]
 
@@ -352,11 +678,16 @@ class ConnectorCatalogAndSDK:
                         (cid, json.dumps(spec, ensure_ascii=False), spec['availability'], time.time()),
                     )
                 else:
-                    # Preserve user-revoked/connected availability while merging new catalog operations cleanly
-                    cur_status = existing['status'] if not existing['revoked'] else 'revoked'
+                    # Preserve user-revoked/connected availability while merging updated catalog taxonomy cleanly
+                    if existing['revoked']:
+                        cur_status = 'revoked'
+                    elif existing['status'] == 'connected':
+                        cur_status = 'connected'
+                    else:
+                        cur_status = spec['availability']
                     self._db.execute(
-                        'UPDATE nexus_connectors_state SET manifest_json=?, updated_at=? WHERE connector_id=?',
-                        (json.dumps({**spec, 'availability': cur_status}, ensure_ascii=False), time.time(), cid),
+                        'UPDATE nexus_connectors_state SET manifest_json=?, status=?, updated_at=? WHERE connector_id=?',
+                        (json.dumps({**spec, 'availability': cur_status}, ensure_ascii=False), cur_status, time.time(), cid),
                     )
 
     def _restore_sdk(self) -> None:
@@ -382,6 +713,10 @@ class ConnectorCatalogAndSDK:
             out = {}
             for cid, spec in self._specs.items():
                 row = copy.deepcopy(spec)
+                row.setdefault('mechanism_category', classify_connector_mechanism(row))
+                row.setdefault('requires_oauth', row['mechanism_category'] == 'oauth')
+                row.setdefault('local_alternative_available', row['mechanism_category'] not in ('oauth', 'api_cloud', 'unsupported'))
+                row.setdefault('installed_binary_status', _probe_installed_binary_status(row))
                 row.setdefault('maturity_stage', _maturity_stage_for(row))
                 row.setdefault('rate_limit_rpm', 60)
                 out[cid] = row
@@ -448,7 +783,11 @@ class ConnectorCatalogAndSDK:
             'id': cid,
             'title': str(manifest['title']),
             'family': str(manifest['family']),
-            'mechanism': 'sdk_extension',
+            'mechanism': str(manifest.get('mechanism') or 'sdk_extension'),
+            'mechanism_category': manifest.get('mechanism_category') if manifest.get('mechanism_category') in MECHANISM_CATEGORIES else 'sdk',
+            'requires_oauth': bool(manifest.get('requires_oauth', False)),
+            'local_alternative_available': bool(manifest.get('local_alternative_available', True)),
+            'installed_binary_status': {'installed': True, 'status': 'sdk_registered', 'executable': None},
             'availability': 'operational',
             'operations': list(manifest['operations']),
             'scopes': list(manifest.get('scopes') or []),
@@ -751,6 +1090,8 @@ class ConnectorCatalogAndSDK:
                     'pending_oauth_scopes': spec.get('scopes') or [],
                     'allowed_hosts': spec.get('allowed_hosts') or [],
                     'mechanism': spec.get('mechanism'),
+                    'mechanism_category': contract['mechanism_category'],
+                    'requires_oauth': contract['requires_oauth'],
                 }
             elif contract['requires_approval'] and not approved:
                 blocker = {'reason': 'APPROVAL_REQUIRED', 'operation': operation}
@@ -775,8 +1116,15 @@ class ConnectorCatalogAndSDK:
         local_builtin_ops = {
             ('connect.github', 'parse_pr_payload'),
         }
+        local_builtin_connectors = {
+            'connect.obsidian', 'connect.pdf_reader', 'connect.local_files',
+            'connect.vscode', 'connect.docker', 'connect.blender', 'connect.ollama',
+            'connect.word', 'connect.excel', 'connect.powerpoint',
+            'connect.autocad', 'connect.sketchup', 'connect.revit',
+            'connect.browser_context', 'connect.n8n', 'connect.home_assistant',
+        }
         is_local_builtin = (
-            connector_id in ('connect.obsidian', 'connect.pdf_reader', 'connect.local_files', 'connect.vscode', 'connect.docker')
+            connector_id in local_builtin_connectors
             or connector_id in self._sdk_handlers
             or (connector_id, operation) in local_builtin_ops
         )
@@ -913,14 +1261,43 @@ class ConnectorCatalogAndSDK:
             self._audit(connector_id, operation, 'succeeded', {'pages': len(reader.pages)})
             return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out})
 
-        if connector_id in ('connect.vscode', 'connect.docker') and operation in ('workspace_status', 'probe_daemon'):
-            exe = 'code' if connector_id == 'connect.vscode' else 'docker'
-            args = ['--version']
-            try:
-                proc = subprocess.run([exe, *args], capture_output=True, text=True, timeout=3, check=False)
-                out = {'executable': exe, 'available': proc.returncode == 0, 'output': (proc.stdout or proc.stderr).strip()[:200]}
-            except (OSError, subprocess.TimeoutExpired) as exc:
-                out = {'executable': exe, 'available': False, 'error': type(exc).__name__}
+        if connector_id == 'connect.vscode' and operation in ('workspace_status', 'lsp_probe', 'code_studio_bridge'):
+            out = self._exec_vscode(operation, params)
+            self._audit(connector_id, operation, 'succeeded', out)
+            return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out})
+
+        if connector_id == 'connect.docker' and operation in ('probe_daemon', 'list_containers'):
+            out = self._exec_docker(operation)
+            self._audit(connector_id, operation, 'succeeded', out)
+            return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out})
+
+        if connector_id == 'connect.blender' and operation in ('probe_blender_exe', 'export_glb_roundtrip'):
+            out = self._exec_blender(operation, params)
+            self._audit(connector_id, operation, 'succeeded', out)
+            return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out})
+
+        if connector_id == 'connect.ollama' and operation in ('health_check', 'list_models'):
+            out = self._exec_ollama(operation, params)
+            self._audit(connector_id, operation, 'succeeded', out)
+            return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out})
+
+        if connector_id in ('connect.word', 'connect.excel', 'connect.powerpoint') and operation in ('office_com_probe', 'verify_docx', 'verify_xlsx', 'verify_pptx'):
+            out = self._exec_office(connector_id, operation, params)
+            self._audit(connector_id, operation, 'succeeded', out)
+            return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out})
+
+        if connector_id in ('connect.autocad', 'connect.sketchup', 'connect.revit'):
+            out = self._exec_cad_bim(connector_id, operation, params)
+            self._audit(connector_id, operation, 'succeeded', out)
+            return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out})
+
+        if connector_id == 'connect.browser_context' and operation in ('list_sessions', 'extract_authorized_dom', 'extension_status'):
+            out = self._exec_browser_context(operation, params)
+            self._audit(connector_id, operation, 'succeeded', out)
+            return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out})
+
+        if connector_id in ('connect.n8n', 'connect.home_assistant') and self._http_transport is None:
+            out = self._exec_api_local(connector_id, operation, params)
             self._audit(connector_id, operation, 'succeeded', out)
             return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out})
 
@@ -938,6 +1315,350 @@ class ConnectorCatalogAndSDK:
             return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': sanitized})
 
         raise PermissionError(f'TRANSPORT_NOT_CONNECTED: {connector_id}.{operation}')
+
+    def _guard_path(self, p_str: str, must_exist: bool = True) -> Path:
+        target = Path(p_str).resolve(strict=must_exist)
+        if self.allowed_roots and not any(target == r or r in target.parents for r in self.allowed_roots):
+            raise PermissionError(f'Path outside allowed roots: {target}')
+        return target
+
+    def _exec_blender(self, operation: str, params: dict[str, Any]) -> dict[str, Any]:
+        exe = _find_blender_exe()
+        if not exe:
+            return {'executable': None, 'available': False, 'status': 'binary_not_installed', 'requires_oauth': False}
+        if operation == 'probe_blender_exe':
+            try:
+                proc = subprocess.run([exe, '--version'], capture_output=True, text=True, timeout=10, check=False, **_subprocess_kwargs())
+                ver_text = (proc.stdout or proc.stderr).strip()
+                return {
+                    'executable': exe,
+                    'available': proc.returncode == 0,
+                    'status': 'operational' if proc.returncode == 0 else 'probe_failed',
+                    'version_output': ver_text[:300],
+                    'requires_oauth': False,
+                }
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                return {'executable': exe, 'available': False, 'status': 'probe_failed', 'error': type(exc).__name__, 'requires_oauth': False}
+
+        # export_glb_roundtrip: headless Blender export + re-import + GLB header check
+        custom_out = params.get('output_path')
+        tmp_dir: tempfile.TemporaryDirectory[str] | None = None
+        try:
+            if custom_out:
+                target_glb = self._guard_path(str(custom_out), must_exist=False)
+            else:
+                tmp_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+                target_glb = Path(tmp_dir.name) / 'axx_roundtrip.glb'
+            py_expr = (
+                "import bpy, os, pathlib; "
+                "p = pathlib.Path(os.environ['AXX_GLB_TARGET']); "
+                "p.parent.mkdir(parents=True, exist_ok=True); "
+                "bpy.ops.wm.read_factory_settings(use_empty=False); "
+                "bpy.ops.export_scene.gltf(filepath=str(p), export_format='GLB'); "
+                "bpy.ops.wm.read_factory_settings(use_empty=True); "
+                "bpy.ops.import_scene.gltf(filepath=str(p)); "
+                "meshes = [o.name for o in bpy.data.objects if o.type == 'MESH']; "
+                "print('AXX_GLB_ROUNDTRIP', len(meshes), p.stat().st_size)"
+            )
+            env = {**os.environ, 'AXX_GLB_TARGET': str(target_glb)}
+            proc = subprocess.run(
+                [exe, '--background', '--factory-startup', '--python-expr', py_expr],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+                **_subprocess_kwargs(),
+            )
+            raw = target_glb.read_bytes() if target_glb.exists() else b''
+            valid_glb = len(raw) >= 12 and raw[:4] == b'glTF'
+            glb_version, glb_len = struct.unpack('<II', raw[4:12]) if len(raw) >= 12 else (0, 0)
+            marker_ok = 'AXX_GLB_ROUNDTRIP' in (proc.stdout or '')
+            return {
+                'executable': exe,
+                'available': proc.returncode == 0 and valid_glb and marker_ok,
+                'status': 'operational' if (proc.returncode == 0 and valid_glb and marker_ok) else 'roundtrip_failed',
+                'roundtrip_verified': bool(proc.returncode == 0 and valid_glb and marker_ok and glb_len == len(raw)),
+                'magic': raw[:4].decode('ascii', errors='replace') if len(raw) >= 4 else '',
+                'glb_version': glb_version,
+                'byte_length': len(raw),
+                'output_path': str(target_glb) if custom_out else None,
+                'requires_oauth': False,
+            }
+        finally:
+            if tmp_dir is not None:
+                tmp_dir.cleanup()
+
+    def _exec_vscode(self, operation: str, params: dict[str, Any]) -> dict[str, Any]:
+        exe = _find_vscode_cli()
+        ext_pkg_path = _REPO_ROOT / 'extensions' / 'axx-vscode' / 'package.json'
+        ext_data: dict[str, Any] = {}
+        if ext_pkg_path.exists():
+            try:
+                ext_data = json.loads(ext_pkg_path.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                ext_data = {}
+        commands = [c.get('command') for c in (ext_data.get('contributes', {}).get('commands') or []) if isinstance(c, dict)]
+        cli_ok = False
+        ver_out = ''
+        if exe:
+            try:
+                proc = subprocess.run([exe, '--version'], capture_output=True, text=True, timeout=5, check=False, **_subprocess_kwargs())
+                cli_ok = proc.returncode == 0
+                ver_out = (proc.stdout or proc.stderr).strip()[:200]
+            except (OSError, subprocess.TimeoutExpired):
+                cli_ok = False
+
+        ws_info: dict[str, Any] = {}
+        if params.get('workspace_path'):
+            ws_dir = self._guard_path(str(params['workspace_path']), must_exist=True)
+            entries = sorted(p.name for p in ws_dir.iterdir())[:50] if ws_dir.is_dir() else []
+            ws_info = {'workspace_path': str(ws_dir), 'entries': entries, 'entry_count': len(entries)}
+
+        if operation == 'code_studio_bridge':
+            return {
+                'executable': exe,
+                'cli_available': cli_ok,
+                'extension_manifest_present': ext_pkg_path.exists(),
+                'extension_manifest_path': str(ext_pkg_path),
+                'extension_name': ext_data.get('name'),
+                'extension_version': ext_data.get('version'),
+                'engines_vscode': (ext_data.get('engines') or {}).get('vscode'),
+                'commands': commands,
+                'endpoints': [
+                    '/axx-api/code/v1/fim-suggest',
+                    '/axx-api/code/v1/hunk-preview',
+                    '/axx-api/code/v1/context/build',
+                ],
+                'workspace': ws_info,
+                'requires_oauth': False,
+            }
+        if operation == 'lsp_probe':
+            lsp_tools = {name: _find_executable([name]) for name in ('python', 'node', 'pyright-langserver', 'typescript-language-server', 'rust-analyzer')}
+            return {
+                'executable': exe,
+                'cli_available': cli_ok,
+                'extension_manifest_present': ext_pkg_path.exists(),
+                'detected_language_tools': {k: v for k, v in lsp_tools.items() if v},
+                'workspace': ws_info,
+                'requires_oauth': False,
+            }
+        return {
+            'executable': exe,
+            'available': cli_ok,
+            'status': 'installed' if cli_ok else ('cli_missing' if not exe else 'probe_failed'),
+            'version_output': ver_out,
+            'extension_manifest_present': ext_pkg_path.exists(),
+            'extension_name': ext_data.get('name'),
+            'extension_commands': commands,
+            'workspace': ws_info,
+            'requires_oauth': False,
+        }
+
+    def _exec_docker(self, operation: str) -> dict[str, Any]:
+        exe = _find_docker_exe()
+        if not exe:
+            out: dict[str, Any] = {'executable': 'docker', 'available': False, 'status': 'cli_missing', 'requires_oauth': False}
+            if operation == 'list_containers':
+                out['containers'] = []
+            return out
+        cmd = [exe, 'info', '--format', '{{.ServerVersion}}'] if operation == 'probe_daemon' else [exe, 'ps', '--format', '{{json .}}']
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=4, check=False, **_subprocess_kwargs())
+            if proc.returncode != 0:
+                out = {'executable': exe, 'available': False, 'status': 'daemon_stopped', 'detail': (proc.stderr or proc.stdout).strip()[:200], 'requires_oauth': False}
+                if operation == 'list_containers':
+                    out['containers'] = []
+                return out
+            raw = proc.stdout.strip()
+            if operation == 'list_containers':
+                containers = [json.loads(line) for line in raw.splitlines() if line.strip()]
+                return {'executable': exe, 'available': True, 'status': 'running', 'containers': containers, 'requires_oauth': False}
+            return {'executable': exe, 'available': True, 'status': 'running', 'server_version': raw[:100], 'requires_oauth': False}
+        except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
+            out = {'executable': exe, 'available': False, 'status': 'daemon_stopped', 'error': type(exc).__name__, 'requires_oauth': False}
+            if operation == 'list_containers':
+                out['containers'] = []
+            return out
+
+    def _exec_ollama(self, operation: str, params: dict[str, Any]) -> dict[str, Any]:
+        base_url = str(params.get('base_url') or 'http://127.0.0.1:11434').rstrip('/')
+        self._validate_url_ssrf(base_url, ['127.0.0.1', 'localhost'])
+        timeout = max(0.2, min(float(params.get('timeout', 1.5)), 5.0))
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        exe = _find_ollama_exe()
+
+        def _fetch_json(path_suffix: str) -> dict[str, Any]:
+            req = urllib.request.Request(f'{base_url}{path_suffix}', headers={'User-Agent': 'AXX-Nexus-Ollama/1.0'})
+            with opener.open(req, timeout=timeout) as resp:
+                return json.loads(resp.read(1_048_576).decode('utf-8', errors='replace'))
+
+        try:
+            tags = _fetch_json('/api/tags')
+            models = [str(m.get('name') or '') for m in (tags.get('models') or []) if isinstance(m, dict)]
+            if operation == 'list_models':
+                return {'status': 'running', 'daemon_running': True, 'binary_installed': bool(exe), 'executable': exe, 'base_url': base_url, 'models': models, 'requires_oauth': False}
+            ps_data = _fetch_json('/api/ps')
+            return {
+                'status': 'running',
+                'daemon_running': True,
+                'binary_installed': bool(exe),
+                'executable': exe,
+                'base_url': base_url,
+                'models_count': len(models),
+                'running_models': ps_data.get('models') or [],
+                'requires_oauth': False,
+            }
+        except (OSError, urllib.error.URLError, TimeoutError, ValueError) as exc:
+            out: dict[str, Any] = {
+                'status': 'daemon_stopped',
+                'daemon_running': False,
+                'binary_installed': bool(exe),
+                'executable': exe,
+                'base_url': base_url,
+                'requires_oauth': False,
+                'error': str(getattr(exc, 'reason', exc))[:200],
+            }
+            if operation == 'list_models':
+                out['models'] = []
+            return out
+
+    def _exec_office(self, connector_id: str, operation: str, params: dict[str, Any]) -> dict[str, Any]:
+        progids = {
+            'connect.word': ('Word.Application', 'word/'),
+            'connect.excel': ('Excel.Application', 'xl/'),
+            'connect.powerpoint': ('PowerPoint.Application', 'ppt/'),
+        }
+        progid, zip_prefix = progids[connector_id]
+        com_status = _probe_office_status(progid)
+        if operation == 'office_com_probe':
+            return {**com_status, 'openxml_operational': True, 'requires_oauth': False}
+        if params.get('path'):
+            target = self._guard_path(str(params['path']), must_exist=True)
+            with zipfile.ZipFile(target, 'r') as zf:
+                names = zf.namelist()
+                valid_openxml = '[Content_Types].xml' in names and any(n.startswith(zip_prefix) for n in names)
+            return {'path': str(target), 'valid_openxml': valid_openxml, 'entries': len(names), 'com_status': com_status, 'requires_oauth': False}
+        return {'openxml_operational': True, 'com_status': com_status, 'requires_oauth': False}
+
+    def _exec_cad_bim(self, connector_id: str, operation: str, params: dict[str, Any]) -> dict[str, Any]:
+        bin_status = _probe_installed_binary_status({'id': connector_id, 'mechanism_category': 'sdk' if connector_id == 'connect.sketchup' else 'native_automation'})
+        if connector_id == 'connect.autocad':
+            dxf_text = str(params.get('dxf_text') or '')
+            if not dxf_text and params.get('path'):
+                dxf_text = self._guard_path(str(params['path']), must_exist=True).read_text(encoding='utf-8', errors='replace')
+            lines = [ln.strip() for ln in dxf_text.splitlines()] if dxf_text else []
+            sections = [lines[i + 1] for i in range(len(lines) - 1) if lines[i] == '2' and i >= 1 and lines[i - 1] == 'SECTION']
+            valid_dxf = bool(dxf_text) and 'SECTION' in lines and 'ENTITIES' in lines and 'EOF' in lines
+            entity_count = sum(1 for i in range(len(lines) - 1) if lines[i] == '0' and lines[i + 1] in {'LINE', 'CIRCLE', 'ARC', 'LWPOLYLINE', 'POLYLINE', 'INSERT', 'TEXT', 'MTEXT'})
+            return {
+                'binary_status': bin_status['status'],
+                'installed': bin_status['installed'],
+                'requires_oauth': False,
+                'operation': operation,
+                'valid_dxf': valid_dxf,
+                'sections': sections,
+                'entity_count': entity_count,
+            }
+        if connector_id == 'connect.sketchup':
+            raw = b''
+            if params.get('path'):
+                raw = self._guard_path(str(params['path']), must_exist=True).read_bytes()
+            elif params.get('glb_base64'):
+                raw = base64.b64decode(str(params['glb_base64']))
+            valid_glb = False
+            magic = ''
+            version = 0
+            declared_len = 0
+            if len(raw) >= 12:
+                m_bytes, version, declared_len = struct.unpack('<4sII', raw[:12])
+                magic = m_bytes.decode('ascii', errors='replace')
+                valid_glb = m_bytes == b'glTF' and version == 2 and declared_len == len(raw)
+            return {
+                'binary_status': bin_status['status'],
+                'installed': bin_status['installed'],
+                'requires_oauth': False,
+                'operation': operation,
+                'valid_glb': valid_glb,
+                'magic': magic,
+                'version': version,
+                'byte_length': len(raw),
+                'declared_length': declared_len,
+            }
+        # connect.revit
+        ifc_text = str(params.get('ifc_text') or '')
+        if not ifc_text and params.get('path'):
+            ifc_text = self._guard_path(str(params['path']), must_exist=True).read_text(encoding='utf-8', errors='replace')
+        schema_m = re.search(r"FILE_SCHEMA\s*\(\s*\(\s*'([^']+)'", ifc_text, re.IGNORECASE)
+        name_m = re.search(r"FILE_NAME\s*\(\s*'([^']*)'", ifc_text, re.IGNORECASE)
+        valid_ifc = ('ISO-10303-21;' in ifc_text) and ('END-ISO-10303-21;' in ifc_text) and bool(schema_m)
+        entity_count = len(re.findall(r'^\s*#\d+\s*=\s*IFC[A-Z0-9_]+\s*\(', ifc_text, re.MULTILINE | re.IGNORECASE))
+        return {
+            'binary_status': bin_status['status'],
+            'installed': bin_status['installed'],
+            'requires_oauth': False,
+            'operation': operation,
+            'valid_ifc': valid_ifc,
+            'schema': schema_m.group(1) if schema_m else '',
+            'file_name': name_m.group(1) if name_m else '',
+            'entity_count': entity_count,
+        }
+
+    def _exec_browser_context(self, operation: str, params: dict[str, Any]) -> dict[str, Any]:
+        companion_manifest = _REPO_ROOT / 'extensions' / 'axx-browser-companion' / 'manifest.json'
+        manifest_data: dict[str, Any] = {}
+        if companion_manifest.exists():
+            try:
+                manifest_data = json.loads(companion_manifest.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                manifest_data = {}
+        pw_ok = importlib.util.find_spec('playwright') is not None
+        out: dict[str, Any] = {
+            'mechanism_category': 'extension',
+            'bridge_mechanisms': ['extension', 'native_messaging', 'api_local'],
+            'companion_manifest_present': companion_manifest.exists(),
+            'companion_manifest_path': str(companion_manifest),
+            'companion_name': manifest_data.get('name'),
+            'manifest_version': manifest_data.get('manifest_version'),
+            'playwright_available': pw_ok,
+            'requires_oauth': False,
+        }
+        if operation == 'list_sessions':
+            out['sessions'] = []
+        elif operation == 'extract_authorized_dom' and params.get('html') is not None:
+            sanitized = inspect_and_sanitize_untrusted_text(str(params['html']))
+            out['sanitized_dom'] = sanitized['sanitized_text'][:16000]
+            out['injection_flagged'] = bool(sanitized.get('flagged'))
+        return out
+
+    def _exec_api_local(self, connector_id: str, operation: str, params: dict[str, Any]) -> dict[str, Any]:
+        default_urls = {
+            'connect.n8n': 'http://127.0.0.1:5678/healthz',
+            'connect.home_assistant': 'http://127.0.0.1:8123/api/',
+        }
+        target_url = str(params.get('url') or default_urls[connector_id])
+        self._validate_url_ssrf(target_url, ['localhost', '127.0.0.1'])
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            req = urllib.request.Request(target_url, headers={'User-Agent': 'AXX-Nexus-LocalAPI/1.0'})
+            with opener.open(req, timeout=1.0) as resp:
+                return {
+                    'status': 'running',
+                    'daemon_running': True,
+                    'http_status': getattr(resp, 'status', 200),
+                    'base_url': target_url,
+                    'mechanism_category': 'api_local',
+                    'requires_oauth': False,
+                }
+        except (OSError, urllib.error.URLError, TimeoutError) as exc:
+            return {
+                'status': 'daemon_stopped',
+                'daemon_running': False,
+                'base_url': target_url,
+                'mechanism_category': 'api_local',
+                'requires_oauth': False,
+                'error': str(getattr(exc, 'reason', exc))[:200],
+            }
 
     def _audit(self, connector_id: str, operation: str, status: str, detail: dict[str, Any]) -> None:
         with self._lock, self._db:

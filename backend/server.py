@@ -1114,6 +1114,21 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                             except Exception:
                                 LOG.debug('Tool continuation failed; falling back to receipt summary', exc_info=True)
                                 break
+                    auto_verification = None
+                    if (omnis_rt is not None and getattr(getattr(omnis_rt, 'nexus', None), 'maturity', None) is not None
+                            and envelope.get('task') == 'chat' and isinstance(message.get('content'), str)
+                            and message['content'].strip()):
+                        try:
+                            ev_sources = [
+                                {'title': f"tool:{r.get('tool_name')}", 'excerpt': json.dumps(r.get('output'), ensure_ascii=False, default=str)[:400]}
+                                for r in tool_receipts if isinstance(r, dict) and r.get('output') is not None
+                            ]
+                            auto_verification = omnis_rt.nexus.maturity.auto_verify_chat_response(
+                                response_text=message['content'],
+                                evidence_sources=ev_sources,
+                            )
+                        except Exception:
+                            auto_verification = None
                     # Compatibility SSE carries one complete response; providers always stream=false.
                     if body.get('stream') is True:
                         sse_obj = {'delta': message.get('content', ''), 'done': True,
@@ -1130,6 +1145,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                             sse_obj['axx_tool_receipt'] = tool_receipt
                             sse_obj['axx_tool_receipts'] = tool_receipts
                             sse_obj['axx_tool_rounds'] = tool_rounds
+                        if auto_verification is not None:
+                            sse_obj['axx_auto_verification'] = auto_verification
                         payload = ('data: ' + json.dumps(sse_obj) + '\n\ndata: [DONE]\n\n').encode('utf-8')
                         self._check_memory(captured_memory)
                         if context_lease:
@@ -1153,7 +1170,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                              **({'axx_tool_continuation': True} if tool_continuation else {}),
                                              **({'axx_tool_rounds': tool_rounds} if tool_rounds else {}),
                                              **({'axx_tool_receipts': tool_receipts} if tool_receipts else {}),
-                                             **({'axx_tool_receipt': tool_receipt} if tool_receipt is not None else {})})
+                                             **({'axx_tool_receipt': tool_receipt} if tool_receipt is not None else {}),
+                                             **({'axx_auto_verification': auto_verification} if auto_verification is not None else {})})
                 finally:
                     if context_lease:
                         context_lease['release']()
