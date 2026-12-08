@@ -12,6 +12,7 @@ from contextlib import closing
 import copy
 import json
 from pathlib import Path
+import re
 import sqlite3
 import threading
 import time
@@ -377,6 +378,27 @@ class AgentRegistry:
                     raise StaleAgentRevisionError('The memory changed or belongs to another Act')
                 db.execute('DELETE FROM agent_memory_entries WHERE memory_id=? AND agent_id=?', (memory_id, agent_id))
         return {'memory_id': memory_id, 'forgotten': True}
+
+    def search_private_memory(self, agent_id: str, query: str, *, limit: int = 16) -> list[dict[str, Any]]:
+        """Rank non-expired private Act memories lexically without cross-Act leakage."""
+        if not isinstance(query, str) or not 1 <= len(query.strip()) <= 500:
+            raise AgentProfileValidationError('Query must be 1..500 characters')
+        if type(limit) is not int or not 1 <= limit <= 32:
+            raise AgentProfileValidationError('limit must be 1..32')
+        entries = self.list_private_memories(agent_id)
+        phrase = query.strip().lower()
+        terms = [t for t in dict.fromkeys(re.findall(r'[a-z0-9_.-]+', phrase)) if t]
+        scored = []
+        for entry in entries:
+            haystack = f"{entry.get('content', '')} {entry.get('source_ref', '')}".lower()
+            score = sum(1 for term in terms if term in haystack)
+            if phrase in haystack:
+                score += 2
+            if score <= 0:
+                continue
+            scored.append((score, entry.get('created_at_ms', 0), {**entry, 'score': score}))
+        scored.sort(key=lambda item: (-item[0], -item[1], item[2]['memory_id']))
+        return [item[2] for item in scored[:limit]]
 
     def export_agent_package(self, agent_id: str) -> dict[str, Any]:
         from backend.agents.profiles import export_agent_package

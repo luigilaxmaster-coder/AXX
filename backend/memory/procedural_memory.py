@@ -13,6 +13,7 @@ import json
 import logging
 from pathlib import Path
 import platform
+import re
 import sqlite3
 import sys
 import time
@@ -421,6 +422,81 @@ class ProceduralMemory:
                 item.update(status='quarantined', requires_review=True, auto_select=False)
             visible.append(item)
         return visible
+
+    @_locked
+    def search_recipes(
+        self,
+        query: str,
+        *,
+        memory_scope: dict | None = None,
+        memory_context_id: str | None = None,
+        limit: int = 20,
+        scope_task_only: bool = False,
+    ) -> list[dict]:
+        """Search verified procedural recipes using AiMemoryAdapter when active with scoped SQLite fallback."""
+        if not isinstance(query, str) or not 1 <= len(query.strip()) <= 1000:
+            raise ValueError('Query de memoria procedimental inválido')
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError('Límite de búsqueda inválido')
+        if memory_scope is not None:
+            self._assert_request_current(memory_scope, memory_context_id)
+
+        if self.ai_memory is not None and self.ai_memory.is_available:
+            ai_hits = self.ai_memory.query_recipes(
+                query.strip(),
+                memory_scope=memory_scope,
+                memory_context_id=memory_context_id,
+            )
+            if ai_hits:
+                return [{**hit, 'source': 'ai_memory'} for hit in ai_hits[:limit]]
+
+        terms = [t for t in dict.fromkeys(re.findall(r'[a-z0-9_.-]+', query.lower())) if t]
+        phrase = query.strip().lower()
+        rows = self.db.execute(
+            '''SELECT id, intent_key, version, status, env_fingerprint, schema_json,
+                      steps_json, preconditions_json, postconditions_json, verified_at
+               FROM recipes WHERE status='verified' ORDER BY version DESC, intent_key ASC'''
+        ).fetchall()
+        scored = []
+        for row in rows:
+            recipe = Recipe(
+                id=row[0], intent_key=row[1], version=row[2], status=row[3], env_fingerprint=row[4],
+                schema=json.loads(row[5]), steps=json.loads(row[6]),
+                preconditions=json.loads(row[7]), postconditions=json.loads(row[8]),
+                verified_at=row[9],
+                memory_scope=self._origin(row[0], row[2]),
+                memory_context_id=self._memory_context(row[0], row[2]),
+            )
+            recipe.memory_dependencies = self._dependencies(recipe.id, recipe.version)
+            try:
+                self._assert_recipe_current(recipe)
+            except ValueError:
+                continue
+            if scope_task_only and memory_scope is not None:
+                if not recipe.memory_scope or recipe.memory_scope.get('task_id') != memory_scope.get('task_id'):
+                    continue
+            haystack = f"{recipe.id} {recipe.intent_key} {recipe.env_fingerprint} {row[6]}".lower()
+            score = sum(1 for term in terms if term in haystack)
+            if phrase and phrase in haystack:
+                score += 2
+            if score <= 0:
+                continue
+            scored.append((
+                score,
+                recipe.version,
+                {
+                    'id': recipe.id,
+                    'intent_key': recipe.intent_key,
+                    'version': recipe.version,
+                    'env_fingerprint': recipe.env_fingerprint,
+                    'verified_at': recipe.verified_at,
+                    'memory_scope': recipe.memory_scope,
+                    'score': score,
+                    'source': 'sqlite_fallback',
+                },
+            ))
+        scored.sort(key=lambda item: (-item[0], -item[1], item[2]['intent_key']))
+        return [item[2] for item in scored[:limit]]
 
     def execute_recipe(self, recipe: Recipe, inputs: dict, executor: ActionExecutor, operation_id: str | None = None,
                        *, memory_scope=None, memory_context_id=None) -> dict:

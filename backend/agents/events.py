@@ -936,3 +936,31 @@ class EventHub:
             'events': events,
             'secrets_redacted': True,
         }
+
+    def retire_task_contexts(
+        self,
+        task_ids: list[str],
+        *,
+        legacy_dependents: list[str] | None = None,
+    ) -> dict[str, int]:
+        """Retire EventHub context projections and pending outbox payloads for forgotten tasks."""
+        identifiers = [runtime_context.identifier(value) for value in task_ids if value]
+        if not identifiers:
+            return {'events_retired': 0, 'projections_removed': 0, 'checkpoints_retired': 0, 'outbox_retired': 0}
+        encoded = runtime_context.canonical(identifiers)
+        with self.lock, self._connect() as db:
+            with db:
+                db.execute('BEGIN IMMEDIATE')
+                summary = runtime_context.retire(db, identifiers, legacy_dependents=legacy_dependents)
+                outbox_retired = db.execute(
+                    '''
+                    DELETE FROM runtime_event_outbox
+                    WHERE published_seq IS NULL
+                      AND (
+                          conversation_id IN (SELECT value FROM json_each(?))
+                          OR json_extract(memory_scope_json, '$.task_id') IN (SELECT value FROM json_each(?))
+                      )
+                    ''',
+                    (encoded, encoded),
+                ).rowcount
+        return {**summary, 'outbox_retired': outbox_retired}

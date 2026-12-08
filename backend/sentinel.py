@@ -183,6 +183,21 @@ class SentinelService:
                     pass  # A revoked memory generation must never be rebound to publish a stop.
             return {'active': False, 'state': 'OFF', 'raw_frames': 0}
 
+    def forget_contexts(self, conversation_ids):
+        """Immediately revoke in-RAM grants and active observation leases for forgotten sessions."""
+        targets = {identifier(cid) for cid in (conversation_ids or []) if cid}
+        if not targets:
+            return {'grants_dropped': 0}
+        dropped = 0
+        with self.lock:
+            for cid, grant in list(self.grants.items()):
+                binding = grant.get('binding') or {}
+                scope_task = (binding.get('memory_scope') or {}).get('task_id')
+                if cid in targets or binding.get('memory_context_id') in targets or scope_task in targets:
+                    self._drop(cid)
+                    dropped += 1
+        return {'grants_dropped': dropped}
+
     def _valid(self, grant):
         self._enabled()
         if grant.get('observer') == 'cua' and not self.flags.is_enabled('omnis_cua_read_v1'):

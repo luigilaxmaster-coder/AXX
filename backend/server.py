@@ -987,11 +987,13 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                 'tier': tier_choice, 'remote_inference': False,
                                 'model_calls': 0, 'upstream_attempts': 0, 'attempt_budget_used': 0}}
                     else:
+                        from backend.inference.budget import InferenceCostGate
+                        budget_kw = ({'budget_context': {'priority': 'human', 'subsystem': 'chat',
+                            **({'mission_id': captured_memory['task_id']} if captured_memory['task_id'] else {})}}
+                            if isinstance(getattr(self.adapter, 'cost_gate', None), InferenceCostGate) else {})
                         result = self.adapter.route(envelope, **({
                         'cancel_event': context_lease['cancel_event'], 'source_policy': context_lease['source_policy']
-                        } if context_lease else {}), **({'budget_context': {'priority': 'human', 'subsystem': 'chat',
-                            **({'mission_id': captured_memory['task_id']} if captured_memory['task_id'] else {})}}
-                            if getattr(self.adapter, 'cost_gate', None) is not None else {}))
+                        } if context_lease else {}), **budget_kw)
                         if tier_choice is not None and isinstance(result.get('route'), dict):
                             result['route']['tier'] = tier_choice
                     self._check_memory(captured_memory)
@@ -1084,12 +1086,14 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                 cont_gen.pop('tools', None)
                             cont_envelope = {**envelope, 'messages': cont_messages, 'generation': cont_gen}
                             try:
+                                from backend.inference.budget import InferenceCostGate
+                                budget_kw = ({'budget_context': {'priority': 'human', 'subsystem': 'chat',
+                                    **({'mission_id': captured_memory['task_id']} if captured_memory['task_id'] else {})}}
+                                    if isinstance(getattr(self.adapter, 'cost_gate', None), InferenceCostGate) else {})
                                 cont_res = self.adapter.route(
                                     cont_envelope,
                                     **({'cancel_event': context_lease['cancel_event'], 'source_policy': context_lease['source_policy']} if context_lease else {}),
-                                    **({'budget_context': {'priority': 'human', 'subsystem': 'chat',
-                                        **({'mission_id': captured_memory['task_id']} if captured_memory['task_id'] else {})}}
-                                        if getattr(self.adapter, 'cost_gate', None) is not None else {}),
+                                    **budget_kw,
                                 )
                                 if not cont_res.get('ok'):
                                     break
@@ -1321,7 +1325,13 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         target_skill_id=body.get('target_skill_id'),target_skill_version=body.get('target_skill_version'),
                         target_operation_id=body.get('target_operation_id'),folder=body.get('folder'),chats=self.chats,**memory_kwargs)
                 elif action == 'memory-apply':
-                    result=session_memory.apply_change(self.learning,body,chats=self.chats,provider=self.provider,memory=self.memory,telegram=self.telegram)
+                    evo_rt = getattr(self.server, 'evolution_runtime', None)
+                    result = session_memory.apply_change(
+                        self.learning, body, chats=self.chats, provider=self.provider, memory=self.memory,
+                        telegram=self.telegram,
+                        event_hub=getattr(evo_rt, 'event_hub', None),
+                        sentinel=getattr(evo_rt, 'sentinel', None),
+                    )
                 elif action == 'execute-authorized':
                     result = self.learning.execute_with_grant(body.get('operation_id'), body.get('grant_id'), body.get('plan_hash'),**memory_kwargs)
                 elif action == 'goal-progress':
@@ -2016,7 +2026,11 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
         commands.channel_guard = server.commands_authorized
         services.append(handler.telegram)
         try:
-            session_memory.retry_pending(learning,chats=chats,provider=provider,memory=memory,telegram=handler.telegram)
+            session_memory.retry_pending(
+                learning, chats=chats, provider=provider, memory=memory, telegram=handler.telegram,
+                event_hub=server.evolution_runtime.event_hub,
+                sentinel=server.evolution_runtime.sentinel,
+            )
         except Exception:
             LOG.warning('Pending memory cleanup remains incomplete')
         from backend.telegram.desktop import DesktopTelegram

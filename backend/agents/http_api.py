@@ -1499,6 +1499,13 @@ class EvolutionHTTP:
             self.handler._send_json(200, self.rt.registry.forget_private_memory(body['agent_id'], body['memory_id'],
                 expected_revision=body['expected_revision']))
             return True
+        if path == '/axx-api/agents/v1/profiles/memory/search':
+            limit = int(body.get('limit', 16))
+            results = self.rt.registry.search_private_memory(
+                body['agent_id'], body['query'], limit=limit,
+            )
+            self.handler._send_json(200, {'results': results, 'agent_id': body['agent_id']})
+            return True
         if path == '/axx-api/agents/v1/profiles':
             validated = validate_agent_profile(body)
             created = self.rt.registry.create_profile(validated)
