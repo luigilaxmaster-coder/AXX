@@ -439,6 +439,9 @@ class AutonomousRoutineService:
                     agent_id=routine['agent_id'],
                     event_type='run.completed',
                     payload={'kind': 'routine', 'routine_id': routine_id, 'summary': summary},
+                    correlation_id=run_id,
+                    operation_id=run_id,
+                    channel='routine',
                 )
             return {
                 'routine_id': routine_id,
@@ -467,6 +470,25 @@ class AutonomousRoutineService:
                         "UPDATE autonomous_routines SET last_run_at_ms=?, retry_count=?, status=?, next_run_at_ms=? WHERE routine_id=? AND status='running'",
                         (now, retries, 'failed' if exhausted else 'scheduled', finished+min(60_000,5000*retries), routine_id),
                     )
+            if self.event_hub is not None:
+                try:
+                    self.event_hub.publish_event(
+                        conversation_id=routine['conversation_id'],
+                        run_id=run_id,
+                        agent_id=routine['agent_id'],
+                        event_type='run.failed' if exhausted else 'task.progress',
+                        payload={
+                            'kind': 'routine',
+                            'routine_id': routine_id,
+                            'status': 'failed' if exhausted else 'retry_pending',
+                            'retry_count': retries,
+                        },
+                        correlation_id=run_id,
+                        operation_id=run_id,
+                        channel='routine',
+                    )
+                except Exception:
+                    pass
             return {
                 'routine_id': routine_id,
                 'run_id': run_id,
@@ -559,20 +581,44 @@ class AutonomousRoutineService:
 
     def reconcile_on_startup(self, *, recover_running: bool = False) -> dict[str, Any]:
         """Reconcile persisted routines on service startup without auto-executing pending mutations."""
+        interrupted_runs: list[tuple[str, str, str, str]] = []
         if recover_running:
             with self.lock, self._connect() as db:
                 with db:
+                    interrupted_runs = [
+                        (r['run_id'], r['routine_id'], r['agent_id'], ar['conversation_id'])
+                        for r in db.execute("SELECT run_id, routine_id, agent_id FROM routine_runs WHERE status='running'").fetchall()
+                        for ar in [db.execute("SELECT conversation_id FROM autonomous_routines WHERE routine_id=?", (r['routine_id'],)).fetchone()]
+                        if ar is not None
+                    ]
                     db.execute("UPDATE autonomous_routines SET status='interrupted', enabled=0 WHERE status='running'")
                     db.execute("UPDATE routine_runs SET status='interrupted' WHERE status='running'")
+        if self.event_hub is not None and interrupted_runs:
+            for run_id, routine_id, agent_id, conversation_id in interrupted_runs:
+                try:
+                    self.event_hub.publish_event(
+                        conversation_id=conversation_id,
+                        run_id=run_id,
+                        agent_id=agent_id,
+                        event_type='run.unknown',
+                        payload={'kind': 'routine.interrupted', 'routine_id': routine_id},
+                        correlation_id=run_id,
+                        operation_id=run_id,
+                        channel='routine',
+                    )
+                except Exception:
+                    pass
         routines = self.list_routines()
         scheduled = [r['routine_id'] for r in routines if r['enabled'] and r['status'] == 'scheduled']
         awaiting = [r['routine_id'] for r in routines if r['status'] == 'awaiting_approval']
         cancelled = [r['routine_id'] for r in routines if r['status'] == 'cancelled']
         paused = [r['routine_id'] for r in routines if r['status'] in ('paused', 'paused_on_import')]
+        interrupted = [r['routine_id'] for r in routines if r['status'] == 'interrupted']
         return {
             'total': len(routines),
             'scheduled': scheduled,
             'awaiting_approval': awaiting,
             'cancelled': cancelled,
             'paused': paused,
+            'interrupted': interrupted,
         }
