@@ -276,6 +276,63 @@ OMNIS_CHAT_TOOLS: dict[str, dict[str, Any]] = {
         ),
         'parameters': {'type': 'object', 'properties': {}, 'additionalProperties': False},
     },
+    'axx_nexus_deep_research': {
+        'command_id': 'nexus.research.deep',
+        'owner': 'platform_governance',
+        'effect_class': 'read',
+        'experimental': False,
+        'description': '[INVESTIGACIÓN] Rankea fuentes explícitas, sanea inyecciones y detecta contradicciones con dossier citado.',
+        'parameters': {
+            'type': 'object',
+            'properties': {
+                'query': {'type': 'string'},
+                'sources': {'type': 'array', 'items': {'type': 'object'}},
+            },
+            'required': ['query', 'sources'],
+            'additionalProperties': False,
+        },
+    },
+    'axx_nexus_prompt_library': {
+        'command_id': 'nexus.prompts.manage',
+        'owner': 'platform_governance',
+        'effect_class': 'read',
+        'experimental': False,
+        'description': '[BIBLIOTECA] Lista o renderiza plantillas de prompts slash reutilizables del usuario.',
+        'parameters': {
+            'type': 'object',
+            'properties': {
+                'action': {'type': 'string', 'enum': ['list', 'render']},
+                'slash_cmd': {'type': 'string'},
+                'variables': {'type': 'object'},
+            },
+            'required': ['action'],
+            'additionalProperties': False,
+        },
+    },
+    'axx_nexus_blackboard': {
+        'command_id': 'nexus.blackboard.read',
+        'owner': 'platform_governance',
+        'effect_class': 'read',
+        'experimental': False,
+        'description': '[OBSERVACIÓN] Lee una entrada del Blackboard compartido validando alcance de permiso activo.',
+        'parameters': {
+            'type': 'object',
+            'properties': {
+                'key': {'type': 'string'},
+                'scopes': {'type': 'array', 'items': {'type': 'string'}},
+            },
+            'required': ['key'],
+            'additionalProperties': False,
+        },
+    },
+    'axx_nexus_health': {
+        'command_id': 'nexus.health.matrix',
+        'owner': 'platform_governance',
+        'effect_class': 'read',
+        'experimental': False,
+        'description': '[OBSERVACIÓN] Devuelve la matriz viva de salud, latencia, vigencia (TTL) y circuit breakers de capacidades.',
+        'parameters': {'type': 'object', 'properties': {}, 'additionalProperties': False},
+    },
 }
 
 
@@ -654,11 +711,14 @@ def _execute_omnis_tool(
             'output': {'anticipation_m15_status': 'UNKNOWN', 'experimental': True, 'abstention_policy': 'unverified', 'pending_suggestions': None},
         }
     if tool_name == 'axx_magic_pen_guide':
+        scenes_store = getattr(omnis_runtime, 'scenes', None) if omnis_runtime is not None else None
+        scene_count = scenes_store.count_documents() if scenes_store is not None and hasattr(scenes_store, 'count_documents') else None
         return {
             'consultative': True,
             'verification': 'consultative_read',
             'output': {
-                'magic_pen_status': 'UNKNOWN',
+                'magic_pen_status': 'AVAILABLE' if scenes_store is not None else 'UNKNOWN',
+                'scenes_count': scene_count,
                 'capabilities': ['point', 'annotate', 'guide', 'diagram', '3d_scene_threejs_r162', 'cad_export'],
                 'how_to_activate': 'Usa el botón Magic Pen en la interfaz de AXX para seleccionar una región o ventana.',
             },
@@ -818,6 +878,34 @@ def _execute_omnis_tool(
         if mat is None:
             return {'state': 'blocked', 'postconditions_passed': False, 'error': {'code': 'MATURITY_UNAVAILABLE', 'message': 'FunctionalMaturityManager no disponible.'}}
         return {'consultative': True, 'verification': 'digital_twin_readback', 'output': mat.collect_digital_twin(omnis_runtime)}
+    if tool_name == 'axx_nexus_deep_research':
+        gov = getattr(omnis_runtime, 'governance', None) if omnis_runtime is not None else None
+        if gov is None:
+            return {'state': 'blocked', 'postconditions_passed': False, 'error': {'code': 'GOVERNANCE_UNAVAILABLE', 'message': 'PlatformGovernanceManager no disponible.'}}
+        out = gov.research_deep(query=str(inputs.get('query') or ''), sources=inputs.get('sources') or [])
+        return {'consultative': True, 'verification': 'deep_research_synthesized', 'output': out}
+    if tool_name == 'axx_nexus_prompt_library':
+        gov = getattr(omnis_runtime, 'governance', None) if omnis_runtime is not None else None
+        if gov is None:
+            return {'state': 'blocked', 'postconditions_passed': False, 'error': {'code': 'GOVERNANCE_UNAVAILABLE', 'message': 'PlatformGovernanceManager no disponible.'}}
+        act = str(inputs.get('action') or 'list')
+        if act == 'render':
+            out = gov.render_prompt_template(str(inputs.get('slash_cmd') or ''), inputs.get('variables'))
+        else:
+            out = {'prompts': gov.list_prompt_templates()}
+        return {'consultative': True, 'verification': 'prompt_library_read', 'output': out}
+    if tool_name == 'axx_nexus_blackboard':
+        gov = getattr(omnis_runtime, 'governance', None) if omnis_runtime is not None else None
+        if gov is None:
+            return {'state': 'blocked', 'postconditions_passed': False, 'error': {'code': 'GOVERNANCE_UNAVAILABLE', 'message': 'PlatformGovernanceManager no disponible.'}}
+        out = gov.blackboard_get(str(inputs.get('key') or ''), active_scopes=inputs.get('scopes'))
+        return {'consultative': True, 'verification': 'blackboard_read', 'output': out}
+    if tool_name == 'axx_nexus_health':
+        gov = getattr(omnis_runtime, 'governance', None) if omnis_runtime is not None else None
+        if gov is None:
+            return {'state': 'blocked', 'postconditions_passed': False, 'error': {'code': 'GOVERNANCE_UNAVAILABLE', 'message': 'PlatformGovernanceManager no disponible.'}}
+        out = {'health': gov.health_matrix(), 'breakers': gov.list_circuit_breakers(), 'governance': gov.governance_summary()}
+        return {'consultative': True, 'verification': 'health_matrix_read', 'output': out}
     raise KeyError(tool_name)
 
 

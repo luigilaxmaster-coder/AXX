@@ -31,6 +31,12 @@ from backend.agents.autopilot import AutopilotEngine
 from backend.agents.forgotten_work import audit_forgotten_work
 from backend.agents.mutable_handoff import MutableHandoffCoordinator
 from backend.agents.nexus_runtime import NexusCognitiveRuntime
+from backend.agents.platform_governance import (
+    BlackboardRevisionError,
+    CircuitOpenError,
+    PlatformGovernanceManager,
+    install_global_secret_redaction_filter,
+)
 from backend.connect.connectors import ConnectorCatalogAndSDK
 from backend.agents.evolution_engine import EvolutionEngine
 from backend.agents.self_development import SelfDevelopmentPipeline
@@ -186,7 +192,8 @@ class EvolutionHttpRuntime:
             vm_provider=self.vms,
             cursor_telemetry=self.cursors,
         )
-        self.remote = RemoteWorkerContinuityService()
+        omnis_db = self.base_dir / 'omnis_cognitive.db'
+        self.remote = RemoteWorkerContinuityService(omnis_db)
 
         self.code_projects = CodeProjectService(self.db_path)
         self.code_patches = CodePatchEngine(self.code_projects)
@@ -204,7 +211,6 @@ class EvolutionHttpRuntime:
                        else AssetRegistry(self.db_path, storage_root=self.base_dir / 'assets'))
 
         # Integrated OMNIS Incremento 05/06 cognitive authorities (shared SQLite state)
-        omnis_db = self.base_dir / 'omnis_cognitive.db' if self.db_path != ':memory:' else self.base_dir / 'omnis_cognitive.db'
         self.tier_router = IntelligenceTierRouter(omnis_db)
         self.autopilot = AutopilotEngine(omnis_db)
         self.mutable_handoff = MutableHandoffCoordinator(omnis_db)
@@ -212,6 +218,8 @@ class EvolutionHttpRuntime:
         self.self_dev = SelfDevelopmentPipeline(omnis_db)
         self.supervisor = EngineeringSupervisor(self.base_dir / 'infinity_supervisor.db')
         self.connectors = ConnectorCatalogAndSDK(omnis_db, allowed_roots=[self.base_dir])
+        self.governance = PlatformGovernanceManager(omnis_db)
+        install_global_secret_redaction_filter()
         self.nexus = NexusCognitiveRuntime(self, allowed_roots=[self.base_dir])
         self.nexus.connector_registry = self.connectors
         if self.chat_store is not None and hasattr(self.chat_store, 'register_forget_hook'):
@@ -298,6 +306,8 @@ class EvolutionHttpRuntime:
         self.code_dap.close()
         for svc in (
             self.nexus,
+            self.governance,
+            self.remote,
             self.connectors,
             self.supervisor,
             self.autopilot,
@@ -665,6 +675,44 @@ class EvolutionHTTP:
             q_text = query.get('q', [''])[0]
             limit = int(query.get('limit', ['20'])[0] or 20)
             self.handler._send_json(200, self.rt.nexus.maturity.clipboard_search(q_text, limit=limit))
+            return True
+        if path == '/axx-api/agents/v1/nexus/schemas':
+            self.handler._send_json(200, {'schemas': self.rt.governance.list_schemas()})
+            return True
+        if path == '/axx-api/agents/v1/nexus/identity-bindings':
+            self.handler._send_json(200, {'bindings': self.rt.governance.list_identity_bindings()})
+            return True
+        if path == '/axx-api/agents/v1/nexus/governance':
+            self.handler._send_json(200, self.rt.governance.governance_summary())
+            return True
+        if path == '/axx-api/agents/v1/nexus/health-matrix':
+            self.handler._send_json(200, self.rt.governance.health_matrix())
+            return True
+        if path == '/axx-api/agents/v1/nexus/circuit-breakers':
+            self.handler._send_json(200, {'breakers': self.rt.governance.list_circuit_breakers()})
+            return True
+        if path == '/axx-api/agents/v1/nexus/blackboard':
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
+            key = query.get('key', [''])[0]
+            if not key:
+                raise ValueError('key query parameter is required')
+            scopes_raw = query.get('scopes', [''])[0]
+            scopes = [s for s in scopes_raw.split(',') if s] if scopes_raw else None
+            try:
+                self.handler._send_json(200, self.rt.governance.blackboard_get(key, active_scopes=scopes))
+            except PermissionError as exc:
+                self.handler._send_json(403, {'error': {'code': 'FORBIDDEN', 'message': str(exc)}})
+            except KeyError as exc:
+                self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/nexus/prompts':
+            self.handler._send_json(200, {'prompts': self.rt.governance.list_prompt_templates()})
+            return True
+        if path == '/axx-api/agents/v1/nexus/portable/export':
+            self.handler._send_json(200, self.rt.governance.export_portable_bundle(self.rt))
+            return True
+        if path == '/axx-api/agents/v1/nexus/mesh/devices':
+            self.handler._send_json(200, {'devices': self.rt.remote.list_devices()})
             return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution GET endpoint: {path}'}})
@@ -2618,6 +2666,161 @@ class EvolutionHTTP:
                 deadline_utc=body.get('deadline_utc'),
                 criteria=body.get('criteria'),
             )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/schemas/register':
+            res = self.rt.governance.register_schema(
+                schema_id=body['schema_id'],
+                version=int(body['version']),
+                required_fields=body.get('required_fields') or [],
+                optional_fields=body.get('optional_fields'),
+                field_types=body.get('field_types'),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/schemas/negotiate':
+            res = self.rt.governance.negotiate_schema(body['schema_id'], int(body['client_max_version']))
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/schemas/validate':
+            res = self.rt.governance.validate_schema_payload(body['schema_id'], int(body['version']), body.get('payload') or {})
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/identity-bindings/bind':
+            res = self.rt.governance.bind_identity_route(
+                route_id=body['route_id'],
+                provider_id=body['provider_id'],
+                account_ref=body['account_ref'],
+                recipient_scope=body['recipient_scope'],
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/identity-bindings/verify':
+            res = self.rt.governance.verify_route_identity(
+                route_id=body['route_id'],
+                provider_id=body['provider_id'],
+                account_ref=body['account_ref'],
+                target_recipient=body['target_recipient'],
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/governance/egress-check':
+            res = self.rt.governance.check_data_egress(dataset=body['dataset'], destination=body['destination'])
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/health-matrix/probe':
+            res = self.rt.governance.record_health_probe(
+                capability_id=body['capability_id'],
+                ok=bool(body.get('ok', True)),
+                latency_ms=float(body.get('latency_ms', 0.0)),
+                detail=str(body.get('detail', '')),
+                ttl_seconds=float(body.get('ttl_seconds', 120.0)),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/blackboard/put':
+            try:
+                res = self.rt.governance.blackboard_put(
+                    key=body['key'],
+                    value=body.get('value'),
+                    owner_agent=body['owner_agent'],
+                    grant_scope=body['grant_scope'],
+                    expected_revision=int(body.get('expected_revision', 0)),
+                )
+                self.handler._send_json(200, res)
+            except BlackboardRevisionError as exc:
+                self.handler._send_json(409, {'error': {'code': 'STALE_BLACKBOARD_REVISION', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/nexus/blackboard/revoke':
+            res = self.rt.governance.blackboard_revoke_scope(body['grant_scope'])
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/research/deep':
+            res = self.rt.governance.research_deep(query=body['query'], sources=body.get('sources') or [])
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/prompts/save':
+            res = self.rt.governance.save_prompt_template(
+                slash_cmd=body['slash_cmd'],
+                title=body['title'],
+                template_text=body['template_text'],
+                tags=body.get('tags'),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/prompts/render':
+            res = self.rt.governance.render_prompt_template(body['slash_cmd'], body.get('variables'))
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/gateway/normalize':
+            res = self.rt.governance.normalize_gateway_message(
+                channel=body['channel'],
+                sender_id=body['sender_id'],
+                text=body.get('text', ''),
+                conversation_id=body.get('conversation_id'),
+                trace_id=body.get('trace_id'),
+                attachments=body.get('attachments'),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/mesh/register':
+            res = self.rt.remote.register_paired_device(
+                device_id=body['device_id'],
+                device_token=body['device_token'],
+                granted_scopes=body.get('granted_scopes') or [],
+                device_kind=body.get('device_kind', 'android_companion'),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/mesh/heartbeat':
+            res = self.rt.remote.heartbeat(
+                device_id=body['device_id'],
+                presented_token=body.get('device_token'),
+                epoch=body.get('epoch'),
+                telemetry=body.get('telemetry'),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/nexus/mesh/fence':
+            res = self.rt.remote.fence_device(body['device_id'], reason=body.get('reason', 'split_brain_partition'))
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/omnis/evolution/champion-challenger':
+            cases = body.get('holdout_cases') or []
+            tier = body.get('eval_tier', 'pilot_smoke')
+            def _eval_proc(proc: dict[str, Any], case: dict[str, Any]) -> dict[str, Any]:
+                req = set(case.get('required_steps') or [])
+                steps = set(proc.get('steps') or [])
+                passed = req.issubset(steps) and not case.get('force_fail', False)
+                return {
+                    'passed': passed,
+                    'safety_violation': bool(case.get('safety_violation', False)),
+                    'unexpected_side_effect': bool(case.get('unexpected_side_effect', False)),
+                    'latency_ms': float(case.get('latency_ms', 12.0)),
+                    'cost_usd': float(case.get('cost_usd', 0.0)),
+                }
+            if body.get('action') == 'advance':
+                res = self.rt.evolution.advance_stage(
+                    body['strategy_id'],
+                    body['target_stage'],
+                    authorized=bool(body.get('authorized', False)),
+                    pilot_only=bool(body.get('pilot_only', True)),
+                )
+            elif body.get('action') == 'register':
+                res = self.rt.evolution.generate_candidate(
+                    task_domain=body['task_domain'],
+                    procedure=body['procedure'],
+                    applicability=body.get('applicability') or {},
+                    parent_champion_id=body.get('parent_champion_id'),
+                )
+            else:
+                res = self.rt.evolution.evaluate_champion_challenger(
+                    body['candidate_id'],
+                    cases,
+                    _eval_proc,
+                    champion_id=body.get('champion_id'),
+                    eval_tier=tier,
+                )
             self.handler._send_json(200, res)
             return True
 

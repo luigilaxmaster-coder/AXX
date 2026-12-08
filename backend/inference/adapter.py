@@ -563,10 +563,14 @@ class InferenceAdapter:
         return self.route(dict(envelope, selection_mode='automatic_free'), _candidate_provider=provider_name,
                           _candidate_override=provider_override)
 
-    def route(self, envelope: dict, *, budget_context=None, **kwargs):
+    def route(self, envelope: dict, *, budget_context=None, trace_id: str | None = None, **kwargs):
         gate = self.cost_gate
+        eff_trace = trace_id or (envelope.get('trace_id') if isinstance(envelope, dict) else None)
         if gate is None or not isinstance(envelope, dict) or envelope.get('selection_mode') == 'automatic_free':
-            return self._route(envelope, **kwargs)
+            res = self._route(envelope, **kwargs)
+            if eff_trace and isinstance(res, dict):
+                res.setdefault('trace_id', eff_trace)
+            return res
         reservation = None
         request_id = envelope.get('request_id') or uuid.uuid4().hex
         try:
@@ -585,13 +589,18 @@ class InferenceAdapter:
                 **({'upstream_attempt_budget': 1} if reservation else {})), **kwargs)
             receipt = gate.settle(reservation, result)
             if receipt: result['budget'] = receipt
+            if eff_trace and isinstance(result, dict):
+                result.setdefault('trace_id', eff_trace)
             return result
         except Exception as exc:
             if reservation:
                 try: gate.settle(reservation, {'ok': False})
                 except Exception: pass  # Keep the original durable reservation; do not release uncertain spend.
-            return self._error(str(request_id)[:128], getattr(exc, 'code', 'BUDGET_BLOCKED'),
+            err = self._error(str(request_id)[:128], getattr(exc, 'code', 'BUDGET_BLOCKED'),
                 str(exc), upstream_attempted=False if reservation is None else True)
+            if eff_trace:
+                err['trace_id'] = eff_trace
+            return err
 
     def _route(self, envelope: dict, *, _candidate_provider=None, _candidate_override=None, cancel_event=None,
               dispatch_observer=None, source_policy=None) -> dict:

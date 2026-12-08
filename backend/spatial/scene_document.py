@@ -589,6 +589,10 @@ class SceneDocumentStore:
                 raise SceneDocumentError(f'SceneDocument {document_id} (revision={revision}) not found')
             return json.loads(row['document_json'])
 
+    def count_documents(self) -> int:
+        with self.lock, self._connect() as db:
+            return int(db.execute('SELECT COUNT(*) FROM spatial_scenes_v2').fetchone()[0])
+
     def list_revisions(self, document_id: str) -> list[dict[str, Any]]:
         _check_id(document_id, 'document_id')
         with self.lock, self._connect() as db:
