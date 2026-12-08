@@ -232,6 +232,21 @@ class SceneDocumentAndDiagramStudioTests(unittest.TestCase):
         n2 = next(n for n in updated['document']['diagram']['nodes'] if n['id'] == 'n2')
         self.assertEqual(n2['label'], 'Controlador PID Verificado')
 
+    def test_sequence_state_and_er_mermaid_families_export_cleanly(self):
+        samples = [
+            ('sequence_timeline', 'sequenceDiagram\nparticipant User\nparticipant AxxCore\nUser->>AxxCore: Plan build\nAxxCore-->>User: Verified receipt'),
+            ('architecture_c4', 'stateDiagram-v2\n[*] --> Planned\nPlanned --> Executing: approve\nExecuting --> [*]'),
+            ('cad_block_schematic', 'erDiagram\nAGENT ||--o{ TASK : owns\nTASK ||--o{ ARTIFACT : emits'),
+        ]
+        for style, src in samples:
+            ast = parse_mermaid_to_diagram(src, style_template=style)
+            qa = check_diagram_qa(ast)
+            self.assertTrue(qa['passed'], f'{style} QA failed: {qa}')
+            svg = export_diagram_svg(ast)
+            png = export_diagram_png(ast)
+            self.assertIn('<svg', svg)
+            self.assertTrue(png.startswith(b'\x89PNG\r\n\x1a\n'))
+
 
 if __name__ == '__main__':
     unittest.main()

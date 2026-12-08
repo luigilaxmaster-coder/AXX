@@ -1005,13 +1005,18 @@ export function mountScene(container, scene, {reducedMotion = false, onPick = ()
                     for(const mat of clipMap.keys())mat.clippingPlanes=[plane];
                 }
                 const box=new THREE.Box3();meshes.forEach(m=>{if(m.visible)box.expandByObject(m);});
-                const c=box.getCenter(new THREE.Vector3()),r=Math.max(.5,box.getSize(new THREE.Vector3()).length()/2);
+                const bsize=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3()),r=Math.max(.5,bsize.length()/2);
                 const map={hero:[.68,1.12,2.18],front:[0,Math.PI/2,2.15],rear:[Math.PI,Math.PI/2,2.15],side:[Math.PI/2,Math.PI/2,2.15],
                     left:[-Math.PI/2,Math.PI/2,2.15],top:[0,.14,2.15],bottom:[0,Math.PI-.14,2.15],bottom_3q:[.55,Math.PI-.85,2.05],
                     isometric:[Math.PI/4,Math.atan(Math.SQRT2),2.15],macro:[.62,1.1,1.15]};
                 const p=map[preset]||map.hero;
                 const explodeScale=wantExploded?1.18:1.0;
-                view.target.copy(c);view.theta=p[0];view.phi=p[1];view.distance=r*p[2]*explodeScale*zoom;
+                const halfFov=Math.tan(THREE.MathUtils.degToRad((camera.fov||40)/2));
+                const aspect=Math.max(.5,camera.aspect||(canvas.width/Math.max(1,canvas.height))||1);
+                const fitVert=(bsize.y*.5/Math.max(.1,halfFov))*1.32+Math.max(bsize.x,bsize.z)*.35;
+                const fitHoriz=(Math.hypot(bsize.x,bsize.z)*.5/Math.max(.1,halfFov*aspect))*1.22;
+                const fitDist=preset==='macro'?r*p[2]:Math.max(r*p[2],fitVert,fitHoriz);
+                view.target.copy(c);view.theta=p[0];view.phi=p[1];view.distance=fitDist*explodeScale*zoom;
                 render();
                 if(!backdrop&&!(bloom&&rgb))return canvas.toDataURL('image/png');
                 // Studio V9 composite: optional studio gradient backdrop + selective emissive-only bloom (never washes out metals/glass!)

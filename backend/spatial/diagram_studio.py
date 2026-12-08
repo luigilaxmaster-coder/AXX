@@ -319,12 +319,53 @@ def parse_mermaid_to_diagram(mermaid_text: str, *, style_template: str = 'obsidi
         r'^\s*([A-Za-z0-9_.-]+)(?:\[\"?([^\]\"]+)\"?\])?\s*-->\s*(?:\|([^|]+)\|)?\s*([A-Za-z0-9_.-]+)(?:\[\"?([^\]\"]+)\"?\])?\s*$'
     )
     node_re = re.compile(r'^\s*([A-Za-z0-9_.-]+)\[\"?([^\]\"]+)\"?\]\s*$')
+    seq_participant_re = re.compile(r'^\s*(?:participant|actor)\s+([A-Za-z0-9_.-]+)(?:\s+as\s+(.+))?\s*$', re.I)
+    seq_edge_re = re.compile(r'^\s*([A-Za-z0-9_.-]+)\s*(?:->>|-->>|->|-->)\s*([A-Za-z0-9_.-]+)\s*:\s*(.+?)\s*$')
+    state_edge_re = re.compile(r'^\s*(\[\*\]|[A-Za-z0-9_.-]+)\s*-->\s*(\[\*\]|[A-Za-z0-9_.-]+)(?:\s*:\s*(.+))?\s*$')
+    er_edge_re = re.compile(r'^\s*([A-Za-z0-9_.-]+)\s+[|o}{]{1,2}(?:--|\.\.)[|o}{]{1,2}\s+([A-Za-z0-9_.-]+)\s*:\s*(.+?)\s*$')
 
+    def _safe_state_id(tok: str, is_target: bool = False) -> tuple[str, str]:
+        if tok == '[*]':
+            return ('state_end' if is_target else 'state_start', 'End' if is_target else 'Start')
+        return (tok, tok)
+
+    in_er_block = False
     for raw_line in mermaid_text.splitlines():
         line = raw_line.strip()
         if not line or line.startswith('%%'):
             continue
-        if re.match(r'^(?:flowchart|graph)\s+(?:TD|TB|LR|RL|BT)\b', line, re.I):
+        if in_er_block:
+            if line == '}':
+                in_er_block = False
+            continue
+        if re.match(r'^(?:flowchart|graph)\s+(?:TD|TB|LR|RL|BT)\b', line, re.I) or re.match(
+            r'^(?:sequenceDiagram|stateDiagram(?:-v2)?|erDiagram)\s*$', line, re.I
+        ):
+            continue
+        m_part = seq_participant_re.match(line)
+        if m_part:
+            pid, plabel = m_part.groups()
+            nodes_by_id[pid] = {'id': pid, 'label': (plabel or pid).strip()}
+            continue
+        m_seq = seq_edge_re.match(line)
+        if m_seq:
+            src_id, dst_id, elabel = m_seq.groups()
+            nodes_by_id.setdefault(src_id, {'id': src_id, 'label': src_id})
+            nodes_by_id.setdefault(dst_id, {'id': dst_id, 'label': dst_id})
+            edges.append({'id': f'e{len(edges) + 1}', 'from': src_id, 'to': dst_id, 'label': elabel.strip()})
+            continue
+        m_er = er_edge_re.match(line)
+        if m_er:
+            src_id, dst_id, elabel = m_er.groups()
+            nodes_by_id.setdefault(src_id, {'id': src_id, 'label': src_id})
+            nodes_by_id.setdefault(dst_id, {'id': dst_id, 'label': dst_id})
+            edges.append({'id': f'e{len(edges) + 1}', 'from': src_id, 'to': dst_id, 'label': elabel.strip().strip('"')})
+            continue
+        m_er_blk = re.match(r'^([A-Za-z0-9_.-]+)\s*\{\s*$', line)
+        if m_er_blk:
+            eid = m_er_blk.group(1)
+            nodes_by_id.setdefault(eid, {'id': eid, 'label': eid})
+            in_er_block = True
             continue
         m_edge = edge_re.match(line)
         if m_edge:
@@ -343,6 +384,15 @@ def parse_mermaid_to_diagram(mermaid_text: str, *, style_template: str = 'obsidi
                 'to': dst_id,
                 'label': (edge_label or '').strip(),
             })
+            continue
+        m_state = state_edge_re.match(line)
+        if m_state:
+            s_raw, d_raw, slabel = m_state.groups()
+            src_id, src_lbl = _safe_state_id(s_raw, False)
+            dst_id, dst_lbl = _safe_state_id(d_raw, True)
+            nodes_by_id.setdefault(src_id, {'id': src_id, 'label': src_lbl})
+            nodes_by_id.setdefault(dst_id, {'id': dst_id, 'label': dst_lbl})
+            edges.append({'id': f'e{len(edges) + 1}', 'from': src_id, 'to': dst_id, 'label': (slabel or '').strip()})
             continue
         m_node = node_re.match(line)
         if m_node:
