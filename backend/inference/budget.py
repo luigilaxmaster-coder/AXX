@@ -117,6 +117,15 @@ class InferenceCostGate:
                 'time_basis': 'rolling_utc_request_creation', 'generated_at_ms': now_ms, 'windows': result}
 
     def reserve(self, request_id, provider, request, context):
+        budget_mode = str(provider.get('budget_mode') or '').strip()
+        if budget_mode == 'free_only':
+            if automatic_free(provider):
+                return None
+            raise BudgetError("La modalidad 'free_only' bloquea llamadas con costo")
+        if budget_mode == 'subscription':
+            if provider.get('name') == '@codex' or provider.get('protocol') == 'codex' or automatic_free(provider):
+                return None
+            raise BudgetError("La modalidad 'subscription' requiere una cuenta de suscripción o modelo local")
         policy = self.policy['providers'].get(provider['name'])
         if policy is None:
             if automatic_free(provider): return None
@@ -156,7 +165,7 @@ class InferenceCostGate:
                 raise BudgetError('Autonomous inference capacity reserved; preserve human capacity')
             for scope in scopes:
                 configured = self.policy['scopes'].get(scope, self.policy['scopes'].get('daily') if scope.startswith('daily:') else None)
-                if configured is None: continue
+                if configured is None or budget_mode == 'pay_as_you_go': continue
                 used = db.execute('SELECT COALESCE(SUM(charged_micro_usd),0) FROM inference_cost_reservations r '
                     'WHERE EXISTS(SELECT 1 FROM json_each(r.scopes_json) WHERE value=?)', (scope,)).fetchone()[0]
                 limit = money(configured['limit_usd']) - (money(configured.get('human_reserve_usd', 0)) if autonomous else 0)

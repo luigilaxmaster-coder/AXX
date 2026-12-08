@@ -55,7 +55,11 @@
             const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             text = text.replace(new RegExp('(?<![\\p{L}\\p{N}_])' + escaped + '(?![\\p{L}\\p{N}_])', 'giu'), () => to);
         }
-        return text.trim().replace(/[ \t]+/g, ' ');
+        text = text.trim().replace(/[ \t]+/g, ' ').replace(/\s+([,.;:!?])/g, '$1');
+        if (config.profile === 'conversation') {
+            text = text.replace(/(^|[.!?]\s+)(\p{Ll})/gu, (_, lead, ch) => lead + ch.toUpperCase());
+        }
+        return text;
     }
     function shortcutChord(text, activation) {
         const parts = text.toUpperCase().split('+').map(p => p.trim()), key = parts.pop(); let modifiers = 0;
