@@ -87,9 +87,15 @@ body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) input:is([t
 body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) input[type=range]{accent-color:var(--accent-fill)}
 /* Known defects from phase 6: light text left on a light surface (Voces) and dim labels in the dark chat. Colour only. */
 /* Voces keeps its dark cards in both themes, so their text must stay light instead of taking the light theme's ink. */
+body.native.axx-resident[data-ui-theme] #panel #view-voices :is(.voice-studio-intro,.voice-studio-now,.voice-studio-choice,.voice-studio-controls,.chat20-voice-card,#voice-audio-controls){background-color:#132236!important;border-color:#3f6078!important}
 body.native.axx-resident[data-ui-theme] #panel #view-voices :is(.voice-studio-intro,.voice-studio-now,.voice-studio-choice,.voice-studio-controls,.chat20-voice-card,#voice-audio-controls) :is(h3,h4,strong,b){color:#eef6fb!important}
 body.native.axx-resident[data-ui-theme] #panel #view-voices :is(.voice-studio-intro,.voice-studio-now,.voice-studio-choice,.voice-studio-controls,.chat20-voice-card,#voice-audio-controls) :is(p,small,span,label){color:#c9d9e4!important}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #p7-shape-material :is(.mode-cards>button,.finish-cards>button){border-color:var(--p7-field-line)!important}
+body.native.axx-resident[data-ui-theme] #panel .notch-settings-preview{background:var(--surface-subtle)!important;border:1px solid var(--line)!important}
+body.native.axx-resident[data-ui-theme] #panel .notch-settings-preview span{color:var(--ink)!important}
 body.native.axx-resident[data-ui-theme=dark] #panel[data-view=chat] :is(.cw-mode-label,.cw-mode-label *,#cu-chat-status,abbr){color:var(--secondary)!important}
+body.native.axx-resident[data-ui-theme=dark] #panel[data-view=chat] .axx-chat-act-navigation button{color:var(--secondary)!important}
+body.native.axx-resident[data-ui-theme=dark] #panel[data-view=chat] .axx-chat-act-navigation button[aria-selected=true]{color:var(--ink)!important}
 body.native.axx-resident[data-ui-theme=dark] #panel[data-view=chat] #cu-open{color:var(--ink)!important;background:var(--button)!important;border-color:var(--p7-button-line)!important}
 body.native.axx-resident[data-ui-theme=dark] #panel[data-view=chat] .cw-thread[aria-current=true]{background:#005fc7!important}
 body.native.axx-resident[data-ui-theme=dark] #panel[data-view=chat] #cw-browser :is(input,select){border-color:var(--p7-field-line)!important}
