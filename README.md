@@ -286,6 +286,7 @@ The download changes after GitHub confirms the verified installer's hash. A sour
 <!-- release:history:start -->
 | Version | Delivery status | Changes and validation |
 | --- | --- | --- |
+| **0.23.19** | Source candidate | [Release details](docs/releases/0.23.19.md) |
 | **0.23.15** | Archived notes | [Release details](docs/releases/0.23.15.md) |
 | **0.23.14** | Archived notes | [Release details](docs/releases/0.23.14.md) |
 | **0.23.13** | Archived notes | [Release details](docs/releases/0.23.13.md) |
@@ -293,7 +294,6 @@ The download changes after GitHub confirms the verified installer's hash. A sour
 | **0.23.11** | Archived notes | [Release details](docs/releases/0.23.11.md) |
 | **0.23.10** | Published · Windows x64 | [Release details](docs/releases/0.23.10.md) |
 | **0.23.9** | Archived notes | [Release details](docs/releases/0.23.9.md) |
-| **0.23.8** | Archived notes | [Release details](docs/releases/0.23.8.md) |
 <!-- release:history:end -->
 
 [Full changelog](CHANGELOG.md) · [All release notes](docs/releases/)
