@@ -214,7 +214,17 @@ Pairing and each remote surface have separate authorization. Historical Samsung 
 
 [Pairing and build guide](docs/mobile/README.md) · [Compatibility protocol](docs/mobile/COMPATIBILITY-PROTOCOL.md) · [Physical acceptance records](docs/mobile/TRACKPAD-20261029.md)
 
-## What's new in 0.23.10
+## What's new in 0.23.19
+
+**AXX Core** is now delivered and verified locally with no cloud accounts or extra hardware. Optional capabilities are grouped as **AXX Connect** (accounts and optional apps) and **AXX Devices** (phone, camera, microphone, models); a missing optional item never blocks the core.
+
+- **Activation Center** in Settings: shows what works today, groups accounts (Google, Microsoft, GitHub, Slack, Notion…), manages optional local models with size/licence/SHA-256 checks and **cancellable downloads**, and is reachable from the Notch (`activation center`).
+- **Magic Pen**: improved springs, gear teeth and section cuts, plus planetary-gearbox and lens-barrel assemblies. The `MAGIC PEN — OMNI PROFESSIONAL` preset stays **inactive** until you approve it ([review proposal](docs/magic-pen-vie/OMNI-V12-ACTIVATION-PROPOSAL.md)).
+- **Verification**: real native-window UI Automation tests, an isolated end-to-end run with local Ollama, and desktop/phone compatibility receipts.
+
+Not yet verified: physical Android phone, camera/microphone, optional GGUF/vision models, third-party accounts (OAuth) and your visual approval of OMNI. Details: [Core acceptance](docs/nexus/GENESIS_CORE_ACCEPTANCE.md) · [Owner actions](docs/nexus/GENESIS_OWNER_ACTIONS.md) · [0.23.19 notes](docs/releases/0.23.19.md).
+
+### Earlier: 0.23.10
 
 Windows status synchronization now works with the official Antigravity CLI's command launcher, including paths with spaces or shell metacharacters. **Sync** safely upgrades the previous Axx-generated command, preserving unrelated custom bars. Gemini and Claude/GPT quota groups have readable labels and disabled buckets are identified. [0.23.10 details](docs/releases/0.23.10.md).
 
