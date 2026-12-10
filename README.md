@@ -14,18 +14,18 @@
 
 Talk, write, capture context and review actions through a 3D character or a compact notch. Axx brings together conversations, desktop tools, system media and coding projects while keeping the selected provider and execution permissions explicit.
 
-> **Axx is under active development.** Source is **v0.23.19**; the published Windows installer is **v0.23.10**. Delivery of the newer source is pending publication. Validation is recorded per feature; a working UI or build does not by itself certify every hardware-dependent behavior.
+> **Axx is under active development.** Source and published Windows installer are both **v0.23.19**. Validation is recorded per feature; a working UI or build does not by itself certify every hardware-dependent behavior.
 
 ## Download Axx for Windows
 
 <!-- release:download:start -->
-**[Download Windows x64 test installer · v0.23.10](https://github.com/luigilaxmaster-coder/AXX/releases/download/v0.23.10/Axx_0.23.10_x64-setup.exe)** · [Release files](https://github.com/luigilaxmaster-coder/AXX/releases/tag/v0.23.10) · [SHA-256](https://github.com/luigilaxmaster-coder/AXX/releases/download/v0.23.10/SHA256SUMS.txt)
+**[Download Windows x64 test installer · v0.23.19](https://github.com/luigilaxmaster-coder/AXX/releases/download/v0.23.19/Axx_0.23.19_x64-setup.exe)** · [Release files](https://github.com/luigilaxmaster-coder/AXX/releases/tag/v0.23.19) · [SHA-256](https://github.com/luigilaxmaster-coder/AXX/releases/download/v0.23.19/SHA256SUMS.txt)
 
 Run the installer and open Axx. Python and Node are not required. Choose an AI connection in Settings, or try **Automatic free · No keys** when a suitable free route is available. Personal API keys are optional. Credentials and conversation history are not included in the installer. Windows may need Internet to install WebView2. The installer is unsigned.
 
 Backend dependencies are installed with the app and do not require extraction on every launch. Windows may still scan them during startup. The native host allows up to 90 seconds for backend readiness and reports a startup error if that limit is exceeded.
 
-Source is **v0.23.19**; the published Windows installer is **v0.23.10**. Delivery of the newer source is pending publication. Android APKs remain local test artifacts until separately published. See [mobile setup and validation](docs/mobile/README.md) and the [version and release procedure](docs/RELEASING.md).
+Source and published Windows installer are both **v0.23.19**. Android APKs remain local test artifacts until separately published. See [mobile setup and validation](docs/mobile/README.md) and the [version and release procedure](docs/RELEASING.md).
 <!-- release:download:end -->
 
 ---
@@ -296,13 +296,13 @@ The download changes after GitHub confirms the verified installer's hash. A sour
 <!-- release:history:start -->
 | Version | Delivery status | Changes and validation |
 | --- | --- | --- |
-| **0.23.19** | Source candidate | [Release details](docs/releases/0.23.19.md) |
+| **0.23.19** | Published · Windows x64 | [Release details](docs/releases/0.23.19.md) |
 | **0.23.15** | Archived notes | [Release details](docs/releases/0.23.15.md) |
 | **0.23.14** | Archived notes | [Release details](docs/releases/0.23.14.md) |
 | **0.23.13** | Archived notes | [Release details](docs/releases/0.23.13.md) |
 | **0.23.12** | Archived notes | [Release details](docs/releases/0.23.12.md) |
 | **0.23.11** | Archived notes | [Release details](docs/releases/0.23.11.md) |
-| **0.23.10** | Published · Windows x64 | [Release details](docs/releases/0.23.10.md) |
+| **0.23.10** | Archived notes | [Release details](docs/releases/0.23.10.md) |
 | **0.23.9** | Archived notes | [Release details](docs/releases/0.23.9.md) |
 <!-- release:history:end -->
 
