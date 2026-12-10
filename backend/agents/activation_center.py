@@ -30,6 +30,7 @@ from typing import Any
 
 import psutil
 
+from backend.connect.connectors import LOCAL_AUTOMATION_GROUP_ID
 from backend.speech import dictation_models
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -162,7 +163,7 @@ CONNECTION_GROUP_SPECS: list[dict[str, Any]] = [
         'core_recommended': False,
     },
     {
-        'connection_id': 'local_automation_n8n_ha',
+        'connection_id': LOCAL_AUTOMATION_GROUP_ID,
         'label': 'Automatización Local (n8n y Home Assistant)',
         'category': 'local_automation',
         'auth_mechanism': 'api_local',
@@ -576,12 +577,13 @@ class ActivationCenterService:
             enabled = bool(row.get('enabled', 1))
             members = [conn_catalog.get(k, {}) for k in spec['connector_ids'] if k in conn_catalog]
 
-            if cid == 'local_automation_n8n_ha' and self._connectors is not None:
+            if cid == LOCAL_AUTOMATION_GROUP_ID and self._connectors is not None:
                 n8n_cfg = self._connectors.get_local_service_config('connect.n8n')
                 ha_cfg = self._connectors.get_local_service_config('connect.home_assistant')
-                any_ok = n8n_cfg.get('last_probe_status') == 'operational' or ha_cfg.get('last_probe_status') == 'operational'
-                state = 'AVAILABLE' if (enabled and any_ok) else 'CONFIG_REQUIRED'
                 sub_configs = {'connect.n8n': n8n_cfg, 'connect.home_assistant': ha_cfg}
+                any_operational = any(cfg['enabled'] and cfg['last_probe_status'] == 'operational'
+                                      for cfg in sub_configs.values())
+                state = 'AVAILABLE' if enabled and any_operational else 'CONFIG_REQUIRED'
             else:
                 sub_configs = None
                 all_connected = bool(members) and all(m.get('availability') == 'connected' for m in members)
@@ -641,19 +643,18 @@ class ActivationCenterService:
             self._db.execute(
                 '''INSERT INTO nexus_activation_connections
                    (connection_id, enabled, account_label, scopes_json, state, last_probe_json, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)
+                   VALUES (?, 1, ?, ?, ?, ?, ?)
                    ON CONFLICT(connection_id) DO UPDATE SET
-                     enabled=excluded.enabled,
+                     account_label=excluded.account_label,
                      state=excluded.state,
                      last_probe_json=excluded.last_probe_json,
                      updated_at=excluded.updated_at''',
                 (
-                    'local_automation_n8n_ha',
-                    1 if enabled else 0,
+                    LOCAL_AUTOMATION_GROUP_ID,
                     cfg['base_url'],
                     json.dumps(['workflow:read', 'workflow:execute', 'state:read', 'service:call']),
-                    'AVAILABLE' if probe.get('reachable') and not probe.get('probe_result', {}).get('auth_error') else 'CONFIG_REQUIRED',
-                    json.dumps(probe, ensure_ascii=False, default=str)[:4000],
+                    probe['state'],
+                    json.dumps({key: probe[key] for key in ('connector_id', 'state', 'reachable', 'last_probe_status')}),
                     now,
                 ),
             )
@@ -701,14 +702,14 @@ class ActivationCenterService:
         spec = next((g for g in CONNECTION_GROUP_SPECS if g['connection_id'] == connection_id), None)
         if not spec:
             raise ValueError(f'Unknown connection_id: {connection_id}')
-        if connection_id == 'local_automation_n8n_ha' and self._connectors is not None:
+        if connection_id == LOCAL_AUTOMATION_GROUP_ID and self._connectors is not None:
             res_n8n = self._connectors.probe_local_service('connect.n8n')
             res_ha = self._connectors.probe_local_service('connect.home_assistant')
             return {
                 'connection_id': connection_id,
                 'connect.n8n': res_n8n,
                 'connect.home_assistant': res_ha,
-                'state': 'AVAILABLE' if (res_n8n.get('reachable') or res_ha.get('reachable')) else 'CONFIG_REQUIRED',
+                'state': 'AVAILABLE' if any(probe['state'] == 'AVAILABLE' for probe in (res_n8n, res_ha)) else 'CONFIG_REQUIRED',
             }
         conn_catalog = self._connectors.list_connectors() if self._connectors is not None else {}
         diagnostics = []
@@ -787,6 +788,7 @@ class ActivationCenterService:
         """Full progressive-activation overview grouped for UX (not 256 raw requirements)."""
         models_info = self.list_models()
         conns_info = self.list_connections()
+        local_automation = next(g for g in conns_info['groups'] if g['connection_id'] == LOCAL_AUTOMATION_GROUP_ID)
         apps_info = self.list_local_apps_and_extensions()
         clipboard_on = bool(getattr(self._clipboard, 'opt_in', False))
         toggles = self._capability_toggles()
@@ -854,10 +856,10 @@ class ActivationCenterService:
                 'id': 'local_automation',
                 'title': 'Automatización Local (n8n y Home Assistant)',
                 'description': 'Conecta tus instancias locales por URL loopback y token sin depender de OAuth cloud.',
-                'state': next(g['state'] for g in conns_info['groups'] if g['connection_id'] == 'local_automation_n8n_ha'),
+                'state': local_automation['state'],
                 'action_hint': 'Introduce URL loopback y token para probar workflows o entidades.',
                 'can_toggle': True,
-                'enabled': True,
+                'enabled': local_automation['enabled'],
             },
             {
                 'id': 'external_accounts',

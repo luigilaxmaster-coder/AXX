@@ -8,9 +8,10 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
-from backend.agents.activation_center import ACTIVATION_STATES, ActivationCenterService
-from backend.connect.connectors import ConnectorCatalogAndSDK
+from backend.agents.activation_center import ACTIVATION_STATES
+from backend.connect.connectors import LOCAL_AUTOMATION_GROUP_ID
 from backend.speech import dictation_models
 from backend.tests.test_evolution3_full_functional_audit import (
     _HttpTestClient,
@@ -27,6 +28,10 @@ class _LoopbackMockServices(BaseHTTPRequestHandler):
     ha_token: str = 'ha-secret-token-777'
     light_state: str = 'off'
     webhook_hits: list[dict] = []
+    request_paths: list[str] = []
+    workflow_error: int | None = None
+    workflow_redirect: str | None = None
+    workflow_key_present: list[bool] = []
 
     def log_message(self, format: str, *args) -> None:  # noqa: A002
         return
@@ -43,10 +48,20 @@ class _LoopbackMockServices(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self) -> None:  # noqa: N802
+        self.__class__.request_paths.append(self.path)
         if self.path == '/healthz':
             self._send(200, {'status': 'ok', 'service': 'n8n'})
             return
         if self.path.startswith('/api/v1/workflows'):
+            self.__class__.workflow_key_present.append(bool(self.headers.get('X-N8N-API-KEY')))
+            if self.workflow_redirect:
+                self.send_response(302)
+                self.send_header('Location', self.workflow_redirect)
+                self.end_headers()
+                return
+            if self.workflow_error:
+                self._send(self.workflow_error, {'error': 'fixture workflow service unavailable'})
+                return
             if self.headers.get('X-N8N-API-KEY') != self.n8n_key:
                 self._send(401, {'error': 'missing or invalid X-N8N-API-KEY'})
                 return
@@ -92,6 +107,7 @@ class _LoopbackMockServices(BaseHTTPRequestHandler):
         self._send(404, {'error': f'unknown GET {self.path}'})
 
     def do_POST(self) -> None:  # noqa: N802
+        self.__class__.request_paths.append(self.path)
         length = int(self.headers.get('Content-Length', '0') or 0)
         body = json.loads(self.rfile.read(length).decode('utf-8')) if length > 0 else {}
         if self.path == '/webhook/deploy':
@@ -132,6 +148,13 @@ class ActivationCenterAndLocalApiTests(unittest.TestCase):
         self.server = services[0]
         self.rt = self.server.evolution_runtime
         self.api = _HttpTestClient(self.server.server_port, self.server.host_token)
+        ollama_isolation = patch.object(self.rt.activation, '_ollama_installed_models', return_value=(False, set()))
+        ollama_isolation.start()
+        self.addCleanup(ollama_isolation.stop)
+        _LoopbackMockServices.request_paths.clear()
+        _LoopbackMockServices.workflow_key_present.clear()
+        self.addCleanup(setattr, _LoopbackMockServices, 'workflow_error', None)
+        self.addCleanup(setattr, _LoopbackMockServices, 'workflow_redirect', None)
 
     def test_overview_consolidates_79_external_reqs_and_preserves_progressive_degradation(self) -> None:
         status, overview = self.api.request('GET', '/axx-api/agents/v1/nexus/activation/overview')
@@ -350,6 +373,130 @@ class ActivationCenterAndLocalApiTests(unittest.TestCase):
             self.assertTrue(retry_res['sha256_verified'])
         finally:
             dictation_models.CATALOG['models'] = orig_models
+
+    def test_local_group_health_requires_successful_authenticated_operation(self) -> None:
+        base_url = f'http://127.0.0.1:{self.mock_port}'
+        status, configured = self.api.request('POST', '/axx-api/agents/v1/nexus/activation/connections/configure-local', {
+            'connector_id': 'connect.n8n', 'base_url': base_url, 'api_key': _LoopbackMockServices.n8n_key,
+        })
+        self.assertEqual(status, 200, configured)
+        self.assertEqual(configured['state'], 'AVAILABLE')
+        _LoopbackMockServices.workflow_error = 503
+        status, probe = self.api.request('POST', '/axx-api/agents/v1/nexus/activation/connections/probe', {
+            'connection_id': LOCAL_AUTOMATION_GROUP_ID,
+        })
+        self.assertEqual(status, 200, probe)
+        self.assertEqual(probe['state'], 'CONFIG_REQUIRED')
+        member = probe['connect.n8n']
+        self.assertTrue(member['reachable'])
+        self.assertEqual(member['last_probe_status'], 'http_error')
+        self.assertEqual(member['probe_result']['http_status'], 503)
+        status, overview = self.api.request('GET', '/axx-api/agents/v1/nexus/activation/overview')
+        self.assertEqual(status, 200, overview)
+        group = next(g for g in overview['connections']['groups'] if g['connection_id'] == LOCAL_AUTOMATION_GROUP_ID)
+        self.assertEqual(group['state'], 'CONFIG_REQUIRED')
+
+        status, operation = self.api.request('POST', '/axx-api/agents/v1/nexus/connectors/execute', {
+            'connector_id': 'connect.n8n', 'operation': 'list_workflows', 'approved': True,
+        })
+        self.assertEqual(status, 200, operation)
+        self.assertFalse(operation['verified'])
+        self.assertEqual(operation['output']['http_status'], 503)
+
+    def test_disabling_group_blocks_admission_and_preserves_local_core_and_configuration(self) -> None:
+        base_url = f'http://127.0.0.1:{self.mock_port}'
+        local_config = {'connector_id': 'connect.n8n', 'base_url': base_url}
+        configure_path = '/axx-api/agents/v1/nexus/activation/connections/configure-local'
+        status, configured = self.api.request('POST', configure_path, {
+            **local_config, 'api_key': _LoopbackMockServices.n8n_key,
+        })
+        self.assertEqual(status, 200, configured)
+        self.assertEqual(configured['state'], 'AVAILABLE')
+        toggle_path = '/axx-api/agents/v1/nexus/activation/connections/toggle'
+        status, toggle = self.api.request('POST', toggle_path, {'connection_id': LOCAL_AUTOMATION_GROUP_ID, 'enabled': False})
+        self.assertEqual(status, 200, toggle)
+
+        hits = len(_LoopbackMockServices.request_paths)
+        status, blocked_config = self.api.request('POST', configure_path, local_config)
+        self.assertEqual(status, 200, blocked_config)
+        self.assertFalse(blocked_config['group_enabled'])
+        status, probe = self.api.request('POST', '/axx-api/agents/v1/nexus/activation/connections/probe', {
+            'connection_id': LOCAL_AUTOMATION_GROUP_ID,
+        })
+        self.assertEqual(status, 200, probe)
+        self.assertEqual(probe['state'], 'CONFIG_REQUIRED')
+        execute_path = '/axx-api/agents/v1/nexus/connectors/execute'
+        request = {'connector_id': 'connect.n8n', 'operation': 'trigger_webhook', 'approved': True,
+                   'params': {'webhook_path': 'deploy', 'payload': {}}}
+        status, preflight = self.api.request('POST', execute_path, {**request, 'dry_run': True})
+        self.assertEqual(status, 200, preflight)
+        self.assertFalse(preflight['ready_to_execute'])
+        self.assertEqual(preflight['external_blocker']['reason'], 'CONNECTOR_DISABLED')
+        status, refusal = self.api.request('POST', execute_path, request)
+        self.assertEqual(status, 403, refusal)
+        self.assertIn('CONNECTOR_DISABLED', json.dumps(refusal))
+        self.assertEqual(len(_LoopbackMockServices.request_paths), hits)
+
+        file = self.rt.base_dir / 'connector-core-check.txt'
+        file.write_bytes(b'core capability without local automation')
+        status, core_read = self.api.request('POST', execute_path, {
+            'connector_id': 'connect.local_files', 'operation': 'sha256', 'params': {'path': str(file)},
+        })
+        self.assertEqual(status, 200, core_read)
+        self.assertEqual(core_read['output']['sha256'], hashlib.sha256(file.read_bytes()).hexdigest())
+
+        status, toggle = self.api.request('POST', toggle_path, {'connection_id': LOCAL_AUTOMATION_GROUP_ID, 'enabled': True})
+        self.assertEqual(status, 200, toggle)
+        status, probe = self.api.request('POST', '/axx-api/agents/v1/nexus/activation/connections/probe', {
+            'connection_id': LOCAL_AUTOMATION_GROUP_ID,
+        })
+        self.assertEqual(status, 200, probe)
+        self.assertEqual(probe['state'], 'AVAILABLE')
+        self.assertTrue(probe['connect.n8n']['has_token'])
+
+    def test_local_credentials_stay_on_original_configured_endpoint(self) -> None:
+        class OtherLoopbackService(_LoopbackMockServices):
+            request_paths = []
+            workflow_key_present = []
+
+        configure_path = '/axx-api/agents/v1/nexus/activation/connections/configure-local'
+        execute_path = '/axx-api/agents/v1/nexus/connectors/execute'
+        primary_url = f'http://127.0.0.1:{self.mock_port}'
+        cid = 'connect.n8n'
+        status, primary = self.api.request('POST', configure_path, {
+            'connector_id': cid, 'base_url': primary_url, 'api_key': _LoopbackMockServices.n8n_key,
+        })
+        self.assertEqual(status, 200, primary)
+        self.assertTrue(primary['has_token'])
+
+        with ThreadingHTTPServer(('127.0.0.1', 0), OtherLoopbackService) as second_server:
+            thread = threading.Thread(target=second_server.serve_forever, daemon=True)
+            thread.start()
+            alternate_url = f'http://127.0.0.1:{second_server.server_port}'
+            try:
+                _LoopbackMockServices.workflow_redirect = f'{alternate_url}/api/v1/workflows'
+                status, redirected = self.api.request('POST', execute_path, {
+                    'connector_id': cid, 'operation': 'list_workflows', 'approved': True,
+                })
+                _LoopbackMockServices.workflow_redirect = None
+                self.assertEqual(status, 200, redirected)
+                self.assertFalse(redirected['verified'])
+                self.assertEqual(OtherLoopbackService.request_paths, [])
+
+                status, alternate = self.api.request('POST', execute_path, {
+                    'connector_id': cid, 'operation': 'list_workflows', 'approved': True, 'params': {'url': alternate_url},
+                })
+                self.assertEqual(status, 200, alternate)
+                self.assertFalse(alternate['verified'])
+                self.assertEqual(OtherLoopbackService.workflow_key_present, [False])
+                status, switched = self.api.request('POST', configure_path, {'connector_id': cid, 'base_url': alternate_url})
+                self.assertEqual(status, 200, switched)
+                self.assertFalse(switched['has_token'])
+                self.assertEqual(switched['last_probe_status'], 'auth_required')
+                self.assertEqual(switched['token_sha256_prefix'], '')
+            finally:
+                second_server.shutdown()
+                thread.join(timeout=3)
 
     def test_provider_revocation_and_optional_local_apps_never_block_core(self) -> None:
         for cid in ('google_workspace', 'microsoft_365', 'github', 'slack', 'notion'):
