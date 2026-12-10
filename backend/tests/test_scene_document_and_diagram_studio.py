@@ -1,7 +1,13 @@
 """Unit and visual QA tests for Phase 2 (PR-03 & PR-04): SceneDocument v2, CAS Patches, and Diagram Studio."""
 from __future__ import annotations
 
+import io
+from pathlib import Path
+import tempfile
 import unittest
+from xml.etree import ElementTree
+
+from PIL import Image
 
 from backend.spatial.diagram_studio import (
     auto_layout_diagram,
@@ -246,6 +252,63 @@ class SceneDocumentAndDiagramStudioTests(unittest.TestCase):
             png = export_diagram_png(ast)
             self.assertIn('<svg', svg)
             self.assertTrue(png.startswith(b'\x89PNG\r\n\x1a\n'))
+
+
+    def test_dense_layout_exports_the_same_non_overlapping_bounds_and_visible_edges(self):
+        long_label = 'Relación entre etapas y controles del ensamblaje electromecánico principal'
+        nodes = [{'id': f'n-{index}', 'label': f'{index} {long_label}'} for index in range(30)]
+        diagram = auto_layout_diagram({'nodes': nodes, 'edges': [{'id': 'first-edge', 'from': 'n-0', 'to': 'n-1'}]})
+        self.assertGreater(diagram['canvas'][1], 800)
+        self.assertEqual(auto_layout_diagram(diagram), diagram)
+        self.assertEqual(diagram['nodes'][2]['bounds'][0], diagram['nodes'][3]['bounds'][0])
+        qa = check_diagram_qa(diagram)
+        self.assertTrue(qa['passed'], qa)
+        svg = ElementTree.fromstring(export_diagram_svg(diagram))
+        ns = {'svg': 'http://www.w3.org/2000/svg'}
+        self.assertEqual(svg.attrib['viewBox'], '0 0 %d %d' % tuple(diagram['canvas']))
+        groups = svg.findall('svg:g', ns)
+        self.assertEqual(len(groups), len(nodes))
+        self.assertEqual([group.attrib['aria-label'] for group in groups], [node['label'] for node in nodes])
+        self.assertGreater(len(groups[0].findall('.//svg:tspan', ns)), 1)
+        boxes = [group.find('svg:rect', ns).attrib for group in groups]
+        edge = svg.find('svg:line', ns).attrib
+        self.assertAlmostEqual(float(edge['x1']), float(boxes[0]['x']) + float(boxes[0]['width']), delta=0.2)
+        self.assertAlmostEqual(float(edge['x2']), float(boxes[1]['x']), delta=0.2)
+        with Image.open(io.BytesIO(export_diagram_png(diagram))) as png:
+            self.assertEqual(png.size, tuple(diagram['canvas']))
+            png.verify()
+
+    def test_large_layout_keeps_ids_and_reports_raster_resource_limit(self):
+        label = '控件状态验证 ' * 25
+        diagram = auto_layout_diagram({'nodes': [{'id': f'n-{n}', 'label': label} for n in range(256)]})
+        qa = check_diagram_qa(diagram)
+        self.assertEqual(qa['node_count'], 256)
+        self.assertTrue(qa['passed'], qa)
+        with self.assertRaisesRegex(SceneDocumentError, 'PNG pixel budget'):
+            export_diagram_png(diagram)
+
+    def test_layout_http_returns_readable_dense_artifact(self):
+        from backend.tests.test_evolution3_full_functional_audit import (
+            _HttpTestClient, _start_bound_server, _stop_bound_server,
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            services = _start_bound_server(root / 'state.db', root)
+            try:
+                server = services[0]
+                client = _HttpTestClient(server.server_port, server.host_token)
+                nodes = [{'id': f'n-{index}', 'label': f'Etapa {index} de verificación automatizada'} for index in range(30)]
+                server.evolution_runtime.flags.set_flag('magic_scene_v2', True, reason='isolated diagram layout fixture')
+                code, response = client.request('POST', '/axx-api/spatial/v2/diagrams/layout',
+                                                {'diagram': {'nodes': nodes}})
+                self.assertEqual(code, 200, response)
+                svg = ElementTree.fromstring(response['svg'])
+                self.assertGreater(response['diagram']['canvas'][1], 800)
+                self.assertEqual(sum(el.attrib.get('class') == 'diagram-node' for el in svg), len(nodes))
+                self.assertTrue(response['qa']['passed'], response['qa'])
+            finally:
+                _stop_bound_server(*services)
 
 
 if __name__ == '__main__':

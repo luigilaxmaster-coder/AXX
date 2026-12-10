@@ -15,7 +15,9 @@ import html
 import io
 import math
 import re
+import textwrap
 from typing import Any
+import unicodedata
 
 from PIL import Image, ImageDraw
 
@@ -151,17 +153,37 @@ UNSAFE_CONTENT_RE = re.compile(
 )
 
 
-def _minimum_width_for_label(label: str, canvas_width: int = 1200) -> float:
-    """Calculate minimum normalized width [0..1] so label never clips in SVG or PNG export."""
-    chars = max(len(label.strip()), 4)
-    needed_px = chars * 9.5 + 32.0
-    return min(0.48, max(0.12, round(needed_px / float(canvas_width), 4)))
+_DEFAULT_CANVAS = (1200, 800)
+_LABEL_LINE_HEIGHT = 20
+
+
+def _label_lines(label: str) -> list[str]:
+    wide = any(char in 'MW@' or unicodedata.east_asian_width(char) in ('F', 'W') for char in label)
+    return textwrap.wrap(label, width=19 if wide else 28, break_on_hyphens=False) or [label]
+
+
+def _label_box(label: str) -> tuple[float, int]:
+    lines = _label_lines(label)
+    widest = max(sum(15 if char in 'MW@' or unicodedata.east_asian_width(char) in ('F', 'W') else 10.5
+                     for char in line) for line in lines)
+    return max(144, widest + 32), max(56, len(lines) * _LABEL_LINE_HEIGHT + 24)
+
+
+def _diagram_canvas(diagram: dict) -> tuple[int, int]:
+    canvas = diagram.get('canvas', _DEFAULT_CANVAS)
+    if (not isinstance(canvas, (tuple, list)) or len(canvas) != 2
+            or any(type(value) is not int or value < 256 or value > 50000 for value in canvas)
+            or canvas[0] * canvas[1] > 60_000_000):
+        raise SceneDocumentError('Diagram canvas exceeds supported pixel dimensions')
+    return tuple(canvas)
 
 
 def normalize_diagram_ast(raw_diagram: dict[str, Any]) -> dict[str, Any]:
     """Validate and normalize a semantic Diagram Studio AST."""
     if not isinstance(raw_diagram, dict):
         raise SceneDocumentError('diagram AST must be an object')
+    canvas_width, canvas_height = _diagram_canvas(raw_diagram)
+    margin_x, margin_y = (12 / canvas_width, 12 / canvas_height) if 'canvas' in raw_diagram else (0.02, 0.02)
     style = str(raw_diagram.get('style_template', 'obsidian_spatial'))
     if style not in DIAGRAM_STYLE_TEMPLATES:
         raise SceneDocumentError(f'Unknown diagram style_template: {style!r}')
@@ -185,19 +207,20 @@ def normalize_diagram_ast(raw_diagram: dict[str, Any]) -> dict[str, Any]:
         if UNSAFE_CONTENT_RE.search(label):
             raise SceneDocumentError(f'Unsafe active content or remote URL blocked in node {nid} label')
 
-        min_w = _minimum_width_for_label(label)
+        min_width_px, min_height_px = _label_box(label)
+        min_w, min_h = min_width_px / canvas_width, min_height_px / canvas_height
         bounds = n.get('bounds')
         if isinstance(bounds, list) and len(bounds) == 4 and all(type(v) in (int, float) and math.isfinite(v) for v in bounds):
             x, y, w, h = [float(v) for v in bounds]
-            w = max(w, min_w)
-            h = max(h, 0.08)
-            x = min(max(0.02, x), max(0.02, 0.98 - w))
-            y = min(max(0.02, y), max(0.02, 0.98 - h))
+            w = min(1 - 2 * margin_x, max(w, min_w))
+            h = min(1 - 2 * margin_y, max(h, min_h))
+            x = min(max(margin_x, x), 1 - margin_x - w)
+            y = min(max(margin_y, y), 1 - margin_y - h)
         else:
             col = idx % 3
             row = idx // 3
-            w = max(0.22, min_w)
-            h = 0.11
+            w = min(0.96, max(0.22, min_w))
+            h = min(0.96, max(0.11, min_h))
             x = min(0.06 + col * 0.31, 0.98 - w)
             y = min(0.08 + row * 0.18, 0.98 - h)
 
@@ -210,7 +233,7 @@ def normalize_diagram_ast(raw_diagram: dict[str, Any]) -> dict[str, Any]:
         nodes.append({
             'id': nid,
             'label': label,
-            'bounds': [round(x, 4), round(y, 4), round(w, 4), round(h, 4)],
+            'bounds': [round(value, 6) for value in (x, y, w, h)],
             'ports': ports,
             'layer': str(n.get('layer', 'default'))[:60],
             'group_id': str(n['group_id'])[:80] if n.get('group_id') else None,
@@ -257,6 +280,7 @@ def normalize_diagram_ast(raw_diagram: dict[str, Any]) -> dict[str, Any]:
 
     return {
         'style_template': style,
+        **({'canvas': [canvas_width, canvas_height]} if 'canvas' in raw_diagram else {}),
         'nodes': nodes,
         'edges': edges,
         'groups': groups,
@@ -267,40 +291,30 @@ def normalize_diagram_ast(raw_diagram: dict[str, Any]) -> dict[str, Any]:
 
 
 def auto_layout_diagram(diagram: dict[str, Any], *, snap_grid: float = 0.02) -> dict[str, Any]:
-    """Arrange diagram nodes without overlaps and with enough width so labels never clip."""
+    """Pack rows at readable pixel sizes, growing the canvas for longer diagrams."""
     ast = normalize_diagram_ast(diagram)
-    nodes = copy.deepcopy(ast['nodes'])
-    n_count = len(nodes)
-    if n_count == 0:
+    nodes = ast['nodes']
+    if not nodes:
         return ast
-    cols = max(1, min(3, int(math.ceil(math.sqrt(n_count)))))
-    row_y = 0.08
-    col_x = 0.05
-    row_max_h = 0.11
-
-    for idx, node in enumerate(nodes):
-        col = idx % cols
-        if col == 0 and idx > 0:
-            row_y = round(row_y + row_max_h + 0.07, 4)
-            col_x = 0.05
-        min_w = _minimum_width_for_label(node['label'])
-        max_col_w = round((0.90 - (cols - 1) * 0.04) / cols, 4)
-        w = min(max(0.22, min_w), max(0.22, max_col_w))
-        h = 0.11
-        if col_x + w > 0.96:
-            row_y = round(row_y + row_max_h + 0.07, 4)
-            col_x = 0.05
-        snapped_x = round(round(col_x / snap_grid) * snap_grid, 4)
-        snapped_y = round(round(row_y / snap_grid) * snap_grid, 4)
-        node['bounds'] = [
-            min(max(0.02, snapped_x), round(0.98 - w, 4)),
-            min(max(0.02, snapped_y), round(0.98 - h, 4)),
-            round(w, 4),
-            round(h, 4),
-        ]
-        col_x = round(node['bounds'][0] + w + 0.04, 4)
-
-    ast['nodes'] = nodes
+    if type(snap_grid) not in (int, float) or not math.isfinite(snap_grid) or not 0 < snap_grid <= 0.05:
+        raise SceneDocumentError('Diagram grid must be between 0 and 0.05')
+    cols = min(3, math.ceil(math.sqrt(len(nodes))))
+    width, min_height = _DEFAULT_CANVAS
+    margin = 48
+    gap = max(16, round(width * snap_grid))
+    rows = [nodes[index:index + cols] for index in range(0, len(nodes), cols)]
+    row_heights = [max(_label_box(node['label'])[1] for node in row) for row in rows]
+    height = max(min_height, 2 * margin + sum(row_heights) + (len(rows) - 1) * gap)
+    ast['canvas'] = [width, height]
+    _diagram_canvas(ast)
+    cell_w = (width - 2 * margin - (cols - 1) * gap) / cols
+    y = margin
+    for row_index, (row, row_h) in enumerate(zip(rows, row_heights)):
+        columns = range(cols - 1, -1, -1) if row_index % 2 else range(cols)
+        for col, node in zip(columns, row):
+            x = margin + col * (cell_w + gap)
+            node['bounds'] = [round(v, 6) for v in (x / width, y / height, cell_w / width, row_h / height)]
+        y += row_h + gap
     return ast
 
 
@@ -427,9 +441,11 @@ def export_diagram_to_mermaid(diagram: dict[str, Any]) -> str:
     return '\n'.join(lines)
 
 
-def check_diagram_qa(diagram: dict[str, Any], *, canvas_width: int = 1200) -> dict[str, Any]:
+def check_diagram_qa(diagram: dict[str, Any], *, canvas_width: int | None = None) -> dict[str, Any]:
     """Run geometric and security QA on a Diagram Studio AST (MP-04)."""
     ast = normalize_diagram_ast(diagram)
+    natural_width, height = _diagram_canvas(ast)
+    width = natural_width if canvas_width is None else canvas_width
     nodes = ast['nodes']
     overlaps: list[tuple[str, str]] = []
     out_of_bounds: list[str] = []
@@ -439,8 +455,8 @@ def check_diagram_qa(diagram: dict[str, Any], *, canvas_width: int = 1200) -> di
         ax, ay, aw, ah = a['bounds']
         if ax < 0.0 or ay < 0.0 or ax + aw > 1.001 or ay + ah > 1.001:
             out_of_bounds.append(a['id'])
-        min_w = _minimum_width_for_label(a['label'], canvas_width=canvas_width)
-        if aw + 1e-4 < min_w:
+        label_w, label_h = _label_box(a['label'])
+        if aw * width + 0.1 < label_w or ah * height + 0.1 < label_h:
             clipped_labels.append(a['id'])
         for b in nodes[i + 1:]:
             bx, by, bw, bh = b['bounds']
@@ -460,30 +476,46 @@ def check_diagram_qa(diagram: dict[str, Any], *, canvas_width: int = 1200) -> di
     }
 
 
-def export_diagram_svg(diagram: dict[str, Any], *, width: int = 1200, height: int = 800) -> str:
+def _node_pixels(node: dict, width: int, height: int) -> tuple[float, float, float, float]:
+    x, y, w, h = node['bounds']
+    return x * width, y * height, w * width, h * height
+
+
+def _edge_points(edge: dict, nodes: dict, width: int, height: int) -> tuple[float, float, float, float]:
+    sx, sy, sw, sh = _node_pixels(nodes[edge['from']], width, height)
+    dx, dy, dw, dh = _node_pixels(nodes[edge['to']], width, height)
+    sx, sy, dx, dy = sx + sw / 2, sy + sh / 2, dx + dw / 2, dy + dh / 2
+    vx, vy = dx - sx, dy - sy
+    if not (vx or vy):
+        return sx, sy, dx, dy
+    source = 0.5 / max(abs(vx) / sw, abs(vy) / sh)
+    target = 0.5 / max(abs(vx) / dw, abs(vy) / dh)
+    return sx + vx * source, sy + vy * source, dx - vx * target, dy - vy * target
+
+
+def export_diagram_svg(diagram: dict[str, Any], *, width: int | None = None, height: int | None = None) -> str:
     """Export Diagram Studio AST to a sanitized, self-contained, clip-free SVG document (MP-04)."""
     ast = normalize_diagram_ast(diagram)
+    natural_width, natural_height = _diagram_canvas(ast)
+    width, height = _diagram_canvas({'canvas': [
+        natural_width if width is None else width, natural_height if height is None else height,
+    ]})
     theme = DIAGRAM_STYLE_TEMPLATES[ast['style_template']]
     nodes_by_id = {n['id']: n for n in ast['nodes']}
 
     parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" data-style="{html.escape(ast["style_template"])}">',
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {natural_width} {natural_height}" width="{width}" height="{height}" data-style="{html.escape(ast["style_template"])}">',
         '<defs>',
         f'  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
         f'    <path d="M 0 1 L 10 5 L 0 9 z" fill="{theme["edge_stroke"]}"/>',
         '  </marker>',
         '</defs>',
-        f'<rect x="0" y="0" width="{width}" height="{height}" fill="{theme["background"]}"/>',
+        f'<rect x="0" y="0" width="{natural_width}" height="{natural_height}" fill="{theme["background"]}"/>',
     ]
 
     # Render edges first
     for edge in ast['edges']:
-        src = nodes_by_id[edge['from']]
-        dst = nodes_by_id[edge['to']]
-        sx = (src['bounds'][0] + src['bounds'][2] / 2.0) * width
-        sy = (src['bounds'][1] + src['bounds'][3] / 2.0) * height
-        dx = (dst['bounds'][0] + dst['bounds'][2] / 2.0) * width
-        dy = (dst['bounds'][1] + dst['bounds'][3] / 2.0) * height
+        sx, sy, dx, dy = _edge_points(edge, nodes_by_id, natural_width, natural_height)
         parts.append(
             f'<line id="{html.escape(edge["id"])}" x1="{sx:.1f}" y1="{sy:.1f}" x2="{dx:.1f}" y2="{dy:.1f}" '
             f'stroke="{theme["edge_stroke"]}" stroke-width="2" marker-end="url(#arrow)"/>'
@@ -496,20 +528,22 @@ def export_diagram_svg(diagram: dict[str, Any], *, width: int = 1200, height: in
                 f'font-size="13" text-anchor="middle">{html.escape(edge["label"])}</text>'
             )
 
-    # Render nodes with guaranteed non-clipping box width
     for node in ast['nodes']:
-        nx = node['bounds'][0] * width
-        ny = node['bounds'][1] * height
-        nw = max(node['bounds'][2] * width, len(node['label']) * 9.5 + 32.0)
-        nh = max(node['bounds'][3] * height, 48.0)
+        nx, ny, nw, nh = _node_pixels(node, natural_width, natural_height)
         cx = nx + nw / 2.0
-        cy = ny + nh / 2.0 + 5.0
+        lines = _label_lines(node['label'])
+        cy = ny + (nh - (len(lines) - 1) * _LABEL_LINE_HEIGHT) / 2.0 + 5.0
+        label = node['label']
+        text = html.escape(label) if len(lines) == 1 else ''.join(
+            f'<tspan x="{cx:.1f}" y="{cy + index * _LABEL_LINE_HEIGHT:.1f}">{html.escape(line)}</tspan>'
+            for index, line in enumerate(lines)
+        )
         parts.append(
-            f'<g id="{html.escape(node["id"])}" class="diagram-node" data-layer="{html.escape(node["layer"])}">'
+            f'<g id="{html.escape(node["id"])}" class="diagram-node" data-layer="{html.escape(node["layer"])}" aria-label="{html.escape(label)}">'
             f'<rect x="{nx:.1f}" y="{ny:.1f}" width="{nw:.1f}" height="{nh:.1f}" rx="8" ry="8" '
             f'fill="{theme["node_fill"]}" stroke="{theme["node_stroke"]}" stroke-width="2"/>'
             f'<text x="{cx:.1f}" y="{cy:.1f}" fill="{theme["text_color"]}" font-family="{html.escape(theme["font_family"])}" '
-            f'font-size="15" font-weight="600" text-anchor="middle">{html.escape(node["label"])}</text>'
+            f'font-size="15" font-weight="600" text-anchor="middle">{text}</text>'
             '</g>'
         )
 
@@ -517,28 +551,26 @@ def export_diagram_svg(diagram: dict[str, Any], *, width: int = 1200, height: in
     return '\n'.join(parts)
 
 
-def export_diagram_png(diagram: dict[str, Any], *, width: int = 1200, height: int = 800) -> bytes:
+def export_diagram_png(diagram: dict[str, Any], *, width: int | None = None, height: int | None = None) -> bytes:
     """Render Diagram Studio AST to PNG bytes using Pillow."""
     ast = normalize_diagram_ast(diagram)
+    natural_width, natural_height = _diagram_canvas(ast)
+    width, height = _diagram_canvas({'canvas': [
+        natural_width if width is None else width, natural_height if height is None else height,
+    ]})
+    if width * height > 12_000_000:
+        raise SceneDocumentError('Diagram exceeds PNG pixel budget; use SVG or smaller output dimensions')
     theme = DIAGRAM_STYLE_TEMPLATES[ast['style_template']]
     img = Image.new('RGBA', (width, height), theme['background'])
     draw = ImageDraw.Draw(img)
     nodes_by_id = {n['id']: n for n in ast['nodes']}
 
     for edge in ast['edges']:
-        src = nodes_by_id[edge['from']]
-        dst = nodes_by_id[edge['to']]
-        sx = int((src['bounds'][0] + src['bounds'][2] / 2.0) * width)
-        sy = int((src['bounds'][1] + src['bounds'][3] / 2.0) * height)
-        dx = int((dst['bounds'][0] + dst['bounds'][2] / 2.0) * width)
-        dy = int((dst['bounds'][1] + dst['bounds'][3] / 2.0) * height)
+        sx, sy, dx, dy = _edge_points(edge, nodes_by_id, width, height)
         draw.line([(sx, sy), (dx, dy)], fill=theme['edge_stroke'], width=2)
 
     for node in ast['nodes']:
-        nx = int(node['bounds'][0] * width)
-        ny = int(node['bounds'][1] * height)
-        nw = int(max(node['bounds'][2] * width, len(node['label']) * 9.5 + 32.0))
-        nh = int(max(node['bounds'][3] * height, 48.0))
+        nx, ny, nw, nh = _node_pixels(node, width, height)
         draw.rounded_rectangle(
             [nx, ny, nx + nw, ny + nh],
             radius=8,
@@ -546,7 +578,12 @@ def export_diagram_png(diagram: dict[str, Any], *, width: int = 1200, height: in
             outline=theme['node_stroke'],
             width=2,
         )
-        draw.text((nx + 16, ny + nh // 2 - 6), node['label'], fill=theme['text_color'])
+        lines = _label_lines(node['label'])
+        line_height = _LABEL_LINE_HEIGHT * height / natural_height
+        first_y = ny + nh / 2 - (len(lines) - 1) * line_height / 2
+        for index, line in enumerate(lines):
+            draw.text((nx + nw / 2, first_y + index * line_height), line,
+                      fill=theme['text_color'], anchor='mm')
 
     buf = io.BytesIO()
     img.save(buf, format='PNG')
