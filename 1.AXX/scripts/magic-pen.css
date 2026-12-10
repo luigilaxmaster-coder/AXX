@@ -398,6 +398,56 @@ body[data-ui-theme="dark"] #view-magicpen{
   min-width:0;
   max-width:100%;
 }
+
+#mp-desktop #mp-widget:not(.mp-bubble-mode){
+  background-image:linear-gradient(151deg,color-mix(in srgb,var(--mp-accent) 8%,transparent),transparent 46%);
+}
+#mp-desktop #mp-answers .mp-visual figcaption{
+  gap:5px;
+  margin-bottom:14px;
+}
+#mp-desktop #mp-answers .mp-visual figcaption strong{
+  font-size:18px;
+  line-height:1.25;
+  font-weight:680;
+  letter-spacing:-.035em;
+}
+#mp-desktop .mp-diagram{
+  padding:9px;
+  border-color:color-mix(in srgb,var(--mp-accent) 25%,var(--mp-line));
+  background:
+    radial-gradient(circle,color-mix(in srgb,var(--mp-ink) 11%,transparent) 1px,transparent 1px) 0 0 / 14px 14px,
+    linear-gradient(148deg,color-mix(in srgb,var(--mp-accent) 6%,var(--surface,#171d29)),var(--surface,#171d29));
+}
+#mp-desktop .mp-visual-flow li[aria-current=step]{
+  background-color:color-mix(in srgb,var(--mp-accent) 11%,var(--surface,#171d29));
+}
+#mp-desktop .mp-visual-flow li.mp-step-pending :is(strong,.mp-step-title,span){
+  opacity:1;
+}
+#mp-desktop .mp-spatial-actions button{
+  min-height:58px;
+  align-items:flex-start;
+  padding-block:9px;
+}
+#mp-desktop .mp-spatial-actions button small{
+  line-height:1.25;
+  white-space:normal;
+  overflow-wrap:break-word;
+}
+#mp-desktop .mp-signaled-toggle[aria-pressed=true]{
+  color:var(--mp-ink);
+  border-color:var(--mp-accent);
+  box-shadow:inset 0 0 0 1px var(--mp-accent);
+  background:color-mix(in srgb,var(--mp-accent) 15%,var(--surface,#171d29));
+}
+@media (max-width:420px){
+  #mp-desktop .mp-spatial-actions button{
+    align-items:center;
+    min-height:44px;
+    padding-block:7px;
+  }
+}
 @media (prefers-reduced-motion:reduce){
   #mp-desktop,
   #mp-desktop *,

@@ -600,7 +600,10 @@ const installTauriMock = () => {
     // 7. Zero horizontal overflow in dark & light themes + zero page errors
     for (const theme of ['dark', 'light']) {
       await page.evaluate((t) => Axx.interfaceTheme?.apply?.(t), theme);
-      await page.waitForTimeout(150);
+      await page.waitForFunction((color) => {
+        const surface = document.querySelector('[data-code="editor"] .monaco-editor-background');
+        return surface && getComputedStyle(surface).backgroundColor === color;
+      }, theme === 'dark' ? 'rgb(19, 24, 33)' : 'rgb(250, 251, 253)');
       const overflow = await page.evaluate(() => {
         const panel = document.getElementById('panel');
         return {

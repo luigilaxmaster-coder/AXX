@@ -77,14 +77,14 @@ body[data-ui-theme="dark"] .axx-code-studio,
 .axx-code-head {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px 14px;
   flex-wrap: wrap;
 }
 .axx-code-head h3 {
   margin: 0;
   font-size: 18px;
   font-weight: 650;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.035em;
 }
 .axx-code-head [data-code="status"] {
   flex: 1 1 240px;
@@ -161,6 +161,21 @@ body[data-ui-theme="dark"] .axx-code-studio,
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  padding: 7px;
+  border: 1px solid var(--cs-hairline);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--cs-surface-elevated) 64%, var(--cs-surface));
+}
+.axx-code-studio .axx-code-toolbar [data-code="save"]:not(:disabled) {
+  background: var(--cs-accent-fill) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+  font-weight: 680 !important;
+}
+.axx-code-studio .axx-code-toolbar [data-code="hunk-review"]:not(:disabled) {
+  color: var(--cs-accent) !important;
+  background: color-mix(in srgb, var(--cs-accent) 10%, var(--cs-surface)) !important;
+  border-color: color-mix(in srgb, var(--cs-accent) 39%, var(--cs-hairline)) !important;
 }
 .axx-code-toolbar button,
 .axx-code-acts button,
@@ -231,11 +246,10 @@ body[data-ui-theme="dark"] .axx-code-studio,
 }
 .axx-code-side h4,
 .axx-code-acts h4 {
-  margin: 4px 2px 0;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  margin: 5px 3px 2px;
+  font-size: 12px;
+  font-weight: 660;
+  letter-spacing: -0.01em;
   color: var(--cs-muted);
 }
 
@@ -301,6 +315,7 @@ body[data-ui-theme="dark"] .axx-code-studio,
   resize: vertical;
   overflow: hidden;
   border: 1px solid var(--cs-hairline);
+  border-radius: 0 0 10px 10px;
 }
 .axx-code-studio .axx-code-tabs:empty + .axx-code-editor {
   border-radius: 12px 12px 0 0;
@@ -360,16 +375,19 @@ body[data-ui-theme="dark"] .axx-code-studio,
   display: grid;
   gap: 10px;
   margin-top: 10px;
-  padding: 12px;
+  padding: 14px;
   border: 1px solid var(--cs-hairline);
-  border-top-color: var(--cs-hairline-top);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--cs-surface-elevated) 72%, var(--cs-surface));
-  backdrop-filter: blur(18px) saturate(150%);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  border-top-color: color-mix(in srgb, var(--cs-accent) 55%, var(--cs-hairline));
+  border-radius: 17px;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--cs-accent) 7%, var(--cs-surface-elevated)), var(--cs-surface) 72%);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.13);
   min-width: 0;
   max-width: 100%;
   animation: axx-drawer-in 200ms var(--cs-spring) both;
+}
+.axx-code-main:has(.axx-hunk-drawer:not([hidden])) > .axx-code-editor {
+  height: clamp(112px, 19vh, 176px);
+  min-height: 112px;
 }
 @keyframes axx-drawer-in {
   from { opacity: 0; transform: translateY(4px); }
@@ -392,7 +410,7 @@ body[data-ui-theme="dark"] .axx-code-studio,
 }
 .axx-hunk-title-group h4 {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 650;
   letter-spacing: -0.015em;
   color: var(--cs-ink);

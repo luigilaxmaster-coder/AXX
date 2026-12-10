@@ -89,6 +89,7 @@
   } };
   const key = (id, path) => id + ':' + path;
   const language = path => ({py:'python',js:'javascript',cjs:'javascript',mjs:'javascript',ts:'typescript',json:'json',html:'html',css:'css',md:'markdown',rs:'rust'})[path.split('.').pop()] || 'plaintext';
+  const editorTheme = () => document.body.dataset.uiTheme === 'light' ? 'axx-studio-light' : 'axx-studio-obsidian';
 
   function loadEditor() {
     if (loading) return loading;
@@ -98,8 +99,19 @@
       const style = document.createElement('link'); style.rel = 'stylesheet'; style.href = new URL('editor.css',base).href;
       document.head.append(style);
       monaco = await import(new URL('editor.js',base).href);
+      monaco.editor.defineTheme('axx-studio-light', {
+        base:'vs', inherit:true, rules:[],
+        colors:{'editor.background':'#FAFBFD','editorGutter.background':'#FAFBFD','editor.lineHighlightBackground':'#EDF2FA'}
+      });
+      monaco.editor.defineTheme('axx-studio-obsidian', {
+        base:'vs-dark', inherit:true, rules:[],
+        colors:{'editor.background':'#131821','editorGutter.background':'#131821','editor.lineHighlightBackground':'#202B3A'}
+      });
       editor = monaco.editor.create(ui('editor'), {automaticLayout:true,minimap:{enabled:false},fontSize:13,
-        theme:document.body.dataset.uiTheme === 'light' ? 'vs' : 'vs-dark',ariaLabel:'Código del archivo'});
+        theme:editorTheme(),ariaLabel:'Código del archivo'});
+      new MutationObserver(() => monaco.editor.setTheme(editorTheme())).observe(document.body, {
+        attributes:true, attributeFilter:['data-ui-theme']
+      });
       editor.onKeyDown(event => {
         if (activeFim) {
           if (event.keyCode === monaco.KeyCode.Tab) {
@@ -655,7 +667,7 @@
   function showDiff(original, modified, path) {
     ui('diff-editor').hidden = false;
     if (!diffEditor) diffEditor = monaco.editor.createDiffEditor(ui('diff-editor'), {automaticLayout:true,readOnly:true,renderSideBySide:false,
-      minimap:{enabled:false},theme:document.body.dataset.uiTheme === 'light' ? 'vs' : 'vs-dark'});
+      minimap:{enabled:false},theme:editorTheme()});
     const previous = diffEditor.getModel(); diffEditor.setModel(null); originalModel?.dispose();
     if (previous?.modified && ![...tabs.values()].some(t => t.model === previous.modified)) previous.modified.dispose();
     originalModel = monaco.editor.createModel(original,language(path));
