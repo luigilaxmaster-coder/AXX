@@ -311,6 +311,15 @@ class EventHub:
             return self._read_run_context(db, conversation_id, run_id, require_binding=True)
 
     @staticmethod
+    def _validate_event_context(db, conversation_id: str, binding: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return runtime_context.validate(db, conversation_id, binding)
+        except json.JSONDecodeError:
+            raise
+        except ValueError as exc:
+            raise RuntimeEventValidationError(str(exc)) from exc
+
+    @staticmethod
     def _read_run_context(db, conversation_id: str, run_id: str, *, require_binding: bool) -> dict[str, Any]:
         runtime_context.identifier(run_id)
         row = db.execute('SELECT * FROM runtime_run_bindings WHERE conversation_id=? AND run_id=?',
@@ -318,7 +327,7 @@ class EventHub:
         if row:
             if row['retired']:
                 raise RuntimeEventValidationError('MEMORY_REVOKED: run content was retired')
-            return runtime_context.validate(db, conversation_id, runtime_context.row_binding(row))
+            return EventHub._validate_event_context(db, conversation_id, runtime_context.row_binding(row))
         if require_binding or db.execute(
                 'SELECT 1 FROM runtime_events WHERE conversation_id=? AND run_id=? LIMIT 1',
                 (conversation_id, run_id)).fetchone():
@@ -489,7 +498,7 @@ class EventHub:
             event_context = runtime_context.capture(db, conversation_id)
             if event_context['memory_scope']['generation'] != 0:
                 raise RuntimeEventValidationError('MEMORY_CONTEXT_REQUIRED: capture new work explicitly')
-        binding = runtime_context.validate(db, conversation_id, event_context)
+        binding = self._validate_event_context(db, conversation_id, event_context)
         if context_source is not None and context_source not in runtime_context.SOURCES:
             raise RuntimeEventValidationError('Invalid context source')
         runtime_context.bind_run(db, conversation_id, run_id, binding, context_source)

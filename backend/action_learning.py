@@ -199,7 +199,19 @@ class ActionLearning:
             self.verifier,
             skill_memory=self.skills,
         )
-        self.task_graph.reconcile_after_crash()
+        if self.task_graph.db_path != ':memory:' and self.db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='runtime_events'"
+        ).fetchone():
+            from .agents.events import EventHub
+            from .agents.recovery import MultiAgentRecoveryService
+
+            event_hub = EventHub(self.task_graph.db_path)
+            try:
+                MultiAgentRecoveryService(self.task_graph, event_hub).reconcile_on_startup()
+            finally:
+                event_hub.close()
+        else:
+            self.task_graph.reconcile_after_crash()
 
     def close(self):
         with self.lock:

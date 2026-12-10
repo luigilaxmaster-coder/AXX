@@ -1,6 +1,8 @@
 """Exercise the Acts approval and execution contract on a local HTTP instance."""
 from concurrent.futures import ThreadPoolExecutor
+import json
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -9,9 +11,11 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
 
+from backend.action_learning import ActionLearning
 from backend.memory import task_memory
 from backend.actions.executor import ActionExecutionError
 from backend.actions.tools import get_tool
+from backend.agents import context as runtime_context
 from backend.agents.task_graph import TaskGraphEngine
 from backend.tests.test_evolution3_full_functional_audit import (
     _HttpTestClient, _grant_fixture_artifact_writer, _start_bound_server, _stop_bound_server,
@@ -339,6 +343,86 @@ class ActsHttpAdmissionTests(unittest.TestCase):
         self.assertEqual(operation['attempt'], 1)
         self.assertEqual(self.reconcile()['verified_after_recovery'], [])
         self.assertEqual(len(self.executor.list_operations()), 1)
+
+    def start_uncertain_dispatch(self):
+        self.runtime.task_graph.lease_and_start_task(
+            'review-task', lease_id='interrupted-lease', operation_id='review-op',
+            _executor_managed=True, _executor_delivery_mode='background',
+        )
+
+    def assert_durable_unknown_events(self):
+        status, payload = self.client.request('GET', '/axx-api/agents/v1/events/sse?conversation_id=review-chat')
+        self.assertEqual(status, 200, payload)
+        events = payload['events']
+        self.assertEqual([event['type'] for event in events], ['run.started', 'run.unknown', 'approval.requested'])
+        self.assertEqual([event['seq'] for event in events], [1, 2, 3])
+        self.assertEqual(events[1]['payload'], {'unknown_tasks': ['review-task'], 'auto_retry_blocked': True})
+        self.assertEqual(events[2]['payload'], {'unknown_tasks': ['review-task'], 'reason': 'reconcile_unknown_side_effect'})
+        self.assertEqual([event['operation_id'] for event in events[1:]], ['review-op', 'review-op'])
+        self.assertEqual([event['task_id'] for event in events[1:]], ['review-task', 'review-task'])
+        self.assertNotIn(self.params['content'], str(events))
+        self.assertFalse(self.effect.exists())
+        self.assertIsNone(self.executor.get_operation('review-op'))
+
+    def test_unknown_recovery_events_replay_after_publication_is_interrupted(self):
+        self.start_uncertain_dispatch()
+        insert_event = self.runtime.event_hub._insert_event_in_tx
+
+        def fail_second_event(db, **event):
+            if event['event_type'] == 'approval.requested':
+                raise OSError('isolated publication interruption')
+            return insert_event(db, **event)
+
+        with patch.object(self.runtime.event_hub, '_insert_event_in_tx', side_effect=fail_second_event):
+            self.reconcile(status=500)
+        self.assertEqual(self.read_operation()['task_state'], 'unknown')
+        self.close_runtime()
+        self.open_runtime()
+        self.assertEqual(self.reconcile()['reconciled_unknown'], [])
+        self.assert_durable_unknown_events()
+        self.assert_durable_unknown_events()
+
+    def test_startup_recovery_records_events_with_the_original_run_context(self):
+        self.start_uncertain_dispatch()
+        self.close_runtime()
+        self.open_runtime()
+        learning = ActionLearning(self.services[4], adapter=None)
+        self.addCleanup(learning.close)
+        self.assertEqual(self.read_operation()['task_state'], 'unknown')
+        self.assertEqual(self.reconcile()['reconciled_unknown'], [])
+        self.assert_durable_unknown_events()
+
+    def test_outbox_revocation_does_not_publish_stale_events_or_block_a_new_run(self):
+        self.start_uncertain_dispatch()
+        with patch.object(self.runtime.event_hub, 'flush_outbox', return_value=[]):
+            self.assertEqual(self.reconcile()['reconciled_unknown'], ['review-task'])
+        with self.chats.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            forgotten = task_memory.begin_forget(db, 'review-chat', 'retire-recovery-events', 0)
+            task_memory.finish_forget(db, forgotten, {})
+
+        self.post('runs/start', {
+            'run_id': 'review-run-after-forget', 'conversation_id': 'review-chat', 'lead_agent_id': 'axx-lead',
+            'nodes': [{'task_id': 'review-task-after-forget', 'agent_id': 'axx-builder'}],
+        })
+        status, payload = self.client.request('GET', '/axx-api/agents/v1/events/sse?conversation_id=review-chat')
+        self.assertEqual(status, 200, payload)
+        self.assertEqual([(event['run_id'], event['type']) for event in payload['events']],
+                         [('review-run-after-forget', 'run.started')])
+        self.read_operation(status=400)
+        self.assertFalse(self.effect.exists())
+
+    def test_outbox_does_not_hide_corruption_or_database_errors_as_revocation(self):
+        self.start_uncertain_dispatch()
+        with patch.object(self.runtime.event_hub, 'flush_outbox', return_value=[]):
+            self.reconcile()
+
+        errors = (json.JSONDecodeError('corrupt context metadata', '', 0), sqlite3.DatabaseError('isolated DB failure'))
+        for error in errors:
+            with self.subTest(error=type(error)), patch.object(runtime_context, 'validate', side_effect=error):
+                with self.assertRaises(type(error)):
+                    self.runtime.event_hub.replay_sse('review-chat')
+        self.assert_durable_unknown_events()
 
     def test_changed_file_is_not_verified_from_old_postconditions(self):
         self.assertTrue(self.commit_interrupted_execution()['postconditions_passed'])

@@ -1076,14 +1076,20 @@ class TaskGraphEngine:
                 raise
         return self.get_task(task_id)
 
-    def reconcile_after_crash(self, run_id: str | None = None, *,
-                              _validate_context: Callable[[sqlite3.Connection], None] | None = None) -> dict[str, Any]:
+    def reconcile_after_crash(
+        self,
+        run_id: str | None = None,
+        *,
+        _validate_context: Callable[[sqlite3.Connection], None] | None = None,
+        _stage_unknown: Callable[[sqlite3.Connection, sqlite3.Row, list[sqlite3.Row]], None] | None = None,
+    ) -> dict[str, Any]:
         """Inspect in-flight tasks after process restart against ActionExecutor journal (ORCH-02)."""
         now = self.clock()
         reconciled_unknown: list[str] = []
         requeued_safe: list[str] = []
         completed_from_journal: list[str] = []
         verifying_from_journal: list[str] = []
+        unknown_by_run: dict[str, list[sqlite3.Row]] = {}
 
         shared_journal = self._shares_executor_journal()
         executor_gate = self.action_executor.lock if self.action_executor is not None else nullcontext()
@@ -1098,7 +1104,7 @@ class TaskGraphEngine:
                 if run_id is not None:
                     query += ' AND run_id=?'
                     params = (run_id,)
-                rows = db.execute(query, params).fetchall()
+                rows = db.execute(query + ' ORDER BY created_at_ms, task_id', params).fetchall()
                 affected_runs = set()
                 for row in rows:
                     tid = row['task_id']
@@ -1119,6 +1125,7 @@ class TaskGraphEngine:
                     if row['executor_managed'] and row['cancel_requested']:
                         if self._finalize_cancel(db, row, journal_entry, now) == 'unknown':
                             reconciled_unknown.append(tid)
+                            unknown_by_run.setdefault(row['run_id'], []).append(row)
                     elif not row['dispatched'] and journal_entry is None:
                         db.execute(
                             "UPDATE task_graph_nodes SET state='ready', lease_id=NULL, updated_at_ms=? WHERE task_id=?",
@@ -1160,8 +1167,14 @@ class TaskGraphEngine:
                             (now, tid),
                         )
                         reconciled_unknown.append(tid)
+                        unknown_by_run.setdefault(row['run_id'], []).append(row)
                 for rid in affected_runs:
                     self._refresh_run_status(db, rid, now)
+                if _stage_unknown is not None:
+                    for rid, tasks in unknown_by_run.items():
+                        run = db.execute('SELECT run_id, conversation_id, agent_id FROM task_graph_runs WHERE run_id=?',
+                                         (rid,)).fetchone()
+                        _stage_unknown(db, run, tasks)
                 db.execute('COMMIT')
             except Exception:
                 db.execute('ROLLBACK')
