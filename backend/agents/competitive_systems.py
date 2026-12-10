@@ -17,10 +17,12 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+from decimal import Decimal, InvalidOperation
 import hashlib
 import html as html_lib
 import io
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -46,6 +48,32 @@ def _utc_iso(ts: float | None = None) -> str:
 
 def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def _missing_value(value: Any) -> bool:
+    return value is None or isinstance(value, str) and not value.strip()
+
+
+def _currency_code(value: Any) -> str | None:
+    code = value.strip().upper() if isinstance(value, str) else ''
+    return code if re.fullmatch(r'[A-Z]{3}', code) else None
+
+
+def _decimal_amount(value: Any) -> Decimal | None:
+    try:
+        amount = Decimal(str(value).strip())
+        if not amount.is_finite():
+            return None
+        reported = float(amount)
+        return amount if math.isfinite(reported) and (reported != 0 or amount == 0) else None
+    except (InvalidOperation, ValueError, OverflowError):
+        return None
+
+
+def _report_amount(amount: Decimal) -> float:
+    if not math.isfinite(amount):
+        raise ValueError('Amount exceeds the supported numeric range')
+    return round(float(amount), 4)
 
 
 def _safe_resolve_under(path: str | Path, allowed_roots: list[Path] | None) -> Path:
@@ -781,55 +809,118 @@ class CompetitiveSystemsManager:
         allowed_roots: list[Path] | None = None,
     ) -> dict[str, Any]:
         path = _safe_resolve_under(csv_path, allowed_roots or self.allowed_roots or None)
+        currency_code = _currency_code(currency)
+        if currency_code is None:
+            raise ValueError('Expected an explicit three-letter currency code')
+        expected = _decimal_amount(expected_total)
+        if expected_total is not None and expected is None:
+            raise ValueError('Expected total must be a finite number')
         rows: list[dict[str, Any]] = []
         currencies_seen: set[str] = set()
         anomalies: list[str] = []
-        total = 0.0
+        subtotals: dict[str, Decimal] = {}
+        first_rows: dict[tuple[Any, ...], int] = {}
+        potential_duplicates: list[dict[str, Any]] = []
         with path.open('r', encoding='utf-8', newline='') as handle:
             reader = csv.DictReader(handle)
             for idx, row in enumerate(reader, start=1):
-                amt_raw = row.get('amount') or row.get('total') or row.get('cost') or '0'
-                row_cur = (row.get('currency') or currency).strip().upper()
-                currencies_seen.add(row_cur)
-                if row_cur != currency.upper():
-                    anomalies.append(f'Row {idx}: mixed currency {row_cur} vs expected {currency.upper()}')
-                val = float(amt_raw)
-                total += val
-                rows.append({'row': idx, 'item': row.get('item') or row.get('name') or f'row-{idx}', 'amount': round(val, 4), 'currency': row_cur})
-        total_rounded = round(total, 4)
-        discrepancy = round(total_rounded - float(expected_total), 4) if expected_total is not None else 0.0
+                amt_raw = row.get('amount') or row.get('total') or row.get('cost')
+                amount = _decimal_amount(amt_raw)
+                cur_raw = row.get('currency')
+                row_cur = _currency_code(cur_raw)
+                label = (row.get('item') or row.get('name') or '').strip()
+                if row_cur is None:
+                    issue = 'missing' if _missing_value(cur_raw) else 'invalid'
+                    anomalies.append(f'Row {idx}: {issue} currency')
+                else:
+                    currencies_seen.add(row_cur)
+                    if row_cur != currency_code:
+                        anomalies.append(f'Row {idx}: mixed currency {row_cur} vs expected {currency_code}')
+                if amount is None:
+                    issue = 'missing' if _missing_value(amt_raw) else 'invalid'
+                    anomalies.append(f'Row {idx}: {issue} amount')
+                if amount is not None and row_cur is not None:
+                    subtotals[row_cur] = subtotals.get(row_cur, Decimal(0)) + amount
+                    ref = (row.get('receipt_id') or row.get('transaction_id') or '').strip()
+                    fingerprint = None
+                    if ref:
+                        fingerprint = ('reference', ref)
+                    elif label:
+                        fingerprint = ('values', label.casefold(), row_cur, amount)
+                    if fingerprint is not None:
+                        first = first_rows.setdefault(fingerprint, idx)
+                        if first != idx:
+                            anomalies.append(f'Row {idx}: potential duplicate of row {first}')
+                            potential_duplicates.append({'row': idx, 'first_row': first, 'basis': fingerprint[0]})
+                rows.append({'row': idx, 'item': label or f'row-{idx}',
+                             'amount': _report_amount(amount) if amount is not None else None, 'currency': row_cur})
+        totals = {code: _report_amount(value) for code, value in sorted(subtotals.items())}
+        total = subtotals.get(currency_code)
+        discrepancy = _report_amount(total - expected) if total is not None and expected is not None else None
         return {
             'source_path': str(path),
             'row_count': len(rows),
-            'currency': currency.upper(),
+            'currency': currency_code,
             'currencies_seen': sorted(currencies_seen),
-            'computed_total': total_rounded,
+            'computed_total': totals.get(currency_code),
+            'totals_by_currency': totals,
             'expected_total': expected_total,
             'discrepancy': discrepancy,
-            'reconciled': (abs(discrepancy) < 1e-6 and not anomalies) if expected_total is not None else not anomalies,
+            'reconciled': total is not None and expected is not None and total == expected and not anomalies,
             'anomalies': anomalies,
+            'potential_duplicates': potential_duplicates,
             'rows': rows,
         }
 
     def compare_quotes(self, quotes: list[dict[str, Any]]) -> dict[str, Any]:
         if not quotes:
             raise ValueError('At least one quote is required')
-        normalized = []
-        currencies = {str(q.get('currency', 'USD')).upper() for q in quotes}
+        complete: dict[str, list[tuple[Decimal, int, dict[str, Any]]]] = {}
+        incomplete: list[dict[str, Any]] = []
+        currencies: set[str] = set()
         for q in quotes:
-            price = float(q['total_price'])
-            delivery_days = int(q.get('delivery_days', 0))
-            normalized.append({
-                'vendor': str(q['vendor']),
-                'total_price': price,
-                'currency': str(q.get('currency', 'USD')).upper(),
+            if not isinstance(q, dict):
+                raise ValueError('Each quote must be an object')
+            vendor = q.get('vendor')
+            vendor = vendor.strip() if isinstance(vendor, str) else None
+            price = _decimal_amount(q.get('total_price'))
+            if price is not None and price < 0:
+                price = None
+            currency_code = _currency_code(q.get('currency'))
+            days = _decimal_amount(q.get('delivery_days'))
+            delivery_days = int(days) if days is not None and days >= 0 and days == days.to_integral_value() else None
+            missing_fields = [key for key in ('vendor', 'total_price', 'currency', 'delivery_days')
+                              if _missing_value(q.get(key))]
+            normalized = {
+                'vendor': vendor or None,
+                'total_price': float(price) if price is not None else None,
+                'currency': currency_code,
                 'delivery_days': delivery_days,
-                'terms': str(q.get('terms', '')),
-            })
-        normalized.sort(key=lambda item: (item['total_price'], item['delivery_days']))
+                'terms': str(q.get('terms') or ''),
+            }
+            invalid_fields = [key for key in ('vendor', 'total_price', 'currency', 'delivery_days')
+                              if normalized[key] is None and key not in missing_fields]
+            normalized.update(missing_fields=missing_fields, invalid_fields=invalid_fields)
+            if currency_code is not None:
+                currencies.add(currency_code)
+            if currency_code is not None and vendor and price is not None and delivery_days is not None:
+                complete.setdefault(currency_code, []).append((price, delivery_days, normalized))
+            else:
+                incomplete.append(normalized)
+
+        normalized_quotes = []
+        lowest_complete_by_currency = {}
+        for code, group in sorted(complete.items()):
+            group.sort(key=lambda item: (item[0], item[1]))
+            normalized_quotes.extend(item[2] for item in group)
+            lowest_complete_by_currency[code] = group[0][2]['vendor']
+        comparison_complete = len(currencies) == 1 and not incomplete
+        normalized_quotes.extend(incomplete)
         return {
-            'quotes': normalized,
-            'lowest_price_vendor': normalized[0]['vendor'],
+            'quotes': normalized_quotes,
+            'lowest_price_vendor': normalized_quotes[0]['vendor'] if comparison_complete else None,
+            'lowest_complete_quote_by_currency': lowest_complete_by_currency,
+            'comparison_complete': comparison_complete,
             'mixed_currency_warning': len(currencies) > 1,
         }
 

@@ -112,12 +112,75 @@ class CompetitiveCapabilitiesTests(unittest.TestCase):
         rec = self.comp.reconcile_csv_and_expenses(csv_path=csv_path, expected_total=55.0, currency='USD')
         self.assertFalse(rec['reconciled'])
         self.assertEqual(len(rec['anomalies']), 1)
+        self.assertEqual(rec['computed_total'], 40.0)
+        self.assertEqual(rec['discrepancy'], -15.0)
 
         quotes = self.comp.compare_quotes([
             {'vendor': 'Alpha', 'total_price': 1200, 'currency': 'USD', 'delivery_days': 5},
             {'vendor': 'Beta', 'total_price': 980, 'currency': 'USD', 'delivery_days': 7},
         ])
         self.assertEqual(quotes['lowest_price_vendor'], 'Beta')
+        self.assertTrue(quotes['comparison_complete'])
+
+    def test_nexus_quote_comparison_excludes_incomplete_and_separates_currencies(self) -> None:
+        run = self.rt.nexus.execute(
+            instruction='Compara las cotizaciones de proveedores',
+            conversation_id='quotes-mixed',
+            mode='command',
+            context_refs={'data.reconcile': {'quotes': [
+                {'vendor': 'USD High', 'total_price': '1200.15', 'currency': ' usd ', 'delivery_days': 2},
+                {'vendor': 'USD Low', 'total_price': '900.10', 'currency': 'USD', 'delivery_days': '7'},
+                {'vendor': 'EUR', 'total_price': '40', 'currency': 'EUR', 'delivery_days': 1},
+                {'vendor': 'Missing currency', 'total_price': 2, 'delivery_days': 1},
+                {'vendor': 'Missing term', 'total_price': 1, 'currency': 'USD'},
+                {'vendor': 'Invalid price', 'total_price': 'Infinity', 'currency': 'USD', 'delivery_days': 3},
+                {'vendor': 'Invalid term', 'total_price': 5, 'currency': 'USD', 'delivery_days': 1.5},
+            ]}},
+        )
+        self.assertEqual(run['status'], 'completed')
+        data = next(step['data'] for step in run['step_results'].values() if step['family'] == 'data.reconcile')
+        self.assertTrue(data['mixed_currency_warning'])
+        self.assertFalse(data['comparison_complete'])
+        self.assertIsNone(data['lowest_price_vendor'])
+        self.assertEqual(data['lowest_complete_quote_by_currency'], {'EUR': 'EUR', 'USD': 'USD Low'})
+        by_vendor = {quote['vendor']: quote for quote in data['quotes']}
+        self.assertEqual(by_vendor['Missing currency']['missing_fields'], ['currency'])
+        self.assertEqual(by_vendor['Missing term']['missing_fields'], ['delivery_days'])
+        self.assertEqual(by_vendor['Invalid price']['invalid_fields'], ['total_price'])
+        self.assertEqual(by_vendor['Invalid term']['invalid_fields'], ['delivery_days'])
+
+    def test_nexus_reconciliation_keeps_duplicates_and_missing_values_visible(self) -> None:
+        csv_path = self.work / 'receipts.csv'
+        csv_path.write_text('item,amount,currency,receipt_id\n'
+                            'Consulting,20,USD,ref-a\nConsulting,20,USD,ref-a\n'
+                            'Consulting,20,USD,ref-b\nSoftware,15,EUR,ref-c\n'
+                            'Paper,1.25,USD,\nPaper,1.25,USD,\n'
+                            'License,,USD,\nSupport,3,,\nInvoice,NaN,USD,\n', encoding='utf-8')
+        run = self.rt.nexus.execute(
+            instruction='Concilia gastos CSV contra el presupuesto',
+            conversation_id='ledger-mixed',
+            mode='command',
+            context_refs={'allowed_roots': [str(self.work)], 'data.reconcile': {
+                'csv_path': str(csv_path), 'currency': 'USD', 'expected_total': 62.5,
+            }},
+        )
+        self.assertEqual(run['status'], 'completed')
+        data = next(step['data'] for step in run['step_results'].values() if step['family'] == 'data.reconcile')
+        self.assertEqual(data['row_count'], 9)
+        self.assertEqual(data['computed_total'], 62.5)
+        self.assertEqual(data['totals_by_currency'], {'EUR': 15.0, 'USD': 62.5})
+        self.assertEqual(data['discrepancy'], 0.0)
+        self.assertFalse(data['reconciled'])
+        self.assertEqual(data['potential_duplicates'], [
+            {'row': 2, 'first_row': 1, 'basis': 'reference'},
+            {'row': 6, 'first_row': 5, 'basis': 'values'},
+        ])
+        self.assertIn('Row 7: missing amount', data['anomalies'])
+        self.assertIn('Row 8: missing currency', data['anomalies'])
+        self.assertIn('Row 9: invalid amount', data['anomalies'])
+        self.assertIsNone(data['rows'][6]['amount'])
+        self.assertIsNone(data['rows'][7]['currency'])
+        self.assertIsNone(data['rows'][8]['amount'])
 
     def test_executive_skill_forge_time_machine_and_collab(self) -> None:
         self.comp.upsert_goal(goal_id='g-1', title='Low', priority=20)
