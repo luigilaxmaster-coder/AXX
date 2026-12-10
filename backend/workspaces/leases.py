@@ -237,6 +237,7 @@ class ResourceLeaseManager:
 
         with self.lock, self._connect() as db:
             with db:
+                db.execute('BEGIN IMMEDIATE')
                 self._expire_stale_leases(db, now_ms)
                 active_row = db.execute(
                     '''
@@ -309,46 +310,27 @@ class ResourceLeaseManager:
         resource_key: str,
         owner_run_id: str,
         fencing_token: int,
+        transaction: sqlite3.Connection | None = None,
     ) -> dict[str, Any]:
         """Verify that (owner_run_id, fencing_token) holds the latest active lease on (resource_type, resource_key)."""
-        now_ms = self.clock()
+        resource = (resource_type, resource_key)
+        if transaction is not None:
+            return self._read_active_lease(transaction, resource, owner_run_id, fencing_token)
         with self.lock, self._connect() as db:
-            with db:
-                self._expire_stale_leases(db, now_ms)
-                counter_row = db.execute(
-                    '''
-                    SELECT last_fencing_token FROM resource_fencing_counters
-                    WHERE resource_type=? AND resource_key=?
-                    ''',
-                    (resource_type, resource_key),
-                ).fetchone()
-                highest_token = int(counter_row['last_fencing_token']) if counter_row else 0
-                if fencing_token < highest_token:
-                    raise StaleFencingTokenError(
-                        f'Stale fencing_token={fencing_token} for ({resource_type}, {resource_key}); '
-                        f'latest fencing_token is {highest_token}'
-                    )
+            return self._read_active_lease(db, resource, owner_run_id, fencing_token)
 
-                row = db.execute(
-                    '''
-                    SELECT lease_json, status, owner_run_id, fencing_token FROM resource_leases
-                    WHERE resource_type=? AND resource_key=? AND fencing_token=?
-                    ''',
-                    (resource_type, resource_key, fencing_token),
-                ).fetchone()
-                if not row:
-                    raise StaleFencingTokenError(
-                        f'No lease found for ({resource_type}, {resource_key}) with fencing_token={fencing_token}'
-                    )
-                if row['status'] != 'active':
-                    raise StaleFencingTokenError(
-                        f"Lease on ({resource_type}, {resource_key}) with token={fencing_token} is not active (status={row['status']})"
-                    )
-                if row['owner_run_id'] != owner_run_id:
-                    raise StaleFencingTokenError(
-                        f"Lease owner mismatch: expected {row['owner_run_id']!r}, got {owner_run_id!r}"
-                    )
-                return json.loads(row['lease_json'])
+    def _read_active_lease(self, db, resource, owner_run_id, fencing_token):
+        row = db.execute(
+            """SELECT l.lease_json FROM resource_leases AS l
+               JOIN resource_fencing_counters AS c USING (resource_type, resource_key)
+               WHERE l.resource_type=? AND l.resource_key=? AND l.owner_run_id=?
+               AND l.fencing_token=? AND l.fencing_token=c.last_fencing_token
+               AND l.status='active' AND l.lease_end_ms > ?""",
+            (*resource, owner_run_id, fencing_token, self.clock()),
+        ).fetchone()
+        if row is None:
+            raise StaleFencingTokenError('Host resource lease is stale, expired or owned by another run')
+        return json.loads(row['lease_json'])
 
     def release_lease(self, lease_id: str) -> dict[str, Any]:
         with self.lock, self._connect() as db:
@@ -371,6 +353,7 @@ class ResourceLeaseManager:
         """Immediately revoke any active lease on (resource_type, resource_key) and advance the fencing counter (PC-02)."""
         with self.lock, self._connect() as db:
             with db:
+                db.execute('BEGIN IMMEDIATE')
                 rows = db.execute(
                     '''
                     SELECT lease_id, lease_json FROM resource_leases

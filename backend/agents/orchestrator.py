@@ -17,6 +17,7 @@ from hashlib import sha256
 from pathlib import Path
 import threading
 from typing import Any
+from uuid import uuid4
 
 from backend.actions.execution_contract import resolve_mode
 from backend.actions.tools import get_tool
@@ -411,32 +412,40 @@ class MultiAgentOrchestrator:
             if mode != card['delivery_mode']:
                 raise ApprovalRequiredPendingError('Task requires approval for this delivery mode')
 
+        host_lease = None
+        focus_guard = self.focus_guard
+        foreground_policy = None
+
         def validate_admission(db):
-            if (card['status'] != 'approved' or card['run_id'] != node['run_id']
+            current_card = self.task_graph.get_approval(operation_id, transaction=db)
+            if (current_card != card or card['status'] != 'approved' or card['run_id'] != node['run_id']
                     or card['agent_id'] != node['agent_id'] or card['graph_version'] != node['graph_version']
                     or card['tool_name'] != node['action_spec'].get('tool_name')
                     or canonical(card['parameters']) != canonical(node['action_spec'].get('inputs', {}))):
                 raise ApprovalRequiredPendingError('Task no longer matches its approval')
             self._check_approval_expiry(card)
-            self.event_hub.require_run_context(card['conversation_id'], card['run_id'],
-                                               transaction=db if shared_journal else None)
+            self.event_hub.require_run_context(card['conversation_id'], card['run_id'], transaction=db)
             if self.feature_flags is not None:
-                self.feature_flags.require_enabled_for_new_dispatch('team_chat_v1', transaction=db if shared_flags else None)
-                self.feature_flags.require_enabled_for_new_dispatch('agent_profiles_v1', transaction=db if shared_flags else None)
+                self.feature_flags.require_enabled_for_new_dispatch('team_chat_v1', transaction=db)
+                self.feature_flags.require_enabled_for_new_dispatch('agent_profiles_v1', transaction=db)
             if contract is not None:
                 live_authority = self.act_authority.task_action_authority(
                     card['agent_id'], contract, mode, transaction=db,
                 )
                 if live_authority != authority:
                     raise ApprovalRequiredPendingError('Act authority changed after the capability review')
+            if host_lease is not None:
+                decision = focus_guard.evaluate_foreground_request(
+                    foreground_policy=foreground_policy, owner_run_id=node['run_id'],
+                    fencing_token=host_lease['fencing_token'], approval_token=operation_id, transaction=db,
+                )
+                if not decision['allowed'] or decision['lease_id'] != host_lease['lease_id']:
+                    raise ApprovalRequiredPendingError('Foreground host lease is no longer authorized')
 
         executor = self.task_graph.action_executor
         if executor is None:
             raise ValueError('ActionExecutor is required for approved task dispatch')
         graph_db = self.task_graph.db_path
-        shared_journal = graph_db != ':memory:' and Path(graph_db).resolve() == Path(self.event_hub.db_path).resolve()
-        shared_flags = (self.feature_flags is not None and graph_db != ':memory:'
-                        and Path(graph_db).resolve() == Path(self.feature_flags.db_path).resolve())
         contract = authority = expected_artifact = expected_contract = None
         with executor.lock:
             executor.wait_for_reads()
@@ -448,8 +457,10 @@ class MultiAgentOrchestrator:
                 card['agent_id'], card['tool_name'], card['parameters'], mode,
                 command_id=node['action_spec'].get('command_id'),
             )
-            if graph_db == ':memory:' or Path(graph_db).resolve() != Path(self.act_authority.registry.db_path).resolve():
-                raise ApprovalRequiredPendingError('Task approval requires a shared permission and task journal')
+            if (not self._shared_event_journal() or not self.task_graph._shares_executor_journal()
+                    or Path(graph_db).resolve() != Path(self.act_authority.registry.db_path).resolve()
+                    or (self.feature_flags is not None and Path(graph_db).resolve() != Path(self.feature_flags.db_path).resolve())):
+                raise ApprovalRequiredPendingError('Task approval requires a shared context, permission and task journal')
             if fingerprint != card.get('capability_fingerprint'):
                 raise ApprovalRequiredPendingError('Capability contract or Act authority changed; prepare a new review')
             tool = get_tool(card['tool_name'])
@@ -460,34 +471,27 @@ class MultiAgentOrchestrator:
             if card['tool_name'] == 'file_artifact_writer':
                 expected_artifact = (contract['target'], contract['version'])
             expected_contract = (card['tool_name'], contract['version'], canonical(contract['inputs']))
-            host_lease = None
-            if mode == 'foreground' and self.focus_guard is not None:
-                fg_policy = 'ask'
-                if self.act_authority is not None:
-                    fg_policy = ((self.act_authority.registry.get_profile(card['agent_id']).get('workspace') or {}).get('foreground_policy') or 'ask')
-                if fg_policy in ('isolated_only', 'deny'):
-                    self.focus_guard.evaluate_foreground_request(
-                        foreground_policy=fg_policy,
-                        owner_run_id=node['run_id'],
-                    )
-                busy, busy_reason = self.focus_guard.is_human_busy()
-                if busy:
-                    raise ApprovalRequiredPendingError(f'Foreground host busy ({busy_reason}); dispatch paused')
-                if fg_policy == 'ask':
-                    host_lease = self.focus_guard.lease_manager.acquire_lease(
-                        lease_id=f'host-fg-{operation_id}',
+            try:
+                if mode == 'foreground':
+                    if focus_guard is None or Path(graph_db).resolve() != Path(focus_guard.lease_manager.db_path).resolve():
+                        raise ApprovalRequiredPendingError('Foreground requires a shared host lease journal')
+                    workspace = self.act_authority.registry.get_profile(card['agent_id']).get('workspace') or {}
+                    foreground_policy = workspace.get('foreground_policy') or 'ask'
+                    if foreground_policy in ('isolated_only', 'deny'):
+                        focus_guard.evaluate_foreground_request(
+                            foreground_policy=foreground_policy, owner_run_id=node['run_id'],
+                        )
+                    busy, busy_reason = focus_guard.is_human_busy()
+                    if busy:
+                        raise ApprovalRequiredPendingError(f'Foreground host busy ({busy_reason}); dispatch paused')
+                    host_lease = focus_guard.lease_manager.acquire_lease(
+                        lease_id=f'host-fg-{uuid4().hex}',
                         owner_run_id=node['run_id'],
                         resource_type='host_input',
-                        resource_key=self.focus_guard.host_resource_key,
+                        resource_key=focus_guard.host_resource_key,
                     )
-                    self.focus_guard.grant_explicit_foreground_approval(operation_id)
-                    self.focus_guard.evaluate_foreground_request(
-                        foreground_policy='ask',
-                        owner_run_id=node['run_id'],
-                        fencing_token=host_lease['fencing_token'],
-                        approval_token=operation_id,
-                    )
-            try:
+                    if foreground_policy == 'ask':
+                        focus_guard.grant_explicit_foreground_approval(operation_id)
                 return self.task_graph.dispatch_task_via_executor(
                     task_id, lease_id=lease_id, operation_id=operation_id, delivery_mode=mode,
                     _approval_gate=self._approval_lock, _validate_admission=validate_admission,
@@ -495,7 +499,8 @@ class MultiAgentOrchestrator:
                 )
             finally:
                 if host_lease is not None:
-                    self.focus_guard.lease_manager.release_lease(host_lease['lease_id'])
+                    focus_guard.approved_tokens.discard(operation_id)
+                    focus_guard.lease_manager.release_lease(host_lease['lease_id'])
 
     def dispatch_approved_tool(
         self,

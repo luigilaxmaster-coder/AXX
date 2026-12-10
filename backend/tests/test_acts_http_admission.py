@@ -222,6 +222,164 @@ class ActsHttpAdmissionTests(unittest.TestCase):
         self.execute(status=400)
         self.assert_unstarted()
 
+    def test_context_retired_after_lease_blocks_executor_dispatch(self):
+        self.approve()
+        execute = self.executor.execute_action
+
+        def retire_before_executor(*args, **kwargs):
+            self.assertEqual(self.runtime.task_graph.get_task('review-task')['state'], 'running')
+            with self.chats.db() as db:
+                db.execute('BEGIN IMMEDIATE')
+                task_memory.begin_forget(db, 'review-chat', 'retire-after-lease', 0)
+            return execute(*args, **kwargs)
+
+        with patch.object(self.executor, 'execute_action', side_effect=retire_before_executor):
+            self.assertNotIn('task', self.execute(status=400))
+        self.assertEqual(self.runtime.task_graph.get_task('review-task')['state'], 'failed')
+        receipt = self.executor.get_operation('review-op')
+        self.assertEqual((receipt['state'], receipt['dispatch_status'], receipt['effect_status']),
+                         ('failed', 'not_attempted', 'not_observed'))
+        self.assertTrue(receipt['evidence']['admission_denied'])
+        self.assertEqual(receipt['inputs'], {})
+        self.assertFalse(self.effect.exists())
+
+    def _dispatch_with_preclaim_barrier(self, before_claim):
+        entered = threading.Event()
+        release = threading.Event()
+        execute = self.executor.execute_action
+
+        def synchronized(*args, **kwargs):
+            entered.set()
+            if not release.wait(timeout=8):
+                raise TimeoutError('Fixture failed to release dispatch barrier')
+            return execute(*args, **kwargs)
+
+        with patch.object(self.executor, 'execute_action', side_effect=synchronized):
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pending = pool.submit(self.execute)
+                try:
+                    self.assertTrue(entered.wait(timeout=8))
+                    self.assertEqual(self.runtime.task_graph.get_task('review-task')['state'], 'running')
+                    before_claim()
+                finally:
+                    release.set()
+                return pending.result(timeout=15)['task']
+
+    def _assert_refused_claim(self):
+        receipt = self.executor.get_operation('review-op')
+        self.assertEqual((receipt['dispatch_status'], receipt['effect_status']), ('not_attempted', 'not_observed'))
+        self.assertTrue(receipt['evidence']['admission_denied'])
+        self.assertEqual(receipt['inputs'], {})
+        self.assertFalse(self.effect.exists())
+
+    def test_durable_cancel_in_another_graph_blocks_claim_without_local_signal(self):
+        self.approve()
+        other = TaskGraphEngine(self.runtime.task_graph.db_path, action_executor=self.executor)
+        self.addCleanup(other.close)
+
+        def stop():
+            self.assertTrue(other.cancel_task('review-task')['cancel_requested'])
+
+        outcome = self._dispatch_with_preclaim_barrier(stop)
+        self.assertEqual(outcome['state'], 'cancelled')
+        self._assert_refused_claim()
+
+    def test_foreground_fencing_revoked_after_lease_blocks_claim_even_when_idle(self):
+        self.approve(delivery_mode='foreground')
+        guard = self.runtime.focus_guard
+
+        def revoke():
+            guard.lease_manager.preempt_and_revoke_resource('host_input', guard.host_resource_key)
+            self.assertFalse(guard.is_human_busy()[0])
+
+        outcome = self._dispatch_with_preclaim_barrier(revoke)
+        self.assertEqual(outcome['state'], 'failed')
+        self._assert_refused_claim()
+
+    def test_approval_expiration_after_lease_blocks_executor_claim(self):
+        self.approve()
+        runtime = self.runtime
+        expires = runtime.task_graph.get_approval('review-op')['expires_at_ms']
+        clock = runtime.event_hub.clock
+
+        def expire():
+            runtime.event_hub.clock = lambda: expires
+
+        self.addCleanup(setattr, runtime.event_hub, 'clock', clock)
+        self.assertEqual(self._dispatch_with_preclaim_barrier(expire)['state'], 'failed')
+        self._assert_refused_claim()
+
+    def test_reissued_grant_after_lease_does_not_authorize_executor_claim(self):
+        self.approve()
+        registry = self.runtime.registry
+
+        def reissue():
+            self.assertTrue(registry.revoke_permission('axx-builder', 'axx-builder.files'))
+            registry.grant_permission(grant_id='axx-builder.files', agent_id='axx-builder',
+                                      tool_id='axx.computer', resource_pattern=str(self.executor.workspace_root / '*'),
+                                      operation_kinds=['files'])
+
+        self.assertEqual(self._dispatch_with_preclaim_barrier(reissue)['state'], 'failed')
+        self._assert_refused_claim()
+
+    def test_expired_grant_after_lease_blocks_executor_claim(self):
+        registry = self.runtime.registry
+        clock = registry.clock
+        expires = clock() + 60_000
+        registry.grant_permission(grant_id='axx-builder.files', agent_id='axx-builder',
+                                  tool_id='axx.computer', resource_pattern=str(self.executor.workspace_root / '*'),
+                                  operation_kinds=['files'], expires_at_ms=expires)
+        self.approve()
+        self.addCleanup(setattr, registry, 'clock', clock)
+
+        self.assertEqual(self._dispatch_with_preclaim_barrier(lambda: setattr(registry, 'clock', lambda: expires))['state'],
+                         'failed')
+        self._assert_refused_claim()
+
+    def test_interruption_after_claim_retains_unknown_and_never_repeats_effect(self):
+        self.approve()
+        primitive = self.executor.invoke_primitive
+
+        def lose_result(*args, **kwargs):
+            with self.chats.db() as db:
+                self.assertEqual(db.execute("SELECT state FROM operations WHERE operation_id='review-op'").fetchone()[0],
+                                 'running')
+            primitive(*args, **kwargs)
+            self.assertTrue(self.effect.exists())
+            raise OSError('isolated loss of result after artifact write')
+
+        with patch.object(self.executor, 'invoke_primitive', side_effect=lose_result) as dispatch:
+            self.assertEqual(self.execute()['task']['state'], 'unknown')
+            self.assertEqual(self.read_operation()['receipt']['effect_status'], 'unknown')
+            self.execute(status=403)
+            self.assertEqual(self.reconcile()['requeued_safe'], [])
+            self.assertEqual(dispatch.call_count, 1)
+        self.assertEqual(len(self.executor.list_operations()), 1)
+
+    def test_lost_dispatch_refusal_recovers_without_claiming_an_unknown_effect(self):
+        self.approve()
+        execute = self.executor.execute_action
+
+        def disable_before_executor(*args, **kwargs):
+            self.runtime.flags.set_flag('team_chat_v1', False, reason='isolated post-lease refusal')
+            return execute(*args, **kwargs)
+
+        with patch.object(self.executor, 'execute_action', side_effect=disable_before_executor):
+            with patch.object(self.runtime.task_graph, '_record_dispatch_result',
+                              side_effect=OSError('isolated interruption after dispatch refusal')):
+                self.execute(status=500)
+        self.assertFalse(self.effect.exists())
+        operation = self.read_operation()
+        self.assertEqual(operation['task_state'], 'running')
+        self.assertEqual(operation['receipt']['dispatch_status'], 'not_attempted')
+
+        self.close_runtime()
+        self.open_runtime()
+        self.assertEqual(self.reconcile()['reconciled_unknown'], [])
+        self.assertEqual(self.read_operation()['task_state'], 'failed')
+        self.assertEqual(self.read_operation()['receipt']['effect_status'], 'not_observed')
+        self.assertFalse(self.effect.exists())
+
     def test_context_retired_while_queued_is_rechecked_at_admission(self):
         self.approve()
         waiting = threading.Event()

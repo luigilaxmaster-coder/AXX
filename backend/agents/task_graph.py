@@ -390,13 +390,16 @@ class TaskGraphEngine:
             ),
         )
 
-    def get_approval(self, operation_id: str) -> dict[str, Any] | None:
+    def get_approval(self, operation_id: str, *, transaction: sqlite3.Connection | None = None) -> dict[str, Any] | None:
+        if transaction is not None:
+            return self._read_approval(transaction, operation_id)
         with self.lock, self._connect() as db:
-            row = db.execute(
-                'SELECT card_json FROM task_approvals WHERE operation_id=?',
-                (operation_id,),
-            ).fetchone()
-            return json.loads(row['card_json']) if row else None
+            return self._read_approval(db, operation_id)
+
+    @staticmethod
+    def _read_approval(db: sqlite3.Connection, operation_id: str) -> dict[str, Any] | None:
+        row = db.execute('SELECT card_json FROM task_approvals WHERE operation_id=?', (operation_id,)).fetchone()
+        return json.loads(row['card_json']) if row else None
 
     def create_graph(
         self,
@@ -796,9 +799,19 @@ class TaskGraphEngine:
                 pin = {'_expected_artifact': _expected_artifact} if _expected_artifact is not None else {}
                 if _expected_contract is not None:
                     pin['_expected_contract'] = _expected_contract
+                owner = self._operation_owner(node)
+                if _validate_admission is not None:
+                    def validate_dispatch(db):
+                        row = db.execute('SELECT * FROM task_graph_nodes WHERE task_id=?', (task_id,)).fetchone()
+                        if (row is None or row['state'] != 'running' or row['cancel_requested']
+                                or row['lease_id'] != lease_id or self._operation_owner(self._row_to_node(row)) != owner):
+                            raise PermissionError('Task lease or authorization changed before dispatch')
+                        _validate_admission(db)
+
+                    pin['_validate_admission'] = validate_dispatch
                 receipt = self.action_executor.execute_action(
                     tool_name, inputs, operation_id=node['operation_id'], delivery_mode=mode, cancel_event=cancelled,
-                    _task_owner=self._operation_owner(node), **pin,
+                    _task_owner=owner, **pin,
                 )
             except Exception:
                 with self.lock:
@@ -1156,6 +1169,14 @@ class TaskGraphEngine:
                                  now, tid),
                             )
                             completed_from_journal.append(tid)
+                    elif (bound_dispatch and journal_entry and journal_entry.get('state') == 'failed'
+                          and journal_entry.get('dispatch_status') == 'not_attempted'
+                          and journal_entry.get('effect_status') == 'not_observed'
+                          and (journal_entry.get('evidence') or {}).get('admission_denied') is True):
+                        db.execute(
+                            "UPDATE task_graph_nodes SET state='failed', error_text=?, updated_at_ms=? WHERE task_id=?",
+                            (journal_entry['error'], now, tid),
+                        )
                     elif not row['executor_managed'] and row['is_pure'] and int(row['attempt']) < int(row['max_attempts']):
                         db.execute(
                             "UPDATE task_graph_nodes SET state='ready', lease_id=NULL, dispatched=0, updated_at_ms=? WHERE task_id=?",

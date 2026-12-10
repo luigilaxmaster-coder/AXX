@@ -9,6 +9,7 @@ Enforces:
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 import datetime as dt
 import json
 import logging
@@ -103,13 +104,16 @@ class ActionExecutor:
     def execute_action(self, tool_name: str, inputs: dict, operation_id: str | None = None, cancel_event=None,
                        *, allow_parallel_read=False, delivery_mode=None, _expected_artifact: tuple[str, str] | None = None,
                        _expected_contract: tuple[str, str, str] | None = None,
-                       _task_owner: str | None = None) -> dict:
+                       _task_owner: str | None = None,
+                       _validate_admission: Callable[[sqlite3.Connection], None] | None = None) -> dict:
         try:
             mode = resolve_mode(tool_name, delivery_mode)
         except (ValueError, TypeError) as exc:
             raise ActionExecutionError(str(exc)) from exc
         if type(allow_parallel_read) is not bool or (allow_parallel_read and (not isinstance(tool_name, str) or tool_name not in PARALLEL_READ_TOOLS)):
             raise ValueError('Parallel execution requires an explicitly supported read tool')
+        if _validate_admission is not None and (allow_parallel_read or _task_owner is None):
+            raise ValueError('Scoped dispatch admission requires an owned, serialized task')
         with self.lock:
             if not allow_parallel_read:
                 self.wait_for_reads()
@@ -118,6 +122,8 @@ class ActionExecutor:
                     pin['_expected_contract'] = _expected_contract
                 if _task_owner is not None:
                     pin['_task_owner'] = _task_owner
+                if _validate_admission is not None:
+                    pin['_validate_admission'] = _validate_admission
                 return self._execute_action(tool_name, inputs, operation_id, cancel_event, delivery_mode=mode,
                                             **pin)
             if self.parallel_reads >= 2:
@@ -178,11 +184,43 @@ class ActionExecutor:
                               error='PRIVACY_FILTER_FAILED: resultado retenido sin contenido; requiere reconciliación.', effect_status='unknown')
         return result
 
+    def _claim_owned_dispatch(self, op_id, tool_name, inputs, now_iso, delivery_mode, owner, validate):
+        """Authorize and claim a journaled dispatch, keeping refused inputs out of the journal."""
+        receipt = None
+        with self.db:
+            self.db.execute('BEGIN IMMEDIATE')
+            row_factory = self.db.row_factory
+            self.db.row_factory = sqlite3.Row
+            try:
+                validate(self.db)
+            except json.JSONDecodeError:
+                raise
+            except (PermissionError, ValueError):
+                receipt = {
+                    'operation_id': op_id, 'tool_name': tool_name, 'state': 'failed',
+                    'preconditions_passed': True, 'postconditions_passed': False,
+                    'dispatch_status': 'not_attempted', 'effect_status': 'not_observed',
+                    'delivery_mode': delivery_mode, 'duration_ms': 0,
+                    'error': 'La autorización cambió antes del despacho.',
+                    'evidence': {'admission_denied': True},
+                }
+            finally:
+                self.db.row_factory = row_factory
+            self.db.execute(
+                """INSERT INTO operations(operation_id, tool_name, state, inputs_json, result_json, evidence_json,
+                   duration_ms, created_at, updated_at, delivery_mode, task_owner) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (op_id, tool_name, 'failed' if receipt else 'running', json.dumps({} if receipt else inputs),
+                 json.dumps(receipt) if receipt else None, json.dumps(receipt['evidence']) if receipt else None,
+                 0 if receipt else None, now_iso, now_iso, delivery_mode, owner),
+            )
+        return receipt
+
     def _execute_action(self, tool_name: str, inputs: dict, operation_id: str | None = None, cancel_event=None,
                         *, allow_parallel_read=False, delivery_mode=None,
                         _expected_artifact: tuple[str, str] | None = None,
                         _expected_contract: tuple[str, str, str] | None = None,
-                        _task_owner: str | None = None) -> dict:
+                        _task_owner: str | None = None,
+                        _validate_admission: Callable[[sqlite3.Connection], None] | None = None) -> dict:
         """Executes a registered tool with full pre- and post-condition verification."""
         if not isinstance(tool_name, str) or not isinstance(inputs, dict):
             raise ActionExecutionError('tool_name must be a string and inputs an object')
@@ -283,21 +321,27 @@ class ActionExecutor:
                 'evidence': {}
             })
 
-        # 2. Record operation state 'prepared'
-        with self.db:
-            self.db.execute(
-                '''INSERT INTO operations(operation_id, tool_name, state, inputs_json, created_at, updated_at, delivery_mode, task_owner)
-                   VALUES(?, ?, 'prepared', ?, ?, ?, ?, ?)''',
-                (op_id, tool_name, json.dumps(inputs), now_iso, now_iso, delivery_mode, _task_owner)
-            )
-
-        # 3. Transition to 'running'
         start_time = time.monotonic()
-        with self.db:
-            self.db.execute(
-                '''UPDATE operations SET state='running', updated_at=? WHERE operation_id=?''',
-                (dt.datetime.now(dt.timezone.utc).isoformat(), op_id)
+        if _validate_admission is not None:
+            refusal = self._claim_owned_dispatch(
+                op_id, tool_name, inputs, now_iso, delivery_mode, _task_owner, _validate_admission,
             )
+            if refusal is not None:
+                return refusal
+        else:
+            # Legacy commands retain their separate prepare and dispatch commits.
+            with self.db:
+                self.db.execute(
+                    '''INSERT INTO operations(operation_id, tool_name, state, inputs_json, created_at, updated_at, delivery_mode, task_owner)
+                       VALUES(?, ?, 'prepared', ?, ?, ?, ?, ?)''',
+                    (op_id, tool_name, json.dumps(inputs), now_iso, now_iso, delivery_mode, _task_owner)
+                )
+            start_time = time.monotonic()
+            with self.db:
+                self.db.execute(
+                    '''UPDATE operations SET state='running', updated_at=? WHERE operation_id=?''',
+                    (dt.datetime.now(dt.timezone.utc).isoformat(), op_id)
+                )
 
         # 4. Execute tool
         try:

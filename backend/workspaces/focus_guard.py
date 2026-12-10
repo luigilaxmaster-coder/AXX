@@ -9,6 +9,7 @@ Enforces Invariants:
 """
 from __future__ import annotations
 
+import sqlite3
 import time
 from typing import Any
 
@@ -73,6 +74,7 @@ class AttentionGuardian:
         fencing_token: int | None = None,
         approval_token: str | None = None,
         attempted_silent_fallback: bool = False,
+        transaction: sqlite3.Connection | None = None,
     ) -> dict[str, Any]:
         """Evaluate whether a physical foreground / SendInput operation may proceed (PC-01 / PC-04)."""
         if foreground_policy not in VALID_FOREGROUND_POLICIES:
@@ -121,6 +123,7 @@ class AttentionGuardian:
             resource_key=self.host_resource_key,
             owner_run_id=owner_run_id,
             fencing_token=int(fencing_token),
+            transaction=transaction,
         )
         return {
             'decision': 'allowed',
