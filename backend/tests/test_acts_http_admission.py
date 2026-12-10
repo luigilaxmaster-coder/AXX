@@ -563,6 +563,53 @@ class ActsHttpAdmissionTests(unittest.TestCase):
         self.assertIsNone(self.executor.get_operation('review-op'))
         self.assertFalse(self.effect.exists())
 
+    def test_http_cancel_cannot_read_a_completed_task_from_a_retired_context(self):
+        self.approve()
+        self.assertEqual(self.execute()['task']['state'], 'completed')
+        with self.chats.db() as db:
+            db.execute('BEGIN IMMEDIATE')
+            task_memory.begin_forget(db, 'review-chat', 'retire-completed-cancel', 0)
+
+        response = self.post('runs/cancel', {'task_id': 'review-task'}, status=400)
+        self.assertNotIn('task', response)
+        self.assertNotIn(self.params['content'], str(response))
+        self.assertEqual(self.runtime.task_graph.get_task('review-task')['state'], 'completed')
+        self.assertTrue(self.effect.exists())
+
+    def test_retired_active_task_remains_cancellable_by_the_internal_owner(self):
+        self.approve()
+        ready = threading.Event()
+        resume = threading.Event()
+        actual_execute = self.executor.execute_action
+
+        def wait_before_effect(*args, **kwargs):
+            ready.set()
+            if not resume.wait(10):
+                raise TimeoutError('Cancellation test did not release the executor')
+            return actual_execute(*args, **kwargs)
+
+        with patch.object(self.executor, 'execute_action', side_effect=wait_before_effect):
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                dispatch = pool.submit(self.execute, status=400)
+                try:
+                    self.assertTrue(ready.wait(5))
+                    with self.chats.db() as db:
+                        db.execute('BEGIN IMMEDIATE')
+                        task_memory.begin_forget(db, 'review-chat', 'retire-active-cancel', 0)
+
+                    response = self.post('runs/cancel', {'task_id': 'review-task'}, status=400)
+                    self.assertNotIn('task', response)
+                    self.assertNotIn(self.params['content'], str(response))
+                    self.assertFalse(self.runtime.task_graph.get_task('review-task')['cancel_requested'])
+                    cancelled = self.runtime.task_graph.cancel_task('review-task', reason='Stop retired local work')
+                    self.assertTrue(cancelled['cancel_requested'])
+                finally:
+                    resume.set()
+                self.assertNotIn('task', dispatch.result(timeout=10))
+        self.assertEqual(self.runtime.task_graph.get_task('review-task')['state'], 'cancelled')
+        self.assertEqual(self.executor.get_operation('review-op')['dispatch_status'], 'not_attempted')
+        self.assertFalse(self.effect.exists())
+
     def _cancel_at_executor_boundary(self, *, after_effect):
         self.approve()
         at_boundary = threading.Event()

@@ -1037,44 +1037,50 @@ class TaskGraphEngine:
                 raise
         return self.get_task(task_id)
 
-    def cancel_task(self, task_id: str, *, reason: str = 'Cancelled by user') -> dict[str, Any]:
+    def cancel_task(
+        self,
+        task_id: str,
+        *,
+        reason: str = 'Cancelled by user',
+        _validate_context: Callable[[sqlite3.Connection, str | None, str], None] | None = None,
+    ) -> dict[str, Any]:
         """Signal an active executor task and wait for receipt evidence before claiming an outcome."""
         _validate_id(task_id, 'task_id')
         now = self.clock()
         with self.lock, self._connect() as db:
-            db.execute('BEGIN IMMEDIATE')
-            try:
+            cancel_event = None
+            with db:
+                db.execute('BEGIN IMMEDIATE')
                 row = db.execute('SELECT * FROM task_graph_nodes WHERE task_id=?', (task_id,)).fetchone()
                 if not row:
                     raise TaskGraphError(f'Task not found: {task_id}')
+                if _validate_context is not None:
+                    run = db.execute('SELECT conversation_id FROM task_graph_runs WHERE run_id=?',
+                                     (row['run_id'],)).fetchone()
+                    if run is None:
+                        raise TaskGraphError(f'TaskGraph run not found: {row["run_id"]}')
+                    _validate_context(db, run['conversation_id'], row['run_id'])
                 if row['state'] in TERMINAL_TASK_STATES:
-                    db.execute('COMMIT')
                     return self._row_to_node(row)
                 if row['executor_managed'] and row['state'] in ('running', 'interrupted'):
                     if not row['cancel_requested']:
                         db.execute('UPDATE task_graph_nodes SET cancel_requested=1, error_text=?, updated_at_ms=? WHERE task_id=?',
                                    (str(reason)[:1000], now, task_id))
-                    db.execute('COMMIT')
-                    event = self._active_dispatches.get(task_id)
-                    if event is not None:
-                        event.set()
-                    return self.get_task(task_id)
-                if row['executor_managed'] and row['state'] == 'verifying':
-                    target_state = 'cancelled_with_effects'
-                elif row['dispatched'] and not row['is_pure']:
-                    target_state = 'cancelled_with_effects'
+                    cancel_event = self._active_dispatches.get(task_id)
                 else:
-                    target_state = 'cancelled'
-                db.execute(
-                    'UPDATE task_graph_nodes SET state=?, cancel_requested=1, error_text=?, updated_at_ms=? WHERE task_id=?',
-                    (target_state, str(reason)[:1000], now, task_id),
-                )
-                self._refresh_run_status(db, row['run_id'], now)
-                db.execute('COMMIT')
-            except Exception:
-                db.execute('ROLLBACK')
-                raise
-        return self.get_task(task_id)
+                    with_effects = ((row['executor_managed'] and row['state'] == 'verifying')
+                                    or (row['dispatched'] and not row['is_pure']))
+                    target_state = 'cancelled_with_effects' if with_effects else 'cancelled'
+                    db.execute(
+                        'UPDATE task_graph_nodes SET state=?, cancel_requested=1, error_text=?, updated_at_ms=? WHERE task_id=?',
+                        (target_state, str(reason)[:1000], now, task_id),
+                    )
+                    self._refresh_run_status(db, row['run_id'], now)
+                outcome = self._row_to_node(db.execute('SELECT * FROM task_graph_nodes WHERE task_id=?',
+                                                       (task_id,)).fetchone())
+            if cancel_event is not None:
+                cancel_event.set()
+            return outcome
 
     def reconcile_after_crash(
         self,

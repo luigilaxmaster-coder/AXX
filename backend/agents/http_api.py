@@ -1926,9 +1926,19 @@ class EvolutionHTTP:
             self.handler._send_json(200, {'task': final_node})
             return True
         if path == '/axx-api/agents/v1/runs/cancel':
+            graph_db = self.rt.task_graph.db_path
+            if graph_db == ':memory:' or Path(graph_db).resolve() != Path(self.rt.event_hub.db_path).resolve():
+                raise ValueError('Scoped cancellation requires a shared context and task journal')
+
+            def validate_context(db, conversation_id, run_id):
+                if not conversation_id:
+                    raise PermissionError('Task does not belong to an admitted conversation')
+                self.rt.event_hub.require_run_context(conversation_id, run_id, transaction=db)
+
             cancelled = self.rt.task_graph.cancel_task(
                 body['task_id'],
                 reason=str(body.get('reason', 'Cancelled via API')),
+                _validate_context=validate_context,
             )
             self.handler._send_json(200, {'task': cancelled})
             return True
