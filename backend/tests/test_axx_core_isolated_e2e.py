@@ -157,7 +157,9 @@ class AxxCoreIsolatedE2ETests(unittest.TestCase):
         })
         self.assertEqual(st, 200, chat_res)
         self.assertIn('axx_auto_verification', chat_res)
-        self.assertTrue(chat_res['axx_auto_verification']['auto_verified'])
+        self.assertTrue(chat_res['axx_auto_verification']['verification_performed'])
+        self.assertFalse(chat_res['axx_auto_verification']['auto_verified'])
+        self.assertTrue(chat_res['axx_auto_verification']['requires_user_review'])
 
         ollama_models = _ollama_running()
         if ollama_models:

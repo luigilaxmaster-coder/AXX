@@ -12,6 +12,7 @@ Implements cleanly over shared SQLite state without external credentials or hard
 from __future__ import annotations
 
 import datetime as dt
+from decimal import Decimal
 import hashlib
 import json
 from pathlib import Path
@@ -28,6 +29,35 @@ from typing import Any, Callable
 from PIL import Image
 
 from backend.agents.handoffs import inspect_and_sanitize_untrusted_text
+
+
+_FACT_STATEMENT_BOUNDARY = re.compile(r'(?<=[.!?])\s+|\n+')
+_FACT_NUMBER = re.compile(r'(?<![\w.,/:+\-])[+-]?[0-9]+(?:\.[0-9]+)?(?![\w.,/:\-])')
+_FACT_NEGATION = re.compile(
+    r'\b((?:is|are|was|were|be|been|can|could|did|do|does|has|have|had|may|might|must|shall|should|will|would) )'
+    r'not (?!only\b)|\bno (?!solo\b|sólo\b|obstante\b)',
+    flags=re.IGNORECASE,
+)
+_FACT_CLAIM_LIMIT = 30
+
+
+def _fact_statement_key(statement: str) -> str:
+    return ' '.join(statement.split()).removesuffix('.')
+
+
+def _fact_number_context(statement: str) -> tuple[tuple[str, str], Decimal] | None:
+    if statement.endswith('?'):
+        return None
+    numbers = list(_FACT_NUMBER.finditer(statement))
+    if len(numbers) != 1:
+        return None
+    number = numbers[0]
+    return (statement[:number.start()], statement[number.end():]), Decimal(number.group())
+
+
+def _fact_statement_polarity(statement: str) -> tuple[str, bool]:
+    base, removed = _FACT_NEGATION.subn(r'\1', statement)
+    return (base, True) if removed == 1 else (statement, False)
 
 
 def _utc_iso(ts: float | None = None) -> str:
@@ -668,49 +698,81 @@ class FunctionalMaturityManager:
         response_text: str,
         evidence_sources: list[dict[str, Any]],
     ) -> dict[str, Any]:
-        claims = [c.strip() for c in re.split(r'(?<=[.!?])\s+|\n+', str(response_text or '')) if len(c.strip()) >= 8][:30]
-        clean_sources: list[dict[str, str]] = []
-        for idx, src in enumerate(evidence_sources or [], start=1):
-            raw = str(src.get('text') or src.get('content') or '')
+        """Corroborate literal statements in supplied sources, without inferring semantic entailment."""
+        claims = [
+            claim.strip()
+            for claim in _FACT_STATEMENT_BOUNDARY.split(str(response_text or ''), maxsplit=_FACT_CLAIM_LIMIT)
+            if claim.strip()
+        ]
+        claim_limit_reached = len(claims) > _FACT_CLAIM_LIMIT
+        claims = claims[:_FACT_CLAIM_LIMIT]
+        statements = [_fact_statement_key(claim) for claim in claims]
+        number_contexts = [_fact_number_context(statement) for statement in statements]
+        candidates = {statement for statement in statements if statement and not statement.endswith('?')}
+        contexts = {number[0] for number in number_contexts if number is not None}
+        opposites = set()
+        for statement in candidates:
+            base, negated = _fact_statement_polarity(statement)
+            opposites.add((base, not negated))
+        direct_support: dict[str, str] = {}
+        explicit_denials: dict[tuple[str, bool], str] = {}
+        numbers_by_context: dict[tuple[str, str], dict[Decimal, str]] = {}
+
+        sources = evidence_sources if isinstance(evidence_sources, list) else []
+        for idx, src in enumerate(sources, start=1):
+            if not isinstance(src, dict):
+                continue
+            raw = src.get('text') or src.get('content')
+            if not isinstance(raw, str):
+                continue
             san = inspect_and_sanitize_untrusted_text(raw)
-            clean_sources.append({
-                'source': str(src.get('source') or src.get('uri') or f'source-{idx}'),
-                'text': san['sanitized_text'],
-                'lower': san['sanitized_text'].casefold(),
-            })
+            if san['injection_detected']:
+                continue
+            source = str(src.get('source') or src.get('uri') or f'source-{idx}')
+            for fragment in _FACT_STATEMENT_BOUNDARY.split(san['sanitized_text']):
+                statement = _fact_statement_key(fragment)
+                if not statement or statement.endswith('?'):
+                    continue
+                if statement in candidates:
+                    direct_support.setdefault(statement, source)
+                polarity = _fact_statement_polarity(statement)
+                if polarity in opposites:
+                    explicit_denials.setdefault(polarity, source)
+                number = _fact_number_context(statement) if contexts else None
+                if number is not None and number[0] in contexts:
+                    context, value = number
+                    numbers_by_context.setdefault(context, {}).setdefault(value, source)
 
         verdicts: list[dict[str, Any]] = []
         supported_n = 0
         contradicted_n = 0
-        for claim in claims:
-            terms = [t for t in re.findall(r'[A-Za-z0-9_áéíóúñÁÉÍÓÚÑ-]{4,}', claim.casefold()) if t not in {'para', 'como', 'este', 'esta', 'that', 'with', 'from', 'have', 'were'}]
-            claim_nums = set(re.findall(r'\b[0-9]+(?:\.[0-9]+)?%?\b', claim))
-            best = None
-            best_score = 0.0
-            for src in clean_sources:
-                if not terms:
-                    continue
-                hits = sum(1 for t in set(terms) if t in src['lower'])
-                score = hits / max(1, len(set(terms)))
-                if score > best_score:
-                    best_score = score
-                    best = src
-            if best is None or best_score < 0.35:
-                verdicts.append({'claim': claim, 'verdict': 'unverified', 'matched_source': None, 'discrepancy': 'No corroborating evidence found in provided sources'})
-                continue
-            src_nums = set(re.findall(r'\b[0-9]+(?:\.[0-9]+)?%?\b', best['text']))
-            mismatched_nums = sorted(n for n in claim_nums if n not in src_nums) if claim_nums and src_nums else []
-            if mismatched_nums:
+        for claim, statement, number in zip(claims, statements, number_contexts):
+            base, negated = _fact_statement_polarity(statement)
+            source = explicit_denials.get((base, not negated))
+            discrepancy = 'Provided source gives the opposite statement' if source else None
+            if number is not None:
+                context, claim_value = number
+                disagreement = next(
+                    ((value, source) for value, source in numbers_by_context.get(context, {}).items() if value != claim_value),
+                    None,
+                )
+                if disagreement is not None:
+                    source_value, source = disagreement
+                    discrepancy = f'Numeric mismatch in otherwise identical statement: {claim_value} vs {source_value}'
+            if discrepancy is not None:
                 contradicted_n += 1
                 verdicts.append({
                     'claim': claim,
                     'verdict': 'contradicted',
-                    'matched_source': best['source'],
-                    'discrepancy': f'Numeric mismatch vs source ({best["source"]}): {mismatched_nums}',
+                    'matched_source': source,
+                    'discrepancy': discrepancy,
                 })
-            else:
+            elif statement in direct_support:
                 supported_n += 1
-                verdicts.append({'claim': claim, 'verdict': 'supported', 'matched_source': best['source'], 'discrepancy': None})
+                verdicts.append({'claim': claim, 'verdict': 'supported', 'matched_source': direct_support[statement], 'discrepancy': None})
+            else:
+                verdicts.append({'claim': claim, 'verdict': 'unverified', 'matched_source': None,
+                                 'discrepancy': 'No matching statement found in provided sources'})
 
         total = len(verdicts)
         return {
@@ -720,6 +782,8 @@ class FunctionalMaturityManager:
             'unverified': total - supported_n - contradicted_n,
             'verified_ratio': round(supported_n / total, 3) if total else 0.0,
             'verdicts': verdicts,
+            'verification_method': 'supplied_statement_comparison',
+            'claim_limit_reached': claim_limit_reached,
         }
 
     # ---- S-036: Unified Digital Twin / World State ----
@@ -1005,8 +1069,10 @@ class FunctionalMaturityManager:
         evidence_sources: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         fc = self.fact_check_claims(response_text=response_text, evidence_sources=evidence_sources or [])
+        requires_review = bool(fc['contradicted'] or fc['unverified'] or fc['claim_limit_reached'])
         return {
             **fc,
-            'auto_verified': True,
-            'requires_user_review': bool(fc.get('discrepancies')) or int(fc.get('unverified_claims', 0)) > 0,
+            'verification_performed': True,
+            'auto_verified': fc['claims_checked'] > 0 and not requires_review,
+            'requires_user_review': requires_review,
         }
