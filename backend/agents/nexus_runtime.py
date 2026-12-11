@@ -90,7 +90,7 @@ FAMILY_SPECS: dict[str, dict[str, Any]] = {
     },
     'magic_pen.guide': {
         'description': 'Render non-clicking UIA/visual spotlight overlays, pointing cues, and step-by-step app or drawing coaching.',
-        'inputs': ['window_controls', 'modality'],
+        'inputs': ['id', 'query_id', 'grant_id'],
         'outputs': ['guide_plan'],
         'risk': 'local_state',
         'cues': ('señala', 'senala', 'guía', 'guide', 'overlay', 'apunta', 'dibuja', 'colorea', 'drawing', 'tutorial', 'walkthrough', 'point to'),
@@ -643,6 +643,7 @@ class NexusCognitiveRuntime:
             'time_machine.snapshot': 'TimeMachineService.sha256_verify',
             'spatial.scene3d': 'SceneDocumentStore.revision_readback',
             'spatial.simulate': 'scientific_solvers.validate_simulation_output',
+            'magic_pen.guide': 'LiveGuide.fresh_uia_postconditions',
             'creative.studio': 'CreativeStudioService.ArtifactStore.verify',
             'mobile.deliver': 'MobileTransferSha256Receipt',
             'connect.action': 'ConnectorContractReadback',
@@ -685,6 +686,8 @@ class NexusCognitiveRuntime:
             ev = self._revocation_events.get(plan_id)
             if ev is not None:
                 ev.set()
+        from backend.agents.nexus_guidance import stop_plan
+        stop_plan(self, plan_id)
         return {'plan_id': plan_id, 'status': 'revoked', 'reason': reason}
 
     def revise_plan(
@@ -981,7 +984,7 @@ class NexusCognitiveRuntime:
                     self._record_step_outcome(plan_id, revision, step, step_results[sid])
                     continue
                 bindings = dict(step.get('bindings') or {})
-                if (fam == 'doc.studio' or fam.startswith('command:')) and any(
+                if (fam in ('doc.studio', 'magic_pen.guide') or fam.startswith('command:')) and any(
                         bindings.get(key) != value for key, value in refs.get(fam, {}).items() if key != 'approved'):
                     raise PermissionError('DOCUMENT_PARAMETERS_CHANGED_REPLAN_REQUIRED')
                 bindings.update(refs.get(fam, {}))
@@ -1046,6 +1049,12 @@ class NexusCognitiveRuntime:
                              edge['causation_id'], edge['evidence_sha256'], int(edge['verified_effect']), time.time(), edge['evidence_scope']))
                     causal_edges.append(edge)
                 previous_step_id = sid
+                if fam == 'magic_pen.guide' and not outcome.get('verified'):
+                    status = outcome.get('state', 'unknown')
+                    if not self._update_plan_status(plan_id, status, revision=revision):
+                        status = 'revoked'
+                    return {'plan_id': plan_id, 'trace_id': trace_id, 'status': status,
+                            'dispatched_operations': dispatched, 'step_results': step_results, 'causal_edges': causal_edges}
                 if (fam == 'doc.studio' or fam.startswith('command:')) and not outcome.get('verified'):
                     status = 'unknown' if outcome.get('state') == 'unknown' else ('revoked' if self._is_revoked(plan_id) else 'failed')
                     self._update_plan_status(plan_id, status, revision=revision)
@@ -1290,7 +1299,9 @@ class NexusCognitiveRuntime:
             return {'family': family, 'dispatched': False, 'verified': True, 'data': {'scenes_ready': getattr(self.rt, 'scenes', None) is not None}}
 
         if family == 'magic_pen.guide':
-            return {'family': family, 'dispatched': False, 'verified': True, 'data': {'guide_mode': 'non_clicking_overlay', 'requires_window_binding': True}}
+            from backend.agents.nexus_guidance import start_step
+            return start_step(self, conversation_id=conversation_id, bindings=bindings, plan_id=plan_id,
+                step_id=step_id, plan_revision=plan_revision, plan_sha256=plan_sha256)
 
         if family == 'skill.forge':
             if bindings.get('notes_text') is not None:

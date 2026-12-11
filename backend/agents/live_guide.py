@@ -20,23 +20,34 @@ class LiveGuide:
         if not self.flags.is_enabled('omnis_active_v1'):
             raise ValueError('OMNIS_ACTIVE_DISABLED')
 
-    def start(self, cid, grant_id, plan, *, verified_step_ids=(), record=None):
+    def start(self, cid, grant_id, plan, *, verified_step_ids=(), record=None, expected_window=None, owner=None):
         self._enabled()
         plan = guide_plan.validate_guide(plan)
         verified = list(verified_step_ids)
         if verified != [s['id'] for s in plan['steps'][:len(verified)]]:
             raise ValueError('Guide requires its exact verified prefix')
         scene = self.sentinel.scene(cid, grant_id, fresh=True)
+        if expected_window is not None and any(scene['window'].get(k) != expected_window.get(k)
+                for k in ('window_id', 'pid', 'process_started')):
+            raise ValueError('Guide and authorized window do not match')
         with self.lock:
-            for owner, active in list(self.sessions.items()):
-                status = self.sentinel.status(owner)
-                if not status.get('active') or status.get('grant_id') != active['grant_id']: self.sessions.pop(owner)
+            for active_cid, active in list(self.sessions.items()):
+                status = self.sentinel.status(active_cid)
+                if not status.get('active') or status.get('grant_id') != active['grant_id']: self.sessions.pop(active_cid)
             if cid not in self.sessions and len(self.sessions) >= 4: raise ValueError('Live guide budget exceeded')
+            replaced = copy.deepcopy((self.sessions.get(cid) or {}).get('owner'))
             self.sessions[cid] = {'id': uuid.uuid4().hex, 'grant_id': grant_id, 'plan': plan,
                 'window': scene['window'], 'index': len(verified), 'baseline': None, 'armed': False,
-                'verified': verified, 'last_scene_id': None, 'record': record}
+                'verified': verified, 'last_scene_id': None, 'record': record, 'owner': copy.deepcopy(owner)}
             return {'guide_id': self.sessions[cid]['id'], 'goal': plan['goal'], 'steps': len(plan['steps']),
-                    'input_allowed': False, 'completion_source': 'fresh_uia_postconditions'}
+                    'input_allowed': False, 'completion_source': 'fresh_uia_postconditions', '_replaced_owner': replaced}
+
+    def owner(self, cid, guide_id):
+        with self.lock:
+            session = self.sessions.get(cid)
+            if not session or session['id'] != guide_id:
+                raise ValueError('Guide unavailable')
+            return copy.deepcopy(session.get('owner'))
 
     def forget(self, cid):
         with self.lock: self.sessions.pop(cid, None)
@@ -68,7 +79,8 @@ class LiveGuide:
                 self.sessions.pop(cid); raise ValueError('Guide window instance changed')
             if session['index'] == len(session['plan']['steps']):
                 return {'state': 'VERIFIED', 'bounds': None, 'guide_id': guide_id,
-                        'verified_step_ids': list(session['verified']), 'source': 'uia_postconditions'}
+                        'verified_step_ids': list(session['verified']), 'source': 'uia_postconditions',
+                        'scene_id': scene['scene_id'], 'window': copy.deepcopy(current), 'age_ms': scene['age_ms']}
             step = session['plan']['steps'][session['index']]
             observed = {'controls': [dict(n, control_type=n['role'], control_id=n['node_id']) for n in scene['nodes']],
                         'truncated': scene['coverage']['truncated']}

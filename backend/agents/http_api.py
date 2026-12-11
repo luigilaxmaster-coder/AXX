@@ -1655,23 +1655,12 @@ class EvolutionHTTP:
             return True
         if path.startswith('/axx-api/agents/v1/sentinel/'):
             if path == '/axx-api/agents/v1/sentinel/guide/start' and set(body) == {'conversation_id', 'grant_id', 'id', 'query_id'}:
-                if self.rt.magic_pen is None: raise ValueError('Magic Pen unavailable')
-                query = self.rt.magic_pen.query({'id': body['id'], 'query_id': body['query_id']})
-                if query.get('state') != 'completed' or not query.get('guide'): raise ValueError('Validated guide unavailable')
-                scene = self.rt.sentinel.scene(body['conversation_id'], body['grant_id'], fresh=True)
-                original = query.get('guide_window') or {}
-                if any(scene['window'].get(k) != original.get(k) for k in ('window_id', 'pid', 'process_started')):
-                    raise ValueError('Guide and authorized window do not match')
-                prefix = []
-                for step in query['guide']['steps']:
-                    if query.get('guide_progress', {}).get(step['id'], {}).get('state') != 'VERIFIED': break
-                    prefix.append(step['id'])
-                result = self.rt.live_guide.start(body['conversation_id'], body['grant_id'], query['guide'],
-                    verified_step_ids=prefix, record=lambda step_id, record: self.rt.magic_pen._guide_record(
-                        body['id'], body['query_id'], step_id, record))
+                from backend.agents.nexus_guidance import start_from_query
+                result = start_from_query(self.rt.nexus, body)
             elif path in ('/axx-api/agents/v1/sentinel/guide/tick', '/axx-api/agents/v1/sentinel/guide/stop') and set(body) == {'conversation_id', 'guide_id'}:
-                method = self.rt.live_guide.stop if path.endswith('/stop') else self.rt.live_guide.tick
-                result = method(body['conversation_id'], body['guide_id'])
+                from backend.agents import nexus_guidance
+                method = nexus_guidance.stop if path.endswith('/stop') else nexus_guidance.tick
+                result = method(self.rt.nexus, body['conversation_id'], body['guide_id'])
             elif path == '/axx-api/agents/v1/sentinel/begin':
                 result = self.rt.sentinel.begin(body)
             elif path == '/axx-api/agents/v1/sentinel/resolve' and set(body) == {'conversation_id', 'grant_id', 'selector'}:

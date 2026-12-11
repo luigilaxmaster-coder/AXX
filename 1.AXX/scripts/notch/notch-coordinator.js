@@ -891,8 +891,14 @@
           }).then(res => {
             if (res?.status === 'waiting_approval' || res?.needs_approval) {
               Axx.app?.toast?.('Nexus requiere aprobación explícita para efectos sensibles.');
+            } else if (res?.status === 'completed') {
+              Axx.app?.toast?.('Nexus completado y verificado.');
+            } else if (res?.status === 'needs_context') {
+              Axx.app?.toast?.('Abre Guíame en Magic Pen y autoriza la ventana en Contexto en vivo.');
+            } else if (res?.status === 'waiting_user') {
+              Axx.app?.toast?.('Guía activa: sigue el señalamiento de Magic Pen para comprobar cada paso.');
             } else {
-              Axx.app?.toast?.(`Nexus completado (${res?.status || 'ok'})`);
+              Axx.app?.toast?.(`Nexus: ${res?.status || 'sin confirmación'}`);
             }
             stepProjections();
           }).catch(() => {});
