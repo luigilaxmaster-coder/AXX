@@ -2399,6 +2399,33 @@
       "log_ref": "build/nexus-gpt62/research-source-provenance-final.log",
       "log_sha256": "9c6c58248b2125a8abb434f3ca77e89d406f0e305b5da25f30675d560cc13764",
       "limitations": "Local admission/readback or bounded source extraction; not semantic summary, fact truth, installed or visual Office acceptance."
+    },
+    {
+      "id": "GENESIS-DOCUMENT-BATCH-WINDOWS",
+      "commit": "8159d7414b81b0d15e135245b405fdbc25aefa02",
+      "status": "PASS",
+      "level": "CANDIDATE_BUILD_HASHES",
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-document-batch-windows.json",
+      "receipt_sha256": "2d688386b2f539d46abc4a558d8cf2862c70e11d811c76aa15561e2f0330f875",
+      "limitations": "Candidate only; no install/sign/publish, native window and physical Android acceptance separate."
+    },
+    {
+      "id": "GENESIS-DOCUMENT-BATCH-COMPANION",
+      "commit": "8159d7414b81b0d15e135245b405fdbc25aefa02",
+      "status": "PASS",
+      "level": "COMPANION_REGRESSION",
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-document-batch-companion.json",
+      "receipt_sha256": "6a4fc7fae6571d300039950e74c290333639e1d6a16b309b23ef85706bbf54a4",
+      "limitations": "Candidate only; no install/sign/publish, native window and physical Android acceptance separate."
+    },
+    {
+      "id": "GENESIS-DOCUMENT-BATCH-PACKAGED-BACKEND",
+      "commit": "8159d7414b81b0d15e135245b405fdbc25aefa02",
+      "status": "PASS",
+      "level": "REAL_ISOLATED_PACKAGED_HTTP",
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-document-packaged-backend.json",
+      "receipt_sha256": "e57b68741ebc095b52733384943572268236c19c1daaab4f000032f58f343703",
+      "limitations": "Candidate only; no install/sign/publish, native window and physical Android acceptance separate."
     }
   ]
 }

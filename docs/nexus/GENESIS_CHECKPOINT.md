@@ -1,3 +1,10 @@
+## Candidato documental integrado · 11 de diciembre de 2026
+
+- Fuente fija limpia `8159d74`, Windows full build y Companion PASS. Los cuatro artefactos se cotejaron y archivaron en `C:\Users\luigi\Desktop\axx2-nexus-evidence\2026-12-11-8159d74`. Recibos `genesis-document-batch-{windows,companion}.json`; procesos finalizados. Un fallo inicial de comillas en el launcher no inició compilación; se corrigió y el build final terminó completo.
+- Backend empaquetado real: nueve verificaciones HTTP PASS en perfil aislado, incluyendo espera de aprobación, documento Nexus común, hash real, replay sin duplicado y detección de edición posterior como UNKNOWN sin sobrescribir. Cero procesos propios residuales. No es aceptación de ventana nativa; se conserva la instancia estable activa.
+- Directiva de diseño ampliada recibida: composición/interacción/motion con identidad AXX, tokens y runtime existentes; preservar archivos baseline. Las propuestas que requieran cambiarlos se preparan aparte para aprobación. Consultadas HIG oficiales de materiales, spatial layout y accesibilidad. No activar OMNI.
+- Conteos 88/165/3 y referencias 52 revisadas/36 pendientes. Siguiente unidad: composición y navegación contextual de superficies con capturas reales agrupadas, más referencias cognitivas focalizadas; F-010/F-021 siguen pendientes.
+
 ## Procedencia de investigación y referencias documentales · 11 de diciembre de 2026
 
 - Código `5d03011`, previo `b566ca4`: replay documental relee identidad/hash/parser; edición posterior del usuario produce UNKNOWN de observación sin alterar el recibo histórico ni reescribir. 13 PASS. Investigación conserva página PDF, hashes del snapshot y texto sanitizado, límites/omisiones; afirmaciones son reported_source_claim, no hechos verificados. 27 PASS, con cinco pruebas nuevas.

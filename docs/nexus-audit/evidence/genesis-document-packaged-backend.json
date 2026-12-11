@@ -1,0 +1,20 @@
+{
+  "source_commit": "8159d7414b81b0d15e135245b405fdbc25aefa02",
+  "executable_sha256": "194a950d07224c322a4c48371c1d2835b83ae4dd3e70f0b01a89274ca5feea49",
+  "scope": "ISOLATED_PACKAGED_BACKEND_HTTP",
+  "checks": [
+    "private_instance_ready",
+    "unauthorized_request_refused",
+    "ambiguous_camera_consent_refused",
+    "ambiguous_nexus_confirmation_refused",
+    "typed_browser_context_extracted",
+    "packaged_document_waits_for_approval",
+    "packaged_nexus_document_common_journal_and_hash",
+    "packaged_document_replay_no_duplicate_write",
+    "packaged_replay_detects_changed_artifact_without_overwrite"
+  ],
+  "result": "PASS",
+  "ready_ms": 7922.0,
+  "limitations": "Packaged backend only. Desktop window remains unverified while the stable single-instance app is active.",
+  "owned_processes_still_alive": 0
+}
