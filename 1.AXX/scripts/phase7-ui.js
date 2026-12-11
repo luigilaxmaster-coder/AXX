@@ -249,7 +249,8 @@
     const card = make('section', 'nx-card'); card.id = 'nx-activation-center';
     const head = make('div', 'nx-card-head');
     head.append(make('strong', '', 'Centro de activación y conexiones (AXX Nexus)'), make('small', '', 'Qué funciona localmente hoy y conexiones consolidadas opcionales.'));
-    const statusLine = make('p', 'nx-status-line', 'Cargando estado de capacidades...'); statusLine.id = 'nx-activation-summary';
+    const statusLine = make('p', 'nx-status-line', 'Consultando disponibilidad…'); statusLine.id = 'nx-activation-summary';
+    statusLine.setAttribute('role', 'status');
     const capList = make('div', 'nx-list'); capList.id = 'nx-cap-list';
     const connHead = make('div', 'nx-subhead'); connHead.append(make('strong', '', 'Conexiones consolidadas (79 integraciones externas)'), make('small', '', '5 cuentas recomendadas desbloquean la mayoría de flujos; desactivar cualquiera conserva el núcleo operativo.'));
     const connList = make('div', 'nx-list'); connList.id = 'nx-conn-list';
@@ -268,11 +269,14 @@
 
     const renderOverview = data => {
       if (!data || !Array.isArray(data.capabilities)) {
-        statusLine.textContent = 'AXX núcleo operativo al 100% (RAG local, Code Studio, Magic Pen, solvers FEM/CFD y Creative Studio procedural).';
+        statusLine.textContent = 'No se pudo confirmar la disponibilidad de las capacidades.';
+        capList.replaceChildren();
+        connList.replaceChildren();
+        appList.replaceChildren();
         return;
       }
       const ob = data.onboarding || {};
-      statusLine.textContent = `${ob.ready_now_count || 0} bloques listos ahora · ${ob.optional_activation_count || 0} opcionales · Núcleo AXX operativo.`;
+      statusLine.textContent = `${ob.ready_now_count ?? data.capabilities.filter(cap => cap.state === 'AVAILABLE').length} disponibles · ${ob.optional_activation_count ?? data.capabilities.filter(cap => cap.state !== 'AVAILABLE').length} por activar`;
       capList.replaceChildren();
       for (const cap of data.capabilities) {
         const item = make('div', 'nx-item');

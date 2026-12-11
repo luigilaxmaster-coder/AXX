@@ -203,21 +203,223 @@ body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) :is(button,
   body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-group{padding:13px 14px 9px;border-radius:14px}
   body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-nav{flex-wrap:wrap}
 }
-/* ── Activation Center & Model Manager (WCAG high-contrast tokens) ─────────────────── */
-body.native.axx-resident[data-ui-theme] #panel .nx-card{display:grid;gap:10px;padding:10px 0}
-body.native.axx-resident[data-ui-theme] #panel .nx-card-head{display:grid;gap:2px}
-body.native.axx-resident[data-ui-theme] #panel .nx-subhead{display:grid;gap:2px;margin-top:6px;padding-top:8px;border-top:1px solid var(--line)}
-body.native.axx-resident[data-ui-theme] #panel .nx-status-line{margin:0;font-size:12.5px;color:var(--secondary)}
-body.native.axx-resident[data-ui-theme] #panel .nx-list{display:grid;gap:6px}
-body.native.axx-resident[data-ui-theme] #panel .nx-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:var(--surface-subtle);border:1px solid var(--line)}
-body.native.axx-resident[data-ui-theme] #panel .nx-item-info{display:grid;gap:2px;min-width:0}
-body.native.axx-resident[data-ui-theme] #panel .nx-item-info strong{font-size:13px;color:var(--ink)}
-body.native.axx-resident[data-ui-theme] #panel .nx-item-info small{font-size:11.5px;color:var(--secondary);overflow-wrap:anywhere}
-body.native.axx-resident[data-ui-theme] #panel .nx-item-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-shrink:0}
-body.native.axx-resident[data-ui-theme] #panel .nx-state-badge{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--surface);color:var(--ink);border:1px solid var(--p7-field-line)}
-body.native.axx-resident[data-ui-theme] #panel .nx-local-box{display:grid;gap:8px;padding:10px;border-radius:10px;background:var(--surface-subtle);border:1px solid var(--line)}
-body.native.axx-resident[data-ui-theme] #panel .nx-sub-title{font-size:13px;color:var(--ink)}
-body.native.axx-resident[data-ui-theme] #panel .nx-local-grid{display:grid;gap:6px;grid-template-columns:1fr}
-body.native.axx-resident[data-ui-theme] #panel .nx-local-grid :is(select,input){width:100%;min-width:0;box-sizing:border-box;background:var(--surface);color:var(--ink);border:1px solid var(--p7-field-line);border-radius:8px;padding:6px 8px}
-body.native.axx-resident[data-ui-theme] #panel #nx-activation-center button,
-body.native.axx-resident[data-ui-theme] #panel #nx-model-manager button{background:var(--button);color:var(--ink);border:1px solid var(--p7-button-line);border-radius:8px;padding:5px 9px;font-size:12px}
+/* Settings and IA share one group hierarchy. Nav and cards retain their own actions. */
+body.native.axx-resident[data-ui-theme] #panel :is(#view-settings,#view-ai,#view-personalize,#view-sound,#view-appearance) .p7-group{
+  background:
+    linear-gradient(152deg,color-mix(in srgb,var(--ink) 3.5%,transparent),transparent 68%),
+    var(--nx-card-bg);
+}
+body.native.axx-resident[data-ui-theme] #panel :is(#view-settings,#view-ai,#view-personalize,#view-sound,#view-appearance) .p7-group>header{
+  display:grid;
+  gap:3px;
+  margin-bottom:10px;
+  padding-inline-start:11px;
+  border-inline-start:2px solid color-mix(in srgb,var(--accent) 57%,var(--line));
+}
+body.native.axx-resident[data-ui-theme] #panel :is(#view-settings,#view-ai,#view-personalize,#view-sound,#view-appearance) .p7-group>header h3{
+  font-size:17px;
+  line-height:1.3;
+}
+body.native.axx-resident[data-ui-theme] #panel #view-settings{container:p7-settings / inline-size}
+body.native.axx-resident[data-ui-theme] #panel #view-settings .p7-nav{
+  padding-block:9px;
+  border-bottom-color:var(--line);
+}
+body.native.axx-resident[data-ui-theme] #panel #view-settings .p7-nav button:not([data-palette]){
+  min-height:32px;
+  padding-inline:11px!important;
+  border-radius:9px!important;
+}
+body.native.axx-resident[data-ui-theme] #panel #view-personalize{container:p7-personalize / inline-size}
+@container p7-personalize (max-width:28rem){
+  body.native.axx-resident[data-ui-theme] #panel #view-personalize .p7-tabs{
+    display:flex;
+    flex-wrap:wrap;
+  }
+  body.native.axx-resident[data-ui-theme] #panel #view-personalize .p7-tabs button:not([data-palette]){
+    flex:1 1 28%;
+    min-width:0;
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
+}
+
+/* Activation Center, optional models and their real state labels. */
+body.native.axx-resident[data-ui-theme] #panel .nx-card{
+  --nx-row:color-mix(in srgb,var(--surface-subtle) 70%,var(--surface));
+  --nx-rim:color-mix(in srgb,var(--ink) 14%,var(--line));
+  --nx-state-wait:#694410;
+  container:nx-card / inline-size;
+  min-width:0;
+  display:grid;
+  gap:12px;
+  padding:4px 0 12px;
+}
+body.native.axx-resident[data-ui-theme=dark] #panel .nx-card{--nx-state-wait:#f0cf9b}
+body.native.axx-resident[data-ui-theme] #panel #nx-activation-center{scroll-margin-top:64px}
+body.native.axx-resident[data-ui-theme] #panel .nx-card-head{
+  display:grid;
+  gap:6px;
+  padding:16px 16px 15px;
+  border:1px solid color-mix(in srgb,var(--accent) 28%,var(--nx-rim));
+  border-radius:15px;
+  background-color:var(--surface-subtle);
+  background-image:linear-gradient(128deg,color-mix(in srgb,var(--accent) 12%,transparent),transparent 82%);
+}
+body.native.axx-resident[data-ui-theme] #panel .nx-card-head>strong{
+  font-size:22px;
+  line-height:1.16;
+  letter-spacing:-.032em;
+  overflow-wrap:anywhere;
+}
+body.native.axx-resident[data-ui-theme] #panel .nx-card-head>small{font-size:13px;line-height:1.45}
+body.native.axx-resident[data-ui-theme] #panel .nx-subhead{
+  display:grid;
+  gap:4px;
+  margin-top:8px;
+  padding-top:14px;
+  border-top:1px solid var(--nx-rim);
+}
+body.native.axx-resident[data-ui-theme] #panel .nx-subhead>strong{font-size:15px;line-height:1.28}
+body.native.axx-resident[data-ui-theme] #panel .nx-subhead>small{font-size:12px;line-height:1.5}
+body.native.axx-resident[data-ui-theme] #panel .nx-status-line{
+  margin:0;
+  font-size:12.5px;
+  line-height:1.55;
+  color:var(--secondary);
+  overflow-wrap:anywhere;
+}
+body.native.axx-resident[data-ui-theme] #panel :is(#nx-activation-summary,#nx-model-host-info){
+  padding:8px 11px;
+  border-inline-start:2px solid color-mix(in srgb,var(--accent) 66%,var(--line));
+  border-radius:0 8px 8px 0;
+  background-color:var(--nx-row);
+  font-variant-numeric:tabular-nums;
+}
+body.native.axx-resident[data-ui-theme] #panel .nx-status-line:empty{display:none}
+body.native.axx-resident[data-ui-theme] #panel .nx-list{
+  display:grid;
+  gap:8px;
+  min-width:0;
+}
+body.native.axx-resident[data-ui-theme] #panel #nx-cap-list{
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));
+}
+body.native.axx-resident[data-ui-theme] #panel .nx-item{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  align-items:center;
+  gap:9px 12px;
+  min-width:0;
+  padding:11px 12px;
+  border:1px solid var(--nx-rim);
+  border-radius:12px;
+  background-color:var(--nx-row);
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--ink) 4%,transparent);
+}
+body.native.axx-resident[data-ui-theme] #panel #nx-cap-list .nx-item{
+  display:grid;
+  grid-template-rows:1fr auto;
+  align-items:start;
+}
+body.native.axx-resident[data-ui-theme] #panel .nx-item-info{
+  flex:1 1 13rem;
+  display:grid;
+  gap:4px;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+body.native.axx-resident[data-ui-theme] #panel .nx-item-info strong{font-size:14px;line-height:1.27;color:var(--ink)}
+body.native.axx-resident[data-ui-theme] #panel .nx-item-info small{font-size:12px;line-height:1.43;color:var(--secondary)}
+body.native.axx-resident[data-ui-theme] #panel .nx-item-actions{
+  display:flex;
+  flex:0 1 auto;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+  min-width:0;
+  max-width:100%;
+}
+body.native.axx-resident[data-ui-theme] #panel .nx-state-badge{
+  --nx-state-ink:var(--secondary);
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  max-width:100%;
+  padding:4px 8px;
+  border:1px solid color-mix(in srgb,var(--nx-state-ink) 37%,var(--line));
+  border-radius:999px;
+  background-color:color-mix(in srgb,var(--nx-state-ink) 8%,var(--surface));
+  color:var(--nx-state-ink);
+  font-size:11.5px;
+  line-height:1.25;
+  font-weight:600;
+  overflow-wrap:anywhere;
+}
+body.native.axx-resident[data-ui-theme] #panel .nx-state-badge::before{
+  content:"";
+  flex:none;
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:currentColor;
+}
+body.native.axx-resident[data-ui-theme] #panel .nx-state-badge[data-nx-state=AVAILABLE]{--nx-state-ink:var(--success)}
+body.native.axx-resident[data-ui-theme] #panel .nx-state-badge:is([data-nx-state=CONFIG_REQUIRED],[data-nx-state=CONNECT_ACCOUNT],[data-nx-state=PERMISSION_REQUIRED],[data-nx-state=DOWNLOAD_MODEL]){--nx-state-ink:var(--nx-state-wait)}
+body.native.axx-resident[data-ui-theme] #panel .nx-state-badge[data-nx-state=RECOVERABLE_ERROR]{--nx-state-ink:var(--danger)}
+body.native.axx-resident[data-ui-theme] #panel .nx-local-box{
+  display:grid;
+  gap:11px;
+  padding:13px;
+  border:1px solid color-mix(in srgb,var(--accent) 28%,var(--nx-rim));
+  border-radius:13px;
+  background-color:var(--nx-row);
+}
+body.native.axx-resident[data-ui-theme] #panel .nx-sub-title{font-size:14px;line-height:1.35;color:var(--ink)}
+body.native.axx-resident[data-ui-theme] #panel .nx-local-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,13.5rem),1fr));
+  gap:8px;
+}
+body.native.axx-resident[data-ui-theme] #panel .nx-local-grid :is(select,input){
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+}
+body.native.axx-resident[data-ui-theme] #panel :is(#nx-activation-center,#nx-model-manager) button{
+  min-height:34px;
+  max-width:100%;
+  padding:5px 10px;
+  border-radius:8px!important;
+  font-size:12px;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+body.native.axx-resident[data-ui-theme] #panel #nx-local-save{
+  min-height:40px;
+  color:#fff!important;
+  background:var(--accent-fill)!important;
+  border-color:transparent!important;
+  font-weight:600!important;
+}
+body.native.axx-resident[data-ui-theme] #panel #nx-local-save:hover:not(:disabled){filter:brightness(1.08)}
+@container nx-card (max-width:29rem){
+  body.native.axx-resident[data-ui-theme] #panel :is(#nx-conn-list,#nx-app-list,#nx-model-list) .nx-item{
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+@container p7-settings (max-width:36rem){
+  body.native.axx-resident[data-ui-theme] #panel #view-settings :is(.p7-group,#nx-activation-center){scroll-margin-top:104px}
+}
+@container p7-settings (max-width:23rem){
+  body.native.axx-resident[data-ui-theme] #panel #view-settings .p7-nav{position:relative;top:auto}
+  body.native.axx-resident[data-ui-theme] #panel #view-settings :is(.p7-group,#nx-activation-center){scroll-margin-top:12px}
+}
+@media (prefers-reduced-motion:reduce){
+  body.native.axx-resident[data-ui-theme] #panel :is(#nx-activation-center,#nx-model-manager) button,
+  body.native.axx-resident[data-ui-theme] #panel details:has(>.nx-card)>summary::after{
+    transition:none!important;
+  }
+}
