@@ -1128,6 +1128,21 @@
       "evidence": [
         "docs/nexus-audit/evidence/genesis-nexus-guidance-consumer.json"
       ]
+    },
+    {
+      "id": "GENESIS-CORRESPONDENCE-CONSUMER",
+      "state": "VERIFIED_SCOPED_SOURCE_FULL_F010_PENDING",
+      "requirements": [
+        "F-010"
+      ],
+      "files": [
+        "backend/agents/correspondence.py",
+        "backend/agents/maturity_engines.py",
+        "backend/connect/chat_tools.py"
+      ],
+      "evidence": [
+        "docs/nexus-audit/evidence/genesis-correspondence-consumer.json"
+      ]
     }
   ],
   "final_closure_summary": {

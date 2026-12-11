@@ -1,0 +1,16 @@
+{
+  "source_commit": "d3b7a66",
+  "result": "PASS",
+  "behavior": "Normal model tool preserves unverified guidance and stops following batch tool; cached dictation never converted to query.",
+  "logs": [
+    {
+      "path": "build/nexus-gpt62/nexus-guidance-model-consumer-final.log",
+      "sha256": "9ccba07267390a48e8c8077f2f2feb9c87880fb85b3edaea31549aeebbc68bbe"
+    },
+    {
+      "path": "build/nexus-gpt62/nexus-guidance-tool-regression.log",
+      "sha256": "d1b0574bc27657f7e76d5ff2729623a0f680aab8faab5825596e4d72181f12ec"
+    }
+  ],
+  "limitations": "Two logs overlap the normal model-tool case; not four unique tests, not inference or native overlay acceptance."
+}

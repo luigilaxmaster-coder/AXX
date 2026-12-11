@@ -339,9 +339,9 @@
         "1.AXX/scripts/notch/notch-coordinator.js"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_maturity_missing_22.py",
-      "functional_gap": "El triaje procesa mensajes suministrados y recorta su texto. Falta recuperación autorizada de recibidos/enviados, resumen de hilos y composición normal del borrador.",
-      "pending_test": "None",
+      "demonstrated_behavior": "Consumidor HTTP/chat de correspondencia implementado y probado: hilos por cuenta, fuentes, clasificación atribuida y propuesta revisable. No acredita mailbox autenticado, resumen semántico ni editor dedicado; continúa PARTIAL.",
+      "functional_gap": "Mailbox acquisition, grounded semantic synthesis and complete editable-review workflow not yet accepted.",
+      "pending_test": "Normal UI workflow on authorized local .eml or configured mailbox, scoped source readback, review/edit and explicit no-send; configured model optional.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
@@ -351,8 +351,7 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-P1-P8-SUITE-20261208"
+        "docs/nexus-audit/evidence/genesis-correspondence-consumer.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
@@ -7842,9 +7841,9 @@
         "1.AXX/scripts/notch/notch-coordinator.js"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_maturity_missing_22.py",
-      "functional_gap": "El triaje procesa mensajes suministrados y recorta su texto. Falta recuperación autorizada de recibidos/enviados, resumen de hilos y composición normal del borrador.",
-      "pending_test": "None",
+      "demonstrated_behavior": "Consumidor HTTP/chat de correspondencia implementado y probado: hilos por cuenta, fuentes, clasificación atribuida y propuesta revisable. No acredita mailbox autenticado, resumen semántico ni editor dedicado; continúa PARTIAL.",
+      "functional_gap": "Mailbox acquisition, grounded semantic synthesis and complete editable-review workflow not yet accepted.",
+      "pending_test": "Normal UI workflow on authorized local .eml or configured mailbox, scoped source readback, review/edit and explicit no-send; configured model optional.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
@@ -7854,8 +7853,7 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-P1-P8-SUITE-20261208"
+        "docs/nexus-audit/evidence/genesis-correspondence-consumer.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
@@ -15342,9 +15340,9 @@
         "backend/agents/http_api.py#/axx-api/agents/v1/nexus/lifecycle"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "src-tauri/src/lib.rs::tests::backend_monitor_recognizes_owned_child_exit; src-tauri/src/lib.rs::tests::job_cleanup_terminates_owned_suspended_process; src-tauri/src/lib.rs::tests::explicitly_escaped_user_target_survives_owned_job_cleanup; backend/tests/test_omnis_sentinel.py::test_off_starts_no_worker_or_capture_and_unknown_fields_fail; backend/tests/test_process_runner.py; backend/tests/test_background_workspaces.py; backend/tests/test_internal_closure_step5.py#test_i002_lifecycle_registry_and_shutdown; scripts/verify_native_uia.ps1",
+      "demonstrated_behavior": "Recuperados owner cleanup nativo (cero descendientes residuales), pruebas F-021 de scheduler único y cierre del runtime, y registro/drain de servicios existentes. Registry conserva metadata, no sustituye al proceso real. No nuevos observers/workers en Guidance.",
       "functional_gap": "Internal implementation, runtime wiring, and local/endurance verification complete under GENESIS_OBJECTIVE_AMENDMENT_01.",
-      "pending_test": "None",
+      "pending_test": "Conservar pruebas de lifecycle al añadir workers; no acreditar un proceso sólo por metadata running.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
@@ -15354,11 +15352,8 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-M5-VISUAL-CONTRAST-20261208",
-        "NEXUS-M6-PERF-PACKAGING-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        "docs/nexus-audit/evidence/genesis-experience-batch-native.json",
+        "docs/nexus-audit/evidence/genesis-local-reminder-workflow.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208",
@@ -16350,9 +16345,9 @@
         "build/endurance/run_extended_endurance.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "scripts/test_companion_contract.py; backend/tests/test_internal_closure_step5.py#test_nexus_runtime_zero_handle_leak; build/endurance/endurance-extended-report.json; scripts/verify_native_uia.ps1",
+      "demonstrated_behavior": "Recuperado baseline real337.44s/517 ciclos/519 docs/259 Nexus, errores0, deltaRSS0.93MB y reapertura5 ciclos delta handles0; coincide con ledger GENESIS-FINAL-ENDURANCE-REOPEN-20261208. Aplica enmienda01. Es evidencia histórica, no soak nuevo de HEAD ni 2h/8h ejecutados.",
       "functional_gap": "Internal implementation, runtime wiring, and local/endurance verification complete under GENESIS_OBJECTIVE_AMENDMENT_01.",
-      "pending_test": "None",
+      "pending_test": "Pruebas focalizadas de cambios y checkpoint integrado final; no repetir baseline ni exigir2h/8h/otros PC.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
@@ -16362,14 +16357,9 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "COMPANION-CAND-01",
-        "docs/omnis/INCREMENT-09-NATIVE-ACCEPTANCE.md",
-        "G01-COMPANION",
-        "GENESIS-G1-COMPANION",
-        "GENESIS-CANCEL-COMPANION",
-        "GENESIS-AUTHORITY-COMPANION",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        "docs/nexus-audit/evidence/genesis-recovered-endurance-baseline.json",
+        "docs/nexus/GENESIS_OBJECTIVE_AMENDMENT_01.md",
+        "GENESIS-FINAL-ENDURANCE-REOPEN-20261208"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
@@ -17003,9 +16993,9 @@
         "backend/agents/platform_governance.py#LifecycleManagerRegistry"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_process_runner.py; backend/tests/test_phase13_routines_governor_remote_and_http.py; tests/test_omnis_lifecycle_stress.mjs; backend/tests/test_internal_closure_step5.py#test_d015_runtime_diagnostics_and_s006_windows_desktop_icon; scripts/verify_native_uia.ps1",
+      "demonstrated_behavior": "Recuperado arranque Win32/UIA privado d403fbf: cero consolas inesperadas y cero procesos propios residuales. Hash de Axx.exe archivado coincide; process_runner/offline_asr/host/verify_native_uia no cambiaron desde ese candidato. Diagnóstico HTTP y métricas actuales acreditados con K-019.",
       "functional_gap": "Internal implementation, runtime wiring, and local/endurance verification complete under GENESIS_OBJECTIVE_AMENDMENT_01.",
-      "pending_test": "None",
+      "pending_test": "Revisión nativa del próximo candidato agrupado; no se repite el arranque acreditado.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
@@ -17015,9 +17005,8 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        "docs/nexus-audit/evidence/genesis-experience-batch-native.json",
+        "docs/nexus-audit/evidence/genesis-k019-observability-workflow.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208",

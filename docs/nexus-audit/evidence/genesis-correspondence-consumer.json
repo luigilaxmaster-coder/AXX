@@ -1,0 +1,19 @@
+{
+  "source_commit": "526d9d6e80b09537ce0990ae11b63caff5dcbbd7",
+  "requirement": "F-010",
+  "status": "PARTIAL",
+  "verified_behavior": [
+    "Bounded incoming/outgoing supplied-message analysis through existing authenticated HTTP and normal chat tool.",
+    "Account-separated reference/thread grouping, duplicate/conflict detection, attributed source extracts and questions.",
+    "Review draft from supplied brief with explicit proposal provenance, citations and no sending permission.",
+    "Quoted urgency excluded; heuristic categories distinguished from facts. No mailbox, command effect or persistent parallel store."
+  ],
+  "limitations": [
+    "Not authenticated mailbox acquisition, semantic model summarization or dedicated editable mail workspace acceptance.",
+    "F-010 remains PARTIAL; pure analysis and supplied brief composition do not establish the complete original workflow.",
+    "Local Ollama port11434 was inactive when checked; no service, model, account, installation or paid fallback activated."
+  ],
+  "log_ref": "build/nexus-gpt62/correspondence-consumer-final.log",
+  "log_sha256": "e0c0d5a954c32c859c0fd7f5b881b7096e3fd38af4f2e955ed87d6d6aa74fb39",
+  "tests": 7
+}

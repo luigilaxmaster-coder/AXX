@@ -1,3 +1,11 @@
+## Consumidores de chat/correspondencia y referencias recuperadas · 11 de diciembre de 2026
+
+- Código526d9d6: CommunicationsEngine existente analiza recibidos/enviados proporcionados, conserva cuentas/hilos/referencias/hashes, clasifica con etiquetas de inferencia y propone borrador revisable a partir de brief. HTTP autenticado y herramienta normal de chat7 PASS. No lee mailbox ni envía; F-010 sigue PARTIAL por adquisición/semántica/UX integral.
+- d3b7a66: dispatcher ya no convierte postconditions_passed=False en succeeded; Guidance sin contexto queda unknown y bloquea la siguiente herramienta del lote. Dictado de tool cacheada no se transforma en query. Dos logs de2 casos se solapan; no sumar4 únicos. Guidance67a2228 conserva7 pruebas, una UIA real privada; overlay nativo visual sigue separado.
+- Referencias61/88 adjudicadas,27 pendientes. D-015/I-002 recuperan evidencia nativa/consumer equivalente con hash y fuentes de procesos sin cambios; I-024 recupera baseline histórico337.44s y enmienda sin repetirlo ni atribuirlo al HEAD actual. Inventario88 VERIFIED_INTEGRATION/165 PARTIAL/3 UNSUPPORTED.
+- Build4103ab7 terminó EXIT1 exclusivamente por HEAD documental; artefactos/inputs cotejados y archivados, sin fabricar PASS oficial. No procesos propios de compilación/pruebas activos. Fuente actual requiere siguiente lote agrupado, mantener HEAD fijo incluso documentos hasta finalizar.
+- Próximo: cerrar27 referencias con evidencia individual y consumidores F-010/I-022; no reauditoría general ni repetir pruebas acreditadas. Maestro/baselines/instalación/credenciales preservados, OMNI inactivo, sin instalación/firma/publicación/push. Goal ACTIVE; Genesis no finalizado.
+
 ## Guidance conectado al consumidor normal · 11 de diciembre de 2026
 
 - Código67a2228. guide/start/tick/stop normal → Nexus → Sentinel/LiveGuide → bounds/instrucción → overlay Rust existente. Estado needs_context/waiting_user, nunca completed por catálogo. Verificación sólo después de postcondición UIA fresca; plan/query avanzan juntos. Revocación durante lectura impide devolver pointer/completion. Reemplazo y stop revocan owner; reanchor transitorio conserva sesión. Guía→documento continúa por CommandService.

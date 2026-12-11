@@ -36,8 +36,8 @@
     "latest_code_checkpoint": "38b5b0282b2c19e63d3fb1bd942dc87f2349cb27",
     "reference_review_progress": {
       "original_reference_rows": 88,
-      "adjudicated": 58,
-      "pending": 30
+      "adjudicated": 61,
+      "pending": 27
     },
     "reviewed_reference_repair": {
       "adjudicated_rows": 47,
@@ -5952,7 +5952,7 @@
       "original_acceptance": "Arranque y suspensión bajo demanda, limpieza de workers y sin parpadeos.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDEPENDENT_RECOVERED_BASELINE_AND_CONSUMER",
       "baseline_resolvable_evidence": [
         "NEXUS-M5-VISUAL-CONTRAST-20261208",
         "NEXUS-M6-PERF-PACKAGING-20261208"
@@ -5992,8 +5992,39 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "EQUIVALENT_EVIDENCE_RECOVERED",
+        "criterion": "Arranque y suspensión bajo demanda, limpieza de workers y sin parpadeos.",
+        "existing_code": [
+          "src-tauri/src/lib.rs",
+          "src-tauri/src/resident.rs",
+          "src-tauri/src/magic_pen.rs",
+          "backend/inference/process_manager.py",
+          "backend/actions/process_runner.py",
+          "backend/sentinel.py",
+          "backend/speech/offline_asr.py",
+          "backend/mcp_host/client_manager.py",
+          "backend/memory/ai_memory_adapter.py",
+          "backend/workspaces/vm_provider.py",
+          "backend/spatial/cad_contracts.py",
+          "1.AXX/scripts/adaptive-performance-engine.js",
+          "1.AXX/scripts/graphics-resource-manager.js",
+          "backend/agents/platform_governance.py#LifecycleManagerRegistry",
+          "backend/agents/http_api.py#/axx-api/agents/v1/nexus/lifecycle"
+        ],
+        "real_integration": "Recuperados owner cleanup nativo (cero descendientes residuales), pruebas F-021 de scheduler único y cierre del runtime, y registro/drain de servicios existentes. Registry conserva metadata, no sustituye al proceso real. No nuevos observers/workers en Guidance.",
+        "historical_evidence_refs": [
+          "G0-MATRIX-SURVEY-20261208",
+          "NEXUS-M5-VISUAL-CONTRAST-20261208",
+          "NEXUS-M6-PERF-PACKAGING-20261208",
+          "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+          "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        ],
+        "available_evidence": [
+          "docs/nexus-audit/evidence/genesis-experience-batch-native.json",
+          "docs/nexus-audit/evidence/genesis-local-reminder-workflow.json"
+        ],
+        "test_needed": "Conservar pruebas de lifecycle al añadir workers; no acreditar un proceso sólo por metadata running.",
+        "review_commit": "526d9d6e80b09537ce0990ae11b63caff5dcbbd7"
       }
     },
     {
@@ -6792,7 +6823,7 @@
       "original_acceptance": "Pruebas 30m, 2h completas, 8h funcionales y hardware; no extrapolar monitor histórico.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDEPENDENT_RECOVERED_BASELINE_AND_CONSUMER",
       "baseline_resolvable_evidence": [
         "COMPANION-CAND-01",
         "docs/omnis/INCREMENT-09-NATIVE-ACCEPTANCE.md",
@@ -6820,8 +6851,32 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "EQUIVALENT_EVIDENCE_RECOVERED",
+        "criterion": "Pruebas 30m, 2h completas, 8h funcionales y hardware; no extrapolar monitor histórico.",
+        "existing_code": [
+          "scripts/validate_companion.py",
+          "docs/omnis/INCREMENT-09-NATIVE-ACCEPTANCE.md",
+          "backend/agents/nexus_runtime.py#NexusCognitiveRuntime.execute",
+          "build/endurance/run_extended_endurance.py"
+        ],
+        "real_integration": "Recuperado baseline real337.44s/517 ciclos/519 docs/259 Nexus, errores0, deltaRSS0.93MB y reapertura5 ciclos delta handles0; coincide con ledger GENESIS-FINAL-ENDURANCE-REOPEN-20261208. Aplica enmienda01. Es evidencia histórica, no soak nuevo de HEAD ni 2h/8h ejecutados.",
+        "historical_evidence_refs": [
+          "COMPANION-CAND-01",
+          "docs/omnis/INCREMENT-09-NATIVE-ACCEPTANCE.md",
+          "G01-COMPANION",
+          "GENESIS-G1-COMPANION",
+          "GENESIS-CANCEL-COMPANION",
+          "GENESIS-AUTHORITY-COMPANION",
+          "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+          "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        ],
+        "available_evidence": [
+          "docs/nexus-audit/evidence/genesis-recovered-endurance-baseline.json",
+          "docs/nexus/GENESIS_OBJECTIVE_AMENDMENT_01.md",
+          "GENESIS-FINAL-ENDURANCE-REOPEN-20261208"
+        ],
+        "test_needed": "Pruebas focalizadas de cambios y checkpoint integrado final; no repetir baseline ni exigir2h/8h/otros PC.",
+        "review_commit": "526d9d6e80b09537ce0990ae11b63caff5dcbbd7"
       }
     },
     {
@@ -7213,7 +7268,7 @@
       "original_acceptance": "No consolas inesperadas ni blink; diagnóstico de propietario y lifecycle.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDEPENDENT_RECOVERED_BASELINE_AND_CONSUMER",
       "baseline_resolvable_evidence": [],
       "baseline_unresolved_evidence": [
         "G0-MATRIX-SURVEY-20261208",
@@ -7241,8 +7296,31 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "EQUIVALENT_EVIDENCE_RECOVERED",
+        "criterion": "No consolas inesperadas ni blink; diagnóstico de propietario y lifecycle.",
+        "existing_code": [
+          "backend/inference/process_manager.py",
+          "backend/actions/uia_resident_pool.py",
+          "backend/agents/resource_governor.py",
+          "1.AXX/scripts/adaptive-performance-engine.js",
+          "1.AXX/scripts/graphics-resource-manager.js",
+          "src-tauri/src/resident.rs",
+          "backend/agents/platform_governance.py#collect_runtime_diagnostics",
+          "backend/agents/http_api.py#/axx-api/agents/v1/nexus/diagnostics",
+          "backend/agents/platform_governance.py#LifecycleManagerRegistry"
+        ],
+        "real_integration": "Recuperado arranque Win32/UIA privado d403fbf: cero consolas inesperadas y cero procesos propios residuales. Hash de Axx.exe archivado coincide; process_runner/offline_asr/host/verify_native_uia no cambiaron desde ese candidato. Diagnóstico HTTP y métricas actuales acreditados con K-019.",
+        "historical_evidence_refs": [
+          "G0-MATRIX-SURVEY-20261208",
+          "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+          "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        ],
+        "available_evidence": [
+          "docs/nexus-audit/evidence/genesis-experience-batch-native.json",
+          "docs/nexus-audit/evidence/genesis-k019-observability-workflow.json"
+        ],
+        "test_needed": "Revisión nativa del próximo candidato agrupado; no se repite el arranque acreditado.",
+        "review_commit": "526d9d6e80b09537ce0990ae11b63caff5dcbbd7"
       }
     },
     {

@@ -2577,6 +2577,22 @@
       "log_ref": "build/nexus-gpt62/nexus-guidance-consumer-final.log",
       "log_sha256": "bb71645f5ef05f6b037ed27edf19078f4b20daef9e8baeab4532d54d58d71460",
       "limitations": "Prepared GuidePlan and white reference image are fixtures, not provider image recognition or unseen generation.; Win32 UIA is real. Native overlay visual rendering and installed application acceptance are separate and not certified here.; Applications without supported authorized observations fail closed; no universal application compatibility claim.; K-020 remains PARTIAL: other catalog/readiness success paths and generalization still need closure.; I-022 remains PARTIAL for direct connector, creative and other mutating Nexus families."
+    },
+    {
+      "id": "GENESIS-CORRESPONDENCE-CONSUMER",
+      "commit": "526d9d6e80b09537ce0990ae11b63caff5dcbbd7",
+      "status": "PASS",
+      "level": "PROVIDED_MESSAGES_AUTHENTICATED_HTTP_AND_CHAT_TOOL",
+      "counts": {
+        "tests": 7
+      },
+      "log_ref": "build/nexus-gpt62/correspondence-consumer-final.log",
+      "log_sha256": "e0c0d5a954c32c859c0fd7f5b881b7096e3fd38af4f2e955ed87d6d6aa74fb39",
+      "limitations": [
+        "Not authenticated mailbox acquisition, semantic model summarization or dedicated editable mail workspace acceptance.",
+        "F-010 remains PARTIAL; pure analysis and supplied brief composition do not establish the complete original workflow.",
+        "Local Ollama port11434 was inactive when checked; no service, model, account, installation or paid fallback activated."
+      ]
     }
   ]
 }

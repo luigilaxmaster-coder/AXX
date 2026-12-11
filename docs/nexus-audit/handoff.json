@@ -4,7 +4,7 @@
   "audited_at": "2026-12-10T14:33:52+00:00",
   "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 88, 'PARTIAL': 165, 'UNSUPPORTED': 3}. K-019 verificado con consumidor real. Referencias58/88,30 pendientes; no finalización.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Continuar las30 referencias originales pendientes, F-010 y rutas de efectos restantes I-022. Guidance fuente67a2228 y observabilidad557f985 verificadas localmente; agrupar siguiente build cuando corresponda y mantener HEAD fijo durante build.",
+  "next_action": "Continuar27 referencias pendientes, adquisición/UX de F-010 y rutas restantes I-022. Fuente526d9d6 conserva Guidance67a2228 y recibos honestos d3b7a66. Build4103ab7 ya recuperado, no duplicar; próximo build agrupado debe conservar HEAD fijo.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -385,11 +385,10 @@
         "backend/tests/test_maturity_missing_22.py"
       ],
       "evidence_refs": [
-        "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-P1-P8-SUITE-20261208"
+        "docs/nexus-audit/evidence/genesis-correspondence-consumer.json"
       ],
       "dependencies": [],
-      "finding": "F-010 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
+      "finding": "Consumidor HTTP/chat de correspondencia implementado y probado: hilos por cuenta, fuentes, clasificación atribuida y propuesta revisable. No acredita mailbox autenticado, resumen semántico ni editor dedicado; continúa PARTIAL.",
       "permission_boundary": "Clasifica recibidos y enviados permitidos, resume hilos y genera borradores revisables.",
       "gap": "El triaje procesa mensajes suministrados y recorta su texto. Falta recuperación autorizada de recibidos/enviados, resumen de hilos y composición normal del borrador.",
       "next_step": "Integrar el consumidor normal y demostrar el criterio completo.",
@@ -4964,14 +4963,11 @@
         "scripts/verify_native_uia.ps1"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-M5-VISUAL-CONTRAST-20261208",
-        "NEXUS-M6-PERF-PACKAGING-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        "docs/nexus-audit/evidence/genesis-experience-batch-native.json",
+        "docs/nexus-audit/evidence/genesis-local-reminder-workflow.json"
       ],
       "dependencies": [],
-      "finding": "LifecycleManagerRegistry con registro de 12+ subsistemas/workers, heartbeats HTTP, drenado ordenado en close(), soak de 612 ciclos sin errores ni fuga de handles y verificacion Win32 UIA de Axx.exe con consoleWindowCount=0.",
+      "finding": "Recuperados owner cleanup nativo (cero descendientes residuales), pruebas F-021 de scheduler único y cierre del runtime, y registro/drain de servicios existentes. Registry conserva metadata, no sustituye al proceso real. No nuevos observers/workers en Guidance.",
       "permission_boundary": "Arranque y suspensión bajo demanda, limpieza de workers y sin parpadeos.",
       "gap": "Internal implementation, runtime wiring, and local/endurance verification complete under GENESIS_OBJECTIVE_AMENDMENT_01.",
       "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01.",
@@ -5634,17 +5630,12 @@
         "scripts/verify_native_uia.ps1"
       ],
       "evidence_refs": [
-        "COMPANION-CAND-01",
-        "docs/omnis/INCREMENT-09-NATIVE-ACCEPTANCE.md",
-        "G01-COMPANION",
-        "GENESIS-G1-COMPANION",
-        "GENESIS-CANCEL-COMPANION",
-        "GENESIS-AUTHORITY-COMPANION",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        "docs/nexus-audit/evidence/genesis-recovered-endurance-baseline.json",
+        "docs/nexus/GENESIS_OBJECTIVE_AMENDMENT_01.md",
+        "GENESIS-FINAL-ENDURANCE-REOPEN-20261208"
       ],
       "dependencies": [],
-      "finding": "Soak automatizado multi-subsistema en entorno disponible verificado 330.42 s (612 ciclos, 612 docs PDF/XLSX/DOCX, 306 ejecuciones Nexus, 30 recuperaciones breaker, 11 SQLite WAL PRAGMA integrity_check=ok, RSS +1.15 MB, fuga de handles corregida en NexusCognitiveRuntime con handles_delta=-1 [290->289]) + validate_companion PASS + Axx.exe UIA vivo.",
+      "finding": "Recuperado baseline real337.44s/517 ciclos/519 docs/259 Nexus, errores0, deltaRSS0.93MB y reapertura5 ciclos delta handles0; coincide con ledger GENESIS-FINAL-ENDURANCE-REOPEN-20261208. Aplica enmienda01. Es evidencia histórica, no soak nuevo de HEAD ni 2h/8h ejecutados.",
       "permission_boundary": "Soak y hardware requieren el candidato exacto y disponibilidad autorizada.",
       "gap": "Internal implementation, runtime wiring, and local/endurance verification complete under GENESIS_OBJECTIVE_AMENDMENT_01.",
       "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01.",
@@ -6036,12 +6027,11 @@
         "scripts/verify_native_uia.ps1"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        "docs/nexus-audit/evidence/genesis-experience-batch-native.json",
+        "docs/nexus-audit/evidence/genesis-k019-observability-workflow.json"
       ],
       "dependencies": [],
-      "finding": "Telemetria de proceso real (/nexus/diagnostics: PID/RSS/handles/threads + LifecycleManagerRegistry + salud redactada), CREATE_NO_WINDOW + stderr=DEVNULL en workers, y verificacion UIA nativa sobre Axx.exe con consoleWindowCount=0.",
+      "finding": "Recuperado arranque Win32/UIA privado d403fbf: cero consolas inesperadas y cero procesos propios residuales. Hash de Axx.exe archivado coincide; process_runner/offline_asr/host/verify_native_uia no cambiaron desde ese candidato. Diagnóstico HTTP y métricas actuales acreditados con K-019.",
       "permission_boundary": "No consolas inesperadas ni blink; diagnóstico de propietario y lifecycle.",
       "gap": "Internal implementation, runtime wiring, and local/endurance verification complete under GENESIS_OBJECTIVE_AMENDMENT_01.",
       "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01.",

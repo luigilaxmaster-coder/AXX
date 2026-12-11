@@ -1,0 +1,195 @@
+{
+  "original_path": "build/endurance/endurance-extended-report.json",
+  "original_sha256": "71322d35f6e3a80336e85e24a3ca139fbdeccb82f817dd7ac98882f1449fda74",
+  "binding": "Historical receipt matched exactly to GENESIS-FINAL-ENDURANCE-REOPEN-20261208 counts; no exact source commit contained in original report.",
+  "limits": "Preserved accredited historical baseline, not a new soak or current-HEAD duration claim.",
+  "report": {
+    "run_started_utc": "2026-12-08T18:58:30.644289+00:00",
+    "scope_honesty": "Substituted multi-subsystem automated stability, concurrency, leak-detection & recovery soak under Owner Scope Amendment (no 2h/8h or dual-PC requirement).",
+    "requested_duration_s": 330.0,
+    "actual_duration_s": 337.44,
+    "counts": {
+      "cycles": 517,
+      "cas_wins": 517,
+      "cas_conflicts": 1551,
+      "idem_replays": 517,
+      "idem_conflicts": 517,
+      "docs_verified": 519,
+      "nexus_executions": 259,
+      "breaker_recoveries": 25,
+      "mesh_heartbeats": 517,
+      "reopen_verifications": 12,
+      "unexpected_errors": 0
+    },
+    "latency_ms": {
+      "cas_blackboard": {
+        "count": 517,
+        "p50": 3.0,
+        "p95": 6.27,
+        "max": 291.33
+      },
+      "connector_idem_sync": {
+        "count": 517,
+        "p50": 22.02,
+        "p95": 31.22,
+        "max": 7414.79
+      },
+      "document_studio": {
+        "count": 173,
+        "p50": 60.21,
+        "p95": 77.79,
+        "max": 2007.17
+      },
+      "nexus_execute": {
+        "count": 259,
+        "p50": 148.52,
+        "p95": 180.37,
+        "max": 1280.35
+      },
+      "mesh_heartbeat": {
+        "count": 517,
+        "p50": 0.34,
+        "p95": 1.14,
+        "max": 299.02
+      },
+      "restart_reopen": {
+        "count": 12,
+        "p50": 14.54,
+        "p95": 18.59,
+        "max": 19.81
+      }
+    },
+    "resource_envelope": {
+      "rss_mb_min": 94.71,
+      "rss_mb_max": 95.64,
+      "rss_mb_delta": 0.93,
+      "handles_min": 420,
+      "handles_max": 431,
+      "handles_delta": -11,
+      "samples": [
+        {
+          "elapsed_s": 0.22,
+          "cycles": 1,
+          "wal_integrity": "ok",
+          "rss_mb": 94.71,
+          "private_mb": 809.71,
+          "handles": 431
+        },
+        {
+          "elapsed_s": 30.31,
+          "cycles": 53,
+          "wal_integrity": "ok",
+          "rss_mb": 95.1,
+          "private_mb": 809.85,
+          "handles": 431
+        },
+        {
+          "elapsed_s": 60.62,
+          "cycles": 106,
+          "wal_integrity": "ok",
+          "rss_mb": 95.11,
+          "private_mb": 809.87,
+          "handles": 428
+        },
+        {
+          "elapsed_s": 90.97,
+          "cycles": 159,
+          "wal_integrity": "ok",
+          "rss_mb": 95.22,
+          "private_mb": 809.87,
+          "handles": 428
+        },
+        {
+          "elapsed_s": 121.27,
+          "cycles": 212,
+          "wal_integrity": "ok",
+          "rss_mb": 95.28,
+          "private_mb": 809.87,
+          "handles": 428
+        },
+        {
+          "elapsed_s": 151.7,
+          "cycles": 265,
+          "wal_integrity": "ok",
+          "rss_mb": 95.25,
+          "private_mb": 809.78,
+          "handles": 420
+        },
+        {
+          "elapsed_s": 181.97,
+          "cycles": 318,
+          "wal_integrity": "ok",
+          "rss_mb": 95.27,
+          "private_mb": 809.78,
+          "handles": 420
+        },
+        {
+          "elapsed_s": 212.49,
+          "cycles": 371,
+          "wal_integrity": "ok",
+          "rss_mb": 95.39,
+          "private_mb": 809.91,
+          "handles": 420
+        },
+        {
+          "elapsed_s": 242.8,
+          "cycles": 424,
+          "wal_integrity": "ok",
+          "rss_mb": 95.39,
+          "private_mb": 809.91,
+          "handles": 420
+        },
+        {
+          "elapsed_s": 272.83,
+          "cycles": 459,
+          "wal_integrity": "ok",
+          "rss_mb": 95.47,
+          "private_mb": 810.04,
+          "handles": 420
+        },
+        {
+          "elapsed_s": 303.19,
+          "cycles": 480,
+          "wal_integrity": "ok",
+          "rss_mb": 95.64,
+          "private_mb": 810.1,
+          "handles": 420
+        },
+        {
+          "elapsed_s": 336.86,
+          "cycles": 517,
+          "wal_integrity": "ok",
+          "rss_mb": 95.64,
+          "private_mb": 810.1,
+          "handles": 420
+        }
+      ]
+    },
+    "final_restart_recovery": {
+      "elapsed_s": 337.44,
+      "cycles": 517,
+      "restart_recovered_revision": 517,
+      "restart_recovered_sync_cursor": "cur-517",
+      "restart_recovered_devices": [
+        "endurance-phone"
+      ],
+      "handles_while_reopen_active": 466,
+      "handles_after_first_close": 379,
+      "rss_mb": 95.19,
+      "private_mb": 810.1,
+      "handles": 466,
+      "handles_after_close": 471,
+      "rss_after_close_mb": 93.48,
+      "reopen_5_cycle_closed_handles": [
+        471,
+        471,
+        471,
+        471,
+        471
+      ],
+      "reopen_handle_delta": 0
+    },
+    "errors": [],
+    "passed": true
+  }
+}
