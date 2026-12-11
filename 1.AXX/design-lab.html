@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AXX Design Lab — Visual Engineering Workbench</title>
+  <link rel="stylesheet" href="styles/layers.css" />
+  <style>
+    body { margin: 0; background: #070a11; color: #eef3fb; font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; min-height: 100dvh; }
+    .dl-shell { display: grid; grid-template-columns: 310px minmax(0, 1fr); min-height: 100dvh; }
+    @media (max-width: 860px) { .dl-shell { grid-template-columns: 1fr; } }
+    .dl-sidebar { padding: 18px; border-right: 1px solid rgba(255,255,255,.09); background: rgba(11,15,24,.92); display: flex; flex-direction: column; gap: 14px; overflow-y: auto; max-height: 100dvh; }
+    .dl-main { padding: 24px; display: grid; gap: 20px; align-content: start; background: radial-gradient(ellipse 60% 45% at 65% 20%, rgba(124,196,255,.14), transparent 60%), #070a11; overflow-y: auto; max-height: 100dvh; }
+    .dl-card { padding: 18px; border-radius: 20px; border: 1px solid rgba(255,255,255,.11); border-top-color: rgba(255,255,255,.24); background: rgba(15,20,31,.76); display: grid; gap: 12px; }
+    .dl-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .dl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    .dl-stage { position: relative; min-height: 220px; border-radius: 18px; border: 1px solid rgba(255,255,255,.1); padding: 22px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 22% 28%, rgba(124,196,255,.32), transparent 45%), radial-gradient(circle at 78% 74%, rgba(184,156,255,.28), transparent 45%), repeating-linear-gradient(45deg, rgba(255,255,255,.03) 0 12px, transparent 12px 24px), #0c121e; }
+    .dl-glass-sample { min-width: 190px; padding: 18px; border-radius: 20px; border: 1px solid rgba(255,255,255,.18); display: grid; gap: 6px; }
+    .dl-field { display: grid; gap: 4px; font-size: 12px; color: #a7b6cb; }
+    .dl-field select, .dl-field input { min-height: 36px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14); background: rgba(8,12,20,.78); color: #eef3fb; padding: 6px 10px; font: inherit; }
+    .dl-log { font: 11.5px/1.55 ui-monospace, Consolas, monospace; background: rgba(5,8,14,.85); border: 1px solid rgba(255,255,255,.09); border-radius: 12px; padding: 12px; margin: 0; max-height: 240px; overflow: auto; white-space: pre-wrap; }
+    .dl-radial-stage { position: relative; width: 240px; height: 240px; border-radius: 50%; border: 1px dashed rgba(255,255,255,.16); display: grid; place-items: center; }
+    .dl-radial-node { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+  </style>
+</head>
+<body>
+  <div class="dl-shell" id="axx-design-lab">
+    <aside class="dl-sidebar" data-axx-scroll>
+      <div>
+        <span class="axx-badge" data-tone="accent">AXX DESIGN LAB · F7–F14</span>
+        <h1 style="margin:8px 0 4px;font-size:20px;font-weight:600;">Visual Engineering</h1>
+        <p style="margin:0;font-size:12px;color:#93a4bc;">Catálogo determinista de componentes reales de producción. Sin dependencia de IA.</p>
+      </div>
+      <label class="dl-field">Tema
+        <select id="dl-theme"><option value="dark">Oscuro (Obsidian)</option><option value="light">Claro (Ceramic)</option></select>
+      </label>
+      <label class="dl-field">Material óptico (QuickLiquid)
+        <select id="dl-material">
+          <option value="optical-glass">optical-glass</option>
+          <option value="smoked-glass">smoked-glass</option>
+          <option value="frosted">frosted</option>
+          <option value="obsidian">obsidian</option>
+          <option value="metallic">metallic</option>
+          <option value="titanium">titanium</option>
+          <option value="matte">matte</option>
+          <option value="crystal">crystal</option>
+          <option value="outline">outline</option>
+          <option value="transparent">transparent</option>
+        </select>
+      </label>
+      <label class="dl-field">Forma de botón (F12)
+        <select id="dl-shape">
+          <option value="circle">circle</option>
+          <option value="squircle">squircle</option>
+          <option value="hexagon">hexagon</option>
+          <option value="capsule">capsule</option>
+          <option value="organic">organic</option>
+        </select>
+      </label>
+      <label class="dl-field">Perfil contextual (F14)
+        <select id="dl-profile">
+          <option value="default">default</option>
+          <option value="coding">coding</option>
+          <option value="creative">creative</option>
+          <option value="focus">focus</option>
+          <option value="presentation">presentation</option>
+        </select>
+      </label>
+      <div class="dl-row">
+        <button type="button" class="axx-chip" id="dl-compare" aria-pressed="false">Antes / Después</button>
+        <button type="button" class="axx-chip" id="dl-motion-test">Probar Motion</button>
+        <button type="button" class="axx-chip" id="dl-run-gates">Validar Gates</button>
+        <button type="button" class="axx-chip" id="dl-export">Exportar JSON</button>
+        <button type="button" class="axx-chip" id="dl-rollback">Rollback</button>
+      </div>
+      <pre class="dl-log" id="dl-output" aria-live="polite">Listo para validación determinista.</pre>
+    </aside>
+
+    <main class="dl-main" data-axx-scroll>
+      <section class="dl-card">
+        <div class="dl-row" style="justify-content:space-between;">
+          <strong>1. Optical Material &amp; Button Studio (Axx.materials + QuickLiquid 0.2.0)</strong>
+          <span class="axx-badge" data-tone="mint" id="dl-optics-status">OPTICS: READY</span>
+        </div>
+        <div class="dl-stage" id="dl-stage">
+          <div class="dl-glass-sample" id="dl-sample-card">
+            <span class="axx-badge" data-tone="accent">LIVE LENS</span>
+            <strong style="font-size:16px;">Superficie Óptica Real</strong>
+            <span class="axx-metric" style="font-size:26px;font-weight:600;">97.4%</span>
+            <small style="color:#a9bbd1;">Refracción local + contraste WCAG AA</small>
+          </div>
+          <div class="dl-row" id="dl-button-catalog"></div>
+        </div>
+      </section>
+
+      <section class="dl-card">
+        <div class="dl-row" style="justify-content:space-between;">
+          <strong>2. Icon Registry (F10) &amp; Radial Menu Designer (F11)</strong>
+          <span class="axx-badge" id="dl-icon-count">ICONS: 0</span>
+        </div>
+        <div class="dl-row" style="align-items:center;gap:24px;">
+          <div class="dl-radial-stage" id="dl-radial-stage" role="group" aria-label="Vista previa menú radial"></div>
+          <div class="dl-row" id="dl-icon-grid" style="flex:1;"></div>
+        </div>
+      </section>
+
+      <section class="dl-card">
+        <strong>3. State Matrix (Default / Hover / Active / Focus / Loading / Error / Disabled)</strong>
+        <div class="dl-row">
+          <button type="button" class="axx-chip">Default</button>
+          <button type="button" class="axx-chip" aria-selected="true">Selected</button>
+          <button type="button" class="axx-chip" data-state="loading">Loading</button>
+          <button type="button" class="axx-chip" data-state="error">Error</button>
+          <button type="button" class="axx-chip" disabled>Disabled</button>
+          <input class="axx-field" value="Campo válido" aria-label="Campo válido" />
+          <input class="axx-field" value="Campo inválido" aria-invalid="true" aria-label="Campo inválido" />
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="scripts/graphics-resource-manager.js"></script>
+  <script src="scripts/adaptive-performance-engine.js"></script>
+  <script src="scripts/vendor/quickliquid.bundle.js"></script>
+  <script src="scripts/axx-materials.js"></script>
+  <script src="scripts/axx-motion.js"></script>
+  <script src="scripts/axx-appearance.js"></script>
+  <script src="scripts/axx-prefs.js"></script>
+  <script src="scripts/axx-icons.js"></script>
+  <script src="scripts/axx-radial-designer.js"></script>
+  <script src="scripts/axx-button-studio.js"></script>
+  <script src="scripts/axx-motion-studio.js"></script>
+  <script src="scripts/axx-contextual-profiles.js"></script>
+  <script src="scripts/design-lab.js"></script>
+</body>
+</html>
