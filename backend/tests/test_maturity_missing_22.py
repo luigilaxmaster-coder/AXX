@@ -32,6 +32,53 @@ class MaturityMissing22Tests(unittest.TestCase):
         self.rt.close()
         self.tmp.cleanup()
 
+    def test_news_publication_freshness_and_safe_links(self):
+        now = dt.datetime(2026, 12, 10, 18, tzinfo=dt.timezone.utc)
+        def parse(xml):
+            with patch('backend.agents.maturity_engines.time.time', return_value=now.timestamp()):
+                return self.mat.parse_news_feed_xml(xml, source_url='https://example.org/feed')
+        items = ''.join(f'<item><title>Report {i}</title><link>{link}</link>{date}</item>' for i, (link, date) in enumerate([
+            ('/fresh', '<pubDate>Thu, 10 Dec 2026 17:00:00 GMT</pubDate>'),
+            ('/old', '<pubDate>Thu, 01 Jan 2020 00:00:00 GMT</pubDate>'),
+            ('/future', '<pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>'),
+            ('/missing', ''), ('/invalid', '<pubDate>tomorrow</pubDate>'),
+            ('javascript:alert(1)', '<pubDate>Thu, 10 Dec 2026 17:00:00 GMT</pubDate>'),
+            ('https://user:pass@example.org/private', ''),
+        ]))
+        result = parse('<rss><channel>' + items + '</channel></rss>')
+        self.assertEqual(result['count'], 5)
+        self.assertEqual(result['fresh_count'], 1)
+        self.assertTrue(result['ok'])
+        self.assertEqual([x['freshness_status'] for x in result['articles']],
+                         ['fresh', 'stale', 'future_timestamp', 'missing_timestamp', 'invalid_timestamp'])
+        self.assertEqual(result['articles'][0]['link'], 'https://example.org/fresh')
+        # An updated Atom entry may still describe old news. Never substitute updated for published.
+        atom = '<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Older event</title><link href="/atom"/><updated>2026-12-10T17:00:00Z</updated><published>2020-01-01T00:00:00Z</published></entry></feed>'
+        self.assertFalse(parse(atom)['ok'])
+        self.assertEqual(parse(atom)['articles'][0]['freshness_status'], 'stale')
+        self.assertFalse(parse(atom.replace('<published>2020-01-01T00:00:00Z</published>', ''))['ok'])
+        self.assertFalse(parse('<rss><channel/></rss>')['ok'])
+        with self.assertRaises(ValueError):
+            parse('<!DOCTYPE rss [<!ENTITY x "expanded">]><rss/>')
+
+        # The normal consultative tool must preserve abstention from an undated feed.
+        import json
+        from backend.connect import chat_tools
+        _, tools = chat_tools.catalog(self.rt.command_service,
+            {'providers': [{'name': 'local', 'model': 'fixture', 'enabled': True, 'capabilities': ['tools']}]},
+            {'provider_name': 'local', 'model': 'fixture', 'selection_mode': 'manual'}, include_omnis=True)
+        with patch.object(self.rt.connectors, 'safe_http_fetch', return_value={
+            'body': '<rss><channel><item><title>Undated</title><link>https://example.org/a</link></item></channel></rss>',
+            'final_url': 'https://example.org/feed',
+        }):
+            receipts = chat_tools.dispatch_batch(None, [{
+                'id': 'news-call', 'type': 'function', 'function': {
+                    'name': 'axx_nexus_maturity_action', 'arguments': json.dumps({'capability': 'news',
+                    'payload': {'feed_url': 'https://example.org/feed', 'allowed_hosts': ['example.org']}})}}],
+                tools, 'news-turn', {'conversation_id': 'news-chat'},
+                commands=self.rt.command_service, omnis_runtime=self.rt)
+        self.assertFalse(receipts[0]['output']['ok'], receipts)
+
     def test_weather_requires_a_fresh_observation_and_finite_temperature(self):
         import json
         now = dt.datetime.now(dt.timezone.utc)
@@ -322,13 +369,14 @@ class MaturityMissing22Tests(unittest.TestCase):
         self.assertEqual(weather['temperature_c'], 27.4)
         self.assertIn('api.open-meteo.com', weather['provenance_url'])
 
+        rss_date = dt.datetime.now(dt.timezone.utc).strftime('%a, %d %b %Y %H:%M:%S GMT')
         news = self.mat.fetch_live_news(
             feed_url='https://feeds.bbci.co.uk/news/world/rss.xml',
             allowed_hosts=['feeds.bbci.co.uk'],
             scope='international',
             connectors=self.rt.connectors,
             resolve_dns=False,
-            transport=lambda url, t: {'status': 200, 'headers': {}, 'body': '<rss><channel><item><title>Global Summit</title><link>https://feeds.bbci.co.uk/n1</link><pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate></item></channel></rss>'},
+            transport=lambda url, t: {'status': 200, 'headers': {}, 'body': f'<rss><channel><item><title>Global Summit</title><link>https://feeds.bbci.co.uk/n1</link><pubDate>{rss_date}</pubDate></item></channel></rss>'},
         )
         self.assertTrue(news['ok'])
         self.assertEqual(news['count'], 1)

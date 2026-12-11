@@ -12,6 +12,7 @@ Implements cleanly over shared SQLite state without external credentials or hard
 from __future__ import annotations
 
 import datetime as dt
+from email.utils import parsedate_to_datetime
 from decimal import Decimal
 import hashlib
 import json
@@ -22,6 +23,7 @@ import sqlite3
 import subprocess
 import threading
 import time
+import urllib.parse
 import uuid
 import xml.etree.ElementTree as ET
 from zoneinfo import ZoneInfo
@@ -466,7 +468,6 @@ class FunctionalMaturityManager:
                 transport=transport,
             )
             parsed = self.parse_news_feed_xml(res['body'], source_url=res['final_url'], scope=scope)
-            parsed['ok'] = True
             parsed['fetched_at_utc'] = _utc_iso()
             return parsed
         except Exception as exc:
@@ -480,8 +481,15 @@ class FunctionalMaturityManager:
                 'error': str(exc)[:240],
             }
 
-    def parse_news_feed_xml(self, xml_text: str, *, source_url: str, scope: str = 'international') -> dict[str, Any]:
+    def parse_news_feed_xml(self, xml_text: str, *, source_url: str, scope: str = 'international', max_age_seconds: int = 259200) -> dict[str, Any]:
+        if type(max_age_seconds) is not int or max_age_seconds <= 0:
+            raise ValueError('News freshness limit must be a positive number of seconds')
+        if not isinstance(xml_text, str) or len(xml_text) > 2 * 1024 * 1024:
+            raise ValueError('News feed exceeds supported size')
+        if re.search(r'<!\s*(?:DOCTYPE|ENTITY)\b', xml_text, re.IGNORECASE):
+            raise ValueError('News feed declarations are unsupported')
         root = ET.fromstring(xml_text)
+        now = time.time()
         items: list[dict[str, Any]] = []
         for elem in list(root.findall('.//item'))[:15] + list(root.findall('.//{http://www.w3.org/2005/Atom}entry'))[:15]:
             title = (elem.findtext('title') or elem.findtext('{http://www.w3.org/2005/Atom}title') or '').strip()
@@ -490,10 +498,43 @@ class FunctionalMaturityManager:
                 link_node = elem.find('{http://www.w3.org/2005/Atom}link')
                 if link_node is not None:
                     link = link_node.attrib.get('href', '')
-            pub = (elem.findtext('pubDate') or elem.findtext('{http://www.w3.org/2005/Atom}updated') or 'undetermined').strip()
+            # Atom updated is a revision timestamp, not a substitute for publication.
+            pub = (elem.findtext('pubDate') or elem.findtext('{http://www.w3.org/2005/Atom}published') or '').strip()
+            observed = None
+            freshness = 'missing_timestamp' if not pub else 'invalid_timestamp'
+            age = None
+            if pub:
+                try:
+                    stamp = dt.datetime.fromisoformat(pub.replace('Z', '+00:00'))
+                except ValueError:
+                    try:
+                        stamp = parsedate_to_datetime(pub)
+                    except (ValueError, TypeError, OverflowError):
+                        stamp = None
+                if stamp is not None and stamp.tzinfo is not None:
+                    observed = stamp.astimezone(dt.timezone.utc).isoformat()
+                    age = now - stamp.timestamp()
+                    freshness = 'future_timestamp' if age < -300 else 'stale' if age > max_age_seconds else 'fresh'
+            try:
+                parsed_link = urllib.parse.urlsplit(urllib.parse.urljoin(source_url, link))
+                if (not link or parsed_link.scheme not in ('https', 'http') or not parsed_link.hostname
+                        or parsed_link.username is not None or parsed_link.password is not None):
+                    continue
+                link = parsed_link.geturl()
+            except ValueError:
+                continue
             san = inspect_and_sanitize_untrusted_text(title)
-            items.append({'title': san['sanitized_text'], 'link': link, 'published_at': pub, 'injection_sanitized': san['injection_detected']})
-        return {'scope': scope, 'source_url': source_url, 'count': len(items), 'articles': items}
+            if not san['sanitized_text'].strip():
+                continue
+            items.append({'title': san['sanitized_text'], 'link': link, 'published_at': pub or 'undetermined',
+                          'published_at_utc': observed, 'age_seconds': round(age, 1) if age is not None else None,
+                          'freshness_status': freshness, 'source_url': source_url,
+                          'injection_sanitized': san['injection_detected']})
+        fresh_count = sum(x['freshness_status'] == 'fresh' for x in items)
+        return {'ok': fresh_count > 0, 'scope': scope, 'source_url': source_url, 'count': len(items),
+                'fresh_count': fresh_count, 'max_age_seconds': max_age_seconds, 'articles': items,
+                'freshness_status': 'fresh_articles_available' if fresh_count else 'no_fresh_articles',
+                'limitations': 'Feed publication dates do not establish source accuracy or coverage.'}
 
     # ---- F-032 / F-033 / D-021 / F-034 / F-035 / F-036 / F-039 ----
     def prepare_onboarding_brief(self, *, collaborator: str, role: str, docs_paths: list[Path], owners: dict[str, str]) -> dict[str, Any]:
