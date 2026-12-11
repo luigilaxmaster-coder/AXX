@@ -11,7 +11,7 @@
   const groups = { actions: 'Crear y trabajar', tools: 'Herramientas', states: 'Presencia', settings: 'Preferencias' };
   // Explicit navigation-only IDs: focusNow, tour and other action shortcuts must
   // never turn a search result into an unreviewed operation.
-  const navigation = new Set(['chat','magicpen','converter','notes','todos','calculator','files','appearance',
+  const navigation = new Set(['chat','magicpen','converter','notes','todos','calculator','files','appearance','personalize',
     'lab','audio','sound','ai','agent','commands','settings','inbox','help','voices','reader','mobile','telegram','computeruse']);
   const bar = make('nav', 'axx-experience-bar'); bar.setAttribute('aria-label', 'Espacio de trabajo');
   const toggle = make('button', 'axx-experience-trigger', 'Explorar'); toggle.type = 'button';
@@ -33,10 +33,16 @@
 
   function routes() {
     const seen = new Set();
+    const unified = (Axx.FEATURES || []).some(feature => feature.id === 'personalize' && $('view-personalize'));
     return (Axx.FEATURES || []).filter(feature => {
+      // Phase7 owns the canonical entry and tabs. Historical aliases remain
+      // usable by saved shortcuts, but do not compete as separate destinations.
+      if (unified && ['appearance', 'sound'].includes(feature.view)) return false;
+      if (unified && feature.view === 'agent' && typeof Axx.codeStudio?.open !== 'function') return false;
       if (!navigation.has(feature.id) || !$( 'view-' + feature.view) || seen.has(feature.view)) return false;
       seen.add(feature.view); return true;
-    });
+    }).map(feature => unified && feature.view === 'agent' ? {...feature,
+      title: 'Code Studio y Acts', description: 'Archivos, cambios revisables y trabajo supervisado en el proyecto.', opensCodeStudio: true} : feature);
   }
   function cancelMotion() {
     if (frame) cancelAnimationFrame(frame);
@@ -119,7 +125,9 @@
     // Resolve again, so a removed route cannot survive in a stale result.
     const live = routes().find(item => item.id === button.dataset.feature);
     if (!live || typeof Axx.companion?.openFeature !== 'function') return;
-    close(); metrics.navigations++; Axx.companion.openFeature(live.id);
+    close(); metrics.navigations++;
+    if (live.opensCodeStudio) Axx.companion.openFeature('codestudio');
+    else Axx.companion.openFeature(live.id);
   }, { signal: lifecycle.signal });
   search.addEventListener('input', renderResults, { signal: lifecycle.signal });
   // The resident's Escape listener runs at document capture. Consume Escape at
