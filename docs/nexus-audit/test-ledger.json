@@ -2283,6 +2283,44 @@
       "receipt_ref": "docs/nexus-audit/evidence/genesis-consumer-packaged-backend.json",
       "receipt_sha256": "31227eafd111ff646db2ed720f709b2017f5ba4b23b7f459316c0d214d2c12e1",
       "limitations": "No installation, signing, publication or physical Android claim. Native startup remains separately BLOCKED."
+    },
+    {
+      "id": "GENESIS-I022-DOCUMENT-AUTHORITY-GAP",
+      "commit": "48a5741",
+      "status": "GAP_REPRODUCED",
+      "level": "NORMAL_NEXUS_RUNTIME",
+      "command": "Nexus doc.studio in temporary workspace with real CommandService; prepare and execute replaced by tripwires",
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-i022-document-authority-gap.json",
+      "receipt_sha256": "e17990c5a2323f577279a099c0da462b9e52264381d5d1b317c4039ea35b7e5b",
+      "limitations": "Approved temporary fixture, no external effect. A successful direct write is a reproduced common-authority gap, not acceptance."
+    },
+    {
+      "id": "GENESIS-DESKTOP-SURFACES",
+      "commit": "48a5741f947d8c4d1e778e758e4bc3d1a67aa6dd",
+      "status": "PASS",
+      "level": "CHROMIUM_UI_FIXTURES",
+      "command": "apple-surfaces-review.cjs nx-polish/test; phase7-ui-harness.cjs contrast; code-studio and magic-pen existing UI contracts",
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-desktop-surfaces-review.json",
+      "receipt_sha256": "e0212af71e7f398b49d514496b8bef3767009c203c05eb09f3cb056731fede43",
+      "limitations": "No installed/native visual acceptance, owner visual approval, unseen-domain professional Magic Pen quality, phone redesign or physical-device acceptance implied."
+    },
+    {
+      "id": "GENESIS-DESKTOP-SURFACES-WINDOWS",
+      "commit": "48a5741",
+      "status": "PASS",
+      "level": "CANDIDATE_BUILD_HASHES",
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-desktop-surfaces-windows.json",
+      "receipt_sha256": "5bb70205fe19edf08fe7a313167fada216b6748a17dbb974d1b864ededba46f0",
+      "limitations": "Candidate only. No install, signing, publication or native-window acceptance. Backend reused after input fingerprint checks."
+    },
+    {
+      "id": "GENESIS-DESKTOP-SURFACES-COMPANION",
+      "commit": "48a5741",
+      "status": "PASS",
+      "level": "COMPANION_REGRESSION",
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-desktop-surfaces-companion.json",
+      "receipt_sha256": "c76f6e579bafcc447cfcb3bf574ca7bc22815b2101ce7b8015814fec80913527",
+      "limitations": "Candidate only. No install, signing, publication or native-window acceptance. Backend reused after input fingerprint checks."
     }
   ]
 }

@@ -44,8 +44,8 @@
   ],
   "summary": {
     "total_requirements": 256,
-    "verified_integration": 96,
-    "partial": 157,
+    "verified_integration": 93,
+    "partial": 160,
     "missing": 0,
     "unsupported": 3,
     "unassessed": 0,
@@ -53,7 +53,7 @@
     "all_internal_automatable_gaps_closed": false,
     "blocker_category_breakdown": {
       "MODEL_ASSET_REQUIRED": 4,
-      "INTERNAL_INTEGRATION_REQUIRED": 27,
+      "INTERNAL_INTEGRATION_REQUIRED": 30,
       "PHYSICAL_DEVICE_REQUIRED": 29,
       "EXTERNAL_AUTH_REQUIRED": 77,
       "INTERNAL_IMPLEMENTATION_REQUIRED": 5,
@@ -66,8 +66,8 @@
     "surface_breakdown": {
       "AXX Core": {
         "total": 140,
-        "VERIFIED_INTEGRATION": 96,
-        "PARTIAL": 44
+        "VERIFIED_INTEGRATION": 93,
+        "PARTIAL": 47
       },
       "AXX Devices": {
         "total": 30,
@@ -1436,7 +1436,8 @@
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-MATURITY-COMPANION-20261208",
-        "GENESIS-BROWSER-OFFICE-REFERENCE"
+        "GENESIS-BROWSER-OFFICE-REFERENCE",
+        "GENESIS-NATIVE-OFFICE-REFERENCE"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
@@ -5151,6 +5152,51 @@
       "inherited_internal_code_status": "COMPLETE"
     },
     {
+      "requirement_id": "I-005",
+      "group": "infraestructura",
+      "title": "Identity Broker",
+      "acceptance_surface": "AXX Core",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
+      "transport_stage_status": "VERIFIED_INTEGRATION",
+      "acquisition_stage_status": "VERIFIED_INTEGRATION",
+      "processing_stage_status": "VERIFIED_INTEGRATION",
+      "internal_code_status": "PARTIAL",
+      "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
+      "runtime_wiring_status": "WIRED",
+      "local_verification_status": "PASS",
+      "hardware_acceptance_status": "PASSED_ON_HOST",
+      "existing_code": [
+        "backend/agents/platform_governance.py",
+        "backend/agents/http_api.py"
+      ],
+      "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
+      "demonstrated_behavior": "El broker vincula route/provider/account/recipient y rechaza mismatches en su API. Su esquema no vincula principal ni dispositivo y verify_route_identity no tiene consumidor de despacho productivo fuera del endpoint manual.",
+      "functional_gap": "El broker vincula route/provider/account/recipient y rechaza mismatches en su API. Su esquema no vincula principal ni dispositivo y verify_route_identity no tiene consumidor de despacho productivo fuera del endpoint manual.",
+      "pending_test": "Vincular principal/dispositivo desde contexto autenticado y aplicar el guard al despacho real, con pruebas cruzadas de identidad y revocación.",
+      "concrete_external_dependency": "None",
+      "automatable_alternative": "N/A",
+      "blocker_evidence": "Verified on host.",
+      "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
+      "original_acceptance_criteria": "Principal, dispositivo, cuenta y destinatario vinculados en servidor.",
+      "audit_level": "INDIVIDUAL_REVIEW",
+      "verification_commit": null,
+      "test_commands": [],
+      "evidence_refs": [
+        "G01-CORE",
+        "GENESIS-G1-HTTP",
+        "GENESIS-AUTHORITY-FLAGS",
+        "GENESIS-AUTHORITY-ALL-FAMILIES",
+        "GENESIS-CLOSURE-20261208",
+        "GENESIS-CONSUMER-BATCH-57"
+      ],
+      "unsupported_evidence_refs_at_baseline": [
+        "GENESIS-CLOSURE-20261208"
+      ],
+      "next_executable_action": "Mantener en regresion; pendiente unicamente aceptacion interactiva de release cuando el propietario apruebe."
+    },
+    {
       "requirement_id": "I-007",
       "group": "infraestructura",
       "title": "Data Governance",
@@ -5340,6 +5386,108 @@
       ],
       "unsupported_evidence_refs_at_baseline": [],
       "next_executable_action": "Integrar tool.dispatched y tool.verified en el flujo aprobado que realmente usa la ruta HTTP."
+    },
+    {
+      "requirement_id": "I-021",
+      "group": "infraestructura",
+      "title": "Unified Session Gateway",
+      "acceptance_surface": "AXX Core",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
+      "transport_stage_status": "VERIFIED_INTEGRATION",
+      "acquisition_stage_status": "VERIFIED_INTEGRATION",
+      "processing_stage_status": "VERIFIED_INTEGRATION",
+      "internal_code_status": "PARTIAL",
+      "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
+      "runtime_wiring_status": "WIRED",
+      "local_verification_status": "PASS",
+      "hardware_acceptance_status": "PASSED_ON_HOST",
+      "existing_code": [
+        "backend/agents/platform_governance.py",
+        "backend/agents/http_api.py"
+      ],
+      "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
+      "demonstrated_behavior": "normalize_gateway_message tiene contrato y endpoint funcional, pero su único consumidor productivo es /gateway/normalize. No hay adopción de ese envelope por las entradas normales desktop/voz/Android/Telegram.",
+      "functional_gap": "normalize_gateway_message tiene contrato y endpoint funcional, pero su único consumidor productivo es /gateway/normalize. No hay adopción de ese envelope por las entradas normales desktop/voz/Android/Telegram.",
+      "pending_test": "Integrar el envelope con identidad derivada del servidor y continuidad de generación en los cuatro consumidores normales.",
+      "concrete_external_dependency": "None",
+      "automatable_alternative": "N/A",
+      "blocker_evidence": "Verified on host.",
+      "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
+      "original_acceptance_criteria": "Canales y modos normalizados, identidad y continuación única.",
+      "audit_level": "INDIVIDUAL_REVIEW",
+      "verification_commit": null,
+      "test_commands": [],
+      "evidence_refs": [
+        "G01-CORE",
+        "GENESIS-G2-CONVERGENCE-REGRESSION",
+        "GENESIS-CLOSURE-20261208",
+        "GENESIS-CONSUMER-BATCH-57"
+      ],
+      "unsupported_evidence_refs_at_baseline": [
+        "GENESIS-CLOSURE-20261208"
+      ],
+      "next_executable_action": "Mantener en regresion; pendiente unicamente aceptacion interactiva de release cuando el propietario apruebe."
+    },
+    {
+      "requirement_id": "I-022",
+      "group": "infraestructura",
+      "title": "ActionExecutor / Verification",
+      "acceptance_surface": "AXX Core",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
+      "transport_stage_status": "VERIFIED_INTEGRATION",
+      "acquisition_stage_status": "VERIFIED_INTEGRATION",
+      "processing_stage_status": "VERIFIED_INTEGRATION",
+      "internal_code_status": "PARTIAL",
+      "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
+      "runtime_wiring_status": "WIRED",
+      "local_verification_status": "PASS",
+      "hardware_acceptance_status": "PASSED_ON_HOST",
+      "existing_code": [
+        "backend/actions/executor.py#ActionExecutor.execute_action",
+        "backend/commands.py#CommandService.reconcile",
+        "backend/agents/task_graph.py#TaskGraphEngine.dispatch_task_via_executor",
+        "backend/agents/superpowers.py#IndependentVerifierService.verify_task",
+        "backend/commands.py#review_task_action",
+        "backend/agents/act_inference.py#task_action_authority",
+        "backend/commands.py",
+        "backend/agents/nexus_runtime.py",
+        "backend/server.py"
+      ],
+      "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
+      "demonstrated_behavior": "Admisión de Acts y executor común conservan pruebas previas. Nexus doc.studio crea un archivo con CommandService presente sin llamar prepare ni execute. Sus efectos directos no están en el mismo journal/fencing y postcondiciones independientes.",
+      "functional_gap": "Admisión de Acts y executor común conservan pruebas previas. Nexus doc.studio crea un archivo con CommandService presente sin llamar prepare ni execute. Sus efectos directos no están en el mismo journal/fencing y postcondiciones independientes.",
+      "pending_test": "Adaptar los efectos de documentos al CommandService/ActionExecutor existente, enlazando contexto, cancelación, postcondición y UNKNOWN. Auditar las demás familias con escrituras directas.",
+      "concrete_external_dependency": "None",
+      "automatable_alternative": "N/A",
+      "blocker_evidence": "Verified on host.",
+      "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
+      "original_acceptance_criteria": "Autoridad única de efectos, postcondiciones independientes y UNKNOWN.",
+      "audit_level": "INDIVIDUAL_REVIEW",
+      "verification_commit": null,
+      "test_commands": [],
+      "evidence_refs": [
+        "G01-CORE",
+        "GENESIS-G1-HTTP",
+        "GENESIS-CANCEL-HTTP",
+        "GENESIS-AUTHORITY-FLAGS",
+        "GENESIS-REPLAY-HTTP",
+        "GENESIS-REPLAY-REGRESSION",
+        "GENESIS-REPLAY-ACTIONS",
+        "GENESIS-AUTHORITY-ALL-FAMILIES",
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208",
+        "GPT62-CLAIM-LIVE",
+        "GENESIS-I022-DOCUMENT-AUTHORITY-GAP"
+      ],
+      "unsupported_evidence_refs_at_baseline": [
+        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+        "GENESIS-SCOPE-AMENDMENT-01-20261208"
+      ],
+      "next_executable_action": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01."
     },
     {
       "requirement_id": "D-001",
@@ -15158,13 +15306,13 @@
       "group": "infraestructura",
       "title": "Identity Broker",
       "acceptance_surface": "AXX Core",
-      "overall_status": "VERIFIED_INTEGRATION",
-      "status": "VERIFIED_INTEGRATION",
-      "blocker_category": "NONE",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
-      "internal_code_status": "COMPLETE",
+      "internal_code_status": "PARTIAL",
       "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
       "runtime_wiring_status": "WIRED",
       "local_verification_status": "PASS",
@@ -15174,15 +15322,15 @@
         "backend/agents/http_api.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_platform_governance.py#test_i005_identity_broker_route_binding_and_mismatch_guard",
-      "functional_gap": "No external blockers; live SMTP/Gmail OAuth bindings attach per user account.",
-      "pending_test": "None",
+      "demonstrated_behavior": "El broker vincula route/provider/account/recipient y rechaza mismatches en su API. Su esquema no vincula principal ni dispositivo y verify_route_identity no tiene consumidor de despacho productivo fuera del endpoint manual.",
+      "functional_gap": "El broker vincula route/provider/account/recipient y rechaza mismatches en su API. Su esquema no vincula principal ni dispositivo y verify_route_identity no tiene consumidor de despacho productivo fuera del endpoint manual.",
+      "pending_test": "Vincular principal/dispositivo desde contexto autenticado y aplicar el guard al despacho real, con pruebas cruzadas de identidad y revocación.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Principal, dispositivo, cuenta y destinatario vinculados en servidor.",
-      "audit_level": "STRUCTURAL_REVIEW",
+      "audit_level": "INDIVIDUAL_REVIEW",
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
@@ -15190,7 +15338,8 @@
         "GENESIS-G1-HTTP",
         "GENESIS-AUTHORITY-FLAGS",
         "GENESIS-AUTHORITY-ALL-FAMILIES",
-        "GENESIS-CLOSURE-20261208"
+        "GENESIS-CLOSURE-20261208",
+        "GENESIS-CONSUMER-BATCH-57"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-CLOSURE-20261208"
@@ -15318,7 +15467,7 @@
         "backend/connect/chat_tools.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_platform_governance.py#test_i008_health_matrix_freshness_and_i009_circuit_breaker",
+      "demonstrated_behavior": "Los probes persistidos distinguen TTL vencido y degradación. execute_operation registra el resultado en el monitor común y el chat consulta health_matrix. Las pruebas focalizadas de plataforma y SDK pasaron.",
       "functional_gap": "No external blockers; physical hardware probes attach dynamically at runtime.",
       "pending_test": "None",
       "concrete_external_dependency": "None",
@@ -15331,7 +15480,8 @@
       "test_commands": [],
       "evidence_refs": [
         "GENESIS-G0-SOURCE",
-        "GENESIS-CLOSURE-20261208"
+        "GENESIS-CLOSURE-20261208",
+        "GENESIS-CONSUMER-BATCH-57"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-CLOSURE-20261208"
@@ -15764,7 +15914,7 @@
         "backend/connect/chat_tools.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_platform_governance.py#test_i018_blackboard_cas_conflicts_scopes_and_revocation",
+      "demonstrated_behavior": "Blackboard usa PK(project_id,key), revisión CAS bajo lock/transacción, filtro de scope y revocación persistida. Las pruebas HTTP, proyectos, conflicto y revocación forman parte de las 57 ejecutadas.",
       "functional_gap": "No external blockers; verified across HTTP CAS conflicts and scope revocation.",
       "pending_test": "None",
       "concrete_external_dependency": "None",
@@ -15778,7 +15928,8 @@
       "evidence_refs": [
         "GENESIS-G0-ADAPTERS",
         "GENESIS-COGNITION-CONTEXT",
-        "GENESIS-CLOSURE-20261208"
+        "GENESIS-CLOSURE-20261208",
+        "GENESIS-CONSUMER-BATCH-57"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-CLOSURE-20261208"
@@ -15876,13 +16027,13 @@
       "group": "infraestructura",
       "title": "Unified Session Gateway",
       "acceptance_surface": "AXX Core",
-      "overall_status": "VERIFIED_INTEGRATION",
-      "status": "VERIFIED_INTEGRATION",
-      "blocker_category": "NONE",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
-      "internal_code_status": "COMPLETE",
+      "internal_code_status": "PARTIAL",
       "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
       "runtime_wiring_status": "WIRED",
       "local_verification_status": "PASS",
@@ -15892,21 +16043,22 @@
         "backend/agents/http_api.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_platform_governance.py#test_d020_b019_i021_d016_s034_k019_and_f062_live_wiring",
-      "functional_gap": "No external blockers; live physical Android/Telegram pairing tracked separately.",
-      "pending_test": "None",
+      "demonstrated_behavior": "normalize_gateway_message tiene contrato y endpoint funcional, pero su único consumidor productivo es /gateway/normalize. No hay adopción de ese envelope por las entradas normales desktop/voz/Android/Telegram.",
+      "functional_gap": "normalize_gateway_message tiene contrato y endpoint funcional, pero su único consumidor productivo es /gateway/normalize. No hay adopción de ese envelope por las entradas normales desktop/voz/Android/Telegram.",
+      "pending_test": "Integrar el envelope con identidad derivada del servidor y continuidad de generación en los cuatro consumidores normales.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Canales y modos normalizados, identidad y continuación única.",
-      "audit_level": "STRUCTURAL_REVIEW",
+      "audit_level": "INDIVIDUAL_REVIEW",
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
         "G01-CORE",
         "GENESIS-G2-CONVERGENCE-REGRESSION",
-        "GENESIS-CLOSURE-20261208"
+        "GENESIS-CLOSURE-20261208",
+        "GENESIS-CONSUMER-BATCH-57"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-CLOSURE-20261208"
@@ -15918,13 +16070,13 @@
       "group": "infraestructura",
       "title": "ActionExecutor / Verification",
       "acceptance_surface": "AXX Core",
-      "overall_status": "VERIFIED_INTEGRATION",
-      "status": "VERIFIED_INTEGRATION",
-      "blocker_category": "NONE",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
-      "internal_code_status": "COMPLETE",
+      "internal_code_status": "PARTIAL",
       "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
       "runtime_wiring_status": "WIRED",
       "local_verification_status": "PASS",
@@ -15941,15 +16093,15 @@
         "backend/server.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_unified_execution.py; backend/tests/test_task_graph_and_superpowers.py; backend/tests/test_acts_http_admission.py; backend/tests/test_g1_capability_authority.py; backend/tests/test_delivery_contract.py; backend/tests/test_internal_closure_step5.py#test_i022_single_authority_action_execution_and_no_bypass",
-      "functional_gap": "Internal implementation, runtime wiring, and local/endurance verification complete under GENESIS_OBJECTIVE_AMENDMENT_01.",
-      "pending_test": "None",
+      "demonstrated_behavior": "Admisión de Acts y executor común conservan pruebas previas. Nexus doc.studio crea un archivo con CommandService presente sin llamar prepare ni execute. Sus efectos directos no están en el mismo journal/fencing y postcondiciones independientes.",
+      "functional_gap": "Admisión de Acts y executor común conservan pruebas previas. Nexus doc.studio crea un archivo con CommandService presente sin llamar prepare ni execute. Sus efectos directos no están en el mismo journal/fencing y postcondiciones independientes.",
+      "pending_test": "Adaptar los efectos de documentos al CommandService/ActionExecutor existente, enlazando contexto, cancelación, postcondición y UNKNOWN. Auditar las demás familias con escrituras directas.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Autoridad única de efectos, postcondiciones independientes y UNKNOWN.",
-      "audit_level": "STRUCTURAL_REVIEW",
+      "audit_level": "INDIVIDUAL_REVIEW",
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
@@ -15963,7 +16115,8 @@
         "GENESIS-AUTHORITY-ALL-FAMILIES",
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
         "GENESIS-SCOPE-AMENDMENT-01-20261208",
-        "GPT62-CLAIM-LIVE"
+        "GPT62-CLAIM-LIVE",
+        "GENESIS-I022-DOCUMENT-AUTHORITY-GAP"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",

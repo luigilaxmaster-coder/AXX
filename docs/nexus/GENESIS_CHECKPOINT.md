@@ -1,5 +1,15 @@
 # Project Genesis · Checkpoint
 
+## Superficies de escritorio y autoridad · 11 de diciembre de 2026
+
+- HEAD de código fijo `48a5741`. La capa `desktop-surfaces.css` aplica jerarquía y superficies comunes sin editar baselines protegidos, fuentes de avatar ni geometría. Autorización del usuario: “y mejora todo visualmente como un apple designer”. Conserva colores, fuente, tamaño y preferencias mediante sus tokens existentes.
+- Interacciones de fase 7 PASS, 12 capturas en claro/oscuro y anchos 680/408 px, foco y movimiento reducido. Contraste final: cero infracciones en nueve vistas y ambos temas. Code Studio y Magic Pen pasaron sus contratos Chromium. Son fixtures de interfaz; no certifican calidad profesional generalizada ni aprobación visual del propietario.
+- El capturador heredado sustituía CSS de `412ced1` al usar el tag before. Esa comparación inicial NO es evidencia del estado actual. La comparación acreditada está en `build/nexus-gpt62/apple-surfaces-final/baseline-current-*` contra `after-*`, con baseline de `c6eeaa4`. Los fallos iniciales de Chromium y servidores de fixture se conservaron; se corrigió el cierre del fixture ante browser ausente y el proceso residual propio fue detenido.
+- Frontend Windows y Companion PASS sobre HEAD fijo `48a5741`, limpio al inicio. Backend de `38c3f43` reutilizado tras verificación oficial de inputs y bytes. Cuatro artefactos cotejados en origen y archivo `C:\Users\luigi\Desktop\axx2-nexus-evidence\2026-12-11-48a5741`. Recibos `docs/nexus-audit/evidence/genesis-desktop-surfaces-{windows,companion}.json`. Ambas operaciones finalizaron; no hay builds pendientes de este lote. Arranque nativo sigue separado y bloqueado por la instancia estable activa.
+- Inventario vigente: 93 `VERIFIED_INTEGRATION`, 160 `PARTIAL`, 3 `UNSUPPORTED`. Revisadas 47 de las 88 referencias originales, pendientes 41. I-008 e I-018 recuperan evidencia equivalente acotada. I-005 e I-021 requieren integración con consumidores autenticados normales.
+- I-022 tiene un fallo reproducido adicional: con CommandService real conectado y tripwires en prepare/execute, `NexusCognitiveRuntime` escribe un documento y devuelve completed sin llamar al journal común. Evidencia `docs/nexus-audit/evidence/genesis-i022-document-authority-gap.json`. La corrección de admisión de Acts se conserva; no extrapolarla a este camino directo.
+- Siguiente unidad concreta: conectar `NexusCognitiveRuntime._execute_family` / `doc.studio` al CommandService y ActionExecutor existentes, con cancelación, ownership, postcondición independiente y UNKNOWN. Después continuar F-010/F-021 y las 41 referencias pendientes. Objetivo activo; instalación estable, OMNI inactivo y restricciones preservados.
+
 ## Consumidores y autorización · 10 de diciembre de 2026
 
 - HEAD de código `38c3f43472c9c5d637fe855b3440d4f8986754ae`. Commits `6bc757e` (importación portable atómica y tipos), `8f73ae2` (noticias fechadas y enlaces), `7ebd76e` (consentimiento de transcripción y fuentes), `52b65f0` (booleanos de autorización estrictos) y `38c3f43` (extensión al extractor compartido).

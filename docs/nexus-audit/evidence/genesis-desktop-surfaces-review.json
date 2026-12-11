@@ -1,0 +1,198 @@
+{
+  "source_commit": "48a5741f947d8c4d1e778e758e4bc3d1a67aa6dd",
+  "result": "PASS",
+  "scope": "CHROMIUM_UI_FIXTURES",
+  "authorization": "User: y mejora todo visualmente como un apple designer; 2026-12-11",
+  "source_inputs": {
+    "1.AXX/scripts/desktop-surfaces.css": "8897cfc3294c58220ed06e4e3e252040a56a030ba64b8c286365956012bd7900",
+    "1.AXX/scripts/phase7-ui.js": "ed6d229ff92d75f93e361375235d230fbc14609c631d27cc3cd74044283ac8ae",
+    "1.AXX/scripts/phase7-ui-harness.cjs": "4d3c141a25d3d6a8fd0399135ed24e2530cc2454d91fd0f1d0f1cbfdaf4283f2",
+    "1.AXX/scripts/test-magic-pen.cjs": "c1e149f645103be8d70431d17ffda16f0c5387d7b9b076c1acffbd2de0b3508e"
+  },
+  "protected_baseline_manifest_sha256": "3cdb2b6e859d8d57394b2a207c651235798f71466f56f803bf6a514471408c3c",
+  "protected_contract": "PASS",
+  "captures": [
+    {
+      "target": "settings",
+      "palette": "dark",
+      "width": 634,
+      "panelRadius": "26px",
+      "titleSize": "25px",
+      "scroll": 634,
+      "client": 634,
+      "rows": 7,
+      "overflowItems": 0,
+      "sha256": "5877d5138d337a16754cf94c059874c6bb24be54c5b396c3613edb69c62dea1b"
+    },
+    {
+      "target": "settings",
+      "palette": "dark",
+      "width": 362,
+      "panelRadius": "26px",
+      "titleSize": "25px",
+      "scroll": 362,
+      "client": 362,
+      "rows": 7,
+      "overflowItems": 0,
+      "sha256": "025892c845be0f00fd12297d266e9db1db9a77c106409c826a6f20c66ba3b078"
+    },
+    {
+      "target": "ai",
+      "palette": "dark",
+      "width": 634,
+      "panelRadius": "26px",
+      "titleSize": "25px",
+      "scroll": 634,
+      "client": 634,
+      "rows": 2,
+      "overflowItems": 0,
+      "sha256": "bbd7c400bfed16084ef76f8a723cc0dad68efdfeed3e950793263eebf36f885a"
+    },
+    {
+      "target": "ai",
+      "palette": "dark",
+      "width": 362,
+      "panelRadius": "26px",
+      "titleSize": "25px",
+      "scroll": 362,
+      "client": 362,
+      "rows": 2,
+      "overflowItems": 0,
+      "sha256": "7908783925ac89b109b269d21a185dc8151e5fa4c3d974eafe025876f8652807"
+    },
+    {
+      "target": "personalize",
+      "palette": "dark",
+      "width": 634,
+      "panelRadius": "26px",
+      "titleSize": "25px",
+      "scroll": 634,
+      "client": 634,
+      "rows": 0,
+      "overflowItems": 0,
+      "sha256": "e8251b0718deb3e18a3cbd5329487abc8c385f33fd2b2d13d906273bee2b504c"
+    },
+    {
+      "target": "personalize",
+      "palette": "dark",
+      "width": 362,
+      "panelRadius": "26px",
+      "titleSize": "25px",
+      "scroll": 362,
+      "client": 362,
+      "rows": 0,
+      "overflowItems": 0,
+      "sha256": "851581f8e901ac74bee08dd90e9052d0db71c70a97ae0f92ca3d6f13500686ac"
+    },
+    {
+      "target": "settings",
+      "palette": "light",
+      "width": 634,
+      "panelRadius": "26px",
+      "titleSize": "25px",
+      "scroll": 634,
+      "client": 634,
+      "rows": 7,
+      "overflowItems": 0,
+      "sha256": "1c25a59cad748e222a76b3ee8c377fff48d20434b0421adf3492560ce12bff6b"
+    },
+    {
+      "target": "settings",
+      "palette": "light",
+      "width": 362,
+      "panelRadius": "26px",
+      "titleSize": "25px",
+      "scroll": 362,
+      "client": 362,
+      "rows": 7,
+      "overflowItems": 0,
+      "sha256": "7f2616e94ab3435bf1dcc95824b53d29de1e83203f60f9bca8df3f5996cfc0c0"
+    },
+    {
+      "target": "ai",
+      "palette": "light",
+      "width": 634,
+      "panelRadius": "26px",
+      "titleSize": "25px",
+      "scroll": 634,
+      "client": 634,
+      "rows": 2,
+      "overflowItems": 0,
+      "sha256": "a70a9a313879cf0e7d5d155230a23466ca8c231c2343514d9011ba53faea6079"
+    },
+    {
+      "target": "ai",
+      "palette": "light",
+      "width": 362,
+      "panelRadius": "26px",
+      "titleSize": "25px",
+      "scroll": 362,
+      "client": 362,
+      "rows": 2,
+      "overflowItems": 0,
+      "sha256": "312b7cd47d514c9b24c14842e207dafbf2dc406482e255a8f956d8b4226a43f4"
+    },
+    {
+      "target": "personalize",
+      "palette": "light",
+      "width": 634,
+      "panelRadius": "26px",
+      "titleSize": "25px",
+      "scroll": 634,
+      "client": 634,
+      "rows": 0,
+      "overflowItems": 0,
+      "sha256": "3c7df882ea85811f5cd1ab6a93283ad793a6993e7ec2b66a40a4052aded284d4"
+    },
+    {
+      "target": "personalize",
+      "palette": "light",
+      "width": 362,
+      "panelRadius": "26px",
+      "titleSize": "25px",
+      "scroll": 362,
+      "client": 362,
+      "rows": 0,
+      "overflowItems": 0,
+      "sha256": "97b5198f4c156327e3ce34e9f26ca0d65ccc8d599e95a7df5dc48ea7865370b2"
+    },
+    {
+      "motion": "no-preference",
+      "focus": {
+        "id": "",
+        "text": "Activar opt-in",
+        "within": true,
+        "matches": true,
+        "outline": "solid",
+        "transition": "0.1s"
+      }
+    },
+    {
+      "motion": "reduce",
+      "focus": {
+        "id": "",
+        "text": "Activar opt-in",
+        "within": true,
+        "matches": true,
+        "outline": "solid",
+        "transition": "0s"
+      }
+    }
+  ],
+  "contrast": {
+    "themes": 2,
+    "views_per_theme": 9,
+    "violations": 0
+  },
+  "interactions_passed": 28,
+  "studio_results": {
+    "code_studio": "PASS",
+    "magic_pen": "PASS"
+  },
+  "negative_fixture_check": "Missing browser exits with expected code 1 in 0.88 seconds, without retaining the fixture HTTP server.",
+  "comparison_baseline": "Exact committed c6eeaa4 renderer. baseline-current excludes only the new stylesheet and uses the committed phase7-ui.js.",
+  "discarded_initial_comparison": "The inherited before tag forced 412ced1 phase7 CSS. Initial apple-surfaces images are historical comparison only and are not used for current acceptance.",
+  "initial_studio_attempt": "Code Studio passed; Magic Pen failed to launch absent Chromium 1234 and left a fixture server. Only that owned server was stopped. Magic Pen reran successfully on installed Chromium 1248.",
+  "archive": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-11-48a5741",
+  "limitations": "No installed/native visual acceptance, owner visual approval, unseen-domain professional Magic Pen quality, phone redesign or physical-device acceptance implied."
+}

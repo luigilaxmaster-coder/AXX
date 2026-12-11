@@ -12,3 +12,11 @@
 | B-031 | [Sider Full Page Chat](https://sider.ai/help-center/feature-guides/full-page-chat) | Contexto de página, procedencia y aislamiento en extensión y extracción HTML. | Falta respuesta final producida por modelo sobre ese contexto en el flujo comparativo. |
 
 La evidencia de comparación no amplía el estado funcional de F, C, K, S, I o D. Los estados de esos requisitos mantienen sus propios criterios.
+
+## Superficies de escritorio · 11 de diciembre de 2026
+
+Autorización visual explícita del propietario. `48a5741` añade superficies por tokens existentes, títulos de 25 px ajustados por escala, controles con foco visible, filas agrupadas, estados semánticos y bordes de 26 px. Conserva tipografía, colores personalizados y selección de identidad. No cambia los diez baselines protegidos ni los bytes del renderer de avatar.
+
+La evidencia [desktop-surfaces-review](evidence/genesis-desktop-surfaces-review.json) contiene 12 estados de captura, foco y movimiento reducido, 28 verificaciones de interacción, contraste sin infracciones en nueve vistas y ambos temas, y contratos de Magic Pen/Code Studio. El contraste ahora produce un código de fallo cuando encuentra infracciones. El fixture de Magic Pen deja salir al proceso si falta Chromium, sin retener el servidor HTTP.
+
+La comparación válida usa fuentes comprometidas `c6eeaa4` y no el override histórico de `412ced1` del primer intento. Los resultados son Chromium con datos de prueba. No equivalen a instalación activa, aprobación visual del propietario, aceptación nativa, calidad profesional generalizada o validación física Android. OMNI permanece inactivo.

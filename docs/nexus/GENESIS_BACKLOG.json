@@ -1045,8 +1045,8 @@
     }
   ],
   "final_closure_summary": {
-    "verified_integration": 96,
-    "partial": 157,
+    "verified_integration": 93,
+    "partial": 160,
     "missing": 0,
     "unsupported": 3,
     "unassessed": 0,

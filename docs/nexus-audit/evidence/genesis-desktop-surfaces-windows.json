@@ -1,0 +1,41 @@
+{
+  "source_commit": "48a5741f947d8c4d1e778e758e4bc3d1a67aa6dd",
+  "source_tree_clean_at_start": true,
+  "result": "PASS",
+  "backend_reused": true,
+  "backend_source_commit": "38c3f43472c9c5d637fe855b3440d4f8986754ae",
+  "backend_reuse_proof": "Official backend-bundle fingerprint validation in build-windows.ps1 -SkipBackend",
+  "artifacts": [
+    {
+      "architecture": "x86_64",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\build\\tauri-target\\release\\bundle\\nsis\\Axx_0.23.19_x64-setup.exe",
+      "sha256": "9A66B7811FE0F8AA911504BAAD9DE64180D6C9478007D2228BA13E3108AE745F",
+      "bytes": 575669117,
+      "version": "0.23.19"
+    },
+    {
+      "architecture": "x86_64",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\build\\tauri-target\\release\\Axx.exe",
+      "sha256": "389E990057459D3126E8CF2876EA86DF21835F115B2620D41A32A1BE46E255F0",
+      "bytes": 17291264,
+      "version": "0.23.19"
+    },
+    {
+      "architecture": "x86_64",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\dist\\axx-backend\\axx-backend.exe",
+      "sha256": "B28F73701C9569F432D90E32F340FB95F724A61CA4F7EA8688E775FA36727259",
+      "bytes": 46434947,
+      "version": "0.23.19"
+    },
+    {
+      "architecture": "x86_64",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\workers\\dictation-asr\\target\\release\\axx-dictation-asr.exe",
+      "sha256": "0C160F6E0C61703D90F7C68070BAFEB8E229C793544D8851C245F7DFD098C3C9",
+      "bytes": 3707392,
+      "version": "0.23.19"
+    }
+  ],
+  "build_receipt_sha256": "5fe03a3e94a5347adc4408f1e98165de31274036eec32d4af21b9a1e6de4a025",
+  "archive": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-11-48a5741",
+  "native_visual_acceptance": "BLOCKED while stable single-instance app remains active; not repeated"
+}
