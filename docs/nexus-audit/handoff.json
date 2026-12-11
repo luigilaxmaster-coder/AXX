@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-10T14:33:52+00:00",
-  "summary": "Revisión independiente activa. {'VERIFIED_INTEGRATION': 93, 'PARTIAL': 160, 'UNSUPPORTED': 3}. I-022 conserva brecha reproducida en doc.studio.",
+  "summary": "Revisión independiente activa. {'VERIFIED_INTEGRATION': 88, 'PARTIAL': 165, 'UNSUPPORTED': 3}. doc.studio convergente; persistir brechas semánticas y visuales reales.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
   "next_action": "Continuar 41 referencias pendientes y consumidores F-010/F-021; reconstruir backend y validar Companion al siguiente checkpoint integrado. No reutilizar binario 48a5741 como aceptación de código posterior.",
   "baseline": {
@@ -1176,7 +1176,7 @@
     },
     {
       "id": "F-044",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/actions/artifact_verification.py",
         "backend/actions/browser_pdf.py",
@@ -1190,12 +1190,14 @@
         "backend/tests/test_connectors_54_sdk.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-MATURITY-COMPANION-20261208"
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "docs/nexus-audit/evidence/genesis-document-reference-review.json",
+        "GENESIS-RESEARCH-SOURCE-PROVENANCE",
+        "GENESIS-NEXUS-DOCUMENT-ADMISSION"
       ],
       "dependencies": [],
-      "finding": "F-044 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
+      "finding": "PDF conserva ahora página, hash del snapshot y base sanitizada; distingue afirmación de fuente y omisiones. compile_research sigue siendo búsqueda de líneas por palabras; no genera resumen largo con secciones y decisiones.",
       "permission_boundary": "Resume PDF largo con páginas/secciones y decisiones; contenido no confiable no ejecuta acciones.",
       "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
       "next_step": "Preserve integration checks during packaged binary qualification.",
@@ -1204,7 +1206,7 @@
     },
     {
       "id": "F-045",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "1.AXX/Axx.html",
         "backend/agents/nexus_runtime.py",
@@ -1217,11 +1219,13 @@
         "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-FULLSCOPE-SUITE-20261208"
+        "NEXUS-FULLSCOPE-SUITE-20261208",
+        "docs/nexus-audit/evidence/genesis-document-reference-review.json",
+        "GENESIS-RESEARCH-SOURCE-PROVENANCE",
+        "GENESIS-NEXUS-DOCUMENT-ADMISSION"
       ],
       "dependencies": [],
-      "finding": "F-045 implemented and verified end-to-end across NexusCognitiveRuntime + CompetitiveSystemsManager with SQLite persistence, readback verification, and isolation boundaries.",
+      "finding": "generate_study_package repite literalmente la nota como respuesta y no recibe nivel educativo ni fuentes. El probe reproduce respuesta técnica idéntica para una solicitud infantil; no acredita explicación adaptada.",
       "permission_boundary": "Explica apuntes/clases con fuentes y nivel, preserva contexto educativo.",
       "gap": "Packaged desktop WebView2 and physical Android device UI walkthroughs remain separate acceptance gates.",
       "next_step": "Execute packaged Windows WebView2 and physical Android acceptance checks when binaries are signed.",
@@ -1286,7 +1290,7 @@
     },
     {
       "id": "F-048",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/nexus_runtime.py",
         "backend/agents/competitive_systems.py",
@@ -1299,11 +1303,13 @@
         "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-FULLSCOPE-SUITE-20261208"
+        "NEXUS-FULLSCOPE-SUITE-20261208",
+        "docs/nexus-audit/evidence/genesis-document-reference-review.json",
+        "GENESIS-RESEARCH-SOURCE-PROVENANCE",
+        "GENESIS-NEXUS-DOCUMENT-ADMISSION"
       ],
       "dependencies": [],
-      "finding": "F-048 implemented and verified end-to-end across NexusCognitiveRuntime + CompetitiveSystemsManager with SQLite persistence, readback verification, and isolation boundaries.",
+      "finding": "query_fabric devuelve entidades/aristas y atributos suministrados. No identifica de documentos arbitrarios autor, fecha, versión y discrepancias con evidencia; los tests cargan de antemano las entidades.",
       "permission_boundary": "Identifica decisión, autor, fecha, versión y discrepancias con evidencia.",
       "gap": "Packaged desktop WebView2 and physical Android device UI walkthroughs remain separate acceptance gates.",
       "next_step": "Execute packaged Windows WebView2 and physical Android acceptance checks when binaries are signed.",
@@ -1460,7 +1466,7 @@
     },
     {
       "id": "F-055",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/nexus_runtime.py",
         "backend/agents/competitive_systems.py",
@@ -1472,12 +1478,14 @@
         "backend/tests/test_competitive_capabilities.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-FULLSCOPE-SUITE-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+        "docs/nexus-audit/evidence/genesis-document-reference-review.json",
+        "GENESIS-RESEARCH-SOURCE-PROVENANCE",
+        "GENESIS-NEXUS-DOCUMENT-ADMISSION"
       ],
       "dependencies": [],
-      "finding": "Executive brief pipeline synthesizes cited research metrics/risks into independently verified Markdown/DOCX/PDF/XLSX/PPTX artifacts.",
+      "finding": "doc.studio crea documentos tipados mediante journal común, pero las secciones automáticas son JSON previo recortado a 280 caracteres; no sintetiza métricas, riesgos, fuentes y próximos pasos de un informe ejecutivo general.",
       "permission_boundary": "Informe ejecutivo con métricas, riesgos, fuentes y próximos pasos revisables.",
       "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
       "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
@@ -1486,7 +1494,7 @@
     },
     {
       "id": "F-056",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/actions/office_workflows.py",
         "backend/actions/powerpoint_workflow.py"
@@ -1497,12 +1505,14 @@
         "backend/tests/test_competitive_capabilities.py::CompetitiveCapabilitiesTests::test_document_studio_generates_and_verifies_all_formats"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-MATURITY-COMPANION-20261208"
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "docs/nexus-audit/evidence/genesis-document-reference-review.json",
+        "GENESIS-RESEARCH-SOURCE-PROVENANCE",
+        "GENESIS-NEXUS-DOCUMENT-ADMISSION"
       ],
       "dependencies": [],
-      "finding": "F-056 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
+      "finding": "Siete formatos tienen creación exclusiva y reapertura por parser; existen pruebas nativas Word/Excel previas. PowerPoint declara visual_layout_verified=False; XML válido o PDF exportado no demuestra layout profesional de los tres formatos.",
       "permission_boundary": "Genera archivos DOCX, XLSX y PPTX válidos; abre, valida fórmulas y layout.",
       "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
       "next_step": "Preserve integration checks during packaged binary qualification.",

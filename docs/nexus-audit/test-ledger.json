@@ -2373,6 +2373,32 @@
       "log_ref": "build/nexus-gpt62/document-admission-unified-regression.log",
       "log_sha256": "860ce742204782a68b6eb08af0d5423a2bed4d20158e8ca641e8d453f036ee34",
       "limitations": "No installed UI/provider/physical acceptance. Existing seven-format writer. Pre-admission revoke/cancel/expiry/context retire/tamper deny; post-admission revoke preserves known receipt; UNKNOWN recovery does not repeat; aliases, running/revision CAS and close tested."
+    },
+    {
+      "id": "GENESIS-DOCUMENT-REPLAY-READBACK",
+      "commit": "b566ca4b399cf4d35ae68fa3637d9ebf676d51ba",
+      "status": "PASS",
+      "level": "SOURCE_REAL_LOCAL_FILES",
+      "command": "python -m unittest backend.tests.test_nexus_document_admission",
+      "counts": {
+        "ran": 13
+      },
+      "log_ref": "build/nexus-gpt62/nexus-document-replay-readback.log",
+      "log_sha256": "fb8df420479b89f20946bf3f0e2ddc58fc0c046da381f06df68996383c1cd034",
+      "limitations": "Local admission/readback or bounded source extraction; not semantic summary, fact truth, installed or visual Office acceptance."
+    },
+    {
+      "id": "GENESIS-RESEARCH-SOURCE-PROVENANCE",
+      "commit": "5d03011eb83d791aac0bab0c3effbf4475a7533a",
+      "status": "PASS",
+      "level": "SOURCE_REAL_LOCAL_FILES",
+      "command": "python -m unittest backend.tests.test_research_source_provenance backend.tests.test_competitive_capabilities backend.tests.test_nexus_cognitive_runtime backend.tests.test_cross_domain_workflows_ag",
+      "counts": {
+        "ran": 27
+      },
+      "log_ref": "build/nexus-gpt62/research-source-provenance-final.log",
+      "log_sha256": "9c6c58248b2125a8abb434f3ca77e89d406f0e305b5da25f30675d560cc13764",
+      "limitations": "Local admission/readback or bounded source extraction; not semantic summary, fact truth, installed or visual Office acceptance."
     }
   ]
 }

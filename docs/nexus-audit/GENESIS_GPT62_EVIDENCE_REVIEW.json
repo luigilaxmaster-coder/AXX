@@ -8,8 +8,8 @@
       "UNSUPPORTED": 3
     },
     "updated_status_counts": {
-      "VERIFIED_INTEGRATION": 93,
-      "PARTIAL": 160,
+      "VERIFIED_INTEGRATION": 88,
+      "PARTIAL": 165,
       "UNSUPPORTED": 3
     },
     "individually_reviewed": 20,
@@ -33,11 +33,11 @@
       "NEXUS-CONNECTORS-54-20261208"
     ],
     "reference_review_complete": false,
-    "latest_code_checkpoint": "71f774799d2015585cf25b3b811d810d235de854",
+    "latest_code_checkpoint": "5d03011eb83d791aac0bab0c3effbf4475a7533a",
     "reference_review_progress": {
       "original_reference_rows": 88,
-      "adjudicated": 47,
-      "pending": 41
+      "adjudicated": 52,
+      "pending": 36
     },
     "reviewed_reference_repair": {
       "adjudicated_rows": 47,
@@ -1527,8 +1527,8 @@
       "id": "F-044",
       "original_acceptance": "Resume PDF largo con páginas/secciones y decisiones; contenido no confiable no ejecuta acciones.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "assessed_status": "PARTIAL",
+      "review_level": "INDEPENDENT_CRITERION_AND_CONSUMER_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-MATURITY-COMPANION-20261208"
@@ -1551,16 +1551,35 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "BEHAVIOR_GAP_FOUND",
+        "criterion": "Resume PDF largo con páginas/secciones y decisiones; contenido no confiable no ejecuta acciones.",
+        "existing_code": [
+          "backend/actions/artifact_verification.py",
+          "backend/actions/browser_pdf.py",
+          "backend/converter.py",
+          "1.AXX/Axx.html"
+        ],
+        "real_integration": "PDF conserva ahora página, hash del snapshot y base sanitizada; distingue afirmación de fuente y omisiones. compile_research sigue siendo búsqueda de líneas por palabras; no genera resumen largo con secciones y decisiones.",
+        "available_evidence": [
+          "NEXUS-MATURITY-SUITE-20261208",
+          "NEXUS-MATURITY-COMPANION-20261208",
+          "docs/nexus-audit/evidence/genesis-document-reference-review.json",
+          "GENESIS-RESEARCH-SOURCE-PROVENANCE",
+          "GENESIS-NEXUS-DOCUMENT-ADMISSION"
+        ],
+        "retired_unresolved_refs": [
+          "G0-MATRIX-SURVEY-20261208"
+        ],
+        "test_needed": "Evaluar resumen multipágina normal, decisiones y citas exactas, con contenido no confiable; aislar recursos del decodificador PDF.",
+        "review_commit": "5d03011eb83d791aac0bab0c3effbf4475a7533a"
       }
     },
     {
       "id": "F-045",
       "original_acceptance": "Explica apuntes/clases con fuentes y nivel, preserva contexto educativo.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "assessed_status": "PARTIAL",
+      "review_level": "INDEPENDENT_CRITERION_AND_CONSUMER_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
@@ -1581,8 +1600,26 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "BEHAVIOR_GAP_FOUND",
+        "criterion": "Explica apuntes/clases con fuentes y nivel, preserva contexto educativo.",
+        "existing_code": [
+          "1.AXX/Axx.html",
+          "backend/agents/nexus_runtime.py",
+          "backend/agents/competitive_systems.py",
+          "backend/agents/http_api.py"
+        ],
+        "real_integration": "generate_study_package repite literalmente la nota como respuesta y no recibe nivel educativo ni fuentes. El probe reproduce respuesta técnica idéntica para una solicitud infantil; no acredita explicación adaptada.",
+        "available_evidence": [
+          "NEXUS-FULLSCOPE-SUITE-20261208",
+          "docs/nexus-audit/evidence/genesis-document-reference-review.json",
+          "GENESIS-RESEARCH-SOURCE-PROVENANCE",
+          "GENESIS-NEXUS-DOCUMENT-ADMISSION"
+        ],
+        "retired_unresolved_refs": [
+          "G0-MATRIX-SURVEY-20261208"
+        ],
+        "test_needed": "Adaptación de nivel y explicación desde notas citadas en interfaz normal; medir fidelidad sin copiar o inventar.",
+        "review_commit": "5d03011eb83d791aac0bab0c3effbf4475a7533a"
       }
     },
     {
@@ -1653,8 +1690,8 @@
       "id": "F-048",
       "original_acceptance": "Identifica decisión, autor, fecha, versión y discrepancias con evidencia.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "assessed_status": "PARTIAL",
+      "review_level": "INDEPENDENT_CRITERION_AND_CONSUMER_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
@@ -1675,8 +1712,25 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "BEHAVIOR_GAP_FOUND",
+        "criterion": "Identifica decisión, autor, fecha, versión y discrepancias con evidencia.",
+        "existing_code": [
+          "backend/agents/nexus_runtime.py",
+          "backend/agents/competitive_systems.py",
+          "backend/agents/http_api.py"
+        ],
+        "real_integration": "query_fabric devuelve entidades/aristas y atributos suministrados. No identifica de documentos arbitrarios autor, fecha, versión y discrepancias con evidencia; los tests cargan de antemano las entidades.",
+        "available_evidence": [
+          "NEXUS-FULLSCOPE-SUITE-20261208",
+          "docs/nexus-audit/evidence/genesis-document-reference-review.json",
+          "GENESIS-RESEARCH-SOURCE-PROVENANCE",
+          "GENESIS-NEXUS-DOCUMENT-ADMISSION"
+        ],
+        "retired_unresolved_refs": [
+          "G0-MATRIX-SURVEY-20261208"
+        ],
+        "test_needed": "Entrada normal con decisiones contradictorias y versiones/autores sin preindexar; extracción y discrepancias citadas.",
+        "review_commit": "5d03011eb83d791aac0bab0c3effbf4475a7533a"
       }
     },
     {
@@ -1890,8 +1944,8 @@
       "id": "F-055",
       "original_acceptance": "Informe ejecutivo con métricas, riesgos, fuentes y próximos pasos revisables.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "assessed_status": "PARTIAL",
+      "review_level": "INDEPENDENT_CRITERION_AND_CONSUMER_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-FULLSCOPE-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
@@ -1912,16 +1966,34 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "BEHAVIOR_GAP_FOUND",
+        "criterion": "Informe ejecutivo con métricas, riesgos, fuentes y próximos pasos revisables.",
+        "existing_code": [
+          "backend/agents/nexus_runtime.py",
+          "backend/agents/competitive_systems.py",
+          "backend/agents/competitive_systems.py#CompetitiveSystemsManager.create_and_verify_document"
+        ],
+        "real_integration": "doc.studio crea documentos tipados mediante journal común, pero las secciones automáticas son JSON previo recortado a 280 caracteres; no sintetiza métricas, riesgos, fuentes y próximos pasos de un informe ejecutivo general.",
+        "available_evidence": [
+          "NEXUS-FULLSCOPE-SUITE-20261208",
+          "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+          "docs/nexus-audit/evidence/genesis-document-reference-review.json",
+          "GENESIS-RESEARCH-SOURCE-PROVENANCE",
+          "GENESIS-NEXUS-DOCUMENT-ADMISSION"
+        ],
+        "retired_unresolved_refs": [
+          "G0-MATRIX-SURVEY-20261208"
+        ],
+        "test_needed": "Generación normal de informe desde datos heterogéneos, con métricas y riesgos trazables y revisión de contenido/layout.",
+        "review_commit": "5d03011eb83d791aac0bab0c3effbf4475a7533a"
       }
     },
     {
       "id": "F-056",
       "original_acceptance": "Genera archivos DOCX, XLSX y PPTX válidos; abre, valida fórmulas y layout.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "assessed_status": "PARTIAL",
+      "review_level": "INDEPENDENT_CRITERION_AND_CONSUMER_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-MATURITY-COMPANION-20261208"
@@ -1941,8 +2013,25 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "BEHAVIOR_GAP_FOUND",
+        "criterion": "Genera archivos DOCX, XLSX y PPTX válidos; abre, valida fórmulas y layout.",
+        "existing_code": [
+          "backend/actions/office_workflows.py",
+          "backend/actions/powerpoint_workflow.py"
+        ],
+        "real_integration": "Siete formatos tienen creación exclusiva y reapertura por parser; existen pruebas nativas Word/Excel previas. PowerPoint declara visual_layout_verified=False; XML válido o PDF exportado no demuestra layout profesional de los tres formatos.",
+        "available_evidence": [
+          "NEXUS-MATURITY-SUITE-20261208",
+          "NEXUS-MATURITY-COMPANION-20261208",
+          "docs/nexus-audit/evidence/genesis-document-reference-review.json",
+          "GENESIS-RESEARCH-SOURCE-PROVENANCE",
+          "GENESIS-NEXUS-DOCUMENT-ADMISSION"
+        ],
+        "retired_unresolved_refs": [
+          "G0-MATRIX-SURVEY-20261208"
+        ],
+        "test_needed": "Verificar fórmulas y diseño/render real DOCX/XLSX/PPTX, conservando los readbacks válidos y el programa opcional.",
+        "review_commit": "5d03011eb83d791aac0bab0c3effbf4475a7533a"
       }
     },
     {

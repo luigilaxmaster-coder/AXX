@@ -1,3 +1,9 @@
+## Procedencia de investigación y referencias documentales · 11 de diciembre de 2026
+
+- Código `5d03011`, previo `b566ca4`: replay documental relee identidad/hash/parser; edición posterior del usuario produce UNKNOWN de observación sin alterar el recibo histórico ni reescribir. 13 PASS. Investigación conserva página PDF, hashes del snapshot y texto sanitizado, límites/omisiones; afirmaciones son reported_source_claim, no hechos verificados. 27 PASS, con cinco pruebas nuevas.
+- Cinco referencias adjudicadas F-044/F-045/F-048/F-055/F-056 pasan a PARTIAL por criterios incompletos reproducidos, no por enlaces rotos. Recibo `docs/nexus-audit/evidence/genesis-document-reference-review.json`. 88 VERIFIED_INTEGRATION / 165 PARTIAL / 3 UNSUPPORTED. Original88: 52 revisadas / 36 pendientes. Los 256 IDs se preservan.
+- Preparar siguiente compilación de backend/candidato en fuente fija; no instalar, firmar, publicar ni cerrar instancia estable. Candidatos anteriores no acreditan el backend actual.
+
 ## Admisión documental común · 11 de diciembre de 2026
 
 - Código `71f7747`; precursor documental `72393cd`. doc.studio ya no llama al escritor legado. Comando y acción comparten el journal y el punto de admisión `BEGIN IMMEDIATE`; validar plan/revisión/hash/contexto y cancelación/caducidad en esa transacción, nunca solamente antes.

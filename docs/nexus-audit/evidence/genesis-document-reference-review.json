@@ -1,0 +1,80 @@
+{
+  "source_commit": "5d03011eb83d791aac0bab0c3effbf4475a7533a",
+  "result": "REVIEW_COMPLETED_WITH_BEHAVIOR_GAPS",
+  "scope": "Five original broken-reference rows; no full model or installed acceptance",
+  "probe": {
+    "study_raw_repetition": true,
+    "study_has_source_or_level": false,
+    "fabric_entity_fields": [
+      "entity_id",
+      "kind",
+      "canonical_name",
+      "source_ref",
+      "attributes"
+    ],
+    "limitations": "Reproduces scoped helper behavior; not a model-quality benchmark or installed acceptance."
+  },
+  "requirements": [
+    {
+      "id": "F-044",
+      "criterion": "Resume PDF largo con páginas/secciones y decisiones; contenido no confiable no ejecuta acciones.",
+      "finding": "PDF conserva ahora página, hash del snapshot y base sanitizada; distingue afirmación de fuente y omisiones. compile_research sigue siendo búsqueda de líneas por palabras; no genera resumen largo con secciones y decisiones.",
+      "code": [
+        "backend/actions/artifact_verification.py",
+        "backend/actions/browser_pdf.py",
+        "backend/converter.py",
+        "1.AXX/Axx.html"
+      ],
+      "test_needed": "Evaluar resumen multipágina normal, decisiones y citas exactas, con contenido no confiable; aislar recursos del decodificador PDF.",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "F-045",
+      "criterion": "Explica apuntes/clases con fuentes y nivel, preserva contexto educativo.",
+      "finding": "generate_study_package repite literalmente la nota como respuesta y no recibe nivel educativo ni fuentes. El probe reproduce respuesta técnica idéntica para una solicitud infantil; no acredita explicación adaptada.",
+      "code": [
+        "1.AXX/Axx.html",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/http_api.py"
+      ],
+      "test_needed": "Adaptación de nivel y explicación desde notas citadas en interfaz normal; medir fidelidad sin copiar o inventar.",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "F-048",
+      "criterion": "Identifica decisión, autor, fecha, versión y discrepancias con evidencia.",
+      "finding": "query_fabric devuelve entidades/aristas y atributos suministrados. No identifica de documentos arbitrarios autor, fecha, versión y discrepancias con evidencia; los tests cargan de antemano las entidades.",
+      "code": [
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/http_api.py"
+      ],
+      "test_needed": "Entrada normal con decisiones contradictorias y versiones/autores sin preindexar; extracción y discrepancias citadas.",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "F-055",
+      "criterion": "Informe ejecutivo con métricas, riesgos, fuentes y próximos pasos revisables.",
+      "finding": "doc.studio crea documentos tipados mediante journal común, pero las secciones automáticas son JSON previo recortado a 280 caracteres; no sintetiza métricas, riesgos, fuentes y próximos pasos de un informe ejecutivo general.",
+      "code": [
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/competitive_systems.py#CompetitiveSystemsManager.create_and_verify_document"
+      ],
+      "test_needed": "Generación normal de informe desde datos heterogéneos, con métricas y riesgos trazables y revisión de contenido/layout.",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "F-056",
+      "criterion": "Genera archivos DOCX, XLSX y PPTX válidos; abre, valida fórmulas y layout.",
+      "finding": "Siete formatos tienen creación exclusiva y reapertura por parser; existen pruebas nativas Word/Excel previas. PowerPoint declara visual_layout_verified=False; XML válido o PDF exportado no demuestra layout profesional de los tres formatos.",
+      "code": [
+        "backend/actions/office_workflows.py",
+        "backend/actions/powerpoint_workflow.py"
+      ],
+      "test_needed": "Verificar fórmulas y diseño/render real DOCX/XLSX/PPTX, conservando los readbacks válidos y el programa opcional.",
+      "status": "PARTIAL"
+    }
+  ]
+}
