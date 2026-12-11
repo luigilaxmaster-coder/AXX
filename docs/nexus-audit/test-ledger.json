@@ -1817,7 +1817,7 @@
     {
       "id": "GPT62-CLAIM-LIVE",
       "commit": "2fcdd25d31793a6a6e935bef981146e6ced85261",
-      "command": "Scoped command and assertions recorded in dispatch-context-live.log",
+      "command": "python -m unittest backend.tests.test_acts_http_admission backend.tests.test_g1_capability_authority backend.tests.test_background_workspaces backend.tests.test_multiagent_orchestration backend.tests.test_commands_http backend.tests.test_unified_execution -q",
       "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
       "status": "PASS",
       "level": "ISOLATED_SOURCE_OR_BROWSER",
@@ -1831,7 +1831,7 @@
     {
       "id": "GPT62-CURRENCY",
       "commit": "d79a3b59aa5728c59ad47119854dd15dd4936788",
-      "command": "Scoped command and assertions recorded in currency-final.log",
+      "command": "python -m unittest backend.tests.test_competitive_capabilities backend.tests.test_cross_domain_workflows_ag -q",
       "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
       "status": "PASS",
       "level": "ISOLATED_SOURCE_OR_BROWSER",
@@ -1845,7 +1845,7 @@
     {
       "id": "GPT62-OFFICE-REFUSAL",
       "commit": "83ee961a0edee94abb4bb37e99e9c1b5037aa09d",
-      "command": "Scoped command and assertions recorded in office-invalid-package.log",
+      "command": "python -m unittest backend.tests.test_connectors_54_sdk.Connectors54AndSdkTests.test_office_verification_does_not_accept_a_foreign_package -q",
       "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
       "status": "PASS",
       "level": "ISOLATED_SOURCE_OR_BROWSER",
@@ -1859,7 +1859,7 @@
     {
       "id": "GPT62-STUDIOS-VISUAL",
       "commit": "e95d4b9fe85528c1d2cb2a57fa4a43aa5e289cd1",
-      "command": "Scoped command and assertions recorded in studio-visual-after.log",
+      "command": "node build/nexus-gpt62/capture-studios.cjs after",
       "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
       "status": "PASS",
       "level": "ISOLATED_SOURCE_OR_BROWSER",
@@ -1873,7 +1873,7 @@
     {
       "id": "GPT62-ACTIVATION-VISUAL",
       "commit": "00998197dd561423de51fe1af096e190ef41c0b7",
-      "command": "Scoped command and assertions recorded in activation-visual-live.log",
+      "command": "node 1.AXX/scripts/phase7-ui-harness.cjs test",
       "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
       "status": "PASS",
       "level": "ISOLATED_SOURCE_OR_BROWSER",
