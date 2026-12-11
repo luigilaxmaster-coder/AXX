@@ -44,8 +44,8 @@
   ],
   "summary": {
     "total_requirements": 256,
-    "verified_integration": 88,
-    "partial": 165,
+    "verified_integration": 87,
+    "partial": 166,
     "missing": 0,
     "unsupported": 3,
     "unassessed": 0,
@@ -56,7 +56,7 @@
       "INTERNAL_INTEGRATION_REQUIRED": 29,
       "PHYSICAL_DEVICE_REQUIRED": 29,
       "EXTERNAL_AUTH_REQUIRED": 77,
-      "INTERNAL_IMPLEMENTATION_REQUIRED": 10,
+      "INTERNAL_IMPLEMENTATION_REQUIRED": 11,
       "AUTOMATED_TEST_REQUIRED": 3,
       "QUALITY_IMPROVEMENT_REQUIRED": 5,
       "NATIVE_EXECUTION_REQUIRED": 1,
@@ -6203,6 +6203,52 @@
       ],
       "next_executable_action": "Verify `D-021` (Actualizaciones de CRM y atención al cliente) against authenticated live SaaS accounts or live external web search credentials.",
       "inherited_internal_code_status": "COMPLETE"
+    },
+    {
+      "requirement_id": "D-022",
+      "group": "detalle_funcional",
+      "title": "Historial de portapapeles y snippets",
+      "acceptance_surface": "AXX Core",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_IMPLEMENTATION_REQUIRED",
+      "transport_stage_status": "VERIFIED_INTEGRATION",
+      "acquisition_stage_status": "VERIFIED_INTEGRATION",
+      "processing_stage_status": "VERIFIED_INTEGRATION",
+      "internal_code_status": "PARTIAL",
+      "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
+      "runtime_wiring_status": "WIRED",
+      "local_verification_status": "PASS_FOCUSED_CONSUMER_11",
+      "hardware_acceptance_status": "PASSED_ON_HOST",
+      "existing_code": [
+        "backend/actions/windows_automation.py",
+        "backend/anticipation.py",
+        "backend/agents/maturity_engines.py#clipboard_capture",
+        "backend/agents/http_api.py#/axx-api/agents/v1/nexus/maturity/clipboard",
+        "backend/actions/clipboard_listener.py#Win32ClipboardListener",
+        "backend/agents/maturity_engines.py",
+        "backend/agents/http_api.py"
+      ],
+      "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime / CommandService / UI suites",
+      "demonstrated_behavior": "Owner-bound bounded clipboard snapshot and consent-generation/purge fencing implemented. Eleven focused tests PASS including real authenticated HTTP/storage and native metadata/handle lifecycle with payload reads disabled; unknown/browser privacy contexts abstain. Full native selected-application acceptance remains separate.",
+      "functional_gap": "Fixed source/freshness/consent races; selected-application native source acceptance and wider consumer privacy still require evidence.",
+      "pending_test": "Verify selected-application native owner snapshots without touching user clipboard; continue wider consumer privacy acceptance.",
+      "concrete_external_dependency": "None",
+      "automatable_alternative": "N/A",
+      "blocker_evidence": "Verified on host after final edits.",
+      "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
+      "original_acceptance_criteria": "Retención opt-in, exclusión sensible, búsqueda y acceso rápido.",
+      "audit_level": "STRUCTURAL_REVIEW",
+      "verification_commit": null,
+      "test_commands": [],
+      "evidence_refs": [
+        "docs/nexus-audit/evidence/genesis-clipboard-owner-consumer.json",
+        "docs/nexus-audit/evidence/genesis-clipboard-origin-freshness-gap.json"
+      ],
+      "unsupported_evidence_refs_at_baseline": [
+        "G0-MATRIX-SURVEY-20261208"
+      ],
+      "next_executable_action": "Preserved as VERIFIED_INTEGRATION in final delivery bundle."
     },
     {
       "requirement_id": "D-023",
@@ -17297,16 +17343,16 @@
       "group": "detalle_funcional",
       "title": "Historial de portapapeles y snippets",
       "acceptance_surface": "AXX Core",
-      "overall_status": "VERIFIED_INTEGRATION",
-      "status": "VERIFIED_INTEGRATION",
-      "blocker_category": "NONE",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_IMPLEMENTATION_REQUIRED",
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
-      "internal_code_status": "COMPLETE",
+      "internal_code_status": "PARTIAL",
       "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
       "runtime_wiring_status": "WIRED",
-      "local_verification_status": "PASS",
+      "local_verification_status": "PASS_FOCUSED_CONSUMER_11",
       "hardware_acceptance_status": "PASSED_ON_HOST",
       "existing_code": [
         "backend/actions/windows_automation.py",
@@ -17318,9 +17364,9 @@
         "backend/agents/http_api.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime / CommandService / UI suites",
-      "demonstrated_behavior": "backend/actions/tests/test_windows_automation.py; backend/tests/test_anticipation_context_sources.py; backend/tests/test_maturity_missing_22.py; backend/tests/test_browser_ext_and_clipboard.py; backend/tests/test_final_wired_integration.py",
-      "functional_gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
-      "pending_test": "None",
+      "demonstrated_behavior": "Owner-bound bounded clipboard snapshot and consent-generation/purge fencing implemented. Eleven focused tests PASS including real authenticated HTTP/storage and native metadata/handle lifecycle with payload reads disabled; unknown/browser privacy contexts abstain. Full native selected-application acceptance remains separate.",
+      "functional_gap": "Fixed source/freshness/consent races; selected-application native source acceptance and wider consumer privacy still require evidence.",
+      "pending_test": "Verify selected-application native owner snapshots without touching user clipboard; continue wider consumer privacy acceptance.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host after final edits.",
@@ -17330,9 +17376,8 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-COMPLETION-SUITE-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/evidence/genesis-clipboard-owner-consumer.json",
+        "docs/nexus-audit/evidence/genesis-clipboard-origin-freshness-gap.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"

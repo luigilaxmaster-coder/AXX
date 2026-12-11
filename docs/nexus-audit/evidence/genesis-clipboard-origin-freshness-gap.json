@@ -1,0 +1,42 @@
+{
+  "source_commit": "0dd4df48d08b865ba9384350f57f44f23ea09259",
+  "requirement": "D-022",
+  "result": "REPRODUCED_SOURCE_AND_FRESHNESS_GAPS",
+  "cases": [
+    {
+      "case": "producer_differs_from_foreground",
+      "synthetic_origin": "KeePassXC.exe",
+      "current_foreground": "notepad.exe",
+      "captured": true,
+      "recorded_source_app": "notepad.exe",
+      "sequence_before": 2,
+      "sequence_after": 2,
+      "fixture_payload_disclosed": false
+    },
+    {
+      "case": "sequence_changed_during_read",
+      "synthetic_origin": "KeePassXC.exe",
+      "current_foreground": "notepad.exe",
+      "captured": true,
+      "recorded_source_app": "notepad.exe",
+      "sequence_before": 2,
+      "sequence_after": 3,
+      "fixture_payload_disclosed": false
+    }
+  ],
+  "source_file": "backend/actions/clipboard_listener.py",
+  "source_sha256": "2032ce7a7c98cb3242bb83dadd5b3d7f7add6be0e4223638b126f85d023884b8",
+  "real_clipboard_or_user_credential_accessed": false,
+  "production_source_changed": false,
+  "contracts_verified": [
+    {
+      "url": "https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclipboardowner",
+      "finding": "Clipboard owner identifies the data producer and may be absent even with retained data; foreground alone is not provenance."
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclipboardsequencenumber",
+      "finding": "The sequence changes with content; current listener samples it only before reading."
+    }
+  ],
+  "needed": "Verified owner/window identity and stable sequence around one locked snapshot, fail closed for unknown source/privacy, plus opt-in generation fencing."
+}

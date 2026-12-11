@@ -1,0 +1,51 @@
+{
+  "source_commit": "0dd4df48d08b865ba9384350f57f44f23ea09259",
+  "result": "PASS_GROUPED_BUILD_AND_COMPANION",
+  "official_build_script_exit_code": 0,
+  "source_tree_clean_at_start": true,
+  "head_unchanged_during_build": true,
+  "windows_receipt": "build/nexus-gpt62/communications-windows/build-result.json",
+  "windows_receipt_sha256": "e442401eb6b1bbe69e02289ed7eca844711464278960483f33c77ff8cee8dc06",
+  "companion_receipt": "build/nexus-gpt62/communications-companion.json",
+  "companion_receipt_sha256": "88235685a5123faf2a5ea413cdaefdf7cacb5c2d96370776424b445b6a231def",
+  "artifacts": [
+    {
+      "sha256": "8c6652563848ac945f97d6a05a32b4779dc0d358b221ebb51283eba08dfc9427",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\build\\tauri-target\\release\\bundle\\nsis\\Axx_0.23.19_x64-setup.exe",
+      "architecture": "x86_64",
+      "bytes": 575748182,
+      "version": "0.23.19",
+      "archive": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-11-0dd4df4-communications\\Axx_0.23.19_x64-setup.exe"
+    },
+    {
+      "sha256": "60bd7cd8ca9961de57ac9a979b1462835bc1090639bf872ebc255ed82e2c8a03",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\build\\tauri-target\\release\\Axx.exe",
+      "architecture": "x86_64",
+      "bytes": 17305600,
+      "version": "0.23.19",
+      "archive": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-11-0dd4df4-communications\\Axx.exe"
+    },
+    {
+      "sha256": "e51faf6e29149ec42b6dc9b49808f56cf65e53ed5e61f69baa40c3827d7110ab",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\dist\\axx-backend\\axx-backend.exe",
+      "architecture": "x86_64",
+      "bytes": 46489357,
+      "version": "0.23.19",
+      "archive": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-11-0dd4df4-communications\\axx-backend.exe"
+    },
+    {
+      "sha256": "e290eed9e190876e0a3f81e23f08ee4f29195eff7b585e5fdd5d9e835aec0e4d",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\workers\\dictation-asr\\target\\release\\axx-dictation-asr.exe",
+      "architecture": "x86_64",
+      "bytes": 3707392,
+      "version": "0.23.19",
+      "archive": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-11-0dd4df4-communications\\axx-dictation-asr.exe"
+    }
+  ],
+  "archive": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-11-0dd4df4-communications",
+  "limits": [
+    "Not installed, signed, published or pushed.",
+    "Contains source0dd4df4 before the pending D-022 privacy fix; not final Genesis candidate.",
+    "Native pane, aesthetic, phone or provider acceptance is not inferred from this build."
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "source_commit": "0dd4df48d08b865ba9384350f57f44f23ea09259",
+  "executable_sha256": "e51faf6e29149ec42b6dc9b49808f56cf65e53ed5e61f69baa40c3827d7110ab",
+  "scope": "REAL_ISOLATED_PACKAGED_HTTP_NEW_CONSUMERS_ONLY",
+  "checks": [
+    "packaged_eml_requires_approval",
+    "packaged_eml_source_hashes_threads_and_review_draft",
+    "packaged_guidance_never_verifies_missing_observation"
+  ],
+  "result": "FAIL",
+  "retained_checks_not_repeated": [
+    "packaged_eml_requires_approval",
+    "packaged_eml_source_hashes_threads_and_review_draft",
+    "packaged_guidance_never_verifies_missing_observation"
+  ],
+  "trace_observation": {
+    "http_status": 403,
+    "nexus_state": null,
+    "error": {
+      "code": "FORBIDDEN",
+      "message": "Path outside allowed workspace roots: C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\build\\nexus-gpt62\\communications-packaged-612864f568\\state\\artifacts\\ledger.csv"
+    }
+  },
+  "owned_processes_still_alive": 0,
+  "limitations": [
+    "Three packaged consumers passed; overall probe failed on normal workspace CSV scope.",
+    "Root-free fallback family did not complete; no packaged completion-trace PASS is claimed.",
+    "No write/snapshot bridge result obtained; do not infer additional requirement downgrades from an unexecuted bridge."
+  ]
+}

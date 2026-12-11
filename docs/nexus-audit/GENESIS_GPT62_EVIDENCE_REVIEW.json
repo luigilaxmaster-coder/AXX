@@ -8,8 +8,8 @@
       "UNSUPPORTED": 3
     },
     "updated_status_counts": {
-      "VERIFIED_INTEGRATION": 88,
-      "PARTIAL": 165,
+      "VERIFIED_INTEGRATION": 87,
+      "PARTIAL": 166,
       "UNSUPPORTED": 3
     },
     "individually_reviewed": 20,
@@ -36,8 +36,8 @@
     "latest_code_checkpoint": "38b5b0282b2c19e63d3fb1bd942dc87f2349cb27",
     "reference_review_progress": {
       "original_reference_rows": 88,
-      "adjudicated": 61,
-      "pending": 27
+      "adjudicated": 62,
+      "pending": 26
     },
     "reviewed_reference_repair": {
       "adjudicated_rows": 47,
@@ -7533,8 +7533,8 @@
       "id": "D-022",
       "original_acceptance": "Retención opt-in, exclusión sensible, búsqueda y acceso rápido.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "assessed_status": "PARTIAL",
+      "review_level": "INDEPENDENT_REPRODUCED_PRIVACY_GAP",
       "baseline_resolvable_evidence": [
         "NEXUS-COMPLETION-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
@@ -7561,8 +7561,29 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "GAP_FIXED_PENDING_FULL_NATIVE_ACCEPTANCE",
+        "criterion": "Retención opt-in, exclusión sensible, búsqueda y acceso rápido.",
+        "existing_code": [
+          "backend/actions/windows_automation.py",
+          "backend/anticipation.py",
+          "backend/agents/maturity_engines.py#clipboard_capture",
+          "backend/agents/http_api.py#/axx-api/agents/v1/nexus/maturity/clipboard",
+          "backend/actions/clipboard_listener.py#Win32ClipboardListener",
+          "backend/agents/maturity_engines.py",
+          "backend/agents/http_api.py"
+        ],
+        "real_integration": "Owner-bound bounded clipboard snapshot and consent-generation/purge fencing implemented. Eleven focused tests PASS including real authenticated HTTP/storage and native metadata/handle lifecycle with payload reads disabled; unknown/browser privacy contexts abstain. Full native selected-application acceptance remains separate.",
+        "historical_evidence_refs": [
+          "G0-MATRIX-SURVEY-20261208",
+          "NEXUS-COMPLETION-SUITE-20261208",
+          "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        ],
+        "available_evidence": [
+          "docs/nexus-audit/evidence/genesis-clipboard-owner-consumer.json",
+          "docs/nexus-audit/evidence/genesis-clipboard-origin-freshness-gap.json"
+        ],
+        "test_needed": "Verify selected-application native owner snapshots without touching user clipboard; continue wider consumer privacy acceptance.",
+        "review_commit": "6f21f45c881b1518359de13e12e76f88e418d2a6"
       }
     },
     {

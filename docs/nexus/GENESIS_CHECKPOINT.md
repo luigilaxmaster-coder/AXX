@@ -1,3 +1,11 @@
+## Recuperación terminal y privacidad de clipboard · 11 de diciembre de 2026
+
+- Código6f21f45: snapshot Win32 acotado por GlobalSize, owner/root/foreground/identidad/secuencia; productores sensibles o ambiguos/browser abstienen. Generaciones cercan admisión de persistencia tras revoke/re-enable/stop; purge bloquea reactivación y exige retry exitoso si falla. Un listener y almacenamiento existentes. HTTP400 para opt-in mal tipado y409 para transición pendiente.
+- Prueba final11 PASS (4.300s), incluido HTTP/DB real y baseline de metadatos/handles/hilos Win32. Buffers privados para payload; nunca clipboard del usuario. Los9 iniciales se solapan. D-022 conserva PARTIAL: aceptación nativa completa separada. Referencias62/88,26 pendientes; inventario87 VERIFIED_INTEGRATION/166 PARTIAL/3 UNSUPPORTED.
+- Windows31519 y Companion30670 TERMINARON EXIT0 sobreHEAD fijo0dd4df4;4 hashes cotejados y archivados en2026-12-11-0dd4df4-communications. communications-candidate.json y communications-running.json terminal. Fuente descongelada; commits permitidos. El candidato no incluye6f21f45 y no es final Genesis.
+- Backend empaquetado0dd4df4:3 consumidores nuevos PASS (aprobación EML, lectura/hash/hilos, Guidance sin contexto no verificado); prueba global FAIL por raíz CSV normal desconectada. Fallback no completó; no proclamar trace/snapshot PASS. Procesos privados cerrados0residuales; no duplicar build.
+- Próximo: consumidor común aprobado de artefactos para CSV/I-022,26 referencias, F-010 semántico y capacidades mayores. F-021 y pruebas previas preservados. Goal ACTIVE. Sin instalación/firma/publicación/push; OMNI inactivo y baselines sin modificar.
+
 ## Revisión EML vertical y candidato de código · 11 de diciembre de 2026
 
 - Código6f5784b, árbol de código probado. xx.correspondence.analyze (ID real axx.correspondence.analyze) usa CommandService/ActionExecutor existente, aprobación de lectura, handle Win32 real confinado a workspace y SHA256 estable. MIME sin adjuntos ni recursos remotos. UI deja de pedir JSON: archivos/cuenta/dirección → hilo/fuentes → borrador editable → segunda aprobación → documento local por escritor protegido. No envía.

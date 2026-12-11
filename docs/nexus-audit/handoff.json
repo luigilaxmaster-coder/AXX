@@ -2,9 +2,9 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-10T14:33:52+00:00",
-  "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 88, 'PARTIAL': 165, 'UNSUPPORTED': 3}. K-019 verificado con consumidor real. Referencias58/88,30 pendientes; no finalización.",
+  "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 87, 'PARTIAL': 166, 'UNSUPPORTED': 3}. Referencias62/88,26 pendientes. D-022 reclasificado por falla de origen/frescura reproducida, no por enlace documental. No finalizado.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Continuar27 referencias pendientes, autoridad I-022 restante y síntesis semántica normal F-010. Fuente6f5784b integra K-019, Guidance y revisión EML. Preparar próximo lote Windows/Companion con HEAD fijo; build4103ab7 ya recuperado, no duplicarlo.",
+  "next_action": "Source 6f21f45 after successful archived Windows/Companion candidate0dd4df4. No build active. Continue26 references, common approved managed-artifact read/consumer scope, F-010 semantic drafting, I-022 remaining families. Do not repeat accredited tests or build0dd4df4.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -6210,7 +6210,7 @@
     },
     {
       "id": "D-022",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/actions/windows_automation.py",
         "backend/anticipation.py",
@@ -6221,22 +6221,17 @@
         "backend/agents/http_api.py"
       ],
       "test_refs": [
-        "backend/actions/tests/test_windows_automation.py",
-        "backend/tests/test_anticipation_context_sources.py",
-        "backend/tests/test_maturity_missing_22.py",
-        "backend/tests/test_browser_ext_and_clipboard.py",
-        "backend/tests/test_final_wired_integration.py"
+        "backend/tests/test_clipboard_origin.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-COMPLETION-SUITE-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/evidence/genesis-clipboard-owner-consumer.json",
+        "docs/nexus-audit/evidence/genesis-clipboard-origin-freshness-gap.json"
       ],
       "dependencies": [],
-      "finding": "Opt-in fail-closed Win32 passive clipboard listener (`GetClipboardSequenceNumber` + foreground exclusion of password managers/private windows + secret regex/Luhn filtering + search + `disable_and_purge`).",
+      "finding": "Owner-bound bounded clipboard snapshot and consent-generation/purge fencing implemented. Eleven focused tests PASS including real authenticated HTTP/storage and native metadata/handle lifecycle with payload reads disabled; unknown/browser privacy contexts abstain. Full native selected-application acceptance remains separate.",
       "permission_boundary": "Retención opt-in, exclusión sensible, búsqueda y acceso rápido.",
       "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
-      "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
+      "next_step": "Verify selected-application native owner snapshots without touching user clipboard; continue wider consumer privacy acceptance.",
       "title": "Historial de portapapeles y snippets",
       "group": "detalle_funcional"
     },

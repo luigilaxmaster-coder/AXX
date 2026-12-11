@@ -1,0 +1,27 @@
+{
+  "source_commit": "6f21f45c881b1518359de13e12e76f88e418d2a6",
+  "result": "PASS_FOCUSED_CONSUMER_11",
+  "sources": {
+    "backend/actions/clipboard_listener.py": "b3a6dd0c13cc3a245c36aea8ba4e29598be65838a73064d46802b4e2f3cbc10a",
+    "backend/agents/http_api.py": "ea298239ab91049d989356650e5b39e648f47466620d3df56a8cdebfde006fb2",
+    "backend/tests/test_clipboard_origin.py": "a8f6438ada4853dd789e16ba2f220ef5e11de95b38d991ed65a4e243a4d85317"
+  },
+  "log": "build\\nexus-gpt62\\clipboard-origin-consumer-final-rerun.log",
+  "log_sha256": "7f9fe649340c4798133dfb3a6cdf68d82143d3b6c53fb711dc56656975562c51",
+  "demonstrated": [
+    "bounded allocation and strict terminated UTF16 before retention",
+    "source owner/root/foreground/process identity and stable sequence",
+    "sensitive/ambiguous/browser sources abstain before payload read",
+    "generation fences pre-admission revoke/re-enable and pending stop",
+    "purge and start cannot race; failed purge requires successful retry",
+    "authenticated HTTP enable/search/revoke/purge with existing storage",
+    "native Win32 metadata/handle/thread retention regression with actual clipboard read disabled"
+  ],
+  "limits": [
+    "No user clipboard payload accessed or changed. Native-shaped source tests use owned in-process UTF16 buffers.",
+    "Windows snapshot cannot prove arbitrary private content: generic browsers and unknown producer contexts abstain.",
+    "Stop fences persistence; it cannot cancel an already admitted blocking Win32 call. Timed-out worker cannot restart.",
+    "D-022 remains PARTIAL pending full native selected-application acceptance and existing wider consumer privacy review.",
+    "Initial 9-test pass overlaps final 11; earlier HTTP fixture AttributeError is retained, not counted as success."
+  ]
+}
