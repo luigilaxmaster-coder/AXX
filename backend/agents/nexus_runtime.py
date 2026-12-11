@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from pathlib import Path
 import re
 import sqlite3
@@ -457,6 +458,8 @@ class NexusCognitiveRuntime:
     ) -> dict[str, Any]:
         if conversation_id:
             identifier(conversation_id)
+        if trace_id is not None:
+            identifier(trace_id)
         trace_id = trace_id or ('trace-' + uuid.uuid4().hex[:12])
         refs = dict(context_refs or {})
         with self._lock, self._db:
@@ -851,6 +854,8 @@ class NexusCognitiveRuntime:
     ) -> dict[str, Any]:
         if type(confirm_sensitive) is not bool:
             raise ValueError('confirm_sensitive must be a boolean')
+        if trace_id is not None:
+            identifier(trace_id)
         with self._lock:
             if self._closing:
                 raise PermissionError('NEXUS_CLOSED')
@@ -892,6 +897,7 @@ class NexusCognitiveRuntime:
             )
             plan_id = plan_obj['plan_id']
 
+        identifier(trace_id)
         if mode == 'dictation' or plan_obj.get('mode') == 'dictation':
             return {
                 'plan_id': plan_id,
@@ -1046,24 +1052,19 @@ class NexusCognitiveRuntime:
                     return {'plan_id': plan_id, 'trace_id': trace_id, 'status': status,
                             'dispatched_operations': dispatched, 'step_results': step_results, 'causal_edges': causal_edges}
 
-            self.competitive.record_chronos(
-                kind='nexus_plan_executed',
-                title=(instruction or '')[:140],
-                source_ref=f'nexus_plan:{plan_id}',
-                detail={'trace_id': trace_id, 'steps_count': len(step_results), 'dispatched_operations': dispatched},
-                conversation_id=conversation_id,
-            )
-            if conversation_id and getattr(self.rt, 'event_hub', None) is not None:
+            completed = self._complete_plan(plan_id, revision=revision, conversation_id=conversation_id,
+                context_binding=plan_obj.get('context_binding'), trace_id=trace_id,
+                steps_count=len(step_results), dispatched=dispatched)
+            if completed:
                 try:
-                    self.rt.event_hub.emit(conversation_id, 'nexus.plan.completed', {
-                        'plan_id': plan_id,
-                        'trace_id': trace_id,
-                        'steps_count': len(step_results),
-                        'dispatched_operations': dispatched,
-                    })
-                except Exception:
-                    pass
-            completed = self._update_plan_status(plan_id, 'completed', revision=revision)
+                    self.competitive.record_chronos(
+                        kind='nexus_plan_executed', title=(instruction or '')[:140],
+                        source_ref=f'nexus_plan:{plan_id}',
+                        detail={'trace_id': trace_id, 'steps_count': len(step_results), 'dispatched_operations': dispatched},
+                        conversation_id=conversation_id)
+                except Exception as exc:
+                    logging.getLogger(__name__).warning('Nexus history deferred trace=%s plan=%s error=%s',
+                        trace_id, plan_id, type(exc).__name__)
             return {
                 'plan_id': plan_id,
                 'trace_id': trace_id,
@@ -1117,6 +1118,41 @@ class NexusCognitiveRuntime:
         with self._lock, self._db:
             return bool(self._db.execute("UPDATE nexus_cognitive_plans SET status=?, updated_at=? WHERE plan_id=? AND status<>'revoked' AND (? IS NULL OR revision=?) AND (?<>'waiting_approval' OR status<>'running')",
                                         (status, time.time(), plan_id, revision, revision, status)).rowcount)
+
+    def _complete_plan(self, plan_id: str, *, revision: int, conversation_id: str | None,
+                       context_binding: dict | None, trace_id: str, steps_count: int, dispatched: int) -> bool:
+        """Commit completion and its scoped event together in the existing journal.
+
+        Replaying a verified operation does not publish a second completion. An
+        interrupted publication remains in EventHub's recoverable outbox and
+        must never cause an irreversible command to be repeated.
+        """
+        hub = getattr(self.rt, 'event_hub', None)
+        with self._lock, self._db:
+            self._db.execute('BEGIN IMMEDIATE')
+            if conversation_id:
+                validate_context(self._db, conversation_id, context_binding)
+            completed = bool(self._db.execute(
+                "UPDATE nexus_cognitive_plans SET status='completed',updated_at=? "
+                "WHERE plan_id=? AND revision=? AND status='running'",
+                (time.time(), plan_id, revision)).rowcount)
+            if completed and conversation_id and hub is not None:
+                event_id = f'nexus-complete-{plan_id}-r{revision}'
+                if not self._db.execute('SELECT 1 FROM runtime_event_outbox WHERE outbox_id=?', (event_id,)).fetchone():
+                    hub.enqueue_outbox(self._db, outbox_id=event_id, event_id=event_id,
+                        conversation_id=conversation_id, run_id=plan_id, agent_id='nexus',
+                        event_type='nexus.plan.completed',
+                        payload={'plan_id': plan_id, 'revision': revision, 'trace_id': trace_id,
+                                 'steps_count': steps_count, 'dispatched_operations': dispatched},
+                        event_context=context_binding, context_source='evolution',
+                        correlation_id=trace_id, causation_id=f'nexus-revision-{revision}', channel='model')
+        if completed and conversation_id and hub is not None:
+            try:
+                hub.flush_outbox()
+            except Exception as exc:
+                logging.getLogger(__name__).warning('Nexus completion event pending trace=%s plan=%s error=%s',
+                    trace_id, plan_id, type(exc).__name__)
+        return completed
 
     def _dispatch_family_step(
         self,

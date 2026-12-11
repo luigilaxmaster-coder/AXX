@@ -61,11 +61,21 @@ class SecretRedactionFilter(logging.Filter):
         (re.compile(r'(?i)\b(password|passwd|secret|api_key|access_token|refresh_token|token)\s*[:=]\s*[^\s,;]+'), r'\1=[REDACTED]'),
         (re.compile(r'(https?://[^:\s/@]+:)([^@\s]+)(@)'), r'\1[REDACTED]\3'),
     )
+    _CREDENTIAL_FIELDS = re.compile(
+        r"""(?im)(\b(?:password|passwd|secret|api_key|access_token|refresh_token|token|client_secret|private_key)["']?\s*[:=]\s*)("(?:\\.|[^"\\\r\n])*(?:"|$)|'(?:\\.|[^'\\\r\n])*(?:'|$)|[^\s,;]+)"""
+    )
     _TLS = threading.local()
 
     @classmethod
     def redact_text(cls, text: str) -> str:
         clean = str(text)
+        def mask_field(match):
+            value = match.group(2)
+            quote = value[:1] if value[:1] in ('"', "'") else ''
+            replacement = quote + '[REDACTED]' + quote if quote and value.endswith(quote) else '[REDACTED]'
+            return match.group(1) + replacement
+        clean = cls._CREDENTIAL_FIELDS.sub(mask_field, clean)
+        clean = re.sub(r'(?i)\bbearer\s+[A-Za-z0-9._~+/-]+={0,2}', 'Bearer [REDACTED]', clean)
         for pat, repl in cls._PATTERNS:
             clean = pat.sub(repl, clean)
         return clean
@@ -121,6 +131,44 @@ def install_global_secret_redaction_filter() -> SecretRedactionFilter:
 
         _redacted_get_message._axx_redacted = True  # type: ignore[attr-defined]
         logging.LogRecord.getMessage = _redacted_get_message  # type: ignore[method-assign]
+    if not getattr(logging.Formatter.format, '_axx_redacted', False):
+        original_format = logging.Formatter.format
+        def final_format(formatter, record):
+            # Sanitize a private copy: multiple handlers retain their own format
+            # and the original traceback remains usable by the program.
+            import copy
+            from itertools import islice
+            safe = copy.copy(record)
+            safe.__dict__.clear()
+            budget = [4096]
+            def clean(value, depth=0):
+                budget[0] -= 1
+                if budget[0] < 0 or depth > 16:
+                    return '[TRUNCATED]'
+                if isinstance(value, dict):
+                    return {str(k): '[REDACTED]' if re.search(r'(?i)password|passwd|secret|token|credential|api_key|authorization|private_key', unicodedata.normalize('NFKC',str(k))) and not (str(k) in ('input_tokens','output_tokens','total_tokens','token_count','fencing_token') and type(v) is int)
+                            else clean(v, depth+1) for k,v in islice(value.items(),4096)}
+                if isinstance(value, (list,tuple)):
+                    return [clean(v,depth+1) for v in value[:4096]]
+                if isinstance(value,str):
+                    return SecretRedactionFilter.redact_text(value[:65536])
+                return value
+            try:
+                fields = {key:value for key,value in record.__dict__.items()
+                          if key not in ('msg','args','exc_info','exc_text','_axx_redacted_cache')}
+                safe.__dict__.update(clean(fields))
+                safe.__dict__.pop('_axx_redacted_cache',None)
+                safe.msg = SecretRedactionFilter.redact_text(record.getMessage()[:65536])
+                safe.args = ()
+                raw_exception = formatter.formatException(record.exc_info) if record.exc_info else record.exc_text
+                safe.exc_info = None
+                safe.exc_text = SecretRedactionFilter.redact_text(raw_exception) if raw_exception else None
+                safe.stack_info = SecretRedactionFilter.redact_text(record.stack_info) if record.stack_info else None
+                return SecretRedactionFilter.redact_text(original_format(formatter,safe))
+            except Exception:
+                return 'Log formatting failed; sensitive record withheld.'
+        final_format._axx_redacted = True
+        logging.Formatter.format = final_format
     return flt
 
 

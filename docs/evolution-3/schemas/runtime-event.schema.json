@@ -51,6 +51,36 @@
       "maxLength": 160,
       "pattern": "^[A-Za-z0-9_.:-]+$"
     },
+    "correlation_id": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^[A-Za-z0-9_.:-]+$"
+    },
+    "causation_id": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^[A-Za-z0-9_.:-]+$"
+    },
+    "operation_id": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^[A-Za-z0-9_.:-]+$"
+    },
+    "task_id": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^[A-Za-z0-9_.:-]+$"
+    },
+    "channel": {
+      "type": ["string", "null"],
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9_.:-]+$"
+    },
     "type": {
       "type": "string",
       "enum": [
@@ -72,6 +102,7 @@
         "run.unknown",
         "run.completed",
         "reminder.due",
+        "nexus.plan.completed",
         "run.cancelled"
       ]
     },

@@ -32,6 +32,7 @@ MAX_PAYLOAD_BYTES = 256 * 1024
 MAX_PAYLOAD_NODES = 4096
 MAX_PAYLOAD_DEPTH = 32
 VALID_EVENT_TYPES = frozenset({
+    'nexus.plan.completed',
     'reminder.due',
     'agent.created',
     'agent.updated',
