@@ -691,6 +691,8 @@ def get_tool(name: str) -> BaseTool | None:
 
 
 from .local_reminders import LocalReminderTool
+from .correspondence import CorrespondenceTool
+TOOL_REGISTRY['correspondence_analyze'] = CorrespondenceTool()
 for _reminder_action in ('create', 'cancel'):
     _reminder_tool = LocalReminderTool(_reminder_action)
     TOOL_REGISTRY[_reminder_tool.name] = _reminder_tool

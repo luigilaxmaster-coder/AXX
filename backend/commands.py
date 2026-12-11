@@ -42,6 +42,18 @@ class CommandPending(ValueError):
 class ApprovalRequired(ValueError):
     pass
 ADAPTERS = {
+    'axx.correspondence.analyze': {
+        'title': 'Revisar correos locales y preparar respuesta', 'tool': 'correspondence_analyze',
+        'risk': 'local_file_read', 'requires_approval': True, 'aliases': [],
+        'description': 'Lee sólo archivos EML autorizados dentro del workspace. Resume por cuenta/hilo y prepara borrador revisable; nunca envía correo.',
+        'parameters': {'files': {'type': 'array', 'required': True, 'minItems': 1, 'maxItems': 10,
+            'items': {'type': 'object', 'additionalProperties': False, 'required': ['path','direction','account_id'],
+                'properties': {'path': {'type':'string','maxLength':240},
+                    'direction': {'type':'string','enum':['inbound','outbound']},
+                    'account_id': {'type':'string','maxLength':128}}},
+            'description': 'Selección revisada de objetos {path, direction: inbound|outbound, account_id}. Los archivos deben pertenecer al workspace.'},
+            'reply_brief': {'type': 'string', 'required': False, 'maxLength': 4096,
+                'description': 'Propuesta de respuesta para revisar; no concede autorización de envío.'}}},
     **{'axx.artifact.' + action: {'title': 'Apartar archivo nuevo en cuarentena' if action == 'quarantine' else 'Restaurar archivo desde cuarentena',
         'tool': 'artifact_' + action, 'risk': 'workspace_write', 'requires_approval': True, 'aliases': [],
         'description': 'Compensa una creación nueva verificada mediante su recibo e identidad; conserva los bytes y nunca sobrescribe originales.',
@@ -215,6 +227,8 @@ for _reminder_action in ('create', 'cancel'):
             'timezone': {'type': 'string', 'required': True, 'maxLength': 100}} if _reminder_action == 'create' else {})}}
 ADAPTERS.update(APPLICATION_ADAPTERS)
 ADAPTERS.update(COMPUTER_USE_ADAPTERS)
+# Keep the established default selection; optional mail acquisition is appended.
+ADAPTERS['axx.correspondence.analyze'] = ADAPTERS.pop('axx.correspondence.analyze')
 PROCEDURE_BINDINGS = {'AXX-02-0147': 'axx.file.sha256', 'AXX-02-0148': 'axx.file.compare'}
 PARALLEL_READ_COMMANDS = frozenset({'axx.file.sha256', 'axx.file.compare', 'axx.system.telemetry',
                                    'axx.process.inspect', 'axx.desktop.list_apps', 'axx.desktop.list_windows', 'axx.desktop.cli_anything.scan', 'axx.architecture.status'})

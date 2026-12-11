@@ -31,6 +31,7 @@
         generation = 0; searchGeneration = 0; observationRevision = 0; cancellingGeneration = null; busy = false; operation = null; pendingOperationId = null; commands = []; voiceDraft = null; actionContext = {}; actionContextChat = ''; actionContextAt = 0;
         compensationRevision = 0; compensationKey = ''; compensationReview = null; compensationApproval = null; compensationLoading = false;
         reviewedPlanApproval = null;
+        correspondenceState = new Map();
         constructor() {
             this.installControls();
             this.installDispatch();
@@ -41,7 +42,7 @@
                 if (event.key === 'Escape' && (this.busy || this.operation || this.compensationReview || this.compensationLoading)) void this.cancel();
             }, true);
             const renderChat = Axx.companion.renderChat.bind(Axx.companion);
-            Axx.companion.renderChat = (...args) => { const chat = Axx.chatWorkspace?.active?.id || null; if (this.compensationChat !== chat) { this.compensationChat = chat; this.clearCompensation(); } return renderChat(...args); };
+            Axx.companion.renderChat = (...args) => { const chat = Axx.chatWorkspace?.active?.id || null; if (this.compensationChat !== chat) { this.compensationChat = chat; this.clearCompensation(); this.clearCorrespondence(); if(node('command-library-select')?.value==='axx.correspondence.analyze')this.renderSelection();this.restoreCorrespondence(); } return renderChat(...args); };
         }
         status(text) {
             node('command-library-status').textContent = text;
@@ -79,6 +80,9 @@
             return result;
         }
         invalidateMemory(taskId) {
+            this.correspondenceState.delete(taskId);
+            if(this.correspondenceOwner===taskId)this.clearCorrespondence();
+            if(this.correspondenceFormOwner===taskId&&node('command-library-select')?.value==='axx.correspondence.analyze')this.renderSelection();
             if(this.actionContextChat===taskId){this.actionContext={};this.actionContextChat='';this.actionContextAt=0;}
             if(this.learningQuestion?.conversation_id===taskId)this.learningQuestion=null;
             const operation=this.operation||this.lastOperation,owns=operation?.conversation_id===taskId||this.dispatchOrigin===taskId;
@@ -238,10 +242,19 @@
             const counts = result.counts || {};
             node('command-library-counts').textContent = `Importadas: ${counts.imported ?? 'sin dato'} · Habilitadas: ${counts.enabled ?? 'sin dato'} · Bloqueadas: ${counts.blocked ?? 'sin dato'} · Operaciones verificadas: ${counts.verified_operations ?? 0}.`;
             if (result.procedure_count) node('command-library-counts').textContent += ` Instrucciones completas: ${result.procedure_count}.`;
-            this.renderSelection(); this.status(this.commands.length ? 'Selecciona un comando para revisar sus condiciones. Usa Siguiente para recorrer el catálogo.' : 'No se encontraron comandos. Prueba otro nombre o ID.');
+            this.renderSelection(); this.status(node('command-library').dataset.context==='correspondence'&&node('command-library').dataset.correspondencePhase==='review'?'Lectura comprobada. Revisa el borrador antes de guardarlo.':this.commands.length ? 'Selecciona un comando para revisar sus condiciones. Usa Siguiente para recorrer el catálogo.' : 'No se encontraron comandos. Prueba otro nombre o ID.');
         }
         renderSelection() {
             const command = this.commands.find(item => item.id === node('command-library-select').value);
+            const correspondence=command?.id==='axx.correspondence.analyze',library=node('command-library');
+            library.dataset.context=correspondence?'correspondence':'';library.dataset.correspondencePhase=correspondence?(this.correspondenceContext().phase||'select'):'select';
+            if(!node('correspondence-context-header')){
+                const header=document.createElement('header'),back=document.createElement('button'),other=document.createElement('button'),title=document.createElement('h3'),caption=document.createElement('p'),style=document.createElement('style');
+                header.id='correspondence-context-header';back.type='button';back.textContent='← Biblioteca';back.onclick=()=>{node('command-library-select').value='';this.renderSelection();};other.type='button';other.textContent='Otro hilo';other.onclick=()=>{this.correspondenceContext().phase='select';this.renderSelection();};title.textContent='Correspondencia';caption.id='correspondence-context-caption';caption.textContent='Selecciona el hilo y prepara tu respuesta con sus fuentes.';header.append(back,other,title,caption);library.prepend(header);
+                style.textContent='#correspondence-context-header{display:none}#command-library[data-context="correspondence"]>#correspondence-context-header{display:block}#command-library[data-context="correspondence"]>:not(#correspondence-context-header):not(#command-library-parameters):not(#command-library-mail-review):not(#command-library-status):not(#command-library-approval){display:none}#command-library[data-context="correspondence"][data-correspondence-phase="review"]>#command-library-parameters{display:none}#command-library[data-context="correspondence"] #command-library-description{display:none}#correspondence-context-header button{border:0;background:transparent;padding:0 0 12px;color:inherit;opacity:.7}#correspondence-context-header h3{margin:0;font-size:1.6em;font-weight:650;letter-spacing:-.025em}#correspondence-context-header p{margin:8px 0 20px;opacity:.7;line-height:1.5}#command-library-mail-review h4{font-size:1.25em;font-weight:600;margin:0 0 8px;overflow-wrap:anywhere}#command-library-mail-review>section>p{opacity:.7;margin:0 0 16px}#command-library-mail-review>section{margin:0 0 24px}#command-library-mail-review textarea{resize:vertical;min-height:104px;line-height:1.55}#command-library-mail-review>section>button{width:100%;min-height:40px;margin:12px 0}#command-library:not([data-context="correspondence"])>#command-library-mail-review{display:none}';document.head.append(style);
+            }
+            if(correspondence)node('correspondence-context-caption').textContent=this.correspondenceContext().caption||'Selecciona el hilo y prepara tu respuesta con sus fuentes.';
+            const review=node('command-library-mail-review');if(review)review.hidden=!correspondence||library.dataset.correspondencePhase!=='review';
             const fields = node('command-library-fields'); fields.replaceChildren();
             node('command-library-procedure').hidden = !command?.has_recipe_details;
             node('command-library-steps').replaceChildren();
@@ -249,6 +262,7 @@
             node('command-library-description').textContent = command?.description || '';
             node('command-library-availability').textContent = command ? `${command.execution_enabled ? 'Habilitado' : 'Bloqueado: ' + (command.blocked_reason || 'Sin adaptador ejecutable validado')}. ${command.validation_level || command.source_status || ''}` : '';
             node('command-library-prepare').disabled = !Axx.isNative() || !command?.execution_enabled || this.busy || !!this.operation;
+            node('command-library-prepare').textContent = command?.id==='axx.correspondence.analyze'?'Revisar acceso y preparar borrador':'Preparar comando';
             if (!command) return;
             if (command.delivery) {
                 const label = document.createElement('label'); label.className = 'setting'; label.textContent = 'Entorno de ejecución';
@@ -261,8 +275,9 @@
                 field.value = command.delivery.default_mode; label.append(field); fields.append(label);
             }
             for (const [name, schema] of Object.entries(command.parameters || {})) {
-                const label = document.createElement('label'); label.className = 'setting'; label.textContent = name + (schema.required ? ' · obligatorio' : ' · opcional');
-                const field = document.createElement(Array.isArray(schema.enum) ? 'select' : ['array','object'].includes(schema.type) || ['content', 'script'].includes(name) ? 'textarea' : 'input');
+                if(command.id==='axx.correspondence.analyze'&&name==='files'){this.correspondenceFields(fields);continue;}
+                const label = document.createElement('label'); label.className = 'setting'; label.textContent = command.id==='axx.correspondence.analyze'&&name==='reply_brief'?'Qué quieres responder · propuesta para revisar':name + (schema.required ? ' · obligatorio' : ' · opcional');
+                const field = document.createElement(Array.isArray(schema.enum) ? 'select' : ['array','object'].includes(schema.type) || ['content', 'script','reply_brief'].includes(name) ? 'textarea' : 'input');
                 field.className = 'field'; field.name = name; field.dataset.parameterType = schema.type || 'string';
                 if (schema.type === 'boolean') { field.type = 'checkbox'; field.required = false; }
                 else if (schema.type === 'integer' || schema.type === 'number') { field.type = 'number'; field.step = schema.type === 'integer' ? '1' : 'any'; }
@@ -273,9 +288,72 @@
                 if (schema.maximum !== undefined) field.max = String(schema.maximum);
                 if (Array.isArray(schema.enum)) for (const value of schema.enum) { const option = document.createElement('option'); option.value = String(value); option.textContent = String(value); field.append(option); }
                 if (schema.default !== undefined) { if (schema.type === 'boolean') field.checked = schema.default === true; else field.value = String(schema.default); }
+                if(command.id==='axx.correspondence.analyze'&&name==='reply_brief'){
+                    const state=this.correspondenceContext();field.value=state.brief||'';field.oninput=()=>{state.brief=field.value;};
+                }
                 label.append(field); fields.append(label);
             }
             Axx.resident?.schedule();
+        }
+        correspondenceFields(fields) {
+            const state=this.correspondenceContext(),retained=state.files||[];this.correspondenceFormOwner=state.owner;
+            const host=document.createElement('section'),intro=document.createElement('p'),list=document.createElement('div'),add=document.createElement('button'),value=document.createElement('input');
+            host.className='correspondence-selection';intro.textContent='Correos .eml de tu carpeta de trabajo autorizada. Revisa la cuenta y si cada mensaje fue recibido o enviado. Nada se envía.';
+            value.type='hidden';value.name='files';value.dataset.parameterType='array';add.type='button';add.textContent='Añadir correo';
+            const sync=()=>{state.files=[...list.children].map(row=>({path:row.querySelector('[data-mail-path]').value.trim().replace(/^"|"$/g,''),direction:row.querySelector('[data-mail-direction]').value,account_id:row.querySelector('[data-mail-account]').value.trim()}));value.value=JSON.stringify(state.files);add.disabled=list.children.length>=10;};
+            const row=(initial={})=>{
+                if(list.children.length>=10)return;
+                const box=document.createElement('fieldset'),legend=document.createElement('legend'),remove=document.createElement('button');
+                box.style.cssText='border:0;padding:0;margin:0 0 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0';legend.textContent='Correo '+(list.children.length+1);
+                box.append(legend);
+                for(const [kind,title] of [['path','Archivo .eml'],['account','Cuenta o ámbito local'],['direction','Dirección']]){
+                    const label=document.createElement('label'),input=document.createElement(kind==='direction'?'select':'input');label.className='setting';label.textContent=title;input.className='field';input.setAttribute('data-mail-'+kind,'');input.setAttribute('aria-label',title);input.required=true;
+                    if(kind==='path')label.style.gridColumn='1 / -1';
+                    if(kind==='direction'){for(const [v,text] of [['inbound','Recibido'],['outbound','Enviado']]){const option=document.createElement('option');option.value=v;option.textContent=text;input.append(option);}}
+                    else{input.type='text';input.maxLength=kind==='path'?240:128;if(kind==='account')input.value='local';}
+                    if(initial[kind==='account'?'account_id':kind]!==undefined)input.value=initial[kind==='account'?'account_id':kind];
+                    input.oninput=sync;input.onchange=sync;label.append(input);box.append(label);
+                }
+                remove.type='button';remove.textContent='Quitar correo';remove.style.cssText='border:0;background:transparent;text-align:left;padding:0;opacity:.7';remove.onclick=()=>{box.remove();if(!list.children.length)row();sync();list.querySelector('[data-mail-path]')?.focus();};box.append(remove);list.append(box);sync();
+            };
+            add.onclick=()=>row();host.append(intro,list,add,value);fields.append(host);if(retained.length)retained.forEach(row);else row();
+        }
+        correspondenceContext() {
+            const token=this.captureMemory(),owner=token?.memory_scope?.task_id||Axx.chatWorkspace?.active?.id||'host';
+            let state=this.correspondenceState.get(owner);
+            if(state?.token&&Axx.chatWorkspace?.isMemoryTokenCurrent?.(state.token,true)===false){state=null;this.correspondenceState.delete(owner);}
+            if(!state){state={owner,token,files:[],brief:'',view:null,phase:'select'};this.correspondenceState.set(owner,state);}return state;
+        }
+        clearCorrespondence() {
+            node('command-library-mail-review')?.remove();this.correspondenceOwner=null;
+        }
+        restoreCorrespondence() {
+            const owner=Axx.chatWorkspace?.active?.id||'host',state=this.correspondenceState.get(owner);
+            if(!state?.view)return;
+            if(state.token&&Axx.chatWorkspace?.isMemoryTokenCurrent?.(state.token,true)===false){this.correspondenceState.delete(owner);return;}
+            state.view.hidden=state.phase!=='review'||node('command-library-select')?.value!=='axx.correspondence.analyze';node('command-library-result').parentElement.before(state.view);this.correspondenceOwner=owner;
+        }
+        renderCorrespondence(output,memoryToken) {
+            this.checkMemory(memoryToken,true);this.clearCorrespondence();
+            const host=document.createElement('section');
+            host.id='command-library-mail-review';const state=this.correspondenceContext();state.view=host;state.phase='review';this.correspondenceOwner=state.owner;
+            node('command-library').dataset.context='correspondence';node('command-library').dataset.correspondencePhase='review';
+            state.caption=`${output.total} ${output.total===1?'correo':'correos'} · ${output.threads.length} ${output.threads.length===1?'hilo':'hilos'}. Revisa tu respuesta y guárdala como borrador local.`;node('correspondence-context-caption').textContent=state.caption;
+            for(const thread of output?.threads||[]){
+                const section=document.createElement('section'),title=document.createElement('h4'),scope=document.createElement('p'),sources=document.createElement('details'),summary=document.createElement('summary'),list=document.createElement('ul');
+                title.textContent=thread.subject||'Sin asunto';scope.textContent=`${thread.account_id} · ${thread.incoming_count} recibidos · ${thread.outgoing_count} enviados`;summary.textContent='Fuentes del hilo';
+                for(const item of thread.summary||[]){const line=document.createElement('li');line.textContent=`${item.text} · ${item.message_id}`;list.append(line);}sources.append(summary,list);section.append(title,scope);
+                if(thread.draft){
+                    const label=document.createElement('label'),body=document.createElement('textarea'),save=document.createElement('button'),status=document.createElement('p');
+                    label.className='setting';label.textContent='Borrador para revisar';body.className='field';body.rows=5;body.maxLength=16384;body.value=thread.draft.body||'';body.placeholder='Escribe la respuesta que quieres revisar.';body.setAttribute('aria-label','Borrador para revisar');label.append(body);
+                    save.type='button';save.textContent='Guardar borrador local';status.setAttribute('role','status');const path='correo-'+crypto.randomUUID().slice(0,8)+'.md';
+                    save.onclick=async()=>{save.disabled=true;try{this.checkMemory(memoryToken,true);if(!body.value.trim())throw Error('Escribe primero el borrador.');await this.prepare('axx.document.create',{path,document:{kind:'md',title:(thread.draft.subject||thread.subject||'Borrador de correo').slice(0,240),sections:[body.value,'Fuentes revisadas:\n'+(thread.draft.citations||[]).map(c=>`${c.message_id} · ${c.source_ref} · SHA256 del mensaje normalizado ${c.source_sha256}`).join('\n')]}},'text','background');status.textContent='Documento preparado. Revisa y aprueba su guardado en la biblioteca.';}catch(error){status.textContent=errorText(error);}finally{save.disabled=false;}};
+                    section.append(label,save,status);
+                }
+                section.append(sources);
+                host.append(section);
+            }
+            node('command-library-result').parentElement.before(host);node('command-library-query').value='axx.correspondence.analyze';void this.search('axx.correspondence.analyze').catch(error=>this.report(error));this.open();node('command-library').scrollIntoView({block:'start'});Axx.resident?.schedule();
         }
         async loadProcedure(id) {
             const container = node('command-library-steps');
@@ -858,7 +936,9 @@
             if (this.operation.kind === 'learned_plan') return this.executePlan();
             const origin = this.operation.conversation_id || Axx.chatWorkspace?.active?.id;
             const operationId = this.operation.operation_id;
-            const message = await this.execute(true);
+            const memoryToken=this.captureMemory();
+            const message = await this.execute(true,memoryToken);
+            if(memoryToken&&Axx.chatWorkspace?.isMemoryTokenCurrent?.(memoryToken,true)===false)return;
             if (message) this.notice(message, origin, operationId);
         }
         async execute(approved,memoryToken=this.captureMemory()) {
@@ -888,6 +968,10 @@
                     } else if (ev.name && ev.pid) detail = ` (${ev.name}, PID ${ev.pid})`;
                 }
                 let message = verified ? 'Comando completado y verificado: ' + result.command_id + detail + '.' : result.state === 'cancelled' ? 'Comando cancelado. No se marcó como completado.' : 'Comando sin éxito verificado: ' + errorText(result.error || result.state) + '.';
+                if(verified&&result.command_id==='axx.correspondence.analyze'){
+                    this.renderCorrespondence(result.output,memoryToken);
+                    message=`Revisé ${result.output.total} correos locales en ${result.output.threads.length} hilos. El borrador está disponible para revisar y editar; no envié correo.`;
+                }
                 const contextOrigin = operation.conversation_id || Axx.chatWorkspace?.active?.id || '';
                 const remember = context => {
                     if (contextOrigin !== (Axx.chatWorkspace?.active?.id || '')) return;

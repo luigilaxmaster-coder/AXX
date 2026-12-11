@@ -23,6 +23,10 @@ const fakeNative = () => {
     if (name === 'desktop_layout') return { ...desktop, ...args };
     if (name !== 'backend_request') return null;
     const { path, body } = args;
+    if(window.__mailConfig && (path==='/axx-api/commands'||path.startsWith('/axx-api/commands/')||path.startsWith('/axx-api/commands?'))){
+      const response=await fetch('/_correspondence_bridge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path,body,method:args.method||'GET'})});
+      const result=await response.json();if(!response.ok)throw Error(result.error?.message||'Correspondence request failed');return result;
+    }
     if (path.startsWith('/axx-api/agents/v1/nexus/reminders/') && window.__reminderCID) {
       const response=await fetch('/_reminder_bridge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path,body})});
       const result=await response.json(); if(!response.ok)throw Error(result.error || 'Reminder request failed'); return result;
@@ -101,7 +105,15 @@ const inventory = () => {
 
 (async () => {
   const html = fs.readFileSync(path.join(root, 'Axx.html'), 'utf8');
+  const mailBefore=mode==='correspondence-before'?require('node:child_process').execFileSync('git',['show','526d9d6:1.AXX/scripts/command-library.js'],{cwd:path.join(root,'..')}):null;
   const server = http.createServer((req, res) => {
+    if(req.url==='/_correspondence_bridge'&&process.env.AXX_TEST_REMINDER_ORIGIN?.startsWith('http://127.0.0.1:')){
+      let raw='';req.on('data',chunk=>{raw+=chunk;if(raw.length>131072)req.destroy();});req.on('end',async()=>{try{
+        const data=JSON.parse(raw);if(!(data.path==='/axx-api/commands'||/^\/axx-api\/commands[/?]/.test(data.path))||!['GET','POST'].includes(data.method))throw Error('Scope');
+        const answer=await fetch(process.env.AXX_TEST_REMINDER_ORIGIN+data.path,{method:data.method,headers:{Authorization:'Bearer '+process.env.AXX_TEST_REMINDER_TOKEN,'Content-Type':'application/json'},...(data.method==='POST'?{body:JSON.stringify(data.body)}:{})});
+        res.writeHead(answer.status,{'Content-Type':'application/json'});res.end(await answer.text());
+      }catch{res.writeHead(500,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'Private correspondence bridge failed'}));}});return;
+    }
     if(req.url==='/_reminder_bridge' && process.env.AXX_TEST_REMINDER_ORIGIN?.startsWith('http://127.0.0.1:')) {
       let raw='';req.on('data',chunk=>{raw+=chunk;if(raw.length>65536)req.destroy();});
       req.on('end',async()=>{try{const data=JSON.parse(raw);if(!data.path?.startsWith('/axx-api/agents/v1/nexus/reminders/'))throw Error('Scope');
@@ -110,6 +122,7 @@ const inventory = () => {
       }catch{res.writeHead(500,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'Private reminder bridge failed'}));}});return;
     }
     const file = req.url.startsWith('/scripts/') ? require('./test-static-assets.cjs').scriptPath(req.url) : '';
+    if(mailBefore&&req.url==='/scripts/command-library.js'){res.writeHead(200,{'Content-Type':'application/javascript'});res.end(mailBefore);return;}
     if (req.url.startsWith('/scripts/') && fs.existsSync(file)) { res.writeHead(200, { 'Content-Type': req.url.includes('.css') ? 'text/css' : 'application/javascript' }); return res.end(fs.readFileSync(file)); }
     res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(html);
   });
@@ -120,12 +133,63 @@ const inventory = () => {
     const page = await browser.newPage({ viewport: { width: 1920, height: 1040 } }); page.setDefaultTimeout(15000);
     const errors = []; page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(config=>{window.__reminderCID=config.cid;window.__reminderContext=config.context;},{cid:process.env.AXX_TEST_REMINDER_CID,context:process.env.AXX_TEST_REMINDER_CONTEXT});
+    await page.addInitScript(config=>{window.__mailConfig=config;},process.env.AXX_TEST_MAIL_FILES?JSON.parse(process.env.AXX_TEST_MAIL_FILES):null);
     await page.addInitScript(fakeNative);
     await page.goto(`http://127.0.0.1:${server.address().port}`);
     await page.waitForFunction(() => window.Axx?.desktop?.ready && Axx.chatWorkspace?.ready && !Axx.companion.connecting);
     await page.waitForTimeout(600);
     const open = async id => { await page.evaluate(id => Axx.companion.openFeature(id), id); await page.waitForTimeout(450); };
     const theme = t => page.evaluate(t => Axx.interfaceTheme.apply(t), t);
+
+    if(mode==='correspondence-before'||mode==='correspondence-test'){
+      await page.evaluate(()=>Axx.commandLibrary.open());await page.waitForTimeout(450);
+      await page.locator('#command-library-query').fill('axx.correspondence.analyze');
+      await page.locator('#command-library-search').click();
+      await page.waitForFunction(()=>document.getElementById('command-library-select').value==='axx.correspondence.analyze');
+      fs.mkdirSync(outDir,{recursive:true});
+      if(mode==='correspondence-before'){
+        await page.locator('#command-library-parameters').scrollIntoViewIfNeeded();await page.locator('#panel').screenshot({path:path.join(outDir,'before-form.png'),animations:'disabled'});
+        console.log(JSON.stringify({result:'CAPTURED_BASELINE_ONLY',source:'526d9d6',tests:0}));return;
+      }
+      const files=JSON.parse(process.env.AXX_TEST_MAIL_FILES);
+      await page.locator('[data-mail-path]').first().fill(files[0]);
+      await page.getByRole('button',{name:'Añadir correo',exact:true}).click();
+      await page.locator('[data-mail-path]').nth(1).fill(files[1]);
+      await page.locator('[data-mail-direction]').nth(1).selectOption('outbound');
+      await page.locator('[name=reply_brief]').fill('Revisaré la cláusula 4 antes de confirmar cambios.');
+      assert.equal(await page.locator('.correspondence-selection textarea').count(),0,'File selection never asks the user for JSON');
+      await page.locator('#command-library-parameters').scrollIntoViewIfNeeded();await page.locator('#panel').screenshot({path:path.join(outDir,'after-form.png'),animations:'disabled'});
+      await page.locator('#command-library-prepare').click();
+      await page.waitForFunction(()=>Axx.commandLibrary.operation?.state==='awaiting_approval');
+      await page.getByRole('button',{name:'Aprobar y ejecutar',exact:true}).click();
+      await page.waitForSelector('#command-library-mail-review textarea');
+      const editor=page.locator('#command-library-mail-review textarea').first();
+      assert.match(await editor.inputValue(),/cláusula 4/);
+      await editor.fill('Confirmo que revisaré la cláusula 4. Este borrador fue editado antes de guardarse.');
+      const switched=await page.evaluate(()=>{
+        const original=Axx.chatWorkspace,token=original.captureMemoryToken(),lib=Axx.commandLibrary;
+        lib.clearCorrespondence();Axx.chatWorkspace={...original,active:{id:'other-private'},captureMemoryToken:()=>({...token,memory_context_id:'other-private-connect',memory_scope:{task_id:'other-private',generation:0}}),isMemoryTokenCurrent:t=>t?.memory_scope?.task_id==='other-private'};
+        lib.renderSelection();lib.restoreCorrespondence();const hidden=!document.getElementById('command-library-mail-review'),empty=!document.querySelector('[name=reply_brief]').value;
+        Axx.chatWorkspace=original;lib.renderSelection();lib.restoreCorrespondence();return {hidden,empty,restored:document.querySelector('#command-library-mail-review textarea').value};
+      });
+      assert(switched.hidden&&switched.empty);assert.match(switched.restored,/editado antes/);
+      await page.locator('#panel').screenshot({path:path.join(outDir,'after-review.png'),animations:'disabled'});
+      await page.getByRole('button',{name:'Guardar borrador local',exact:true}).click();
+      await page.waitForFunction(()=>Axx.commandLibrary.operation?.command_id==='axx.document.create'&&Axx.commandLibrary.operation?.state==='awaiting_approval');
+      await page.getByRole('button',{name:'Aprobar y ejecutar',exact:true}).click();
+      await page.waitForFunction(()=>Axx.commandLibrary.lastOperation?.command_id==='axx.document.create'&&Axx.commandLibrary.lastOperation?.state==='succeeded');
+      const lateNotice=await page.evaluate(async()=>{
+        const lib=Axx.commandLibrary,execute=lib.execute,notice=lib.notice,operation=lib.operation,current=Axx.chatWorkspace.isMemoryTokenCurrent;
+        let release,shown=false;lib.operation={operation_id:'client-only-late-result',command_id:'axx.document.create',state:'awaiting_approval',conversation_id:window.__reminderCID};
+        lib.execute=()=>new Promise(resolve=>{release=resolve;});lib.notice=()=>{shown=true;};
+        try{const pending=lib.approve();Axx.chatWorkspace.isMemoryTokenCurrent=()=>false;release('Private stale result');await pending;return shown;}
+        finally{lib.execute=execute;lib.notice=notice;lib.operation=operation;Axx.chatWorkspace.isMemoryTokenCurrent=current;}
+      });assert.equal(lateNotice,false,'A response from the forgotten generation cannot enter the current chat');
+      await page.evaluate(()=>Axx.commandLibrary.invalidateMemory(window.__reminderCID));
+      assert.equal(await page.locator('#command-library-mail-review').count(),0,'Forget removes the correspondence editor');
+      assert.deepEqual(errors,[]);
+      console.log(JSON.stringify({result:'PASS',scope:'REAL_RENDERER_HTTP_EML_APPROVAL_EDIT_AND_COMMON_DOCUMENT_WRITER',checks:['read_approval','scoped_eml','inbound_outbound_thread','editable_review','separate_save_approval','verified_local_draft','memory_invalidation'],native_overlay:false}));return;
+    }
 
     if (mode === 'reminder-test') {
       page.on('dialog',dialog=>dialog.accept());
