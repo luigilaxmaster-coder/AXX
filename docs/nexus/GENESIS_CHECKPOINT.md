@@ -1,3 +1,17 @@
+## Arranque nativo recuperado · 11 de diciembre de 2026
+
+- Candidato `d403fbf` inició en perfil aislado cuando ya no existía instancia Axx activa. Ventana y backend listos: 21,405.8ms, 60.39MB de working set, 491 handles, 0 consolas propias, 0 errores UIA. Proceso candidato y descendientes cerrados; no se modificó ni cerró instalación estable. Recibo genesis-experience-batch-native.json.
+- Esto sustituye el bloqueo de instancia única únicamente para el arranque de este candidato. No acredita interacción nativa de paneles, aprobación estética integral ni rendimiento sostenido. Captura privada transparente sobre escritorio conservada fuera de Git; UI16 y capturas before/final siguen con alcance de renderer + API fixture.
+- Fuente de candidato fijo `d403fbf`; los commits posteriores sólo documentan evidencia. Candidato, Companion, nueve comprobaciones del backend empaquetado reutilizado y baseline protegido verificados. No quedan procesos de build/QA de este lote.
+- Continuar desde aquí: 34 referencias pendientes (54/88 revisadas), F-010/F-021, causalidad K-007 y diseño/capacidades mayores. El explorador inicial aún debe incorporar la entrada unificada Personalizar y ocultar aliases históricos, conservando rutas y borradores; no necesita nueva arquitectura. Inventario88/165/3, 256 IDs. Goal reportado usageLimited; no marcar finalizado.
+
+## Candidato de experiencia integrado · 11 de diciembre de 2026
+
+- Windows incremental y Companion PASS sobre fuente fija limpia `d403fbf`, UI de código `8253cfe`. Cuatro artefactos cotejados y archivados en `C:\Users\luigi\Desktop\axx2-nexus-evidence\2026-12-11-d403fbf`. Backend reutilizado con validación oficial de fingerprint/inventario: coincide con `8159d74` y sus nueve pruebas HTTP empaquetadas; no se reejecutó el mismo backend innecesariamente.
+- UI16 final PASS; ocho capturas before y ocho final más tres de explorer, hashes conservados y copia externa. Companion: contrato/155 backend (1 skip)/89 browser/8 selector PASS. Versiones sin cambios: desktop0.23.19, Android0.2.32/code53. Sin instalación, firma, publicación, push ni activación OMNI.
+- Inventario 256 íntegro: 88 VERIFIED_INTEGRATION /165 PARTIAL /3 UNSUPPORTED. Referencias originales54 adjudicadas/34 pendientes. No es finalización de Genesis ni aceptación estética integral. F-010/F-021, causalidad K-007 y las capacidades mayores siguen internamente viables. No reiniciar auditoría ni repetir lo acreditado.
+- El servicio Goal devolvió usageLimited al recuperarlo; conservar este checkpoint para reanudación autorizada, sin marcar complete ni blocked. Fuente de producción original e instalación estable preservadas.
+
 ## Interacción de producto y navegación contextual · 11 de diciembre de 2026
 
 - Código `8253cfe`: experience-shell reutiliza rutas Companion y Spring existentes; búsqueda, conservación de borradores, foco/Escape, contexto de actividad real y reduced motion. No concede autoridad ni captura audio. UI16 PASS en fuente final, Phase7 anterior del lote28 PASS; diez hashes baseline intactos. Capturas reales del renderer antes/después con fixture privado, no aceptación instalada. Recibo genesis-experience-shell-review.json.

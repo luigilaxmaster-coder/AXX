@@ -33,5 +33,84 @@
     "Avatar geometry/material identity, mobile baseline and Notch rendering unchanged; separate visual proposal required before protected-file edits",
     "No microphone capture, provider execution, installed/native or physical mobile claim",
     "Existing 28 Phase7 regression checks passed earlier in this batch; final 16 focused checks bind these source hashes"
-  ]
+  ],
+  "captures": [
+    {
+      "path": "build/nexus-gpt62/experience-shell-visual/before-agent-dark.png",
+      "sha256": "ef01c81ba0373328c7280341cfb5440665a22d76547d09f5a122fe729757b356"
+    },
+    {
+      "path": "build/nexus-gpt62/experience-shell-visual/before-agent-light.png",
+      "sha256": "d90bf1e2c95b4b8d1803fe8cd55933c491d459b8890b64bcadded9c6e1c23740"
+    },
+    {
+      "path": "build/nexus-gpt62/experience-shell-visual/before-ai-dark.png",
+      "sha256": "043b0b1b33a06e0d46d74506781e8d92b0b515d28361077dc80b64d4ac24d486"
+    },
+    {
+      "path": "build/nexus-gpt62/experience-shell-visual/before-ai-light.png",
+      "sha256": "ba494503cf011efd9f7402838df4775ab995fee86127a82665dc587113266d25"
+    },
+    {
+      "path": "build/nexus-gpt62/experience-shell-visual/before-chat-dark.png",
+      "sha256": "e8b779f64f6c5bf688c4c29533fcf2e716b3479270710442dd6ceaa499899d1d"
+    },
+    {
+      "path": "build/nexus-gpt62/experience-shell-visual/before-chat-light.png",
+      "sha256": "f65767ade42b1199567d19a3505a0317d2cdae2c40546746af7200c13ed30270"
+    },
+    {
+      "path": "build/nexus-gpt62/experience-shell-visual/before-settings-dark.png",
+      "sha256": "2d9e380a66d89dca8a0d3b822e7b1accf898f239615365442b58c8d0849e0fc3"
+    },
+    {
+      "path": "build/nexus-gpt62/experience-shell-visual/before-settings-light.png",
+      "sha256": "be004af1fd3eaefc8756412214c1ed76f66c01ab93eac3b4c5e77ce7deae5833"
+    },
+    {
+      "path": "build/nexus-gpt62/experience-shell-visual/explorer-dark-408.png",
+      "sha256": "1a63377375c30785bbee6427a9b738f7b4c31d01ffdb44a700dcdbae138714f5"
+    },
+    {
+      "path": "build/nexus-gpt62/experience-shell-visual/explorer-dark.png",
+      "sha256": "62352e08d43780cd91dfe92c4ea14da045a253820ea0133d3aa0b5fcccc33f1a"
+    },
+    {
+      "path": "build/nexus-gpt62/experience-shell-visual/explorer-light-408.png",
+      "sha256": "5e4c76bc5e0951a022090833f543b6bbf1e9c1046ccff33657da2abd47efdb06"
+    },
+    {
+      "path": "build/nexus-gpt62/experience-shell-visual/final-agent-dark.png",
+      "sha256": "0a5d91ff6e2b615e1b1619ab4d375bc2f813d42c17e18a43953f149c82e294d4"
+    },
+    {
+      "path": "build/nexus-gpt62/experience-shell-visual/final-agent-light.png",
+      "sha256": "f7df8a15b3d6b4d753f541d55394ef49d581724e10ce9076b546c8905390257a"
+    },
+    {
+      "path": "build/nexus-gpt62/experience-shell-visual/final-ai-dark.png",
+      "sha256": "22bbd7b9c5a9eb4cf48f29cd148e7ac4483252612a83de3f6d715a435c95e9eb"
+    },
+    {
+      "path": "build/nexus-gpt62/experience-shell-visual/final-ai-light.png",
+      "sha256": "8b6f70bdc47dee0ba3b06cd15a9fc11f447b7c45f5a158cb40e60122ffe6e6f0"
+    },
+    {
+      "path": "build/nexus-gpt62/experience-shell-visual/final-chat-dark.png",
+      "sha256": "67f0162b15d76163981f474bafdca1ee17b4e627a931bded9aaf3f18b80a2e8b"
+    },
+    {
+      "path": "build/nexus-gpt62/experience-shell-visual/final-chat-light.png",
+      "sha256": "194f7bee7fd9ab9dc721f21b1e134386546f400205a0da1ae6f93cdbecd6eec0"
+    },
+    {
+      "path": "build/nexus-gpt62/experience-shell-visual/final-settings-dark.png",
+      "sha256": "cd9f65793f08438baeb507094e4ac9a9141794ccaa17f4f839fc7b092054794f"
+    },
+    {
+      "path": "build/nexus-gpt62/experience-shell-visual/final-settings-light.png",
+      "sha256": "e07570d9f643247ec3061216b88b1e4161ab885c1af3a73cd0bcb2992df3edd5"
+    }
+  ],
+  "visual_review": "Grouped real renderer captures reviewed: panel composition, dark/light hierarchy, explorer fixed heading/search and scrollable flat list. An initial nested-border cascade and missing Escape focus restoration were corrected and rechecked. Integral product aesthetic approval remains pending."
 }

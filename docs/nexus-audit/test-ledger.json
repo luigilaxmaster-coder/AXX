@@ -12,7 +12,7 @@
         "errors": 0,
         "skipped": 0
       },
-      "limitations": "Una primera invocación sin PYTHONPATH falló import module; se corrigió el comando sin editar el paquete."
+      "limitations": "Una primera invocaciÃƒÂ³n sin PYTHONPATH fallÃƒÂ³ import module; se corrigiÃƒÂ³ el comando sin editar el paquete."
     },
     {
       "id": "AXX-CORE-01",
@@ -73,8 +73,8 @@
         "errors": 0,
         "skipped": 0
       },
-      "log_ref": "No se archivó log por separado antes del rerun; el error quedó en salida del test runner y se describe en limitations.",
-      "limitations": "El test devolvió motor 3D no cargado aunque WebGL2 existía; root cause: faltaba export mountScene en resolución de conflicto. Corregido y suite repetida; no se presenta como pass."
+      "log_ref": "No se archivÃƒÂ³ log por separado antes del rerun; el error quedÃƒÂ³ en salida del test runner y se describe en limitations.",
+      "limitations": "El test devolviÃƒÂ³ motor 3D no cargado aunque WebGL2 existÃƒÂ­a; root cause: faltaba export mountScene en resoluciÃƒÂ³n de conflicto. Corregido y suite repetida; no se presenta como pass."
     },
     {
       "id": "AXX-3P-CAND-01",
@@ -2009,7 +2009,7 @@
       },
       "log_ref": "build/nexus-gpt62/triage-freshness.log",
       "log_sha256": "79ccf4aad1f6c97f452eb63227bbb8f07b73a350a5f27e116d36af83a8b04148",
-      "limitations": "Falta interpretar plazos relativos según fecha de recepción y eventos resueltos."
+      "limitations": "Falta interpretar plazos relativos segÃƒÂºn fecha de recepciÃƒÂ³n y eventos resueltos."
     },
     {
       "id": "GENESIS-RELEASE-HISTORY-SCOPE",
@@ -2037,7 +2037,7 @@
       },
       "log_ref": "build/nexus-gpt62/chronos-pagination.log",
       "log_sha256": "c9a43e7edf226461a858ec4b1991d499c6e90b4aa2f1ec9d3d68a55de3a6765a",
-      "limitations": "Falta síntesis priorizada por objetivo y evaluación de revocación de memoria en todos sus consumidores."
+      "limitations": "Falta sÃƒÂ­ntesis priorizada por objetivo y evaluaciÃƒÂ³n de revocaciÃƒÂ³n de memoria en todos sus consumidores."
     },
     {
       "id": "GENESIS-PORTABLE-CONFINEMENT",
@@ -2051,7 +2051,7 @@
       },
       "log_ref": "build/nexus-gpt62/portable-final.log",
       "log_sha256": "8f69f40f4cffe629ad92d2a7134d22b606e1d18dc52efe5f2b14de11858f7534",
-      "limitations": "Falta aceptación de portabilidad integral de configuración y validación transaccional de importaciones parcialmente inválidas."
+      "limitations": "Falta aceptaciÃƒÂ³n de portabilidad integral de configuraciÃƒÂ³n y validaciÃƒÂ³n transaccional de importaciones parcialmente invÃƒÂ¡lidas."
     },
     {
       "id": "GENESIS-WEATHER-PUBLIC-READ",
@@ -2450,12 +2450,45 @@
       },
       "command": "node 1.AXX/scripts/phase7-ui-harness.cjs experience-test build/nexus-gpt62/experience-shell-visual verified",
       "receipt_ref": "docs/nexus-audit/evidence/genesis-experience-shell-review.json",
-      "receipt_sha256": "d3c63da36a02169ffd3bbe7d62638afef9f50087626435779234375570ef2534",
+      "receipt_sha256": "6178091437451f299a79d00185ebb0173e3e7e166180e9a0e205a2e934a7c91f",
       "limitations": [
         "Not integral aesthetic acceptance across all surfaces",
         "Avatar geometry/material identity, mobile baseline and Notch rendering unchanged; separate visual proposal required before protected-file edits",
         "No microphone capture, provider execution, installed/native or physical mobile claim",
         "Existing 28 Phase7 regression checks passed earlier in this batch; final 16 focused checks bind these source hashes"
+      ]
+    },
+    {
+      "id": "GENESIS-EXPERIENCE-BATCH-WINDOWS",
+      "commit": "d403fbfae4b2a9669222cca531c745cef92bd7f4",
+      "status": "PASS",
+      "level": "CANDIDATE_BUILD_HASHES",
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-experience-batch-windows.json",
+      "receipt_sha256": "caf42bd452be50642887b7f62ab7368dcd3f0b369cab05ad098eec5a3f9b7ca5",
+      "limitations": "Candidate only, no install/sign/publish; full product visual acceptance and physical Android remain separate."
+    },
+    {
+      "id": "GENESIS-EXPERIENCE-BATCH-COMPANION",
+      "commit": "d403fbfae4b2a9669222cca531c745cef92bd7f4",
+      "status": "PASS",
+      "level": "COMPANION_REGRESSION",
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-experience-batch-companion.json",
+      "receipt_sha256": "6a4fc7fae6571d300039950e74c290333639e1d6a16b309b23ef85706bbf54a4",
+      "limitations": "Candidate only, no install/sign/publish; full product visual acceptance and physical Android remain separate."
+    },
+    {
+      "id": "GENESIS-EXPERIENCE-BATCH-NATIVE",
+      "commit": "d403fbfae4b2a9669222cca531c745cef92bd7f4",
+      "status": "PASS",
+      "level": "ISOLATED_NATIVE_STARTUP_ONLY",
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-experience-batch-native.json",
+      "receipt_sha256": "e734177b4dd6cc733ad38706b437c08a035889fae45bdce3c3aa3c0d3cb7950a",
+      "limitations": [
+        "No active Axx process existed before launch; existing installation was not closed or modified",
+        "Isolated LOCALAPPDATA/APPDATA/WebView2 and owned process cleanup; no installation",
+        "Screen image contains the transparent avatar over the existing desktop, so kept as private evidence outside Git",
+        "Startup and snapshot only: not panel interaction acceptance, full aesthetic approval, leak or sustained-performance acceptance",
+        "Native UI engine is original protected identity; new navigation behavior verified separately by source renderer fixtures"
       ]
     }
   ]

@@ -1,0 +1,66 @@
+{
+  "source_commit": "d403fbfae4b2a9669222cca531c745cef92bd7f4",
+  "source_tree_clean_at_start": true,
+  "result": "PASS",
+  "backend_reused": true,
+  "backend_source_commit": "8159d7414b81b0d15e135245b405fdbc25aefa02",
+  "backend_reuse_proof": "Official -SkipBackend validates source fingerprint and complete onedir bundle hashes; matches packaged HTTP9 receipt",
+  "artifacts": [
+    {
+      "bytes": 575699829,
+      "architecture": "x86_64",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\build\\tauri-target\\release\\bundle\\nsis\\Axx_0.23.19_x64-setup.exe",
+      "version": "0.23.19",
+      "sha256": "C9AB3C1563543192C0143166CFFB2923A7542EAC8D95F8A9C6757F87D8C844F7"
+    },
+    {
+      "bytes": 17296896,
+      "architecture": "x86_64",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\build\\tauri-target\\release\\Axx.exe",
+      "version": "0.23.19",
+      "sha256": "BA4242BFC4410BDD2078A9EDE73B3FC333DF8A375E919F25F9890B9879168165"
+    },
+    {
+      "bytes": 46447338,
+      "architecture": "x86_64",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\dist\\axx-backend\\axx-backend.exe",
+      "version": "0.23.19",
+      "sha256": "194A950D07224C322A4C48371C1D2835B83AE4DD3E70F0B01A89274CA5FEEA49"
+    },
+    {
+      "bytes": 3707392,
+      "architecture": "x86_64",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\workers\\dictation-asr\\target\\release\\axx-dictation-asr.exe",
+      "version": "0.23.19",
+      "sha256": "E290EED9E190876E0A3F81E23F08EE4F29195EFF7B585E5FDD5D9E835AEC0E4D"
+    }
+  ],
+  "archive": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-11-d403fbf",
+  "steps": [
+    {
+      "command": "Reuse backend with verified source and complete onedir bundle hashes",
+      "exit_code": 0
+    },
+    {
+      "command": "axx-backend.exe --verify-mobile-qr",
+      "exit_code": 0
+    },
+    {
+      "command": "axx-backend.exe --configure-native-gateway --help",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo test --release --locked --manifest-path C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\workers\\dictation-asr\\Cargo.toml --target-dir C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\workers\\dictation-asr\\target",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo build --release --locked --manifest-path C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\workers\\dictation-asr\\Cargo.toml --target-dir C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\workers\\dictation-asr\\target",
+      "exit_code": 0
+    },
+    {
+      "command": "node_modules\\.bin\\tauri.cmd build --bundles nsis",
+      "exit_code": 0
+    }
+  ],
+  "limitations": "Candidate only, no install/sign/publish; full product visual acceptance and physical Android remain separate."
+}

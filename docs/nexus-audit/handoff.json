@@ -4,7 +4,7 @@
   "audited_at": "2026-12-10T14:33:52+00:00",
   "summary": "Revisión independiente activa. {'VERIFIED_INTEGRATION': 88, 'PARTIAL': 165, 'UNSUPPORTED': 3}. doc.studio convergente; persistir brechas semánticas y visuales reales.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Continuar 41 referencias pendientes y consumidores F-010/F-021; reconstruir backend y validar Companion al siguiente checkpoint integrado. No reutilizar binario 48a5741 como aceptación de código posterior.",
+  "next_action": "Continuar desde fuente actual sin reiniciar: 34 referencias pendientes; F-010/F-021 y K-007 viables; diseño integral con propuestas aparte cuando afecte baselines. Candidato d403fbf verificado y archivado; no asumir aceptación nativa ni física.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",

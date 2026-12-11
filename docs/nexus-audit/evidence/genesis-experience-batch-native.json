@@ -1,0 +1,23 @@
+{
+  "source_commit": "d403fbfae4b2a9669222cca531c745cef92bd7f4",
+  "executable_sha256": "ba4242bfc4410bdd2078a9ede73b3fc333df8a375e919f25f9890b9879168165",
+  "result": "PASS",
+  "scope": "ISOLATED_NATIVE_STARTUP_ONLY",
+  "window_found": true,
+  "backend_ready": true,
+  "startup_ms": 21405.8,
+  "rss_mb": 60.39,
+  "handles": 491,
+  "unexpected_owned_console_windows": 0,
+  "uia_errors": 0,
+  "uia_descendants": 9,
+  "owned_processes_remaining": 0,
+  "screenshot_sha256": "db27b1f22c8b4a4f1c42c142edc33612645cd088d02c5b1002e13e5c749ef99b",
+  "limitations": [
+    "No active Axx process existed before launch; existing installation was not closed or modified",
+    "Isolated LOCALAPPDATA/APPDATA/WebView2 and owned process cleanup; no installation",
+    "Screen image contains the transparent avatar over the existing desktop, so kept as private evidence outside Git",
+    "Startup and snapshot only: not panel interaction acceptance, full aesthetic approval, leak or sustained-performance acceptance",
+    "Native UI engine is original protected identity; new navigation behavior verified separately by source renderer fixtures"
+  ]
+}
