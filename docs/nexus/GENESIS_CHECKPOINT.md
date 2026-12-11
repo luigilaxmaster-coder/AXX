@@ -1,3 +1,11 @@
+## Admisión documental común · 11 de diciembre de 2026
+
+- Código `71f7747`; precursor documental `72393cd`. doc.studio ya no llama al escritor legado. Comando y acción comparten el journal y el punto de admisión `BEGIN IMMEDIATE`; validar plan/revisión/hash/contexto y cancelación/caducidad en esa transacción, nunca solamente antes.
+- 37 pruebas PASS (12 nuevas de admisión, suites Nexus/workflows/holdout/documentos); 10 regresiones de ejecución común PASS. Un primer comando escribió por error el nombre de módulo test_unified_dispatch: 18 casos de compensación terminaron, 1 error de importación; log conservado, no suite PASS. Módulo correcto test_unified_execution dio 10 PASS.
+- Revocación anterior impide archivo; posterior mantiene recibo conocido sin revivir plan. UNKNOWN se conserva al recuperar CommandService sin repetir escritura. Planes en curso no se revisan ni se reejecutan concurrentemente; cierre retira admisión y espera worker.
+- 93 VERIFIED_INTEGRATION / 160 PARTIAL / 3 UNSUPPORTED; 47 referencias adjudicadas, 41 pendientes. I-022 sigue PARTIAL por otras rutas directas. Últimos candidatos Windows/Companion son de 48a5741: no contienen este backend; reconstrucción pendiente en próximo checkpoint.
+- Sin procesos de compilación pendientes de este lote. Instalación activa preservada, OMNI inactivo. Continuar referencias acotadas y F-010/F-021.
+
 # Project Genesis · Checkpoint
 
 ## Documento común y aprobación del modelo · 11 de diciembre de 2026

@@ -33,7 +33,7 @@
       "NEXUS-CONNECTORS-54-20261208"
     ],
     "reference_review_complete": false,
-    "latest_code_checkpoint": "9561bd9de0ad2e0457d6917cc371b4527c214fe8",
+    "latest_code_checkpoint": "71f774799d2015585cf25b3b811d810d235de854",
     "reference_review_progress": {
       "original_reference_rows": 88,
       "adjudicated": 47,
@@ -6516,11 +6516,11 @@
         "necessary_test": "Adaptar los efectos de documentos al CommandService/ActionExecutor existente, enlazando contexto, cancelación, postcondición y UNKNOWN. Auditar las demás familias con escrituras directas.",
         "correct_status": "PARTIAL",
         "implementation_update": {
-          "commit": "9561bd9de0ad2e0457d6917cc371b4527c214fe8",
-          "behavior": "El comando axx.document.create reutiliza FileArtifactTool 1.3 y CommandService: siete formatos, aprobación, journal, SHA256, identidad de creación y compensación. Modelo sin approved_steps, doc.studio requiere aprobación y planes históricos usan política vigente. Falta conectar la ruta directa de Nexus a TaskGraph/admisión contextual común.",
+          "commit": "71f774799d2015585cf25b3b811d810d235de854",
+          "behavior": "doc.studio usa axx.document.create, CommandService y ActionExecutor existentes con ownership y admisión SQLite atómica de plan/revisión/hash/contexto, cancelación y caducidad. UNKNOWN no se repite; revocación posterior conserva recibo conocido. I-022 permanece PARTIAL: otras familias de mutación aún requieren la misma convergencia (por ejemplo Time Machine).",
           "evidence_ids": [
-            "GENESIS-DOCUMENT-COMMON-AUTHORITY",
-            "GENESIS-NEXUS-NO-MODEL-APPROVAL"
+            "GENESIS-NEXUS-DOCUMENT-ADMISSION",
+            "GENESIS-DOCUMENT-UNIFIED-REGRESSION"
           ],
           "status": "PARTIAL"
         },

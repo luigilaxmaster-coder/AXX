@@ -4,7 +4,7 @@
   "audited_at": "2026-12-10T14:33:52+00:00",
   "summary": "Revisión independiente activa. {'VERIFIED_INTEGRATION': 93, 'PARTIAL': 160, 'UNSUPPORTED': 3}. I-022 conserva brecha reproducida en doc.studio.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Conectar doc.studio al journal y admisión atómica comunes, validar contexto/revocación y continuar las 41 referencias pendientes.",
+  "next_action": "Continuar 41 referencias pendientes y consumidores F-010/F-021; reconstruir backend y validar Companion al siguiente checkpoint integrado. No reutilizar binario 48a5741 como aceptación de código posterior.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -5548,7 +5548,8 @@
         "backend/tests/test_delivery_contract.py",
         "backend/tests/test_internal_closure_step5.py#test_i022_single_authority_action_execution_and_no_bypass",
         "backend/tests/test_document_command_authority.py",
-        "backend/tests/test_nexus_cognitive_runtime.py#test_model_cannot_approve_its_own_nexus_document_steps"
+        "backend/tests/test_nexus_cognitive_runtime.py#test_model_cannot_approve_its_own_nexus_document_steps",
+        "backend/tests/test_nexus_document_admission.py"
       ],
       "evidence_refs": [
         "G01-CORE",
@@ -5562,10 +5563,12 @@
         "GPT62-CLAIM-LIVE",
         "GENESIS-I022-DOCUMENT-AUTHORITY-GAP",
         "GENESIS-DOCUMENT-COMMON-AUTHORITY",
-        "GENESIS-NEXUS-NO-MODEL-APPROVAL"
+        "GENESIS-NEXUS-NO-MODEL-APPROVAL",
+        "GENESIS-NEXUS-DOCUMENT-ADMISSION",
+        "GENESIS-DOCUMENT-UNIFIED-REGRESSION"
       ],
       "dependencies": [],
-      "finding": "El comando axx.document.create reutiliza FileArtifactTool 1.3 y CommandService: siete formatos, aprobación, journal, SHA256, identidad de creación y compensación. Modelo sin approved_steps, doc.studio requiere aprobación y planes históricos usan política vigente. Falta conectar la ruta directa de Nexus a TaskGraph/admisión contextual común.",
+      "finding": "doc.studio usa axx.document.create, CommandService y ActionExecutor existentes con ownership y admisión SQLite atómica de plan/revisión/hash/contexto, cancelación y caducidad. UNKNOWN no se repite; revocación posterior conserva recibo conocido. I-022 permanece PARTIAL: otras familias de mutación aún requieren la misma convergencia (por ejemplo Time Machine).",
       "permission_boundary": "El adaptador opera tras admisión y las postcondiciones se comprueban por separado.",
       "gap": "Admisión de Acts y executor común conservan pruebas previas. Nexus doc.studio crea un archivo con CommandService presente sin llamar prepare ni execute. Sus efectos directos no están en el mismo journal/fencing y postcondiciones independientes.",
       "next_step": "Adaptar los efectos de documentos al CommandService/ActionExecutor existente, enlazando contexto, cancelación, postcondición y UNKNOWN. Auditar las demás familias con escrituras directas.",

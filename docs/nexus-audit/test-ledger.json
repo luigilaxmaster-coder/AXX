@@ -2347,6 +2347,32 @@
       "log_ref": "build/nexus-gpt62/nexus-model-approval.log",
       "log_sha256": "dfe515318a928de5705a338c5514b3f4edd5ada29c3871511fbf1f25d11ab7f0",
       "limitations": "Source fixtures including a malicious model approval list and a stored legacy plan. No model can self-approve. Native and universal quality remain separate."
+    },
+    {
+      "id": "GENESIS-NEXUS-DOCUMENT-ADMISSION",
+      "commit": "71f774799d2015585cf25b3b811d810d235de854",
+      "status": "PASS",
+      "level": "SOURCE_REAL_LOCAL_WINDOWS_FILES_AND_DETERMINISTIC_BARRIERS",
+      "command": "python -m unittest backend.tests.test_nexus_document_admission backend.tests.test_nexus_cognitive_runtime backend.tests.test_cross_domain_workflows_ag backend.tests.test_nexus_holdout_generalization backend.tests.test_document_command_authority",
+      "counts": {
+        "ran": 37
+      },
+      "log_ref": "build/nexus-gpt62/nexus-document-admission-checkpoint.log",
+      "log_sha256": "a14acaaf3a7b12de0335f588a5c955847b484955f1b0a7bfbc7bf0e34ee08e90",
+      "limitations": "No installed UI/provider/physical acceptance. Existing seven-format writer. Pre-admission revoke/cancel/expiry/context retire/tamper deny; post-admission revoke preserves known receipt; UNKNOWN recovery does not repeat; aliases, running/revision CAS and close tested."
+    },
+    {
+      "id": "GENESIS-DOCUMENT-UNIFIED-REGRESSION",
+      "commit": "71f774799d2015585cf25b3b811d810d235de854",
+      "status": "PASS",
+      "level": "SOURCE_REAL_LOCAL_WINDOWS_FILES_AND_DETERMINISTIC_BARRIERS",
+      "command": "python -m unittest backend.tests.test_unified_execution",
+      "counts": {
+        "ran": 10
+      },
+      "log_ref": "build/nexus-gpt62/document-admission-unified-regression.log",
+      "log_sha256": "860ce742204782a68b6eb08af0d5423a2bed4d20158e8ca641e8d453f036ee34",
+      "limitations": "No installed UI/provider/physical acceptance. Existing seven-format writer. Pre-admission revoke/cancel/expiry/context retire/tamper deny; post-admission revoke preserves known receipt; UNKNOWN recovery does not repeat; aliases, running/revision CAS and close tested."
     }
   ]
 }
