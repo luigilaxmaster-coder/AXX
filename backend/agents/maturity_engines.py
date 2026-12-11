@@ -15,6 +15,7 @@ import datetime as dt
 from decimal import Decimal
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import sqlite3
@@ -366,25 +367,32 @@ class FunctionalMaturityManager:
 
     # ---- F-025 / F-026: Weather & News Grounding ----
     def parse_weather_payload(self, payload: dict[str, Any], *, location: str, max_age_seconds: int = 3600) -> dict[str, Any]:
+        if type(max_age_seconds) is not int or max_age_seconds <= 0:
+            raise ValueError('Weather freshness limit must be a positive number of seconds')
         cur = payload.get('current') or payload.get('current_weather') or {}
-        obs_time = cur.get('time') or _utc_iso()
+        obs_time = cur.get('time')
         age_seconds = None
-        stale = False
+        freshness = 'missing_timestamp' if not obs_time else 'invalid_timestamp'
         try:
-            obs_dt = dt.datetime.fromisoformat(str(obs_time).replace('Z', '+00:00'))
+            obs_dt = dt.datetime.fromisoformat(obs_time.replace('Z', '+00:00'))
             if obs_dt.tzinfo is None:
                 obs_dt = obs_dt.replace(tzinfo=dt.timezone.utc)
-            age_seconds = max(0.0, round((dt.datetime.now(dt.timezone.utc) - obs_dt).total_seconds(), 1))
-            stale = age_seconds > max_age_seconds
-        except ValueError:
-            stale = True
+            age = (dt.datetime.now(dt.timezone.utc) - obs_dt).total_seconds()
+            age_seconds = round(age, 1)
+            freshness = 'future_timestamp' if age < -300 else 'stale' if age > max_age_seconds else 'fresh'
+        except (ValueError, TypeError, AttributeError):
+            pass
+        temperature = cur.get('temperature_2m', cur.get('temperature'))
+        valid_temperature = type(temperature) in (int, float) and math.isfinite(temperature)
         return {
+            'ok': freshness == 'fresh' and valid_temperature,
             'location': location,
-            'temperature_c': cur.get('temperature_2m', cur.get('temperature')),
+            'temperature_c': temperature if valid_temperature else None,
             'wind_kmh': cur.get('wind_speed_10m', cur.get('windspeed')),
             'observed_at': obs_time,
             'age_seconds': age_seconds,
-            'stale': stale,
+            'stale': freshness != 'fresh',
+            'freshness_status': freshness,
             'source': payload.get('source', 'open-meteo'),
             'units_explicit': True,
         }
@@ -402,10 +410,13 @@ class FunctionalMaturityManager:
     ) -> dict[str, Any]:
         """Fetch grounded weather telemetry via official Open-Meteo HTTPS API with SSRF guards and freshness checks."""
         import urllib.parse
+        if (not math.isfinite(latitude) or not -90 <= latitude <= 90
+                or not math.isfinite(longitude) or not -180 <= longitude <= 180):
+            raise ValueError('Weather coordinates are outside the geographic range')
         url = (
             'https://api.open-meteo.com/v1/forecast'
             f'?latitude={float(latitude):.4f}&longitude={float(longitude):.4f}'
-            '&current=temperature_2m,wind_speed_10m&timezone=UTC'
+            '&current=temperature_2m,wind_speed_10m&timezone=UTC&temperature_unit=celsius&wind_speed_unit=kmh'
         )
         if connectors is None:
             raise ValueError('SSRF-hardened ConnectorCatalogAndSDK instance is required for live weather fetch')
@@ -420,7 +431,6 @@ class FunctionalMaturityManager:
             parsed = self.parse_weather_payload(payload, location=location, max_age_seconds=max_age_seconds)
             parsed['provenance_url'] = res['final_url']
             parsed['fetched_at_utc'] = _utc_iso()
-            parsed['ok'] = parsed.get('temperature_c') is not None
             return parsed
         except Exception as exc:
             return {

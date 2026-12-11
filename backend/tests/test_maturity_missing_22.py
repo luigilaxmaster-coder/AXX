@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import os
+import datetime as dt
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 
@@ -29,6 +31,63 @@ class MaturityMissing22Tests(unittest.TestCase):
     def tearDown(self) -> None:
         self.rt.close()
         self.tmp.cleanup()
+
+    def test_weather_requires_a_fresh_observation_and_finite_temperature(self):
+        import json
+        now = dt.datetime.now(dt.timezone.utc)
+        cases = [
+            ({}, 'missing_timestamp', False),
+            ({'time': 'invalid'}, 'invalid_timestamp', False),
+            ({'time': (now - dt.timedelta(hours=2)).isoformat()}, 'stale', False),
+            ({'time': (now + dt.timedelta(hours=1)).isoformat()}, 'future_timestamp', False),
+            ({'time': now.isoformat()}, 'fresh', True),
+        ]
+        for fields, freshness, ok in cases:
+            with self.subTest(freshness=freshness):
+                response = self.mat.fetch_live_weather(
+                    latitude=18.4861, longitude=-69.9312, location='Santo Domingo',
+                    connectors=self.rt.connectors, resolve_dns=False,
+                    transport=lambda url, timeout: {'status': 200, 'headers': {},
+                        'body': json.dumps({'current': {'temperature_2m': 27.4, **fields}})},
+                )
+                self.assertEqual(response['ok'], ok, response)
+                self.assertEqual(response['freshness_status'], freshness)
+                self.assertEqual(response['observed_at'], fields.get('time'))
+        for value in (None, True, '27.4', float('nan'), float('inf')):
+            with self.subTest(temperature=value):
+                result = self.mat.parse_weather_payload(
+                    {'current': {'time': now.isoformat(), 'temperature_2m': value}}, location='test')
+                self.assertFalse(result['ok'])
+                self.assertIsNone(result['temperature_c'])
+        legacy = self.mat.parse_weather_payload(
+            {'current_weather': {'time': now.isoformat(), 'temperature': 0}}, location='test')
+        self.assertTrue(legacy['ok'])
+        with patch.object(self.rt.connectors, 'safe_http_fetch') as fetch:
+            with self.assertRaises(ValueError):
+                self.mat.fetch_live_weather(latitude=float('nan'), longitude=0,
+                                            location='test', connectors=self.rt.connectors)
+            fetch.assert_not_called()
+
+    def test_normal_chat_weather_tool_preserves_abstention_on_missing_timestamp(self):
+        import json
+        from backend.connect import chat_tools
+        _, tools = chat_tools.catalog(self.rt.command_service,
+            {'providers': [{'name': 'local', 'model': 'fixture', 'enabled': True, 'capabilities': ['tools']}]},
+            {'provider_name': 'local', 'model': 'fixture', 'selection_mode': 'manual'}, include_omnis=True)
+        with patch.object(self.rt.connectors, 'safe_http_fetch', return_value={
+                'body': json.dumps({'current': {'temperature_2m': 27.4}}),
+                'final_url': 'https://api.open-meteo.com/v1/forecast'}):
+            receipts = chat_tools.dispatch_batch(None, [{
+                'id': 'weather-call', 'type': 'function', 'function': {
+                    'name': 'axx_nexus_maturity_action',
+                    'arguments': json.dumps({'capability': 'weather', 'payload': {
+                        'latitude':18.4861, 'longitude':-69.9312, 'location':'Santo Domingo'}})}}],
+                tools, 'weather-turn', {'conversation_id':'weather-chat'},
+                commands=self.rt.command_service, omnis_runtime=self.rt)
+        output = receipts[0]['output']
+        self.assertFalse(output['ok'], receipts)
+        self.assertEqual(output['freshness_status'], 'missing_timestamp')
+        self.assertIsNone(output['observed_at'])
 
     def test_f006_model_comparison_zero_duplicate_effects(self) -> None:
         res = self.mat.compare_models(
@@ -238,7 +297,7 @@ class MaturityMissing22Tests(unittest.TestCase):
             location='Santo Domingo',
             connectors=self.rt.connectors,
             resolve_dns=False,
-            transport=lambda url, t: {'status': 200, 'headers': {}, 'body': json.dumps({'current': {'time': '2026-12-08T00:00Z', 'temperature_2m': 27.4, 'wind_speed_10m': 11.2}})},
+            transport=lambda url, t: {'status': 200, 'headers': {}, 'body': json.dumps({'current': {'time': dt.datetime.now(dt.timezone.utc).isoformat(), 'temperature_2m': 27.4, 'wind_speed_10m': 11.2}})},
         )
         self.assertTrue(weather['ok'])
         self.assertEqual(weather['temperature_c'], 27.4)
