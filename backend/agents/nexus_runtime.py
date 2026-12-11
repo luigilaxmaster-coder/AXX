@@ -1072,7 +1072,8 @@ class NexusCognitiveRuntime:
                 source_paths=bindings.get('source_paths') or [],
                 allowed_roots=allowed_roots or None,
             )
-            return {'family': family, 'dispatched': False, 'verified': True, 'data': res}
+            return {'family': family, 'dispatched': False, 'verified': bool(res['findings']),
+                    'verification_scope': 'source_extraction_only_not_fact_or_summary', 'data': res}
 
         if family == 'data.reconcile':
             if bindings.get('quotes'):

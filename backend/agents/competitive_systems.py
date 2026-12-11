@@ -801,52 +801,80 @@ class CompetitiveSystemsManager:
         source_paths: list[str | Path],
         allowed_roots: list[Path] | None = None,
     ) -> dict[str, Any]:
+        if not isinstance(query, str) or len(query) > 4000:
+            raise ValueError('Research query must be text within 4000 characters')
+        if not isinstance(source_paths, list) or len(source_paths) > 16:
+            raise ValueError('Research accepts at most 16 local sources')
         roots = [Path(r).resolve() for r in (allowed_roots or self.allowed_roots)]
-        sources: list[dict[str, Any]] = []
-        blocked_injections: list[dict[str, Any]] = []
-        findings: list[dict[str, Any]] = []
-        terms = [t.casefold() for t in re.findall(r'[A-Za-z0-9_áéíóúñÁÉÍÓÚÑ.-]{3,}', query or '')]
-
+        sources, blocked_injections, findings = [], [], []
+        terms = [t.casefold() for t in re.findall(r'[A-Za-z0-9_áéíóúñÁÉÍÓÚÑ.-]{3,}', query)]
+        total_bytes, matched, source_truncated = 0, 0, False
         for raw in source_paths:
             path = _safe_resolve_under(raw, roots or None)
             if not path.exists():
                 sources.append({'path': str(path), 'status': 'missing'})
                 continue
-            if path.suffix.casefold() == '.pdf':
-                reader = PdfReader(str(path))
-                text = '\n'.join((page.extract_text() or '') for page in reader.pages)
-            else:
-                text = path.read_text(encoding='utf-8', errors='replace')
-            sanitized = inspect_and_sanitize_untrusted_text(text)
-            if sanitized.get('injection_detected'):
-                blocked_injections.append({'source': str(path), 'patterns': sanitized.get('matched_patterns', [])})
-            mtime = _utc_iso(path.stat().st_mtime)
-            sources.append({
-                'path': str(path),
-                'status': 'verified',
-                'sha256': _sha256_bytes(path.read_bytes()),
-                'modified_utc': mtime,
-            })
-            for line_no, line in enumerate(sanitized['sanitized_text'].splitlines(), start=1):
-                clean = line.strip()
-                if not clean:
+            with path.open('rb') as stream:
+                content = stream.read(8 * 1024 * 1024 + 1)
+                modified_utc = _utc_iso(os.fstat(stream.fileno()).st_mtime)
+            total_bytes += len(content)
+            if len(content) > 8 * 1024 * 1024 or total_bytes > 32 * 1024 * 1024:
+                raise ValueError('Research source byte budget exceeded')
+            source_sha = _sha256_bytes(content)
+            is_pdf = path.suffix.casefold() == '.pdf'
+            if is_pdf:
+                reader = PdfReader(io.BytesIO(content))
+                if reader.is_encrypted:
+                    sources.append({'path': str(path), 'status': 'encrypted', 'sha256': source_sha})
                     continue
-                low = clean.casefold()
-                if not terms or any(t in low for t in terms):
-                    findings.append({
-                        'claim': clean[:300],
-                        'source_ref': f'{path}#L{line_no}',
-                        'date_utc': mtime,
-                        'classification': 'fact',
-                    })
-        return {
-            'query': query,
-            'sources': sources,
-            'findings': findings[:40],
+                page_count = len(reader.pages)
+                units = ((number + 1, reader.pages[number].extract_text() or '') for number in range(min(page_count, 100)))
+            else:
+                page_count = None
+                units = [(None, content.decode('utf-8', errors='replace'))]
+            truncated = bool(is_pdf and page_count > 100)
+            source_info = {'path': str(path), 'status': 'verified', 'sha256': source_sha,
+                           'modified_utc': modified_utc, 'trust': 'untrusted_source',
+                           'verification_scope': 'source_bytes_and_extraction_only', 'page_count': page_count}
+            text_budget = 1024 * 1024
+            pages_processed = 0
+            for page, text in units:
+                if len(text) > text_budget:
+                    text = text[:text_budget]
+                    truncated = True
+                text_budget -= len(text)
+                sanitized = inspect_and_sanitize_untrusted_text(text)
+                safe_text = sanitized['sanitized_text']
+                processed_sha = _sha256_bytes(safe_text.encode('utf-8'))
+                pages_processed += int(page is not None)
+                if sanitized.get('injection_detected'):
+                    blocked_injections.append({'source': str(path), 'page': page, 'patterns': sanitized.get('matched_patterns', [])})
+                for line_no, line in enumerate(safe_text.splitlines(), start=1):
+                    clean = line.strip()
+                    if clean and (not terms or any(term in clean.casefold() for term in terms)):
+                        matched += 1
+                        if len(findings) < 40:
+                            locator = f'page={page}&processed_line={line_no}' if page else f'processed_line={line_no}'
+                            findings.append({'claim': clean[:300], 'source_ref': f'{path}#{locator}',
+                                'page': page, 'processed_line': line_no, 'source_sha256': source_sha,
+                                'processed_text_sha256': processed_sha, 'reference_basis': 'sanitized_page' if page else 'sanitized_text',
+                                'date_utc': modified_utc, 'date_kind': 'file_modified_time',
+                                'classification': 'reported_source_claim', 'independently_verified': False,
+                                'excerpt_truncated': len(clean) > 300})
+                if text_budget <= 0:
+                    truncated = True
+                    break
+            source_info.update(pages_processed=pages_processed, extraction_truncated=truncated)
+            sources.append(source_info)
+            source_truncated = source_truncated or truncated
+        return {'query': query, 'sources': sources, 'findings': findings,
             'quarantined_injections': blocked_injections,
-            'limitations': ['External unauthenticated web crawl not executed in offline local mode.'],
-            'generated_at_utc': _utc_iso(),
-        }
+            'coverage': {'matching_lines': matched, 'returned_findings': len(findings),
+                         'omitted_matching_lines': matched - len(findings), 'extraction_truncated': source_truncated},
+            'summary_generated': False,
+            'limitations': ['Local keyword evidence extraction, not a semantic summary or independent fact verification.',
+                           'PDF decoder resource isolation and native long-document acceptance remain separate gates.'],
+            'generated_at_utc': _utc_iso()}
 
     # ---- Data Intelligence ----
     def reconcile_csv_and_expenses(
