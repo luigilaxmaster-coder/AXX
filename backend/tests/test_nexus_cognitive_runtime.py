@@ -23,7 +23,7 @@ class NexusCognitiveRuntimeTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.work = Path(self.tmp.name)
         self.db_path = self.work / 'nexus_runtime.db'
-        self.executor = ActionExecutor(self.work / 'actions.db', workspace_root=self.work)
+        self.executor = ActionExecutor(self.db_path, workspace_root=self.work)
         self.commands = CommandService(self.executor)
         self.rt = EvolutionHttpRuntime(
             self.db_path,

@@ -22,7 +22,7 @@ class NexusHoldoutGeneralizationTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.work = Path(self.tmp.name)
-        self.executor = ActionExecutor(self.work / 'actions.db', workspace_root=self.work)
+        self.executor = ActionExecutor(self.work / 'holdout.db', workspace_root=self.work)
         self.commands = CommandService(self.executor)
         self.rt = EvolutionHttpRuntime(
             self.work / 'holdout.db',

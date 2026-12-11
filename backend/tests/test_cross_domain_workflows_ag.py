@@ -90,7 +90,7 @@ class CrossDomainWorkflowsAGTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.work = Path(self.tmp.name)
-        self.executor = ActionExecutor(self.work / 'actions.db', workspace_root=self.work)
+        self.executor = ActionExecutor(self.work / 'workflows.db', workspace_root=self.work)
         self.commands = CommandService(self.executor)
         self.rt = EvolutionHttpRuntime(
             self.work / 'workflows.db',

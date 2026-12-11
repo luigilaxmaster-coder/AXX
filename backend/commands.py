@@ -1104,9 +1104,12 @@ class CommandService:
                 or time.time() > review['expires_at'] or not hmac.compare_digest(review['plan_hash'], plan_hash)):
             raise ValueError('La revisión remota ya no coincide con la operación')
 
-    def execute(self, operation_id, approved=False, *, allow_parallel_read=False, _remote_claim=None):
+    def execute(self, operation_id, approved=False, *, allow_parallel_read=False, _remote_claim=None,
+                _validate_admission=None):
         if type(allow_parallel_read) is not bool:
             raise ValueError('allow_parallel_read debe ser booleano')
+        if _validate_admission is not None and (not callable(_validate_admission) or allow_parallel_read):
+            raise ValueError('La admisión atómica requiere ejecución serial y un validador interno')
         with self.lock:
             if allow_parallel_read:
                 prepared = self.get(operation_id)
@@ -1188,6 +1191,36 @@ class CommandService:
                             raise ActionExecutionError(str(exc)) from exc
                     args = (self.adapters[result['command_id']]['tool'], result['inputs'], action_id)
                     mode_args = {'delivery_mode': result['delivery_mode']} if result.get('delivery_mode') else {}
+                    if _validate_admission is not None:
+                        # The caller's authority and the command preparation are checked in
+                        # the SAME SQLite write transaction that claims executor admission.
+                        # Do not take service locks inside this callback: revocation writers
+                        # serialize through SQLite, rather than a pre-dispatch TOCTOU check.
+                        expected = {key: result.get(key) for key in (
+                            'command_id', 'inputs', 'conversation_id', 'memory_scope',
+                            'memory_context_id', 'memory_dependencies', 'delivery_mode', 'channel')}
+                        owner = 'command-' + hashlib.sha256(json.dumps(
+                            [operation_id, expected], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+                        def admit(db):
+                            row = db.execute('SELECT state,result_json,expires_at FROM command_runs WHERE operation_id=?',
+                                             (operation_id,)).fetchone()
+                            if not row:
+                                raise ValueError('COMMAND_ADMISSION_MISSING')
+                            durable = json.loads(row[1])
+                            if (row[0] != 'running' or durable.get('cancel_requested')
+                                    or time.time() >= row[2]
+                                    or {key: durable.get(key) for key in expected} != expected):
+                                raise ValueError('COMMAND_ADMISSION_CHANGED')
+                            if durable.get('conversation_id') is not None:
+                                from .agents.context import validate
+                                validate(db, durable['conversation_id'], {
+                                    'memory_scope': durable.get('memory_scope'),
+                                    'memory_context_id': durable.get('memory_context_id'),
+                                    'memory_dependencies': durable.get('memory_dependencies', [])})
+                            _validate_admission(db)
+
+                        mode_args.update(_task_owner=owner, _validate_admission=admit)
                     if allow_parallel_read:
                         action = self.executor.execute_action(*args, cancel_event=self.cancel_events[operation_id], allow_parallel_read=True, **mode_args)
                     else:
