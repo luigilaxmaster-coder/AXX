@@ -222,28 +222,9 @@ class FunctionalMaturityManager:
         return meta
 
     # ---- F-010 / F-012 / F-014 / F-015 / F-016: Communications Engine ----
-    def triage_inbox(self, messages: list[dict[str, Any]]) -> dict[str, Any]:
-        triaged: list[dict[str, Any]] = []
-        urgent_keywords = ('urgente', 'urgent', 'asap', 'outage', 'deadline', 'hoy', 'vencimiento', 'bloquer', 'blocker')
-        for msg in messages:
-            body = str(msg.get('body') or '')
-            san = inspect_and_sanitize_untrusted_text(body)
-            low = san['sanitized_text'].casefold()
-            signals = [word for word in urgent_keywords if re.search(r'\b' + re.escape(word) + r'\b', low)]
-            is_urgent = bool(signals)
-            triaged.append({
-                'message_id': msg.get('id') or f"msg-{uuid.uuid4().hex[:8]}",
-                'from': msg.get('from', 'unknown'),
-                'folder': msg.get('folder', 'inbox'),
-                'received_at': msg.get('date', 'undetermined'),
-                'urgent': is_urgent,
-                'urgency_label_kind': 'inference',
-                'urgency_signals': signals,
-                'summary': san['sanitized_text'][:200],
-                'injection_sanitized': san['injection_detected'],
-            })
-        urgent_count = sum(1 for m in triaged if m['urgent'])
-        return {'total': len(triaged), 'urgent_count': urgent_count, 'messages': triaged}
+    def triage_inbox(self, messages: list[dict[str, Any]], *, reply_brief: str | None = None) -> dict[str, Any]:
+        from backend.agents.correspondence import analyze
+        return analyze(messages, reply_brief=reply_brief)
 
     def draft_client_reply_or_renewal(
         self,

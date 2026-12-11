@@ -2868,7 +2868,8 @@ class EvolutionHTTP:
             self.handler._send_json(200, self.rt.nexus.maturity.disarm_camera())
             return True
         if path == '/axx-api/agents/v1/nexus/maturity/inbox/triage':
-            self.handler._send_json(200, self.rt.nexus.maturity.triage_inbox(body.get('messages') or []))
+            self.handler._send_json(200, self.rt.nexus.maturity.triage_inbox(body.get('messages') or [],
+                reply_brief=body.get('reply_brief')))
             return True
         if path == '/axx-api/agents/v1/nexus/maturity/calendar/create':
             res = self.rt.nexus.maturity.create_calendar_event(

@@ -856,7 +856,7 @@ def _execute_omnis_tool(
         cap = str(inputs.get('capability') or '')
         p = dict(inputs.get('payload') or {})
         if cap == 'triage_inbox':
-            out = mat.triage_inbox(p.get('messages') or [])
+            out = mat.triage_inbox(p.get('messages') or [], reply_brief=p.get('reply_brief'))
         elif cap == 'draft_client_reply':
             out = mat.draft_client_reply_or_renewal(
                 client_name=str(p.get('client_name') or 'Cliente'),
