@@ -1,29 +1,102 @@
-/* CSS fallback for all material levels. Must look correct without QuickLiquid. */
+/* Master Optical Material System — CSS fallback + specular bevels for all 10 canonical materials.
+ * Synthesizes OMOX/Sogaso smoked depth, PRYDA light-conducting edges, visionOS glass, and Apple HIG legibility.
+ */
 @layer axx.materials {
-  [data-material] { position: relative; isolation: isolate; }
-  [data-material="flat"] { background: var(--axx-surface); border: var(--axx-glass-edge); }
+  [data-material] {
+    position: relative;
+    isolation: isolate;
+    transition:
+      background-color var(--axx-dur-fast) var(--axx-ease-out),
+      border-color var(--axx-dur-fast) var(--axx-ease-out),
+      box-shadow var(--axx-dur-base) var(--axx-ease-out),
+      transform var(--axx-dur-instant) var(--axx-ease-spring);
+  }
+
+  [data-material="flat"] {
+    background: var(--axx-surface);
+    border: 1px solid var(--axx-line);
+    box-shadow: var(--axx-depth-1);
+  }
   [data-material="tint"] {
-    background: rgb(var(--axx-glass-tint) / .08);
-    border: var(--axx-glass-edge); box-shadow: var(--axx-specular);
+    background: rgb(var(--axx-glass-tint) / .09);
+    border: 1px solid var(--axx-line);
+    border-top-color: rgba(255, 255, 255, .20);
+    box-shadow: var(--axx-specular), var(--axx-depth-1);
   }
-  [data-material="glass"] {
-    background: linear-gradient(150deg, rgb(var(--axx-glass-tint) / .16), rgb(var(--axx-glass-tint) / .05));
-    border: var(--axx-glass-edge); box-shadow: var(--axx-specular), var(--axx-depth-2);
-    backdrop-filter: blur(var(--axx-glass-blur)) saturate(var(--axx-glass-saturate));
+  [data-material="glass"],
+  [data-material="optical-glass"] {
+    background:
+      radial-gradient(120% 70% at 50% -20%, rgba(188, 222, 255, .22), transparent 60%),
+      linear-gradient(155deg, rgba(188, 214, 240, .18), rgba(14, 21, 34, .56) 52%, rgba(10, 15, 25, .74));
+    border: 1px solid rgba(255, 255, 255, .16);
+    border-top-color: rgba(255, 255, 255, .36);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .26), inset 0 -1px 0 rgba(0, 0, 0, .35), var(--axx-depth-2);
+    backdrop-filter: blur(var(--axx-glass-blur, 24px)) saturate(175%) contrast(104%);
+    -webkit-backdrop-filter: blur(var(--axx-glass-blur, 24px)) saturate(175%) contrast(104%);
   }
-  [data-material="smoked"] {
-    background: linear-gradient(150deg, #0b111acc, #060a11ee);
-    border: var(--axx-glass-edge); box-shadow: var(--axx-specular), var(--axx-depth-2);
-    backdrop-filter: blur(26px) saturate(120%);
+  [data-material="smoked"],
+  [data-material="smoked-glass"] {
+    background:
+      radial-gradient(110% 65% at 50% -18%, rgba(154, 194, 236, .14), transparent 58%),
+      linear-gradient(160deg, rgba(16, 22, 34, .82), rgba(7, 11, 18, .92));
+    border: 1px solid rgba(255, 255, 255, .12);
+    border-top-color: rgba(255, 255, 255, .26);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 -1px 0 rgba(0, 0, 0, .48), var(--axx-depth-3);
+    backdrop-filter: blur(28px) saturate(145%);
+    -webkit-backdrop-filter: blur(28px) saturate(145%);
+  }
+  [data-material="frosted"] {
+    background: linear-gradient(155deg, rgba(206, 224, 244, .18), rgba(20, 28, 42, .62));
+    border: 1px solid rgba(255, 255, 255, .18);
+    border-top-color: rgba(255, 255, 255, .34);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .24), var(--axx-depth-2);
+    backdrop-filter: blur(32px) saturate(165%);
+    -webkit-backdrop-filter: blur(32px) saturate(165%);
   }
   [data-material="obsidian"] {
-    background: linear-gradient(150deg, #1a2533, #080d15 70%);
-    border: 1px solid #ffffff1f; box-shadow: var(--axx-specular), var(--axx-depth-3);
+    background:
+      radial-gradient(100% 60% at 50% -15%, rgba(130, 178, 235, .14), transparent 55%),
+      linear-gradient(155deg, #161f2e, #080c14 72%);
+    border: 1px solid rgba(255, 255, 255, .13);
+    border-top-color: rgba(255, 255, 255, .28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .20), inset 0 -1px 0 rgba(0, 0, 0, .55), var(--axx-depth-3);
   }
   [data-material="metallic"] {
-    background: linear-gradient(150deg, #8597aa, #36465a 30%, #9fb1c4 52%, #233142 76%, #71869b);
-    border: 1px solid #ffffff33; box-shadow: var(--axx-specular), var(--axx-depth-2);
+    background: linear-gradient(148deg, #9eb0c4, #415266 28%, #bacad9 52%, #283647 78%, #7e92a6);
+    border: 1px solid rgba(255, 255, 255, .36);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .52), var(--axx-depth-2);
     color: var(--axx-ink-inverse);
   }
+  [data-material="titanium"] {
+    background: linear-gradient(152deg, #323c4a, #1d242f 48%, #28313e 100%);
+    border: 1px solid rgba(214, 226, 240, .22);
+    border-top-color: rgba(235, 244, 255, .38);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .24), var(--axx-depth-2);
+  }
+  [data-material="matte"] {
+    background: linear-gradient(180deg, #161d28, #111722);
+    border: 1px solid rgba(255, 255, 255, .09);
+    box-shadow: var(--axx-depth-1);
+  }
+  [data-material="crystal"] {
+    background:
+      radial-gradient(90% 60% at 25% 0%, rgba(210, 238, 255, .28), transparent 55%),
+      linear-gradient(145deg, rgba(225, 242, 255, .14), rgba(160, 198, 245, .05));
+    border: 1px solid rgba(220, 240, 255, .28);
+    border-top-color: rgba(255, 255, 255, .52);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .40), var(--axx-depth-2);
+    backdrop-filter: blur(18px) saturate(210%) contrast(106%);
+    -webkit-backdrop-filter: blur(18px) saturate(210%) contrast(106%);
+  }
+  [data-material="outline"] {
+    background: rgba(12, 18, 28, .28);
+    border: 1.5px solid rgba(188, 214, 240, .34);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
+  }
+  [data-material="transparent"] {
+    background: rgba(255, 255, 255, .03);
+    border: 1px solid rgba(255, 255, 255, .08);
+  }
+
   [data-material-layer] { position: absolute; inset: 0; pointer-events: none; z-index: -1; }
 }

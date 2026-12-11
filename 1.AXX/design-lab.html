@@ -3,39 +3,133 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>AXX Design Lab — Visual Engineering Workbench</title>
+  <title>AXX Design Lab Master — Visual Engineering Studio</title>
   <link rel="stylesheet" href="styles/layers.css" />
   <style>
-    body { margin: 0; background: #070a11; color: #eef3fb; font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; min-height: 100dvh; }
-    .dl-shell { display: grid; grid-template-columns: 310px minmax(0, 1fr); min-height: 100dvh; }
-    @media (max-width: 860px) { .dl-shell { grid-template-columns: 1fr; } }
-    .dl-sidebar { padding: 18px; border-right: 1px solid rgba(255,255,255,.09); background: rgba(11,15,24,.92); display: flex; flex-direction: column; gap: 14px; overflow-y: auto; max-height: 100dvh; }
-    .dl-main { padding: 24px; display: grid; gap: 20px; align-content: start; background: radial-gradient(ellipse 60% 45% at 65% 20%, rgba(124,196,255,.14), transparent 60%), #070a11; overflow-y: auto; max-height: 100dvh; }
-    .dl-card { padding: 18px; border-radius: 20px; border: 1px solid rgba(255,255,255,.11); border-top-color: rgba(255,255,255,.24); background: rgba(15,20,31,.76); display: grid; gap: 12px; }
+    :root { --dl-bg: #05080f; --dl-pane: rgba(11,15,24,.94); --dl-line: rgba(255,255,255,.10); --dl-line-hi: rgba(255,255,255,.22); --dl-accent: #8ad4ff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--dl-bg); color: #eef3fb; font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; height: 100dvh; overflow: hidden; display: grid; grid-template-rows: 52px minmax(0, 1fr); }
+    .dl-topbar { display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--dl-line); background: rgba(8,12,20,.96); }
+    .dl-topbar-group { display: flex; align-items: center; gap: 6px; }
+    .dl-topbar-spacer { flex: 1; }
+    .dl-workbench { display: grid; grid-template-columns: 270px minmax(0, 1fr) 310px; min-height: 0; }
+    @media (max-width: 1024px) { .dl-workbench { grid-template-columns: 240px minmax(0, 1fr) 260px; } }
+    .dl-pane { padding: 14px; background: var(--dl-pane); overflow-y: auto; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+    .dl-pane-left { border-right: 1px solid var(--dl-line); }
+    .dl-pane-right { border-left: 1px solid var(--dl-line); }
+    .dl-section-title { font-size: 10px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #7e93ad; margin: 0 0 6px; }
+    .dl-canvas-wrap { position: relative; overflow: auto; padding: 22px; display: grid; place-items: center; min-height: 0;
+      background: radial-gradient(ellipse 65% 50% at 50% 25%, rgba(124,196,255,.14), transparent 62%), radial-gradient(circle at 80% 80%, rgba(184,156,255,.12), transparent 50%), radial-gradient(rgba(255,255,255,.06) 1px, transparent 1px), #060911;
+      background-size: 100% 100%, 100% 100%, 20px 20px, 100% 100%; }
+    .dl-viewport-frame { width: 100%; max-width: 980px; border-radius: 24px; border: 1px solid var(--dl-line-hi); background: rgba(10,15,24,.72); padding: 20px; display: grid; gap: 18px; transition: max-width 240ms cubic-bezier(.22,1,.36,1); box-shadow: 0 28px 72px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,255,255,.16); }
+    .dl-viewport-frame[data-viewport="compact"] { max-width: 480px; }
+    .dl-viewport-frame[data-viewport="mobile"] { max-width: 390px; }
+    .dl-selectable { position: relative; cursor: pointer; outline: 2px solid transparent; outline-offset: 3px; transition: outline-color 140ms ease; }
+    .dl-selectable[data-selected="true"] { outline-color: var(--dl-accent); box-shadow: 0 0 0 6px rgba(138,212,255,.12); }
+    .dl-selectable[data-selected="true"]::after { content: attr(data-label); position: absolute; top: -22px; left: 0; padding: 1px 7px; border-radius: 6px; background: var(--dl-accent); color: #05101c; font: 600 10px/1.4 ui-monospace, Consolas, monospace; pointer-events: none; white-space: nowrap; }
+    .dl-stage-hero { position: relative; padding: 22px; border-radius: 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px;
+      background: radial-gradient(circle at 20% 20%, rgba(124,196,255,.28), transparent 48%), radial-gradient(circle at 80% 80%, rgba(184,156,255,.24), transparent 48%), repeating-linear-gradient(45deg, rgba(255,255,255,.03) 0 12px, transparent 12px 24px), #0c121e; border: 1px solid var(--dl-line); }
+    .dl-glass-card { padding: 18px 22px; border-radius: 20px; min-width: 240px; display: grid; gap: 6px; }
     .dl-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    .dl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-    .dl-stage { position: relative; min-height: 220px; border-radius: 18px; border: 1px solid rgba(255,255,255,.1); padding: 22px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: center;
-      background: radial-gradient(circle at 22% 28%, rgba(124,196,255,.32), transparent 45%), radial-gradient(circle at 78% 74%, rgba(184,156,255,.28), transparent 45%), repeating-linear-gradient(45deg, rgba(255,255,255,.03) 0 12px, transparent 12px 24px), #0c121e; }
-    .dl-glass-sample { min-width: 190px; padding: 18px; border-radius: 20px; border: 1px solid rgba(255,255,255,.18); display: grid; gap: 6px; }
-    .dl-field { display: grid; gap: 4px; font-size: 12px; color: #a7b6cb; }
-    .dl-field select, .dl-field input { min-height: 36px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14); background: rgba(8,12,20,.78); color: #eef3fb; padding: 6px 10px; font: inherit; }
-    .dl-log { font: 11.5px/1.55 ui-monospace, Consolas, monospace; background: rgba(5,8,14,.85); border: 1px solid rgba(255,255,255,.09); border-radius: 12px; padding: 12px; margin: 0; max-height: 240px; overflow: auto; white-space: pre-wrap; }
-    .dl-radial-stage { position: relative; width: 240px; height: 240px; border-radius: 50%; border: 1px dashed rgba(255,255,255,.16); display: grid; place-items: center; }
-    .dl-radial-node { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+    .dl-col { display: grid; gap: 8px; }
+    .dl-field { display: grid; gap: 4px; font-size: 11.5px; color: #9fb2c8; }
+    .dl-field select, .dl-field input, .dl-field textarea { min-height: 34px; border-radius: 9px; border: 1px solid rgba(255,255,255,.14); background: rgba(6,10,18,.82); color: #eef3fb; padding: 6px 9px; font: inherit; font-size: 12px; }
+    .dl-preset-btn { width: 100%; text-align: left; justify-content: space-between; min-height: 36px; padding: 6px 10px; }
+    .dl-radial-stage { position: relative; width: 228px; height: 228px; border-radius: 50%; border: 1px dashed rgba(255,255,255,.16); display: grid; place-items: center; margin: 0 auto; }
+    .dl-radial-node { position: absolute; left: 50%; top: 50%; }
+    .dl-log { font: 11px/1.5 ui-monospace, Consolas, monospace; background: rgba(4,7,13,.88); border: 1px solid var(--dl-line); border-radius: 10px; padding: 10px; margin: 0; max-height: 170px; overflow: auto; white-space: pre-wrap; color: #c8daf0; }
+    .dl-btn-sm { min-height: 30px; padding: 4px 10px; font-size: 11.5px; }
   </style>
 </head>
 <body>
-  <div class="dl-shell" id="axx-design-lab">
-    <aside class="dl-sidebar" data-axx-scroll>
-      <div>
-        <span class="axx-badge" data-tone="accent">AXX DESIGN LAB · F7–F14</span>
-        <h1 style="margin:8px 0 4px;font-size:20px;font-weight:600;">Visual Engineering</h1>
-        <p style="margin:0;font-size:12px;color:#93a4bc;">Catálogo determinista de componentes reales de producción. Sin dependencia de IA.</p>
+  <header class="dl-topbar">
+    <span class="axx-badge" data-tone="accent">AXX DESIGN LAB MASTER</span>
+    <span class="axx-badge" data-tone="mint" id="dl-optics-status">OPTICS: READY</span>
+    <div class="dl-topbar-spacer"></div>
+    <div class="dl-topbar-group" role="group" aria-label="Resolución de vista previa">
+      <button type="button" class="axx-chip dl-btn-sm" data-vp="desktop" aria-selected="true">Desktop</button>
+      <button type="button" class="axx-chip dl-btn-sm" data-vp="compact" aria-selected="false">Compact</button>
+      <button type="button" class="axx-chip dl-btn-sm" data-vp="mobile" aria-selected="false">Mobile</button>
+    </div>
+    <div class="dl-topbar-group">
+      <button type="button" class="axx-chip dl-btn-sm" id="dl-compare" aria-pressed="false">Antes / Después</button>
+      <button type="button" class="axx-chip dl-btn-sm" id="dl-undo">Deshacer</button>
+      <button type="button" class="axx-chip dl-btn-sm" id="dl-redo">Rehacer</button>
+      <button type="button" class="axx-chip dl-btn-sm" id="dl-apply-axx" aria-selected="true">Aplicar a AXX</button>
+      <button type="button" class="axx-chip dl-btn-sm" id="dl-run-gates">Validar Gates</button>
+    </div>
+  </header>
+
+  <div class="dl-workbench" id="axx-design-lab">
+    <!-- LEFT PANE: Presets, Surface Library & Icon Import -->
+    <aside class="dl-pane dl-pane-left" data-axx-scroll>
+      <div class="dl-col">
+        <p class="dl-section-title">Recetas Visuales (Model-Independent)</p>
+        <div class="dl-col" id="dl-preset-list"></div>
       </div>
-      <label class="dl-field">Tema
+      <div class="dl-col">
+        <p class="dl-section-title">Superficies en Canvas</p>
+        <div class="dl-col" id="dl-layer-list"></div>
+      </div>
+      <div class="dl-col">
+        <p class="dl-section-title">Bibliotecas de Iconos (F10)</p>
+        <div class="dl-row">
+          <button type="button" class="axx-chip dl-btn-sm" id="dl-load-lucide">Cargar Lucide</button>
+          <span class="axx-badge" id="dl-icon-count">ICONS: 0</span>
+        </div>
+        <label class="dl-field">Importar SVG sanitizado
+          <textarea id="dl-svg-input" rows="2" placeholder='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>'></textarea>
+        </label>
+        <button type="button" class="axx-chip dl-btn-sm" id="dl-svg-import">Importar SVG seguro</button>
+      </div>
+    </aside>
+
+    <!-- CENTER PANE: Interactive Spatial Canvas -->
+    <main class="dl-canvas-wrap" data-axx-scroll>
+      <div class="dl-viewport-frame" id="dl-viewport" data-viewport="desktop">
+        <section class="dl-stage-hero">
+          <div class="dl-glass-card dl-selectable" id="dl-sample-card" data-target-id="hero-card" data-label="Hero Surface" data-selected="true">
+            <div class="dl-row" style="justify-content:space-between;">
+              <span class="axx-badge" data-tone="accent">LIVE LENS</span>
+              <span class="axx-badge" id="dl-contrast-badge">AA 15.8:1</span>
+            </div>
+            <strong style="font-size:17px;">Superficie Óptica Real</strong>
+            <span class="axx-metric" style="font-size:28px;font-weight:600;letter-spacing:-.02em;">97.4%</span>
+            <small style="color:#a9bbd1;">QuickLiquid 0.2.0 · Refracción + Specular Rim</small>
+          </div>
+          <div class="dl-row" id="dl-button-catalog" aria-label="Catálogo editable de botones"></div>
+        </section>
+
+        <section class="dl-row" style="align-items:center;justify-content:space-between;gap:20px;">
+          <div class="dl-radial-stage dl-selectable" id="dl-radial-stage" data-target-id="radial-menu" data-label="Radial Menu" role="group" aria-label="Menú radial editable"></div>
+          <div class="dl-col" style="flex:1;min-width:220px;">
+            <p class="dl-section-title">Matriz de Estados (Click-to-Test)</p>
+            <div class="dl-row">
+              <button type="button" class="axx-chip">Default</button>
+              <button type="button" class="axx-chip" aria-selected="true">Selected</button>
+              <button type="button" class="axx-chip" data-state="loading">Loading</button>
+              <button type="button" class="axx-chip" data-state="error">Error</button>
+              <button type="button" class="axx-chip" disabled>Disabled</button>
+            </div>
+            <div class="dl-row">
+              <input class="axx-field" value="Campo válido" aria-label="Campo válido" style="flex:1;min-width:120px;" />
+              <input class="axx-field" value="Campo inválido" aria-invalid="true" aria-label="Campo inválido" style="flex:1;min-width:120px;" />
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- RIGHT PANE: Real Per-Element Property Inspector -->
+    <aside class="dl-pane dl-pane-right" data-axx-scroll>
+      <div class="dl-col">
+        <p class="dl-section-title">Inspector de Propiedades</p>
+        <strong id="dl-selected-title" style="font-size:14px;">Hero Surface</strong>
+      </div>
+      <label class="dl-field">Tema Global
         <select id="dl-theme"><option value="dark">Oscuro (Obsidian)</option><option value="light">Claro (Ceramic)</option></select>
       </label>
-      <label class="dl-field">Material óptico (QuickLiquid)
+      <label class="dl-field">Material Óptico (QuickLiquid)
         <select id="dl-material">
           <option value="optical-glass">optical-glass</option>
           <option value="smoked-glass">smoked-glass</option>
@@ -49,16 +143,36 @@
           <option value="transparent">transparent</option>
         </select>
       </label>
-      <label class="dl-field">Forma de botón (F12)
+      <label class="dl-field">Forma de Botón (Sincronizada)
         <select id="dl-shape">
-          <option value="circle">circle</option>
           <option value="squircle">squircle</option>
+          <option value="circle">circle</option>
           <option value="hexagon">hexagon</option>
           <option value="capsule">capsule</option>
           <option value="organic">organic</option>
         </select>
       </label>
-      <label class="dl-field">Perfil contextual (F14)
+      <label class="dl-field">Icono del elemento seleccionado (iconId ≠ actionId)
+        <select id="dl-icon-select"></select>
+      </label>
+      <label class="dl-field">Tamaño de botón (<span id="dl-size-out">48px</span>)
+        <input id="dl-size" type="range" min="40" max="64" step="2" value="48" />
+      </label>
+      <label class="dl-field">Radio del Menú Radial (<span id="dl-radial-out">84px</span>)
+        <input id="dl-radial-radius" type="range" min="64" max="110" step="2" value="84" />
+      </label>
+      <label class="dl-field">Acento Cromático
+        <input id="dl-accent" type="color" value="#8ad4ff" />
+      </label>
+      <label class="dl-field">Movimiento (F13)
+        <select id="dl-motion-preset">
+          <option value="spring">spring</option>
+          <option value="snappy">snappy</option>
+          <option value="gentle">gentle</option>
+          <option value="reduced">reduced</option>
+        </select>
+      </label>
+      <label class="dl-field">Perfil Contextual (F14)
         <select id="dl-profile">
           <option value="default">default</option>
           <option value="coding">coding</option>
@@ -68,56 +182,12 @@
         </select>
       </label>
       <div class="dl-row">
-        <button type="button" class="axx-chip" id="dl-compare" aria-pressed="false">Antes / Después</button>
-        <button type="button" class="axx-chip" id="dl-motion-test">Probar Motion</button>
-        <button type="button" class="axx-chip" id="dl-run-gates">Validar Gates</button>
-        <button type="button" class="axx-chip" id="dl-export">Exportar JSON</button>
-        <button type="button" class="axx-chip" id="dl-rollback">Rollback</button>
+        <button type="button" class="axx-chip dl-btn-sm" id="dl-motion-test">Probar Motion</button>
+        <button type="button" class="axx-chip dl-btn-sm" id="dl-export">Exportar JSON</button>
+        <button type="button" class="axx-chip dl-btn-sm" id="dl-rollback">Rollback</button>
       </div>
-      <pre class="dl-log" id="dl-output" aria-live="polite">Listo para validación determinista.</pre>
+      <pre class="dl-log" id="dl-output" aria-live="polite">Inspector listo.</pre>
     </aside>
-
-    <main class="dl-main" data-axx-scroll>
-      <section class="dl-card">
-        <div class="dl-row" style="justify-content:space-between;">
-          <strong>1. Optical Material &amp; Button Studio (Axx.materials + QuickLiquid 0.2.0)</strong>
-          <span class="axx-badge" data-tone="mint" id="dl-optics-status">OPTICS: READY</span>
-        </div>
-        <div class="dl-stage" id="dl-stage">
-          <div class="dl-glass-sample" id="dl-sample-card">
-            <span class="axx-badge" data-tone="accent">LIVE LENS</span>
-            <strong style="font-size:16px;">Superficie Óptica Real</strong>
-            <span class="axx-metric" style="font-size:26px;font-weight:600;">97.4%</span>
-            <small style="color:#a9bbd1;">Refracción local + contraste WCAG AA</small>
-          </div>
-          <div class="dl-row" id="dl-button-catalog"></div>
-        </div>
-      </section>
-
-      <section class="dl-card">
-        <div class="dl-row" style="justify-content:space-between;">
-          <strong>2. Icon Registry (F10) &amp; Radial Menu Designer (F11)</strong>
-          <span class="axx-badge" id="dl-icon-count">ICONS: 0</span>
-        </div>
-        <div class="dl-row" style="align-items:center;gap:24px;">
-          <div class="dl-radial-stage" id="dl-radial-stage" role="group" aria-label="Vista previa menú radial"></div>
-          <div class="dl-row" id="dl-icon-grid" style="flex:1;"></div>
-        </div>
-      </section>
-
-      <section class="dl-card">
-        <strong>3. State Matrix (Default / Hover / Active / Focus / Loading / Error / Disabled)</strong>
-        <div class="dl-row">
-          <button type="button" class="axx-chip">Default</button>
-          <button type="button" class="axx-chip" aria-selected="true">Selected</button>
-          <button type="button" class="axx-chip" data-state="loading">Loading</button>
-          <button type="button" class="axx-chip" data-state="error">Error</button>
-          <button type="button" class="axx-chip" disabled>Disabled</button>
-          <input class="axx-field" value="Campo válido" aria-label="Campo válido" />
-          <input class="axx-field" value="Campo inválido" aria-invalid="true" aria-label="Campo inválido" />
-        </div>
-      </section>
-    </main>
   </div>
 
   <script src="scripts/graphics-resource-manager.js"></script>

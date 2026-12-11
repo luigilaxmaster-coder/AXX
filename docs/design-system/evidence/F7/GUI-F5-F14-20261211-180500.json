@@ -1,0 +1,32 @@
+{
+  "surface_id": "axx-desktop+design-lab",
+  "timestamp": "20261211-180500",
+  "status": "PASS",
+  "pageErrors": [],
+  "externalRequests": [],
+  "axx_report": {
+    "F9_prefs": true,
+    "F10_icons": true,
+    "F11_radial": true,
+    "F12_buttonStudio": true,
+    "F13_motionStudio": true,
+    "F14_profiles": true,
+    "hysteresisSwitches": 2
+  },
+  "design_lab_report": {
+    "GUI": true,
+    "MAT": true,
+    "MOT": true,
+    "PER": true,
+    "ACC": true,
+    "F10_sanitizer": true,
+    "F11_radial_no_overlap": true,
+    "F14_hysteresis_max1": true,
+    "shapeMatchesDom": true,
+    "switchesIn2s": 2
+  },
+  "artifacts": {
+    "design_lab_png": "docs\\design-system\\evidence\\F7\\design-lab.png",
+    "design_lab_png_sha256": "36231ad48057f19187a659aa81343e3654450414fd52dc12a3a2dc52113b611a"
+  }
+}
