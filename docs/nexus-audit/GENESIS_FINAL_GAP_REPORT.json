@@ -44,8 +44,8 @@
   ],
   "summary": {
     "total_requirements": 256,
-    "verified_integration": 87,
-    "partial": 166,
+    "verified_integration": 88,
+    "partial": 165,
     "missing": 0,
     "unsupported": 3,
     "unassessed": 0,
@@ -56,7 +56,7 @@
       "INTERNAL_INTEGRATION_REQUIRED": 29,
       "PHYSICAL_DEVICE_REQUIRED": 29,
       "EXTERNAL_AUTH_REQUIRED": 77,
-      "INTERNAL_IMPLEMENTATION_REQUIRED": 11,
+      "INTERNAL_IMPLEMENTATION_REQUIRED": 10,
       "AUTOMATED_TEST_REQUIRED": 3,
       "QUALITY_IMPROVEMENT_REQUIRED": 5,
       "NATIVE_EXECUTION_REQUIRED": 1,
@@ -4495,50 +4495,6 @@
       "unsupported_evidence_refs_at_baseline": [],
       "next_executable_action": "Physical USB/LAN pairing, camera/mic streaming, and end-to-end prompt/input test on physical Android device with `app-debug.apk`.",
       "inherited_internal_code_status": "COMPLETE"
-    },
-    {
-      "requirement_id": "K-019",
-      "group": "cognicion",
-      "title": "Observability Engine",
-      "acceptance_surface": "AXX Core",
-      "overall_status": "PARTIAL",
-      "status": "PARTIAL",
-      "blocker_category": "INTERNAL_IMPLEMENTATION_REQUIRED",
-      "transport_stage_status": "VERIFIED_INTEGRATION",
-      "acquisition_stage_status": "VERIFIED_INTEGRATION",
-      "processing_stage_status": "VERIFIED_INTEGRATION",
-      "internal_code_status": "PARTIAL",
-      "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
-      "runtime_wiring_status": "WIRED",
-      "local_verification_status": "REPRODUCED_BEHAVIOR_GAP",
-      "hardware_acceptance_status": "PASSED_ON_HOST",
-      "existing_code": [
-        "backend/inference/adapter.py",
-        "backend/agents/nexus_runtime.py",
-        "backend/agents/http_api.py",
-        "backend/agents/platform_governance.py#PlatformGovernanceManager.collect_runtime_diagnostics",
-        "backend/agents/http_api.py#/axx-api/agents/v1/nexus/diagnostics"
-      ],
-      "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime / CommandService / UI suites",
-      "demonstrated_behavior": "El getMessage global redacta el mensaje pero no Formatter.formatException: una excepción con credencial efímera se conserva sin redactar. Candidato aislado de redacción final validado, todavía no aplicado durante build fijo.",
-      "functional_gap": "El getMessage global redacta el mensaje pero no Formatter.formatException: una excepción con credencial efímera se conserva sin redactar. Candidato aislado de redacción final validado, todavía no aplicado durante build fijo.",
-      "pending_test": "Aplicar candidato seguro al límite final de logging, cubrir excepciones encadenadas/extra/stack sin perder correlación; verificar y completar trace del consumidor Nexus.",
-      "concrete_external_dependency": "None",
-      "automatable_alternative": "N/A",
-      "blocker_evidence": "Verified on host after final edits.",
-      "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
-      "original_acceptance_criteria": "Trazas, logs redactados, métricas y diagnósticos correlacionados.",
-      "audit_level": "STRUCTURAL_REVIEW",
-      "verification_commit": null,
-      "test_commands": [],
-      "evidence_refs": [
-        "docs/nexus-audit/evidence/k019-exception-redaction-gap.json"
-      ],
-      "unsupported_evidence_refs_at_baseline": [
-        "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-CLOSURE-20261208"
-      ],
-      "next_executable_action": "Preserved as VERIFIED_INTEGRATION in final delivery bundle."
     },
     {
       "requirement_id": "K-020",
@@ -13480,16 +13436,16 @@
       "group": "cognicion",
       "title": "Observability Engine",
       "acceptance_surface": "AXX Core",
-      "overall_status": "PARTIAL",
-      "status": "PARTIAL",
-      "blocker_category": "INTERNAL_IMPLEMENTATION_REQUIRED",
+      "overall_status": "VERIFIED_INTEGRATION",
+      "status": "VERIFIED_INTEGRATION",
+      "blocker_category": "NONE",
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
-      "internal_code_status": "PARTIAL",
+      "internal_code_status": "COMPLETE",
       "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
       "runtime_wiring_status": "WIRED",
-      "local_verification_status": "REPRODUCED_BEHAVIOR_GAP",
+      "local_verification_status": "PASS_LOCAL_CONSUMER",
       "hardware_acceptance_status": "PASSED_ON_HOST",
       "existing_code": [
         "backend/inference/adapter.py",
@@ -13499,9 +13455,9 @@
         "backend/agents/http_api.py#/axx-api/agents/v1/nexus/diagnostics"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime / CommandService / UI suites",
-      "demonstrated_behavior": "El getMessage global redacta el mensaje pero no Formatter.formatException: una excepción con credencial efímera se conserva sin redactar. Candidato aislado de redacción final validado, todavía no aplicado durante build fijo.",
-      "functional_gap": "El getMessage global redacta el mensaje pero no Formatter.formatException: una excepción con credencial efímera se conserva sin redactar. Candidato aislado de redacción final validado, todavía no aplicado durante build fijo.",
-      "pending_test": "Aplicar candidato seguro al límite final de logging, cubrir excepciones encadenadas/extra/stack sin perder correlación; verificar y completar trace del consumidor Nexus.",
+      "demonstrated_behavior": "Consumidor HTTP real: trazas Nexus correlacionadas, métricas del proceso, redacción final de logs y outbox atómico recuperable. Revocación antes de completar impide evento; replay no duplica. Fuente557f985, posterior al candidato recuperado4103ab7.",
+      "functional_gap": "None within the original local observability criterion.",
+      "pending_test": "Native acceptance and later grouped artifacts remain separate; no new credential/device requirement.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host after final edits.",
@@ -13511,7 +13467,7 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "docs/nexus-audit/evidence/k019-exception-redaction-gap.json"
+        "docs/nexus-audit/evidence/genesis-k019-observability-workflow.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208",

@@ -2550,6 +2550,19 @@
       "log_ref": "build/nexus-gpt62/unified-personalize-checkpoint.log",
       "log_sha256": "c96a534c703c10cd8e8ea5cbe7422f088effb278c2c1aedc81e019a4c08b5f48",
       "limitations": "Single Personalizar entry and five owner tabs, no aliases in explorer; Code Studio canonical route opens without toggling closed. No integral Apple-grade or physical claim."
+    },
+    {
+      "id": "GENESIS-K019-OBSERVABILITY-WORKFLOW",
+      "commit": "557f985e7fc2b01e26510774c18bd897c4fa209c",
+      "status": "PASS",
+      "level": "AUTHENTICATED_LOCAL_CONSUMER_AND_SECURITY_REGRESSIONS",
+      "counts": {
+        "focused_checkpoint_tests": 27,
+        "additional_trace_validation": 1
+      },
+      "log_ref": "build/nexus-gpt62/k019-observability-final.log",
+      "log_sha256": "4444b4ca10b31f5df8baf575726cdf248c0ea65ec863d6c7fe6408ef2a609f96",
+      "limitations": "Counts overlap earlier tests; exact changed validation additionally verified. Not packaged/native acceptance."
     }
   ]
 }

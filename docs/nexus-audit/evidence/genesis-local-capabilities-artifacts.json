@@ -1,0 +1,51 @@
+{
+  "source_commit": "4103ab752e8b317dd6b75121f5db5654a2de9272",
+  "evidence_commit": "4d53bc567da003bd19dccf60b73296889c17a54b",
+  "build_script_exit_code": 1,
+  "build_script_result": "FAILED_HEAD_CHANGED_DOCUMENTATION_ONLY",
+  "artifact_recovery_result": "VERIFIED_GENERATED_ARTIFACTS",
+  "official_build_result_present": false,
+  "production_source_changed_during_build": false,
+  "documentation_commit_delta": [
+    "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+    "docs/nexus-audit/GENESIS_GPT62_EVIDENCE_REVIEW.json",
+    "docs/nexus-audit/evidence/k019-exception-redaction-gap.json",
+    "docs/nexus-audit/evidence/k020-guidance-false-completion.json",
+    "docs/nexus-audit/handoff.json",
+    "docs/nexus-audit/requirements-matrix.csv",
+    "docs/nexus/GENESIS_BACKLOG.json",
+    "docs/nexus/GENESIS_CHECKPOINT.md"
+  ],
+  "backend_inputs_verified": 309,
+  "companion_inputs_verified": 287,
+  "companion_result": "PASS",
+  "build_log": "build/nexus-gpt62/local-capabilities-windows.log",
+  "archive": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-11-4103ab7",
+  "artifacts": [
+    {
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\build\\tauri-target\\release\\bundle\\nsis\\Axx_0.23.19_x64-setup.exe",
+      "archive": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-11-4103ab7\\Axx_0.23.19_x64-setup.exe",
+      "bytes": 575724782,
+      "sha256": "cb2bfe864aa372154be05e239a1164e893e918e01c3fb940d9274dc039c37ef6"
+    },
+    {
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\build\\tauri-target\\release\\Axx.exe",
+      "archive": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-11-4103ab7\\Axx.exe",
+      "bytes": 17300992,
+      "sha256": "853879b8f289c0f8306a9eed5ddb821b9172e678208e64e6d47fb4e342da0c3e"
+    },
+    {
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\dist\\axx-backend\\axx-backend.exe",
+      "archive": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-11-4103ab7\\axx-backend.exe",
+      "bytes": 46464593,
+      "sha256": "5e3e38248b108ae9fc893572559627f9f26274d5328bd6efbba4f5d89f423521"
+    },
+    {
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\workers\\dictation-asr\\target\\release\\axx-dictation-asr.exe",
+      "archive": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-11-4103ab7\\axx-dictation-asr.exe",
+      "bytes": 3707392,
+      "sha256": "e290eed9e190876e0a3f81e23f08ee4f29195eff7b585e5fdd5d9e835aec0e4d"
+    }
+  ],
+  "acceptance_limit": "No installation, native pane acceptance, signing or publication. Not a successful official build receipt."
+}

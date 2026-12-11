@@ -33,3 +33,9 @@ El catálogo llama a `CommandService` y después a `ActionExecutor`. La ruta HTT
 - `maturity_engines.tick_reminders` se invoca desde el scheduler de routines; outbox EventHub atómico y claim exclusivo/ack para atención local. `local-reminders.js` usa el formulario, contexto de chat y notificaciones Companion existentes.
 - `nexus_runtime` conserva receipts en el journal del plan, separa secuencia/dataflow/efecto y usa admisión atómica en command:*. Forget limpia receipts y recordatorios.
 - `experience-shell.js` ofrece Personalizar único, conserva aliases guardados y usa la ruta canónica codestudio.
+
+## Observabilidad integrada · 557f985
+
+- platform_governance.py: redacción final y acotada de Formatter; conserva traceback original.
+- nexus_runtime.py: completion + outbox atómico y trazas; events.py y runtime-event.schema.json comparten nuevo evento y campos opcionales.
+- test_logging_boundary.py/test_nexus_trace_workflow.py: consumidor HTTP, replay, métricas, fallo de publicación/escritura y barrera de revocación.

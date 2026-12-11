@@ -2,9 +2,9 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-10T14:33:52+00:00",
-  "summary": "Ejecución independiente activa. {'VERIFIED_INTEGRATION': 87, 'PARTIAL': 166, 'UNSUPPORTED': 3}. F-021 verificado localmente; K-019/K-020 reclasificados por fallos reproducidos. Genesis no finalizado.",
+  "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 88, 'PARTIAL': 165, 'UNSUPPORTED': 3}. K-019 verificado con consumidor real. Referencias58/88,30 pendientes; no finalización.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Recuperar builds sobre4103ab7 (local-capabilities-running.json); no duplicar. Al terminar, aplicar/validar candidato K-019 y completar consumidor Guidance K-020. Continuar F-010/I-022 y30 referencias pendientes; no editar producción durante compilación.",
+  "next_action": "Continuar Guidance K-020 con observación/overlay existente, autoridad restante I-022, F-010 y30 referencias. Build4103ab7 terminó exit1 por commit documental: artefactos recuperados y hashes archivados, NO recibo oficial PASS. Nueva fuente557f985 requiere próximo lote agrupado.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -3688,7 +3688,7 @@
     },
     {
       "id": "K-019",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "backend/inference/adapter.py",
         "backend/agents/nexus_runtime.py",
@@ -3702,10 +3702,10 @@
         "backend/tests/test_platform_governance.py"
       ],
       "evidence_refs": [
-        "docs/nexus-audit/evidence/k019-exception-redaction-gap.json"
+        "docs/nexus-audit/evidence/genesis-k019-observability-workflow.json"
       ],
       "dependencies": [],
-      "finding": "El getMessage global redacta el mensaje pero no Formatter.formatException: una excepción con credencial efímera se conserva sin redactar. Candidato aislado de redacción final validado, todavía no aplicado durante build fijo.",
+      "finding": "Consumidor HTTP real: trazas Nexus correlacionadas, métricas del proceso, redacción final de logs y outbox atómico recuperable. Revocación antes de completar impide evento; replay no duplica. Fuente557f985, posterior al candidato recuperado4103ab7.",
       "permission_boundary": "Trazas, logs redactados, métricas y diagnósticos correlacionados.",
       "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
       "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",

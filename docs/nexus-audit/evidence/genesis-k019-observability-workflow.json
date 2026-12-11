@@ -1,0 +1,34 @@
+{
+  "source_commit": "557f985e7fc2b01e26510774c18bd897c4fa209c",
+  "result": "VERIFIED_LOCAL_OBSERVABILITY_WORKFLOW",
+  "requirement": "K-019",
+  "acceptance": "Trazas, logs redactados, métricas y diagnósticos correlacionados.",
+  "behavior": [
+    "Standard Python logging final format redacts chained exceptions, structured credentials and stack_info without mutating original traceback.",
+    "Authenticated Nexus execute, event replay and diagnostics preserve correlation and real process metrics.",
+    "Completion and EventHub outbox share one SQLite write transaction; revoked completion cannot publish; publication recovery and repeated readback do not duplicate events.",
+    "Malformed correlation IDs rejected before plan claim or command."
+  ],
+  "limitations": [
+    "Does not certify arbitrary third-party format overrides, stdout or foreign processes.",
+    "Logs contain overlapping regressions; counts must not be added as unique tests.",
+    "New code is source-tested and postdates recovered Windows artifacts; no installation or publication."
+  ],
+  "logs": [
+    {
+      "path": "build/nexus-gpt62/k019-logging-production.log",
+      "sha256": "e5ba181eb6a2e854b014d79eb2ca643022ce03c0adc319a39e415ee308ebf82d",
+      "tests": 6
+    },
+    {
+      "path": "build/nexus-gpt62/k019-observability-final.log",
+      "sha256": "4444b4ca10b31f5df8baf575726cdf248c0ea65ec863d6c7fe6408ef2a609f96",
+      "tests": 27
+    },
+    {
+      "path": "build/nexus-gpt62/k019-trace-validation.log",
+      "sha256": "6ba003f10dd5f32476da641756f5be58721286b010432c3a2e6df78c88d145b1",
+      "tests": 1
+    }
+  ]
+}

@@ -1092,6 +1092,22 @@
         "docs/nexus-audit/evidence/k019-exception-redaction-gap.json",
         "docs/nexus-audit/evidence/k020-guidance-false-completion.json"
       ]
+    },
+    {
+      "id": "GENESIS-K019-OBSERVABILITY-CONSUMER",
+      "state": "VERIFIED_SOURCE",
+      "requirements": [
+        "K-019"
+      ],
+      "files": [
+        "backend/agents/platform_governance.py",
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/events.py"
+      ],
+      "evidence": [
+        "docs/nexus-audit/evidence/genesis-k019-observability-workflow.json"
+      ],
+      "effect": "Consumidor HTTP real: trazas Nexus correlacionadas, métricas del proceso, redacción final de logs y outbox atómico recuperable. Revocación antes de completar impide evento; replay no duplica. Fuente557f985, posterior al candidato recuperado4103ab7."
     }
   ],
   "final_closure_summary": {

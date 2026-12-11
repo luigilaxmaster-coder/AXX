@@ -1,3 +1,11 @@
+## K-019 integrado y recuperación del build · 11 de diciembre de 2026
+
+- Código557f985: redacción final de excepciones/extra/stack y trazas reales Nexus con completion/outbox atómico, replay sin duplicado, métricas HTTP y revocación determinista. Checkpoint27 PASS; validación adicional de trace1 PASS;6 pruebas iniciales se solapan. No sumar como34 únicas.
+- Windows4103ab7 terminó y sus procesos fueron recogidos. PyInstaller, worker, Tauri y NSIS generaron artefactos; el wrapper terminó EXIT1 por HEAD documental4d53bc5. Ningún input productivo cambió. No se fabricó build-result.json ni PASS oficial. Recibo suplementario genesis-local-capabilities-artifacts.json:309 inputs backend/287 Companion y4 hashes cotejados/archivados. Companion original PASS conservado. No repetir build4103ab7.
+- Archivo C:\Users\luigi\Desktop\axx2-nexus-evidence\2026-12-11-4103ab7. Nueva fuente557f985 posterior a estos binarios; reagrupar próxima compilación y no hacer commits durante ella, ni documentales, porque el wrapper exige HEAD fijo.
+- Inventario88 VERIFIED_INTEGRATION/165 PARTIAL/3 UNSUPPORTED;58 referencias adjudicadas/30 pendientes. F-021 conservado. K-020, I-022 restante y F-010 abiertos. Goal ACTIVE; ninguna finalización, instalación, firma, publicación, push o activación OMNI.
+- Siguiente unidad: Guidance real reutilizando Sentinel/LiveGuide/Magic Pen/native overlay y verificación visual, sin éxito de catálogo. Después autoridad I-022 y consumidores pendientes. No hay builds propios activos.
+
 ## Build fijo y referencias de seguridad/completitud · 11 de diciembre de 2026
 
 - Código fuente fijo `4103ab752e8b317dd6b75121f5db5654a2de9272` (documentación sobre código38b5b02). Windows full y Companion iniciados con árbol limpio, sesiones92268 y73385. Recuperar build/nexus-gpt62/local-capabilities-running.json, local-capabilities-windows.log y su build-result.json; local-capabilities-companion.{log,json}. No iniciar duplicados ni editar producción hasta terminar. Los commits nuevos aquí son sólo documentales.
