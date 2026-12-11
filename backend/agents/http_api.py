@@ -3218,6 +3218,10 @@ class EvolutionHTTP:
                 })
             except PermissionError as exc:
                 self.handler._send_json(403, {'error': {'code': 'OPT_IN_REQUIRED', 'message': str(exc)}})
+            except ValueError as exc:
+                self.handler._send_json(400, {'error': {'code': 'INVALID_OPT_IN', 'message': str(exc)}})
+            except RuntimeError as exc:
+                self.handler._send_json(409, {'error': {'code': 'CLIPBOARD_TRANSITION_PENDING', 'message': str(exc)}})
             return True
         if path == '/axx-api/agents/v1/nexus/maturity/clipboard/listener/stop':
             self.rt.clipboard_listener.stop()
@@ -3227,7 +3231,11 @@ class EvolutionHTTP:
             })
             return True
         if path == '/axx-api/agents/v1/nexus/maturity/clipboard/listener/purge':
-            self.rt.clipboard_listener.disable_and_purge()
+            try:
+                self.rt.clipboard_listener.disable_and_purge()
+            except RuntimeError as exc:
+                self.handler._send_json(409, {'error': {'code': 'CLIPBOARD_TRANSITION_PENDING', 'message': str(exc)}})
+                return True
             self.handler._send_json(200, {
                 'opt_in': self.rt.clipboard_listener.opt_in,
                 'running': self.rt.clipboard_listener.is_running,
