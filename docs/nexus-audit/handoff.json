@@ -4700,7 +4700,8 @@
         "G01-SUBSYSTEMS",
         "GENESIS-G0-WORKSHOP",
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        "GENESIS-SCOPE-AMENDMENT-01-20261208",
+        "GPT62-GOVERNANCE-RESUMED"
       ],
       "dependencies": [],
       "finding": "Persistencia SQLite de snapshots de workspace multi-app (archivos, apps, layout, scopes) con restauracion tras reinicio real verificando existencia en disco (restored_files vs skipped_missing_files) y revalidacion estricta de permisos sin re-elevacion.",
@@ -4926,7 +4927,8 @@
         "GENESIS-G2-CONVERGENCE-REGRESSION",
         "NEXUS-M5-VISUAL-CONTRAST-20261208",
         "NEXUS-M6-PERF-PACKAGING-20261208",
-        "GENESIS-CLOSURE-20261208"
+        "GENESIS-CLOSURE-20261208",
+        "GPT62-GOVERNANCE-RESUMED"
       ],
       "dependencies": [],
       "finding": "SchemaRegistry implementado y conectado por HTTP (/axx-api/agents/v1/nexus/schemas/register|negotiate|validate, GET /schemas): rechaza actualizaciones breaking (400), negocia versión compatible por cliente y valida tipos/campos obligatorios en SQLite WAL.",
