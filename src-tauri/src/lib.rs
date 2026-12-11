@@ -103,6 +103,8 @@ pub struct HostState {
     mouse_hook_ready: AtomicBool,
     pub interactive_regions: Mutex<Vec<Rect>>,
     pub hit_revision: Mutex<(u64, u64)>,
+    /// Webview devicePixelRatio reported with the hit map (f64 bits; 0 = unknown).
+    pub hit_dpr: std::sync::atomic::AtomicU64,
     pub prior_focus_hwnd: Mutex<isize>,
     pub allow_click_focus: AtomicBool,
     avatar_mask: Mutex<Option<PixelMask>>,
@@ -824,7 +826,22 @@ fn hit_map(map: Value, state: State<HostState>) -> Result<Value, String> {
     };
     *state.avatar_mask.lock().unwrap() = mask;
     *state.interactive_regions.lock().unwrap() = regions;
+    if let Some(dpr) = map.get("dpr").and_then(Value::as_f64) {
+        if valid_dpr(dpr) {
+            state.hit_dpr.store(dpr.to_bits(), Ordering::Relaxed);
+        }
+    }
     Ok(json!({ "accepted": true, "epoch": ep, "revision": rev }))
+}
+
+fn valid_dpr(dpr: f64) -> bool {
+    dpr.is_finite() && (0.5..=8.0).contains(&dpr)
+}
+
+/// Physical-to-CSS scale: the webview's own devicePixelRatio wins over the OS monitor scale.
+fn effective_scale(reported_bits: u64, fallback: f64) -> f64 {
+    let reported = f64::from_bits(reported_bits);
+    if valid_dpr(reported) { reported } else { fallback }
 }
 
 fn application_data_path(base: PathBuf, identifier: &str) -> PathBuf {
@@ -1204,6 +1221,7 @@ fn start_cursor_hit_test_loop(app: AppHandle) {
                 .or_else(|| window.scale_factor().ok())
                 .filter(|s| *s > 0.0 && s.is_finite())
                 .unwrap_or(1.0);
+            let scale = effective_scale(state.hit_dpr.load(Ordering::Relaxed), scale);
             let x = point.x as f64 / scale;
             let y = point.y as f64 / scale;
             if point.x != last_x || point.y != last_y {
@@ -1258,8 +1276,9 @@ unsafe extern "system" fn mouse_hook(code: i32, wparam: usize, lparam: isize) ->
                             let state = app.state::<HostState>();
                             // Never wait on another worker in a low-level input callback.
                             if let (Ok(regions), Ok(mask), Ok(mut ignored)) = (state.interactive_regions.try_lock(), state.avatar_mask.try_lock(), state.is_ignoring_cursor.try_lock()) {
-                                let x = point.x as f64 * 96.0 / dpi as f64;
-                                let y = point.y as f64 * 96.0 / dpi as f64;
+                                let scale = effective_scale(state.hit_dpr.load(Ordering::Relaxed), dpi as f64 / 96.0);
+                                let x = point.x as f64 / scale;
+                                let y = point.y as f64 / scale;
                                 let inside = regions.iter().any(|r| r.contains(x,y)) || mask.as_ref().is_some_and(|m| m.contains(x,y));
                                 if wparam as u32 == WM_LBUTTONDOWN && inside && state.allow_click_focus.load(Ordering::Relaxed) {
                                     let fg = unsafe { GetForegroundWindow() };
@@ -1928,6 +1947,14 @@ mod tests {
         assert!(rect_covers_monitor((0, 0, 1920, 1080), (0, 0, 1920, 1080)));
         assert!(rect_covers_monitor((-1920, 0, 0, 1080), (-1920, 0, 1920 - 1920, 1080)));
         assert!(!rect_covers_monitor((10, 10, 1900, 1040), (0, 0, 1920, 1080)));
+    }
+
+    #[test]
+    fn webview_dpr_overrides_os_scale_only_when_valid() {
+        assert_eq!(effective_scale(1.25f64.to_bits(), 2.0), 1.25);
+        assert_eq!(effective_scale(0, 1.5), 1.5);
+        assert_eq!(effective_scale(f64::NAN.to_bits(), 1.5), 1.5);
+        assert_eq!(effective_scale(99.0f64.to_bits(), 1.0), 1.0);
     }
 
     #[test]

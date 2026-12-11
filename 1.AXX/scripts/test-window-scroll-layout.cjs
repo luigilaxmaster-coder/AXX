@@ -92,6 +92,46 @@ async function scanSurfaces() {
         assert.deepEqual(errors, [], 'pageerrors');
       });
 
+      await check(`LAY ${tag}: resizeActionBox keeps every box inside the viewport and above the minimum`, async () => {
+        const bad = await page.evaluate(() => {
+          const f = window.Axx.resizeActionBox, vw = innerWidth, vh = innerHeight, min = { width: 240, height: 170 }, out = [];
+          let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+          for (let i = 0; i < 4000; i++) {
+            const w = 240 + rnd() * (vw - 300), h = 170 + rnd() * (vh - 220);
+            const b = { x: rnd() * (vw - w), y: rnd() * (vh - h), width: w, height: h };
+            const edge = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'][i % 8];
+            const r = f(b, edge, (rnd() - .5) * 2 * vw, (rnd() - .5) * 2 * vh, vw, vh);
+            const ok = r.x >= -0.01 && r.y >= -0.01 && r.x + r.width <= vw + 0.01 && r.y + r.height <= vh + 0.01 && r.width >= min.width - 0.01 && r.height >= min.height - 0.01
+              && (!edge.includes('w') || Math.abs(r.x + r.width - (b.x + b.width)) < 0.01) && (!edge.includes('n') || Math.abs(r.y + r.height - (b.y + b.height)) < 0.01);
+            if (!ok) out.push({ edge, b, r });
+          }
+          return out.slice(0, 3);
+        });
+        assert.deepEqual(bad, [], 'resizeActionBox invariant violated');
+      });
+
+      await check(`LAY ${tag}: real pointer drag on an edge handle resizes a window within the viewport`, async () => {
+        const opened = await page.evaluate(async () => {
+          for (const id of ['timer', 'notes', 'todos', 'files', 'calculator', 'help']) {
+            window.Axx.companion.openFeature(id);
+            await new Promise(r => setTimeout(r, 350));
+            const win = [...document.querySelectorAll('.a11-window')].find(w => { const r = w.getBoundingClientRect(); const e = w.querySelector('.a11-edge[data-edge="e"]'); if (!(r.width > 240 && r.height > 170 && getComputedStyle(w).display !== 'none' && e)) return false; const h = e.getBoundingClientRect(); return document.elementFromPoint(h.left + h.width / 2, h.top + h.height / 2) === e; });
+            if (win) { win.dataset.edgeTest = '1'; return id; }
+          }
+          return null;
+        });
+        if (!opened) return; // no resizable action window available in this build/mode
+        const handle = await page.evaluate(() => { const w = document.querySelector('[data-edge-test="1"]'), r = w.querySelector('.a11-edge[data-edge="e"]').getBoundingClientRect(), b = w.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: b.width, right: b.right, vw: innerWidth }; });
+        await page.mouse.move(handle.x, handle.y);
+        await page.mouse.down();
+        await page.mouse.move(handle.x - 50, handle.y, { steps: 5 });
+        await page.mouse.up();
+        await page.waitForTimeout(200);
+        const after = await page.evaluate(() => { const b = document.querySelector('[data-edge-test="1"]').getBoundingClientRect(); return { w: b.width, right: b.right, vw: innerWidth }; });
+        assert.ok(after.w < handle.w - 5, `width did not shrink on east-edge drag (${handle.w} -> ${after.w})`);
+        assert.ok(after.right <= after.vw + 1, 'window left the viewport');
+      });
+
       await check(`SCR ${tag}: real mouse wheel scrolls the nearest overflowing container`, async () => {
         await page.evaluate(() => window.Axx.companion.openFeature('settings'));
         await page.waitForTimeout(450);
