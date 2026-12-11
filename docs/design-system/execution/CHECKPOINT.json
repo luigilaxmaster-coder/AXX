@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "branch": "codex/axx-graphics-evolution",
+  "base_commit": "bf5ea1e6971c6f32ae9e535dedddafddce1c5e2a",
+  "updated_at": "2026-12-11T17:26:00Z",
+  "d1_decision": "OPTION_A_AUTHORIZED_2026-12-11",
+  "phases": {
+    "F0": { "status": "DONE", "commit": "bc0e652", "evidence": "docs/design-system/evidence/F0/baseline-20261211.json" },
+    "F1": { "status": "DONE", "commits": ["7070e86", "5f37215"] },
+    "F2": { "status": "DONE", "commit": "64606d2", "evidence": "docs/design-system/evidence/F2/after/manifest.json" },
+    "F3": { "status": "DONE", "commit": "0be827b", "quickliquid_version": "0.2.0" },
+    "F4": { "status": "DONE", "commit": "4d756f3" },
+    "F5": { "status": "DONE", "d1_rebaselined": ["1.AXX/Axx.html#inline-styles"] },
+    "F6": { "status": "VERIFIED_COMPANION_CONTRACT_PRESERVED" },
+    "F7": { "status": "DONE", "design_lab": "1.AXX/design-lab.html", "evidence": "docs/design-system/evidence/F7/GUI-F5-F14-20261211-172507.json" },
+    "F8": { "status": "PENDING_RELEASE_AND_GITHUB_TLS" },
+    "F9": { "status": "DONE", "module": "1.AXX/scripts/axx-prefs.js", "identity_envelope_version": 2 },
+    "F10": { "status": "DONE", "module": "1.AXX/scripts/axx-icons.js", "on_demand_pack": "1.AXX/assets/icons/lucide-pack.json" },
+    "F11": { "status": "DONE", "module": "1.AXX/scripts/axx-radial-designer.js" },
+    "F12": { "status": "DONE", "module": "1.AXX/scripts/axx-button-studio.js" },
+    "F13": { "status": "DONE", "module": "1.AXX/scripts/axx-motion-studio.js" },
+    "F14": { "status": "DONE", "module": "1.AXX/scripts/axx-contextual-profiles.js" }
+  }
+}
