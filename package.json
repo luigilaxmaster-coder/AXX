@@ -18,7 +18,8 @@
     "esbuild": "0.28.2"
   },
   "dependencies": {
-    "monaco-editor": "0.57.0"
+    "monaco-editor": "0.57.0",
+    "quick-liquid": "0.2.0"
   },
   "overrides": {
     "dompurify": "3.4.18"
