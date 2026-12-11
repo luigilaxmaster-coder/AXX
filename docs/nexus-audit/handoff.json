@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-10T14:33:52+00:00",
-  "summary": "Revisión independiente en curso. {'VERIFIED_INTEGRATION': 101, 'PARTIAL': 152, 'UNSUPPORTED': 3}. F-007 recupera evidencia específica. F-010 y F-021 conservan brechas de consumidor.",
+  "summary": "Revisión independiente activa. {'VERIFIED_INTEGRATION': 96, 'PARTIAL': 157, 'UNSUPPORTED': 3}. Las brechas de comportamiento conservan implementación viable en backlog.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
   "next_action": "Cerrar revisión individual de 88 filas y brechas internas por sus entradas normales.",
   "baseline": {
@@ -62,7 +62,10 @@
     "P1 efectos/revoke/cancel/retry/receipts/ACK físico no se prueban con existencia de tests.",
     "P1 VIE reporta fallos visuales y aceptación nativa/unseen pendiente; OMNI inactivo.",
     "P1 11 worktrees; no asumir inactividad.",
-    "P2 31 benchmarks no prueban paridad."
+    "P2 31 benchmarks no prueban paridad.",
+    "P1 Las rutas legacy y los efectos posteriores al claim conservan aceptación separada. Los booleanos estrictos no sustituyen grants, ownership ni fencing.",
+    "P1 La menor cotización total no prueba homogeneidad dimensional. F-040 pendiente de unidades/cantidades y alcance.",
+    "P1 Handoff BLOCKED. Persisten 157 criterios PARTIAL y 46 referencias originales pendientes de adjudicación individual."
   ],
   "blockers": [
     "Brechas internas reproducibles en rutas multi-modelo, calidad y verificación de fuentes, despacho/replay y cobertura de sujetos.",
@@ -219,7 +222,8 @@
         "G0-MATRIX-SURVEY-20261208",
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
         "GENESIS-SCOPE-AMENDMENT-01-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+        "GENESIS-BROWSER-TYPED-BRIDGE"
       ],
       "dependencies": [],
       "finding": "MV3 companion captures DOM/URL/date on active Playwright tab and routes through `extract_web_article` with prompt-injection quarantine and source separation.",
@@ -444,7 +448,7 @@
     },
     {
       "id": "F-013",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/server.py",
         "1.AXX/Axx.html",
@@ -465,8 +469,8 @@
       "dependencies": [],
       "finding": "Tone-preserving translator & entity-diff checker detects missing/preserved proper entities, percentages, and IDs with unified diff over HTTP and `axx_nexus_maturity_action`.",
       "permission_boundary": "Traduce y mejora texto preservando significado y entidades.",
-      "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
-      "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
+      "gap": "La ruta de traducción llama al adapter, pero su prueba de traducción usa Mock. El diff de entidades es una operación separada y no verifica significado ni protege el resultado normal.",
+      "next_step": "Integrar verificación de invariantes en la ruta normal y probar traducción/mejora con inferencia autorizada y corpus semántico.",
       "title": "Traducir y mejorar inglés",
       "group": "comunicacion"
     },
@@ -703,7 +707,7 @@
     },
     {
       "id": "F-024",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "1.AXX/Axx.html",
         "backend/server.py",
@@ -716,13 +720,14 @@
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-MATURITY-COMPANION-20261208"
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "GENESIS-MEETING-CONSENT"
       ],
       "dependencies": [],
       "finding": "F-024 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Resumen de llamada desde notas/transcripción autorizada, acuerdos y follow-up verificables.",
-      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
-      "next_step": "Preserve integration checks during packaged binary qualification.",
+      "gap": "Nexus procesa transcripción suministrada con consentimiento booleano exacto, fuentes y hash. La síntesis actual extrae candidatos por palabras clave y no resume notas generales sin esas señales.",
+      "next_step": "Completar resumen general con procedencia y validación de acuerdos/follow-up. No confundir la cola móvil con entrega física.",
       "title": "Resumir llamadas de clientes",
       "group": "planificacion"
     },
@@ -754,7 +759,7 @@
     },
     {
       "id": "F-026",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/maturity_engines.py",
         "backend/agents/http_api.py"
@@ -765,13 +770,15 @@
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-P1-P8-SUITE-20261208"
+        "NEXUS-P1-P8-SUITE-20261208",
+        "GENESIS-NEWS-FRESHNESS",
+        "GENESIS-NEWS-PUBLIC-READ"
       ],
       "dependencies": [],
       "finding": "F-026 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Noticias nacionales e internacionales con fechas y fuentes; sin inventar novedades.",
-      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
-      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough.",
+      "gap": "RSS/Atom y herramienta normal preservan fechas y abstención. Lectura pública internacional real de 15 artículos frescos. No hay demostración de selección nacional/regional desde la interfaz normal.",
+      "next_step": "Completar selección/procedencia regional autorizada y demostrar cobertura nacional e internacional. No requiere cuenta para feeds públicos.",
       "title": "Noticias nacionales e internacionales",
       "group": "planificacion"
     },
@@ -1012,7 +1019,7 @@
     },
     {
       "id": "F-037",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/actions/office_workflows.py",
         "backend/actions/file_inspection.py"
@@ -1025,13 +1032,15 @@
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-MATURITY-COMPANION-20261208"
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "GENESIS-BROWSER-OFFICE-REFERENCE",
+        "GENESIS-NATIVE-OFFICE-REFERENCE"
       ],
       "dependencies": [],
       "finding": "F-037 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
       "permission_boundary": "Explica hoja de cálculo con celdas, fórmulas, unidades y totales comprobados.",
-      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
-      "next_step": "Preserve integration checks during packaged binary qualification.",
+      "gap": "Office convierte un CSV explícito a XLSX y verifica SUM/readback. file_inspection calcula hashes. No hay consumidor general que explique hojas arbitrarias con celdas, fórmulas y unidades.",
+      "next_step": "Implementar lectura/explicación de workbook existente con límites, referencias de celda, fórmulas y valores cacheados no confundidos con recálculo.",
       "title": "Interpretar hojas de cálculo",
       "group": "diseno_datos"
     },
@@ -1082,7 +1091,7 @@
     },
     {
       "id": "F-040",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/nexus_runtime.py",
         "backend/agents/competitive_systems.py",
@@ -1097,13 +1106,14 @@
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-FULLSCOPE-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
-        "GPT62-CURRENCY"
+        "GPT62-CURRENCY",
+        "GENESIS-MEETING-CONSENT"
       ],
       "dependencies": [],
       "finding": "Quote comparator normalizes currency/units/lead times, flags incomplete vendor fields honestly, and dispatches through Nexus `data.reconcile`.",
       "permission_boundary": "Compara cotizaciones en unidades/moneda/plazos homogéneos, señala datos faltantes.",
-      "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
-      "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
+      "gap": "Nexus compara importes y plazos explícitos y separa monedas. compare_quotes no recibe ni normaliza cantidades/unidades o equivalencia de alcance, de modo que el menor total no prueba una oferta homogénea.",
+      "next_step": "Añadir comparación dimensional y cantidades explícitas conservando /v1 y abstención ante alcance incompatible.",
       "title": "Comparar cotizaciones",
       "group": "diseno_datos"
     },
@@ -1124,7 +1134,8 @@
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-FULLSCOPE-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
-        "GPT62-CURRENCY"
+        "GPT62-CURRENCY",
+        "GENESIS-MEETING-CONSENT"
       ],
       "dependencies": [],
       "finding": "Expense CSV reconciler verifies arithmetic totals, duplicates, currency mismatches, and reproducible discrepancy reports under Nexus `data.reconcile`.",
@@ -6070,12 +6081,13 @@
         "GENESIS-CLOSURE-20261208",
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
         "GENESIS-SCOPE-AMENDMENT-01-20261208",
-        "GENESIS-PORTABLE-CONFINEMENT"
+        "GENESIS-PORTABLE-CONFINEMENT",
+        "GENESIS-PORTABLE-ATOMIC-FINAL"
       ],
       "dependencies": [],
       "finding": "El bundle portable excluye identidad y portapapeles. SQLite se sanea antes de escribir a disco. El importador exige archivos completos y rutas confinadas.",
       "permission_boundary": "Exporta preferencias y datos permitidos; no copia secretos DPAPI; reautentica.",
-      "gap": "Falta aceptación de portabilidad integral de configuración y validación transaccional de importaciones parcialmente inválidas.",
+      "gap": "Importación de prompts y esquemas validada y atómica, con tipos conservados. Falta migración integral de configuración y aceptación nativa de la portabilidad.",
       "next_step": "Falta aceptación de portabilidad integral de configuración y validación transaccional de importaciones parcialmente inválidas.",
       "title": "AXX portable",
       "group": "detalle_funcional"

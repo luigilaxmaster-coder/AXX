@@ -8,8 +8,8 @@
       "UNSUPPORTED": 3
     },
     "updated_status_counts": {
-      "VERIFIED_INTEGRATION": 101,
-      "PARTIAL": 152,
+      "VERIFIED_INTEGRATION": 96,
+      "PARTIAL": 157,
       "UNSUPPORTED": 3
     },
     "individually_reviewed": 20,
@@ -33,7 +33,12 @@
       "NEXUS-CONNECTORS-54-20261208"
     ],
     "reference_review_complete": false,
-    "latest_code_checkpoint": "4bf24eafee5dd8bbc29a3166fab0370ab11b3c80"
+    "latest_code_checkpoint": "38c3f43472c9c5d637fe855b3440d4f8986754ae",
+    "reference_review_progress": {
+      "original_reference_rows": 88,
+      "adjudicated": 42,
+      "pending": 46
+    }
   },
   "requirements": [
     {
@@ -121,7 +126,7 @@
       "original_acceptance": "Analiza página actual con URL, fuentes y fecha; separa contenido no confiable de autoridad.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDIVIDUAL_REVIEW",
       "baseline_resolvable_evidence": [
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
@@ -151,8 +156,35 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "SCOPED_EQUIVALENT_RECOVERED",
+        "criterion": "Analiza página actual con URL, fuentes y fecha; separa contenido no confiable de autoridad.",
+        "existing_code": [
+          "backend/actions/browser_bridge.py",
+          "backend/actions/application_tools.py",
+          "backend/actions/windows_automation.py",
+          "1.AXX/Axx.html",
+          "backend/agents/maturity_engines.py#extract_web_article",
+          "backend/agents/http_api.py#/axx-api/agents/v1/nexus/maturity/extract-article",
+          "extensions/axx-browser-companion/content_script.js",
+          "extensions/axx-browser-companion/sidepanel.js",
+          "backend/agents/maturity_engines.py"
+        ],
+        "real_integration": "La extensión enviaba html vacío y text_excerpt; la ruta exigía HTML. Corregido con normalización en el extractor común, saneamiento independiente y URLs seguras.",
+        "defective_references": [
+          "G0-MATRIX-SURVEY-20261208",
+          "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+          "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        ],
+        "available_evidence": [
+          "G0-MATRIX-SURVEY-20261208",
+          "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+          "GENESIS-SCOPE-AMENDMENT-01-20261208",
+          "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+          "GENESIS-BROWSER-TYPED-BRIDGE"
+        ],
+        "necessary_test": "JS productivo construye el payload y llega al HTTP real. Chromium verifica DOM y origen. Falta walkthrough de la extensión instalada y aceptación nativa conjunta.",
+        "correct_status": "VERIFIED_INTEGRATION",
+        "evidence_id": "GENESIS-BROWSER-TYPED-BRIDGE"
       }
     },
     {
@@ -406,8 +438,8 @@
       "id": "F-013",
       "original_acceptance": "Traduce y mejora texto preservando significado y entidades.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "assessed_status": "PARTIAL",
+      "review_level": "INDIVIDUAL_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-COMPLETION-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
@@ -430,8 +462,27 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "BEHAVIOR_GAP_FOUND",
+        "criterion": "Traduce y mejora texto preservando significado y entidades.",
+        "existing_code": [
+          "backend/server.py",
+          "1.AXX/Axx.html",
+          "backend/agents/maturity_engines.py#FunctionalMaturityManager.diff_translation_entities",
+          "backend/agents/http_api.py#/axx-api/agents/v1/nexus/maturity/translate-diff"
+        ],
+        "real_integration": "La ruta de traducción llama al adapter, pero su prueba de traducción usa Mock. El diff de entidades es una operación separada y no verifica significado ni protege el resultado normal.",
+        "defective_references": [
+          "G0-MATRIX-SURVEY-20261208",
+          "GENESIS-CLOSURE-20261208"
+        ],
+        "available_evidence": [
+          "G0-MATRIX-SURVEY-20261208",
+          "NEXUS-COMPLETION-SUITE-20261208",
+          "GENESIS-CLOSURE-20261208",
+          "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        ],
+        "necessary_test": "Integrar verificación de invariantes en la ruta normal y probar traducción/mejora con inferencia autorizada y corpus semántico.",
+        "correct_status": "PARTIAL"
       }
     },
     {
@@ -704,8 +755,8 @@
       "id": "F-024",
       "original_acceptance": "Resumen de llamada desde notas/transcripción autorizada, acuerdos y follow-up verificables.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "assessed_status": "PARTIAL",
+      "review_level": "INDIVIDUAL_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-MATURITY-COMPANION-20261208"
@@ -725,8 +776,27 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "BEHAVIOR_GAP_FOUND",
+        "criterion": "Resumen de llamada desde notas/transcripción autorizada, acuerdos y follow-up verificables.",
+        "existing_code": [
+          "1.AXX/Axx.html",
+          "backend/server.py",
+          "/axx-api/speech/transcribe",
+          "backend/speech/offline_asr.py"
+        ],
+        "real_integration": "Nexus procesa transcripción suministrada con consentimiento booleano exacto, fuentes y hash. La síntesis actual extrae candidatos por palabras clave y no resume notas generales sin esas señales.",
+        "defective_references": [
+          "G0-MATRIX-SURVEY-20261208"
+        ],
+        "available_evidence": [
+          "G0-MATRIX-SURVEY-20261208",
+          "NEXUS-MATURITY-SUITE-20261208",
+          "NEXUS-MATURITY-COMPANION-20261208",
+          "GENESIS-MEETING-CONSENT"
+        ],
+        "necessary_test": "Completar resumen general con procedencia y validación de acuerdos/follow-up. No confundir la cola móvil con entrega física.",
+        "correct_status": "PARTIAL",
+        "evidence_id": "GENESIS-MEETING-CONSENT"
       }
     },
     {
@@ -763,8 +833,8 @@
       "id": "F-026",
       "original_acceptance": "Noticias nacionales e internacionales con fechas y fuentes; sin inventar novedades.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "assessed_status": "PARTIAL",
+      "review_level": "INDIVIDUAL_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-P1-P8-SUITE-20261208"
@@ -782,8 +852,26 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "BEHAVIOR_GAP_FOUND",
+        "criterion": "Noticias nacionales e internacionales con fechas y fuentes; sin inventar novedades.",
+        "existing_code": [
+          "backend/agents/maturity_engines.py",
+          "backend/agents/http_api.py"
+        ],
+        "real_integration": "RSS/Atom y herramienta normal preservan fechas y abstención. Lectura pública internacional real de 15 artículos frescos. No hay demostración de selección nacional/regional desde la interfaz normal.",
+        "defective_references": [
+          "G0-MATRIX-SURVEY-20261208"
+        ],
+        "available_evidence": [
+          "G0-MATRIX-SURVEY-20261208",
+          "NEXUS-MATURITY-SUITE-20261208",
+          "NEXUS-P1-P8-SUITE-20261208",
+          "GENESIS-NEWS-FRESHNESS",
+          "GENESIS-NEWS-PUBLIC-READ"
+        ],
+        "necessary_test": "Completar selección/procedencia regional autorizada y demostrar cobertura nacional e internacional. No requiere cuenta para feeds públicos.",
+        "correct_status": "PARTIAL",
+        "evidence_id": "GENESIS-NEWS-FRESHNESS"
       }
     },
     {
@@ -1066,8 +1154,8 @@
       "id": "F-037",
       "original_acceptance": "Explica hoja de cálculo con celdas, fórmulas, unidades y totales comprobados.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "assessed_status": "PARTIAL",
+      "review_level": "INDIVIDUAL_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-MATURITY-COMPANION-20261208"
@@ -1087,8 +1175,26 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "BEHAVIOR_GAP_FOUND",
+        "criterion": "Explica hoja de cálculo con celdas, fórmulas, unidades y totales comprobados.",
+        "existing_code": [
+          "backend/actions/office_workflows.py",
+          "backend/actions/file_inspection.py"
+        ],
+        "real_integration": "Office convierte un CSV explícito a XLSX y verifica SUM/readback. file_inspection calcula hashes. No hay consumidor general que explique hojas arbitrarias con celdas, fórmulas y unidades. Excel y Word nativos pasaron sus pruebas opt-in en instancias privadas.",
+        "defective_references": [
+          "G0-MATRIX-SURVEY-20261208"
+        ],
+        "available_evidence": [
+          "G0-MATRIX-SURVEY-20261208",
+          "NEXUS-MATURITY-SUITE-20261208",
+          "NEXUS-MATURITY-COMPANION-20261208",
+          "GENESIS-BROWSER-OFFICE-REFERENCE"
+        ],
+        "necessary_test": "Implementar lectura/explicación de workbook existente con límites, referencias de celda, fórmulas y valores cacheados no confundidos con recálculo.",
+        "correct_status": "PARTIAL",
+        "evidence_id": "GENESIS-BROWSER-OFFICE-REFERENCE",
+        "native_evidence_id": "GENESIS-NATIVE-OFFICE-REFERENCE"
       }
     },
     {
@@ -1149,8 +1255,8 @@
       "id": "F-040",
       "original_acceptance": "Compara cotizaciones en unidades/moneda/plazos homogéneos, señala datos faltantes.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "assessed_status": "PARTIAL",
+      "review_level": "INDIVIDUAL_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-FULLSCOPE-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
@@ -1171,8 +1277,27 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "BEHAVIOR_GAP_FOUND",
+        "criterion": "Compara cotizaciones en unidades/moneda/plazos homogéneos, señala datos faltantes.",
+        "existing_code": [
+          "backend/agents/nexus_runtime.py",
+          "backend/agents/competitive_systems.py",
+          "backend/agents/competitive_systems.py#CompetitiveSystemsManager.compare_quotes"
+        ],
+        "real_integration": "Nexus compara importes y plazos explícitos y separa monedas. compare_quotes no recibe ni normaliza cantidades/unidades o equivalencia de alcance, de modo que el menor total no prueba una oferta homogénea.",
+        "defective_references": [
+          "G0-MATRIX-SURVEY-20261208"
+        ],
+        "available_evidence": [
+          "G0-MATRIX-SURVEY-20261208",
+          "NEXUS-FULLSCOPE-SUITE-20261208",
+          "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+          "GPT62-CURRENCY",
+          "GENESIS-MEETING-CONSENT"
+        ],
+        "necessary_test": "Añadir comparación dimensional y cantidades explícitas conservando /v1 y abstención ante alcance incompatible.",
+        "correct_status": "PARTIAL",
+        "evidence_id": "GENESIS-MEETING-CONSENT"
       }
     },
     {
@@ -1180,7 +1305,7 @@
       "original_acceptance": "Conciliación de recibos/hojas con totales, duplicados y discrepancias reproducibles.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDIVIDUAL_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-FULLSCOPE-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
@@ -1201,8 +1326,27 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "SCOPED_EQUIVALENT_RECOVERED",
+        "criterion": "Conciliación de recibos/hojas con totales, duplicados y discrepancias reproducibles.",
+        "existing_code": [
+          "backend/agents/nexus_runtime.py",
+          "backend/agents/competitive_systems.py",
+          "backend/agents/competitive_systems.py#CompetitiveSystemsManager.reconcile_csv_and_expenses"
+        ],
+        "real_integration": "Nexus real concilia CSV con nueve filas, duplicados por referencia/valores, importes ausentes/no finitos y monedas separadas. Conserva anomalías aunque coincida el total esperado.",
+        "defective_references": [
+          "G0-MATRIX-SURVEY-20261208"
+        ],
+        "available_evidence": [
+          "G0-MATRIX-SURVEY-20261208",
+          "NEXUS-FULLSCOPE-SUITE-20261208",
+          "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+          "GPT62-CURRENCY",
+          "GENESIS-MEETING-CONSENT"
+        ],
+        "necessary_test": "Evidencia recuperada para recibos estructurados como CSV. No acredita OCR o interpretación de recibos escaneados.",
+        "correct_status": "VERIFIED_INTEGRATION",
+        "evidence_id": "GENESIS-MEETING-CONSENT"
       }
     },
     {

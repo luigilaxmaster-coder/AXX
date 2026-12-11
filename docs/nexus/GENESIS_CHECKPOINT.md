@@ -1,5 +1,15 @@
 # Project Genesis · Checkpoint
 
+## Consumidores y autorización · 10 de diciembre de 2026
+
+- HEAD de código `38c3f43472c9c5d637fe855b3440d4f8986754ae`. Commits `6bc757e` (importación portable atómica y tipos), `8f73ae2` (noticias fechadas y enlaces), `7ebd76e` (consentimiento de transcripción y fuentes), `52b65f0` (booleanos de autorización estrictos) y `38c3f43` (extensión al extractor compartido).
+- Pasaron 57 pruebas integradas. Chromium y Office suman 15 casos con dos omisiones opt-in, ejecutadas después mediante dos pruebas nativas reales de Excel y Word que también pasaron. Se conservaron instancias independientes y no quedaron procesos Office. Los conteos se solapan.
+- Feed público BBC real: 15 entradas fechadas recientes a través del conector productivo. La prueba JS a HTTP reproduce el payload verdadero de la extensión. No acredita instalación de extensión, recepción móvil física ni calidad semántica general.
+- Inventario vigente 96 `VERIFIED_INTEGRATION`, 157 `PARTIAL`, 3 `UNSUPPORTED`, 256 IDs originales. Revisión de las 88 referencias: 42 adjudicadas, 46 pendientes. F-013, F-024, F-026, F-037 y F-040 se reclasificaron por brechas de comportamiento. F-004 y F-041 recuperan evidencia acotada equivalente.
+- Windows y Companion PASS sobre HEAD fijo `38c3f43`, limpio al inicio. Cuatro artefactos cotejados y archivados en `C:\Users\luigi\Desktop\axx2-nexus-evidence\2026-12-11-38c3f43`. Recibos `docs/nexus-audit/evidence/genesis-consumer-*`. Los procesos de compilación finalizaron. Backend empaquetado PASS en cinco comprobaciones HTTP aisladas, sin procesos propios residuales.
+- Arranque de la ventana candidata BLOCKED. La instalación estable estaba activa y el candidato salió sin ventana ni runtime, coherente con el guard de instancia única. El runner devolvió cero pero eso NO es PASS nativo. Instalación preservada. Repetir únicamente ese ensayo cuando la instancia estable pueda cerrarse con autorización aplicable; no bloquear trabajo interno por ello.
+- Próxima unidad viable F-040: comparación dimensional y de cantidades con abstención ante alcances incompatibles. Continuar las 46 referencias pendientes por consumidor real. D-016 conserva pendiente la migración integral de configuración. Objetivo activo, OMNI inactivo, sin instalación/publicación/push.
+
 ## Lote interno focalizado · 10 de diciembre de 2026
 
 - Fuentes `89f62c6` (clima fechado y finito), `53dddf8` (urgencia atribuida), `2dac636` (historial Git sin afirmar publicación), `4ce1ce1` (paginación Chronos) y `4bf24ea` (portabilidad confinada).

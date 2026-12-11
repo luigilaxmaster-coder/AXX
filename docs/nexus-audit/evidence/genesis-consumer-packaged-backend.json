@@ -1,0 +1,16 @@
+{
+  "source_commit": "38c3f43472c9c5d637fe855b3440d4f8986754ae",
+  "executable_sha256": "b28f73701c9569f432d90e32f340fb95f724a61ca4f7ea8688e775fa36727259",
+  "scope": "ISOLATED_PACKAGED_BACKEND_HTTP",
+  "checks": [
+    "private_instance_ready",
+    "unauthorized_request_refused",
+    "ambiguous_camera_consent_refused",
+    "ambiguous_nexus_confirmation_refused",
+    "typed_browser_context_extracted"
+  ],
+  "result": "PASS",
+  "ready_ms": 7750.0,
+  "limitations": "Packaged backend only. Desktop window remains unverified while the stable single-instance app is active.",
+  "owned_processes_still_alive": 0
+}

@@ -1,6 +1,6 @@
 # Project Genesis · Auditoría independiente GPT-6.2
 
-Actualización de reanudación. El [checkpoint vigente](../nexus/GENESIS_CHECKPOINT.md) registra 101 integraciones verificadas, 152 parciales y 3 incompatibilidades. El claim de Acts se corrigió en `2fcdd25` con 94 pruebas. Los resultados y conteos anteriores de este documento conservan su fecha de incremento.
+Actualización de reanudación. El [checkpoint vigente](../nexus/GENESIS_CHECKPOINT.md) registra 96 integraciones verificadas, 157 parciales y 3 incompatibilidades. El claim de Acts se corrigió en `2fcdd25` con 94 pruebas. Los resultados y conteos anteriores de este documento conservan su fecha de incremento.
 
 Estado del incremento del 10 de diciembre de 2026. Rama `codex/axx-nexus-core-convergence`, baseline de Hydrogen `bf5ea1e6971c6f32ae9e535dedddafddce1c5e2a`. El HEAD inicial estaba limpio. Las dos directivas de recuperación se conservaron en `c1476c4`. Se comprobó la huella original de `GENESIS_OBJECTIVE.md`, los 16 archivos del manifiesto de `Desktop/1212` y el contrato de los diez artefactos visuales protegidos.
 

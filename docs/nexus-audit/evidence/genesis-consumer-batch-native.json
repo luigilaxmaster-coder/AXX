@@ -1,0 +1,9 @@
+{
+  "source_commit": "38c3f43472c9c5d637fe855b3440d4f8986754ae",
+  "result": "BLOCKED",
+  "scope": "NATIVE_STARTUP_ATTEMPT",
+  "window_found": false,
+  "backend_ready": false,
+  "diagnosis": "Candidate exited without a window while installed stable Axx was active. Consistent with the common single-instance guard. Stable instance preserved.",
+  "limitations": "A zero runner exit code does not establish startup acceptance. No claim of native panel acceptance."
+}

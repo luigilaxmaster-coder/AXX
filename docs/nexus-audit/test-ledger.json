@@ -2115,6 +2115,174 @@
       "receipt_ref": "docs/nexus-audit/evidence/genesis-internal-batch-native.json",
       "receipt_sha256": "60872c7431cfa3de7cc541a6c27c238bc1c2c69d5ab56b5628fac48bbe993a55",
       "limitations": "Candidate verification. No installation, signing, publication or physical Android acceptance."
+    },
+    {
+      "id": "GENESIS-PORTABLE-ATOMIC",
+      "commit": "6bc757e",
+      "status": "PASS",
+      "level": "SCOPED_HTTP_AND_SOURCE",
+      "counts": {
+        "ran": 18
+      },
+      "log_ref": "build/nexus-gpt62/portable-atomic.log",
+      "log_sha256": "45a450798c963beb637d817d51d893a899db280edfa391aaa79f0d70c4a53a3b",
+      "limitations": "Portable import rollback, typed schemas and governance regression.",
+      "command": "python -m unittest backend.tests.test_internal_closure_step5 backend.tests.test_platform_governance -q"
+    },
+    {
+      "id": "GENESIS-PORTABLE-ATOMIC-FINAL",
+      "commit": "6bc757e",
+      "status": "PASS",
+      "level": "SCOPED_HTTP_AND_SOURCE",
+      "counts": {
+        "ran": 1
+      },
+      "log_ref": "build/nexus-gpt62/portable-atomic-final.log",
+      "log_sha256": "7c5a1cbdd006705941ed340a2b0ed13eeb2e6f596a43267a6a90a45d410fecda",
+      "limitations": "Final late-schema-error rollback includes an earlier schema insert and prompt overwrite.",
+      "command": "python -m unittest backend.tests.test_internal_closure_step5.InternalClosureStep5Tests.test_portable_import_is_atomic_and_preserves_schema_types -q"
+    },
+    {
+      "id": "GENESIS-NEWS-FRESHNESS",
+      "commit": "8f73ae2",
+      "status": "PASS",
+      "level": "SCOPED_SOURCE_AND_TOOL_DISPATCH",
+      "counts": {
+        "ran": 13
+      },
+      "log_ref": "build/nexus-gpt62/news-freshness.log",
+      "log_sha256": "5b6abbc56189ab172ccaf786608875c99483c1fcebbed72f49bcd9e0ddb9b5aa",
+      "limitations": "RSS/Atom date distinctions, safe links and normal consultative abstention.",
+      "command": "python -m unittest backend.tests.test_maturity_missing_22 -q"
+    },
+    {
+      "id": "GENESIS-MEETING-CONSENT",
+      "commit": "7ebd76e",
+      "status": "PASS",
+      "level": "NEXUS_SOURCE_WORKFLOW",
+      "counts": {
+        "ran": 15
+      },
+      "log_ref": "build/nexus-gpt62/meeting-consent.log",
+      "log_sha256": "bdf8e1f7fd48ecbcb3c0820e89c4faa68a0aaed647448df65270ff92dd87dabf",
+      "limitations": "Boolean consent, transcript hashes, canonical source refs and workflow E. Mobile queue is not physical delivery.",
+      "command": "python -m unittest backend.tests.test_competitive_capabilities backend.tests.test_nexus_cognitive_runtime backend.tests.test_cross_domain_workflows_ag.CrossDomainWorkflowsAGTests.test_workflow_e_meeting_goals_and_mobile_delivery -q"
+    },
+    {
+      "id": "GENESIS-STRICT-AUTHORITY",
+      "commit": "52b65f0",
+      "status": "PASS",
+      "level": "HTTP_AND_SOURCE_REGRESSION",
+      "counts": {
+        "ran": 38
+      },
+      "log_ref": "build/nexus-gpt62/strict-authority.log",
+      "log_sha256": "ab66681dfc082ab9799c0710848cbcf5edbdb8d94b72eaab71c004c0bc0ac3bc",
+      "limitations": "Ambiguous authorization values rejected, no camera/calendar/Obsidian effect; direct callers fail closed.",
+      "command": "python -m unittest backend.tests.test_internal_closure_step5 backend.tests.test_connectors_54_sdk backend.tests.test_nexus_cognitive_runtime backend.tests.test_maturity_missing_22 -q"
+    },
+    {
+      "id": "GENESIS-BROWSER-TYPED-BRIDGE",
+      "commit": "38c3f43472c9c5d637fe855b3440d4f8986754ae",
+      "status": "PASS",
+      "level": "PRODUCTION_JS_PAYLOAD_TO_HTTP",
+      "counts": {
+        "ran": 2
+      },
+      "log_ref": "build/nexus-gpt62/browser-typed-bridge.log",
+      "log_sha256": "080e68624c36c5f391f3324c90e0790f7a3846a4f05588afa0432ee1488e7238",
+      "limitations": "Actual extension payload builder to authenticated local API; fixture content. Not an installed extension walkthrough.",
+      "command": "python -m unittest backend.tests.test_internal_closure_step5.InternalClosureStep5Tests.test_browser_extension_typed_payload_reaches_real_extractor backend.tests.test_internal_closure_step5.InternalClosureStep5Tests.test_f004_web_article_extraction_and_injection_quarantine -q"
+    },
+    {
+      "id": "GENESIS-BROWSER-OFFICE-REFERENCE",
+      "commit": "38c3f43472c9c5d637fe855b3440d4f8986754ae",
+      "status": "PASS",
+      "level": "CHROMIUM_AND_SOURCE",
+      "counts": {
+        "ran": 15,
+        "skipped": 2
+      },
+      "log_ref": "build/nexus-gpt62/browser-office-reference.log",
+      "log_sha256": "382a68d409736e4020c4b4771559bf80ad2fb67c7c7aac4d23c4de8bcedc15b1",
+      "limitations": "Two real Office opt-in tests skipped. Chromium DOM extraction and Office structural fixtures passed.",
+      "command": "python -m unittest backend.tests.test_browser_ext_and_clipboard.BrowserExtensionAndClipboardTests.test_playwright_content_script_sidepanel_and_origin_isolation backend.tests.test_office_workflows -q"
+    },
+    {
+      "id": "GENESIS-CONSUMER-BATCH-57",
+      "commit": "38c3f43472c9c5d637fe855b3440d4f8986754ae",
+      "status": "PASS",
+      "level": "SCOPED_INTEGRATED_REGRESSION",
+      "counts": {
+        "ran": 57
+      },
+      "log_ref": "build/nexus-gpt62/consumer-batch-regression.log",
+      "log_sha256": "a12ee3b58e0e8eb3c6ce7b963391fb594eb6f7bc86a92afe67ad47cebc4ff116",
+      "limitations": "Overlapping focused cases. Does not imply all 256 criteria pass.",
+      "command": "python -m unittest backend.tests.test_internal_closure_step5 backend.tests.test_maturity_missing_22 backend.tests.test_competitive_capabilities backend.tests.test_connectors_54_sdk backend.tests.test_nexus_cognitive_runtime backend.tests.test_platform_governance -q"
+    },
+    {
+      "id": "GENESIS-NEWS-PUBLIC-READ",
+      "commit": "8f73ae2",
+      "status": "PASS",
+      "level": "PUBLIC_PROVIDER_READ",
+      "receipt_ref": "build/nexus-gpt62/news-provider.json",
+      "receipt_sha256": "f8ec8f2de3e424ccfab6182016093b97cb0dcc133d57fbd86f99368e8ec0bdc7",
+      "limitations": "Single public read through production connector. No credentials, publication or national-coverage claim."
+    },
+    {
+      "id": "GENESIS-NATIVE-OFFICE-REFERENCE",
+      "commit": "38c3f43472c9c5d637fe855b3440d4f8986754ae",
+      "status": "PASS",
+      "level": "NATIVE_PRIVATE_OFFICE",
+      "counts": {
+        "ran": 2,
+        "skipped": 0
+      },
+      "command": "AXX_RUN_OFFICE_FIXTURE=1 python -m unittest backend.tests.test_office_workflows.OfficeWorkflowTests.test_native_excel_reopen_and_independent_verification backend.tests.test_office_workflows.WordWorkflowTests.test_native_word_reopen_pdf_and_existing_instance_preservation -v",
+      "log_ref": "build/nexus-gpt62/native-office-reference.log",
+      "log_sha256": "16e5ea06d77f126b3e856fe501c6a2710e0aeaff4336c6f0c85614987f8022ce",
+      "limitations": "Real private Excel and Word with temporary documents and independent instance preservation. Does not verify arbitrary workbook explanation or PowerPoint layout."
+    },
+    {
+      "id": "GENESIS-CONSUMER-BATCH-WINDOWS",
+      "commit": "38c3f43472c9c5d637fe855b3440d4f8986754ae",
+      "status": "PASS",
+      "level": "CANDIDATE_BUILD_HASHES",
+      "command": "VSDevCmd x64 then scripts/build-windows.ps1 -CargoTargetDirectory build/tauri-target -WorkerTargetDirectory C:/axx-wt -EvidenceDirectory build/nexus-gpt62/consumer-batch-windows",
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-consumer-batch-windows.json",
+      "receipt_sha256": "f598ab516fca060a2eec92b101d017af23cc5c3e9bf62b63ff6316ebe7f90275",
+      "limitations": "No installation, signing, publication or physical Android claim. Native startup remains separately BLOCKED."
+    },
+    {
+      "id": "GENESIS-CONSUMER-BATCH-COMPANION",
+      "commit": "38c3f43472c9c5d637fe855b3440d4f8986754ae",
+      "status": "PASS",
+      "level": "COMPANION_REGRESSION",
+      "command": "python scripts/validate_companion.py --output build/nexus-gpt62/consumer-batch-companion.json",
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-consumer-batch-companion.json",
+      "receipt_sha256": "c76f6e579bafcc447cfcb3bf574ca7bc22815b2101ce7b8015814fec80913527",
+      "limitations": "No installation, signing, publication or physical Android claim. Native startup remains separately BLOCKED."
+    },
+    {
+      "id": "GENESIS-CONSUMER-BATCH-NATIVE",
+      "commit": "38c3f43472c9c5d637fe855b3440d4f8986754ae",
+      "status": "BLOCKED",
+      "level": "ISOLATED_NATIVE_STARTUP",
+      "command": "powershell build/nexus-gpt62/consumer-batch-native.ps1 -OutDir build/nexus-gpt62/consumer-batch-native",
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-consumer-batch-native.json",
+      "receipt_sha256": "4191166496d29f431ec2375deb08186b50a4ed7298b1668675d68fc983b25d5c",
+      "limitations": "No installation, signing, publication or physical Android claim. Native startup remains separately BLOCKED."
+    },
+    {
+      "id": "GENESIS-CONSUMER-PACKAGED-BACKEND",
+      "commit": "38c3f43472c9c5d637fe855b3440d4f8986754ae",
+      "status": "PASS",
+      "level": "PACKAGED_BACKEND_HTTP",
+      "command": "python build/nexus-gpt62/verify-consumer-packaged-backend.py",
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-consumer-packaged-backend.json",
+      "receipt_sha256": "31227eafd111ff646db2ed720f709b2017f5ba4b23b7f459316c0d214d2c12e1",
+      "limitations": "No installation, signing, publication or physical Android claim. Native startup remains separately BLOCKED."
     }
   ]
 }

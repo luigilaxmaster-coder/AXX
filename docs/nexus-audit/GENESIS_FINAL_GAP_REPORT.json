@@ -44,8 +44,8 @@
   ],
   "summary": {
     "total_requirements": 256,
-    "verified_integration": 101,
-    "partial": 152,
+    "verified_integration": 96,
+    "partial": 157,
     "missing": 0,
     "unsupported": 3,
     "unassessed": 0,
@@ -53,7 +53,7 @@
     "all_internal_automatable_gaps_closed": false,
     "blocker_category_breakdown": {
       "MODEL_ASSET_REQUIRED": 4,
-      "INTERNAL_INTEGRATION_REQUIRED": 22,
+      "INTERNAL_INTEGRATION_REQUIRED": 27,
       "PHYSICAL_DEVICE_REQUIRED": 29,
       "EXTERNAL_AUTH_REQUIRED": 77,
       "INTERNAL_IMPLEMENTATION_REQUIRED": 5,
@@ -66,8 +66,8 @@
     "surface_breakdown": {
       "AXX Core": {
         "total": 140,
-        "VERIFIED_INTEGRATION": 101,
-        "PARTIAL": 39
+        "VERIFIED_INTEGRATION": 96,
+        "PARTIAL": 44
       },
       "AXX Devices": {
         "total": 30,
@@ -450,6 +450,52 @@
       "owner_action_required": false
     },
     {
+      "requirement_id": "F-013",
+      "group": "comunicacion",
+      "title": "Traducir y mejorar inglés",
+      "acceptance_surface": "AXX Core",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
+      "transport_stage_status": "VERIFIED_INTEGRATION",
+      "acquisition_stage_status": "VERIFIED_INTEGRATION",
+      "processing_stage_status": "VERIFIED_INTEGRATION",
+      "internal_code_status": "PARTIAL",
+      "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
+      "runtime_wiring_status": "WIRED",
+      "local_verification_status": "PASS",
+      "hardware_acceptance_status": "PASSED_ON_HOST",
+      "existing_code": [
+        "backend/server.py",
+        "1.AXX/Axx.html",
+        "backend/agents/maturity_engines.py#FunctionalMaturityManager.diff_translation_entities",
+        "backend/agents/http_api.py#/axx-api/agents/v1/nexus/maturity/translate-diff"
+      ],
+      "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime / CommandService / UI suites",
+      "demonstrated_behavior": "La ruta de traducción llama al adapter, pero su prueba de traducción usa Mock. El diff de entidades es una operación separada y no verifica significado ni protege el resultado normal.",
+      "functional_gap": "La ruta de traducción llama al adapter, pero su prueba de traducción usa Mock. El diff de entidades es una operación separada y no verifica significado ni protege el resultado normal.",
+      "pending_test": "Integrar verificación de invariantes en la ruta normal y probar traducción/mejora con inferencia autorizada y corpus semántico.",
+      "concrete_external_dependency": "None",
+      "automatable_alternative": "N/A",
+      "blocker_evidence": "Verified on host after final edits.",
+      "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
+      "original_acceptance_criteria": "Traduce y mejora texto preservando significado y entidades.",
+      "audit_level": "INDIVIDUAL_REVIEW",
+      "verification_commit": null,
+      "test_commands": [],
+      "evidence_refs": [
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-COMPLETION-SUITE-20261208",
+        "GENESIS-CLOSURE-20261208",
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+      ],
+      "unsupported_evidence_refs_at_baseline": [
+        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-CLOSURE-20261208"
+      ],
+      "next_executable_action": "Preserved as VERIFIED_INTEGRATION in final delivery bundle."
+    },
+    {
       "requirement_id": "F-014",
       "group": "comunicacion",
       "title": "Preparar respuestas a clientes",
@@ -786,6 +832,51 @@
       "inherited_internal_code_status": "COMPLETE"
     },
     {
+      "requirement_id": "F-024",
+      "group": "planificacion",
+      "title": "Resumir llamadas de clientes",
+      "acceptance_surface": "AXX Core",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
+      "transport_stage_status": "VERIFIED_INTEGRATION",
+      "acquisition_stage_status": "VERIFIED_INTEGRATION",
+      "processing_stage_status": "VERIFIED_INTEGRATION",
+      "internal_code_status": "PARTIAL",
+      "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
+      "runtime_wiring_status": "WIRED",
+      "local_verification_status": "PASS",
+      "hardware_acceptance_status": "PASSED_ON_HOST",
+      "existing_code": [
+        "1.AXX/Axx.html",
+        "backend/server.py",
+        "/axx-api/speech/transcribe",
+        "backend/speech/offline_asr.py"
+      ],
+      "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
+      "demonstrated_behavior": "Nexus procesa transcripción suministrada con consentimiento booleano exacto, fuentes y hash. La síntesis actual extrae candidatos por palabras clave y no resume notas generales sin esas señales.",
+      "functional_gap": "Nexus procesa transcripción suministrada con consentimiento booleano exacto, fuentes y hash. La síntesis actual extrae candidatos por palabras clave y no resume notas generales sin esas señales.",
+      "pending_test": "Completar resumen general con procedencia y validación de acuerdos/follow-up. No confundir la cola móvil con entrega física.",
+      "concrete_external_dependency": "None",
+      "automatable_alternative": "N/A",
+      "blocker_evidence": "Verified on host.",
+      "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
+      "original_acceptance_criteria": "Resumen de llamada desde notas/transcripción autorizada, acuerdos y follow-up verificables.",
+      "audit_level": "INDIVIDUAL_REVIEW",
+      "verification_commit": null,
+      "test_commands": [],
+      "evidence_refs": [
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "GENESIS-MEETING-CONSENT"
+      ],
+      "unsupported_evidence_refs_at_baseline": [
+        "G0-MATRIX-SURVEY-20261208"
+      ],
+      "next_executable_action": "Preserve integration checks during packaged binary qualification."
+    },
+    {
       "requirement_id": "F-025",
       "group": "planificacion",
       "title": "Clima en tiempo real",
@@ -833,6 +924,50 @@
       "internal_work_remaining": "Falta evaluación de la presentación al usuario y casos regionales y errores del proveedor.",
       "owner_action_required": false,
       "external_dependencies": []
+    },
+    {
+      "requirement_id": "F-026",
+      "group": "planificacion",
+      "title": "Noticias nacionales e internacionales",
+      "acceptance_surface": "AXX Core",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
+      "transport_stage_status": "VERIFIED_INTEGRATION",
+      "acquisition_stage_status": "VERIFIED_INTEGRATION",
+      "processing_stage_status": "VERIFIED_INTEGRATION",
+      "internal_code_status": "PARTIAL",
+      "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
+      "runtime_wiring_status": "WIRED",
+      "local_verification_status": "PASS",
+      "hardware_acceptance_status": "PASSED_ON_HOST",
+      "existing_code": [
+        "backend/agents/maturity_engines.py",
+        "backend/agents/http_api.py"
+      ],
+      "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
+      "demonstrated_behavior": "RSS/Atom y herramienta normal preservan fechas y abstención. Lectura pública internacional real de 15 artículos frescos. No hay demostración de selección nacional/regional desde la interfaz normal.",
+      "functional_gap": "RSS/Atom y herramienta normal preservan fechas y abstención. Lectura pública internacional real de 15 artículos frescos. No hay demostración de selección nacional/regional desde la interfaz normal.",
+      "pending_test": "Completar selección/procedencia regional autorizada y demostrar cobertura nacional e internacional. No requiere cuenta para feeds públicos.",
+      "concrete_external_dependency": "None",
+      "automatable_alternative": "N/A",
+      "blocker_evidence": "Verified on host.",
+      "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
+      "original_acceptance_criteria": "Noticias nacionales e internacionales con fechas y fuentes; sin inventar novedades.",
+      "audit_level": "INDIVIDUAL_REVIEW",
+      "verification_commit": null,
+      "test_commands": [],
+      "evidence_refs": [
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-P1-P8-SUITE-20261208",
+        "GENESIS-NEWS-FRESHNESS",
+        "GENESIS-NEWS-PUBLIC-READ"
+      ],
+      "unsupported_evidence_refs_at_baseline": [
+        "G0-MATRIX-SURVEY-20261208"
+      ],
+      "next_executable_action": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
     },
     {
       "requirement_id": "F-027",
@@ -1266,6 +1401,49 @@
       "owner_action_required": false
     },
     {
+      "requirement_id": "F-037",
+      "group": "diseno_datos",
+      "title": "Interpretar hojas de cálculo",
+      "acceptance_surface": "AXX Core",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
+      "transport_stage_status": "VERIFIED_INTEGRATION",
+      "acquisition_stage_status": "VERIFIED_INTEGRATION",
+      "processing_stage_status": "VERIFIED_INTEGRATION",
+      "internal_code_status": "PARTIAL",
+      "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
+      "runtime_wiring_status": "WIRED",
+      "local_verification_status": "PASS",
+      "hardware_acceptance_status": "PASSED_ON_HOST",
+      "existing_code": [
+        "backend/actions/office_workflows.py",
+        "backend/actions/file_inspection.py"
+      ],
+      "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
+      "demonstrated_behavior": "Office convierte un CSV explícito a XLSX y verifica SUM/readback. file_inspection calcula hashes. No hay consumidor general que explique hojas arbitrarias con celdas, fórmulas y unidades.",
+      "functional_gap": "Office convierte un CSV explícito a XLSX y verifica SUM/readback. file_inspection calcula hashes. No hay consumidor general que explique hojas arbitrarias con celdas, fórmulas y unidades.",
+      "pending_test": "Implementar lectura/explicación de workbook existente con límites, referencias de celda, fórmulas y valores cacheados no confundidos con recálculo.",
+      "concrete_external_dependency": "None",
+      "automatable_alternative": "N/A",
+      "blocker_evidence": "Verified on host.",
+      "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
+      "original_acceptance_criteria": "Explica hoja de cálculo con celdas, fórmulas, unidades y totales comprobados.",
+      "audit_level": "INDIVIDUAL_REVIEW",
+      "verification_commit": null,
+      "test_commands": [],
+      "evidence_refs": [
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "GENESIS-BROWSER-OFFICE-REFERENCE"
+      ],
+      "unsupported_evidence_refs_at_baseline": [
+        "G0-MATRIX-SURVEY-20261208"
+      ],
+      "next_executable_action": "Preserve integration checks during packaged binary qualification."
+    },
+    {
       "requirement_id": "F-038",
       "group": "diseno_datos",
       "title": "Investigar cambios de métricas",
@@ -1347,6 +1525,51 @@
         "G0-MATRIX-SURVEY-20261208"
       ],
       "next_executable_action": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
+    },
+    {
+      "requirement_id": "F-040",
+      "group": "diseno_datos",
+      "title": "Comparar cotizaciones",
+      "acceptance_surface": "AXX Core",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
+      "transport_stage_status": "VERIFIED_INTEGRATION",
+      "acquisition_stage_status": "VERIFIED_INTEGRATION",
+      "processing_stage_status": "VERIFIED_INTEGRATION",
+      "internal_code_status": "PARTIAL",
+      "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
+      "runtime_wiring_status": "WIRED",
+      "local_verification_status": "PASS",
+      "hardware_acceptance_status": "PASSED_ON_HOST",
+      "existing_code": [
+        "backend/agents/nexus_runtime.py",
+        "backend/agents/competitive_systems.py",
+        "backend/agents/competitive_systems.py#CompetitiveSystemsManager.compare_quotes"
+      ],
+      "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime / CommandService / UI suites",
+      "demonstrated_behavior": "Nexus compara importes y plazos explícitos y separa monedas. compare_quotes no recibe ni normaliza cantidades/unidades o equivalencia de alcance, de modo que el menor total no prueba una oferta homogénea.",
+      "functional_gap": "Nexus compara importes y plazos explícitos y separa monedas. compare_quotes no recibe ni normaliza cantidades/unidades o equivalencia de alcance, de modo que el menor total no prueba una oferta homogénea.",
+      "pending_test": "Añadir comparación dimensional y cantidades explícitas conservando /v1 y abstención ante alcance incompatible.",
+      "concrete_external_dependency": "None",
+      "automatable_alternative": "N/A",
+      "blocker_evidence": "Verified on host after final edits.",
+      "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
+      "original_acceptance_criteria": "Compara cotizaciones en unidades/moneda/plazos homogéneos, señala datos faltantes.",
+      "audit_level": "INDIVIDUAL_REVIEW",
+      "verification_commit": null,
+      "test_commands": [],
+      "evidence_refs": [
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-FULLSCOPE-SUITE-20261208",
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+        "GPT62-CURRENCY",
+        "GENESIS-MEETING-CONSENT"
+      ],
+      "unsupported_evidence_refs_at_baseline": [
+        "G0-MATRIX-SURVEY-20261208"
+      ],
+      "next_executable_action": "Preserved as VERIFIED_INTEGRATION in final delivery bundle."
     },
     {
       "requirement_id": "F-043",
@@ -5527,7 +5750,7 @@
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
       "demonstrated_behavior": "El bundle portable excluye identidad y portapapeles. SQLite se sanea antes de escribir a disco. El importador exige archivos completos y rutas confinadas.",
-      "functional_gap": "Falta aceptación de portabilidad integral de configuración y validación transaccional de importaciones parcialmente inválidas.",
+      "functional_gap": "Importación de prompts y esquemas validada y atómica, con tipos conservados. Falta migración integral de configuración y aceptación nativa de la portabilidad.",
       "pending_test": "Falta aceptación de portabilidad integral de configuración y validación transaccional de importaciones parcialmente inválidas.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
@@ -5542,7 +5765,8 @@
         "GENESIS-CLOSURE-20261208",
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
         "GENESIS-SCOPE-AMENDMENT-01-20261208",
-        "GENESIS-PORTABLE-CONFINEMENT"
+        "GENESIS-PORTABLE-CONFINEMENT",
+        "GENESIS-PORTABLE-ATOMIC-FINAL"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208",
@@ -6996,7 +7220,7 @@
         "backend/agents/maturity_engines.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime / CommandService / UI suites",
-      "demonstrated_behavior": "backend/tests/test_application_tools.py; backend/tests/test_browser_download.py; backend/tests/test_internal_closure_step5.py#test_f004_web_article_extraction_and_injection_quarantine; backend/tests/test_browser_ext_and_clipboard.py; backend/tests/test_internal_closure_step5.py",
+      "demonstrated_behavior": "La extensión enviaba html vacío y text_excerpt; la ruta exigía HTML. Corregido con normalización en el extractor común, saneamiento independiente y URLs seguras.",
       "functional_gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
       "pending_test": "None",
       "concrete_external_dependency": "None",
@@ -7011,7 +7235,8 @@
         "G0-MATRIX-SURVEY-20261208",
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
         "GENESIS-SCOPE-AMENDMENT-01-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+        "GENESIS-BROWSER-TYPED-BRIDGE"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208",
@@ -7394,13 +7619,13 @@
       "group": "comunicacion",
       "title": "Traducir y mejorar inglés",
       "acceptance_surface": "AXX Core",
-      "overall_status": "VERIFIED_INTEGRATION",
-      "status": "VERIFIED_INTEGRATION",
-      "blocker_category": "NONE",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
-      "internal_code_status": "COMPLETE",
+      "internal_code_status": "PARTIAL",
       "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
       "runtime_wiring_status": "WIRED",
       "local_verification_status": "PASS",
@@ -7412,15 +7637,15 @@
         "backend/agents/http_api.py#/axx-api/agents/v1/nexus/maturity/translate-diff"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime / CommandService / UI suites",
-      "demonstrated_behavior": "backend/tests/test_voice_asr_corpus.py#test_translate_http_e2e_dictation_vs_command_and_meeting_speakers; backend/tests/test_coordinator_final_closures.py; backend/tests/test_final_wired_integration.py",
-      "functional_gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
-      "pending_test": "None",
+      "demonstrated_behavior": "La ruta de traducción llama al adapter, pero su prueba de traducción usa Mock. El diff de entidades es una operación separada y no verifica significado ni protege el resultado normal.",
+      "functional_gap": "La ruta de traducción llama al adapter, pero su prueba de traducción usa Mock. El diff de entidades es una operación separada y no verifica significado ni protege el resultado normal.",
+      "pending_test": "Integrar verificación de invariantes en la ruta normal y probar traducción/mejora con inferencia autorizada y corpus semántico.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host after final edits.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Traduce y mejora texto preservando significado y entidades.",
-      "audit_level": "STRUCTURAL_REVIEW",
+      "audit_level": "INDIVIDUAL_REVIEW",
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
@@ -7858,13 +8083,13 @@
       "group": "planificacion",
       "title": "Resumir llamadas de clientes",
       "acceptance_surface": "AXX Core",
-      "overall_status": "VERIFIED_INTEGRATION",
-      "status": "VERIFIED_INTEGRATION",
-      "blocker_category": "NONE",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
-      "internal_code_status": "COMPLETE",
+      "internal_code_status": "PARTIAL",
       "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
       "runtime_wiring_status": "WIRED",
       "local_verification_status": "PASS",
@@ -7876,21 +8101,22 @@
         "backend/speech/offline_asr.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_competitive_capabilities.py::CompetitiveCapabilitiesTests::test_meeting_intelligence_consent_and_honest_unknowns",
-      "functional_gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
-      "pending_test": "None",
+      "demonstrated_behavior": "Nexus procesa transcripción suministrada con consentimiento booleano exacto, fuentes y hash. La síntesis actual extrae candidatos por palabras clave y no resume notas generales sin esas señales.",
+      "functional_gap": "Nexus procesa transcripción suministrada con consentimiento booleano exacto, fuentes y hash. La síntesis actual extrae candidatos por palabras clave y no resume notas generales sin esas señales.",
+      "pending_test": "Completar resumen general con procedencia y validación de acuerdos/follow-up. No confundir la cola móvil con entrega física.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Resumen de llamada desde notas/transcripción autorizada, acuerdos y follow-up verificables.",
-      "audit_level": "STRUCTURAL_REVIEW",
+      "audit_level": "INDIVIDUAL_REVIEW",
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-MATURITY-COMPANION-20261208"
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "GENESIS-MEETING-CONSENT"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
@@ -7951,13 +8177,13 @@
       "group": "planificacion",
       "title": "Noticias nacionales e internacionales",
       "acceptance_surface": "AXX Core",
-      "overall_status": "VERIFIED_INTEGRATION",
-      "status": "VERIFIED_INTEGRATION",
-      "blocker_category": "NONE",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
-      "internal_code_status": "COMPLETE",
+      "internal_code_status": "PARTIAL",
       "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
       "runtime_wiring_status": "WIRED",
       "local_verification_status": "PASS",
@@ -7967,21 +8193,23 @@
         "backend/agents/http_api.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_maturity_missing_22.py",
-      "functional_gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
-      "pending_test": "None",
+      "demonstrated_behavior": "RSS/Atom y herramienta normal preservan fechas y abstención. Lectura pública internacional real de 15 artículos frescos. No hay demostración de selección nacional/regional desde la interfaz normal.",
+      "functional_gap": "RSS/Atom y herramienta normal preservan fechas y abstención. Lectura pública internacional real de 15 artículos frescos. No hay demostración de selección nacional/regional desde la interfaz normal.",
+      "pending_test": "Completar selección/procedencia regional autorizada y demostrar cobertura nacional e internacional. No requiere cuenta para feeds públicos.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Noticias nacionales e internacionales con fechas y fuentes; sin inventar novedades.",
-      "audit_level": "STRUCTURAL_REVIEW",
+      "audit_level": "INDIVIDUAL_REVIEW",
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-P1-P8-SUITE-20261208"
+        "NEXUS-P1-P8-SUITE-20261208",
+        "GENESIS-NEWS-FRESHNESS",
+        "GENESIS-NEWS-PUBLIC-READ"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
@@ -8424,13 +8652,13 @@
       "group": "diseno_datos",
       "title": "Interpretar hojas de cálculo",
       "acceptance_surface": "AXX Core",
-      "overall_status": "VERIFIED_INTEGRATION",
-      "status": "VERIFIED_INTEGRATION",
-      "blocker_category": "NONE",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
-      "internal_code_status": "COMPLETE",
+      "internal_code_status": "PARTIAL",
       "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
       "runtime_wiring_status": "WIRED",
       "local_verification_status": "PASS",
@@ -8440,21 +8668,23 @@
         "backend/actions/file_inspection.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_office_workflows.py; backend/tests/test_competitive_capabilities.py; backend/tests/test_nexus_holdout_generalization.py",
-      "functional_gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
-      "pending_test": "None",
+      "demonstrated_behavior": "Office convierte un CSV explícito a XLSX y verifica SUM/readback. file_inspection calcula hashes. No hay consumidor general que explique hojas arbitrarias con celdas, fórmulas y unidades.",
+      "functional_gap": "Office convierte un CSV explícito a XLSX y verifica SUM/readback. file_inspection calcula hashes. No hay consumidor general que explique hojas arbitrarias con celdas, fórmulas y unidades.",
+      "pending_test": "Implementar lectura/explicación de workbook existente con límites, referencias de celda, fórmulas y valores cacheados no confundidos con recálculo.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Explica hoja de cálculo con celdas, fórmulas, unidades y totales comprobados.",
-      "audit_level": "STRUCTURAL_REVIEW",
+      "audit_level": "INDIVIDUAL_REVIEW",
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-MATURITY-COMPANION-20261208"
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "GENESIS-BROWSER-OFFICE-REFERENCE",
+        "GENESIS-NATIVE-OFFICE-REFERENCE"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
@@ -8549,13 +8779,13 @@
       "group": "diseno_datos",
       "title": "Comparar cotizaciones",
       "acceptance_surface": "AXX Core",
-      "overall_status": "VERIFIED_INTEGRATION",
-      "status": "VERIFIED_INTEGRATION",
-      "blocker_category": "NONE",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
-      "internal_code_status": "COMPLETE",
+      "internal_code_status": "PARTIAL",
       "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
       "runtime_wiring_status": "WIRED",
       "local_verification_status": "PASS",
@@ -8566,22 +8796,23 @@
         "backend/agents/competitive_systems.py#CompetitiveSystemsManager.compare_quotes"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime / CommandService / UI suites",
-      "demonstrated_behavior": "backend/tests/test_nexus_cognitive_runtime.py; backend/tests/test_cross_domain_workflows_ag.py; backend/tests/test_competitive_capabilities.py",
-      "functional_gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
-      "pending_test": "None",
+      "demonstrated_behavior": "Nexus compara importes y plazos explícitos y separa monedas. compare_quotes no recibe ni normaliza cantidades/unidades o equivalencia de alcance, de modo que el menor total no prueba una oferta homogénea.",
+      "functional_gap": "Nexus compara importes y plazos explícitos y separa monedas. compare_quotes no recibe ni normaliza cantidades/unidades o equivalencia de alcance, de modo que el menor total no prueba una oferta homogénea.",
+      "pending_test": "Añadir comparación dimensional y cantidades explícitas conservando /v1 y abstención ante alcance incompatible.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host after final edits.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Compara cotizaciones en unidades/moneda/plazos homogéneos, señala datos faltantes.",
-      "audit_level": "STRUCTURAL_REVIEW",
+      "audit_level": "INDIVIDUAL_REVIEW",
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-FULLSCOPE-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
-        "GPT62-CURRENCY"
+        "GPT62-CURRENCY",
+        "GENESIS-MEETING-CONSENT"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
@@ -8610,7 +8841,7 @@
         "backend/agents/competitive_systems.py#CompetitiveSystemsManager.reconcile_csv_and_expenses"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime / CommandService / UI suites",
-      "demonstrated_behavior": "backend/tests/test_nexus_cognitive_runtime.py; backend/tests/test_cross_domain_workflows_ag.py; backend/tests/test_competitive_capabilities.py",
+      "demonstrated_behavior": "Nexus real concilia CSV con nueve filas, duplicados por referencia/valores, importes ausentes/no finitos y monedas separadas. Conserva anomalías aunque coincida el total esperado.",
       "functional_gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
       "pending_test": "None",
       "concrete_external_dependency": "None",
@@ -8625,7 +8856,8 @@
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-FULLSCOPE-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
-        "GPT62-CURRENCY"
+        "GPT62-CURRENCY",
+        "GENESIS-MEETING-CONSENT"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
@@ -16505,7 +16737,7 @@
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
       "demonstrated_behavior": "El bundle portable excluye identidad y portapapeles. SQLite se sanea antes de escribir a disco. El importador exige archivos completos y rutas confinadas.",
-      "functional_gap": "Falta aceptación de portabilidad integral de configuración y validación transaccional de importaciones parcialmente inválidas.",
+      "functional_gap": "Importación de prompts y esquemas validada y atómica, con tipos conservados. Falta migración integral de configuración y aceptación nativa de la portabilidad.",
       "pending_test": "Falta aceptación de portabilidad integral de configuración y validación transaccional de importaciones parcialmente inválidas.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
@@ -16520,7 +16752,8 @@
         "GENESIS-CLOSURE-20261208",
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
         "GENESIS-SCOPE-AMENDMENT-01-20261208",
-        "GENESIS-PORTABLE-CONFINEMENT"
+        "GENESIS-PORTABLE-CONFINEMENT",
+        "GENESIS-PORTABLE-ATOMIC-FINAL"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208",
