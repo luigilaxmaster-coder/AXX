@@ -214,6 +214,12 @@ class NexusCognitiveRuntime:
                     recorded_at REAL NOT NULL
                 );
             ''')
+            for table, name, declaration in (
+                ('nexus_cognitive_plans', 'execution_json', "TEXT NOT NULL DEFAULT '{}'"),
+                ('nexus_causal_edges', 'evidence_scope', "TEXT NOT NULL DEFAULT 'legacy_unsubstantiated'"),
+            ):
+                if name not in {row[1] for row in self._db.execute(f'PRAGMA table_info({table})')}:
+                    self._db.execute(f'ALTER TABLE {table} ADD COLUMN {name} {declaration}')
 
     def close(self) -> None:
         self.maturity.close()
@@ -227,8 +233,8 @@ class NexusCognitiveRuntime:
         caps = self.discover_capabilities()
         with self._lock:
             plans_count = self._db.execute('SELECT COUNT(*) FROM nexus_cognitive_plans').fetchone()[0]
-            verified_causal = self._db.execute('SELECT COUNT(*) FROM nexus_causal_edges WHERE verified_effect = 1').fetchone()[0]
-            observed_causal = self._db.execute('SELECT COUNT(*) FROM nexus_causal_edges WHERE verified_effect = 0').fetchone()[0]
+            verified_causal = self._db.execute("SELECT COUNT(*) FROM nexus_causal_edges WHERE verified_effect=1 AND evidence_scope='operation_receipt'").fetchone()[0]
+            observed_causal = self._db.execute("SELECT COUNT(*) FROM nexus_causal_edges WHERE verified_effect=0 OR evidence_scope<>'operation_receipt'").fetchone()[0]
         return {
             'schema_version': '1.0',
             'plans_total': plans_count,
@@ -690,14 +696,9 @@ class NexusCognitiveRuntime:
                 raise PermissionError(f'PLAN_REVOKED_OR_RUNNING: {plan_id}')
             old_plan = json.loads(row['plan_json'])
             new_rev = int(row['revision']) + 1
-            verified_edges = self._db.execute(
-                'SELECT to_step, evidence_sha256 FROM nexus_causal_edges WHERE plan_id=? AND verified_effect=1',
-                (plan_id,),
-            ).fetchall()
-        verified_step_ids = {r['to_step'] for r in verified_edges}
-        preserved_families = {
-            s['family']: s['step_id'] for s in old_plan.get('steps', []) if s['step_id'] in verified_step_ids
-        }
+            executions = json.loads(row['execution_json'])
+        old_steps = {s['family']: s for s in old_plan.get('steps', [])}
+        preserved_families = {}
         updated = self.plan(
             instruction=new_instruction,
             conversation_id=row['conversation_id'],
@@ -709,9 +710,21 @@ class NexusCognitiveRuntime:
         revised_steps = []
         for step in updated['steps']:
             s = dict(step)
-            if s['family'] in preserved_families:
+            old = old_steps.get(s['family'])
+            # Inherit the reviewed contract when the revision only adds work.
+            # Explicitly changed inputs must never borrow an older family's PASS.
+            if old and s['family'] not in (context_refs or {}):
+                s['bindings'] = dict(old.get('bindings') or {})
+            receipt = executions.get(old['step_id']) if old else None
+            dependencies_preserved = all(next((x['family'] in preserved_families for x in old_plan['steps'] if x['step_id'] == dep), False)
+                                         for dep in (old or {}).get('dependencies', []))
+            if (old and dependencies_preserved and s['bindings'] == old.get('bindings', {})
+                    and receipt and receipt.get('revision') == row['revision']
+                    and self._can_preserve(old, receipt['outcome'])):
                 s['already_verified'] = True
-                s['preserved_from_step'] = preserved_families[s['family']]
+                s['preserved_from_step'] = old['step_id']
+                s['preserved_outcome'] = receipt['outcome']
+                preserved_families[s['family']] = old['step_id']
             revised_steps.append(s)
         updated['plan_id'] = plan_id
         updated['revision'] = new_rev
@@ -723,6 +736,96 @@ class NexusCognitiveRuntime:
         return updated
 
     # ---- Step 4: Execution + Causal Engine ----
+    @staticmethod
+    def _digest(value: Any) -> str:
+        return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False).encode('utf-8')).hexdigest()
+
+    def _can_preserve(self, step: dict, outcome: dict) -> bool:
+        if outcome.get('verified') is not True:
+            return False
+        if step['family'] == 'doc.studio':
+            commands = getattr(self.rt, 'command_service', None)
+            data = outcome.get('data') or {}
+            record = commands.get(data.get('operation_id')) if commands else None
+            if not record or record['command_id'] != 'axx.document.create' or record['state'] != 'succeeded':
+                return False
+            from backend.actions.tools import ToolResult, get_tool
+            try:
+                path = commands.executor.workspace_root / record['inputs']['path']
+                result = ToolResult(success=True, output=dict(record.get('output') or {}), evidence=dict(record.get('evidence') or {}))
+                return get_tool('file_artifact_writer').verify_postconditions(dict(record['inputs'], path=str(path)), result)[0]
+            except (ValueError, OSError, TypeError, KeyError):
+                return False
+        if step['family'] == 'data.reconcile':
+            if step.get('bindings', {}).get('quotes'):
+                return True  # A pure calculation from the unchanged reviewed JSON.
+            fingerprint = outcome.get('source_fingerprint')
+            if not fingerprint:
+                return False
+            try:
+                path = Path(fingerprint['path'])
+                return path.stat().st_size <= 8 * 1024 * 1024 and hashlib.sha256(path.read_bytes()).hexdigest() == fingerprint['sha256']
+            except (OSError, KeyError, TypeError):
+                return False
+        return False
+
+    def _record_step_outcome(self, plan_id: str, revision: int, step: dict, outcome: dict) -> None:
+        # Execution receipts belong to the existing plan journal, not causal
+        # assertions or Neural Memory. A revoked/forgotten plan cannot be revived.
+        encoded = json.dumps(outcome, sort_keys=True, ensure_ascii=False, allow_nan=False)
+        if len(encoded.encode('utf-8')) > 256 * 1024:
+            return
+        with self._lock, self._db:
+            self._db.execute('BEGIN IMMEDIATE')
+            row = self._db.execute('SELECT execution_json,plan_json,conversation_id FROM nexus_cognitive_plans WHERE plan_id=? AND revision=? AND status=\'running\'', (plan_id, revision)).fetchone()
+            if not row:
+                return
+            plan = json.loads(row['plan_json'])
+            if row['conversation_id']:
+                try:
+                    validate_context(self._db, row['conversation_id'], plan.get('context_binding'))
+                except ValueError:
+                    return  # A forgotten context may retain no new result content.
+            receipts = json.loads(row['execution_json'])
+            receipts[step['step_id']] = {'revision': revision, 'outcome': outcome}
+            if len(json.dumps(receipts, ensure_ascii=False).encode('utf-8')) > 1024 * 1024:
+                return
+            self._db.execute('UPDATE nexus_cognitive_plans SET execution_json=? WHERE plan_id=? AND revision=?',
+                             (json.dumps(receipts, ensure_ascii=False), plan_id, revision))
+
+    def _effect_receipt(self, plan_id: str, revision: int, step: dict, outcome: dict) -> str | None:
+        if step['family'] != 'doc.studio' or outcome.get('verified') is not True:
+            return None
+        data = outcome.get('data') or {}
+        expected = 'nexus-doc-' + hashlib.sha256(f"{plan_id}:{revision}:{step['step_id']}".encode()).hexdigest()
+        if data.get('operation_id') != expected:
+            return None
+        commands = getattr(self.rt, 'command_service', None)
+        command = commands.get(expected) if commands else None
+        if not command or command['state'] != 'succeeded' or command.get('postconditions_passed') is not True:
+            return None
+        action = commands.executor.get_operation(command.get('action_operation_id'))
+        if (not action or action.get('state') != 'succeeded' or action.get('postconditions_passed') is not True
+                or action.get('operation_id') != data.get('action_operation_id')
+                or (action.get('evidence') or {}).get('creation_receipt', {}).get('verified') is not True
+                or (action.get('output') or {}).get('sha256') != data.get('sha256')):
+            return None
+        return command['action_operation_id']
+
+    def forget_conversation(self, conversation_id: str) -> None:
+        self.competitive.forget_conversation(conversation_id)
+        with self._lock, self._db:
+            rows = self._db.execute('SELECT plan_id,conversation_id,plan_json FROM nexus_cognitive_plans').fetchall()
+            for row in rows:
+                plan = json.loads(row['plan_json'])
+                binding = plan.get('context_binding') or {}
+                if (row['conversation_id'] == conversation_id or any(ref.get('task_id') == conversation_id
+                        for ref in binding.get('memory_dependencies', []))):
+                    self._db.execute('DELETE FROM nexus_causal_edges WHERE plan_id=?', (row['plan_id'],))
+                    self._db.execute("UPDATE nexus_cognitive_plans SET instruction='',plan_json='{}',execution_json='{}',status='revoked' WHERE plan_id=?", (row['plan_id'],))
+                    if row['plan_id'] in self._revocation_events:
+                        self._revocation_events[row['plan_id']].set()
+
     def execute(
         self,
         *,
@@ -852,10 +955,18 @@ class NexusCognitiveRuntime:
                 sid = step['step_id']
                 fam = step['family']
                 if step.get('already_verified'):
-                    step_results[sid] = {'family': fam, 'dispatched': False, 'verified': True, 'skipped_preserved_prefix': True}
+                    cached = step.get('preserved_outcome') or {}
+                    changed = any(step.get('bindings', {}).get(key) != value for key, value in refs.get(fam, {}).items())
+                    if changed or not self._can_preserve(step, cached):
+                        self._update_plan_status(plan_id, 'unknown', revision=revision)
+                        return {'plan_id': plan_id, 'status': 'unknown', 'dispatched_operations': dispatched,
+                                'step_results': step_results, 'causal_edges': causal_edges, 'reason': 'PRESERVED_PREFIX_CHANGED_RECONCILE'}
+                    step_results[sid] = dict(cached, dispatched=False, skipped_preserved_prefix=True)
+                    self._record_step_outcome(plan_id, revision, step, step_results[sid])
                     continue
                 bindings = dict(step.get('bindings') or {})
-                if fam == 'doc.studio' and any(bindings.get(key) != value for key, value in refs.get(fam, {}).items()):
+                if (fam == 'doc.studio' or fam.startswith('command:')) and any(
+                        bindings.get(key) != value for key, value in refs.get(fam, {}).items() if key != 'approved'):
                     raise PermissionError('DOCUMENT_PARAMETERS_CHANGED_REPLAN_REQUIRED')
                 bindings.update(refs.get(fam, {}))
                 outcome = self._dispatch_family_step(
@@ -876,18 +987,21 @@ class NexusCognitiveRuntime:
                 step_results[sid] = dict(outcome, trace_id=trace_id, step_trace_id=f'{trace_id}:{sid}')
                 if outcome.get('dispatched'):
                     dispatched += 1
+                self._record_step_outcome(plan_id, revision, step, step_results[sid])
                 causation_id = f'cau-{uuid.uuid4().hex[:12]}'
                 ev_sha = outcome.get('sha256') or hashlib.sha256(
                     json.dumps(outcome, sort_keys=True, default=str).encode('utf-8')
                 ).hexdigest()
-                verified_flag = 1 if outcome.get('verified') else 0
-                link_kind = 'verified_effect' if verified_flag else 'observed_sequence'
+                # Temporal adjacency is always a sequence. A producer's boolean
+                # and matching values do not establish causality between steps.
+                verified_flag = 0
+                link_kind = 'observed_sequence'
                 with self._lock, self._db:
                     self._db.execute(
                         '''INSERT INTO nexus_causal_edges
-                           (causal_id, plan_id, from_step, to_step, link_kind, causation_id, evidence_sha256, verified_effect, recorded_at)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
-                        (f'edge-{uuid.uuid4().hex[:10]}', plan_id, previous_step_id, sid, link_kind, causation_id, ev_sha, verified_flag, time.time()),
+                           (causal_id, plan_id, from_step, to_step, link_kind, causation_id, evidence_sha256, verified_effect, recorded_at,evidence_scope)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?,?)''',
+                        (f'edge-{uuid.uuid4().hex[:10]}', plan_id, previous_step_id, sid, link_kind, causation_id, ev_sha, verified_flag, time.time(),'sequence'),
                     )
                 causal_edges.append({
                     'from_step': previous_step_id,
@@ -898,8 +1012,25 @@ class NexusCognitiveRuntime:
                     'evidence_sha256': ev_sha,
                     'verified_effect': bool(verified_flag),
                 })
+                operation = self._effect_receipt(plan_id, revision, step, outcome)
+                extra_edges = []
+                if operation:
+                    extra_edges.append({'from_step': operation, 'to_step': sid, 'link_kind': 'verified_effect',
+                                        'verified_effect': True, 'evidence_scope': 'operation_receipt', 'evidence_sha256': ev_sha})
+                for consumed in outcome.get('_consumed', []):
+                    source = step_results.get(consumed.get('from_step'))
+                    if source and self._digest(source) == consumed.get('source_sha256'):
+                        extra_edges.append(dict(consumed, to_step=sid, link_kind='data_dependency',
+                                                verified_effect=False, evidence_scope='explicit_dataflow', evidence_sha256=consumed['input_sha256']))
+                for edge in extra_edges:
+                    edge.update(trace_id=trace_id, causation_id='cau-' + uuid.uuid4().hex[:12])
+                    with self._lock, self._db:
+                        self._db.execute('INSERT INTO nexus_causal_edges VALUES (?,?,?,?,?,?,?,?,?,?)',
+                            ('edge-' + uuid.uuid4().hex[:10], plan_id, edge['from_step'], sid, edge['link_kind'],
+                             edge['causation_id'], edge['evidence_sha256'], int(edge['verified_effect']), time.time(), edge['evidence_scope']))
+                    causal_edges.append(edge)
                 previous_step_id = sid
-                if fam == 'doc.studio' and not outcome.get('verified'):
+                if (fam == 'doc.studio' or fam.startswith('command:')) and not outcome.get('verified'):
                     status = 'unknown' if outcome.get('state') == 'unknown' else ('revoked' if self._is_revoked(plan_id) else 'failed')
                     self._update_plan_status(plan_id, status, revision=revision)
                     return {'plan_id': plan_id, 'trace_id': trace_id, 'status': status,
@@ -1082,13 +1213,18 @@ class NexusCognitiveRuntime:
                 csv_path = bindings.get('csv_path')
                 if not csv_path:
                     raise ValueError('data.reconcile requires csv_path or quotes')
+                source = Path(csv_path)
+                before = hashlib.sha256(source.read_bytes()).hexdigest() if source.stat().st_size <= 8 * 1024 * 1024 else None
                 res = self.competitive.reconcile_csv_and_expenses(
                     csv_path=csv_path,
                     expected_total=bindings.get('expected_total'),
                     currency=str(bindings.get('currency', 'USD')),
                     allowed_roots=allowed_roots or None,
                 )
-            return {'family': family, 'dispatched': False, 'verified': True, 'data': res}
+                after = hashlib.sha256(source.read_bytes()).hexdigest() if before else None
+                fingerprint = {'path': str(source.resolve()), 'sha256': before} if before and before == after else None
+            return {'family': family, 'dispatched': False, 'verified': True, 'data': res,
+                    'source_fingerprint': None if bindings.get('quotes') else fingerprint}
 
         if family == 'code.studio':
             proj_id = bindings.get('project_id')
@@ -1146,9 +1282,14 @@ class NexusCognitiveRuntime:
             if not target.is_relative_to(workspace):
                 raise PermissionError('DOCUMENT_OUTSIDE_EXECUTOR_WORKSPACE')
             sections = list(bindings.get('sections') or [])
+            consumed = []
             if not sections:
-                for p_res in prior_results.values():
-                    sections.append(f"[{p_res.get('family')}] {json.dumps(p_res.get('data'), ensure_ascii=False)[:280]}")
+                for prior_id, p_res in prior_results.items():
+                    section = f"[{p_res.get('family')}] {json.dumps(p_res.get('data'), ensure_ascii=False)[:280]}"
+                    sections.append(section)
+                    consumed.append({'from_step': prior_id, 'source_sha256': self._digest(p_res),
+                                     'input_sha256': hashlib.sha256(section.encode('utf-8')).hexdigest(),
+                                     'transformation': 'bounded_structured_excerpt', 'input_field': f'document.sections[{len(sections)-1}]'})
             document = {'kind': str(bindings.get('kind') or target.suffix.lstrip('.') or 'md'),
                         'title': str(bindings.get('title') or instruction[:80]), 'sections': sections or [instruction]}
             for key in ('rows', 'slides'):
@@ -1184,7 +1325,7 @@ class NexusCognitiveRuntime:
             data = dict(result.get('output') or {}, kind=document['kind'], operation_id=operation_id,
                         action_operation_id=result.get('action_operation_id'), postconditions_passed=verified)
             return {'family': family, 'state': result.get('state'), 'dispatched': result.get('dispatch_status') == 'delivered',
-                    'verified': verified, 'sha256': data.get('sha256'), 'data': data}
+                    'verified': verified, 'sha256': data.get('sha256'), 'data': data, '_consumed': consumed}
 
         if family == 'time_machine.snapshot':
             target_path = bindings.get('target_path')
@@ -1347,25 +1488,40 @@ class NexusCognitiveRuntime:
             if getattr(self.rt, 'command_service', None) is None:
                 raise RuntimeError('CommandService authority unavailable')
             cmd_id = family.split(':', 1)[1]
-            op_id = str(bindings.get('operation_id') or f'nx-{plan_id}-{step_id}')
+            commands = self.rt.command_service
+            if (Path(commands.executor.db_path).resolve() != Path(self.db_path).resolve()
+                    or not conversation_id or not context_binding or not plan_sha256):
+                raise PermissionError('COMMAND_REQUIRES_SHARED_JOURNAL_AND_CAPTURED_CONTEXT')
+            op_id = 'nexus-cmd-' + hashlib.sha256(f'{plan_id}:{plan_revision}:{step_id}'.encode()).hexdigest()
+            if bindings.get('operation_id') not in (None, op_id):
+                raise PermissionError('COMMAND_OPERATION_OWNER_MISMATCH')
             prepared = self.rt.command_service.prepare(
                 cmd_id,
                 bindings.get('inputs') or {},
                 source='text',
                 operation_id=op_id,
-                conversation_id=conversation_id,
-                channel=str(bindings.get('channel') or 'desktop'),
+                conversation_id=context_binding['memory_scope']['task_id'],
+                channel='model',
                 correlation_id=trace_id or plan_id,
+                memory_scope=context_binding['memory_scope'], memory_context_id=context_binding['memory_context_id'],
+                _memory_dependencies=context_binding['memory_dependencies'],
             )
             actual_op_id = prepared.get('operation_id', op_id)
+            def admit(db):
+                row = db.execute('SELECT status,revision,plan_sha256 FROM nexus_cognitive_plans WHERE plan_id=?', (plan_id,)).fetchone()
+                if not row or tuple(row) != ('running', plan_revision, plan_sha256):
+                    raise PermissionError('PLAN_AUTHORITY_CHANGED')
+                validate_context(db, conversation_id, context_binding)
+
             op_res = self.rt.command_service.execute(
                 actual_op_id,
-                approved=(bindings.get('approved', False) is True),
+                approved=True, _validate_admission=admit,
             )
             return {
                 'family': family,
                 'dispatched': True,
                 'operation_id': actual_op_id,
+                'state': op_res.get('state'),
                 'verified': op_res.get('state') == 'succeeded' and bool(op_res.get('postconditions_passed')),
                 'data': op_res,
             }

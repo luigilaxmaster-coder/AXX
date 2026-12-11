@@ -137,7 +137,10 @@ class NexusCognitiveRuntimeTests(unittest.TestCase):
         self.assertTrue(out_docx.exists())
         families_run = [v['family'] for v in done['step_results'].values()]
         self.assertEqual(families_run, ['research.brief', 'data.reconcile', 'doc.studio', 'mobile.deliver'])
-        self.assertTrue(all(edge['link_kind'] == 'verified_effect' for edge in done['causal_edges']))
+        self.assertTrue(any(edge['link_kind'] == 'observed_sequence' for edge in done['causal_edges']))
+        effects = [edge for edge in done['causal_edges'] if edge['verified_effect']]
+        self.assertEqual(len(effects), 1)  # Only the independently journaled document creation.
+        self.assertTrue(effects[0]['from_step'].startswith('cmd-'))
         # Ensure injection was quarantined in research output
         res_step = next(v for v in done['step_results'].values() if v['family'] == 'research.brief')
         self.assertEqual(len(res_step['data']['quarantined_injections']), 1)
@@ -177,7 +180,7 @@ class NexusCognitiveRuntimeTests(unittest.TestCase):
         self.assertIn('time_machine.snapshot', families_run)
         status = self.rt.nexus.status()
         self.assertGreaterEqual(status['plans_total'], 1)
-        self.assertGreaterEqual(status['causal_edges']['verified_effect'], 4)
+        self.assertEqual(status['causal_edges']['verified_effect'], 1)
 
 
 if __name__ == '__main__':

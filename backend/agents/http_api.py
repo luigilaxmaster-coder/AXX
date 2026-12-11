@@ -283,7 +283,7 @@ class EvolutionHttpRuntime:
             close_cb = getattr(svc, 'close', None)
             self.lifecycle.register_worker(wid, kind='runtime_service', stop_fn=close_cb if callable(close_cb) else None)
         if self.chat_store is not None and hasattr(self.chat_store, 'register_forget_hook'):
-            self.chat_store.register_forget_hook(self.nexus.competitive.forget_conversation)
+            self.chat_store.register_forget_hook(self.nexus.forget_conversation)
 
     def omnis_overview(self) -> dict[str, Any]:
         """Unified live snapshot of OMNIS cognitive state for Desktop, Notch, Avatar, and Mobile."""
