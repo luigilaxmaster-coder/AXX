@@ -1,0 +1,284 @@
+﻿[
+    {
+        "status":  "M",
+        "path":  "1.AXX/Axx.html",
+        "bytes":  1949319,
+        "sha256":  "FD8BAE01676C0D06404197AE4F1C149F1D2D21D5759FE69BA8961932426D567D"
+    },
+    {
+        "status":  "M",
+        "path":  "1.AXX/scripts/notch/notch-chat.js",
+        "bytes":  42832,
+        "sha256":  "C87BB2C9EFD01F2D8207AC6ACBF132B72CFBE7359923B097C0840D33B6581D5A"
+    },
+    {
+        "status":  "M",
+        "path":  "1.AXX/scripts/notch/notch-layout.js",
+        "bytes":  12317,
+        "sha256":  "6ADE4AEF22268E2518A38B30BF631CA31B7D29B608CD4DEEBAFB02849110A0E1"
+    },
+    {
+        "status":  "M",
+        "path":  "1.AXX/scripts/notch/notch-projections.js",
+        "bytes":  19453,
+        "sha256":  "784BA6B4B4DD58ED1294C422A67E6AAC2F1E1E6FFFC39585EB6688E82104244E"
+    },
+    {
+        "status":  "M",
+        "path":  "1.AXX/scripts/notch/notch-subscriptions.js",
+        "bytes":  9894,
+        "sha256":  "96879EB5D22B1774163212EC3A4F8B171D30661FBD0F5ACBE846B3824D1634D2"
+    },
+    {
+        "status":  "M",
+        "path":  "1.AXX/scripts/notch/notch-ui.js",
+        "bytes":  132981,
+        "sha256":  "552CBE405650AE538D69C73260BFF572FF1ABF9AE0AAFDD9EABCD855F4CF7786"
+    },
+    {
+        "status":  "M",
+        "path":  "1.AXX/scripts/notch/notch.css",
+        "bytes":  98106,
+        "sha256":  "9633983ED0D62D7A76FCFB65E1C8F74CA98F4E2FF98CE6E4ED35EB40BFC211F0"
+    },
+    {
+        "status":  "M",
+        "path":  "backend/server.py",
+        "bytes":  134210,
+        "sha256":  "21B33E4B5CCE6627D1128E25E9C827CDE91447E65911FC41CCA6FE3FBE1076E8"
+    },
+    {
+        "status":  "M",
+        "path":  "src-tauri/src/system_media.rs",
+        "bytes":  19625,
+        "sha256":  "D852A4AC80B1B8632409776C2857ECE40A0B38AA74806BFA5B1915399B738B84"
+    },
+    {
+        "status":  "??",
+        "path":  "1.AXX/scripts/notch/agent-widgets.js",
+        "bytes":  5339,
+        "sha256":  "45DD065FE4C7A159C1FBC8C2A0B3B03E75BA0980B5A4B355195B0BEF39318D90"
+    },
+    {
+        "status":  "??",
+        "path":  "1.AXX/scripts/notch/music-lyrics.js",
+        "bytes":  12451,
+        "sha256":  "C0DB7559D7F0D185B3338CBD2BA3D94E019B9A0474832F35945F55D82B684F16"
+    },
+    {
+        "status":  "??",
+        "path":  "backend/media_lyrics.py",
+        "bytes":  6798,
+        "sha256":  "1E682249871FA8F58FF28E04A73A4782F5E3413F689E143BDA8DBD129C256C06"
+    },
+    {
+        "status":  "??",
+        "path":  "backend/tests/test_recursive_v5_engine.py",
+        "bytes":  7259,
+        "sha256":  "4A91E2C123A138617195FE0119637749EF584131E9DDB5511D9926EFF3E62878"
+    },
+    {
+        "status":  "??",
+        "path":  "docs/magic-pen-vie/OMNI-LIBRARY-UI-REVIEW.md",
+        "bytes":  1454,
+        "sha256":  "3E7A80C5E365FD896FACAF6C5F2AE53F5AFFE43DE0E28AE743B412912A705E70"
+    },
+    {
+        "status":  "??",
+        "path":  "docs/magic-pen-vie/OMNI-RECUPERACION.md",
+        "bytes":  6194,
+        "sha256":  "04995D924E8EC6A07923DB2323D67CBB756A1E9BC08D1C146D8E82C2441E9A7C"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/audit-magic-pen-geometry.mjs",
+        "bytes":  3579,
+        "sha256":  "3DB0EB24850169656E70D3708ECFD0C79E953C29E67F10B46D5FED2D921459AC"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/audit-mesh-collisions-bvh.mjs",
+        "bytes":  5622,
+        "sha256":  "F75B0F78FB55FCB2166DF91B2077A3D4F25EEC938FD0AD5FDF0E0E946AF9D2B3"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/bench-iris-xe.cjs",
+        "bytes":  5208,
+        "sha256":  "F6BFEF374F6B01EC60E374403DBE39BD164B9CA3CD6E57A6FDA49DE498E4B6B2"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/bench-sustained-perf.cjs",
+        "bytes":  4989,
+        "sha256":  "A3014EB645D8C7F76A437F2441F9222E93F796D9BF324245EB547F0BA6172A08"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/bench-v5-multimodel.py",
+        "bytes":  4611,
+        "sha256":  "5D62F767E0472821329F889DE0A005FBF0EB607C14AEA842CBAEDD115107959E"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/bench-v5-warmup-and-lod.cjs",
+        "bytes":  4765,
+        "sha256":  "71F043A994017F5FA45DA515302A4D57F8405EE8120BEC9FD1B68F731F751F8E"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/bench-v6-geometric-models.py",
+        "bytes":  10191,
+        "sha256":  "632CB0FEE19F2707D4E3ED5A49D2A915CFC787BEE329FBBD6A2DD277D012B550"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/benchmark-ollama-cloud-models.py",
+        "bytes":  6387,
+        "sha256":  "A81FBD3547257421B25157A17D60962C9EE6B807EC1B81BB7263481EAC9E6A7F"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/build-generalization-fixtures.py",
+        "bytes":  8918,
+        "sha256":  "5CA01DEBF0970F153499059A6987B9F46A3197ECE88BB5D98D443CE4DAFCFC8F"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/build-v7-pc-components.py",
+        "bytes":  3912,
+        "sha256":  "5636B641ED801084AD4A1ACF59DC41DD2F336DBB6690DF9F6CBD13FB861F7408"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/capture-upstream.cjs",
+        "bytes":  3885,
+        "sha256":  "60AC91977A023D0E70C1174EFD355229C5E99E441707226EC539FE9FBA6815C5"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/enter-provider-key.py",
+        "bytes":  5011,
+        "sha256":  "522EE3E99C3D4D4CEBE4ED75EE8BB2467FE05B16D444020D0749FBEE9B57CE0A"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/freeze-magic-pen-baseline.py",
+        "bytes":  16915,
+        "sha256":  "331BDFE2F31A9687F38CB31EBD117DAEC2E617AA2ED5358D475D24EB1778B91F"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/generate-upstream-equivalents.py",
+        "bytes":  14318,
+        "sha256":  "1CFC896E11F13908BE03BB6D911A5A3E1A02FF827BB6E0A4AACD3D1C4FCDDA78"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/magic-pen-capability-probe.py",
+        "bytes":  4431,
+        "sha256":  "5E8739D532F210AB300CA4A2D30DF3824709C2F5C244EE1149D728950EE96508"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/magic-pen-model-probe.py",
+        "bytes":  6445,
+        "sha256":  "647A73651F5AD4EB27EF120617A5BBC8C634CAF604E48FBB4F367D9B9A593D51"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/magic-pen-provider-status.py",
+        "bytes":  1632,
+        "sha256":  "A24C15F8E6B40B40E28F72F070F7FF79C2251CB1EFA5AE2F8C56527CD1E7A117"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/magic-pen-review-probe.py",
+        "bytes":  8011,
+        "sha256":  "9DEB6ED52FB43B9B34A031FBBAB702EB105FBA2DA3F052207A06D5DC3689E532"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/probe-ollama-reasoning-adapters.py",
+        "bytes":  3736,
+        "sha256":  "6DB9FD5D409C21375A621E45EECDD5D4D829AADC2E843A125C1949DCFFE97766"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/probe_included_codex.py",
+        "bytes":  1766,
+        "sha256":  "1F6BA873EA6B8AB2431506F0FA85D1DEF29AB5FAF7EEC1035296CC0C3DCFCCD8"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/repair-pc-benchmark.py",
+        "bytes":  8709,
+        "sha256":  "09526ACBD6F5A902504F31C9AEBA05E9B3EA08680D0E1F677FE199FE0449A6CC"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/repair-pc-v3.py",
+        "bytes":  4014,
+        "sha256":  "DD48AC8700DCA1AA73FA0A153B69618FADDFF0A38B962C431FED16D11073E4DC"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/run-native-ollama-generation.py",
+        "bytes":  14583,
+        "sha256":  "C110FC37614E9CA76996F52C4B4C1B6618CEB861DC8523DF6037F2DF7F979A64"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/run-v5-recursive-generation.py",
+        "bytes":  17306,
+        "sha256":  "5E5178CBE72B03EAC78C56F718B0112C997FDD22FCA69F975338E18058EF3B11"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/run-v6-multimodel-generation.py",
+        "bytes":  20995,
+        "sha256":  "B41BDF00D2159729D23F0A5541EE6D4C0FD1FCF66ED8F19C1FC643A2D119204E"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/run-v7-hybrid-pc.py",
+        "bytes":  15161,
+        "sha256":  "0F0FBA2AF322E7C239F9565D62E8C9663900713F111BC345B613D6A1010C7F29"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/setup-ultra-geometry-profile.py",
+        "bytes":  2087,
+        "sha256":  "D5157705284B9A4A49B08EC9DBD863BA5B4B761648F6D24BBD33A0032041713F"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/test-glb-roundtrip.cjs",
+        "bytes":  10827,
+        "sha256":  "1D49C74F46633E2406AFB95602ABF25C0C790509B73D0DFC0BEA7CEBC3CA57A8"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/test-magic-pen-geometry.mjs",
+        "bytes":  8764,
+        "sha256":  "609821942C388CDE18E7388A72998C8F199A5E3DD1B8EB2A1442CDB2C32DE956"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/test-magic-pen-vie.cjs",
+        "bytes":  10285,
+        "sha256":  "58FD0E71CC68596E7F942C1966257380F25D6EA2FFFF185E9770D75AE14D2540"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/verify-omni-live.py",
+        "bytes":  4608,
+        "sha256":  "09D6D7097D8BB9245384F11053FB9C9E465B661D2D56E5C5E5A3AF4E645BFD31"
+    },
+    {
+        "status":  "??",
+        "path":  "scripts/verify-omni-native.cjs",
+        "bytes":  11427,
+        "sha256":  "AD0362AE689CA7A5EC20E21403CCA90309932EFBE63EE5348E6D96EBFC6506C8"
+    }
+]
