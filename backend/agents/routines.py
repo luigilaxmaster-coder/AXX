@@ -14,6 +14,7 @@ from contextlib import closing
 from datetime import datetime, timedelta
 import hashlib
 import json
+import logging
 from pathlib import Path
 import re
 import sqlite3
@@ -100,6 +101,7 @@ class AutonomousRoutineService:
         self.event_hub = event_hub
         self.orchestrator = orchestrator
         self.governor = governor
+        self.due_observer = None
         self._stop_event = threading.Event()
         self._scheduler_thread: threading.Thread | None = None
         self.lock = threading.RLock()
@@ -520,6 +522,11 @@ class AutonomousRoutineService:
     def tick_due_routines(self, *, now_ms: int | None = None) -> list[dict[str, Any]]:
         """Evaluate all enabled scheduled routines whose next_run_at_ms <= now and trigger them."""
         now = self.clock() if now_ms is None else int(now_ms)
+        if self.due_observer is not None:
+            try:
+                self.due_observer(now_ms=self.clock() if now_ms is None else now_ms)
+            except Exception as exc:
+                logging.getLogger('axx.routines').warning('Due observer deferred (%s)', type(exc).__name__)
         due = [
             r for r in self.list_routines()
             if r['enabled'] and r['status'] == 'scheduled' and r.get('next_run_at_ms') is not None and int(r['next_run_at_ms']) <= now

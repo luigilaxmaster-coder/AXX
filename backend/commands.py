@@ -204,6 +204,15 @@ ADAPTERS = {
 
 # Explicit implementation bindings; imported prose cannot add to this map.
 ADAPTERS.update(COMPUTER_ADAPTERS)
+for _reminder_action in ('create', 'cancel'):
+    ADAPTERS['axx.reminder.' + _reminder_action] = {
+        'title': 'Crear recordatorio' if _reminder_action == 'create' else 'Cancelar recordatorio',
+        'tool': 'local_reminder_' + _reminder_action, 'risk': 'local_state', 'requires_approval': True,
+        'description': 'Recordatorio local con contexto, permiso explícito y readback persistente.', 'aliases': [],
+        'parameters': {'reminder_id': {'type': 'string', 'required': True, 'maxLength': 36}, **({
+            'title': {'type': 'string', 'required': True, 'maxLength': 240},
+            'due_iso': {'type': 'string', 'required': True, 'maxLength': 64},
+            'timezone': {'type': 'string', 'required': True, 'maxLength': 100}} if _reminder_action == 'create' else {})}}
 ADAPTERS.update(APPLICATION_ADAPTERS)
 ADAPTERS.update(COMPUTER_USE_ADAPTERS)
 PROCEDURE_BINDINGS = {'AXX-02-0147': 'axx.file.sha256', 'AXX-02-0148': 'axx.file.compare'}

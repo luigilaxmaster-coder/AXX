@@ -140,3 +140,14 @@ class NexusCausalProvenanceTests(unittest.TestCase):
         self.assertEqual(self.commands.get('foreign')['state'], 'awaiting_approval')
         self.assertFalse((self.executor.workspace_root / 'local.txt').exists())
 
+    def test_revoked_revision_leaves_no_new_orphan_plan(self):
+        plan, _ = self.plan(kind='md')
+        original = self.nexus.plan
+        before = self.nexus._db.execute('SELECT COUNT(*) FROM nexus_cognitive_plans').fetchone()[0]
+        def revoke(**kwargs):
+            self.nexus.revoke_plan(plan['plan_id'])
+            return original(**kwargs)
+        with patch.object(self.nexus, 'plan', side_effect=revoke), self.assertRaises(PermissionError):
+            self.nexus.revise_plan(plan_id=plan['plan_id'],new_instruction='Revised instruction')
+        self.assertEqual(self.nexus._db.execute('SELECT COUNT(*) FROM nexus_cognitive_plans').fetchone()[0],before)
+

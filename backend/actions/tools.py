@@ -689,6 +689,12 @@ for _compensation_action in ('quarantine', 'restore'):
 def get_tool(name: str) -> BaseTool | None:
     return TOOL_REGISTRY.get(name)
 
+
+from .local_reminders import LocalReminderTool
+for _reminder_action in ('create', 'cancel'):
+    _reminder_tool = LocalReminderTool(_reminder_action)
+    TOOL_REGISTRY[_reminder_tool.name] = _reminder_tool
+
 def list_tools() -> list[dict]:
     return [
         {

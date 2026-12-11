@@ -8,6 +8,7 @@ import time
 MODES = ('background', 'foreground', 'isolated')
 # Only implementations with no global input, launch or clipboard path belong here.
 BACKGROUND_TOOLS = frozenset({
+    'local_reminder_create', 'local_reminder_cancel',
     'file_artifact_writer', 'file_inspection', 'system_telemetry', 'process_state_inspector',
     'artifact_quarantine', 'artifact_restore',
     'architecture_status', 'desktop_list_apps', 'desktop_list_windows',

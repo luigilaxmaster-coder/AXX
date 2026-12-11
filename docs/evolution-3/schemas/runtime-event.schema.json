@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:axx:schemas:evolution-3:runtime-event.schema.json",
   "title": "AXX RuntimeEvent v1",
-  "description": "CONTRATO PROPUESTO, NO IMPLEMENTADO EN AXX 0.22.52. $id es un identificador URN de esquema, no una URL operativa.",
+  "description": "Contrato RuntimeEvent v1 implementado por EventHub. Los tipos nuevos son extensiones aditivas. $id identifica el esquema; no es una URL operativa.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -71,6 +71,7 @@
         "run.failed",
         "run.unknown",
         "run.completed",
+        "reminder.due",
         "run.cancelled"
       ]
     },

@@ -12,7 +12,7 @@ const VIEWS = ['settings', 'ai', 'appearance', 'agent', 'sound', 'lab', 'persona
 const fakeNative = () => {
   localStorage.setItem('axx.companion.v4', JSON.stringify({ version: 4, prefs: { provider: 'bridge', selection_mode: 'manual', apiConnection: 'Ollama local', model: 'qwen3:4b' } }));
   window.__calls = [];
-  const chat = { id: 'p7-chat', title: 'Fase 7', messages: [], draft: '', draft_at: Date.now(), updated: Date.now(), mode: 'ask', context: [], links: [], connect_id: 'p7-connect', shared_id: 'p7-shared', memory_scope: { task_id: 'p7-chat', generation: 0 } };
+  const chat = { id: window.__reminderCID || 'p7-chat', title: 'Fase 7', messages: [], draft: '', draft_at: Date.now(), updated: Date.now(), mode: 'ask', context: [], links: [], connect_id: window.__reminderContext || 'p7-connect', shared_id: 'p7-shared', memory_scope: { task_id: window.__reminderCID || 'p7-chat', generation: 0 } };
   const providers = [{ name: 'Ollama local', kind: 'ollama', model: 'qwen3:4b', base_url: 'http://127.0.0.1:11434/v1', enabled: true, has_key: false, free_confirmed: true, billing_allowed: false, capabilities: ['text'], tasks: ['chat'] }];
   const desktop = { workWidth: 1920, workHeight: 1040, spaceLeft: 1660, spaceRight: 260, spaceAbove: 800, spaceBelow: 240 };
   window.__TAURI__ = { core: { invoke: async (name, args) => {
@@ -23,6 +23,10 @@ const fakeNative = () => {
     if (name === 'desktop_layout') return { ...desktop, ...args };
     if (name !== 'backend_request') return null;
     const { path, body } = args;
+    if (path.startsWith('/axx-api/agents/v1/nexus/reminders/') && window.__reminderCID) {
+      const response=await fetch('/_reminder_bridge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path,body})});
+      const result=await response.json(); if(!response.ok)throw Error(result.error || 'Reminder request failed'); return result;
+    }
     if (path === '/axx-api/prompts/compose') return { version: 'fixture', mode: body.mode, text: 'fixture' };
     if (path === '/axx-api/chat/migrate') return { id: chat.id };
     if (path === '/axx-api/chat/conversations') return { conversations: [chat], groups: [], default_mode: 'ask' };
@@ -98,6 +102,13 @@ const inventory = () => {
 (async () => {
   const html = fs.readFileSync(path.join(root, 'Axx.html'), 'utf8');
   const server = http.createServer((req, res) => {
+    if(req.url==='/_reminder_bridge' && process.env.AXX_TEST_REMINDER_ORIGIN?.startsWith('http://127.0.0.1:')) {
+      let raw='';req.on('data',chunk=>{raw+=chunk;if(raw.length>65536)req.destroy();});
+      req.on('end',async()=>{try{const data=JSON.parse(raw);if(!data.path?.startsWith('/axx-api/agents/v1/nexus/reminders/'))throw Error('Scope');
+        const answer=await fetch(process.env.AXX_TEST_REMINDER_ORIGIN+data.path,{method:'POST',headers:{Authorization:'Bearer '+process.env.AXX_TEST_REMINDER_TOKEN,'Content-Type':'application/json'},body:JSON.stringify(data.body)});
+        res.writeHead(answer.status,{'Content-Type':'application/json'});res.end(await answer.text());
+      }catch{res.writeHead(500,{'Content-Type':'application/json'});res.end(JSON.stringify({error:'Private reminder bridge failed'}));}});return;
+    }
     const file = req.url.startsWith('/scripts/') ? require('./test-static-assets.cjs').scriptPath(req.url) : '';
     if (req.url.startsWith('/scripts/') && fs.existsSync(file)) { res.writeHead(200, { 'Content-Type': req.url.includes('.css') ? 'text/css' : 'application/javascript' }); return res.end(fs.readFileSync(file)); }
     res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(html);
@@ -108,6 +119,7 @@ const inventory = () => {
   try {
     const page = await browser.newPage({ viewport: { width: 1920, height: 1040 } }); page.setDefaultTimeout(15000);
     const errors = []; page.on('pageerror', e => errors.push(e.message));
+    await page.addInitScript(config=>{window.__reminderCID=config.cid;window.__reminderContext=config.context;},{cid:process.env.AXX_TEST_REMINDER_CID,context:process.env.AXX_TEST_REMINDER_CONTEXT});
     await page.addInitScript(fakeNative);
     await page.goto(`http://127.0.0.1:${server.address().port}`);
     await page.waitForFunction(() => window.Axx?.desktop?.ready && Axx.chatWorkspace?.ready && !Axx.companion.connecting);
@@ -115,6 +127,25 @@ const inventory = () => {
     const open = async id => { await page.evaluate(id => Axx.companion.openFeature(id), id); await page.waitForTimeout(450); };
     const theme = t => page.evaluate(t => Axx.interfaceTheme.apply(t), t);
 
+    if (mode === 'reminder-test') {
+      page.on('dialog',dialog=>dialog.accept());
+      await open('timer');await page.waitForFunction(()=>!!Axx.localReminders);
+      const form=page.locator('.local-reminders');
+      const fill=async(title,seconds)=>{await form.locator('[data-reminder=title]').fill(title);
+        await form.locator('[data-reminder=due]').fill(await page.evaluate(seconds=>{const d=new Date(Date.now()+seconds*1000);const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;},seconds));
+        await form.locator('button[type=submit]').click();
+        await page.waitForFunction(()=>document.querySelector('[data-reminder=status]').textContent.includes('programado y comprobado'));};
+      await fill('Real browser reminder',3);
+      await page.waitForFunction(()=>Axx.companion.events.some(e=>e.type==='notification' && e.text==='Real browser reminder'),{},{timeout:14000});
+      await page.waitForFunction(()=>document.querySelector('[data-reminder=list]').textContent.includes('Aviso mostrado en AXX'));
+      await open('inbox');assert.ok(await page.locator('#activity-list').textContent().then(s=>s.includes('Real browser reminder')));
+      fs.mkdirSync(outDir,{recursive:true});await page.locator('#panel').screenshot({path:path.join(outDir,'reminder-real-inbox.png'),animations:'disabled'});
+      await open('timer');await fill('Cancel browser reminder',120);
+      await form.locator('li').filter({hasText:'Cancel browser reminder'}).locator('button').click();
+      await page.waitForFunction(()=>document.querySelector('[data-reminder=status]').textContent==='Recordatorio cancelado.');
+      assert.deepEqual(errors,[]);
+      console.log(JSON.stringify({result:'PASS',scope:'ACTUAL_UI_TO_AUTHENTICATED_HTTP_COMMAND_SCHEDULER_EVENTHUB_AND_NOTIFICATION_GATE',workflows:['explicit_approval','durable_create','scheduled_due','notification_claim','visible_inbox','acknowledgement','cancel'],physical_device:false}));return;
+    }
     if (mode === 'contrast') {
       // WCAG: text 4.5:1 (3:1 when large), field boundaries 3:1; labelled buttons 1.5:1 (their text identifies them). Colours are composited over the real ancestors.
       const audit = () => { const parse = c => { const f = c.startsWith('color(') ? 255 : 1, m = c.replace('color(srgb', '').match(/[\d.]+(e-?\d+)?/g).map(Number); return [m[0] * f, m[1] * f, m[2] * f, m.length < 4 ? 1 : m[3]]; }; // color-mix() computes to color(srgb 0..1)
@@ -146,6 +177,17 @@ const inventory = () => {
       assert.equal(await trigger.getAttribute('aria-expanded'),'true'); checked++;
       assert.equal(await page.locator('.axx-experience-route[data-feature=focusNow]').count(),0); checked++;
       assert.equal(await page.locator('.axx-experience-route[data-feature=tour]').count(),0); checked++;
+      assert.equal(await page.locator('.axx-experience-route[data-feature=personalize]').count(),1); checked++;
+      assert.equal(await page.locator('.axx-experience-route[data-feature=appearance]').count(),0);
+      assert.equal(await page.locator('.axx-experience-route[data-feature=sound]').count(),0); checked++;
+      await page.locator('.axx-experience-route[data-feature=personalize]').click();
+      await page.waitForFunction(()=>!document.getElementById('view-personalize').hidden);
+      assert.equal(await page.locator('.p7-tabs [role=tab]').count(),5); checked++;
+      await trigger.click(); await page.locator('.axx-experience-route[data-feature=agent]').click();
+      assert.equal(await page.locator('.axx-code-studio').isVisible(),true); checked++;
+      await trigger.click(); await page.locator('.axx-experience-route[data-feature=agent]').click();
+      assert.equal(await page.locator('.axx-code-studio').isVisible(),true); checked++;
+      await trigger.click();
       await page.locator('.axx-experience-search').fill('no-route-xxxxxxxx');
       assert.equal(await page.locator('.axx-experience-empty').isVisible(),true); checked++;
       await page.locator('.axx-experience-search').fill('');

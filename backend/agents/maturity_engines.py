@@ -78,6 +78,7 @@ class FunctionalMaturityManager:
         self._camera_frames: list[dict[str, Any]] = []
         self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
+        self.event_hub = None
         if self.db_path != ':memory:':
             try:
                 self._db.execute('PRAGMA journal_mode=WAL')
@@ -367,6 +368,80 @@ class FunctionalMaturityManager:
             )
             readback = dict(self._db.execute('SELECT * FROM nexus_reminders WHERE reminder_id=?', (rid,)).fetchone())
         return {'created': True, 'reminder': readback}
+
+    def initialize_reminder_delivery(self, event_hub):
+        from backend.actions.local_reminders import initialize
+        with self._lock, self._db:
+            initialize(self._db)
+        self.event_hub = event_hub
+
+    def tick_reminders(self, *, now_ms=None):
+        from backend.agents.context import validate
+        if self.event_hub is None:
+            return []
+        now = time.time() if now_ms is None else now_ms / 1000
+        queued = []
+        with self._lock, self._db:
+            self._db.execute('BEGIN IMMEDIATE')
+            rows = self._db.execute("SELECT * FROM nexus_reminders WHERE state='scheduled' AND due_at<=? ORDER BY due_at,reminder_id LIMIT 50", (now,)).fetchall()
+            for row in rows:
+                binding = json.loads(row['binding_json'])
+                try:
+                    validate(self._db, row['conversation_id'], binding)
+                except ValueError:
+                    self._db.execute("UPDATE nexus_reminders SET state='retired',title='',binding_json='{}',done=1 WHERE reminder_id=?", (row['reminder_id'],))
+                    continue
+                rid = row['reminder_id']
+                outbox = 'reminder-' + rid
+                self.event_hub.enqueue_outbox(self._db, outbox_id=outbox, event_id=outbox,
+                    conversation_id=row['conversation_id'], run_id=outbox, agent_id='local-reminders',
+                    event_type='reminder.due', payload={'reminder_id': rid, 'title': row['title'],
+                        'due_utc': row['due_utc'], 'timezone': row['timezone'], 'delivery_scope': 'local_app_attention'},
+                    event_context=binding, context_source='evolution', operation_id=row['action_operation_id'])
+                self._db.execute("UPDATE nexus_reminders SET state='due',done=1,delivery_outbox_id=? WHERE reminder_id=?", (outbox, rid))
+                queued.append(rid)
+        # Publication is recovered by the existing transactional EventHub outbox.
+        # A crash here cannot lose or repeat reminder creation or scheduling.
+        self.event_hub.flush_outbox()
+        return queued
+
+    def reminder_delivery(self, *, conversation_id, action='list', reminder_id=None, delivery_outbox_id=None):
+        from backend.agents.context import capture, validate
+        from backend.actions.local_reminders import public
+        with self._lock, self._db:
+            self._db.execute('BEGIN IMMEDIATE')
+            capture(self._db, conversation_id)
+            rows = self._db.execute("SELECT * FROM nexus_reminders WHERE conversation_id=? AND state IN ('due','notifying','scheduled','notified','cancelled') ORDER BY CASE state WHEN 'due' THEN 0 WHEN 'notifying' THEN 1 WHEN 'scheduled' THEN 2 ELSE 3 END,due_at LIMIT 201", (conversation_id,)).fetchall()
+            visible = []
+            for row in rows:
+                try:
+                    validate(self._db, conversation_id, json.loads(row['binding_json']))
+                except (ValueError, TypeError):
+                    continue
+                item = public(row)
+                published = self._db.execute('SELECT published_seq FROM runtime_event_outbox WHERE outbox_id=?', (row['delivery_outbox_id'],)).fetchone()
+                item['notification_ready'] = bool(published and published[0] is not None)
+                visible.append(item)
+                if row['reminder_id'] == reminder_id and action in ('claim', 'ack'):
+                    if delivery_outbox_id != row['delivery_outbox_id'] or not item['notification_ready']:
+                        raise ValueError('REMINDER_DELIVERY_RECEIPT_CHANGED')
+                    if action == 'claim':
+                        changed = self._db.execute("UPDATE nexus_reminders SET state='notifying' WHERE reminder_id=? AND state='due'", (reminder_id,)).rowcount
+                        return {'claimed': bool(changed), 'reminder': item, 'delivery_scope': 'local_app_attention'}
+                    changed = self._db.execute("UPDATE nexus_reminders SET state='notified',acknowledged_at=? WHERE reminder_id=? AND state='notifying'", (time.time(), reminder_id)).rowcount
+                    return {'acknowledged': bool(changed or row['state'] == 'notified')}
+            if action != 'list':
+                raise ValueError('REMINDER_NOT_VISIBLE')
+            return {'reminders': visible[:200], 'has_more': len(visible) > 200,
+                    'scope': 'local_only', 'uncertain_delivery_is_not_automatically_repeated': True}
+
+    def forget_reminders(self, conversation_id):
+        with self._lock, self._db:
+            rows = self._db.execute("SELECT reminder_id,conversation_id,binding_json FROM nexus_reminders WHERE binding_json IS NOT NULL").fetchall()
+            for row in rows:
+                binding = json.loads(row['binding_json'])
+                if row['conversation_id'] == conversation_id or any(x.get('task_id') == conversation_id for x in binding.get('memory_dependencies', [])):
+                    self._db.execute("UPDATE nexus_reminders SET state='retired',title='',binding_json='{}',done=1 WHERE reminder_id=?", (row['reminder_id'],))
 
     # ---- F-025 / F-026: Weather & News Grounding ----
     def parse_weather_payload(self, payload: dict[str, Any], *, location: str, max_age_seconds: int = 3600) -> dict[str, Any]:

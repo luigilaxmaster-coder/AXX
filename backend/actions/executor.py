@@ -253,6 +253,8 @@ class ActionExecutor:
                      'file_inspection': {'path', 'other_path'}, 'architecture_status': set(),
                      'desktop_find_control': {'window_id', 'pid', 'name'}}
         from .computer_tools import ADAPTERS as COMPUTER_ADAPTERS
+        permitted['local_reminder_create'] = {'reminder_id', 'title', 'due_iso', 'timezone'}
+        permitted['local_reminder_cancel'] = {'reminder_id'}
         permitted.update({adapter['tool']: set(adapter['parameters']) for adapter in COMPUTER_ADAPTERS.values()})
         from .application_tools import ADAPTERS as APPLICATION_ADAPTERS
         permitted.update({adapter['tool']: set(adapter['parameters']) for adapter in APPLICATION_ADAPTERS.values()})

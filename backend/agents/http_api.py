@@ -282,6 +282,8 @@ class EvolutionHttpRuntime:
         ):
             close_cb = getattr(svc, 'close', None)
             self.lifecycle.register_worker(wid, kind='runtime_service', stop_fn=close_cb if callable(close_cb) else None)
+        self.nexus.maturity.initialize_reminder_delivery(self.event_hub)
+        self.routines.due_observer = self.nexus.maturity.tick_reminders
         if self.chat_store is not None and hasattr(self.chat_store, 'register_forget_hook'):
             self.chat_store.register_forget_hook(self.nexus.forget_conversation)
 
@@ -2887,6 +2889,30 @@ class EvolutionHTTP:
                 timezone_name=body.get('timezone', 'UTC'),
                 approved=_boolean_field(body, 'approved'),
             )
+            self.handler._send_json(200, res)
+            return True
+        if path.startswith('/axx-api/agents/v1/nexus/reminders/'):
+            action = path.rsplit('/', 1)[-1]
+            if action not in ('create', 'cancel', 'list', 'claim', 'ack'):
+                return False
+            cid = body['conversation_id']
+            binding = self.rt.event_hub.capture_context(cid)
+            if body.get('memory_scope') != binding['memory_scope'] or body.get('memory_context_id') != binding['memory_context_id']:
+                raise ValueError('REMINDER_CONTEXT_CHANGED')
+            cid = binding['memory_scope']['task_id']
+            if action in ('create', 'cancel'):
+                approved = _boolean_field(body, 'approved')
+                if self.rt.command_service is None:
+                    raise ValueError('Common command service is unavailable')
+                inputs = {key: body[key] for key in (('reminder_id', 'title', 'due_iso', 'timezone') if action == 'create' else ('reminder_id',))}
+                prepared = self.rt.command_service.prepare('axx.reminder.' + action, inputs,
+                    operation_id=body['operation_id'], conversation_id=cid, channel='desktop',
+                    memory_scope=binding['memory_scope'], memory_context_id=binding['memory_context_id'],
+                    _memory_dependencies=binding['memory_dependencies'])
+                res = self.rt.command_service.execute(prepared['operation_id'], approved=True) if approved else prepared
+            else:
+                res = self.rt.nexus.maturity.reminder_delivery(conversation_id=cid, action=action,
+                    reminder_id=body.get('reminder_id'), delivery_outbox_id=body.get('delivery_outbox_id'))
             self.handler._send_json(200, res)
             return True
         if path == '/axx-api/agents/v1/nexus/connectors/register':

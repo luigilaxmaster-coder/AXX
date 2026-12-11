@@ -452,13 +452,16 @@ class NexusCognitiveRuntime:
         context_refs: dict[str, Any] | None = None,
         hints: dict[str, Any] | None = None,
         trace_id: str | None = None,
+        _persist: bool = True,
+        _captured_context: dict | None = None,
     ) -> dict[str, Any]:
         if conversation_id:
             identifier(conversation_id)
         trace_id = trace_id or ('trace-' + uuid.uuid4().hex[:12])
         refs = dict(context_refs or {})
         with self._lock, self._db:
-            context_binding = capture_context(self._db, conversation_id) if conversation_id else None
+            context_binding = (validate_context(self._db, conversation_id, _captured_context)
+                               if _captured_context is not None else capture_context(self._db, conversation_id)) if conversation_id else None
         intent = self.compile_intent(instruction, mode=mode, hints=hints)
         roots = [Path(r).resolve() for r in (refs.get('allowed_roots') or self.competitive.allowed_roots)]
         entities = self.competitive.resolve_entities(instruction, extra_roots=roots)
@@ -490,7 +493,8 @@ class NexusCognitiveRuntime:
                 'requires_disambiguation': False,
                 'requires_approval_steps': [],
             }
-            self._save_plan(plan_id, conversation_id, mode, instruction, payload, status='dictation_no_dispatch')
+            if _persist:
+                self._save_plan(plan_id, conversation_id, mode, instruction, payload, status='dictation_no_dispatch')
             return payload
 
         discovered = self.discover_capabilities()
@@ -555,7 +559,8 @@ class NexusCognitiveRuntime:
             'requires_disambiguation': requires_disambiguation,
             'requires_approval_steps': [s['step_id'] for s in steps if s['requires_approval']],
         }
-        self._save_plan(plan_id, conversation_id, mode, instruction, plan_obj, status='planned')
+        if _persist:
+            self._save_plan(plan_id, conversation_id, mode, instruction, plan_obj, status='planned')
         return plan_obj
 
     def select_authorized_route(
@@ -699,12 +704,16 @@ class NexusCognitiveRuntime:
             executions = json.loads(row['execution_json'])
         old_steps = {s['family']: s for s in old_plan.get('steps', [])}
         preserved_families = {}
+        if row['conversation_id'] and not old_plan.get('context_binding'):
+            raise PermissionError('LEGACY_CONTEXT_UNATTRIBUTED: create and review a new plan')
         updated = self.plan(
             instruction=new_instruction,
             conversation_id=row['conversation_id'],
             mode=row['mode'],
             context_refs=context_refs,
             hints=hints,
+            _persist=False,
+            _captured_context=old_plan.get('context_binding'),
         )
         # Re-key into original plan_id with incremented revision, marking preserved families skipped_already_verified
         revised_steps = []
@@ -814,6 +823,7 @@ class NexusCognitiveRuntime:
 
     def forget_conversation(self, conversation_id: str) -> None:
         self.competitive.forget_conversation(conversation_id)
+        self.maturity.forget_reminders(conversation_id)
         with self._lock, self._db:
             rows = self._db.execute('SELECT plan_id,conversation_id,plan_json FROM nexus_cognitive_plans').fetchall()
             for row in rows:

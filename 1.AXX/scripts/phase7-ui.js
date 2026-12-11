@@ -6,6 +6,7 @@
     const style = document.createElement('link'); style.id = 'axx-experience-shell-link';
     style.rel = 'stylesheet'; style.href = 'scripts/experience-shell.css'; document.head.append(style);
     const component = document.createElement('script'); component.src = 'scripts/experience-shell.js'; document.head.append(component);
+    const reminders = document.createElement('script'); reminders.src = 'scripts/local-reminders.js'; document.head.append(reminders);
   }
   if (!document.getElementById('axx-desktop-surfaces-link')) {
     const surfaces = document.createElement('link');
