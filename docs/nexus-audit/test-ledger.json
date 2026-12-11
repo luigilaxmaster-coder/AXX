@@ -1982,6 +1982,99 @@
       "log_sha256": "49d89a7ce23a7112700371fdb9a97e13d6408fb926698b49f194491921823730",
       "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-10-2992e26\\resumed-native.log",
       "limitations": "Build source_tree_clean=False records pending documentation/evidence. Scoped source hashes verified. Native is startup acceptance only."
+    },
+    {
+      "id": "GENESIS-WEATHER-FRESHNESS",
+      "commit": "89f62c657cc9a7e372fe64592e873a54e6cad208",
+      "command": "python -m unittest backend.tests.test_maturity_missing_22 -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "status": "PASS",
+      "level": "ISOLATED_SOURCE_AND_CHAT_TOOL",
+      "counts": {
+        "ran": 11
+      },
+      "log_ref": "build/nexus-gpt62/weather-freshness.log",
+      "log_sha256": "f83f858fe4e91ade22eee442a71789949c730ca35f1f835f7b3da3e54eaf21a0",
+      "limitations": "Controlled payloads and normal chat tool dispatch. No live provider request."
+    },
+    {
+      "id": "GENESIS-TRIAGE-INFERENCE",
+      "commit": "53dddf802b2647d6366ff55f2588aec9ce24cac5",
+      "command": "python -m unittest backend.tests.test_maturity_missing_22 -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "status": "PASS",
+      "level": "SCOPED_SOURCE_AND_LOCAL_HTTP",
+      "counts": {
+        "ran": 12
+      },
+      "log_ref": "build/nexus-gpt62/triage-freshness.log",
+      "log_sha256": "79ccf4aad1f6c97f452eb63227bbb8f07b73a350a5f27e116d36af83a8b04148",
+      "limitations": "Falta interpretar plazos relativos según fecha de recepción y eventos resueltos."
+    },
+    {
+      "id": "GENESIS-RELEASE-HISTORY-SCOPE",
+      "commit": "2dac63673d7c29e699abf7c3306422eae25e6617",
+      "command": "python -m unittest backend.tests.test_maturity_missing_22 -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "status": "PASS",
+      "level": "SCOPED_SOURCE_AND_LOCAL_HTTP",
+      "counts": {
+        "ran": 12
+      },
+      "log_ref": "build/nexus-gpt62/release-history-scope.log",
+      "log_sha256": "251cb28b48e75d40c243f631fa61d1abe81a536fdd963d022290ba77eeb4939a",
+      "limitations": "Falta contrastar refs de entrega con cambios efectivamente publicados y generar notas citadas."
+    },
+    {
+      "id": "GENESIS-CHRONOS-PAGINATION",
+      "commit": "4ce1ce18a1d87094875c1a629f2cf15fcbb9afba",
+      "command": "python -m unittest backend.tests.test_competitive_capabilities -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "status": "PASS",
+      "level": "SCOPED_SOURCE_AND_LOCAL_HTTP",
+      "counts": {
+        "ran": 9
+      },
+      "log_ref": "build/nexus-gpt62/chronos-pagination.log",
+      "log_sha256": "c9a43e7edf226461a858ec4b1991d499c6e90b4aa2f1ec9d3d68a55de3a6765a",
+      "limitations": "Falta síntesis priorizada por objetivo y evaluación de revocación de memoria en todos sus consumidores."
+    },
+    {
+      "id": "GENESIS-PORTABLE-CONFINEMENT",
+      "commit": "4bf24eafee5dd8bbc29a3166fab0370ab11b3c80",
+      "command": "python -m unittest backend.tests.test_internal_closure_step5.InternalClosureStep5Tests.test_d016_portable_directory_export_import_checksum_and_reauth backend.tests.test_internal_closure_step5.InternalClosureStep5Tests.test_portable_import_rejects_incomplete_or_escaping_manifests -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "status": "PASS",
+      "level": "SCOPED_SOURCE_AND_LOCAL_HTTP",
+      "counts": {
+        "ran": 2
+      },
+      "log_ref": "build/nexus-gpt62/portable-final.log",
+      "log_sha256": "8f69f40f4cffe629ad92d2a7134d22b606e1d18dc52efe5f2b14de11858f7534",
+      "limitations": "Falta aceptación de portabilidad integral de configuración y validación transaccional de importaciones parcialmente inválidas."
+    },
+    {
+      "id": "GENESIS-WEATHER-PUBLIC-READ",
+      "commit": "53dddf8",
+      "status": "PASS",
+      "level": "PUBLIC_PROVIDER_READ",
+      "command": "FunctionalMaturityManager.fetch_live_weather using ConnectorCatalogAndSDK safe_http_fetch in temporary SQLite",
+      "receipt_ref": "build/nexus-gpt62/weather-provider.json",
+      "receipt_sha256": "42d814d1374e918b774e55d799def354246c67a369cd4d26a0d22ba5dd8de170",
+      "limitations": "One location sample, read-only public endpoint with no credentials."
+    },
+    {
+      "id": "GENESIS-INTERNAL-BATCH-38",
+      "commit": "4bf24eafee5dd8bbc29a3166fab0370ab11b3c80",
+      "command": "python -m unittest backend.tests.test_maturity_missing_22 backend.tests.test_competitive_capabilities backend.tests.test_internal_closure_step5 backend.tests.test_platform_governance -q",
+      "status": "PASS",
+      "level": "SCOPED_SOURCE_AND_HTTP",
+      "counts": {
+        "ran": 38
+      },
+      "log_ref": "build/nexus-gpt62/internal-batch-checkpoint.log",
+      "log_sha256": "f9e9f0a7f88b2e27989189f398d74301d8d13f7d628e14e24c87acb5eb4e5596",
+      "limitations": "Overlaps focused cases. No installed app or device acceptance."
     }
   ]
 }

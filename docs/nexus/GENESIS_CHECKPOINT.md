@@ -1,5 +1,12 @@
 # Project Genesis · Checkpoint
 
+## Lote interno focalizado · 10 de diciembre de 2026
+
+- Fuentes `89f62c6` (clima fechado y finito), `53dddf8` (urgencia atribuida), `2dac636` (historial Git sin afirmar publicación), `4ce1ce1` (paginación Chronos) y `4bf24ea` (portabilidad confinada).
+- Pasaron 38 pruebas de regresión en `internal-batch-checkpoint.log`. La observación pública de clima respondió con fecha reciente. Los ensayos de Chronos usan la entrada HTTP y timestamps empatados. El export portable sanea una copia en memoria antes de escribir SQLite y mantiene identidades y portapapeles fuera del JSON.
+- Los cinco requisitos conservan `PARTIAL` con brechas específicas actualizadas. El inventario mantiene 103 verificados, 150 parciales y 3 incompatibles. La revisión de las 88 referencias permanece activa.
+- Las fuentes de este lote son posteriores al build de `2992e26`. Generar el siguiente recibo de compatibilidad y artefactos manteniendo fijo el HEAD durante la compilación.
+
 ## Reanudación y economía de cómputo · 10 de diciembre de 2026
 
 ### Recibos finales recuperables

@@ -53,14 +53,14 @@
     "all_internal_automatable_gaps_closed": false,
     "blocker_category_breakdown": {
       "MODEL_ASSET_REQUIRED": 4,
-      "INTERNAL_INTEGRATION_REQUIRED": 23,
+      "INTERNAL_INTEGRATION_REQUIRED": 20,
       "PHYSICAL_DEVICE_REQUIRED": 29,
       "EXTERNAL_AUTH_REQUIRED": 77,
-      "INTERNAL_IMPLEMENTATION_REQUIRED": 4,
+      "INTERNAL_IMPLEMENTATION_REQUIRED": 5,
+      "AUTOMATED_TEST_REQUIRED": 3,
       "QUALITY_IMPROVEMENT_REQUIRED": 4,
       "NATIVE_EXECUTION_REQUIRED": 1,
       "LOCAL_APPLICATION_REQUIRED": 5,
-      "AUTOMATED_TEST_REQUIRED": 1,
       "CONFIGURATION_REQUIRED": 2
     },
     "surface_breakdown": {
@@ -364,7 +364,7 @@
       "acceptance_surface": "AXX Core",
       "overall_status": "PARTIAL",
       "status": "PARTIAL",
-      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
+      "blocker_category": "INTERNAL_IMPLEMENTATION_REQUIRED",
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
@@ -380,26 +380,29 @@
         "1.AXX/scripts/notch/notch-coordinator.js"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_maturity_missing_22.py",
-      "functional_gap": "Una fecha histórica puede clasificarse como urgencia factual.",
-      "pending_test": "None",
+      "demonstrated_behavior": "El triaje no trata fechas aisladas como urgencia. Expone señales y etiqueta su conclusión como inferencia.",
+      "functional_gap": "Falta interpretar plazos relativos según fecha de recepción y eventos resueltos.",
+      "pending_test": "Falta interpretar plazos relativos según fecha de recepción y eventos resueltos.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Identifica urgencia con evidencia de fecha y contenido; diferencia inferencia de hecho.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": null,
+      "verification_commit": "53dddf802b2647d6366ff55f2588aec9ce24cac5",
       "test_commands": [],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-P1-P8-SUITE-20261208"
+        "NEXUS-P1-P8-SUITE-20261208",
+        "GENESIS-TRIAGE-INFERENCE"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
       ],
-      "next_executable_action": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
+      "next_executable_action": "Falta interpretar plazos relativos según fecha de recepción y eventos resueltos.",
+      "internal_work_remaining": "Falta interpretar plazos relativos según fecha de recepción y eventos resueltos.",
+      "owner_action_required": false
     },
     {
       "requirement_id": "F-014",
@@ -702,7 +705,7 @@
       "acceptance_surface": "AXX Core",
       "overall_status": "PARTIAL",
       "status": "PARTIAL",
-      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
+      "blocker_category": "AUTOMATED_TEST_REQUIRED",
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
@@ -717,26 +720,32 @@
         "backend/agents/http_api.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_desktop_commands.py; backend/tests/test_maturity_missing_22.py",
-      "functional_gap": "La ausencia de timestamp se sustituye por ahora. Falta abstenerse con datos caducados.",
-      "pending_test": "None",
+      "demonstrated_behavior": "La observación debe ser reciente, fechada y numérica. Transporte público real y herramienta de chat comprobados.",
+      "functional_gap": "Falta evaluación de la presentación al usuario y casos regionales y errores del proveedor.",
+      "pending_test": "Falta evaluación de la presentación al usuario y casos regionales y errores del proveedor.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Clima de ubicación consultada, fecha/hora y fuente fresca; error explícito si sin acceso.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": null,
-      "test_commands": [],
+      "verification_commit": "89f62c657cc9a7e372fe64592e873a54e6cad208",
+      "test_commands": [
+        "python -m unittest backend.tests.test_maturity_missing_22 -q"
+      ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-P1-P8-SUITE-20261208"
+        "NEXUS-P1-P8-SUITE-20261208",
+        "GENESIS-WEATHER-FRESHNESS"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
       ],
-      "next_executable_action": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
+      "next_executable_action": "Falta evaluación de la presentación al usuario y casos regionales y errores del proveedor.",
+      "internal_work_remaining": "Falta evaluación de la presentación al usuario y casos regionales y errores del proveedor.",
+      "owner_action_required": false,
+      "external_dependencies": []
     },
     {
       "requirement_id": "F-027",
@@ -939,25 +948,28 @@
         "backend/agents/http_api.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_nexus_cognitive_runtime.py; backend/tests/test_competitive_capabilities.py; backend/tests/test_cross_domain_workflows_ag.py",
-      "functional_gap": "Recuperación limitada a primeras 200 filas sin priorización ni aviso de omisiones.",
-      "pending_test": "None",
+      "demonstrated_behavior": "Chronos recupera primero eventos recientes y pagina sin duplicar timestamps, por la entrada HTTP normal.",
+      "functional_gap": "Falta síntesis priorizada por objetivo y evaluación de revocación de memoria en todos sus consumidores.",
+      "pending_test": "Falta síntesis priorizada por objetivo y evaluación de revocación de memoria en todos sus consumidores.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Reconstruye actividad desde último checkpoint, prioriza cambios y omisiones.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": null,
+      "verification_commit": "4ce1ce18a1d87094875c1a629f2cf15fcbb9afba",
       "test_commands": [],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-FULLSCOPE-SUITE-20261208"
+        "NEXUS-FULLSCOPE-SUITE-20261208",
+        "GENESIS-CHRONOS-PAGINATION"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
       ],
-      "next_executable_action": "Execute packaged Windows WebView2 and physical Android acceptance checks when binaries are signed."
+      "next_executable_action": "Falta síntesis priorizada por objetivo y evaluación de revocación de memoria en todos sus consumidores.",
+      "internal_work_remaining": "Falta síntesis priorizada por objetivo y evaluación de revocación de memoria en todos sus consumidores.",
+      "owner_action_required": false
     },
     {
       "requirement_id": "F-032",
@@ -1143,25 +1155,28 @@
         "backend/agents/http_api.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_maturity_missing_22.py",
-      "functional_gap": "El resumen Git trata commits locales como enviados.",
-      "pending_test": "None",
+      "demonstrated_behavior": "El historial Git usa hashes completos, se identifica como local y mantiene shipped vacío sin evidencia de publicación.",
+      "functional_gap": "Falta contrastar refs de entrega con cambios efectivamente publicados y generar notas citadas.",
+      "pending_test": "Falta contrastar refs de entrega con cambios efectivamente publicados y generar notas citadas.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Notas de release distinguen cambios shipped vs pendientes y ref exacta.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": null,
+      "verification_commit": "2dac63673d7c29e699abf7c3306422eae25e6617",
       "test_commands": [],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-MATURITY-SUITE-20261208"
+        "NEXUS-MATURITY-SUITE-20261208",
+        "GENESIS-RELEASE-HISTORY-SCOPE"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
       ],
-      "next_executable_action": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
+      "next_executable_action": "Falta contrastar refs de entrega con cambios efectivamente publicados y generar notas citadas.",
+      "internal_work_remaining": "Falta contrastar refs de entrega con cambios efectivamente publicados y generar notas citadas.",
+      "owner_action_required": false
     },
     {
       "requirement_id": "F-038",
@@ -5406,7 +5421,7 @@
       "acceptance_surface": "AXX Core",
       "overall_status": "PARTIAL",
       "status": "PARTIAL",
-      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
+      "blocker_category": "AUTOMATED_TEST_REQUIRED",
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
@@ -5424,22 +5439,23 @@
         "backend/agents/http_api.py#/axx-api/agents/v1/nexus/portable/import"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_platform_governance.py#test_d020_b019_i021_d016_s034_k019_and_f062_live_wiring; backend/tests/test_internal_closure_step5.py#test_d016_portable_directory_export_import_checksum_and_reauth",
-      "functional_gap": "Bundle portátil debe excluir identidades y portapapeles y exigir inventario canónico de hashes.",
-      "pending_test": "None",
+      "demonstrated_behavior": "El bundle portable excluye identidad y portapapeles. SQLite se sanea antes de escribir a disco. El importador exige archivos completos y rutas confinadas.",
+      "functional_gap": "Falta aceptación de portabilidad integral de configuración y validación transaccional de importaciones parcialmente inválidas.",
+      "pending_test": "Falta aceptación de portabilidad integral de configuración y validación transaccional de importaciones parcialmente inválidas.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Exporta preferencias y datos permitidos; no copia secretos DPAPI; reautentica.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": null,
+      "verification_commit": "4bf24eafee5dd8bbc29a3166fab0370ab11b3c80",
       "test_commands": [],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "GENESIS-CLOSURE-20261208",
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        "GENESIS-SCOPE-AMENDMENT-01-20261208",
+        "GENESIS-PORTABLE-CONFINEMENT"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208",
@@ -5447,7 +5463,9 @@
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
         "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
-      "next_executable_action": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01."
+      "next_executable_action": "Falta aceptación de portabilidad integral de configuración y validación transaccional de importaciones parcialmente inválidas.",
+      "internal_work_remaining": "Falta aceptación de portabilidad integral de configuración y validación transaccional de importaciones parcialmente inválidas.",
+      "owner_action_required": false
     },
     {
       "requirement_id": "D-020",
@@ -7243,7 +7261,7 @@
       "acceptance_surface": "AXX Core",
       "overall_status": "PARTIAL",
       "status": "PARTIAL",
-      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
+      "blocker_category": "INTERNAL_IMPLEMENTATION_REQUIRED",
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
@@ -7259,26 +7277,29 @@
         "1.AXX/scripts/notch/notch-coordinator.js"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_maturity_missing_22.py",
-      "functional_gap": "Una fecha histórica puede clasificarse como urgencia factual.",
-      "pending_test": "None",
+      "demonstrated_behavior": "El triaje no trata fechas aisladas como urgencia. Expone señales y etiqueta su conclusión como inferencia.",
+      "functional_gap": "Falta interpretar plazos relativos según fecha de recepción y eventos resueltos.",
+      "pending_test": "Falta interpretar plazos relativos según fecha de recepción y eventos resueltos.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Identifica urgencia con evidencia de fecha y contenido; diferencia inferencia de hecho.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": null,
+      "verification_commit": "53dddf802b2647d6366ff55f2588aec9ce24cac5",
       "test_commands": [],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-P1-P8-SUITE-20261208"
+        "NEXUS-P1-P8-SUITE-20261208",
+        "GENESIS-TRIAGE-INFERENCE"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
       ],
-      "next_executable_action": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
+      "next_executable_action": "Falta interpretar plazos relativos según fecha de recepción y eventos resueltos.",
+      "internal_work_remaining": "Falta interpretar plazos relativos según fecha de recepción y eventos resueltos.",
+      "owner_action_required": false
     },
     {
       "requirement_id": "F-013",
@@ -7794,7 +7815,7 @@
       "acceptance_surface": "AXX Core",
       "overall_status": "PARTIAL",
       "status": "PARTIAL",
-      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
+      "blocker_category": "AUTOMATED_TEST_REQUIRED",
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
@@ -7809,26 +7830,32 @@
         "backend/agents/http_api.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_desktop_commands.py; backend/tests/test_maturity_missing_22.py",
-      "functional_gap": "La ausencia de timestamp se sustituye por ahora. Falta abstenerse con datos caducados.",
-      "pending_test": "None",
+      "demonstrated_behavior": "La observación debe ser reciente, fechada y numérica. Transporte público real y herramienta de chat comprobados.",
+      "functional_gap": "Falta evaluación de la presentación al usuario y casos regionales y errores del proveedor.",
+      "pending_test": "Falta evaluación de la presentación al usuario y casos regionales y errores del proveedor.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Clima de ubicación consultada, fecha/hora y fuente fresca; error explícito si sin acceso.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": null,
-      "test_commands": [],
+      "verification_commit": "89f62c657cc9a7e372fe64592e873a54e6cad208",
+      "test_commands": [
+        "python -m unittest backend.tests.test_maturity_missing_22 -q"
+      ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-P1-P8-SUITE-20261208"
+        "NEXUS-P1-P8-SUITE-20261208",
+        "GENESIS-WEATHER-FRESHNESS"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
       ],
-      "next_executable_action": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
+      "next_executable_action": "Falta evaluación de la presentación al usuario y casos regionales y errores del proveedor.",
+      "internal_work_remaining": "Falta evaluación de la presentación al usuario y casos regionales y errores del proveedor.",
+      "owner_action_required": false,
+      "external_dependencies": []
     },
     {
       "requirement_id": "F-026",
@@ -8073,25 +8100,28 @@
         "backend/agents/http_api.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_nexus_cognitive_runtime.py; backend/tests/test_competitive_capabilities.py; backend/tests/test_cross_domain_workflows_ag.py",
-      "functional_gap": "Recuperación limitada a primeras 200 filas sin priorización ni aviso de omisiones.",
-      "pending_test": "None",
+      "demonstrated_behavior": "Chronos recupera primero eventos recientes y pagina sin duplicar timestamps, por la entrada HTTP normal.",
+      "functional_gap": "Falta síntesis priorizada por objetivo y evaluación de revocación de memoria en todos sus consumidores.",
+      "pending_test": "Falta síntesis priorizada por objetivo y evaluación de revocación de memoria en todos sus consumidores.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Reconstruye actividad desde último checkpoint, prioriza cambios y omisiones.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": null,
+      "verification_commit": "4ce1ce18a1d87094875c1a629f2cf15fcbb9afba",
       "test_commands": [],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-FULLSCOPE-SUITE-20261208"
+        "NEXUS-FULLSCOPE-SUITE-20261208",
+        "GENESIS-CHRONOS-PAGINATION"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
       ],
-      "next_executable_action": "Execute packaged Windows WebView2 and physical Android acceptance checks when binaries are signed."
+      "next_executable_action": "Falta síntesis priorizada por objetivo y evaluación de revocación de memoria en todos sus consumidores.",
+      "internal_work_remaining": "Falta síntesis priorizada por objetivo y evaluación de revocación de memoria en todos sus consumidores.",
+      "owner_action_required": false
     },
     {
       "requirement_id": "F-032",
@@ -8277,25 +8307,28 @@
         "backend/agents/http_api.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_maturity_missing_22.py",
-      "functional_gap": "El resumen Git trata commits locales como enviados.",
-      "pending_test": "None",
+      "demonstrated_behavior": "El historial Git usa hashes completos, se identifica como local y mantiene shipped vacío sin evidencia de publicación.",
+      "functional_gap": "Falta contrastar refs de entrega con cambios efectivamente publicados y generar notas citadas.",
+      "pending_test": "Falta contrastar refs de entrega con cambios efectivamente publicados y generar notas citadas.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Notas de release distinguen cambios shipped vs pendientes y ref exacta.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": null,
+      "verification_commit": "2dac63673d7c29e699abf7c3306422eae25e6617",
       "test_commands": [],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-MATURITY-SUITE-20261208"
+        "NEXUS-MATURITY-SUITE-20261208",
+        "GENESIS-RELEASE-HISTORY-SCOPE"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
       ],
-      "next_executable_action": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
+      "next_executable_action": "Falta contrastar refs de entrega con cambios efectivamente publicados y generar notas citadas.",
+      "internal_work_remaining": "Falta contrastar refs de entrega con cambios efectivamente publicados y generar notas citadas.",
+      "owner_action_required": false
     },
     {
       "requirement_id": "F-037",
@@ -16364,7 +16397,7 @@
       "acceptance_surface": "AXX Core",
       "overall_status": "PARTIAL",
       "status": "PARTIAL",
-      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
+      "blocker_category": "AUTOMATED_TEST_REQUIRED",
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
@@ -16382,22 +16415,23 @@
         "backend/agents/http_api.py#/axx-api/agents/v1/nexus/portable/import"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_platform_governance.py#test_d020_b019_i021_d016_s034_k019_and_f062_live_wiring; backend/tests/test_internal_closure_step5.py#test_d016_portable_directory_export_import_checksum_and_reauth",
-      "functional_gap": "Bundle portátil debe excluir identidades y portapapeles y exigir inventario canónico de hashes.",
-      "pending_test": "None",
+      "demonstrated_behavior": "El bundle portable excluye identidad y portapapeles. SQLite se sanea antes de escribir a disco. El importador exige archivos completos y rutas confinadas.",
+      "functional_gap": "Falta aceptación de portabilidad integral de configuración y validación transaccional de importaciones parcialmente inválidas.",
+      "pending_test": "Falta aceptación de portabilidad integral de configuración y validación transaccional de importaciones parcialmente inválidas.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Exporta preferencias y datos permitidos; no copia secretos DPAPI; reautentica.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": null,
+      "verification_commit": "4bf24eafee5dd8bbc29a3166fab0370ab11b3c80",
       "test_commands": [],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "GENESIS-CLOSURE-20261208",
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        "GENESIS-SCOPE-AMENDMENT-01-20261208",
+        "GENESIS-PORTABLE-CONFINEMENT"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208",
@@ -16405,7 +16439,9 @@
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
         "GENESIS-SCOPE-AMENDMENT-01-20261208"
       ],
-      "next_executable_action": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01."
+      "next_executable_action": "Falta aceptación de portabilidad integral de configuración y validación transaccional de importaciones parcialmente inválidas.",
+      "internal_work_remaining": "Falta aceptación de portabilidad integral de configuración y validación transaccional de importaciones parcialmente inválidas.",
+      "owner_action_required": false
     },
     {
       "requirement_id": "D-017",

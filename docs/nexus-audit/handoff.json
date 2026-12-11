@@ -430,13 +430,14 @@
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-P1-P8-SUITE-20261208"
+        "NEXUS-P1-P8-SUITE-20261208",
+        "GENESIS-TRIAGE-INFERENCE"
       ],
       "dependencies": [],
-      "finding": "F-012 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
+      "finding": "El triaje no trata fechas aisladas como urgencia. Expone señales y etiqueta su conclusión como inferencia.",
       "permission_boundary": "Identifica urgencia con evidencia de fecha y contenido; diferencia inferencia de hecho.",
-      "gap": "Una fecha histórica puede clasificarse como urgencia factual.",
-      "next_step": "Corregir por entrada normal y comprobar criterio original.",
+      "gap": "Falta interpretar plazos relativos según fecha de recepción y eventos resueltos.",
+      "next_step": "Falta interpretar plazos relativos según fecha de recepción y eventos resueltos.",
       "title": "Identificar mensajes urgentes",
       "group": "comunicacion"
     },
@@ -738,13 +739,14 @@
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-P1-P8-SUITE-20261208"
+        "NEXUS-P1-P8-SUITE-20261208",
+        "GENESIS-WEATHER-FRESHNESS"
       ],
       "dependencies": [],
-      "finding": "F-025 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
+      "finding": "La observación debe ser reciente, fechada y numérica. Transporte público real y herramienta de chat comprobados.",
       "permission_boundary": "Clima de ubicación consultada, fecha/hora y fuente fresca; error explícito si sin acceso.",
-      "gap": "La ausencia de timestamp se sustituye por ahora. Falta abstenerse con datos caducados.",
-      "next_step": "Corregir por entrada normal y comprobar criterio original.",
+      "gap": "Falta evaluación de la presentación al usuario y casos regionales y errores del proveedor.",
+      "next_step": "Falta evaluación de la presentación al usuario y casos regionales y errores del proveedor.",
       "title": "Clima en tiempo real",
       "group": "planificacion"
     },
@@ -886,13 +888,14 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-FULLSCOPE-SUITE-20261208"
+        "NEXUS-FULLSCOPE-SUITE-20261208",
+        "GENESIS-CHRONOS-PAGINATION"
       ],
       "dependencies": [],
-      "finding": "F-031 implemented and verified end-to-end across NexusCognitiveRuntime + CompetitiveSystemsManager with SQLite persistence, readback verification, and isolation boundaries.",
+      "finding": "Chronos recupera primero eventos recientes y pagina sin duplicar timestamps, por la entrada HTTP normal.",
       "permission_boundary": "Reconstruye actividad desde último checkpoint, prioriza cambios y omisiones.",
-      "gap": "Recuperación limitada a primeras 200 filas sin priorización ni aviso de omisiones.",
-      "next_step": "Corregir por entrada normal y comprobar criterio original.",
+      "gap": "Falta síntesis priorizada por objetivo y evaluación de revocación de memoria en todos sus consumidores.",
+      "next_step": "Falta síntesis priorizada por objetivo y evaluación de revocación de memoria en todos sus consumidores.",
       "title": "Recuperar contexto después de ausencias",
       "group": "proyectos"
     },
@@ -994,13 +997,14 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-MATURITY-SUITE-20261208"
+        "NEXUS-MATURITY-SUITE-20261208",
+        "GENESIS-RELEASE-HISTORY-SCOPE"
       ],
       "dependencies": [],
-      "finding": "F-036 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
+      "finding": "El historial Git usa hashes completos, se identifica como local y mantiene shipped vacío sin evidencia de publicación.",
       "permission_boundary": "Notas de release distinguen cambios shipped vs pendientes y ref exacta.",
-      "gap": "El resumen Git trata commits locales como enviados.",
-      "next_step": "Corregir por entrada normal y comprobar criterio original.",
+      "gap": "Falta contrastar refs de entrega con cambios efectivamente publicados y generar notas citadas.",
+      "next_step": "Falta contrastar refs de entrega con cambios efectivamente publicados y generar notas citadas.",
       "title": "Generar notas de lanzamiento",
       "group": "diseno_datos"
     },
@@ -6063,13 +6067,14 @@
         "G0-MATRIX-SURVEY-20261208",
         "GENESIS-CLOSURE-20261208",
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        "GENESIS-SCOPE-AMENDMENT-01-20261208",
+        "GENESIS-PORTABLE-CONFINEMENT"
       ],
       "dependencies": [],
-      "finding": "Exportacion portable con backup SQLite WAL sanitizado (axx_portable_state.db sin DPAPI/bindings/mesh), portable-manifest.json SHA-256 verificable, rechazo de manipulacion y reautenticacion obligatoria (reauth_required=True).",
+      "finding": "El bundle portable excluye identidad y portapapeles. SQLite se sanea antes de escribir a disco. El importador exige archivos completos y rutas confinadas.",
       "permission_boundary": "Exporta preferencias y datos permitidos; no copia secretos DPAPI; reautentica.",
-      "gap": "Bundle portátil debe excluir identidades y portapapeles y exigir inventario canónico de hashes.",
-      "next_step": "Corregir por entrada normal y comprobar criterio original.",
+      "gap": "Falta aceptación de portabilidad integral de configuración y validación transaccional de importaciones parcialmente inválidas.",
+      "next_step": "Falta aceptación de portabilidad integral de configuración y validación transaccional de importaciones parcialmente inválidas.",
       "title": "AXX portable",
       "group": "detalle_funcional"
     },
