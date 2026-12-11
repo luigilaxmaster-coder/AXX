@@ -191,7 +191,7 @@ class FunctionalMaturityManager:
             }
 
     def arm_camera(self, *, grant_id: str, consent: bool) -> dict[str, Any]:
-        if not consent or not grant_id:
+        if consent is not True or not grant_id:
             raise PermissionError('Explicit opt-in consent & grant_id required before activating World Vision camera')
         with self._lock:
             self._camera_active = True
@@ -324,7 +324,7 @@ class FunctionalMaturityManager:
         timezone_name: str = 'UTC',
         approved: bool = False,
     ) -> dict[str, Any]:
-        if not approved:
+        if approved is not True:
             raise PermissionError('APPROVAL_REQUIRED for calendar mutation')
         tz = ZoneInfo(timezone_name)
         s_dt = dt.datetime.fromisoformat(start_iso)
@@ -353,7 +353,7 @@ class FunctionalMaturityManager:
         return {'created': True, 'conflict': False, 'event': readback}
 
     def create_reminder(self, *, title: str, due_iso: str, timezone_name: str = 'UTC', approved: bool = False) -> dict[str, Any]:
-        if not approved:
+        if approved is not True:
             raise PermissionError('APPROVAL_REQUIRED for reminder mutation')
         tz = ZoneInfo(timezone_name)
         d_dt = dt.datetime.fromisoformat(due_iso)
@@ -553,7 +553,7 @@ class FunctionalMaturityManager:
 
     def stage_and_commit_crm_update(self, *, customer_id: str, summary: str, evidence_refs: list[str], approved: bool = False) -> dict[str, Any]:
         uid = 'crm-' + uuid.uuid4().hex[:12]
-        state = 'committed' if approved else 'staged_awaiting_approval'
+        state = 'committed' if approved is True else 'staged_awaiting_approval'
         with self._lock, self._db:
             self._db.execute(
                 'INSERT INTO nexus_crm_updates (update_id, customer_id, summary, evidence_json, state, created_at) VALUES (?, ?, ?, ?, ?, ?)',

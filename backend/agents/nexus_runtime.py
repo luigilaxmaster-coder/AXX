@@ -717,6 +717,10 @@ class NexusCognitiveRuntime:
         confirm_sensitive: bool = False,
         trace_id: str | None = None,
     ) -> dict[str, Any]:
+        if type(confirm_sensitive) is not bool:
+            raise ValueError('confirm_sensitive must be a boolean')
+        if approved_steps is not None and (not isinstance(approved_steps, list) or any(not isinstance(x, str) for x in approved_steps)):
+            raise ValueError('approved_steps must be a list of step IDs')
         if plan_id:
             with self._lock:
                 row = self._db.execute('SELECT * FROM nexus_cognitive_plans WHERE plan_id=?', (plan_id,)).fetchone()
@@ -1142,7 +1146,7 @@ class NexusCognitiveRuntime:
             if cs is None:
                 raise RuntimeError('CreativeStudioService authority unavailable')
             action = str(bindings.get('action') or 'texture_map')
-            approved = bool(bindings.get('approved', False))
+            approved = (bindings.get('approved', False) is True)
             if action == 'texture_map':
                 out = cs.texture_map(
                     material=str(bindings.get('material') or 'brushed_metal'),
@@ -1172,9 +1176,9 @@ class NexusCognitiveRuntime:
                 out = cs.image_generate(
                     prompt=str(bindings.get('prompt') or instruction),
                     approved=approved,
-                    allow_paid=bool(bindings.get('allow_paid', False)),
-                    provider_authorized=bool(bindings.get('provider_authorized', False)),
-                    budget_approved=bool(bindings.get('budget_approved', False)),
+                    allow_paid=(bindings.get('allow_paid', False) is True),
+                    provider_authorized=(bindings.get('provider_authorized', False) is True),
+                    budget_approved=(bindings.get('budget_approved', False) is True),
                     budget_usd=float(bindings.get('budget_usd', 0.0)),
                     preferred_provider=bindings.get('preferred_provider'),
                     dry_run=bool(bindings.get('dry_run', False)),
@@ -1188,9 +1192,9 @@ class NexusCognitiveRuntime:
                     backend=str(bindings.get('backend') or 'cv2_or_ffmpeg'),
                     output_stem=str(bindings.get('output_stem') or f'{plan_id}_video'),
                     approved=approved,
-                    allow_paid=bool(bindings.get('allow_paid', False)),
-                    provider_authorized=bool(bindings.get('provider_authorized', False)),
-                    budget_approved=bool(bindings.get('budget_approved', False)),
+                    allow_paid=(bindings.get('allow_paid', False) is True),
+                    provider_authorized=(bindings.get('provider_authorized', False) is True),
+                    budget_approved=(bindings.get('budget_approved', False) is True),
                     budget_usd=float(bindings.get('budget_usd', 0.0)),
                     preferred_provider=bindings.get('preferred_provider'),
                     dry_run=bool(bindings.get('dry_run', False)),
@@ -1250,7 +1254,7 @@ class NexusCognitiveRuntime:
             actual_op_id = prepared.get('operation_id', op_id)
             op_res = self.rt.command_service.execute(
                 actual_op_id,
-                approved=bool(bindings.get('approved', False)),
+                approved=(bindings.get('approved', False) is True),
             )
             return {
                 'family': family,

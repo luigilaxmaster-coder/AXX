@@ -1230,6 +1230,8 @@ class ConnectorCatalogAndSDK:
         idempotency_key: str | None = None,
         rate_limit_rpm: int | None = None,
     ) -> dict[str, Any]:
+        if type(approved) is not bool or type(dry_run) is not bool:
+            raise ValueError('approved and dry_run must be booleans')
         params = dict(params or {})
         with self._lock:
             if connector_id not in self._specs:

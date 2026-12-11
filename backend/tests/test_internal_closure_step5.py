@@ -58,6 +58,43 @@ class InternalClosureStep5Tests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_http_authority_flags_reject_truthy_non_booleans_without_effects(self):
+        self.rt.connectors.allowed_roots = [self.work, self.rt.base_dir]
+        vault = self.work / 'authority_vault'
+        vault.mkdir()
+        cases = [
+            ('/axx-api/agents/v1/nexus/maturity/camera/arm', {'grant_id': 'camera-test'}, 'consent'),
+            ('/axx-api/agents/v1/nexus/maturity/calendar/create', {
+                'title': 'Blocked', 'start_iso': '2026-12-15T14:00:00Z',
+                'end_iso': '2026-12-15T15:00:00Z'}, 'approved'),
+            ('/axx-api/agents/v1/nexus/execute', {'instruction': 'Inspecciona estado runtime'}, 'confirm_sensitive'),
+            ('/axx-api/agents/v1/nexus/connectors/execute', {'connector_id': 'connect.obsidian',
+                'operation': 'write_note', 'params': {'vault_path': str(vault), 'relative_path': 'blocked.md', 'text': 'NO'}}, 'approved'),
+        ]
+        for route, payload, flag in cases:
+            for value in ('false', 'true', 1, 0, None, ['approved']):
+                with self.subTest(route=route, value=value):
+                    status, response = self._req('POST', route, payload | {flag: value})
+                    self.assertEqual(status, 400, response)
+        self.assertFalse(self.rt.nexus.maturity.camera_status()['camera_active'])
+        self.assertFalse((vault / 'blocked.md').exists())
+        self.assertEqual(self.rt.nexus.maturity._db.execute('SELECT COUNT(*) FROM nexus_calendar_events').fetchone()[0], 0)
+        # Direct internal callers receive the same fail-closed behavior.
+        for value in ('false', 'true', 1):
+            with self.assertRaises(PermissionError):
+                self.rt.nexus.maturity.arm_camera(grant_id='camera-test', consent=value)
+            with self.assertRaises(PermissionError):
+                self.rt.nexus.maturity.create_reminder(title='Blocked', due_iso='2026-12-15T15:00:00Z', approved=value)
+            with self.assertRaises(ValueError):
+                self.rt.nexus.execute(instruction='Inspecciona runtime', confirm_sensitive=value)
+            with self.assertRaises(ValueError):
+                self.rt.connectors.execute_operation(connector_id='connect.obsidian', operation='write_note',
+                    params={'vault_path': str(vault), 'relative_path': 'blocked.md', 'text': 'NO'}, approved=value)
+        status, _ = self._req('POST', cases[0][0], {'grant_id': 'camera-test', 'consent': True})
+        self.assertEqual(status, 200)
+        self.assertTrue(self.rt.nexus.maturity.camera_status()['camera_active'])
+        self.rt.nexus.maturity.disarm_camera()
+
     def test_i002_lifecycle_registry_and_shutdown(self) -> None:
         st, data = self._req('GET', '/axx-api/agents/v1/nexus/lifecycle')
         self.assertEqual(st, 200)

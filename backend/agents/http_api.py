@@ -102,6 +102,13 @@ from backend.workspaces.remote_protocol import RemoteWorkerContinuityService
 from backend.workspaces.vm_provider import IsolatedVMProvider
 
 
+def _boolean_field(body: dict[str, Any], key: str, default: bool = False) -> bool:
+    value = body.get(key, default)
+    if type(value) is not bool:
+        raise ValueError(f'{key} must be a boolean')
+    return value
+
+
 class EvolutionHttpRuntime:
     """SQLite-backed runtime container backing the additive Evolution 3.0 HTTP routes."""
 
@@ -2772,7 +2779,7 @@ class EvolutionHTTP:
                 context_refs=body.get('context_refs'),
                 hints=body.get('hints'),
                 approved_steps=body.get('approved_steps'),
-                confirm_sensitive=bool(body.get('confirm_sensitive', False)),
+                confirm_sensitive=_boolean_field(body, 'confirm_sensitive'),
                 trace_id=req_trace,
             )
             self.handler._send_json(200, res)
@@ -2862,7 +2869,7 @@ class EvolutionHTTP:
             self.handler._send_json(200, res)
             return True
         if path == '/axx-api/agents/v1/nexus/maturity/camera/arm':
-            res = self.rt.nexus.maturity.arm_camera(grant_id=body['grant_id'], consent=bool(body.get('consent', False)))
+            res = self.rt.nexus.maturity.arm_camera(grant_id=body['grant_id'], consent=_boolean_field(body, 'consent'))
             self.handler._send_json(200, res)
             return True
         if path == '/axx-api/agents/v1/nexus/maturity/camera/disarm':
@@ -2877,7 +2884,7 @@ class EvolutionHTTP:
                 start_iso=body['start_iso'],
                 end_iso=body['end_iso'],
                 timezone_name=body.get('timezone', 'UTC'),
-                approved=bool(body.get('approved', False)),
+                approved=_boolean_field(body, 'approved'),
             )
             self.handler._send_json(200, res)
             return True
@@ -2895,8 +2902,8 @@ class EvolutionHTTP:
                     connector_id=body['connector_id'],
                     operation=body['operation'],
                     params=body.get('params'),
-                    approved=bool(body.get('approved', False)),
-                    dry_run=bool(body.get('dry_run', False)),
+                    approved=_boolean_field(body, 'approved'),
+                    dry_run=_boolean_field(body, 'dry_run'),
                     idempotency_key=body.get('idempotency_key'),
                 )
                 self.handler._send_json(200, res)
@@ -3293,8 +3300,8 @@ class EvolutionHTTP:
             try:
                 res = self.rt.activation.install_model(
                     model_id=str(body.get('model_id') or ''),
-                    approved=bool(body.get('approved', False)),
-                    allow_network=bool(body.get('allow_network', False)),
+                    approved=_boolean_field(body, 'approved'),
+                    allow_network=_boolean_field(body, 'allow_network'),
                     download_url=body.get('download_url'),
                 )
                 self.handler._send_json(200, res)
