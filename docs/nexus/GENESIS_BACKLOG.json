@@ -6,26 +6,29 @@
   "gates": [
     {
       "id": "G0",
-      "state": "DONE",
+      "state": "RUNNING",
       "dependencies": [],
-      "next": "Complete: 256/256 requirements mapped with 0 UNASSESSED."
+      "next": "Individual source/consumer/acceptance review remains for inherited requirements.",
+      "inherited_state": "DONE"
     },
     {
       "id": "G1",
-      "state": "DONE",
+      "state": "RUNNING",
       "dependencies": [
         "G0"
       ],
-      "next": "Complete on candidate: capability authority, cancellation, artifact authority, and journal replay verified."
+      "next": "Revalidate original context and live grant at executor claim, then prove complete causal dispatch and cancellation.",
+      "inherited_state": "DONE"
     },
     {
       "id": "G2",
-      "state": "DONE",
+      "state": "RUNNING",
       "dependencies": [
         "G0",
         "G1"
       ],
-      "next": "Complete on candidate: ConnectHTTP null guard, EventHub transactional outbox + correlation, durable task_approvals, AttentionGuardian foreground, persistent Act budget, and TierRouter chat."
+      "next": "Replay recovery outbox through the real consumer and correlate execute/verify events.",
+      "inherited_state": "DONE"
     },
     {
       "id": "G3",
@@ -38,31 +41,34 @@
     },
     {
       "id": "G4",
-      "state": "DONE_CANDIDATE_INTERNAL",
+      "state": "RUNNING",
       "dependencies": [
         "G2",
         "G3"
       ],
-      "next": "Baseline G4 slice done (6157826); reopened for full Nexus Cognitive Runtime, Entity Resolution (K-005), Causal Engine (K-007), Chronos, Universal Search, Knowledge Fabric, Meeting Intelligence, Research Engine, Skill Forge, Executive Control, and cross-domain workflows A-G."
+      "next": "Exercise automatic guidance and cited answers on unseen local inputs.",
+      "inherited_state": "DONE_CANDIDATE_INTERNAL"
     },
     {
       "id": "G5",
-      "state": "DONE_CANDIDATE_INTERNAL",
+      "state": "RUNNING",
       "dependencies": [
         "G1",
         "G2"
       ],
-      "next": "Baseline G5 mobile/telegram slice done (aae10ac); reopened for full audit & typed connector catalog + Extension SDK covering all 54 C-001..C-054 entries."
+      "next": "Verify each connector operation and local activation contracts with scoped evidence.",
+      "inherited_state": "DONE_CANDIDATE_INTERNAL"
     },
     {
       "id": "G6",
-      "state": "DONE_CANDIDATE_INTERNAL",
+      "state": "RUNNING",
       "dependencies": [
         "G3",
         "G4",
         "G5"
       ],
-      "next": "Baseline G6 budget/dictation slice done (38831ea); reopened for Document Studio, Data Intelligence, Creative/Studio verification, and Magic Pen advanced unseen 3D assemblies, dynamic diagrams, and interactive app/drawing guides."
+      "next": "Replace JSON callables with authorized exact model selections and prove source verification.",
+      "inherited_state": "DONE_CANDIDATE_INTERNAL"
     },
     {
       "id": "G7",
@@ -76,18 +82,19 @@
     },
     {
       "id": "G8",
-      "state": "DONE_CANDIDATE_INTERNAL",
+      "state": "RUNNING",
       "dependencies": [
         "G3",
         "G4",
         "G6",
         "G7"
       ],
-      "next": "Baseline G8 WebGL/contrast slice done (01992c9); reopened for Apple-inspired visual evolution across non-protected UI layers (with before/after captures preserving mobile/design-baseline.json) and active/idle CPU, RAM, latency benchmarks."
+      "next": "Revalidate Magic Pen professional geometry, freshness and visual acceptance before activation.",
+      "inherited_state": "DONE_CANDIDATE_INTERNAL"
     },
     {
       "id": "G9",
-      "state": "DONE_CANDIDATE_INTERNAL_VERIFIED",
+      "state": "RUNNING",
       "dependencies": [
         "G0",
         "G1",
@@ -99,7 +106,8 @@
         "G7",
         "G8"
       ],
-      "next": "All automatable internal capabilities implemented, wired, verified (122 VERIFIED_INTEGRATION / 131 PARTIAL / 0 MISSING / 3 UNSUPPORTED), and validated with companion + 337.44s soak + reopen leak-free check; remaining PARTIAL items await external auth/hardware/local-apps/OMNI owner approval."
+      "next": "Generate executable receipts on final candidate and audit acceptance per requirement.",
+      "inherited_state": "DONE_CANDIDATE_INTERNAL_VERIFIED"
     }
   ],
   "units": [
@@ -932,9 +940,127 @@
       ],
       "acceptance": "13/13 activation+deep proofs OK (n8n/HA loopback, RAG hybrid vs lexical, FEM<1e-6 & CFD convergence, Creative Studio deterministic vs fail-closed, Playwright MV3 native messaging proxy-free, VS Code CLI + live extension.js, Magic Pen 7 domains & OMNI inactive), phase7-ui 32/32 + 0 WCAG contrast across 18 views, validate_handoff STRUCTURE_VALID (125/128/0/3).",
       "rollback": "Do not install, push, or publish without explicit release authorization."
+    },
+    {
+      "id": "GPT62-ACTS-RECOVERY-CONTEXT",
+      "state": "DONE",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "G1-JOURNAL-REPLAY"
+      ],
+      "requirements": [
+        "F-065",
+        "I-011",
+        "I-017",
+        "I-022"
+      ],
+      "files": [
+        "backend/agents/recovery.py",
+        "backend/agents/events.py",
+        "backend/agents/task_graph.py",
+        "backend/agents/http_api.py"
+      ],
+      "evidence_ids": [
+        "GPT62-ACTS-RECOVERY",
+        "GPT62-ACTS-CANCEL-REGRESSION"
+      ],
+      "acceptance": "Recover scoped durable UNKNOWN events without redispatch and deny retired cancellation payloads."
+    },
+    {
+      "id": "GPT62-DIAGRAM-DENSE-EXPORT",
+      "state": "DONE",
+      "owner": "candidate integrator",
+      "dependencies": [],
+      "requirements": [
+        "D-003",
+        "F-062",
+        "S-009"
+      ],
+      "files": [
+        "backend/spatial/diagram_studio.py"
+      ],
+      "evidence_ids": [
+        "GPT62-DIAGRAM-HTTP",
+        "GPT62-DIAGRAM-MOTION"
+      ],
+      "acceptance": "Dense diagram labels and boxes render without overlap in SVG and roundtrip through HTTP."
+    },
+    {
+      "id": "GPT62-OPTIONAL-LOCAL-ACTIVATION",
+      "state": "DONE",
+      "owner": "candidate integrator",
+      "dependencies": [],
+      "requirements": [
+        "C-046",
+        "C-047"
+      ],
+      "files": [
+        "backend/connect/connectors.py",
+        "backend/agents/activation_center.py"
+      ],
+      "evidence_ids": [
+        "GPT62-LOCAL-ACTIVATION"
+      ],
+      "acceptance": "Loopback fixture honors disabled state and credential destination."
+    },
+    {
+      "id": "GPT62-CLAIM-VERIFICATION",
+      "state": "RUNNING",
+      "owner": "candidate integrator",
+      "dependencies": [],
+      "requirements": [
+        "F-050"
+      ],
+      "files": [
+        "backend/agents/maturity_engines.py",
+        "backend/server.py"
+      ],
+      "evidence_ids": [
+        "GPT62-CLAIM-ABSTENTION"
+      ],
+      "acceptance": "Surface source-backed discrepancies and accurately abstain for unsupported claims."
+    },
+    {
+      "id": "GPT62-ACTS-CLAIM-CONTEXT",
+      "state": "DONE",
+      "owner": "candidate integrator",
+      "dependencies": [
+        "GPT62-ACTS-RECOVERY-CONTEXT"
+      ],
+      "requirements": [
+        "I-011",
+        "I-022",
+        "F-065"
+      ],
+      "files": [
+        "backend/actions/executor.py",
+        "backend/agents/orchestrator.py",
+        "backend/agents/task_graph.py"
+      ],
+      "acceptance": "If permission is revoked before the executor claim, retain one bound refusal receipt and do not invoke an adapter.",
+      "evidence_ids": [
+        "GPT62-CLAIM-LIVE"
+      ],
+      "remaining": "Post-claim cancellation and legacy paths have distinct acceptance."
     }
   ],
   "final_closure_summary": {
+    "verified_integration": 103,
+    "partial": 150,
+    "missing": 0,
+    "unsupported": 3,
+    "unassessed": 0,
+    "blocked_solely_by_2h_8h_or_dual_pc": 0,
+    "handoff_decision": "BLOCKED",
+    "report_ref": "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+    "activation_guide_ref": "docs/nexus/GENESIS_ACTIVATION_GUIDE.md",
+    "independently_reviewed": 20,
+    "coverage_review": "256 structural; remaining behavior audit in progress",
+    "internally_complete": false
+  },
+  "completion_directive": "docs/nexus/GENESIS_GPT62_MASTER_GOAL.md",
+  "advanced_capability_directive": "docs/nexus/GENESIS_ADVANCED_CAPABILITY_INTEGRATION.md",
+  "historical_closure_summary": {
     "verified_integration": 125,
     "partial": 128,
     "missing": 0,

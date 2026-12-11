@@ -1,5 +1,22 @@
 # Project Genesis · Checkpoint
 
+## Reanudación y economía de cómputo · 10 de diciembre de 2026
+
+- HEAD de código `83ee961`, precedido por `2fcdd25` (claim atómico), `d79a3b5` (monedas), `e95d4b9` (Magic Pen y Code Studio) y `0099819` (Activation Center y Acts).
+- Claim HTTP Acts. Contexto, tarjeta persistida, expiración, grants, cancelación durable, identidad del lease y fencing se leen en la transacción SQLite que registra el despacho. Pasaron 94 pruebas. Una revocación posterior al claim conserva la semántica de cancelación cooperativa y conciliación. Las rutas legacy requieren su propia revisión.
+- Diseño. Se corrigió el cambio de tema de Monaco, la posición de revisión de hunks, etiquetas recortadas, distribución en 408 px, foco y contraste de aprobación/denegación. Chromium pasó las interacciones existentes y la preferencia de movimiento reducido.
+- Inventario vigente 103 `VERIFIED_INTEGRATION`, 150 `PARTIAL`, 3 `UNSUPPORTED`. La revisión de las 88 referencias continúa. Los helpers sin consumidor productivo, los recibos y las pruebas locales tienen alcance explícito.
+- Build recuperado de `412ced1` y Companion PASS archivados en `C:\Users\luigi\Desktop\axx2-nexus-evidence\2026-12-10-412ced1`. Android ejecutó 54 tareas offline. El candidato con cambios posteriores requiere nuevo build y Companion.
+- Próxima unidad. Comprobar paquete final afectado y continuar el cierre individual de referencias y consumidores. El objetivo permanece activo. Trabajar por símbolos, scripts deterministas y pruebas focalizadas.
+
+## Auditoría GPT-6.2 · 10 de diciembre de 2026
+
+- Base recibida `bf5ea1e`, checkout candidato `C:\Users\luigi\Desktop\axx2-nexus-convergence`. Estado de código comprobado `412ced1`. Las directivas GPT-6.2 y de integración avanzada quedaron en `c1476c4`, junto al objetivo original protegido.
+- El inventario heredado 128/125/3 pasa a 120 `VERIFIED_INTEGRATION`, 133 `PARTIAL` y 3 `UNSUPPORTED`. Se cotejaron 256 IDs y se registraron 20 revisiones individuales. El handoff permanece `BLOCKED`. El [informe independiente](../nexus-audit/GENESIS_GPT62_INDEPENDENT_AUDIT.md) conserva resultados, diferencias de evidencia y brechas internas.
+- Los commits `4197813`, `eab1b79`, `50337ef`, `e1964f8` y `412ced1` fijan respectivamente recuperación durable, diagramas densos, activación local, abstención y cancelación scoped. Ver [ledger](../nexus-audit/test-ledger.json).
+- Próxima unidad reproducida. Retirar el contexto entre lease y despacho todavía puede producir un efecto. Corregir la admisión en la transacción de ActionExecutor y verificar señal de cancelación y recibo según la fase. Mantener en la cola el cableado multicanal de EventHub, selección de dos perfiles locales y aceptación profesional de OMNI.
+- Las referencias externas, licencias y hashes del inventario se conservan en [auditoría externa](../nexus-audit/GENESIS_EXTERNAL_CAPABILITY_AUDIT.md). El expediente original y sus históricos se mantienen bajo esta actualización.
+
 - Directiva íntegra [GENESIS_OBJECTIVE.md](./GENESIS_OBJECTIVE.md), SHA-256 `f889e94d49659ba57946a7c8f78eb37d9f6e4f39847901d0377e1aab1e1df361`. Se cotejó con `C:\Users\luigi\Downloads\SHA256.txt`.
 - Paquete original `C:\Users\luigi\Desktop\1212`. Manifiesto de 16 entradas verificado, SHA-256 `9ae6b1c158400013717732da25549a3bc6c9a0f6bb1b174b715e53ac445a8bd5`.
 - Rama `codex/axx-nexus-core-convergence` en `C:\Users\luigi\Desktop\axx2-nexus-convergence`. Base de este incremento `e7f8cb2`. El árbol original `C:\Users\luigi\Desktop\axx2` tenía 47 entradas en `git status --porcelain` al cotejar. El merge `97a70f3` sigue como ancestro.

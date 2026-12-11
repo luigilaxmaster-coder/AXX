@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "observed_at": "2026-12-10",
+  "role": "Revisiones observadas para evaluación",
+  "dependencies_added": [],
+  "upstreams": [
+    {
+      "repository": "https://github.com/wrong-nebula/sculta",
+      "observed_commit": "00e82449f6bc806a746f0d839e329c84250fed1c",
+      "source": "https://github.com/wrong-nebula/sculta/tree/00e82449f6bc806a746f0d839e329c84250fed1c",
+      "latest_release_tag_observed": "v0.4.6",
+      "license": "GPL-3.0-or-later",
+      "decision": "DEFERRED_WITH_EVIDENCE",
+      "selected_product_revision": null
+    },
+    {
+      "repository": "https://github.com/trycua/cua",
+      "observed_commit": "80ad95ff29567a2669006f2e8ac374b70ea2514d",
+      "source": "https://github.com/trycua/cua/tree/80ad95ff29567a2669006f2e8ac374b70ea2514d",
+      "latest_release_tag_observed": "cua-spaces-v0.41.68",
+      "license": "Mixed; MIT root, component-specific FSL/AGPL and benchmark terms",
+      "decision": "REFERENCE_ONLY",
+      "selected_product_revision": null
+    },
+    {
+      "repository": "https://github.com/CopilotKit/OpenDots",
+      "observed_commit": "238627326b1467e8a052e984628002acbff1029e",
+      "source": "https://github.com/CopilotKit/OpenDots/tree/238627326b1467e8a052e984628002acbff1029e",
+      "latest_release_tag_observed": null,
+      "license": "MIT",
+      "decision": "REFERENCE_ONLY",
+      "selected_product_revision": null
+    },
+    {
+      "repository": "https://github.com/CopilotKit/OpenBot",
+      "observed_commit": "067c1341c721ecf01f7eabb4bc255a5e37caf24c",
+      "source": "https://github.com/CopilotKit/OpenBot/tree/067c1341c721ecf01f7eabb4bc255a5e37caf24c",
+      "latest_release_tag_observed": "v1.2.14",
+      "license": "MIT root; separate service terms",
+      "decision": "REFERENCE_ONLY",
+      "selected_product_revision": null
+    },
+    {
+      "repository": "https://github.com/hi-harness/hi-harness",
+      "observed_commit": "c8df84003ff9006dc011d5e1c566a3d5d67c8f52",
+      "source": "https://github.com/hi-harness/hi-harness/tree/c8df84003ff9006dc011d5e1c566a3d5d67c8f52",
+      "latest_release_tag_observed": "v1.0.0",
+      "license": "Apache-2.0",
+      "decision": "REFERENCE_ONLY",
+      "selected_product_revision": null
+    },
+    {
+      "repository": "https://github.com/esoteria-hq/atlas",
+      "observed_commit": "7beccd929f5d0eec7685d2b420d08ca7dfb30b40",
+      "source": "https://github.com/esoteria-hq/atlas/tree/7beccd929f5d0eec7685d2b420d08ca7dfb30b40",
+      "latest_release_tag_observed": "v0.1.13",
+      "license": "Apache-2.0",
+      "decision": "REFERENCE_ONLY",
+      "selected_product_revision": null
+    },
+    {
+      "repository": "https://www.getjarvis.eu/",
+      "source": "https://www.getjarvis.eu/use-cases",
+      "observed_commit": null,
+      "license": "Referencia pública de producto",
+      "decision": "REFERENCE_ONLY",
+      "selected_product_revision": null
+    }
+  ]
+}

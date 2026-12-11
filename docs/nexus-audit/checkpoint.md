@@ -1,5 +1,9 @@
 # Checkpoint AXX NEXUS Etapa A
 
+## Continuación del 10 de diciembre de 2026
+
+Usar el [checkpoint GPT-6.2](../nexus/GENESIS_CHECKPOINT.md) y el [informe independiente](./GENESIS_GPT62_INDEPENDENT_AUDIT.md) para el estado vigente. El inventario de 256 IDs indica el alcance de las revisiones individuales y conserva el baseline de Hydrogen. Los apartados que siguen son evidencia histórica de Etapa A y de la convergencia.
+
 Fecha 2026-12-05 America/Santo_Domingo.
 
 ## Worktrees

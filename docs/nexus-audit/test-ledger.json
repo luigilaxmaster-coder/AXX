@@ -1648,6 +1648,269 @@
       },
       "log_ref": "1.AXX/scripts/phase7-ui-harness.cjs",
       "limitations": "Headless Chromium + SwiftShader WebGL + fakeNative fixture."
+    },
+    {
+      "id": "GPT62-DIAGRAM-HTTP",
+      "command": "python -m unittest backend.tests.test_scene_document_and_diagram_studio backend.tests.test_magic_pen_advanced_quality backend.tests.test_magic_pen_omni_v12_acceptance -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "eab1b793f436a96c7bc2322282318d062255c8cb",
+      "recorded_utc": "2026-12-10T14:33:52+00:00",
+      "level": "ISOLATED_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 14
+      },
+      "log_ref": "build/nexus-gpt62/diagram-final.log",
+      "log_sha256": "438088dc651f288d20fc21b5015dbc2afde597a1d78c3e6abf60fda0db880277",
+      "limitations": "Diagram Studio local HTTP and trusted-scene procedural tests. No unseen provider generation, native WebView2 or hardware evidence."
+    },
+    {
+      "id": "GPT62-DIAGRAM-FLAG-DENIAL",
+      "command": "python -m unittest backend.tests.test_scene_document_and_diagram_studio -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "eab1b793f436a96c7bc2322282318d062255c8cb",
+      "recorded_utc": "2026-12-10T14:33:52+00:00",
+      "level": "ISOLATED_FIXTURE",
+      "status": "FAIL",
+      "counts": {
+        "ran": 7
+      },
+      "log_ref": "build/nexus-gpt62/diagram-http-flag-off.log",
+      "log_sha256": "b84860d84a1c51809ac18c4b00c8eef45f4bcdd2aa2ca1198187f0731623b878",
+      "limitations": "The first HTTP fixture omitted its existing candidate flag and got the expected default 403. Later fixture explicitly enables the flag within its temporary database."
+    },
+    {
+      "id": "GPT62-ACTS-RECOVERY",
+      "command": "python -m unittest backend.tests.test_acts_http_admission backend.tests.test_omnis_events backend.tests.test_omnis_context backend.tests.test_multiagent_orchestration backend.tests.test_g2_connect_and_outbox backend.tests.test_task_graph_and_superpowers backend.tests.test_action_learning -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "419781368be15682af2b9f0991d8a2fa8ed3cd47",
+      "recorded_utc": "2026-12-10T14:33:52+00:00",
+      "level": "ISOLATED_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 116
+      },
+      "log_ref": "build/nexus-integration/genesis-gpt62-recovery-reviewed.log",
+      "log_sha256": "198bdd0808804107ab9a503dcfc0897bf08d8667bffa67acefb63addc0e5334c",
+      "limitations": "Scoped recovery, startup, replay after interrupted publication and retired-context filtering. Effects are local artifacts in isolated state."
+    },
+    {
+      "id": "GPT62-ACTS-CANCEL-DENIAL-FIRST",
+      "command": "Scoped cancellation cases in backend.tests.test_acts_http_admission on predecessor",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "419781368be15682af2b9f0991d8a2fa8ed3cd47",
+      "recorded_utc": "2026-12-10T14:33:52+00:00",
+      "level": "ISOLATED_FIXTURE",
+      "status": "FAIL",
+      "counts": {
+        "ran": 2
+      },
+      "log_ref": "build/nexus-integration/genesis-gpt62-cancel-scope-red.log",
+      "log_sha256": "687a04549b0e24a465d0163967aa959f95d91f2a5176078b37afdb63a27fa399",
+      "limitations": "Both new retired-context assertions reproduce that the predecessor revealed a retired task through its cancellation response."
+    },
+    {
+      "id": "GPT62-ACTS-CANCEL-CONTEXT",
+      "command": "Four scoped and active cancellation tests in backend.tests.test_acts_http_admission",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "412ced1011e8bc98a3439de3f76fbb98d74105cc",
+      "recorded_utc": "2026-12-10T14:33:52+00:00",
+      "level": "ISOLATED_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 4
+      },
+      "log_ref": "build/nexus-integration/genesis-gpt62-cancel-scope-focused.log",
+      "log_sha256": "4c6341ba6078a964403c4969a41451cd6a4e5cfac16fc11cc0f436d308571441",
+      "limitations": "Live scoped response retained. Retired completed/active content is denied. Internal cancellation can still signal its own dispatch."
+    },
+    {
+      "id": "GPT62-LOCAL-ACTIVATION",
+      "command": "python -m unittest backend.tests.test_activation_center_and_local_apis -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "50337efa8af4b35e5bd6c7421b16c8899bdd263d",
+      "recorded_utc": "2026-12-10T14:33:52+00:00",
+      "level": "ISOLATED_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 7
+      },
+      "log_ref": "build/nexus-integration/genesis-gpt62-local-activation.log",
+      "log_sha256": "1aafd6701407c36fe589b29c584d7df4f9333c80923c6b0e5c2acd205a3d9bfb",
+      "limitations": "Isolated loopback HTTP services, not vendor instances. The existing local command stays usable when automation is disabled."
+    },
+    {
+      "id": "GPT62-CLAIM-ABSTENTION",
+      "command": "python -m unittest backend.tests.test_maturity_missing_22 backend.tests.test_final_wired_integration backend.tests.test_coordinator_final_closures.CoordinatorFinalClosuresTests.test_f005_video_keyframes_f013_diff_k002_arbitration_and_f050_auto_verify -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "e1964f8cccb5fd64e44d0713a48bb86414101da2",
+      "recorded_utc": "2026-12-10T14:33:52+00:00",
+      "level": "ISOLATED_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 13
+      },
+      "log_ref": "build/nexus-integration/genesis-gpt62-f050-tests.log",
+      "log_sha256": "cb3be16b3959611198e8c57663aea8448a9fb69cea44d0ed72b3aaf6ce59476d",
+      "limitations": "Detects textual corroboration, contradiction and absent evidence. Real chat endpoint uses isolated state and read-only tests."
+    },
+    {
+      "id": "GPT62-ACTS-CANCEL-REGRESSION",
+      "command": "python -m unittest backend.tests.test_acts_http_admission backend.tests.test_task_graph_and_superpowers backend.tests.test_team_lifecycle backend.tests.test_g1_capability_authority -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "412ced1011e8bc98a3439de3f76fbb98d74105cc",
+      "recorded_utc": "2026-12-10T14:33:52+00:00",
+      "level": "ISOLATED_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 56
+      },
+      "log_ref": "build/nexus-integration/genesis-gpt62-cancel-scope-reviewed.log",
+      "log_sha256": "a6192176705a04f9cb2f2522213ddcd139bfe492060b946caef974ab34336ac6",
+      "limitations": "Local regression overlaps earlier Acts suites. A reproduced retirement-after-lease gap remains separate."
+    },
+    {
+      "id": "GPT62-MAGIC-PEN-WEBGL",
+      "command": "node 1.AXX/scripts/test-magic-pen-multidomain.cjs",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "eab1b793f436a96c7bc2322282318d062255c8cb",
+      "recorded_utc": "2026-12-10T14:33:52+00:00",
+      "level": "ISOLATED_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 7
+      },
+      "log_ref": "build/nexus-gpt62/magic-pen-webgl.log",
+      "log_sha256": "6f1928df7bc14d5f847126f715ac7fe5f765922e03e6edf65a29cdd1c9a52c7a",
+      "limitations": "Preconstructed domains in headless SwiftShader. GLB roundtrip only for selected scenes. Unseen model generation remains unproven."
+    },
+    {
+      "id": "GPT62-DESKTOP-DOM",
+      "command": "node 1.AXX/scripts/phase7-ui-harness.cjs test",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "50337efa8af4b35e5bd6c7421b16c8899bdd263d",
+      "recorded_utc": "2026-12-10T14:33:52+00:00",
+      "level": "ISOLATED_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": null
+      },
+      "log_ref": "build/nexus-gpt62/phase7-ui.log",
+      "log_sha256": "80d3af455c914472bac4d087a66803d4c82e749ab9212e0b5420ca083e61893f",
+      "limitations": "Headless Chromium with native-host fixture, including activation and modal controls."
+    },
+    {
+      "id": "GPT62-DIAGRAM-MOTION",
+      "command": "python build/nexus-gpt62/d003-dynamic-probe.py",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "412ced1011e8bc98a3439de3f76fbb98d74105cc",
+      "recorded_utc": "2026-12-10T14:33:52+00:00",
+      "level": "ISOLATED_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": null
+      },
+      "log_ref": "build/nexus-gpt62/d003-dynamic-probe.log",
+      "log_sha256": "da42aad6988a870860618d499b324b658f5117d239c6ac16006088d9389f0f9a",
+      "limitations": "Production renderer files in isolated headless DOM. Actual SVG motion, keyboard and reduced-motion. No native shell."
+    },
+    {
+      "id": "GPT62-CLAIM-LIVE",
+      "commit": "2fcdd25d31793a6a6e935bef981146e6ced85261",
+      "command": "Scoped command and assertions recorded in dispatch-context-live.log",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "status": "PASS",
+      "level": "ISOLATED_SOURCE_OR_BROWSER",
+      "counts": {
+        "ran": 94
+      },
+      "log_ref": "build/nexus-gpt62/dispatch-context-live.log",
+      "log_sha256": "0581eb93874f705bd9d7f834fa40cbb9ba9b84d0df25d723a33befb6ee7fe937",
+      "limitations": "Source/browser fixture, acceptance remains requirement-specific."
+    },
+    {
+      "id": "GPT62-CURRENCY",
+      "commit": "d79a3b59aa5728c59ad47119854dd15dd4936788",
+      "command": "Scoped command and assertions recorded in currency-final.log",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "status": "PASS",
+      "level": "ISOLATED_SOURCE_OR_BROWSER",
+      "counts": {
+        "ran": 15
+      },
+      "log_ref": "build/nexus-gpt62/currency-final.log",
+      "log_sha256": "0c610f3de812eb64ae8f6bde3c0c9eaf14f45a2a2dd7909759c7706b9fe8dc8d",
+      "limitations": "Source/browser fixture, acceptance remains requirement-specific."
+    },
+    {
+      "id": "GPT62-OFFICE-REFUSAL",
+      "commit": "83ee961a0edee94abb4bb37e99e9c1b5037aa09d",
+      "command": "Scoped command and assertions recorded in office-invalid-package.log",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "status": "PASS",
+      "level": "ISOLATED_SOURCE_OR_BROWSER",
+      "counts": {
+        "ran": 1
+      },
+      "log_ref": "build/nexus-gpt62/office-invalid-package.log",
+      "log_sha256": "74a85621960115b5e1aff45133eb72e17ce92e8e9849c3bcf199aa6ca0902d52",
+      "limitations": "Source/browser fixture, acceptance remains requirement-specific."
+    },
+    {
+      "id": "GPT62-STUDIOS-VISUAL",
+      "commit": "e95d4b9fe85528c1d2cb2a57fa4a43aa5e289cd1",
+      "command": "Scoped command and assertions recorded in studio-visual-after.log",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "status": "PASS",
+      "level": "ISOLATED_SOURCE_OR_BROWSER",
+      "counts": {
+        "ran": null
+      },
+      "log_ref": "build/nexus-gpt62/studio-visual-after.log",
+      "log_sha256": "8b6f25642c2abbd0a0b012064091fab7d4b2be348197f920a355d906f93550e6",
+      "limitations": "Source/browser fixture, acceptance remains requirement-specific."
+    },
+    {
+      "id": "GPT62-ACTIVATION-VISUAL",
+      "commit": "00998197dd561423de51fe1af096e190ef41c0b7",
+      "command": "Scoped command and assertions recorded in activation-visual-live.log",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "status": "PASS",
+      "level": "ISOLATED_SOURCE_OR_BROWSER",
+      "counts": {
+        "ran": 32
+      },
+      "log_ref": "build/nexus-gpt62/activation-visual-live.log",
+      "log_sha256": "80d3af455c914472bac4d087a66803d4c82e749ab9212e0b5420ca083e61893f",
+      "limitations": "Source/browser fixture, acceptance remains requirement-specific."
+    },
+    {
+      "id": "GPT62-GOVERNANCE-RESUMED",
+      "commit": "412ced1011e8bc98a3439de3f76fbb98d74105cc",
+      "command": "Scoped command and assertions recorded in audit-governance-resumed.log",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "status": "PASS",
+      "level": "ISOLATED_SOURCE_OR_BROWSER",
+      "counts": {
+        "ran": 11
+      },
+      "log_ref": "build/nexus-gpt62/audit-governance-resumed.log",
+      "log_sha256": "34afee357f14ccec9a909d8ca0292388f5079c26ad85b1f6bcbdd717370ddfcf",
+      "limitations": "Source/browser fixture, acceptance remains requirement-specific."
+    },
+    {
+      "id": "GPT62-COMPARISONS-RESUMED",
+      "commit": "2fcdd25d31793a6a6e935bef981146e6ced85261",
+      "command": "Scoped command and assertions recorded in audit-benchmarks-resumed.log",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "status": "PASS",
+      "level": "ISOLATED_SOURCE_OR_BROWSER",
+      "counts": {
+        "ran": 7
+      },
+      "log_ref": "build/nexus-gpt62/audit-benchmarks-resumed.log",
+      "log_sha256": "e6237ef5c49765d460c00b3a74571d467fb770777930f875f5a093b29d220b3b",
+      "limitations": "Source/browser fixture, acceptance remains requirement-specific."
     }
   ]
 }

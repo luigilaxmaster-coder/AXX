@@ -1,10 +1,10 @@
 {
   "schema_version": "1.0",
   "decision": "BLOCKED",
-  "audited_at": "2026-12-08T23:27:38.606909+00:00",
-  "summary": "Auditoria final integral (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 128 VERIFIED_INTEGRATION, 125 PARTIAL, 0 MISSING, 3 UNSUPPORTED (0 UNASSESSED). Todos los requisitos internamente automatizables cerrados; restantes PARTIAL desglosados por dimension y bloqueo real (OAuth/API cloud, app local no instalada, asset/modelo GGUF/VLM, dispositivo fisico Android/camara/mic, aprobacion OMNI/UI).",
+  "audited_at": "2026-12-10T14:33:52+00:00",
+  "summary": "Revisión independiente en curso. {'VERIFIED_INTEGRATION': 103, 'PARTIAL': 150, 'UNSUPPORTED': 3}. Correcciones de claim y diseño verificadas localmente.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Seguir docs/nexus/GENESIS_OWNER_ACTIONS.md para pruebas fisicas GUI/Android, descarga opcional de GGUF/VLM, credenciales OAuth y firma/publicacion de release.",
+  "next_action": "Cerrar revisión individual de 88 filas y brechas internas por sus entradas normales.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -65,10 +65,9 @@
     "P2 31 benchmarks no prueban paridad."
   ],
   "blockers": [
-    "EXTERNAL_AUTH_REQUIRED (79): Consolidated into 10 external provider groups (5 core recommended) inside Activation Center (`docs/nexus/GENESIS_ACTIVATION_GUIDE.md`); zero blocking of local AXX when absent.",
-    "PHYSICAL_DEVICE_REQUIRED (32): Hardware-only Android ADB/LAN, physical webcam, live mic WASAPI, and interactive desktop global-hook sessions.",
-    "LOCAL_APPLICATION_REQUIRED (5): Uninstalled proprietary binaries on host (AutoCAD, SketchUp, Revit, Docker Desktop).",
-    "OWNER_APPROVAL_REQUIRED (3) / MODEL_ASSET_REQUIRED (4) / CONFIGURATION_REQUIRED (2) / PACKAGING_OR_BUILD_REQUIRED (0): OMNI visual approval, opt-in GGUF/VLM models, loopback n8n/HA URL+token, and post-rebuild UIA."
+    "Brechas internas reproducibles en rutas multi-modelo, calidad y verificación de fuentes, despacho/replay y cobertura de sujetos.",
+    "Cobertura independiente de comportamiento aún incompleta en requisitos heredados.",
+    "Aceptación real exigible de proveedores, aplicaciones y dispositivos opcionales pendiente en sus propios requisitos."
   ],
   "evidence_refs": [
     "docs/nexus-audit/test-ledger.json",
@@ -110,7 +109,9 @@
     "build/native-uia/native-uia-report.json",
     "build/cognitive-eval/cognitive-eval-report.json",
     "build/endurance/endurance-report.json",
-    "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+    "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+    "docs/nexus-audit/GENESIS_GPT62_EVIDENCE_REVIEW.json",
+    "docs/nexus-audit/GENESIS_GPT62_INDEPENDENT_AUDIT.md"
   ],
   "added_requirements": [],
   "requirements": [
@@ -230,7 +231,7 @@
     },
     {
       "id": "F-005",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "1.AXX/Axx.html",
         "backend/server.py",
@@ -238,7 +239,8 @@
         "backend/actions/desktop.py",
         "1.AXX/Axx.html#transcript-chat",
         "backend/agents/maturity_engines.py#FunctionalMaturityManager.analyze_authorized_video",
-        "backend/agents/http_api.py#/axx-api/agents/v1/nexus/maturity/video-analyze"
+        "backend/agents/http_api.py#/axx-api/agents/v1/nexus/maturity/video-analyze",
+        "backend/agents/maturity_engines.py#analyze_authorized_video"
       ],
       "test_refs": [
         "backend/tests/test_coordinator_final_closures.py",
@@ -247,19 +249,20 @@
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-COMPLETION-SUITE-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+        "GPT62-CLAIM-ABSTENTION"
       ],
       "dependencies": [],
-      "finding": "Consent-gated local video analyzer extracts real OpenCV keyframes, exact `MM:SS.xx` timestamps, edge/luma hashes, and subtitle cue matches over HTTP and chat tools.",
+      "finding": "La ruta de vídeo extrae una ventana temporal y rasgos OpenCV.",
       "permission_boundary": "Pregunta sobre momento de video autorizado; evidencia y timestamp correctos.",
-      "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
-      "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
+      "gap": "Los rasgos de color, luminancia y bordes no responden la pregunta ni prueban su referente visual.",
+      "next_step": "Integrar respuesta basada en fotogramas autorizados del instante, con abstención y fuente recuperable.",
       "title": "Preguntar sobre un video",
       "group": "percepcion"
     },
     {
       "id": "F-006",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/inference/router.py",
         "backend/inference/model_candidates.py",
@@ -267,7 +270,8 @@
         "backend/agents/maturity_engines.py",
         "backend/agents/http_api.py",
         "backend/connect/chat_tools.py",
-        "1.AXX/scripts/notch/notch-coordinator.js"
+        "1.AXX/scripts/notch/notch-coordinator.js",
+        "backend/agents/maturity_engines.py#compare_models"
       ],
       "test_refs": [
         "backend/tests/test_v6_multimodel.py",
@@ -276,13 +280,14 @@
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-P1-P8-SUITE-20261208"
+        "NEXUS-P1-P8-SUITE-20261208",
+        "GPT62-CLAIM-ABSTENTION"
       ],
       "dependencies": [],
-      "finding": "F-006 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
+      "finding": "El comparador de Python mide dos resultados suministrados por funciones de ensayo.",
       "permission_boundary": "Dos modelos autorizados responden a misma consulta, comparación de evidencia y coste sin efectos duplicados.",
-      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
-      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough.",
+      "gap": "El chat recibe JSON y pasa sus valores como funciones al comparador. Falta resolver dos rutas autorizadas mediante Model Router y atribuir cada resultado a su modelo efectivo.",
+      "next_step": "Resolver identidades en un catálogo de runtime, enviar inferencia sin herramientas y verificar costes y modelos efectivos.",
       "title": "Comparar respuestas entre modelos",
       "group": "percepcion"
     },
@@ -412,7 +417,7 @@
     },
     {
       "id": "F-012",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/maturity_engines.py",
         "backend/agents/http_api.py",
@@ -430,8 +435,8 @@
       "dependencies": [],
       "finding": "F-012 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Identifica urgencia con evidencia de fecha y contenido; diferencia inferencia de hecho.",
-      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
-      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough.",
+      "gap": "Una fecha histórica puede clasificarse como urgencia factual.",
+      "next_step": "Corregir por entrada normal y comprobar criterio original.",
       "title": "Identificar mensajes urgentes",
       "group": "comunicacion"
     },
@@ -465,7 +470,7 @@
     },
     {
       "id": "F-014",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/maturity_engines.py",
         "backend/agents/http_api.py"
@@ -480,8 +485,8 @@
       "dependencies": [],
       "finding": "F-014 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Recupera historial de cliente correcto y prepara respuesta revisable con citas.",
-      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
-      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough.",
+      "gap": "Falta historial autorizado ligado al cliente y sus citas.",
+      "next_step": "Corregir por entrada normal y comprobar criterio original.",
       "title": "Preparar respuestas a clientes",
       "group": "comunicacion"
     },
@@ -568,10 +573,10 @@
         "G0-MATRIX-SURVEY-20261208"
       ],
       "dependencies": [],
-      "finding": "Auditoría funcional F-018 (Telegram): Authenticated Telegram user/bot pairing, natural/voice & catalog command routing into `CommandService` with single-use anti-replay approval receipts and MiniApp HTTP flows, thoroughly tested.",
+      "finding": "Telegram expone estado de archivos como no implementado y llamadas privadas sin verificar.",
       "permission_boundary": "Telegram autenticado, comando natural vinculado a workflow y recibo sin replay.",
-      "gap": "`TelegramService.status()` explicitly reports `files: 'not_implemented'` and `private_calls: 'not_verified'`; `architecture_status()` lists Telegram as unconfigured until linked; general conversational workflow automation beyond `CommandService`/chat routing is limited.",
-      "next_step": "Verify `F-018` (Telegram) against authenticated live SaaS accounts or live external web search credentials.",
+      "gap": "Falta implementar transporte de archivos, alcance y confirmación de entrega. La autorización de Telegram pertenece a la aceptación posterior.",
+      "next_step": "Completar un envío con fixture de transporte, idempotencia y conciliación por operación.",
       "title": "Telegram",
       "group": "comunicacion"
     },
@@ -720,7 +725,7 @@
     },
     {
       "id": "F-025",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "https://www.google.com/search?q=clima+La+Paz",
         "backend/agents/maturity_engines.py",
@@ -738,8 +743,8 @@
       "dependencies": [],
       "finding": "F-025 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Clima de ubicación consultada, fecha/hora y fuente fresca; error explícito si sin acceso.",
-      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
-      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough.",
+      "gap": "La ausencia de timestamp se sustituye por ahora. Falta abstenerse con datos caducados.",
+      "next_step": "Corregir por entrada normal y comprobar criterio original.",
       "title": "Clima en tiempo real",
       "group": "planificacion"
     },
@@ -866,7 +871,7 @@
     },
     {
       "id": "F-031",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/session_memory.py",
         "1.AXX/scripts/chat-workspace.js",
@@ -886,14 +891,14 @@
       "dependencies": [],
       "finding": "F-031 implemented and verified end-to-end across NexusCognitiveRuntime + CompetitiveSystemsManager with SQLite persistence, readback verification, and isolation boundaries.",
       "permission_boundary": "Reconstruye actividad desde último checkpoint, prioriza cambios y omisiones.",
-      "gap": "Packaged desktop WebView2 and physical Android device UI walkthroughs remain separate acceptance gates.",
-      "next_step": "Execute packaged Windows WebView2 and physical Android acceptance checks when binaries are signed.",
+      "gap": "Recuperación limitada a primeras 200 filas sin priorización ni aviso de omisiones.",
+      "next_step": "Corregir por entrada normal y comprobar criterio original.",
       "title": "Recuperar contexto después de ausencias",
       "group": "proyectos"
     },
     {
       "id": "F-032",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/maturity_engines.py",
         "backend/agents/http_api.py"
@@ -908,8 +913,8 @@
       "dependencies": [],
       "finding": "F-032 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Brief de onboarding con recursos permitidos, responsables y tareas sin inventar contexto.",
-      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
-      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough.",
+      "gap": "Helper de onboarding sin consumidor productivo demostrado.",
+      "next_step": "Corregir por entrada normal y comprobar criterio original.",
       "title": "Preparar incorporación de colaboradores",
       "group": "proyectos"
     },
@@ -948,16 +953,16 @@
         "NEXUS-MATURITY-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "F-034 internal engine, fail-closed policy guard, and SQLite state implemented and verified offline in backend/agents/maturity_engines.py + test_maturity_missing_22.py.",
+      "finding": "El catálogo identifica Figma. La evidencia histórica de churn no corresponde al criterio de diseño.",
       "permission_boundary": "Revisión de Figma sobre versión concreta, comentarios y hallazgos trazables.",
-      "gap": "Customer churn record segmentation & non-fabricated risk scoring verified locally; live external CRM/billing SaaS sync requires OAuth.",
-      "next_step": "Verify `F-034` (Revisar diseños Figma) against authenticated live SaaS accounts or live external web search credentials.",
+      "gap": "Revisión de una versión concreta de Figma con comentarios y hallazgos trazables sin acreditar.",
+      "next_step": "Comprobar el contrato de archivo y versión de Figma en el adaptador antes de pedir una cuenta autorizada.",
       "title": "Revisar diseños Figma",
       "group": "diseno_datos"
     },
     {
       "id": "F-035",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/maturity_engines.py",
         "backend/agents/http_api.py"
@@ -972,14 +977,14 @@
       "dependencies": [],
       "finding": "F-035 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Consolida feedback de varias fuentes y genera acciones sin duplicar.",
-      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
-      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough.",
+      "gap": "Helper de feedback sin consumidor productivo demostrado.",
+      "next_step": "Corregir por entrada normal y comprobar criterio original.",
       "title": "Convertir feedback en acciones",
       "group": "diseno_datos"
     },
     {
       "id": "F-036",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/maturity_engines.py",
         "backend/agents/http_api.py"
@@ -994,8 +999,8 @@
       "dependencies": [],
       "finding": "F-036 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Notas de release distinguen cambios shipped vs pendientes y ref exacta.",
-      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
-      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough.",
+      "gap": "El resumen Git trata commits locales como enviados.",
+      "next_step": "Corregir por entrada normal y comprobar criterio original.",
       "title": "Generar notas de lanzamiento",
       "group": "diseno_datos"
     },
@@ -1049,7 +1054,7 @@
     },
     {
       "id": "F-039",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/maturity_engines.py",
         "backend/agents/http_api.py"
@@ -1064,8 +1069,8 @@
       "dependencies": [],
       "finding": "F-039 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Reconstruye churn con historial autorizado y factores documentados, no atribuye causas sin evidencia.",
-      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
-      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough.",
+      "gap": "Helper de churn sin consumidor productivo demostrado.",
+      "next_step": "Corregir por entrada normal y comprobar criterio original.",
       "title": "Analizar pérdida de clientes",
       "group": "diseno_datos"
     },
@@ -1085,7 +1090,8 @@
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-FULLSCOPE-SUITE-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+        "GPT62-CURRENCY"
       ],
       "dependencies": [],
       "finding": "Quote comparator normalizes currency/units/lead times, flags incomplete vendor fields honestly, and dispatches through Nexus `data.reconcile`.",
@@ -1111,7 +1117,8 @@
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-FULLSCOPE-SUITE-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+        "GPT62-CURRENCY"
       ],
       "dependencies": [],
       "finding": "Expense CSV reconciler verifies arithmetic totals, duplicates, currency mismatches, and reproducible discrepancy reports under Nexus `data.reconcile`.",
@@ -1334,7 +1341,7 @@
     },
     {
       "id": "F-050",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/superpowers.py",
         "backend/agents/maturity_engines.py#fact_check_claims",
@@ -1342,7 +1349,8 @@
         "backend/connect/chat_tools.py#axx_nexus_verify_claims",
         "backend/agents/maturity_engines.py#FunctionalMaturityManager.auto_verify_chat_response",
         "backend/server.py",
-        "backend/connect/chat_tools.py"
+        "backend/connect/chat_tools.py",
+        "backend/agents/maturity_engines.py#auto_verify_chat_response"
       ],
       "test_refs": [
         "backend/tests/test_task_graph_and_superpowers.py",
@@ -1355,19 +1363,20 @@
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-COMPLETION-SUITE-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+        "GPT62-CLAIM-ABSTENTION"
       ],
       "dependencies": [],
-      "finding": "Claim/number verifier runs both explicitly (`axx_nexus_verify_claims`, `/maturity/fact-check`) and automatically via `axx_auto_verification` on `/axx-api/chat` replies.",
+      "finding": "El verificador se abstiene sin pruebas y detecta contradicción textual y discrepancias numéricas en su contexto.",
       "permission_boundary": "Verifica afirmaciones contra fuentes o verificador independiente, muestra discrepancias.",
-      "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
-      "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
+      "gap": "La corroboración textual no verifica por sí sola la veracidad de una fuente. El chat requiere normalizar contenido y procedencia de fuentes.",
+      "next_step": "Conectar fuentes autorizadas con extractos atribuibles y mostrar discrepancias en el cliente.",
       "title": "Verificar respuestas",
       "group": "conocimiento_creacion"
     },
     {
       "id": "F-051",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/nexus_runtime.py",
         "backend/agents/competitive_systems.py",
@@ -1385,14 +1394,14 @@
       "dependencies": [],
       "finding": "F-051 implemented and verified end-to-end across NexusCognitiveRuntime + CompetitiveSystemsManager with SQLite persistence, readback verification, and isolation boundaries.",
       "permission_boundary": "Quiz de notas con respuestas fundamentadas y dificultad configurable.",
-      "gap": "Packaged desktop WebView2 and physical Android device UI walkthroughs remain separate acceptance gates.",
-      "next_step": "Execute packaged Windows WebView2 and physical Android acceptance checks when binaries are signed.",
+      "gap": "Cuestionario sin dificultad ni respuestas ligadas a fuentes.",
+      "next_step": "Corregir por entrada normal y comprobar criterio original.",
       "title": "Crear evaluaciones de estudio",
       "group": "conocimiento_creacion"
     },
     {
       "id": "F-052",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "1.AXX/Axx.html",
         "1.AXX/scripts/chat-workspace.js",
@@ -1409,14 +1418,14 @@
       "dependencies": [],
       "finding": "F-052 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Reescribe conservando significado y estilo autorizado; borrador editable.",
-      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
-      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough.",
+      "gap": "Normalizar espacios y anteponer etiqueta no acredita adaptación de tono.",
+      "next_step": "Corregir por entrada normal y comprobar criterio original.",
       "title": "Reescribir con tono personal",
       "group": "conocimiento_creacion"
     },
     {
       "id": "F-053",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/maturity_engines.py",
         "backend/agents/http_api.py"
@@ -1431,8 +1440,8 @@
       "dependencies": [],
       "finding": "F-053 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Genera publicaciones con contexto y fuentes; no publica automáticamente.",
-      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
-      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough.",
+      "gap": "Helper de publicaciones sin consumidor productivo demostrado.",
+      "next_step": "Corregir por entrada normal y comprobar criterio original.",
       "title": "Crear publicaciones",
       "group": "conocimiento_creacion"
     },
@@ -1608,7 +1617,7 @@
     },
     {
       "id": "F-061",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/orchestrator.py",
         "backend/code_studio/git_workspace.py",
@@ -1626,8 +1635,8 @@
       "dependencies": [],
       "finding": "Auditoría funcional F-061 (Coordinación multiagente): Multi-Act pipeline with isolated Git worktree execution, scope-attenuated/DLP-filtered/injection-sanitized handoffs, strict reviewer-distinct-from-author changeset gating, and independent artifact SHA-256 + receipt verification; tested end-to-end in `backend/tests/test_multiagent_orchestration.py`.",
       "permission_boundary": "Dos o más Acts colaboran con artefactos, aislamiento y revisión distinta del autor.",
-      "gap": "None relative to `F-061` acceptance criteria.",
-      "next_step": "Mantener verificación continua en G4/G9.",
+      "gap": "Falta colaboración de dos Acts con artefactos, aislamiento y revisión distinta desde entrada normal.",
+      "next_step": "Corregir por entrada normal y comprobar criterio original.",
       "title": "Coordinación multiagente",
       "group": "ejecucion_continuidad"
     },
@@ -1638,22 +1647,25 @@
         "backend/connect/chat_tools.py",
         "backend/spatial/scene_document.py",
         "1.AXX/scripts/spatial-scene.js",
-        "backend/spatial/diagram_studio.py"
+        "backend/spatial/diagram_studio.py",
+        "backend/magic_pen.py"
       ],
       "test_refs": [
         "backend/tests/test_platform_governance.py",
         "1.AXX/scripts/test-magic-pen-multidomain.cjs",
-        "backend/tests/test_scene_document_and_diagram_studio.py"
+        "backend/tests/test_scene_document_and_diagram_studio.py",
+        "backend/tests/test_magic_pen_omni_v12_acceptance.py"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-CLOSURE-20261208"
+        "GENESIS-CLOSURE-20261208",
+        "GPT62-DIAGRAM-HTTP"
       ],
       "dependencies": [],
-      "finding": "axx_magic_pen_guide consulta SceneDocumentStore real reportando magic_pen_status=AVAILABLE y scenes_count vivo; renders WebGL 7 dominios + GLB round-trip + Mermaid secuencia/estado/ER aprobados localmente, pero OMNI PROFESSIONAL permanece inactivo hasta aprobación visual humana.",
+      "finding": "Se conservaron el preset candidato, el layout y exportación local. Las geometrías renderizadas de ensayo se construyen mediante fixtures.",
       "permission_boundary": "Magic Pen explica y señala anclajes reales, diagrama/3D editable cuando corresponde.",
-      "gap": "Magic Pen multi-domain synthesis, CAS repair, SwiftShader renders & FEM/CFD solvers verified locally; `MAGIC PEN — OMNI PROFESSIONAL` remains `candidate` awaiting unseen-domain visual acceptance & explicit owner activation approval per AGENTS.md.",
-      "next_step": "Owner visual review of unseen-domain 3D captures before activating `MAGIC PEN — OMNI PROFESSIONAL`.",
+      "gap": "Quedan generalización frente a PC V10, instrucciones inéditas, inspección geométrica y aceptación visual del candidato.",
+      "next_step": "Ensayar generación inédita mediante MagicPenService, ligar renders y exportación al hash antes de solicitar activación.",
       "title": "Explicaciones visuales con Magic Pen",
       "group": "ejecucion_continuidad"
     },
@@ -1705,13 +1717,14 @@
     },
     {
       "id": "F-065",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/task_graph.py#reconcile_after_crash",
         "backend/commands.py#reconcile",
         "backend/agents/continuity.py#reconcile",
         "backend/agents/http_api.py#_verify_dispatched_task",
-        "backend/agents/recovery.py#reconcile_interrupted_run"
+        "backend/agents/recovery.py#reconcile_interrupted_run",
+        "backend/agents/recovery.py"
       ],
       "test_refs": [
         "backend/tests/test_unified_execution.py",
@@ -1727,16 +1740,19 @@
         "GENESIS-REPLAY-HTTP",
         "GENESIS-REPLAY-REGRESSION",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-MATURITY-COMPANION-20261208"
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "GPT62-ACTS-RECOVERY",
+        "GPT62-ACTS-CANCEL-CONTEXT",
+        "GPT62-CLAIM-LIVE"
       ],
       "dependencies": [
         "I-011",
         "I-022"
       ],
-      "finding": "F-065 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
+      "finding": "Se recuperan eventos de operaciones inciertas tras un fallo local de publicación y se evita repetir el efecto. Claim atómico de Acts HTTP validado en 2fcdd25.",
       "permission_boundary": "Pedir conciliación del dueño antes de reintentar un efecto incierto.",
-      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
-      "next_step": "Preserve integration checks during packaged binary qualification.",
+      "gap": "La verificación de recuperación se limita a loopback y artefactos de ensayo. Faltan eventos de todo el ciclo y aceptación nativa de una misión real.",
+      "next_step": "Completar paridad de despacho y ensayar una misión nativa en un perfil aislado.",
       "title": "Recuperación de operaciones fallidas",
       "group": "ejecucion_continuidad"
     },
@@ -2095,7 +2111,7 @@
     },
     {
       "id": "C-015",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/actions/office_workflows.py#WordPdfTool",
         "backend/actions/office_workflows.py#verify_word_output",
@@ -2109,7 +2125,8 @@
       ],
       "evidence_refs": [
         "GENESIS-G0-ADAPTERS",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "GPT62-OFFICE-REFUSAL"
       ],
       "dependencies": [
         "I-006",
@@ -2117,14 +2134,14 @@
       ],
       "finding": "C-015 local adapter/OpenXML/PDF/Obsidian round-trip read/write and SHA-256 verification executed and passed cleanly.",
       "permission_boundary": "Copia de ensayo en destino permitido. COM local exige revisión y disponibilidad de Word.",
-      "gap": "Live packaged Windows host interaction/COM verification remains optional external step.",
+      "gap": "Paquete ajeno ya se rechaza. Las operaciones Office anunciadas de creación y lectura requieren integración y aceptación.",
       "next_step": "Include in native Windows E2E acceptance.",
       "title": "Microsoft Word",
       "group": "integraciones"
     },
     {
       "id": "C-016",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/actions/office_workflows.py#ExcelCsvTool",
         "backend/actions/office_workflows.py#verify_xlsx",
@@ -2138,7 +2155,8 @@
       ],
       "evidence_refs": [
         "GENESIS-G0-ADAPTERS",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "GPT62-OFFICE-REFUSAL"
       ],
       "dependencies": [
         "I-006",
@@ -2146,14 +2164,14 @@
       ],
       "finding": "C-016 local adapter/OpenXML/PDF/Obsidian round-trip read/write and SHA-256 verification executed and passed cleanly.",
       "permission_boundary": "CSV autorizado y salida nueva. Verificación independiente del cálculo local.",
-      "gap": "Live packaged Windows host interaction/COM verification remains optional external step.",
+      "gap": "Paquete ajeno ya se rechaza. Las operaciones Office anunciadas de creación y lectura requieren integración y aceptación.",
       "next_step": "Include in native Windows E2E acceptance.",
       "title": "Microsoft Excel",
       "group": "integraciones"
     },
     {
       "id": "C-017",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/actions/powerpoint_workflow.py#PowerPointTool",
         "backend/actions/computer_tools.py#ADAPTERS",
@@ -2167,7 +2185,8 @@
       ],
       "evidence_refs": [
         "GENESIS-G0-FILES",
-        "NEXUS-CONNECTORS-54-20261208"
+        "NEXUS-CONNECTORS-54-20261208",
+        "GPT62-OFFICE-REFUSAL"
       ],
       "dependencies": [
         "I-006",
@@ -2175,7 +2194,7 @@
       ],
       "finding": "C-017 local adapter/OpenXML/PDF/Obsidian round-trip read/write and SHA-256 verification executed and passed cleanly.",
       "permission_boundary": "Revisión de destino y del texto original. Worker local autorizado.",
-      "gap": "Live packaged Windows host interaction/COM verification remains optional external step.",
+      "gap": "Paquete ajeno ya se rechaza. Las operaciones Office anunciadas de creación y lectura requieren integración y aceptación.",
       "next_step": "Include in native Windows E2E acceptance.",
       "title": "PowerPoint",
       "group": "integraciones"
@@ -2401,7 +2420,7 @@
     },
     {
       "id": "C-028",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "resources/application-profiles.json",
         "backend/speech/offline_asr.py",
@@ -2410,17 +2429,18 @@
       ],
       "test_refs": [
         "backend/tests/test_connectors_54_sdk.py",
-        "backend/tests/test_competitive_capabilities.py"
+        "backend/tests/test_competitive_capabilities.py",
+        "backend/tests/test_deep_capability_proofs.py"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-CONNECTORS-54-20261208"
       ],
       "dependencies": [],
-      "finding": "C-028 local adapter/OpenXML/PDF/Obsidian round-trip read/write and SHA-256 verification executed and passed cleanly.",
+      "finding": "El conector de Obsidian lee Markdown y encuentra subcadenas en el vault autorizado.",
       "permission_boundary": "Vaults, notas, relaciones y búsqueda semántica. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Live packaged Windows host interaction/COM verification remains optional external step.",
-      "next_step": "Include in native Windows E2E acceptance.",
+      "gap": "La búsqueda literal no aporta relaciones del grafo ni recuperación semántica.",
+      "next_step": "Resolver wikilinks y alias dentro del vault autorizado y reutilizar Knowledge Fabric con procedencia.",
       "title": "Obsidian",
       "group": "integraciones"
     },
@@ -2729,7 +2749,7 @@
     },
     {
       "id": "C-041",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "resources/application-profiles.json",
         "backend/connect/provider.py",
@@ -2749,10 +2769,10 @@
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
       "dependencies": [],
-      "finding": "Installed VS Code CLI (`code.cmd --version`) + live Node execution of `extensions/axx-vscode/extension.js` (`axx.explainSelection` & `axx.previewHunks`) against `EvolutionHttpRuntime` (`/context/build` + `/hunk-preview`) verified end-to-end.",
+      "finding": "Se observó el binario de VS Code y el protocolo del cliente de extensión en un fixture.",
       "permission_boundary": "Contexto editor, archivos, diagnósticos y acciones revisadas Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
-      "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
+      "gap": "La prueba sustituye la API vscode. Quedan activación, comandos, selección y diagnóstico en Extension Host autorizado.",
+      "next_step": "Ejecutar el Extension Host en un perfil temporal con workspace de ensayo sin instalar sobre el perfil del usuario.",
       "title": "VS Code",
       "group": "integraciones"
     },
@@ -2849,21 +2869,24 @@
       "id": "C-046",
       "status": "PARTIAL",
       "code_refs": [
-        "backend/connect/connectors.py"
+        "backend/connect/connectors.py",
+        "backend/agents/activation_center.py"
       ],
       "test_refs": [
-        "backend/tests/test_connectors_54_sdk.py"
+        "backend/tests/test_connectors_54_sdk.py",
+        "backend/tests/test_activation_center_and_local_apis.py"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-CONNECTORS-54-20261208",
-        "NEXUS-MATURITY-SUITE-20261208"
+        "NEXUS-MATURITY-SUITE-20261208",
+        "GPT62-LOCAL-ACTIVATION"
       ],
       "dependencies": [],
-      "finding": "C-046 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
+      "finding": "Transportes de n8n probados por loopback con activación, guardas del token y respuesta HTTP tipada.",
       "permission_boundary": "Flujos y ejecuciones de ensayo, triggers y permisos Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Full loopback HTTP/REST client, SSRF guard, readback, and Activation Center UI config/probe implemented for `connect.n8n`; awaiting user's own local daemon URL/token.",
-      "next_step": "Enter your local `connect.n8n` loopback URL/token in AXX Activation Center to probe live workflows/entities.",
+      "gap": "El contrato de loopback funciona en el fixture. Falta aceptación sobre instancia n8n autorizada y workflow reversible.",
+      "next_step": "Validar readback de un workflow de ensayo y mantener Core independiente de n8n.",
       "title": "n8n",
       "group": "integraciones"
     },
@@ -2871,21 +2894,24 @@
       "id": "C-047",
       "status": "PARTIAL",
       "code_refs": [
-        "backend/connect/connectors.py"
+        "backend/connect/connectors.py",
+        "backend/agents/activation_center.py"
       ],
       "test_refs": [
-        "backend/tests/test_connectors_54_sdk.py"
+        "backend/tests/test_connectors_54_sdk.py",
+        "backend/tests/test_activation_center_and_local_apis.py"
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-CONNECTORS-54-20261208",
-        "NEXUS-MATURITY-SUITE-20261208"
+        "NEXUS-MATURITY-SUITE-20261208",
+        "GPT62-LOCAL-ACTIVATION"
       ],
       "dependencies": [],
-      "finding": "C-047 hardened under 9-state taxonomy (MATURITY_STATES), IP/userinfo SSRF guards, secret redaction, and SDK checks in backend/connect/connectors.py.",
+      "finding": "Transportes de Home Assistant probados por loopback con activación, guardas del token y respuesta HTTP tipada.",
       "permission_boundary": "Dispositivos y estado; solo acciones autorizadas con readback Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
-      "gap": "Full loopback HTTP/REST client, SSRF guard, readback, and Activation Center UI config/probe implemented for `connect.home_assistant`; awaiting user's own local daemon URL/token.",
-      "next_step": "Enter your local `connect.home_assistant` loopback URL/token in AXX Activation Center to probe live workflows/entities.",
+      "gap": "El contrato de loopback funciona en el fixture. Falta aceptación sobre instancia Home Assistant autorizada y entidad de ensayo.",
+      "next_step": "Verificar estados y acción permitida con lectura independiente en entorno autorizado.",
       "title": "Home Assistant",
       "group": "integraciones"
     },
@@ -3549,10 +3575,10 @@
         "G0-MATRIX-SURVEY-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección K-015 (Predictive Engine): archivos=3, pruebas=5. Símbolos clave: AnticipationService, PROFILES, MODES, evaluate_anticipation, evaluate_m15_source_planning_ready.",
+      "finding": "Arbitraje local y rutinas sencillas disponibles.",
       "permission_boundary": "Predicciones acotadas, opt-in, cooldown; no otorgan permisos.",
-      "gap": "Predictions are bounded to local artifact verification, recurring file/folder routines, and caller-supplied signal dicts in evaluate_anticipation.; No predictive modeling over calendars, emails, or external connectors; SOURCE_PLANNING_READY remains gated off by default.",
-      "next_step": "Interactive multi-window desktop walkthrough for `K-015` (Predictive Engine) alongside isolated UIA + Sentinel + LiveGuide.",
+      "gap": "Falta relevancia y decisión ante señales reales de eventos con control de notificaciones.",
+      "next_step": "Reutilizar EventHub, Chronos y Guardian para propuestas acotadas.",
       "title": "Predictive Engine",
       "group": "cognicion"
     },
@@ -3968,27 +3994,31 @@
         "1.AXX/scripts/spatial-scene.js#mountScene",
         "backend/agents/nexus_runtime.py",
         "backend/agents/competitive_systems.py",
-        "1.AXX/scripts/spatial-scene.js"
+        "1.AXX/scripts/spatial-scene.js",
+        "backend/magic_pen.py",
+        "backend/spatial/diagram_studio.py"
       ],
       "test_refs": [
         "backend/tests/test_three_pillars_integration.py",
         "backend/tests/test_visual_intelligence.py",
         "backend/tests/test_nexus_cognitive_runtime.py",
         "backend/tests/test_cross_domain_workflows_ag.py",
-        "backend/tests/test_magic_pen_advanced_quality.py"
+        "backend/tests/test_magic_pen_advanced_quality.py",
+        "backend/tests/test_magic_pen_omni_v12_acceptance.py"
       ],
       "evidence_refs": [
         "AXX-3P-CAND-01",
         "AXX-CORE-CAND-01",
         "NEXUS-FULLSCOPE-SUITE-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-P1-P8-SUITE-20261208"
+        "NEXUS-P1-P8-SUITE-20261208",
+        "GPT62-DIAGRAM-HTTP"
       ],
       "dependencies": [],
-      "finding": "S-009 local cognitive planning, structured workflows A-G, causal receipts, or non-protected visual/3D integration verified on candidate commit 5844125.",
+      "finding": "Se conservaron el preset candidato, el layout y exportación local. Las geometrías renderizadas de ensayo se construyen mediante fixtures.",
       "permission_boundary": "Conservar la aprobación para preset OMNI y para material externo.",
-      "gap": "Magic Pen multi-domain synthesis, CAS repair, SwiftShader renders & FEM/CFD solvers verified locally; `MAGIC PEN — OMNI PROFESSIONAL` remains `candidate` awaiting unseen-domain visual acceptance & explicit owner activation approval per AGENTS.md.",
-      "next_step": "Owner visual review of unseen-domain 3D captures before activating `MAGIC PEN — OMNI PROFESSIONAL`.",
+      "gap": "Quedan generalización frente a PC V10, instrucciones inéditas, inspección geométrica y aceptación visual del candidato.",
+      "next_step": "Ensayar generación inédita mediante MagicPenService, ligar renders y exportación al hash antes de solicitar activación.",
       "title": "Magic Pen universal",
       "group": "plataforma"
     },
@@ -4595,10 +4625,10 @@
         "GENESIS-G0-WORKSHOP"
       ],
       "dependencies": [],
-      "finding": "HTTP /axx-api/capabilities separa definición, validación, aprobación, activación y revocación por revisión/hash. Fixtures activan una capacidad local con recibos reales.",
+      "finding": "Catálogo y contrato de extensiones internos presentes.",
       "permission_boundary": "Revisión exacta, fuente vigente, límites del tipo de capacidad y ruta autorizada de ejecución.",
-      "gap": "Falta SDK público, firma de procedencia, instalación y revocación de extensiones externas.",
-      "next_step": "Verify `S-029` (Extension Ecosystem / SDK) against authenticated live SaaS accounts or live external web search credentials.",
+      "gap": "Faltan SDK público, procedencia verificable y ciclo de instalación y revocación de extensiones.",
+      "next_step": "Cerrar el ciclo con un paquete local de prueba y permisos mínimos antes de solicitar instalación externa.",
       "title": "Extension Ecosystem / SDK",
       "group": "plataforma"
     },
@@ -5083,7 +5113,7 @@
     },
     {
       "id": "I-007",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/platform_governance.py",
         "backend/agents/http_api.py",
@@ -5106,8 +5136,8 @@
       "dependencies": [],
       "finding": "SecretRedactionFilter global sin recursion (LogRecord.getMessage, URLs, circuit breakers), DataGovernanceEngine retencion/egress, IdentityBroker NFC anti-spoof y supresion real stderr=DEVNULL + CREATE_NO_WINDOW en transcribe_cpp.py + cargo test release PASS.",
       "permission_boundary": "Retención, egress, clasificación y exclusiones; secretos fuera de logs.",
-      "gap": "Internal implementation, runtime wiring, and local/endurance verification complete under GENESIS_OBJECTIVE_AMENDMENT_01.",
-      "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01.",
+      "gap": "Helpers de egreso y retención requieren enforcement en consumidores productivos.",
+      "next_step": "Corregir por entrada normal y comprobar criterio original.",
       "title": "Data Governance",
       "group": "infraestructura"
     },
@@ -5190,13 +5220,15 @@
     },
     {
       "id": "I-011",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/task_graph.py#lease_and_start_task",
         "backend/agents/events.py#publish_event",
         "backend/actions/executor.py",
         "backend/actions/executor.py#ActionExecutor.get_owned_operation",
-        "backend/agents/task_graph.py#TaskGraphEngine.read_operation"
+        "backend/agents/task_graph.py#TaskGraphEngine.read_operation",
+        "backend/agents/recovery.py",
+        "backend/agents/task_graph.py"
       ],
       "test_refs": [
         "backend/tests/test_task_graph_and_superpowers.py",
@@ -5210,16 +5242,19 @@
         "GENESIS-REPLAY-HTTP",
         "GENESIS-REPLAY-MIGRATION",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-MATURITY-COMPANION-20261208"
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "GPT62-ACTS-RECOVERY",
+        "GPT62-ACTS-CANCEL-CONTEXT",
+        "GPT62-CLAIM-LIVE"
       ],
       "dependencies": [
         "I-017",
         "I-022"
       ],
-      "finding": "I-011 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
+      "finding": "La transición UNKNOWN y los eventos de conciliación quedan en la misma transacción y se recuperan después de un fallo de publicación. Claim atómico de Acts HTTP validado en 2fcdd25.",
       "permission_boundary": "Conciliar efecto incierto antes de reintentar.",
-      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
-      "next_step": "Preserve integration checks during packaged binary qualification.",
+      "gap": "Falta enlazar intención de despacho, resultado y verificación en la ruta HTTP principal y en operaciones de otros adaptadores.",
+      "next_step": "Ejecutar crash/replay en el flujo HTTP normal con ID de operación y clasificar compensaciones existentes por efecto.",
       "title": "Transaction Coordinator",
       "group": "infraestructura"
     },
@@ -5374,30 +5409,34 @@
     },
     {
       "id": "I-017",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/events.py#EventHub.publish_event",
         "backend/agents/events.py#EventHub.replay_sse",
         "backend/agents/events.py#EventHub.enqueue_outbox",
-        "backend/agents/orchestrator.py#request_human_approval"
+        "backend/agents/orchestrator.py#request_human_approval",
+        "backend/agents/events.py",
+        "backend/agents/recovery.py"
       ],
       "test_refs": [
         "backend/tests/test_omnis_events.py",
         "backend/tests/test_g2_connect_and_outbox.py",
         "backend/tests/test_g2_convergence.py",
-        "backend/tests/test_g4_memory_and_perception.py"
+        "backend/tests/test_g4_memory_and_perception.py",
+        "backend/tests/test_acts_http_admission.py"
       ],
       "evidence_refs": [
         "G01-CORE",
         "GENESIS-G2-CONVERGENCE-REGRESSION",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-MATURITY-COMPANION-20261208"
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "GPT62-ACTS-RECOVERY"
       ],
       "dependencies": [],
-      "finding": "I-017 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
+      "finding": "El outbox de recuperación conserva el orden y bloquea la publicación de contenido retirado.",
       "permission_boundary": "Verificar ámbito de conversación antes de lectura y emisión.",
-      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
-      "next_step": "Preserve integration checks during packaged binary qualification.",
+      "gap": "La cobertura de recuperación y aprobación aún no abarca la secuencia de eventos del despacho normal en todas las superficies.",
+      "next_step": "Integrar tool.dispatched y tool.verified en el flujo aprobado que realmente usa la ruta HTTP.",
       "title": "Event Fabric / EventHub",
       "group": "infraestructura"
     },
@@ -5536,10 +5575,11 @@
         "GENESIS-REPLAY-ACTIONS",
         "GENESIS-AUTHORITY-ALL-FAMILIES",
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        "GENESIS-SCOPE-AMENDMENT-01-20261208",
+        "GPT62-CLAIM-LIVE"
       ],
       "dependencies": [],
-      "finding": "Autoridad unica en CommandService con postcondiciones independientes y estado UNKNOWN sin replay tras reinicio, bloqueo 409 en cli-anything/execute y 403 NOT_AUTHORIZED en desktop/launch sin aprobacion.",
+      "finding": "Autoridad unica en CommandService con postcondiciones independientes y estado UNKNOWN sin replay tras reinicio, bloqueo 409 en cli-anything/execute y 403 NOT_AUTHORIZED en desktop/launch sin aprobacion. Claim atómico de Acts HTTP validado en 2fcdd25.",
       "permission_boundary": "El adaptador opera tras admisión y las postcondiciones se comprueban por separado.",
       "gap": "Internal implementation, runtime wiring, and local/endurance verification complete under GENESIS_OBJECTIVE_AMENDMENT_01.",
       "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01.",
@@ -5611,22 +5651,26 @@
       "code_refs": [
         "backend/spatial/visual_intelligence.py",
         "backend/spatial/scene_document.py",
-        "1.AXX/scripts/spatial-scene.js"
+        "1.AXX/scripts/spatial-scene.js",
+        "backend/magic_pen.py",
+        "backend/spatial/diagram_studio.py"
       ],
       "test_refs": [
         "backend/tests/test_three_pillars_integration.py",
-        "backend/tests/test_universal_quality_engine.py"
+        "backend/tests/test_universal_quality_engine.py",
+        "backend/tests/test_magic_pen_omni_v12_acceptance.py"
       ],
       "evidence_refs": [
         "AXX-3P-CAND-01",
         "AXX-VIE-QUALITY-CAND-01",
-        "docs/magic-pen-vie/STATE.json"
+        "docs/magic-pen-vie/STATE.json",
+        "GPT62-DIAGRAM-HTTP"
       ],
       "dependencies": [],
-      "finding": "Fixtures del merge anterior cubren documento editable, reapertura de GLB y reglas de calidad. Holdout y nativo quedan UNKNOWN.",
+      "finding": "Se conservaron el preset candidato, el layout y exportación local. Las geometrías renderizadas de ensayo se construyen mediante fixtures.",
       "permission_boundary": "Respetar alcance del material de referencia y aprobación visual.",
-      "gap": "Magic Pen multi-domain synthesis, CAS repair, SwiftShader renders & FEM/CFD solvers verified locally; `MAGIC PEN — OMNI PROFESSIONAL` remains `candidate` awaiting unseen-domain visual acceptance & explicit owner activation approval per AGENTS.md.",
-      "next_step": "Owner visual review of unseen-domain 3D captures before activating `MAGIC PEN — OMNI PROFESSIONAL`.",
+      "gap": "Quedan generalización frente a PC V10, instrucciones inéditas, inspección geométrica y aceptación visual del candidato.",
+      "next_step": "Ensayar generación inédita mediante MagicPenService, ligar renders y exportación al hash antes de solicitar activación.",
       "title": "Magic Pen 3D generalización",
       "group": "detalle_funcional"
     },
@@ -5666,7 +5710,8 @@
       "code_refs": [
         "backend/spatial/diagram_studio.py",
         "1.AXX/scripts/magic-pen/diagram-editor.js",
-        "1.AXX/scripts/spatial-scene.js"
+        "1.AXX/scripts/spatial-scene.js",
+        "1.AXX/scripts/visual-canvas.js"
       ],
       "test_refs": [
         "backend/tests/test_scene_document_and_diagram_studio.py",
@@ -5675,15 +5720,14 @@
         "backend/tests/test_three_pillars_integration.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        "GPT62-DIAGRAM-HTTP",
+        "GPT62-DIAGRAM-MOTION"
       ],
       "dependencies": [],
-      "finding": "diagram_studio.py soporta grafos editables y familias Mermaid flowchart, sequence, state y ER sin solapes con animacion temporal y exportacion SVG/PNG verificadas en SwiftShader WebGL + Python.",
+      "finding": "El backend de layout conserva 30 IDs y sus etiquetas, baja de 65 a cero colisiones y exporta SVG y PNG comprobables.",
       "permission_boundary": "Grafo editable y dinámico con pasos, nodos y animación.",
-      "gap": "Internal implementation, runtime wiring, and local/endurance verification complete under GENESIS_OBJECTIVE_AMENDMENT_01.",
-      "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01.",
+      "gap": "La animación, la selección por teclado y el movimiento reducido se comprobaron en Chromium. La sincronización avanzada del editor con misiones vivas requiere evidencia adicional.",
+      "next_step": "Cablear y probar layout y edición desde el reproductor con pasos, animación y persistencia.",
       "title": "Magic Pen Diagrams",
       "group": "detalle_funcional"
     },
@@ -5723,10 +5767,10 @@
         "G0-MATRIX-SURVEY-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección D-005 (Magic Pen Art Guide): archivos=3, pruebas=1. Símbolos: analyze, find_color, stages, compare, MagicPenService.drawing_guide.",
+      "finding": "El fixture segmenta regiones planas y propone etapas de dibujo.",
       "permission_boundary": "Señala dónde dibujar, colorear, sombrear y aplicar materiales.",
-      "gap": "Heuristic PIL region/palette decomposition (construction/contours/details/color/shading) only; lacks perspective/anatomy coaching or live external canvas/layer integration.",
-      "next_step": "Interactive multi-window desktop walkthrough for `D-005` (Magic Pen Art Guide) alongside isolated UIA + Sentinel + LiveGuide.",
+      "gap": "La guía automática todavía requiere anclaje a trazos y regiones del trabajo real y revisión de materiales.",
+      "next_step": "Validar modo GUIDE mediante un lienzo local inédito con movimiento y reanclaje, sin enviar clics.",
       "title": "Magic Pen Art Guide",
       "group": "detalle_funcional"
     },
@@ -5746,10 +5790,10 @@
         "G0-MATRIX-SURVEY-20261208"
       ],
       "dependencies": [],
-      "finding": "Inspección D-006 (Magic Pen Education): archivos=3, pruebas=2. Símbolos: PLAN_CONTRACT, PLAN_2D_CONTRACT, BASIS, validate_plan, MAGIC_PEN_MODALITIES.",
+      "finding": "La guía de escritorio se puede ensayar sin proveedores con controles accesibles.",
       "permission_boundary": "Explica conceptos complejos con modelos y fuentes, límites explícitos.",
-      "gap": "Enforces basis provenance (observed/documented/inferred/assumed) and step narration schemas, but lacks persistent curriculum/mastery state and interactive assessment flows.",
-      "next_step": "Interactive multi-window desktop walkthrough for `D-006` (Magic Pen Education) alongside isolated UIA + Sentinel + LiveGuide.",
+      "gap": "Falta demostrar un recorrido completo en una aplicación nueva con reanclaje y verificación independiente.",
+      "next_step": "Preparar holdout en ventana local autorizada y registrar el cambio de observación.",
       "title": "Magic Pen Education",
       "group": "detalle_funcional"
     },
@@ -6000,7 +6044,7 @@
     },
     {
       "id": "D-016",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/agents/platform_governance.py",
         "backend/agents/http_api.py",
@@ -6022,8 +6066,8 @@
       "dependencies": [],
       "finding": "Exportacion portable con backup SQLite WAL sanitizado (axx_portable_state.db sin DPAPI/bindings/mesh), portable-manifest.json SHA-256 verificable, rechazo de manipulacion y reautenticacion obligatoria (reauth_required=True).",
       "permission_boundary": "Exporta preferencias y datos permitidos; no copia secretos DPAPI; reautentica.",
-      "gap": "Internal implementation, runtime wiring, and local/endurance verification complete under GENESIS_OBJECTIVE_AMENDMENT_01.",
-      "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01.",
+      "gap": "Bundle portátil debe excluir identidades y portapapeles y exigir inventario canónico de hashes.",
+      "next_step": "Corregir por entrada normal y comprobar criterio original.",
       "title": "AXX portable",
       "group": "detalle_funcional"
     },
@@ -6542,7 +6586,8 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+        "GPT62-COMPARISONS-RESUMED"
       ],
       "dependencies": [],
       "finding": "Mem parity target met via `KnowledgeFabricIndex` FTS5 + deterministic `np.float32` semantic embeddings + entity graph + `sync_from_neural_memory` without relying on `ai-memory.exe`.",
@@ -6726,7 +6771,8 @@
         "G0-MATRIX-SURVEY-20261208",
         "GENESIS-CLOSURE-20261208",
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        "GENESIS-SCOPE-AMENDMENT-01-20261208",
+        "GPT62-COMPARISONS-RESUMED"
       ],
       "dependencies": [],
       "finding": "PromptLibraryService HTTP/SQLite + popover UI #p7-slash-popover en #chat-input verificado E2E en Chromium sobre Axx.html (apertura al teclear /, filtrado e insercion sin errores de pagina).",
@@ -6915,7 +6961,8 @@
         "G0-MATRIX-SURVEY-20261208",
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
         "GENESIS-SCOPE-AMENDMENT-01-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+        "GPT62-COMPARISONS-RESUMED"
       ],
       "dependencies": [],
       "finding": "Continue benchmark parity verified via inline Monaco FIM ghost-text (`Alt+\\`/`Tab`), local `@codebase` hybrid vector/lexical index, and `extensions/axx-vscode` CLI integration.",
@@ -6945,7 +6992,8 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+        "GPT62-COMPARISONS-RESUMED"
       ],
       "dependencies": [],
       "finding": "Pieces parity achieved with opt-in snippet capture, secret redaction, Chronos temporal workstream recovery, and cross-source entity linking.",
@@ -7007,7 +7055,8 @@
         "G0-MATRIX-SURVEY-20261208",
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
         "GENESIS-SCOPE-AMENDMENT-01-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+        "GPT62-COMPARISONS-RESUMED"
       ],
       "dependencies": [],
       "finding": "Windsurf multi-file diff parity verified end-to-end in Playwright Chromium: collapsible file cards, selective hunk Accept/Reject, CAS hashes, confirmation gate, QA verdict, and rollback.",
@@ -7068,7 +7117,8 @@
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+        "GPT62-COMPARISONS-RESUMED"
       ],
       "dependencies": [],
       "finding": "Sider AI parity verified in Playwright MV3 browser harness: sidepanel context Q&A, DOM injection quarantine, citation/entity preservation, and local HTTP bridge.",
@@ -7133,7 +7183,7 @@
         "scripts/validate_companion.py"
       ],
       "blockers": [
-        "Autoridad local, readback y recuperacion cerrados en candidato; cancelacion inter-proceso OS y aceptacion fisica quedan en G7/G9."
+        "Outbox de recuperación y contexto de cancelación verificados localmente. Falta paridad de eventos en despacho, verificación y canales."
       ]
     },
     {
@@ -7162,7 +7212,7 @@
         "backend/tests/test_task_graph_and_superpowers.py"
       ],
       "blockers": [
-        "Convergencia local TaskGraph/EventHub/Outbox/Approvals/Guardian/Budget/Tier cerrada en candidato; validacion con canales externos y binarios pasa a G5/G7/G9."
+        "Outbox de recuperación y contexto de cancelación verificados localmente. Falta paridad de eventos en despacho, verificación y canales."
       ]
     },
     {

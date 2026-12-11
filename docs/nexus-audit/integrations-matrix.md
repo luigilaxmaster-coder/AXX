@@ -18,9 +18,9 @@ Clasificación individual separando explícitamente los **12 mecanismos técnico
 | C-012 | `connect.browser_context` | `extension` | No | Sí | `extension_and_playwright_ready` | — | — | — | — | `VERIFIED_INTEGRATION` |
 | C-013 | `connect.local_files` | `local_files` | No | Sí | `builtin_local_adapter` | — | — | — | — | `VERIFIED_INTEGRATION` |
 | C-014 | `connect.google_drive` | `oauth` | Sí | No | `remote_service` | — | — | — | — | `PARTIAL` |
-| C-015 | `connect.word` | `local_files` | No | Sí | `installed` | — | — | — | — | `VERIFIED_INTEGRATION` |
-| C-016 | `connect.excel` | `local_files` | No | Sí | `installed` | — | — | — | — | `VERIFIED_INTEGRATION` |
-| C-017 | `connect.powerpoint` | `local_files` | No | Sí | `installed` | — | — | — | — | `VERIFIED_INTEGRATION` |
+| C-015 | `connect.word` | `local_files` | No | Sí | `installed` | — | — | — | — | `PARTIAL` |
+| C-016 | `connect.excel` | `local_files` | No | Sí | `installed` | — | — | — | — | `PARTIAL` |
+| C-017 | `connect.powerpoint` | `local_files` | No | Sí | `installed` | — | — | — | — | `PARTIAL` |
 | C-018 | `connect.apple_notes` | `unsupported` | No | No | `unsupported_os` | — | — | — | — | `UNSUPPORTED` |
 | C-019 | `connect.apple_calendar` | `unsupported` | No | No | `unsupported_os` | — | — | — | — | `UNSUPPORTED` |
 | C-020 | `connect.apple_reminders` | `unsupported` | No | No | `unsupported_os` | — | — | — | — | `UNSUPPORTED` |
@@ -31,7 +31,7 @@ Clasificación individual separando explícitamente los **12 mecanismos técnico
 | C-025 | `connect.todoist` | `oauth` | Sí | No | `remote_service` | — | — | — | — | `PARTIAL` |
 | C-026 | `connect.discord` | `api_cloud` | No | No | `remote_service` | — | — | — | — | `PARTIAL` |
 | C-027 | `connect.google_classroom` | `oauth` | Sí | No | `remote_service` | — | — | — | — | `PARTIAL` |
-| C-028 | `connect.obsidian` | `local_files` | No | Sí | `installed` | — | — | — | — | `VERIFIED_INTEGRATION` |
+| C-028 | `connect.obsidian` | `local_files` | No | Sí | `installed` | — | — | — | — | `PARTIAL` |
 | C-029 | `connect.evernote` | `oauth` | Sí | No | `remote_service` | — | — | — | — | `PARTIAL` |
 | C-030 | `connect.airtable` | `oauth` | Sí | No | `remote_service` | — | — | — | — | `PARTIAL` |
 | C-031 | `connect.spotify` | `native_automation` | No | Sí | `windows_smtc_available` | — | — | — | — | `PARTIAL` |
@@ -44,7 +44,7 @@ Clasificación individual separando explícitamente los **12 mecanismos técnico
 | C-038 | `connect.sketchup` | `sdk` | No | Sí | `binary_not_installed` | — | — | — | — | `PARTIAL` |
 | C-039 | `connect.blender` | `cli` | No | Sí | `installed` | — | — | — | — | `VERIFIED_INTEGRATION` |
 | C-040 | `connect.revit` | `native_automation` | No | Sí | `binary_not_installed` | — | — | — | — | `PARTIAL` |
-| C-041 | `connect.vscode` | `extension` | No | Sí | `installed` | — | — | — | — | `VERIFIED_INTEGRATION` |
+| C-041 | `connect.vscode` | `extension` | No | Sí | `installed` | — | — | — | — | `PARTIAL` |
 | C-042 | `connect.docker` | `cli` | No | No | `cli_missing` | — | — | — | — | `PARTIAL` |
 | C-043 | `connect.vercel` | `api_cloud` | No | No | `remote_service` | — | — | — | — | `PARTIAL` |
 | C-044 | `connect.supabase` | `api_cloud` | No | No | `remote_service` | — | — | — | — | `PARTIAL` |

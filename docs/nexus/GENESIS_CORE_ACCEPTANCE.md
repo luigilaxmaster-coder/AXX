@@ -1,5 +1,7 @@
 # AXX Core · Documento de Aceptación y Entrega Operativa (`codex/axx-nexus-core-convergence`)
 
+**Vigencia.** Este documento describe la entrega histórica de `9231e17`. El [informe GPT-6.2](../nexus-audit/GENESIS_GPT62_INDEPENDENT_AUDIT.md) registra las correcciones posteriores y las brechas que impiden extrapolar esa aceptación al candidato actual.
+
 > Separación normativa de aceptación: este documento formaliza la entrega y calificación operativa de **AXX Core** sin exigir cuentas cloud, hardware adicional ni aplicaciones comerciales opcionales, manteniendo íntegra e independiente la matriz normativa completa de 256 requisitos de Project Genesis.
 
 ---
