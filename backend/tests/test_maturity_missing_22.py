@@ -68,6 +68,18 @@ class MaturityMissing22Tests(unittest.TestCase):
                                             location='test', connectors=self.rt.connectors)
             fetch.assert_not_called()
 
+    def test_inbox_dates_are_context_and_urgency_is_an_attributed_inference(self):
+        result = self.mat.triage_inbox([
+            {'id':'history', 'body':'El informe corresponde a 2020-01-01.'},
+            {'id':'schedule', 'body':'La conferencia está prevista para 2030-05-03.'},
+            {'id':'word', 'body':'Estudiaremos outstanding balances.'},
+            {'id':'incident', 'body':'URGENTE: outage del gateway.'},
+        ])
+        self.assertEqual(result['urgent_count'], 1)
+        self.assertEqual([m['urgent'] for m in result['messages']], [False,False,False,True])
+        self.assertEqual(result['messages'][-1]['urgency_signals'], ['urgente','outage'])
+        self.assertTrue(all(m['urgency_label_kind']=='inference' for m in result['messages']))
+
     def test_normal_chat_weather_tool_preserves_abstention_on_missing_timestamp(self):
         import json
         from backend.connect import chat_tools
@@ -164,7 +176,7 @@ class MaturityMissing22Tests(unittest.TestCase):
             {'id': 'm2', 'from': 'news@acme.com', 'date': '2026-12-07', 'body': 'Boletín mensual informativo.'},
         ])
         self.assertEqual(triaged['urgent_count'], 1)
-        self.assertEqual(triaged['messages'][0]['urgency_label_kind'], 'fact')
+        self.assertEqual(triaged['messages'][0]['urgency_label_kind'], 'inference')
         self.assertTrue(triaged['messages'][0]['injection_sanitized'])
 
         renewal = self.mat.draft_client_reply_or_renewal(
