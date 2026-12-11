@@ -441,23 +441,34 @@ class CompetitiveSystemsManager:
             pass
         return 0
 
-    def absence_recovery(self, *, since_ts: float, conversation_id: str | None = None, project_ref: str | None = None) -> dict[str, Any]:
+    def absence_recovery(self, *, since_ts: float, conversation_id: str | None = None,
+                        project_ref: str | None = None, before: dict[str, Any] | None = None) -> dict[str, Any]:
+        if not math.isfinite(since_ts):
+            raise ValueError('Recovery timestamp must be finite')
         sql = 'SELECT * FROM nexus_chronos_events WHERE occurred_at >= ?'
         params: list[Any] = [float(since_ts)]
+        cur_gen = self._current_memory_generation(conversation_id)
         if conversation_id:
-            sql += ' AND (conversation_id = ? OR conversation_id IS NULL)'
-            params.append(conversation_id)
+            sql += ' AND ((conversation_id = ? AND memory_generation >= ?) OR conversation_id IS NULL)'
+            params.extend([conversation_id, cur_gen])
         if project_ref:
             sql += ' AND (project_ref = ? OR project_ref IS NULL)'
             params.append(project_ref)
-        sql += ' ORDER BY occurred_at ASC LIMIT 200'
+        if before is not None:
+            if (not isinstance(before, dict) or set(before) != {'occurred_at', 'entry_id'}
+                    or type(before['occurred_at']) not in (int, float) or not math.isfinite(before['occurred_at'])
+                    or not isinstance(before['entry_id'], str) or not re.fullmatch(r'chr-[a-f0-9]{12}', before['entry_id'])):
+                raise ValueError('Invalid Chronos pagination cursor')
+            sql += ' AND (occurred_at < ? OR (occurred_at = ? AND entry_id < ?))'
+            params.extend([before['occurred_at'], before['occurred_at'], before['entry_id']])
+        sql += ' ORDER BY occurred_at DESC, entry_id DESC LIMIT 201'
         with self._lock:
             rows = [dict(r) for r in self._db.execute(sql, params).fetchall()]
-        cur_gen = self._current_memory_generation(conversation_id)
+        has_older = len(rows) > 200
+        rows = rows[:200]
+        next_before = {key: rows[-1][key] for key in ('occurred_at', 'entry_id')} if has_older else None
         events = []
-        for row in rows:
-            if conversation_id and row['conversation_id'] == conversation_id and int(row['memory_generation']) < cur_gen:
-                continue
+        for row in reversed(rows):
             events.append({
                 'entry_id': row['entry_id'],
                 'kind': row['kind'],
@@ -470,6 +481,9 @@ class CompetitiveSystemsManager:
             'since_utc': _utc_iso(since_ts),
             'events_count': len(events),
             'events': events,
+            'has_older': has_older,
+            'next_before': next_before,
+            'selection': 'most_recent_page_chronological',
             'forgotten_respect_checked': True,
         }
 

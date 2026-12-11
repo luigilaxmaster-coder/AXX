@@ -54,6 +54,42 @@ class CompetitiveCapabilitiesTests(unittest.TestCase):
         rec_after = self.comp.absence_recovery(since_ts=t0, conversation_id='conv-secret')
         self.assertEqual([e['title'] for e in rec_after['events']], ['Updated runtime router'])
 
+    def test_chronos_http_pages_recent_events_without_losing_equal_timestamps(self):
+        from backend.tests.test_evolution3_full_functional_audit import (
+            _HttpTestClient, _start_bound_server, _stop_bound_server,
+        )
+        services = _start_bound_server(self.work / 'http.db', self.work / 'http')
+        try:
+            server = services[0]
+            comp = server.evolution_runtime.nexus.competitive
+            client = _HttpTestClient(server.server_port, server.host_token)
+            entries = [comp.record_chronos(kind='decision', title=f'Decision {n}', source_ref=f'fixture:{n}',
+                                          conversation_id='timeline-chat', occurred_at=1000)
+                       for n in range(205)]
+            latest = comp.record_chronos(kind='decision', title='Newest decision', source_ref='fixture:latest',
+                                        conversation_id='timeline-chat', occurred_at=1001)
+            comp.record_chronos(kind='decision', title='Other conversation', source_ref='fixture:other',
+                                conversation_id='private-chat', occurred_at=1002)
+            body = {'since_ts':0, 'conversation_id':'timeline-chat'}
+            code, first = client.request('POST', '/axx-api/agents/v1/competitive/chronos', body)
+            self.assertEqual(code, 200, first)
+            self.assertEqual(first['events_count'], 200)
+            self.assertEqual(first['events'][-1]['entry_id'], latest['entry_id'])
+            self.assertTrue(first['has_older'])
+            code, second = client.request('POST', '/axx-api/agents/v1/competitive/chronos',
+                                         body | {'before':first['next_before']})
+            self.assertEqual(code, 200, second)
+            self.assertFalse(second['has_older'])
+            self.assertIsNone(second['next_before'])
+            ids = [e['entry_id'] for e in first['events'] + second['events']]
+            self.assertEqual(len(ids), len(set(ids)))
+            self.assertEqual(set(ids), {e['entry_id'] for e in entries + [latest]})
+            code, _ = client.request('POST', '/axx-api/agents/v1/competitive/chronos',
+                                     body | {'before':{'occurred_at':'invalid','entry_id':'bad'}})
+            self.assertEqual(code, 400)
+        finally:
+            _stop_bound_server(*services)
+
     def test_universal_search_knowledge_fabric_and_scope(self) -> None:
         notes = self.work / 'architecture-decisions.md'
         notes.write_text('Decision ADR-99: Use SQLite outbox with strict SHA-256 receipts.\n', encoding='utf-8')

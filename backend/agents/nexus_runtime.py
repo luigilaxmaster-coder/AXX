@@ -929,6 +929,7 @@ class NexusCognitiveRuntime:
                 since_ts=float(bindings.get('since_ts', time.time() - 86400)),
                 conversation_id=conversation_id,
                 project_ref=bindings.get('project_ref'),
+                before=bindings.get('before'),
             )
             return {'family': family, 'dispatched': False, 'verified': True, 'data': res}
 

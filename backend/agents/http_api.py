@@ -2920,6 +2920,7 @@ class EvolutionHTTP:
                 since_ts=float(body.get('since_ts', 0.0)),
                 conversation_id=body.get('conversation_id'),
                 project_ref=body.get('project_ref'),
+                before=body.get('before'),
             )
             self.handler._send_json(200, res)
             return True
