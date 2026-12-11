@@ -166,7 +166,6 @@
         "python -m unittest backend.tests.test_maturity_missing_22 backend.tests.test_final_wired_integration backend.tests.test_coordinator_final_closures.CoordinatorFinalClosuresTests.test_f005_video_keyframes_f013_diff_k002_arbitration_and_f050_auto_verify -v"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-COMPLETION-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
         "GPT62-CLAIM-ABSTENTION"
@@ -216,7 +215,6 @@
         "python -m unittest backend.tests.test_maturity_missing_22 backend.tests.test_final_wired_integration backend.tests.test_coordinator_final_closures.CoordinatorFinalClosuresTests.test_f005_video_keyframes_f013_diff_k002_arbitration_and_f050_auto_verify -v"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-P1-P8-SUITE-20261208",
         "GPT62-CLAIM-ABSTENTION"
@@ -353,7 +351,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-P1-P8-SUITE-20261208"
       ],
@@ -437,7 +434,6 @@
       "verification_commit": "53dddf802b2647d6366ff55f2588aec9ce24cac5",
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-P1-P8-SUITE-20261208",
         "GENESIS-TRIAGE-INFERENCE"
@@ -484,9 +480,7 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-COMPLETION-SUITE-20261208",
-        "GENESIS-CLOSURE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -528,7 +522,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -781,7 +774,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -866,7 +858,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-MATURITY-COMPANION-20261208",
         "GENESIS-MEETING-CONSENT"
@@ -912,7 +903,6 @@
         "python -m unittest backend.tests.test_maturity_missing_22 -q"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-P1-P8-SUITE-20261208",
         "GENESIS-WEATHER-FRESHNESS"
@@ -958,7 +948,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-P1-P8-SUITE-20261208",
         "GENESIS-NEWS-FRESHNESS",
@@ -1182,7 +1171,6 @@
       "verification_commit": "4ce1ce18a1d87094875c1a629f2cf15fcbb9afba",
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-FULLSCOPE-SUITE-20261208",
         "GENESIS-CHRONOS-PAGINATION"
       ],
@@ -1226,7 +1214,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -1348,7 +1335,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -1389,7 +1375,6 @@
       "verification_commit": "2dac63673d7c29e699abf7c3306422eae25e6617",
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "GENESIS-RELEASE-HISTORY-SCOPE"
       ],
@@ -1433,7 +1418,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-MATURITY-COMPANION-20261208",
         "GENESIS-BROWSER-OFFICE-REFERENCE",
@@ -1519,7 +1503,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -1561,7 +1544,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-FULLSCOPE-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
         "GPT62-CURRENCY",
@@ -1698,7 +1680,6 @@
         "python -m unittest backend.tests.test_maturity_missing_22 backend.tests.test_final_wired_integration backend.tests.test_coordinator_final_closures.CoordinatorFinalClosuresTests.test_f005_video_keyframes_f013_diff_k002_arbitration_and_f050_auto_verify -v"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-COMPLETION-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
         "GPT62-CLAIM-ABSTENTION"
@@ -1742,7 +1723,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -1785,7 +1765,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -1826,7 +1805,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -2034,8 +2012,7 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "G1-REGRESSION-20261208"
+        "docs/nexus-audit/GENESIS_GPT62_EVIDENCE_REVIEW.json#F-061"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208",
@@ -2742,7 +2719,6 @@
       "test_commands": [],
       "evidence_refs": [
         "GENESIS-G0-ADAPTERS",
-        "NEXUS-CONNECTORS-54-20261208",
         "GPT62-OFFICE-REFUSAL"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -2786,7 +2762,6 @@
       "test_commands": [],
       "evidence_refs": [
         "GENESIS-G0-ADAPTERS",
-        "NEXUS-CONNECTORS-54-20261208",
         "GPT62-OFFICE-REFUSAL"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -2830,7 +2805,6 @@
       "test_commands": [],
       "evidence_refs": [
         "GENESIS-G0-FILES",
-        "NEXUS-CONNECTORS-54-20261208",
         "GPT62-OFFICE-REFUSAL"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -3176,8 +3150,7 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "docs/nexus-audit/GENESIS_GPT62_EVIDENCE_REVIEW.json#C-028"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208",
@@ -3713,8 +3686,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
@@ -5188,7 +5159,6 @@
         "GENESIS-G1-HTTP",
         "GENESIS-AUTHORITY-FLAGS",
         "GENESIS-AUTHORITY-ALL-FAMILIES",
-        "GENESIS-CLOSURE-20261208",
         "GENESIS-CONSUMER-BATCH-57"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -5233,10 +5203,7 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-CLOSURE-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        "docs/nexus-audit/GENESIS_GPT62_EVIDENCE_REVIEW.json#I-007"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208",
@@ -5422,7 +5389,6 @@
       "evidence_refs": [
         "G01-CORE",
         "GENESIS-G2-CONVERGENCE-REGRESSION",
-        "GENESIS-CLOSURE-20261208",
         "GENESIS-CONSUMER-BATCH-57"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -5458,7 +5424,7 @@
         "backend/server.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "Admisión de Acts y executor común conservan pruebas previas. Nexus doc.studio crea un archivo con CommandService presente sin llamar prepare ni execute. Sus efectos directos no están en el mismo journal/fencing y postcondiciones independientes.",
+      "demonstrated_behavior": "El comando axx.document.create reutiliza FileArtifactTool 1.3 y CommandService: siete formatos, aprobación, journal, SHA256, identidad de creación y compensación. Modelo sin approved_steps, doc.studio requiere aprobación y planes históricos usan política vigente. Falta conectar la ruta directa de Nexus a TaskGraph/admisión contextual común.",
       "functional_gap": "Admisión de Acts y executor común conservan pruebas previas. Nexus doc.studio crea un archivo con CommandService presente sin llamar prepare ni execute. Sus efectos directos no están en el mismo journal/fencing y postcondiciones independientes.",
       "pending_test": "Adaptar los efectos de documentos al CommandService/ActionExecutor existente, enlazando contexto, cancelación, postcondición y UNKNOWN. Auditar las demás familias con escrituras directas.",
       "concrete_external_dependency": "None",
@@ -5478,10 +5444,10 @@
         "GENESIS-REPLAY-REGRESSION",
         "GENESIS-REPLAY-ACTIONS",
         "GENESIS-AUTHORITY-ALL-FAMILIES",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208",
         "GPT62-CLAIM-LIVE",
-        "GENESIS-I022-DOCUMENT-AUTHORITY-GAP"
+        "GENESIS-I022-DOCUMENT-AUTHORITY-GAP",
+        "GENESIS-DOCUMENT-COMMON-AUTHORITY",
+        "GENESIS-NEXUS-NO-MODEL-APPROVAL"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
@@ -5909,10 +5875,6 @@
       "verification_commit": "4bf24eafee5dd8bbc29a3166fab0370ab11b3c80",
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-CLOSURE-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208",
         "GENESIS-PORTABLE-CONFINEMENT",
         "GENESIS-PORTABLE-ATOMIC-FINAL"
       ],
@@ -7380,9 +7342,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
         "GENESIS-BROWSER-TYPED-BRIDGE"
       ],
@@ -7433,7 +7392,6 @@
         "python -m unittest backend.tests.test_maturity_missing_22 backend.tests.test_final_wired_integration backend.tests.test_coordinator_final_closures.CoordinatorFinalClosuresTests.test_f005_video_keyframes_f013_diff_k002_arbitration_and_f050_auto_verify -v"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-COMPLETION-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
         "GPT62-CLAIM-ABSTENTION"
@@ -7483,7 +7441,6 @@
         "python -m unittest backend.tests.test_maturity_missing_22 backend.tests.test_final_wired_integration backend.tests.test_coordinator_final_closures.CoordinatorFinalClosuresTests.test_f005_video_keyframes_f013_diff_k002_arbitration_and_f050_auto_verify -v"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-P1-P8-SUITE-20261208",
         "GPT62-CLAIM-ABSTENTION"
@@ -7529,7 +7486,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-MATURITY-COMPANION-20261208",
         "GENESIS-REFERENCE-F007"
@@ -7666,7 +7622,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-P1-P8-SUITE-20261208"
       ],
@@ -7750,7 +7705,6 @@
       "verification_commit": "53dddf802b2647d6366ff55f2588aec9ce24cac5",
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-P1-P8-SUITE-20261208",
         "GENESIS-TRIAGE-INFERENCE"
@@ -7797,9 +7751,7 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-COMPLETION-SUITE-20261208",
-        "GENESIS-CLOSURE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -7841,7 +7793,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -7882,7 +7833,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "GENESIS-TRIAGE-INFERENCE"
       ],
@@ -8136,7 +8086,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -8261,7 +8210,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-MATURITY-COMPANION-20261208",
         "GENESIS-MEETING-CONSENT"
@@ -8307,7 +8255,6 @@
         "python -m unittest backend.tests.test_maturity_missing_22 -q"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-P1-P8-SUITE-20261208",
         "GENESIS-WEATHER-FRESHNESS"
@@ -8353,7 +8300,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-P1-P8-SUITE-20261208",
         "GENESIS-NEWS-FRESHNESS",
@@ -8577,7 +8523,6 @@
       "verification_commit": "4ce1ce18a1d87094875c1a629f2cf15fcbb9afba",
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-FULLSCOPE-SUITE-20261208",
         "GENESIS-CHRONOS-PAGINATION"
       ],
@@ -8621,7 +8566,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -8743,7 +8687,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -8784,7 +8727,6 @@
       "verification_commit": "2dac63673d7c29e699abf7c3306422eae25e6617",
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "GENESIS-RELEASE-HISTORY-SCOPE"
       ],
@@ -8828,7 +8770,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-MATURITY-COMPANION-20261208",
         "GENESIS-BROWSER-OFFICE-REFERENCE",
@@ -8914,7 +8855,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -8956,7 +8896,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-FULLSCOPE-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
         "GPT62-CURRENCY",
@@ -9001,7 +8940,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-FULLSCOPE-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
         "GPT62-CURRENCY",
@@ -9396,7 +9334,6 @@
         "python -m unittest backend.tests.test_maturity_missing_22 backend.tests.test_final_wired_integration backend.tests.test_coordinator_final_closures.CoordinatorFinalClosuresTests.test_f005_video_keyframes_f013_diff_k002_arbitration_and_f050_auto_verify -v"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-COMPLETION-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
         "GPT62-CLAIM-ABSTENTION"
@@ -9440,7 +9377,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -9483,7 +9419,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -9524,7 +9459,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -9858,8 +9792,7 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "G1-REGRESSION-20261208"
+        "docs/nexus-audit/GENESIS_GPT62_EVIDENCE_REVIEW.json#F-061"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208",
@@ -10703,7 +10636,6 @@
       "test_commands": [],
       "evidence_refs": [
         "GENESIS-G0-ADAPTERS",
-        "NEXUS-CONNECTORS-54-20261208",
         "GPT62-OFFICE-REFUSAL"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -10747,7 +10679,6 @@
       "test_commands": [],
       "evidence_refs": [
         "GENESIS-G0-ADAPTERS",
-        "NEXUS-CONNECTORS-54-20261208",
         "GPT62-OFFICE-REFUSAL"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -10791,7 +10722,6 @@
       "test_commands": [],
       "evidence_refs": [
         "GENESIS-G0-FILES",
-        "NEXUS-CONNECTORS-54-20261208",
         "GPT62-OFFICE-REFUSAL"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -11260,8 +11190,7 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208"
+        "docs/nexus-audit/GENESIS_GPT62_EVIDENCE_REVIEW.json#C-028"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208",
@@ -11843,8 +11772,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-CONNECTORS-54-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
@@ -14796,8 +14723,6 @@
       "evidence_refs": [
         "G01-SUBSYSTEMS",
         "GENESIS-G0-WORKSHOP",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208",
         "GPT62-GOVERNANCE-RESUMED"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -15135,7 +15060,6 @@
         "GENESIS-G2-CONVERGENCE-REGRESSION",
         "NEXUS-M5-VISUAL-CONTRAST-20261208",
         "NEXUS-M6-PERF-PACKAGING-20261208",
-        "GENESIS-CLOSURE-20261208",
         "GPT62-GOVERNANCE-RESUMED"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -15338,7 +15262,6 @@
         "GENESIS-G1-HTTP",
         "GENESIS-AUTHORITY-FLAGS",
         "GENESIS-AUTHORITY-ALL-FAMILIES",
-        "GENESIS-CLOSURE-20261208",
         "GENESIS-CONSUMER-BATCH-57"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -15432,10 +15355,7 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-CLOSURE-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        "docs/nexus-audit/GENESIS_GPT62_EVIDENCE_REVIEW.json#I-007"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208",
@@ -15480,7 +15400,6 @@
       "test_commands": [],
       "evidence_refs": [
         "GENESIS-G0-SOURCE",
-        "GENESIS-CLOSURE-20261208",
         "GENESIS-CONSUMER-BATCH-57"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -15928,7 +15847,6 @@
       "evidence_refs": [
         "GENESIS-G0-ADAPTERS",
         "GENESIS-COGNITION-CONTEXT",
-        "GENESIS-CLOSURE-20261208",
         "GENESIS-CONSUMER-BATCH-57"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -16057,7 +15975,6 @@
       "evidence_refs": [
         "G01-CORE",
         "GENESIS-G2-CONVERGENCE-REGRESSION",
-        "GENESIS-CLOSURE-20261208",
         "GENESIS-CONSUMER-BATCH-57"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -16093,7 +16010,7 @@
         "backend/server.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "Admisión de Acts y executor común conservan pruebas previas. Nexus doc.studio crea un archivo con CommandService presente sin llamar prepare ni execute. Sus efectos directos no están en el mismo journal/fencing y postcondiciones independientes.",
+      "demonstrated_behavior": "El comando axx.document.create reutiliza FileArtifactTool 1.3 y CommandService: siete formatos, aprobación, journal, SHA256, identidad de creación y compensación. Modelo sin approved_steps, doc.studio requiere aprobación y planes históricos usan política vigente. Falta conectar la ruta directa de Nexus a TaskGraph/admisión contextual común.",
       "functional_gap": "Admisión de Acts y executor común conservan pruebas previas. Nexus doc.studio crea un archivo con CommandService presente sin llamar prepare ni execute. Sus efectos directos no están en el mismo journal/fencing y postcondiciones independientes.",
       "pending_test": "Adaptar los efectos de documentos al CommandService/ActionExecutor existente, enlazando contexto, cancelación, postcondición y UNKNOWN. Auditar las demás familias con escrituras directas.",
       "concrete_external_dependency": "None",
@@ -16113,10 +16030,10 @@
         "GENESIS-REPLAY-REGRESSION",
         "GENESIS-REPLAY-ACTIONS",
         "GENESIS-AUTHORITY-ALL-FAMILIES",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208",
         "GPT62-CLAIM-LIVE",
-        "GENESIS-I022-DOCUMENT-AUTHORITY-GAP"
+        "GENESIS-I022-DOCUMENT-AUTHORITY-GAP",
+        "GENESIS-DOCUMENT-COMMON-AUTHORITY",
+        "GENESIS-NEXUS-NO-MODEL-APPROVAL"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
@@ -16901,10 +16818,6 @@
       "verification_commit": "4bf24eafee5dd8bbc29a3166fab0370ab11b3c80",
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-CLOSURE-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208",
         "GENESIS-PORTABLE-CONFINEMENT",
         "GENESIS-PORTABLE-ATOMIC-FINAL"
       ],
@@ -17827,7 +17740,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
         "GPT62-COMPARISONS-RESUMED"
       ],
@@ -18147,10 +18059,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-CLOSURE-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208",
         "GPT62-COMPARISONS-RESUMED"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -18479,9 +18387,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
         "GPT62-COMPARISONS-RESUMED"
       ],
@@ -18532,7 +18437,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
         "GPT62-COMPARISONS-RESUMED"
       ],
@@ -18632,9 +18536,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
         "GPT62-COMPARISONS-RESUMED"
       ],
@@ -18736,7 +18637,6 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
         "GPT62-COMPARISONS-RESUMED"

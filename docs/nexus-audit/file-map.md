@@ -19,3 +19,10 @@
 | Avatar/Notch | scripts/notch/*, scripts/agents/act-avatar.js, Rust tray/media | Dirty Notch no entra al staging |
 
 El catálogo llama a `CommandService` y después a `ActionExecutor`. La ruta HTTP de Acts coteja una tarjeta de aprobación, registra la intención con `TaskGraphEngine` y despacha al mismo `ActionExecutor`. El mapa de guardas, recibos y brechas por entrada está en [Contratos G0 y G1](./g01-execution-contracts.md).
+
+## Incremento de autoridad documental · 11 de diciembre de 2026
+
+- `backend/actions/document_spec.py`: especificación JSON acotada y copia profunda, sin código ejecutable. `competitive_systems.build_document_content`: reutiliza los constructores existentes y no escribe archivos.
+- `commands.ADAPTERS[axx.document.create]` → `ActionExecutor` → `FileArtifactTool` 1.3. Misma raíz protegida, journal, identidad exclusiva y compensación. No hay escritor o executor paralelo nuevo.
+- `backend/connect/chat_tools.py`: el modelo no recibe ni concede approved_steps; la política de Nexus se reevalúa para planes guardados. Pruebas en `test_document_command_authority.py` y `test_nexus_cognitive_runtime.py`.
+- La ruta `NexusCognitiveRuntime._dispatch_family_step/doc.studio` aún escribe por el helper legado cuando la aprobación es humana. I-022 sigue PARTIAL. Conectar esa ruta con TaskGraph y su admisión final compartida.

@@ -2321,6 +2321,32 @@
       "receipt_ref": "docs/nexus-audit/evidence/genesis-desktop-surfaces-companion.json",
       "receipt_sha256": "c76f6e579bafcc447cfcb3bf574ca7bc22815b2101ce7b8015814fec80913527",
       "limitations": "Candidate only. No install, signing, publication or native-window acceptance. Backend reused after input fingerprint checks."
+    },
+    {
+      "id": "GENESIS-DOCUMENT-COMMON-AUTHORITY",
+      "commit": "9561bd9de0ad2e0457d6917cc371b4527c214fe8",
+      "status": "PASS",
+      "level": "SOURCE_WITH_REAL_LOCAL_FILES",
+      "command": "python -m unittest backend.tests.test_document_command_authority -q",
+      "counts": {
+        "ran": 8
+      },
+      "log_ref": "build/nexus-gpt62/document-authority-checkpoint.log",
+      "log_sha256": "f0e1c9c2d0dc6a24a4186eab981a2c9b18a6a59587b864644921e283d7e97fb2",
+      "limitations": "Seven formats in the existing writer, approval, journal, identity-bound quarantine/restore, expiry/cancel, UNKNOWN replay and sealed specs. Nexus direct route not yet connected."
+    },
+    {
+      "id": "GENESIS-NEXUS-NO-MODEL-APPROVAL",
+      "commit": "9561bd9de0ad2e0457d6917cc371b4527c214fe8",
+      "status": "PASS",
+      "level": "SOURCE_WITH_REAL_LOCAL_FILES",
+      "command": "python -m unittest backend.tests.test_nexus_cognitive_runtime backend.tests.test_cross_domain_workflows_ag backend.tests.test_nexus_holdout_generalization -q",
+      "counts": {
+        "ran": 17
+      },
+      "log_ref": "build/nexus-gpt62/nexus-model-approval.log",
+      "log_sha256": "dfe515318a928de5705a338c5514b3f4edd5ada29c3871511fbf1f25d11ab7f0",
+      "limitations": "Source fixtures including a malicious model approval list and a stored legacy plan. No model can self-approve. Native and universal quality remain separate."
     }
   ]
 }
