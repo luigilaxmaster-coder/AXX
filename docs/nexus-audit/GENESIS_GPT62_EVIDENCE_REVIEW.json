@@ -8,8 +8,8 @@
       "UNSUPPORTED": 3
     },
     "updated_status_counts": {
-      "VERIFIED_INTEGRATION": 120,
-      "PARTIAL": 133,
+      "VERIFIED_INTEGRATION": 103,
+      "PARTIAL": 150,
       "UNSUPPORTED": 3
     },
     "individually_reviewed": 20,
@@ -31,7 +31,9 @@
       "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
       "GENESIS-SCOPE-AMENDMENT-01-20261208",
       "NEXUS-CONNECTORS-54-20261208"
-    ]
+    ],
+    "reference_review_complete": false,
+    "latest_code_checkpoint": "83ee961"
   },
   "requirements": [
     {
@@ -335,7 +337,7 @@
       "id": "F-012",
       "original_acceptance": "Identifica urgencia con evidencia de fecha y contenido; diferencia inferencia de hecho.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
+      "assessed_status": "PARTIAL",
       "review_level": "STRUCTURAL_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208",
@@ -388,7 +390,7 @@
       "id": "F-014",
       "original_acceptance": "Recupera historial de cliente correcto y prepara respuesta revisable con citas.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
+      "assessed_status": "PARTIAL",
       "review_level": "STRUCTURAL_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208"
@@ -641,7 +643,7 @@
       "id": "F-025",
       "original_acceptance": "Clima de ubicación consultada, fecha/hora y fuente fresca; error explícito si sin acceso.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
+      "assessed_status": "PARTIAL",
       "review_level": "STRUCTURAL_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208",
@@ -786,7 +788,7 @@
       "id": "F-031",
       "original_acceptance": "Reconstruye actividad desde último checkpoint, prioriza cambios y omisiones.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
+      "assessed_status": "PARTIAL",
       "review_level": "STRUCTURAL_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-FULLSCOPE-SUITE-20261208"
@@ -813,7 +815,7 @@
       "id": "F-032",
       "original_acceptance": "Brief de onboarding con recursos permitidos, responsables y tareas sin inventar contexto.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
+      "assessed_status": "PARTIAL",
       "review_level": "STRUCTURAL_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208"
@@ -877,7 +879,7 @@
       "id": "F-035",
       "original_acceptance": "Consolida feedback de varias fuentes y genera acciones sin duplicar.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
+      "assessed_status": "PARTIAL",
       "review_level": "STRUCTURAL_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208"
@@ -899,7 +901,7 @@
       "id": "F-036",
       "original_acceptance": "Notas de release distinguen cambios shipped vs pendientes y ref exacta.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
+      "assessed_status": "PARTIAL",
       "review_level": "STRUCTURAL_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208"
@@ -969,7 +971,7 @@
       "id": "F-039",
       "original_acceptance": "Reconstruye churn con historial autorizado y factores documentados, no atribuye causas sin evidencia.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
+      "assessed_status": "PARTIAL",
       "review_level": "STRUCTURAL_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208"
@@ -1289,7 +1291,7 @@
       "id": "F-051",
       "original_acceptance": "Quiz de notas con respuestas fundamentadas y dificultad configurable.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
+      "assessed_status": "PARTIAL",
       "review_level": "STRUCTURAL_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-FULLSCOPE-SUITE-20261208"
@@ -1314,7 +1316,7 @@
       "id": "F-052",
       "original_acceptance": "Reescribe conservando significado y estilo autorizado; borrador editable.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
+      "assessed_status": "PARTIAL",
       "review_level": "STRUCTURAL_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208"
@@ -1338,7 +1340,7 @@
       "id": "F-053",
       "original_acceptance": "Genera publicaciones con contexto y fuentes; no publica automáticamente.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
+      "assessed_status": "PARTIAL",
       "review_level": "STRUCTURAL_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208"
@@ -1527,7 +1529,7 @@
       "id": "F-061",
       "original_acceptance": "Dos o más Acts colaboran con artefactos, aislamiento y revisión distinta del autor.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
+      "assessed_status": "PARTIAL",
       "review_level": "STRUCTURAL_REVIEW",
       "baseline_resolvable_evidence": [],
       "baseline_unresolved_evidence": [
@@ -2002,7 +2004,7 @@
       "id": "C-015",
       "original_acceptance": "Generación y edición profesional de documentos. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
+      "assessed_status": "PARTIAL",
       "review_level": "STRUCTURAL_REVIEW",
       "baseline_resolvable_evidence": [
         "GENESIS-G0-ADAPTERS"
@@ -2028,7 +2030,7 @@
       "id": "C-016",
       "original_acceptance": "Hojas de cálculo, análisis, fórmulas y dashboards. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
+      "assessed_status": "PARTIAL",
       "review_level": "STRUCTURAL_REVIEW",
       "baseline_resolvable_evidence": [
         "GENESIS-G0-ADAPTERS"
@@ -2054,7 +2056,7 @@
       "id": "C-017",
       "original_acceptance": "Presentaciones, diseño y notas del presentador. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
+      "assessed_status": "PARTIAL",
       "review_level": "STRUCTURAL_REVIEW",
       "baseline_resolvable_evidence": [
         "GENESIS-G0-FILES"
@@ -4948,7 +4950,7 @@
       "id": "I-007",
       "original_acceptance": "Retención, egress, clasificación y exclusiones; secretos fuera de logs.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
+      "assessed_status": "PARTIAL",
       "review_level": "STRUCTURAL_REVIEW",
       "baseline_resolvable_evidence": [],
       "baseline_unresolved_evidence": [
@@ -5847,7 +5849,7 @@
       "id": "D-016",
       "original_acceptance": "Exporta preferencias y datos permitidos; no copia secretos DPAPI; reautentica.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
+      "assessed_status": "PARTIAL",
       "review_level": "STRUCTURAL_REVIEW",
       "baseline_resolvable_evidence": [],
       "baseline_unresolved_evidence": [
@@ -6362,7 +6364,7 @@
       "original_acceptance": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDIVIDUAL_COMPARISON_REVIEW",
       "baseline_resolvable_evidence": [
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
@@ -6382,7 +6384,10 @@
         "backend/tests/test_knowledge_fabric_rag.py",
         "backend/memory/tests/test_procedural_memory.py"
       ],
-      "new_evidence": []
+      "new_evidence": [
+        "GPT62-COMPARISONS-RESUMED"
+      ],
+      "comparison_ref": "docs/nexus-audit/GENESIS_COMPARISON_EVIDENCE.md"
     },
     {
       "id": "B-013",
@@ -6542,7 +6547,7 @@
       "original_acceptance": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDIVIDUAL_COMPARISON_REVIEW",
       "baseline_resolvable_evidence": [],
       "baseline_unresolved_evidence": [
         "G0-MATRIX-SURVEY-20261208",
@@ -6563,7 +6568,10 @@
         "1.AXX/scripts/phase7-ui-harness.cjs",
         "1.AXX/scripts/test-nexus-ui-closures.cjs"
       ],
-      "new_evidence": []
+      "new_evidence": [
+        "GPT62-COMPARISONS-RESUMED"
+      ],
+      "comparison_ref": "docs/nexus-audit/GENESIS_COMPARISON_EVIDENCE.md"
     },
     {
       "id": "B-020",
@@ -6719,7 +6727,7 @@
       "original_acceptance": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDIVIDUAL_COMPARISON_REVIEW",
       "baseline_resolvable_evidence": [
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
@@ -6749,14 +6757,17 @@
         "backend/tests/test_connectors_54_sdk.py",
         "backend/tests/test_knowledge_fabric_rag.py"
       ],
-      "new_evidence": []
+      "new_evidence": [
+        "GPT62-COMPARISONS-RESUMED"
+      ],
+      "comparison_ref": "docs/nexus-audit/GENESIS_COMPARISON_EVIDENCE.md"
     },
     {
       "id": "B-027",
       "original_acceptance": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDIVIDUAL_COMPARISON_REVIEW",
       "baseline_resolvable_evidence": [
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
@@ -6779,7 +6790,10 @@
         "backend/tests/test_browser_ext_and_clipboard.py",
         "backend/tests/test_knowledge_fabric_rag.py"
       ],
-      "new_evidence": []
+      "new_evidence": [
+        "GPT62-COMPARISONS-RESUMED"
+      ],
+      "comparison_ref": "docs/nexus-audit/GENESIS_COMPARISON_EVIDENCE.md"
     },
     {
       "id": "B-028",
@@ -6814,7 +6828,7 @@
       "original_acceptance": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDIVIDUAL_COMPARISON_REVIEW",
       "baseline_resolvable_evidence": [
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
@@ -6840,7 +6854,10 @@
         "1.AXX/scripts/test-code-studio-ui-e2e.cjs",
         "backend/tests/test_internal_closure_step5.py"
       ],
-      "new_evidence": []
+      "new_evidence": [
+        "GPT62-COMPARISONS-RESUMED"
+      ],
+      "comparison_ref": "docs/nexus-audit/GENESIS_COMPARISON_EVIDENCE.md"
     },
     {
       "id": "B-030",
@@ -6873,7 +6890,7 @@
       "original_acceptance": "Validar capacidades relevantes mediante documentación oficial vigente; comparar con requisitos AXX y ensayos equivalentes si disponibles; registrar límites, fecha y evidencia. No declarar superioridad sin prueba.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDIVIDUAL_COMPARISON_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
@@ -6900,7 +6917,10 @@
         "backend/tests/test_browser_ext_and_clipboard.py",
         "backend/tests/test_internal_closure_step5.py"
       ],
-      "new_evidence": []
+      "new_evidence": [
+        "GPT62-COMPARISONS-RESUMED"
+      ],
+      "comparison_ref": "docs/nexus-audit/GENESIS_COMPARISON_EVIDENCE.md"
     }
   ]
 }
