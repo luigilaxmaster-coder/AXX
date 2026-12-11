@@ -201,6 +201,10 @@ class InternalClosureStep5Tests(unittest.TestCase):
             template_text='Summarize {{topic}}',
             tags=['portable'],
         )
+        with self.rt.governance._db:
+            self.rt.governance._db.execute('CREATE TABLE private_export_canary (value TEXT)')
+            self.rt.governance._db.execute('INSERT INTO private_export_canary VALUES (?)',
+                                           ('fixture-private-operational-record',))
         out_dir = self.work / 'portable_export'
         st_exp, exp = self._req('POST', '/axx-api/agents/v1/nexus/portable/export', {'output_dir': str(out_dir)})
         self.assertEqual(st_exp, 200)
@@ -209,13 +213,19 @@ class InternalClosureStep5Tests(unittest.TestCase):
         self.assertTrue(exp['manifest']['reauth_required'])
         self.assertTrue((out_dir / 'axx_portable_state.db').is_file())
         self.assertTrue((out_dir / 'portable-manifest.json').is_file())
+        raw_bundle = (out_dir / 'bundle.json').read_text(encoding='utf-8')
+        self.assertNotIn('acct@example.com', raw_bundle)
+        self.assertEqual(json.loads(raw_bundle)['identity_bindings'], [])
+        self.assertEqual(json.loads(raw_bundle)['clipboard_pinned'], [])
 
         con = sqlite3.connect(out_dir / 'axx_portable_state.db')
         try:
             cnt = con.execute('SELECT COUNT(*) FROM nexus_identity_bindings').fetchone()[0]
             self.assertEqual(cnt, 0)
+            self.assertEqual(con.execute('SELECT COUNT(*) FROM private_export_canary').fetchone()[0], 0)
         finally:
             con.close()
+        self.assertNotIn(b'fixture-private-operational-record', (out_dir / 'axx_portable_state.db').read_bytes())
 
         st_imp, imp = self._req('POST', '/axx-api/agents/v1/nexus/portable/import', {'bundle_dir': str(out_dir)})
         self.assertEqual(st_imp, 200)
@@ -228,6 +238,21 @@ class InternalClosureStep5Tests(unittest.TestCase):
         (out_dir / 'bundle.json').write_text('{"includes_secrets": true}', encoding='utf-8')
         st_bad, _ = self._req('POST', '/axx-api/agents/v1/nexus/portable/import', {'bundle_dir': str(out_dir)})
         self.assertEqual(st_bad, 400)
+
+    def test_portable_import_rejects_incomplete_or_escaping_manifests(self):
+        out = self.work / 'portable'
+        self.rt.governance.export_portable_directory(self.rt, out)
+        path = out / 'portable-manifest.json'
+        original = json.loads(path.read_text())
+        for files in ({}, {'../outside.json':'0'*64},
+                      {'bundle.json':original['files']['bundle.json']}):
+            with self.subTest(files=list(files)):
+                path.write_text(json.dumps(original | {'files':files}), encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, 'complete supported bundle'):
+                    self.rt.governance.import_portable_directory(self.rt, out)
+        path.write_text(json.dumps(original), encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'empty destination'):
+            self.rt.governance.export_portable_directory(self.rt, out)
 
     def test_s032_workspace_snapshot_and_safe_restart_restoration(self) -> None:
         ws = self.work / 'ws_proj'

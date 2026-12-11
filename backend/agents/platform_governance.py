@@ -771,9 +771,7 @@ class PlatformGovernanceManager:
     def export_portable_bundle(self, rt: Any) -> dict[str, Any]:
         schemas = self.list_schemas()
         prompts = self.list_prompt_templates()
-        bindings = self.list_identity_bindings()
         agents = rt.registry.list_profiles() if hasattr(rt, 'registry') else []
-        clipboard = rt.nexus.maturity.clipboard_search('', limit=100)['entries'] if hasattr(rt, 'nexus') else []
         payload = {
             'bundle_format': 'axx-portable-v1',
             'exported_at_utc': _utc_iso(),
@@ -781,8 +779,8 @@ class PlatformGovernanceManager:
             'agents': [{'agent_id': a['agent_id'], 'name': a['name'], 'role': a['role'], 'enabled': a['enabled']} for a in agents],
             'schemas': schemas,
             'prompt_templates': prompts,
-            'identity_bindings': bindings,
-            'clipboard_pinned': [c for c in clipboard if c.get('pinned')],
+            'identity_bindings': [],
+            'clipboard_pinned': [],
             'governance': self.governance_summary(),
         }
         canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode('utf-8')
@@ -790,26 +788,37 @@ class PlatformGovernanceManager:
 
     def export_portable_directory(self, rt: Any, output_dir: str | Path) -> dict[str, Any]:
         """Export sanitized portable directory (SQLite backup without secrets/DPAPI + SHA-256 manifest)."""
-        out = Path(output_dir).resolve()
+        candidate = Path(output_dir).absolute()
+        if any(p.is_symlink() or p.is_junction() for p in (candidate, *candidate.parents)):
+            raise ValueError('Portable destination must not contain filesystem links')
+        out = candidate.resolve()
+        if out.exists() and any(out.iterdir()):
+            raise ValueError('Portable export requires an empty destination directory')
         out.mkdir(parents=True, exist_ok=True)
         bundle = self.export_portable_bundle(rt)
         bundle['reauth_required'] = True
         bundle['dpapi_excluded'] = True
+        bundle['bundle_sha256'] = hashlib.sha256(json.dumps(
+            {key: value for key, value in bundle.items() if key != 'bundle_sha256'},
+            sort_keys=True, ensure_ascii=False,
+        ).encode('utf-8')).hexdigest()
         bundle_path = out / 'bundle.json'
         bundle_path.write_text(json.dumps(bundle, indent=2, sort_keys=True, ensure_ascii=False), encoding='utf-8')
 
         db_clone = out / 'axx_portable_state.db'
-        if db_clone.exists():
-            db_clone.unlink()
-        dst = sqlite3.connect(db_clone)
+        dst = sqlite3.connect(':memory:')
         try:
             with self._lock:
                 self._db.backup(dst)
-            for table in ('nexus_identity_bindings', 'nexus_device_mesh'):
-                exists = dst.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
-                if exists:
-                    dst.execute(f'DELETE FROM {table}')
+            dst.execute('PRAGMA secure_delete=ON')
+            tables = dst.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall()
+            for (table,) in tables:
+                if table not in ('nexus_schemas', 'nexus_prompt_library'):
+                    dst.execute('DELETE FROM "' + table.replace('"', '""') + '"')
             dst.commit()
+            dst.execute('VACUUM')
+            with sqlite3.connect(db_clone) as output:
+                dst.backup(output)
         finally:
             dst.close()
 
@@ -830,20 +839,40 @@ class PlatformGovernanceManager:
 
     def import_portable_directory(self, rt: Any, bundle_dir: str | Path) -> dict[str, Any]:
         """Validate SHA-256 portable directory manifest and restore non-secret state requiring re-auth."""
-        src = Path(bundle_dir).resolve()
+        candidate = Path(bundle_dir).absolute()
+        if any(p.is_symlink() or p.is_junction() for p in (candidate, *candidate.parents)):
+            raise ValueError('Portable source must not contain filesystem links')
+        src = candidate.resolve()
         manifest_path = src / 'portable-manifest.json'
         if not manifest_path.is_file():
             raise FileNotFoundError(f'Missing portable-manifest.json in {src}')
+        if manifest_path.is_symlink() or manifest_path.is_junction() or manifest_path.stat().st_size > 65536:
+            raise ValueError('Portable manifest must be a bounded regular file')
         manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
-        for fname, expected_sha in (manifest.get('files') or {}).items():
+        expected_files = {'bundle.json', 'axx_portable_state.db'}
+        files = manifest.get('files')
+        if (manifest.get('format') != 'axx-portable-dir-v1' or not isinstance(files, dict)
+                or set(files) != expected_files or manifest.get('includes_secrets') is not False
+                or manifest.get('reauth_required') is not True or manifest.get('dpapi_excluded') is not True):
+            raise ValueError('Portable manifest must declare the complete supported bundle')
+        bundle_bytes = None
+        for fname, expected_sha in files.items():
             fpath = src / fname
-            if not fpath.is_file():
+            if fpath.is_symlink() or fpath.is_junction() or not fpath.is_file():
                 raise ValueError(f'Missing portable artifact: {fname}')
-            actual = hashlib.sha256(fpath.read_bytes()).hexdigest()
+            if fpath.stat().st_size > 128 * 1024 * 1024:
+                raise ValueError('Portable artifact exceeds supported size')
+            if fname == 'bundle.json' and fpath.stat().st_size > 8 * 1024 * 1024:
+                raise ValueError('Portable JSON exceeds supported size')
+            content = fpath.read_bytes()
+            actual = hashlib.sha256(content).hexdigest()
             if actual != expected_sha:
                 raise ValueError(f'Portable checksum mismatch for {fname}')
-        bundle = json.loads((src / 'bundle.json').read_text(encoding='utf-8'))
-        if bundle.get('includes_secrets'):
+            if fname == 'bundle.json':
+                bundle_bytes = content
+        bundle = json.loads(bundle_bytes)
+        if (bundle.get('bundle_format') != 'axx-portable-v1' or bundle.get('includes_secrets') is not False
+                or bundle.get('identity_bindings') or bundle.get('clipboard_pinned')):
             raise ValueError('Portable bundle must not include DPAPI/provider secrets')
         restored_prompts = 0
         for pt in bundle.get('prompt_templates') or []:
