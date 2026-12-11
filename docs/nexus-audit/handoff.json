@@ -4,7 +4,7 @@
   "audited_at": "2026-12-10T14:33:52+00:00",
   "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 88, 'PARTIAL': 165, 'UNSUPPORTED': 3}. K-019 verificado con consumidor real. Referencias58/88,30 pendientes; no finalización.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Continuar Guidance K-020 con observación/overlay existente, autoridad restante I-022, F-010 y30 referencias. Build4103ab7 terminó exit1 por commit documental: artefactos recuperados y hashes archivados, NO recibo oficial PASS. Nueva fuente557f985 requiere próximo lote agrupado.",
+  "next_action": "Continuar las30 referencias originales pendientes, F-010 y rutas de efectos restantes I-022. Guidance fuente67a2228 y observabilidad557f985 verificadas localmente; agrupar siguiente build cuando corresponda y mantener HEAD fijo durante build.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -3732,10 +3732,11 @@
         "scripts/verify_native_uia.ps1"
       ],
       "evidence_refs": [
+        "docs/nexus-audit/evidence/genesis-nexus-guidance-consumer.json",
         "docs/nexus-audit/evidence/k020-guidance-false-completion.json"
       ],
       "dependencies": [],
-      "finding": "El consumidor Nexus magic_pen.guide devuelve completed y verified=True con requires_window_binding=True, cero despachos y ninguna observación/overlay. Es disponibilidad de catálogo, no ejecución ni verificación independiente.",
+      "finding": "Magic Pen normal guide/start/tick/stop entra en Nexus→Sentinel/LiveGuide; objetivo semántico, anclaje contextual, explicación, progreso de query y plan, revocación y postcondición UIA fresca. Guía→documento usa CommandService real. No confundir esta capacidad con generalización completa ni render nativo del overlay. Otros caminos de disponibilidad y generalización siguen pendientes.",
       "permission_boundary": "Usar inputs sellados y efecto de ensayo bajo scope. La verificación es distinta de la aprobación.",
       "gap": "Internal implementation, runtime wiring, and local/endurance verification complete under GENESIS_OBJECTIVE_AMENDMENT_01.",
       "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01.",

@@ -39,3 +39,9 @@ El catálogo llama a `CommandService` y después a `ActionExecutor`. La ruta HTT
 - platform_governance.py: redacción final y acotada de Formatter; conserva traceback original.
 - nexus_runtime.py: completion + outbox atómico y trazas; events.py y runtime-event.schema.json comparten nuevo evento y campos opcionales.
 - test_logging_boundary.py/test_nexus_trace_workflow.py: consumidor HTTP, replay, métricas, fallo de publicación/escritura y barrera de revocación.
+
+## Guidance integrado · 67a2228
+
+- nexus_guidance.py adapta plan/step al único LiveGuide; no crea observer, ejecutor, memoria ni worker.
+- LiveGuide conserva owner/revisión e identidad de ventana; API normal conduce observación/explicación/anclaje y journal Nexus. El host Rust existente consume esos bounds en overlay click-through.
+- test_nexus_guidance_workflow.py separa fixtures semánticos, ventana Win32/UIA real y aceptación visual nativa aún pendiente.

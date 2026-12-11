@@ -2563,6 +2563,20 @@
       "log_ref": "build/nexus-gpt62/k019-observability-final.log",
       "log_sha256": "4444b4ca10b31f5df8baf575726cdf248c0ea65ec863d6c7fe6408ef2a609f96",
       "limitations": "Counts overlap earlier tests; exact changed validation additionally verified. Not packaged/native acceptance."
+    },
+    {
+      "id": "GENESIS-NEXUS-GUIDANCE-CONSUMER",
+      "commit": "67a222847cf8833a5cd549eedd9bfdaeebb1557c",
+      "status": "PASS",
+      "level": "AUTHENTICATED_HTTP_AND_REAL_PRIVATE_WIN32_UIA",
+      "counts": {
+        "total": 7,
+        "deterministic_protocol_and_concurrency": 6,
+        "real_windows_uia_workflow": 1
+      },
+      "log_ref": "build/nexus-gpt62/nexus-guidance-consumer-final.log",
+      "log_sha256": "bb71645f5ef05f6b037ed27edf19078f4b20daef9e8baeab4532d54d58d71460",
+      "limitations": "Prepared GuidePlan and white reference image are fixtures, not provider image recognition or unseen generation.; Win32 UIA is real. Native overlay visual rendering and installed application acceptance are separate and not certified here.; Applications without supported authorized observations fail closed; no universal application compatibility claim.; K-020 remains PARTIAL: other catalog/readiness success paths and generalization still need closure.; I-022 remains PARTIAL for direct connector, creative and other mutating Nexus families."
     }
   ]
 }

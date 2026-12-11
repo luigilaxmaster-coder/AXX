@@ -1,3 +1,10 @@
+## Guidance conectado al consumidor normal · 11 de diciembre de 2026
+
+- Código67a2228. guide/start/tick/stop normal → Nexus → Sentinel/LiveGuide → bounds/instrucción → overlay Rust existente. Estado needs_context/waiting_user, nunca completed por catálogo. Verificación sólo después de postcondición UIA fresca; plan/query avanzan juntos. Revocación durante lectura impide devolver pointer/completion. Reemplazo y stop revocan owner; reanchor transitorio conserva sesión. Guía→documento continúa por CommandService.
+- Prueba final7 PASS (66.387s):6 protocolo/concurrencia y1 Win32/UIA privada real con dos pasos. Fixtures de plan y píxeles blancos explícitos: no es generación de proveedor, reconocimiento de imagen ni aceptación visual del overlay nativo. Fallos previos de fixture/owner preservados. K-020 e I-022 siguen PARTIAL en su alcance completo.
+- K-019557f985 acreditado; build4103ab7 recuperado, sin PASS oficial del wrapper y sin duplicar. Binarios anteriores a las dos capacidades nuevas. No builds propios activos. Mantener HEAD fijo durante siguiente lote, incluso commits documentales.
+- Estado88 VERIFIED_INTEGRATION/165 PARTIAL/3 UNSUPPORTED;58/88 referencias adjudicadas,30 pendientes. F-021 preservado. Continuar30 referencias, F-010 e I-022 restante y capacidades Genesis. Goal ACTIVE, no finalización ni operaciones externas.
+
 ## K-019 integrado y recuperación del build · 11 de diciembre de 2026
 
 - Código557f985: redacción final de excepciones/extra/stack y trazas reales Nexus con completion/outbox atómico, replay sin duplicado, métricas HTTP y revocación determinista. Checkpoint27 PASS; validación adicional de trace1 PASS;6 pruebas iniciales se solapan. No sumar como34 únicas.

@@ -4521,9 +4521,9 @@
         "backend/tests/test_nexus_holdout_generalization.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "El consumidor Nexus magic_pen.guide devuelve completed y verified=True con requires_window_binding=True, cero despachos y ninguna observación/overlay. Es disponibilidad de catálogo, no ejecución ni verificación independiente.",
-      "functional_gap": "El consumidor Nexus magic_pen.guide devuelve completed y verified=True con requires_window_binding=True, cero despachos y ninguna observación/overlay. Es disponibilidad de catálogo, no ejecución ni verificación independiente.",
-      "pending_test": "Conectar Guidance al LiveGuide/Guardian/observación/overlay existentes con binding real y estados needs_context/UNKNOWN; no declarar completado antes de postcondición.",
+      "demonstrated_behavior": "Magic Pen normal guide/start/tick/stop entra en Nexus→Sentinel/LiveGuide; objetivo semántico, anclaje contextual, explicación, progreso de query y plan, revocación y postcondición UIA fresca. Guía→documento usa CommandService real. No confundir esta capacidad con generalización completa ni render nativo del overlay.",
+      "functional_gap": "Guidance false catalog completion corrected. Other readiness-only family outcomes and independent generalized quality remain open.",
+      "pending_test": "Validate native overlay in a grouped candidate; close remaining independent-verification gaps without declaring catalog availability a task success.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
@@ -4533,7 +4533,7 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "docs/nexus-audit/evidence/k020-guidance-false-completion.json"
+        "docs/nexus-audit/evidence/genesis-nexus-guidance-consumer.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
@@ -13500,9 +13500,9 @@
         "backend/tests/test_nexus_holdout_generalization.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "El consumidor Nexus magic_pen.guide devuelve completed y verified=True con requires_window_binding=True, cero despachos y ninguna observación/overlay. Es disponibilidad de catálogo, no ejecución ni verificación independiente.",
-      "functional_gap": "El consumidor Nexus magic_pen.guide devuelve completed y verified=True con requires_window_binding=True, cero despachos y ninguna observación/overlay. Es disponibilidad de catálogo, no ejecución ni verificación independiente.",
-      "pending_test": "Conectar Guidance al LiveGuide/Guardian/observación/overlay existentes con binding real y estados needs_context/UNKNOWN; no declarar completado antes de postcondición.",
+      "demonstrated_behavior": "Magic Pen normal guide/start/tick/stop entra en Nexus→Sentinel/LiveGuide; objetivo semántico, anclaje contextual, explicación, progreso de query y plan, revocación y postcondición UIA fresca. Guía→documento usa CommandService real. No confundir esta capacidad con generalización completa ni render nativo del overlay.",
+      "functional_gap": "Guidance false catalog completion corrected. Other readiness-only family outcomes and independent generalized quality remain open.",
+      "pending_test": "Validate native overlay in a grouped candidate; close remaining independent-verification gaps without declaring catalog availability a task success.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
@@ -13512,7 +13512,7 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "docs/nexus-audit/evidence/k020-guidance-false-completion.json"
+        "docs/nexus-audit/evidence/genesis-nexus-guidance-consumer.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",

@@ -1108,6 +1108,26 @@
         "docs/nexus-audit/evidence/genesis-k019-observability-workflow.json"
       ],
       "effect": "Consumidor HTTP real: trazas Nexus correlacionadas, métricas del proceso, redacción final de logs y outbox atómico recuperable. Revocación antes de completar impide evento; replay no duplica. Fuente557f985, posterior al candidato recuperado4103ab7."
+    },
+    {
+      "id": "GENESIS-NEXUS-LIVE-GUIDANCE",
+      "state": "VERIFIED_SCOPED_SOURCE_NATIVE_OVERLAY_ACCEPTANCE_PENDING",
+      "requirements": [
+        "K-020",
+        "F-003",
+        "F-062",
+        "I-022"
+      ],
+      "files": [
+        "backend/agents/nexus_guidance.py",
+        "backend/agents/live_guide.py",
+        "backend/agents/http_api.py",
+        "backend/tests/test_nexus_guidance_workflow.py"
+      ],
+      "effect": "Magic Pen normal guide/start/tick/stop entra en Nexus→Sentinel/LiveGuide; objetivo semántico, anclaje contextual, explicación, progreso de query y plan, revocación y postcondición UIA fresca. Guía→documento usa CommandService real. No confundir esta capacidad con generalización completa ni render nativo del overlay.",
+      "evidence": [
+        "docs/nexus-audit/evidence/genesis-nexus-guidance-consumer.json"
+      ]
     }
   ],
   "final_closure_summary": {

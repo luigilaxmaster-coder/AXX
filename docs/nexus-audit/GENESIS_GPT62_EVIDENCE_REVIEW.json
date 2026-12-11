@@ -4645,17 +4645,17 @@
           "backend/agents/nexus_runtime.py",
           "backend/tests/test_nexus_holdout_generalization.py"
         ],
-        "real_integration": "El consumidor Nexus magic_pen.guide devuelve completed y verified=True con requires_window_binding=True, cero despachos y ninguna observación/overlay. Es disponibilidad de catálogo, no ejecución ni verificación independiente.",
+        "real_integration": "Magic Pen normal guide/start/tick/stop entra en Nexus→Sentinel/LiveGuide; objetivo semántico, anclaje contextual, explicación, progreso de query y plan, revocación y postcondición UIA fresca. Guía→documento usa CommandService real. No confundir esta capacidad con generalización completa ni render nativo del overlay.",
         "available_evidence": [
-          "docs/nexus-audit/evidence/k020-guidance-false-completion.json"
+          "docs/nexus-audit/evidence/genesis-nexus-guidance-consumer.json"
         ],
         "historical_evidence_refs": [
           "GENESIS-COGNITION",
           "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
           "GENESIS-SCOPE-AMENDMENT-01-20261208"
         ],
-        "test_needed": "Conectar Guidance al LiveGuide/Guardian/observación/overlay existentes con binding real y estados needs_context/UNKNOWN; no declarar completado antes de postcondición.",
-        "review_commit": "4103ab752e8b317dd6b75121f5db5654a2de9272"
+        "test_needed": "Remaining K-020 generalization/catalog paths; native overlay visual acceptance.",
+        "review_commit": "67a222847cf8833a5cd549eedd9bfdaeebb1557c"
       }
     },
     {

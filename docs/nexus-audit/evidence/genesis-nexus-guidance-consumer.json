@@ -1,0 +1,38 @@
+{
+  "source_commit": "67a222847cf8833a5cd549eedd9bfdaeebb1557c",
+  "result": "PASS_SCOPED_GUIDANCE_CONSUMER",
+  "requirements": [
+    "K-020",
+    "F-003",
+    "F-062",
+    "I-022"
+  ],
+  "actual_behavior": "Magic Pen normal guide/start/tick/stop entra en Nexus→Sentinel/LiveGuide; objetivo semántico, anclaje contextual, explicación, progreso de query y plan, revocación y postcondición UIA fresca. Guía→documento usa CommandService real. No confundir esta capacidad con generalización completa ni render nativo del overlay.",
+  "tests": {
+    "total": 7,
+    "deterministic_protocol_and_concurrency": 6,
+    "real_windows_uia_workflow": 1
+  },
+  "log_ref": "build/nexus-gpt62/nexus-guidance-consumer-final.log",
+  "log_sha256": "bb71645f5ef05f6b037ed27edf19078f4b20daef9e8baeab4532d54d58d71460",
+  "confirmed": [
+    "Authenticated normal endpoints and same Nexus plan journal",
+    "Source-bound fresh UIA independent postconditions",
+    "Automatic semantic bounds and interactive instructions",
+    "Geometry reanchor, replacement, stop and revoke during observation",
+    "No input injection by guidance",
+    "Common-authority document after observed guide completion"
+  ],
+  "limits": [
+    "Prepared GuidePlan and white reference image are fixtures, not provider image recognition or unseen generation.",
+    "Win32 UIA is real. Native overlay visual rendering and installed application acceptance are separate and not certified here.",
+    "Applications without supported authorized observations fail closed; no universal application compatibility claim.",
+    "K-020 remains PARTIAL: other catalog/readiness success paths and generalization still need closure.",
+    "I-022 remains PARTIAL for direct connector, creative and other mutating Nexus families."
+  ],
+  "prior_failures_retained": [
+    "nexus-guidance-workflow-initial.log",
+    "nexus-guidance-consumer.log",
+    "nexus-guidance-native-final.log"
+  ]
+}
