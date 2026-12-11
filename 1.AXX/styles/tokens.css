@@ -1,0 +1,112 @@
+/* AXX design tokens — single source for new surfaces.
+ * Legacy variables in axx.tokens boot block remain authoritative for old UI;
+ * every --axx-* token here is additive and versioned by GRAPHICS-STANDARD.md.
+ */
+@layer axx.tokens {
+  :root {
+    color-scheme: dark;
+
+    /* Color — spatial industrial luxury */
+    --axx-ink: #e9f0f8;
+    --axx-ink-soft: #b9c8d9;
+    --axx-ink-quiet: #8296ad;
+    --axx-ink-inverse: #07101c;
+    --axx-void: #05080e;
+    --axx-deep: #0a1019;
+    --axx-surface: #121b27;
+    --axx-surface-raised: #182432;
+    --axx-surface-sunken: #0b121c;
+    --axx-line: #a8c8e626;
+    --axx-line-strong: #a8c8e64d;
+    --axx-accent: #a9d4ff;
+    --axx-accent-deep: #4d91d8;
+    --axx-mint: #86cfbf;
+    --axx-amber: #e8b87b;
+    --axx-danger: #ff8d8d;
+    --axx-focus: #9fd0ff;
+    --axx-selection: #62a7ec40;
+
+    /* Surface / material */
+    --axx-glass-tint: 188 214 240;
+    --axx-glass-alpha: .10;
+    --axx-glass-blur: 22px;
+    --axx-glass-saturate: 150%;
+    --axx-glass-edge: 1px solid var(--axx-line);
+    --axx-specular: 0 1px 0 #ffffff26 inset;
+    --axx-shadow-ambient: 0 18px 50px #02060d80;
+    --axx-shadow-contact: 0 2px 8px #02060d99;
+    --axx-depth-0: 0 0 0 transparent;
+    --axx-depth-1: 0 1px 2px #02060d66, 0 6px 18px #02060d40;
+    --axx-depth-2: 0 2px 6px #02060d80, 0 18px 48px #02060d59;
+    --axx-depth-3: 0 4px 12px #02060d99, 0 30px 80px #02060d73;
+    --axx-depth-focus: 0 0 0 1px var(--axx-line-strong), 0 0 0 4px var(--axx-selection);
+
+    /* Elevation + radius */
+    --axx-z-base: 0;
+    --axx-z-raised: 10;
+    --axx-z-panel: 30;
+    --axx-z-overlay: 60;
+    --axx-z-input: 90;
+    --axx-radius-xs: 6px;
+    --axx-radius-sm: 10px;
+    --axx-radius-md: 14px;
+    --axx-radius-lg: 20px;
+    --axx-radius-xl: 28px;
+    --axx-radius-pill: 999px;
+
+    /* Space — 4px base rhythm */
+    --axx-space-1: 4px;
+    --axx-space-2: 8px;
+    --axx-space-3: 12px;
+    --axx-space-4: 16px;
+    --axx-space-5: 20px;
+    --axx-space-6: 24px;
+    --axx-space-8: 32px;
+    --axx-space-10: 40px;
+    --axx-space-12: 48px;
+
+    /* Typography */
+    --axx-font: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    --axx-font-mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+    --axx-text-2xs: 10px;
+    --axx-text-xs: 11px;
+    --axx-text-sm: 12px;
+    --axx-text-md: 14px;
+    --axx-text-lg: clamp(16px, 1.2vw, 20px);
+    --axx-text-xl: clamp(22px, 2vw, 32px);
+    --axx-text-display: clamp(34px, 4.4vw, 68px);
+    --axx-weight-light: 320;
+    --axx-weight-regular: 430;
+    --axx-weight-medium: 580;
+    --axx-weight-bold: 680;
+    --axx-leading-tight: 1.08;
+    --axx-leading: 1.45;
+    --axx-tracking-tight: -.02em;
+    --axx-tracking-label: .12em;
+
+    /* Motion — physical, interruptible */
+    --axx-dur-instant: 90ms;
+    --axx-dur-fast: 160ms;
+    --axx-dur-base: 260ms;
+    --axx-dur-slow: 420ms;
+    --axx-ease-out: cubic-bezier(.22, 1, .36, 1);
+    --axx-ease-spring: cubic-bezier(.2, 1.4, .36, 1);
+    --axx-ease-in-out: cubic-bezier(.65, 0, .35, 1);
+
+    /* Density / hit targets */
+    --axx-density: 1;
+    --axx-hit-min: 44px;
+    --axx-hit-primary: 48px;
+    --axx-border-hairline: 1px;
+    --axx-focus-width: 2px;
+  }
+
+  :root[data-axx-density="compact"] { --axx-density: .88; --axx-hit-min: 40px; }
+  :root[data-axx-density="comfortable"] { --axx-density: 1; }
+  :root[data-axx-density="spacious"] { --axx-density: 1.12; --axx-hit-min: 48px; }
+
+  :root[data-axx-motion="reduced"] {
+    --axx-dur-instant: 0ms; --axx-dur-fast: 0ms; --axx-dur-base: 0ms; --axx-dur-slow: 0ms;
+    --axx-ease-spring: linear;
+  }
+}

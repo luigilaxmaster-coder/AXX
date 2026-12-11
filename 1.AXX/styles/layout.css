@@ -1,0 +1,12 @@
+/* AXX layout rules — only where structure, reachability or hit testing is the root cause. */
+@layer axx.layout {
+  [data-axx-scroll] { overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+  [data-axx-scroll]::-webkit-scrollbar { width: 9px; height: 9px; }
+  [data-axx-scroll]::-webkit-scrollbar-thumb { background: var(--axx-line-strong); border-radius: var(--axx-radius-pill); }
+  [data-axx-scroll]::-webkit-scrollbar-track { background: transparent; }
+
+  .a11-window, .panel, .action-window { min-width: 240px; min-height: 170px; }
+
+  /* Keyboard scrolling stays inside the focused pane. */
+  [data-axx-scroll]:focus-visible { outline: none; box-shadow: var(--axx-depth-focus); }
+}

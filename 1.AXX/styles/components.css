@@ -1,0 +1,88 @@
+/* Canonical AXX components — vanilla DOM, real tokens, full state matrix. */
+@layer axx.components {
+  .axx-badge,
+  .axx-chip,
+  .axx-tag,
+  .axx-icon-button,
+  .axx-separator,
+  .axx-tooltip {
+    font-family: var(--axx-font);
+    color: var(--axx-ink);
+    box-sizing: border-box;
+  }
+
+  .axx-badge {
+    display: inline-flex; align-items: center; gap: var(--axx-space-2);
+    min-height: 22px; padding: 2px 9px;
+    border: var(--axx-border-hairline) solid var(--axx-line);
+    border-radius: var(--axx-radius-pill);
+    background: rgb(var(--axx-glass-tint) / .07);
+    font-size: var(--axx-text-2xs); letter-spacing: var(--axx-tracking-label);
+    text-transform: uppercase; white-space: nowrap;
+  }
+  .axx-badge[data-tone="accent"] { color: var(--axx-accent); border-color: #a9d4ff55; }
+  .axx-badge[data-tone="mint"] { color: var(--axx-mint); border-color: #86cfbf55; }
+  .axx-badge[data-tone="danger"] { color: var(--axx-danger); border-color: #ff8d8d55; }
+
+  .axx-chip {
+    display: inline-flex; align-items: center; gap: var(--axx-space-2);
+    min-height: var(--axx-hit-min); padding: 0 var(--axx-space-4);
+    border: var(--axx-border-hairline) solid var(--axx-line);
+    border-radius: var(--axx-radius-md);
+    background: linear-gradient(160deg, #ffffff0a, #ffffff02);
+    font-size: var(--axx-text-sm);
+    transition: background var(--axx-dur-fast) var(--axx-ease-out),
+                border-color var(--axx-dur-fast) var(--axx-ease-out),
+                transform var(--axx-dur-fast) var(--axx-ease-spring);
+  }
+  .axx-chip:hover { background: #ffffff12; border-color: var(--axx-line-strong); }
+  .axx-chip:active { transform: scale(.975); }
+  .axx-chip[aria-selected="true"], .axx-chip[data-state="active"] {
+    color: var(--axx-ink-inverse); background: var(--axx-accent); border-color: transparent;
+  }
+  .axx-chip:focus-visible, .axx-icon-button:focus-visible {
+    outline: var(--axx-focus-width) solid var(--axx-focus); outline-offset: 2px;
+  }
+  .axx-chip:disabled, .axx-icon-button:disabled { opacity: .4; pointer-events: none; }
+  .axx-chip[data-state="loading"] { pointer-events: none; opacity: .7; }
+  .axx-chip[data-state="error"] { border-color: var(--axx-danger); color: var(--axx-danger); }
+
+  .axx-icon-button {
+    display: inline-grid; place-items: center;
+    width: var(--axx-hit-primary); height: var(--axx-hit-primary);
+    min-width: var(--axx-hit-min); min-height: var(--axx-hit-min);
+    padding: 0; border: var(--axx-border-hairline) solid var(--axx-line);
+    border-radius: var(--axx-radius-md);
+    background: #ffffff08; color: var(--axx-ink-soft);
+    cursor: pointer;
+    transition: color var(--axx-dur-fast), background var(--axx-dur-fast), transform var(--axx-dur-fast) var(--axx-ease-spring);
+  }
+  .axx-icon-button svg { width: 44%; height: 44%; display: block; pointer-events: none; }
+  .axx-icon-button:hover { color: var(--axx-ink); background: #ffffff14; }
+  .axx-icon-button:active { transform: scale(.94); }
+  .axx-icon-button[data-shape="circle"] { border-radius: var(--axx-radius-pill); }
+  .axx-icon-button[data-shape="squircle"] { border-radius: 30%; }
+  .axx-icon-button[data-shape="hexagon"] { clip-path: polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0 50%); }
+  .axx-icon-button[data-shape="capsule"] { border-radius: var(--axx-radius-pill); width: calc(var(--axx-hit-primary) * 1.6); }
+  .axx-icon-button[data-shape="drop"] { border-radius: 50% 50% 50% 8px; }
+
+  .axx-separator { display: block; height: 1px; background: var(--axx-line); margin: var(--axx-space-4) 0; border: 0; }
+  .axx-separator[data-orientation="vertical"] { width: 1px; height: auto; align-self: stretch; margin: 0 var(--axx-space-4); }
+
+  .axx-tooltip {
+    position: fixed; z-index: var(--axx-z-input); pointer-events: none;
+    padding: var(--axx-space-2) var(--axx-space-3);
+    background: var(--axx-deep); border: var(--axx-glass-edge); border-radius: var(--axx-radius-sm);
+    box-shadow: var(--axx-depth-2); font-size: var(--axx-text-xs);
+  }
+
+  .axx-field {
+    min-height: var(--axx-hit-min); padding: 0 var(--axx-space-3);
+    color: var(--axx-ink); background: var(--axx-surface-sunken);
+    border: var(--axx-border-hairline) solid var(--axx-line);
+    border-radius: var(--axx-radius-sm); font: inherit; font-size: var(--axx-text-sm);
+  }
+  .axx-field::placeholder { color: var(--axx-ink-quiet); }
+  .axx-field:focus-visible { outline: none; box-shadow: var(--axx-depth-focus); }
+  .axx-field[aria-invalid="true"] { border-color: var(--axx-danger); }
+}

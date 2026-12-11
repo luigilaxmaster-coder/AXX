@@ -1,0 +1,7 @@
+/* Small, justified utilities. No !important here. */
+@layer axx.utilities {
+  .axx-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .axx-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .axx-no-scroll { overflow: hidden; }
+  .axx-hit { min-width: var(--axx-hit-min); min-height: var(--axx-hit-min); }
+}

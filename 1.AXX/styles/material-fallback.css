@@ -1,0 +1,29 @@
+/* CSS fallback for all material levels. Must look correct without QuickLiquid. */
+@layer axx.materials {
+  [data-material] { position: relative; isolation: isolate; }
+  [data-material="flat"] { background: var(--axx-surface); border: var(--axx-glass-edge); }
+  [data-material="tint"] {
+    background: rgb(var(--axx-glass-tint) / .08);
+    border: var(--axx-glass-edge); box-shadow: var(--axx-specular);
+  }
+  [data-material="glass"] {
+    background: linear-gradient(150deg, rgb(var(--axx-glass-tint) / .16), rgb(var(--axx-glass-tint) / .05));
+    border: var(--axx-glass-edge); box-shadow: var(--axx-specular), var(--axx-depth-2);
+    backdrop-filter: blur(var(--axx-glass-blur)) saturate(var(--axx-glass-saturate));
+  }
+  [data-material="smoked"] {
+    background: linear-gradient(150deg, #0b111acc, #060a11ee);
+    border: var(--axx-glass-edge); box-shadow: var(--axx-specular), var(--axx-depth-2);
+    backdrop-filter: blur(26px) saturate(120%);
+  }
+  [data-material="obsidian"] {
+    background: linear-gradient(150deg, #1a2533, #080d15 70%);
+    border: 1px solid #ffffff1f; box-shadow: var(--axx-specular), var(--axx-depth-3);
+  }
+  [data-material="metallic"] {
+    background: linear-gradient(150deg, #8597aa, #36465a 30%, #9fb1c4 52%, #233142 76%, #71869b);
+    border: 1px solid #ffffff33; box-shadow: var(--axx-specular), var(--axx-depth-2);
+    color: var(--axx-ink-inverse);
+  }
+  [data-material-layer] { position: absolute; inset: 0; pointer-events: none; z-index: -1; }
+}
