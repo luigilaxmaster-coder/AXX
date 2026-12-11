@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import zipfile
 
 os.environ.setdefault('NO_PROXY', '127.0.0.1,localhost')
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,6 +40,23 @@ class Connectors54AndSdkTests(unittest.TestCase):
             self.assertEqual(catalog[apple_id]['availability'], 'unsupported')
             with self.assertRaises(PermissionError):
                 self.rt.connectors.execute_operation(connector_id=apple_id, operation='read', approved=True)
+
+    def test_office_verification_does_not_accept_a_foreign_package(self):
+        path = self.work / 'foreign.zip'
+        with zipfile.ZipFile(path, 'w') as archive:
+            archive.writestr('[Content_Types].xml', '<Types/>')
+            archive.writestr('unrelated/document.xml', '<document/>')
+        for connector, operation in (('connect.word', 'verify_docx'), ('connect.excel', 'verify_xlsx'),
+                                      ('connect.powerpoint', 'verify_pptx')):
+            with self.subTest(connector=connector):
+                result = self.rt.connectors.execute_operation(
+                    connector_id=connector, operation=operation, params={'path': str(path)}, approved=False,
+                )
+                self.assertFalse(result['verified'], result)
+                self.assertFalse(result['output']['valid_openxml'])
+                with self.assertRaises(ValueError):
+                    self.rt.connectors.execute_operation(connector_id=connector, operation=operation,
+                                                         params={}, approved=False)
 
     def test_local_adapters_obsidian_and_pdf_reader_and_ssrf_block(self) -> None:
         vault = self.work / 'obsidian_vault'

@@ -1465,8 +1465,10 @@ class ConnectorCatalogAndSDK:
 
         if connector_id in ('connect.word', 'connect.excel', 'connect.powerpoint') and operation in ('office_com_probe', 'verify_docx', 'verify_xlsx', 'verify_pptx'):
             out = self._exec_office(connector_id, operation, params)
-            self._audit(connector_id, operation, 'succeeded', out)
-            return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out})
+            verified = out.get('valid_openxml') is True if operation.startswith('verify_') else out.get('installed') is True
+            self._audit(connector_id, operation, 'succeeded' if verified else 'unverified', out)
+            return _finish({'connector_id': connector_id, 'operation': operation, 'verified': verified, 'output': out},
+                           health_ok=verified)
 
         if connector_id in ('connect.autocad', 'connect.sketchup', 'connect.revit'):
             out = self._exec_cad_bim(connector_id, operation, params)
@@ -1720,6 +1722,10 @@ class ConnectorCatalogAndSDK:
         com_status = _probe_office_status(progid)
         if operation == 'office_com_probe':
             return {**com_status, 'openxml_operational': True, 'requires_oauth': False}
+        expected_operation = {'connect.word': 'verify_docx', 'connect.excel': 'verify_xlsx',
+                              'connect.powerpoint': 'verify_pptx'}[connector_id]
+        if operation != expected_operation or not params.get('path'):
+            raise ValueError('Office verification requires the matching document operation and a path')
         if params.get('path'):
             target = self._guard_path(str(params['path']), must_exist=True)
             with zipfile.ZipFile(target, 'r') as zf:
