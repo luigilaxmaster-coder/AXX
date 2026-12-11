@@ -901,13 +901,44 @@ class FunctionalMaturityManager:
     def extract_web_article(
         self,
         *,
-        html: str,
+        html: str = '',
         source_url: str = '',
         question: str = '',
+        page_context: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         import html as html_lib
 
         raw = str(html or '')
+        input_format = 'html'
+        if not raw.strip() and page_context is not None:
+            if not isinstance(page_context, dict) or page_context.get('schema_version') != '1.0':
+                raise ValueError('Unsupported page context schema')
+            limits = {'title': 500, 'author': 200, 'published_at': 120,
+                      'canonical_url': 2000, 'text_excerpt': 16000, 'selection': 4000}
+            for key, limit in limits.items():
+                value = page_context.get(key, '')
+                if not isinstance(value, str) or len(value) > limit:
+                    raise ValueError(f'Invalid page context {key}')
+            excerpt = page_context.get('text_excerpt') or page_context.get('selection', '')
+            if not excerpt.strip():
+                raise ValueError('Page context must include visible text')
+            links_in = page_context.get('links', [])
+            if not isinstance(links_in, list) or len(links_in) > 40:
+                raise ValueError('Page context links exceed supported size')
+            esc = html_lib.escape
+            raw = '<html><head><title>' + esc(page_context.get('title', '')) + '</title>'
+            for key, meta in (('author', 'author'), ('published_at', 'article:published_time')):
+                raw += f'<meta name="{meta}" content="{esc(page_context.get(key, ""))}">'
+            raw += '<link rel="canonical" href="' + esc(page_context.get('canonical_url') or source_url) + '"></head><body>'
+            raw += ''.join('<p>' + esc(line) + '</p>' for line in excerpt.splitlines())
+            for link in links_in:
+                if (not isinstance(link, dict) or not isinstance(link.get('href'), str)
+                        or len(link['href']) > 2000 or not isinstance(link.get('text', ''), str)
+                        or len(link.get('text', '')) > 160):
+                    raise ValueError('Invalid page context link')
+                raw += '<a href="' + esc(link['href']) + '">' + esc(link.get('text', '')) + '</a>'
+            raw += '</body></html>'
+            input_format = 'page_context'
         if not raw.strip() or len(raw) > 2_000_000:
             raise ValueError('HTML payload must be non-empty and under 2 MB')
         title_m = re.search(r'<title[^>]*>([\s\S]*?)</title>', raw, re.IGNORECASE)
@@ -940,8 +971,13 @@ class FunctionalMaturityManager:
         for lm in re.finditer(r'<a\b[^>]*href=["\']([^"\']+)["\'][^>]*>([\s\S]*?)</a>', raw, re.IGNORECASE):
             href = html_lib.unescape(lm.group(1).strip())
             anchor = html_lib.unescape(re.sub(r'<[^>]+>', ' ', lm.group(2))).strip()
-            if href and not href.startswith(('javascript:', '#')):
-                links.append({'href': href[:500], 'text': re.sub(r'\s+', ' ', anchor)[:160]})
+            try:
+                target = urllib.parse.urlsplit(urllib.parse.urljoin(source_url, href))
+                safe = href and not href.startswith('#') and target.scheme in ('http', 'https') and target.hostname and target.username is None and target.password is None
+            except ValueError:
+                safe = False
+            if safe:
+                links.append({'href': target.geturl()[:2000], 'text': inspect_and_sanitize_untrusted_text(re.sub(r'\s+', ' ', anchor)[:160])['sanitized_text']})
             if len(links) >= 40:
                 break
 
@@ -949,10 +985,23 @@ class FunctionalMaturityManager:
         cleaned_html = re.sub(r'</?(?:p|div|li|h[1-6]|br|tr|section|article)\b[^>]*>', '\n', cleaned_html, flags=re.IGNORECASE)
         plain = html_lib.unescape(re.sub(r'<[^>]+>', ' ', cleaned_html))
         paragraphs = [re.sub(r'[ \t]+', ' ', ln).strip() for ln in plain.splitlines()]
-        paragraphs = [p for p in paragraphs if len(p) >= 12]
+        paragraphs = [p for p in paragraphs if p and (len(p) >= 12 or input_format == 'page_context')]
         joined = '\n'.join(paragraphs[:80])
         san = inspect_and_sanitize_untrusted_text(joined)
         san_text = san['sanitized_text']
+        metadata = {key: inspect_and_sanitize_untrusted_text(value) for key, value in
+                    (('title', title), ('author', author), ('published_at', published_at))}
+        for key, item in metadata.items():
+            if item['injection_detected']:
+                item['sanitized_text'] = '' if key == 'title' else 'undetermined'
+        try:
+            canonical = urllib.parse.urlsplit(urllib.parse.urljoin(source_url, canonical_url))
+            if canonical.scheme not in ('http', 'https') or not canonical.hostname or canonical.username is not None or canonical.password is not None:
+                canonical_url = ''
+            else:
+                canonical_url = canonical.geturl()
+        except ValueError:
+            canonical_url = ''
 
         matched_evidence: list[str] = []
         if question:
@@ -963,16 +1012,19 @@ class FunctionalMaturityManager:
 
         return {
             'source_url': source_url,
+            'input_format': input_format,
+            'content_is_untrusted': True,
+            'observed_at_utc': _utc_iso(),
             'canonical_url': canonical_url,
-            'title': inspect_and_sanitize_untrusted_text(title)['sanitized_text'] if title else '',
-            'author': author,
-            'published_at': published_at,
+            'title': metadata['title']['sanitized_text'],
+            'author': metadata['author']['sanitized_text'],
+            'published_at': metadata['published_at']['sanitized_text'],
             'paragraph_count': len(paragraphs),
             'article_text': san_text[:16000],
             'links': links,
             'evidence_matches': matched_evidence[:10],
-            'injection_quarantined': san['injection_detected'],
-            'quarantined_patterns': san.get('matched_patterns', []),
+            'injection_quarantined': san['injection_detected'] or any(x['injection_detected'] for x in metadata.values()),
+            'quarantined_patterns': sorted(set(san.get('matched_patterns', []) + [p for x in metadata.values() for p in x.get('matched_patterns', [])])),
         }
 
     # ---- F-005: Authorized Local Video Analysis (Keyframes + Timestamps + Audio) ----

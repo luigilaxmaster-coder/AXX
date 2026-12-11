@@ -2813,6 +2813,7 @@ class EvolutionHTTP:
                 html=str(body.get('html') or ''),
                 source_url=str(body.get('source_url') or ''),
                 question=str(body.get('question') or ''),
+                page_context=body if 'text_excerpt' in body or 'selection' in body else None,
             )
             self.handler._send_json(200, res)
             return True
