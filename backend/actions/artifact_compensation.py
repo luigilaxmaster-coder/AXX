@@ -340,7 +340,7 @@ def load_source(db, workspace, source_operation_id):
     if not row:
         raise CompensationError('COMPENSATION_SOURCE_UNKNOWN')
     command = json.loads(row[1])
-    if row[0] != 'succeeded' or command.get('state') != 'succeeded' or command.get('command_id') != 'axx.artifact.write' or command.get('postconditions_passed') is not True:
+    if row[0] != 'succeeded' or command.get('state') != 'succeeded' or command.get('command_id') not in ('axx.artifact.write', 'axx.document.create') or command.get('postconditions_passed') is not True:
         raise CompensationError('COMPENSATION_CREATION_NOT_VERIFIED')
     action_id = 'cmd-' + hashlib.sha256(source_operation_id.encode()).hexdigest()
     action_row = db.execute('SELECT state,inputs_json,result_json FROM operations WHERE operation_id=?', (action_id,)).fetchone()
@@ -350,6 +350,22 @@ def load_source(db, workspace, source_operation_id):
     creation = (action.get('evidence') or {}).get('creation_receipt')
     path = (action.get('output') or {}).get('path')
     expected = (Path(workspace) / command['inputs']['path']).absolute()
+    if command['command_id'] == 'axx.document.create':
+        from .document_spec import document_spec_hash
+        if (inputs.get('document') != command['inputs'].get('document')
+                or 'content' in inputs or 'content' in command['inputs']
+                or (action.get('evidence') or {}).get('document_spec_sha256') != document_spec_hash(command['inputs'].get('document'))):
+            raise CompensationError('COMPENSATION_CREATION_NOT_VERIFIED')
+        # Documents may contain container timestamps. Bind the approved specification and
+        # the immutable creation receipt rather than regenerate different container bytes.
+        expected_sha = (action.get('output') or {}).get('sha256')
+        expected_bytes = (action.get('evidence') or {}).get('size')
+    else:
+        content = command['inputs'].get('content')
+        if not isinstance(content, str) or inputs.get('content') != content:
+            raise CompensationError('COMPENSATION_CREATION_NOT_VERIFIED')
+        expected_sha = hashlib.sha256(content.encode('utf-8')).hexdigest()
+        expected_bytes = len(content.encode('utf-8'))
     if (action_row[0] != 'succeeded' or action.get('state') != 'succeeded' or action.get('tool_name') != 'file_artifact_writer'
             or action.get('postconditions_passed') is not True or command.get('action_operation_id') != action_id
             or not isinstance(creation, dict) or creation.get('schema') != SCHEMA or creation.get('verified') is not True
@@ -358,8 +374,8 @@ def load_source(db, workspace, source_operation_id):
             or _path_key(creation.get('path', '')) != _path_key(expected) or inputs.get('path') != path
             or inputs.get('content') != command['inputs'].get('content')
             or creation.get('sha256') != (action.get('output') or {}).get('sha256')
-            or creation.get('sha256') != hashlib.sha256(command['inputs']['content'].encode('utf-8')).hexdigest()
-            or creation.get('bytes') != len(command['inputs']['content'].encode('utf-8'))
+            or creation.get('sha256') != expected_sha
+            or creation.get('bytes') != expected_bytes
             or (command.get('evidence') or {}).get('creation_receipt') != creation
             or command.get('output') != action.get('output')):
         raise CompensationError('COMPENSATION_OWNERSHIP_NOT_PROVEN')

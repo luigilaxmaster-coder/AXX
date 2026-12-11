@@ -232,7 +232,7 @@ class ActionExecutor:
 
         op_id = operation_id or str(uuid.uuid4())
         inputs = dict(inputs)
-        permitted = {'file_artifact_writer': {'path', 'content'}, 'system_telemetry': set(), 'process_state_inspector': {'pid'},
+        permitted = {'file_artifact_writer': {'path', 'content', 'document'}, 'system_telemetry': set(), 'process_state_inspector': {'pid'},
                      'artifact_quarantine': {'source_operation_id', 'source_receipt_hash', 'expected_revision'},
                      'artifact_restore': {'source_operation_id', 'source_receipt_hash', 'expected_revision'},
                      'blender_render_fixture': {'filename'}, 'desktop_open_url': {'url'}, 'desktop_open_app': {'app'},
@@ -286,7 +286,15 @@ class ActionExecutor:
                         'error': 'Target path is outside the authorized workspace or in a restricted system directory',
                         'duration_ms': 0, 'evidence': {}}
             inputs['path'] = str(candidate)
-            if not isinstance(inputs.get('content'), str) or len(inputs['content'].encode('utf-8')) > 1024 * 1024:
+            if 'document' in inputs:
+                if 'content' in inputs:
+                    raise ActionExecutionError('Document and raw text content are mutually exclusive')
+                from .document_spec import validate_document_spec
+                try:
+                    inputs['document'] = validate_document_spec(inputs['document'])
+                except ValueError as exc:
+                    raise ActionExecutionError(str(exc)) from exc
+            elif not isinstance(inputs.get('content'), str) or len(inputs['content'].encode('utf-8')) > 1024 * 1024:
                 raise ActionExecutionError('File content must be UTF-8 text within 1 MiB')
         if _expected_artifact is not None and (tool_name != 'file_artifact_writer' or tool is not get_tool(tool_name)
                 or (inputs.get('path'), getattr(tool, 'version', None)) != _expected_artifact):

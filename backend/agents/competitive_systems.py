@@ -309,6 +309,33 @@ def _build_pptx_bytes(slides: list[dict[str, Any]]) -> bytes:
     return buf.getvalue()
 
 
+def build_document_content(*, kind: str, title: str, sections: list[str] | None = None, rows: list[list[Any]] | None = None, slides: list[dict[str, Any]] | None = None) -> bytes:
+    norm_kind = kind.lower().lstrip('.')
+    secs = list(sections or [])
+    if norm_kind in ('md', 'markdown'):
+        content = (f'# {title}\n\n' + '\n\n'.join(secs) + '\n').encode('utf-8')
+    elif norm_kind == 'html':
+        body = ''.join(f'<p>{html_lib.escape(s)}</p>' for s in secs)
+        content = f'<!doctype html><html><head><meta charset="utf-8"><title>{html_lib.escape(title)}</title></head><body><h1>{html_lib.escape(title)}</h1>{body}</body></html>'.encode('utf-8')
+    elif norm_kind == 'csv':
+        sio = io.StringIO()
+        writer = csv.writer(sio)
+        for row in (rows or [[title]]):
+            writer.writerow(row)
+        content = sio.getvalue().encode('utf-8')
+    elif norm_kind == 'pdf':
+        content = _build_minimal_pdf(title, secs)
+    elif norm_kind == 'docx':
+        content = _build_docx_bytes(title, secs)
+    elif norm_kind == 'xlsx':
+        content = _build_xlsx_bytes(title, rows or [['Title'], [title]])
+    elif norm_kind == 'pptx':
+        content = _build_pptx_bytes(slides or [{'title': title, 'bullets': secs}])
+    else:
+        raise ValueError(f'Unsupported document format: {kind}')
+    return content
+
+
 class CompetitiveSystemsManager:
     """Cohesive manager for Chronos, Knowledge Fabric, Search, Meeting, Research, Data, Document, Goal, Skill Forge, Time Machine & Twin."""
 
@@ -959,33 +986,12 @@ class CompetitiveSystemsManager:
         allowed_roots: list[Path] | None = None,
     ) -> dict[str, Any]:
         target = _safe_resolve_under(output_path, allowed_roots or self.allowed_roots or None)
-        norm_kind = kind.lower().lstrip('.')
-        secs = list(sections or [])
-        if norm_kind in ('md', 'markdown'):
-            content = (f'# {title}\n\n' + '\n\n'.join(secs) + '\n').encode('utf-8')
-        elif norm_kind == 'html':
-            body = ''.join(f'<p>{html_lib.escape(s)}</p>' for s in secs)
-            content = f'<!doctype html><html><head><meta charset="utf-8"><title>{html_lib.escape(title)}</title></head><body><h1>{html_lib.escape(title)}</h1>{body}</body></html>'.encode('utf-8')
-        elif norm_kind == 'csv':
-            sio = io.StringIO()
-            writer = csv.writer(sio)
-            for row in (rows or [[title]]):
-                writer.writerow(row)
-            content = sio.getvalue().encode('utf-8')
-        elif norm_kind == 'pdf':
-            content = _build_minimal_pdf(title, secs)
-        elif norm_kind == 'docx':
-            content = _build_docx_bytes(title, secs)
-        elif norm_kind == 'xlsx':
-            content = _build_xlsx_bytes(title, rows or [['Title'], [title]])
-        elif norm_kind == 'pptx':
-            content = _build_pptx_bytes(slides or [{'title': title, 'bullets': secs}])
-        else:
-            raise ValueError(f'Unsupported document format: {kind}')
+        content = build_document_content(kind=kind, title=title, sections=sections, rows=rows, slides=slides)
         _atomic_write_bytes(target, content)
-        return self.verify_document(target, expected_kind=norm_kind)
+        return self.verify_document(target, expected_kind=kind.lower().lstrip('.'))
 
-    def verify_document(self, path: str | Path, *, expected_kind: str | None = None) -> dict[str, Any]:
+    @staticmethod
+    def verify_document(path: str | Path, *, expected_kind: str | None = None) -> dict[str, Any]:
         target = Path(path).resolve(strict=True)
         raw = target.read_bytes()
         sha = _sha256_bytes(raw)

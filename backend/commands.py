@@ -191,6 +191,14 @@ ADAPTERS = {
         'aliases': [], 'parameters': {'path': {'type': 'string', 'required': True, 'maxLength': 240,
                                              'description': 'Ruta relativa nueva dentro de artifacts, por ejemplo prueba.txt; no una ruta absoluta.'},
                                     'content': {'type': 'string', 'required': True, 'maxBytes': 65536}}},
+    'axx.document.create': {
+        'title': 'Crear documento', 'tool': 'file_artifact_writer', 'risk': 'workspace_write',
+        'description': 'Crea un documento nuevo con aprobación y recibo común; verifica formato, identidad y SHA256.',
+        'aliases': [], 'parameters': {
+            'path': {'type': 'string', 'required': True, 'maxLength': 240,
+                     'description': 'Ruta relativa nueva dentro de artifacts, con extensión del formato elegido.'},
+            'document': {'type': 'object', 'required': True,
+                         'description': 'Datos: kind (md/html/csv/pdf/docx/xlsx/pptx), title y opcionalmente sections, rows o slides. Sin scripts ni contenido ejecutable.'}}},
 }
 
 
@@ -273,7 +281,7 @@ class CommandService:
                 'source': {'kind': 'local_adapter'}, 'delivery': delivery_policy(adapter['tool'])}
             if command_id in compensation.COMMAND_ACTIONS and not compensation.native_available():
                 self.commands[command_id].update(execution_enabled=False, blocked_reason='Compensación nativa por identidad no disponible en esta plataforma')
-            if command_id == 'axx.artifact.write' and not compensation.native_available():
+            if command_id in ('axx.artifact.write', 'axx.document.create') and not compensation.native_available():
                 self.commands[command_id].update(execution_enabled=False, blocked_reason='La creación requiere una raíz protegida por handles Windows; no hay fallback inseguro por ruta')
         self.commands['axx.blender.fixture'] = {
             'id': 'axx.blender.fixture', 'title': 'Render de prueba en Blender', 'category': 'Axx local',
@@ -610,7 +618,14 @@ class CommandService:
                     from .actions.tools import artifact_path_error
                     if not Path(value).is_absolute() or artifact_path_error(value):
                         raise ValueError('Indica la ruta absoluta de un archivo local.')
-        if command_id == 'axx.artifact.write':
+        if command_id in ('axx.artifact.write', 'axx.document.create'):
+            if command_id == 'axx.document.create':
+                from .actions.document_spec import validate_document_spec
+                inputs['document'] = validate_document_spec(inputs['document'])
+                extension = Path(inputs['path']).suffix.lower().lstrip('.')
+                kind = inputs['document']['kind']
+                if extension != kind and {extension, kind} != {'md', 'markdown'}:
+                    raise ValueError('Document format must match the artifact extension')
             if compensation.reserved_path(inputs.get('path', '')):
                 raise ValueError('El espacio de cuarentena está reservado; elige otro destino')
             raw = inputs['path']
@@ -630,7 +645,7 @@ class CommandService:
         """Read the local artifact contract without opening a command operation."""
         from .actions.tools import get_tool
 
-        command_id = 'axx.artifact.write'
+        command_id = 'axx.document.create' if 'document' in inputs else 'axx.artifact.write'
         with self.lock:
             entry = self.commands.get(command_id, {})
             tool = get_tool(tool_name)
@@ -677,7 +692,7 @@ class CommandService:
 
     def review_task_action(self, tool_name: str, inputs: dict, *, command_id: str | None = None) -> dict:
         """Read the catalog contract and canonical resource targets for any registered adapter."""
-        if tool_name == 'file_artifact_writer' and command_id in (None, 'axx.artifact.write'):
+        if tool_name == 'file_artifact_writer' and command_id in (None, 'axx.artifact.write', 'axx.document.create'):
             return self.review_artifact_write(tool_name, inputs)
         from .actions.tools import get_tool
 

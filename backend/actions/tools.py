@@ -91,7 +91,7 @@ class FileArtifactTool(BaseTool):
     and asserts postconditions: file exists, byte length matches, sha256 matches.
     """
     name = "file_artifact_writer"
-    version = "1.2.0"
+    version = "1.3.0"
     description = "Writes a verified file artifact inside an authorized workspace folder"
 
     def verify_preconditions(self, inputs: dict) -> tuple[bool, str]:
@@ -104,9 +104,10 @@ class FileArtifactTool(BaseTool):
         from .artifact_compensation import reserved_path
         if reserved_path(path_str):
             return False, 'The artifact quarantine namespace is reserved'
-        content = inputs.get('content')
-        if not isinstance(content, (str, bytes)):
-            return False, "Input 'content' must be string or bytes"
+        try:
+            self._content(inputs)
+        except ValueError as exc:
+            return False, str(exc)
         target = Path(path_str).resolve()
         if target.exists():
             return False, 'The target already exists; choose a new artifact path'
@@ -133,6 +134,26 @@ class FileArtifactTool(BaseTool):
     def execute(self, inputs: dict) -> ToolResult:
         return self._execute_guarded(inputs, None)
 
+    @staticmethod
+    def _content(inputs: dict) -> bytes:
+        if 'document' in inputs:
+            if 'content' in inputs:
+                raise ValueError('Supply either content or a document specification')
+            from .document_spec import validate_document_spec
+            from backend.agents.competitive_systems import build_document_content
+            spec = validate_document_spec(inputs['document'])
+            extension = Path(inputs['path']).suffix.lower().lstrip('.')
+            if extension != spec['kind'] and {extension, spec['kind']} != {'md', 'markdown'}:
+                raise ValueError('Document format must match the artifact extension')
+            data = build_document_content(**spec)
+            if len(data) > 8 * 1024 * 1024:
+                raise ValueError('Rendered document exceeds 8 MiB')
+            return data
+        content = inputs.get('content')
+        if not isinstance(content, (str, bytes)):
+            raise ValueError("Input 'content' must be string or bytes")
+        return content.encode('utf-8') if isinstance(content, str) else content
+
     def execute_in_workspace(self, inputs: dict, workspace_root: Path) -> ToolResult:
         return self._execute_guarded(inputs, workspace_root)
 
@@ -148,8 +169,7 @@ class FileArtifactTool(BaseTool):
 
     def _execute_protected(self, inputs: dict) -> ToolResult:
         target = Path(inputs['path']).resolve()
-        raw_data = inputs['content']
-        data_bytes = raw_data.encode('utf-8') if isinstance(raw_data, str) else raw_data
+        data_bytes = self._content(inputs)
         
         try:
             # Recheck after preconditions and create exclusively: an existing
@@ -169,10 +189,14 @@ class FileArtifactTool(BaseTool):
                 os.fsync(artifact.fileno())
                 from .artifact_compensation import creation_from_descriptor
                 creation = creation_from_descriptor(artifact.fileno(), target, computed_hash, len(data_bytes))
+            document_evidence = {}
+            if 'document' in inputs:
+                from .document_spec import document_spec_hash
+                document_evidence['document_spec_sha256'] = document_spec_hash(inputs['document'])
             return ToolResult(
                 success=True,
                 output={'path': str(target), 'bytes_written': len(data_bytes), 'sha256': computed_hash},
-                evidence={'path': str(target), 'sha256': computed_hash, 'size': len(data_bytes),
+                evidence={'path': str(target), 'sha256': computed_hash, 'size': len(data_bytes), **document_evidence,
                           **({'creation_receipt': creation} if creation else {})}
             )
         except Exception as e:
@@ -206,6 +230,18 @@ class FileArtifactTool(BaseTool):
                 return False, 'Creation identity could not be verified; compensation is unavailable'
             creation.update(identity=identity, verified=True)
 
+        if 'document' in inputs:
+            from backend.agents.competitive_systems import CompetitiveSystemsManager
+            try:
+                parsed = CompetitiveSystemsManager.verify_document(target, expected_kind=inputs['document']['kind'])
+                if parsed['sha256'] != actual_hash:
+                    result.evidence['effect_uncertain'] = True
+                    return False, 'Document changed during independent format verification'
+                result.output.update(kind=parsed['kind'], verification=parsed['verification'], bytes=parsed['bytes'])
+            except Exception:
+                # The write may already exist. A failed parser is uncertainty, never a retry signal.
+                result.evidence['effect_uncertain'] = True
+                return False, 'Document format could not be independently verified'
         return True, "Postconditions verified: File exists, size and SHA256 match perfectly"
 
 def _cpu_percent(interval: float = 0.25):
