@@ -2490,6 +2490,66 @@
         "Startup and snapshot only: not panel interaction acceptance, full aesthetic approval, leak or sustained-performance acceptance",
         "Native UI engine is original protected identity; new navigation behavior verified separately by source renderer fixtures"
       ]
+    },
+    {
+      "id": "GENESIS-NEXUS-CAUSAL-CONSUMERS",
+      "commit": "c870c9f5d789081aef229f0ecf5a6d798a93f1b5",
+      "status": "PASS",
+      "level": "LOCAL_CONSUMERS_AND_REAL_ARTIFACTS",
+      "counts": {
+        "ran": 15
+      },
+      "log_ref": "build/nexus-gpt62/nexus-causal-consumers.log",
+      "log_sha256": "de5fe86ae1526bee2a0fc1fe7611bd9233ef30f1538dc59a62e90c6b36ed2fc0",
+      "limitations": "Counts overlap. UI uses actual renderer, private Native IPC fixture forwarding reminders to a real authenticated backend; no installed AXX or physical mobile claim. PowerPoint validates original preservation, reopen and PDF, not aesthetic layout."
+    },
+    {
+      "id": "GENESIS-NEXUS-REVISION-ATOMIC",
+      "commit": "38b5b0282b2c19e63d3fb1bd942dc87f2349cb27",
+      "status": "PASS",
+      "level": "LOCAL_REVOCATION_AND_REVISION",
+      "counts": {
+        "ran": 2
+      },
+      "log_ref": "build/nexus-gpt62/nexus-revision-atomic.log",
+      "log_sha256": "bc86ead1c08e3d2095a4a82bff4af36d2776a962066af4c6d67029b68ec6f1c5",
+      "limitations": "Counts overlap. UI uses actual renderer, private Native IPC fixture forwarding reminders to a real authenticated backend; no installed AXX or physical mobile claim. PowerPoint validates original preservation, reopen and PDF, not aesthetic layout."
+    },
+    {
+      "id": "GENESIS-LOCAL-REMINDER-CAPABILITY",
+      "commit": "38b5b0282b2c19e63d3fb1bd942dc87f2349cb27",
+      "status": "PASS",
+      "level": "ACTUAL_UI_HTTP_SQLITE_SCHEDULER_EVENTHUB_ATTENTION",
+      "counts": {
+        "ran": 8
+      },
+      "log_ref": "build/nexus-gpt62/local-reminder-capability-checkpoint.log",
+      "log_sha256": "b7e1557d11a1ac6fcbded4e79046adba2254ff9dc3878ff24d200cbb712741c0",
+      "limitations": "Counts overlap. UI uses actual renderer, private Native IPC fixture forwarding reminders to a real authenticated backend; no installed AXX or physical mobile claim. PowerPoint validates original preservation, reopen and PDF, not aesthetic layout."
+    },
+    {
+      "id": "GENESIS-PPT-NATIVE-REFERENCE",
+      "commit": "38b5b0282b2c19e63d3fb1bd942dc87f2349cb27",
+      "status": "PASS",
+      "level": "NATIVE_PRIVATE_POWERPOINT_COPY_AND_PDF_READBACK",
+      "counts": {
+        "ran": 1
+      },
+      "log_ref": "build/nexus-gpt62/powerpoint-reference-proof-final.log",
+      "log_sha256": "a8db5f7c8d484db3ee63f5f3b179c101906c2bb945522fcbe4a17b02499558ef",
+      "limitations": "Counts overlap. UI uses actual renderer, private Native IPC fixture forwarding reminders to a real authenticated backend; no installed AXX or physical mobile claim. PowerPoint validates original preservation, reopen and PDF, not aesthetic layout."
+    },
+    {
+      "id": "GENESIS-UNIFIED-PERSONALIZE",
+      "commit": "38b5b0282b2c19e63d3fb1bd942dc87f2349cb27",
+      "status": "PASS",
+      "level": "REAL_RENDERER_PRIVATE_NATIVE_FIXTURE",
+      "counts": {
+        "checks": 21
+      },
+      "log_ref": "build/nexus-gpt62/unified-personalize-checkpoint.log",
+      "log_sha256": "c96a534c703c10cd8e8ea5cbe7422f088effb278c2c1aedc81e019a4c08b5f48",
+      "limitations": "Single Personalizar entry and five owner tabs, no aliases in explorer; Code Studio canonical route opens without toggling closed. No integral Apple-grade or physical claim."
     }
   ]
 }

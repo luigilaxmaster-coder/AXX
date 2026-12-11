@@ -1,0 +1,28 @@
+{
+  "source_commit": "38b5b0282b2c19e63d3fb1bd942dc87f2349cb27",
+  "result": "PASS_LOCAL_INTEGRATION",
+  "requirement": "F-021",
+  "workflow": [
+    "Actual UI form and explicit reviewed approval",
+    "Authenticated backend to common CommandService and ActionExecutor",
+    "Independent SQLite readback with explicit timezone and calendar conflict",
+    "Existing routine scheduler, no new worker",
+    "Transactional EventHub outbox; publication interruption recovered",
+    "Single claim admission prevents earlier cancellation and duplicate claim",
+    "Real Companion notification visible in Activity; persisted ack",
+    "UI cancel through same command authority; forgotten contexts retired"
+  ],
+  "tests_ref": "GENESIS-LOCAL-REMINDER-CAPABILITY",
+  "native_ipc_fixture_scope": "Only IPC transport and unrelated services; reminder HTTP, scheduler, database, EventHub and UI notification consumer are real",
+  "delivery_scope": "Local AXX attention only; no OS push, external calendar, installed UI or phone delivery claim",
+  "file_hashes": {
+    "backend/actions/local_reminders.py": "9463440a884a3b4959c0f2f0354098a0c1b6b5099cdd85d1bc2d8bdc3ffa4757",
+    "backend/agents/maturity_engines.py": "a5b882296e84342d2df2127734a095b6fe9b7714ed0d37d8775090e81884dd96",
+    "backend/agents/routines.py": "940c00cefa31b75bc8e3aa21918c83055f55047e8d7004d40e8b8046eb80bbb3",
+    "backend/agents/events.py": "765da99eec6ffe0b4f4a52c6b2b18716e03886bb9188edf9b740f6c4ab7fa3fb",
+    "1.AXX/scripts/local-reminders.js": "f3213fabe05ec74a5a7070ef7db9ce6c59c39357a334416073db944dc3c2bac6"
+  },
+  "screenshot_ref": "build/nexus-gpt62/local-reminder-visual/reminder-real-inbox.png",
+  "screenshot_sha256": "899cf74ec884f61ede3d8f354e49cbc8a6ed99af65beb4e6cc27aa9f32f307a0",
+  "remaining_release_gate": "Affected candidates require grouped rebuild; d403fbf artifacts remain historical."
+}

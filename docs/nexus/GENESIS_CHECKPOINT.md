@@ -1,3 +1,13 @@
+## Consumidores reales, procedencia y recordatorios · 11 de diciembre de 2026
+
+- HEAD código `38b5b02`. Commits c870c9f (proveniencia/receipts/admisión de command:*),783356c (Personalizar único/Code Studio),38b5b02 (recordatorios end-to-end y revisión sin planes huérfanos).
+- F-021 pasa a VERIFIED_INTEGRATION por workflow real: UI → HTTP autenticado → CommandService/ActionExecutor → scheduler existente → EventHub/outbox → claim → notificación Companion visible → ack; cancelar y zona/readback/calendario comprobados. Ocho pruebas finales PASS sobre fuente fija, incluyendo consumidor Nexus HTTP. No es aceptación instalada/física ni calendario externo.
+- Nexus15 PASS, revisión atómica2 PASS (se solapan); historial genérico no es causalidad, dataflow sólo de secciones realmente consumidas y efectos respaldados por receipt. I-022 permanece parcial por conectores/creatividad y otros caminos directos.
+- Personalizar21 PASS: una entrada, cinco pestañas originales; Code Studio se abre por ruta canónica y no se cierra al reseleccionarlo. Baselines intactos; Apple-grade integral pendiente.
+- PowerPoint privado1 PASS con reapertura/exportación PDF/original preservado y sin procesos residuales; error inicial de nombre de clase excluido. S-010 recupera evidencia equivalente; F-056 no se promueve por layout.
+- Inventario256 intacto:89 VERIFIED_INTEGRATION/164 PARTIAL/3 UNSUPPORTED. Referencias56 revisadas/32 pendientes. Handoff estructural no sustituye evidencia. Backlog/mapa/matrices actualizados; Goal ACTIVE, no finalizado.
+- Último candidato aún d403fbf, histórico. Lote fuente38b5b02 requiere build agrupado y Companion. Si se inician, mantener código fijo, recuperar logs/procesos antes de relanzar. Próxima capacidad F-010 y autoridad I-022 pendiente; durante build avanzar revisión focalizada de32 referencias, sin reauditoría general.
+
 ## Arranque nativo recuperado · 11 de diciembre de 2026
 
 - Candidato `d403fbf` inició en perfil aislado cuando ya no existía instancia Axx activa. Ventana y backend listos: 21,405.8ms, 60.39MB de working set, 491 handles, 0 consolas propias, 0 errores UIA. Proceso candidato y descendientes cerrados; no se modificó ni cerró instalación estable. Recibo genesis-experience-batch-native.json.

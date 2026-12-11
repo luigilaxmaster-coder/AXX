@@ -44,8 +44,8 @@
   ],
   "summary": {
     "total_requirements": 256,
-    "verified_integration": 88,
-    "partial": 165,
+    "verified_integration": 89,
+    "partial": 164,
     "missing": 0,
     "unsupported": 3,
     "unassessed": 0,
@@ -53,7 +53,7 @@
     "all_internal_automatable_gaps_closed": false,
     "blocker_category_breakdown": {
       "MODEL_ASSET_REQUIRED": 4,
-      "INTERNAL_INTEGRATION_REQUIRED": 30,
+      "INTERNAL_INTEGRATION_REQUIRED": 29,
       "PHYSICAL_DEVICE_REQUIRED": 29,
       "EXTERNAL_AUTH_REQUIRED": 77,
       "INTERNAL_IMPLEMENTATION_REQUIRED": 9,
@@ -739,47 +739,6 @@
       ],
       "next_executable_action": "Run F-020 (`Planificar el día`) end-to-end using authenticated owner SaaS data sources.",
       "inherited_internal_code_status": "COMPLETE"
-    },
-    {
-      "requirement_id": "F-021",
-      "group": "planificacion",
-      "title": "Gestionar calendario y recordatorios",
-      "acceptance_surface": "AXX Core",
-      "overall_status": "PARTIAL",
-      "status": "PARTIAL",
-      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
-      "transport_stage_status": "VERIFIED_INTEGRATION",
-      "acquisition_stage_status": "VERIFIED_INTEGRATION",
-      "processing_stage_status": "VERIFIED_INTEGRATION",
-      "internal_code_status": "PARTIAL",
-      "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
-      "runtime_wiring_status": "WIRED",
-      "local_verification_status": "PASS",
-      "hardware_acceptance_status": "PASSED_ON_HOST",
-      "existing_code": [
-        "1.AXX/Axx.html",
-        "backend/agents/maturity_engines.py",
-        "backend/agents/http_api.py"
-      ],
-      "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_maturity_missing_22.py",
-      "functional_gap": "Calendario usa SQLite y readback con aprobación explícita. El recordatorio no tiene consumidor productivo ni entrega del scheduler demostrados.",
-      "pending_test": "None",
-      "concrete_external_dependency": "None",
-      "automatable_alternative": "N/A",
-      "blocker_evidence": "Verified on host.",
-      "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
-      "original_acceptance_criteria": "Evento y recordatorio de ensayo con zona horaria, permisos y readback.",
-      "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": null,
-      "test_commands": [],
-      "evidence_refs": [
-        "NEXUS-MATURITY-SUITE-20261208"
-      ],
-      "unsupported_evidence_refs_at_baseline": [
-        "G0-MATRIX-SURVEY-20261208"
-      ],
-      "next_executable_action": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
     },
     {
       "requirement_id": "F-023",
@@ -5648,7 +5607,7 @@
         "backend/server.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "doc.studio usa axx.document.create, CommandService y ActionExecutor existentes con ownership y admisión SQLite atómica de plan/revisión/hash/contexto, cancelación y caducidad. UNKNOWN no se repite; revocación posterior conserva recibo conocido. I-022 permanece PARTIAL: otras familias de mutación aún requieren la misma convergencia (por ejemplo Time Machine).",
+      "demonstrated_behavior": "Documentos y todos los command:* de Nexus validan propietario/revisión/contexto en admisión SQL común; recordatorios usan el mismo CommandService/ActionExecutor y EventHub. No se declara autoridad total: conectores, Creative Studio y otros caminos directos siguen pendientes de convergencia.",
       "functional_gap": "Admisión de Acts y executor común conservan pruebas previas. Nexus doc.studio crea un archivo con CommandService presente sin llamar prepare ni execute. Sus efectos directos no están en el mismo journal/fencing y postcondiciones independientes.",
       "pending_test": "Adaptar los efectos de documentos al CommandService/ActionExecutor existente, enlazando contexto, cancelación, postcondición y UNKNOWN. Auditar las demás familias con escrituras directas.",
       "concrete_external_dependency": "None",
@@ -5673,7 +5632,9 @@
         "GENESIS-DOCUMENT-COMMON-AUTHORITY",
         "GENESIS-NEXUS-NO-MODEL-APPROVAL",
         "GENESIS-NEXUS-DOCUMENT-ADMISSION",
-        "GENESIS-DOCUMENT-UNIFIED-REGRESSION"
+        "GENESIS-DOCUMENT-UNIFIED-REGRESSION",
+        "GENESIS-NEXUS-CAUSAL-CONSUMERS",
+        "GENESIS-LOCAL-REMINDER-CAPABILITY"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
@@ -8283,26 +8244,26 @@
       "group": "planificacion",
       "title": "Gestionar calendario y recordatorios",
       "acceptance_surface": "AXX Core",
-      "overall_status": "PARTIAL",
-      "status": "PARTIAL",
-      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
+      "overall_status": "VERIFIED_INTEGRATION",
+      "status": "VERIFIED_INTEGRATION",
+      "blocker_category": "NONE",
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
-      "internal_code_status": "PARTIAL",
+      "internal_code_status": "COMPLETE",
       "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
       "runtime_wiring_status": "WIRED",
-      "local_verification_status": "PASS",
-      "hardware_acceptance_status": "PASSED_ON_HOST",
+      "local_verification_status": "PASS_ACTUAL_LOCAL_UI_WORKFLOW",
+      "hardware_acceptance_status": "SEPARATE_INSTALLED_UI_NOT_CLAIMED",
       "existing_code": [
         "1.AXX/Axx.html",
         "backend/agents/maturity_engines.py",
         "backend/agents/http_api.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_maturity_missing_22.py",
-      "functional_gap": "Calendario usa SQLite y readback con aprobación explícita. El recordatorio no tiene consumidor productivo ni entrega del scheduler demostrados.",
-      "pending_test": "None",
+      "demonstrated_behavior": "Workflow local completo: formulario real, aprobación, CommandService/ActionExecutor comunes, readback y zona explícita, scheduler existente, EventHub outbox, reclamación exclusiva y aviso visible en Actividad con ack. Cancelación y olvido comprobados; no se atribuye entrega física ni calendario externo.",
+      "functional_gap": "None for the local scheduling criterion; external providers remain optional.",
+      "pending_test": "Grouped candidate build and release/native gates remain separate.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
@@ -8312,7 +8273,8 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "NEXUS-MATURITY-SUITE-20261208"
+        "GENESIS-LOCAL-REMINDER-CAPABILITY",
+        "docs/nexus-audit/evidence/genesis-local-reminder-workflow.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
@@ -12906,7 +12868,7 @@
         "backend/agents/http_api.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "backend/tests/test_multiagent_orchestration.py; backend/tests/test_anticipation.py::test_causal_chain_stops_after_one_verification_and_never_loops; backend/tests/test_performance_anomaly_strategy.py; backend/tests/test_nexus_cognitive_runtime.py; backend/tests/test_competitive_capabilities.py; backend/tests/test_cross_domain_workflows_ag.py",
+      "demonstrated_behavior": "Nexus distingue secuencia observada, dependencia de datos realmente consumidos y efecto con recibo independiente del executor. Booleanos de productor y evidencia histórica genérica no prueban causalidad; revisión conserva contratos/resultados reales y exige reconciliar cambios. Ruta HTTP autenticada comprobada. No infiere causalidad general del mundo.",
       "functional_gap": "Packaged desktop WebView2 and physical Android device UI walkthroughs remain separate acceptance gates.",
       "pending_test": "None",
       "concrete_external_dependency": "None",
@@ -12918,7 +12880,9 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-NEXUS-CAUSAL-CONSUMERS",
+        "GENESIS-NEXUS-REVISION-ATOMIC",
+        "GENESIS-LOCAL-REMINDER-CAPABILITY",
         "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "unsupported_evidence_refs_at_baseline": [
@@ -13953,7 +13917,7 @@
         "backend/agents/competitive_systems.py#CompetitiveSystemsManager.create_and_verify_document"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime / CommandService / UI suites",
-      "demonstrated_behavior": "backend/tests/test_office_workflows.py; backend/tests/test_powerpoint_workflow.py; backend/tests/test_converter.py; backend/tests/test_artifact_verification.py; backend/tests/test_nexus_cognitive_runtime.py; backend/tests/test_cross_domain_workflows_ag.py; backend/tests/test_competitive_capabilities.py",
+      "demonstrated_behavior": "Siete formatos se crean y validan por parser/journal; evidencia nativa Word/Excel previa conservada y PowerPoint privado ahora reabre copia, exporta PDF y preserva original. Recupera formato/exportación/render local; no acredita diseño profesional, F-056 permanece parcial.",
       "functional_gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
       "pending_test": "None",
       "concrete_external_dependency": "None",
@@ -13965,7 +13929,10 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-PPT-NATIVE-REFERENCE",
+        "GENESIS-DOCUMENT-COMMON-AUTHORITY",
+        "GENESIS-NEXUS-DOCUMENT-ADMISSION",
+        "GENESIS-DOCUMENT-BATCH-PACKAGED-BACKEND",
         "NEXUS-FULLSCOPE-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
@@ -16246,7 +16213,7 @@
         "backend/server.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "doc.studio usa axx.document.create, CommandService y ActionExecutor existentes con ownership y admisión SQLite atómica de plan/revisión/hash/contexto, cancelación y caducidad. UNKNOWN no se repite; revocación posterior conserva recibo conocido. I-022 permanece PARTIAL: otras familias de mutación aún requieren la misma convergencia (por ejemplo Time Machine).",
+      "demonstrated_behavior": "Documentos y todos los command:* de Nexus validan propietario/revisión/contexto en admisión SQL común; recordatorios usan el mismo CommandService/ActionExecutor y EventHub. No se declara autoridad total: conectores, Creative Studio y otros caminos directos siguen pendientes de convergencia.",
       "functional_gap": "Admisión de Acts y executor común conservan pruebas previas. Nexus doc.studio crea un archivo con CommandService presente sin llamar prepare ni execute. Sus efectos directos no están en el mismo journal/fencing y postcondiciones independientes.",
       "pending_test": "Adaptar los efectos de documentos al CommandService/ActionExecutor existente, enlazando contexto, cancelación, postcondición y UNKNOWN. Auditar las demás familias con escrituras directas.",
       "concrete_external_dependency": "None",
@@ -16271,7 +16238,9 @@
         "GENESIS-DOCUMENT-COMMON-AUTHORITY",
         "GENESIS-NEXUS-NO-MODEL-APPROVAL",
         "GENESIS-NEXUS-DOCUMENT-ADMISSION",
-        "GENESIS-DOCUMENT-UNIFIED-REGRESSION"
+        "GENESIS-DOCUMENT-UNIFIED-REGRESSION",
+        "GENESIS-NEXUS-CAUSAL-CONSUMERS",
+        "GENESIS-LOCAL-REMINDER-CAPABILITY"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",

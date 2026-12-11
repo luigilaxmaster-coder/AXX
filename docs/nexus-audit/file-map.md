@@ -26,3 +26,10 @@ El catálogo llama a `CommandService` y después a `ActionExecutor`. La ruta HTT
 - `commands.ADAPTERS[axx.document.create]` → `ActionExecutor` → `FileArtifactTool` 1.3. Misma raíz protegida, journal, identidad exclusiva y compensación. No hay escritor o executor paralelo nuevo.
 - `backend/connect/chat_tools.py`: el modelo no recibe ni concede approved_steps; la política de Nexus se reevalúa para planes guardados. Pruebas en `test_document_command_authority.py` y `test_nexus_cognitive_runtime.py`.
 - La ruta `NexusCognitiveRuntime._dispatch_family_step/doc.studio` aún escribe por el helper legado cuando la aprobación es humana. I-022 sigue PARTIAL. Conectar esa ruta con TaskGraph y su admisión final compartida.
+
+## Lote de consumidores locales · 11 de diciembre de 2026
+
+- `backend/actions/local_reminders.py` adapta create/cancel al executor existente, con contrato de preparación y readback; misma tabla nexus_reminders, sin memoria o scheduler paralelo.
+- `maturity_engines.tick_reminders` se invoca desde el scheduler de routines; outbox EventHub atómico y claim exclusivo/ack para atención local. `local-reminders.js` usa el formulario, contexto de chat y notificaciones Companion existentes.
+- `nexus_runtime` conserva receipts en el journal del plan, separa secuencia/dataflow/efecto y usa admisión atómica en command:*. Forget limpia receipts y recordatorios.
+- `experience-shell.js` ofrece Personalizar único, conserva aliases guardados y usa la ruta canónica codestudio.

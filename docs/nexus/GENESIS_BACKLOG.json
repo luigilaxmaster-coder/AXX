@@ -1042,11 +1042,43 @@
         "GPT62-CLAIM-LIVE"
       ],
       "remaining": "Post-claim cancellation and legacy paths have distinct acceptance."
+    },
+    {
+      "id": "GENESIS-LOCAL-REMINDER-CONSUMER",
+      "state": "DONE_LOCAL_INTEGRATION",
+      "requirements": [
+        "F-021"
+      ],
+      "effect": "Workflow local completo: formulario real, aprobación, CommandService/ActionExecutor comunes, readback y zona explícita, scheduler existente, EventHub outbox, reclamación exclusiva y aviso visible en Actividad con ack. Cancelación y olvido comprobados; no se atribuye entrega física ni calendario externo.",
+      "evidence": [
+        "GENESIS-LOCAL-REMINDER-CAPABILITY"
+      ]
+    },
+    {
+      "id": "GENESIS-CAUSAL-PROVENANCE",
+      "state": "DONE_SCOPED",
+      "requirements": [
+        "K-007",
+        "I-022"
+      ],
+      "effect": "Sequence/dataflow/effect journal distinctions and context-owned command admission. I-022 remains partial.",
+      "evidence": [
+        "GENESIS-NEXUS-CAUSAL-CONSUMERS"
+      ]
+    },
+    {
+      "id": "GENESIS-UNIFIED-PERSONALIZE",
+      "state": "DONE_SCOPED",
+      "requirements": [],
+      "effect": "One canonical Personalizar; idempotent Code Studio route. Integral Apple-grade design remains pending.",
+      "evidence": [
+        "GENESIS-UNIFIED-PERSONALIZE"
+      ]
     }
   ],
   "final_closure_summary": {
-    "verified_integration": 93,
-    "partial": 160,
+    "verified_integration": 89,
+    "partial": 164,
     "missing": 0,
     "unsupported": 3,
     "unassessed": 0,

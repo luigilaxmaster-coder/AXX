@@ -8,8 +8,8 @@
       "UNSUPPORTED": 3
     },
     "updated_status_counts": {
-      "VERIFIED_INTEGRATION": 88,
-      "PARTIAL": 165,
+      "VERIFIED_INTEGRATION": 89,
+      "PARTIAL": 164,
       "UNSUPPORTED": 3
     },
     "individually_reviewed": 20,
@@ -33,11 +33,11 @@
       "NEXUS-CONNECTORS-54-20261208"
     ],
     "reference_review_complete": false,
-    "latest_code_checkpoint": "5d03011eb83d791aac0bab0c3effbf4475a7533a",
+    "latest_code_checkpoint": "38b5b0282b2c19e63d3fb1bd942dc87f2349cb27",
     "reference_review_progress": {
       "original_reference_rows": 88,
-      "adjudicated": 54,
-      "pending": 34
+      "adjudicated": 56,
+      "pending": 32
     },
     "reviewed_reference_repair": {
       "adjudicated_rows": 47,
@@ -739,8 +739,8 @@
       "id": "F-021",
       "original_acceptance": "Evento y recordatorio de ensayo con zona horaria, permisos y readback.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "PARTIAL",
-      "review_level": "INDIVIDUAL_REVIEW",
+      "assessed_status": "VERIFIED_INTEGRATION",
+      "review_level": "NORMAL_LOCAL_CONSUMER_VERIFIED",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208"
       ],
@@ -758,14 +758,24 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "BEHAVIOR_GAP_FOUND",
-        "finding": "Calendario usa SQLite y readback con aprobación explícita. El recordatorio no tiene consumidor productivo ni entrega del scheduler demostrados.",
-        "retired_unresolved_refs": [
-          "G0-MATRIX-SURVEY-20261208"
-        ],
+        "state": "SCOPED_EQUIVALENT_RECOVERED",
+        "criterion": "Evento y recordatorio de ensayo con zona horaria, permisos y readback.",
+        "review_commit": "38b5b0282b2c19e63d3fb1bd942dc87f2349cb27",
+        "real_integration": "Workflow local completo: formulario real, aprobación, CommandService/ActionExecutor comunes, readback y zona explícita, scheduler existente, EventHub outbox, reclamación exclusiva y aviso visible en Actividad con ack. Cancelación y olvido comprobados; no se atribuye entrega física ni calendario externo.",
         "available_evidence": [
-          "NEXUS-MATURITY-SUITE-20261208"
-        ]
+          "GENESIS-LOCAL-REMINDER-CAPABILITY",
+          "docs/nexus-audit/evidence/genesis-local-reminder-workflow.json"
+        ],
+        "previous_adjudication": {
+          "state": "BEHAVIOR_GAP_FOUND",
+          "finding": "Calendario usa SQLite y readback con aprobación explícita. El recordatorio no tiene consumidor productivo ni entrega del scheduler demostrados.",
+          "retired_unresolved_refs": [
+            "G0-MATRIX-SURVEY-20261208"
+          ],
+          "available_evidence": [
+            "NEXUS-MATURITY-SUITE-20261208"
+          ]
+        }
       }
     },
     {
@@ -4120,7 +4130,7 @@
       "original_acceptance": "Distingue correlación, secuencia y causalidad demostrada.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDEPENDENT_CONSUMER_AND_NATIVE_REFERENCE_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
@@ -4148,8 +4158,30 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "SCOPED_EQUIVALENT_RECOVERED",
+        "criterion": "Distingue correlación, secuencia y causalidad demostrada.",
+        "existing_code": [
+          "backend/agents/events.py",
+          "backend/agents/task_graph.py",
+          "backend/anticipation.py",
+          "backend/agents/evolution_engine.py",
+          "backend/agents/performance_anomaly_strategy.py",
+          "backend/agents/nexus_runtime.py",
+          "backend/agents/competitive_systems.py",
+          "backend/agents/http_api.py"
+        ],
+        "real_integration": "Nexus distingue secuencia observada, dependencia de datos realmente consumidos y efecto con recibo independiente del executor. Booleanos de productor y evidencia histórica genérica no prueban causalidad; revisión conserva contratos/resultados reales y exige reconciliar cambios. Ruta HTTP autenticada comprobada. No infiere causalidad general del mundo.",
+        "available_evidence": [
+          "GENESIS-NEXUS-CAUSAL-CONSUMERS",
+          "GENESIS-NEXUS-REVISION-ATOMIC",
+          "GENESIS-LOCAL-REMINDER-CAPABILITY",
+          "NEXUS-FULLSCOPE-SUITE-20261208"
+        ],
+        "retired_unresolved_refs": [
+          "G0-MATRIX-SURVEY-20261208"
+        ],
+        "review_commit": "38b5b0282b2c19e63d3fb1bd942dc87f2349cb27",
+        "remaining_action": "Release/native UX and semantic/aesthetic quality remain separate criteria."
       }
     },
     {
@@ -4861,7 +4893,7 @@
       "original_acceptance": "DOCX/PDF/XLSX/PPTX/CSV/HTML/Markdown; exportación, render y validación.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDEPENDENT_CONSUMER_AND_NATIVE_REFERENCE_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-FULLSCOPE-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
@@ -4894,8 +4926,35 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "SCOPED_EQUIVALENT_RECOVERED",
+        "criterion": "DOCX/PDF/XLSX/PPTX/CSV/HTML/Markdown; exportación, render y validación.",
+        "existing_code": [
+          "backend/actions/office_workflows.py",
+          "backend/actions/powerpoint_workflow.py",
+          "backend/converter.py",
+          "backend/actions/artifact_verification.py",
+          "backend/actions/ifc_inventory.py",
+          "backend/actions/browser_download.py",
+          "backend/actions/browser_pdf.py",
+          "1.AXX/Axx.html",
+          "backend/agents/nexus_runtime.py",
+          "backend/agents/competitive_systems.py",
+          "backend/agents/competitive_systems.py#CompetitiveSystemsManager.create_and_verify_document"
+        ],
+        "real_integration": "Siete formatos se crean y validan por parser/journal; evidencia nativa Word/Excel previa conservada y PowerPoint privado ahora reabre copia, exporta PDF y preserva original. Recupera formato/exportación/render local; no acredita diseño profesional, F-056 permanece parcial.",
+        "available_evidence": [
+          "GENESIS-PPT-NATIVE-REFERENCE",
+          "GENESIS-DOCUMENT-COMMON-AUTHORITY",
+          "GENESIS-NEXUS-DOCUMENT-ADMISSION",
+          "GENESIS-DOCUMENT-BATCH-PACKAGED-BACKEND",
+          "NEXUS-FULLSCOPE-SUITE-20261208",
+          "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        ],
+        "retired_unresolved_refs": [
+          "G0-MATRIX-SURVEY-20261208"
+        ],
+        "review_commit": "38b5b0282b2c19e63d3fb1bd942dc87f2349cb27",
+        "remaining_action": "Release/native UX and semantic/aesthetic quality remain separate criteria."
       }
     },
     {

@@ -2,9 +2,9 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-10T14:33:52+00:00",
-  "summary": "Revisión independiente activa. {'VERIFIED_INTEGRATION': 88, 'PARTIAL': 165, 'UNSUPPORTED': 3}. doc.studio convergente; persistir brechas semánticas y visuales reales.",
+  "summary": "Revisión y ejecución independientes activas. {'VERIFIED_INTEGRATION': 89, 'PARTIAL': 164, 'UNSUPPORTED': 3}. F-021 acreditado por workflow local completo; Genesis no finalizado.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Continuar desde fuente actual sin reiniciar: 34 referencias pendientes; F-010/F-021 y K-007 viables; diseño integral con propuestas aparte cuando afecte baselines. Candidato d403fbf verificado y archivado; no asumir aceptación nativa ni física.",
+  "next_action": "Compilación agrupada del lote actual en fuente fija; mientras corre, revisar las 32 referencias pendientes sin editar producción. Luego F-010 (lectura autorizada de inbox/sent, hilos y borrador normal) e I-022 restante, Sculta/CUA/Magic Pen y capacidades mayores. No repetir evidencia d403fbf ni gates ya aprobados.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -625,20 +625,26 @@
     },
     {
       "id": "F-021",
-      "status": "PARTIAL",
+      "status": "VERIFIED_INTEGRATION",
       "code_refs": [
         "1.AXX/Axx.html",
         "backend/agents/maturity_engines.py",
-        "backend/agents/http_api.py"
+        "backend/agents/http_api.py",
+        "backend/actions/local_reminders.py",
+        "backend/agents/routines.py",
+        "backend/agents/events.py",
+        "1.AXX/scripts/local-reminders.js"
       ],
       "test_refs": [
-        "backend/tests/test_maturity_missing_22.py"
+        "backend/tests/test_maturity_missing_22.py",
+        "backend/tests/test_local_reminder_workflow.py"
       ],
       "evidence_refs": [
-        "NEXUS-MATURITY-SUITE-20261208"
+        "GENESIS-LOCAL-REMINDER-CAPABILITY",
+        "docs/nexus-audit/evidence/genesis-local-reminder-workflow.json"
       ],
       "dependencies": [],
-      "finding": "F-021 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
+      "finding": "Workflow local completo: formulario real, aprobación, CommandService/ActionExecutor comunes, readback y zona explícita, scheduler existente, EventHub outbox, reclamación exclusiva y aviso visible en Actividad con ack. Cancelación y olvido comprobados; no se atribuye entrega física ni calendario externo.",
       "permission_boundary": "Evento y recordatorio de ensayo con zona horaria, permisos y readback.",
       "gap": "Calendario usa SQLite y readback con aprobación explícita. El recordatorio no tiene consumidor productivo ni entrega del scheduler demostrados.",
       "next_step": "Integrar el consumidor normal y demostrar el criterio completo.",
@@ -3317,11 +3323,13 @@
         "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-NEXUS-CAUSAL-CONSUMERS",
+        "GENESIS-NEXUS-REVISION-ATOMIC",
+        "GENESIS-LOCAL-REMINDER-CAPABILITY",
         "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
       "dependencies": [],
-      "finding": "K-007 implemented and verified end-to-end across NexusCognitiveRuntime + CompetitiveSystemsManager with SQLite persistence, readback verification, and isolation boundaries.",
+      "finding": "Nexus distingue secuencia observada, dependencia de datos realmente consumidos y efecto con recibo independiente del executor. Booleanos de productor y evidencia histórica genérica no prueban causalidad; revisión conserva contratos/resultados reales y exige reconciliar cambios. Ruta HTTP autenticada comprobada. No infiere causalidad general del mundo.",
       "permission_boundary": "Distingue correlación, secuencia y causalidad demostrada.",
       "gap": "Packaged desktop WebView2 and physical Android device UI walkthroughs remain separate acceptance gates.",
       "next_step": "Execute packaged Windows WebView2 and physical Android acceptance checks when binaries are signed.",
@@ -4041,12 +4049,15 @@
         "backend/tests/test_competitive_capabilities.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
+        "GENESIS-PPT-NATIVE-REFERENCE",
+        "GENESIS-DOCUMENT-COMMON-AUTHORITY",
+        "GENESIS-NEXUS-DOCUMENT-ADMISSION",
+        "GENESIS-DOCUMENT-BATCH-PACKAGED-BACKEND",
         "NEXUS-FULLSCOPE-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
       "dependencies": [],
-      "finding": "Document Studio creates, exports, and independently validates `.md`, `.html`, `.csv`, `.pdf`, `.docx`, `.xlsx`, and `.pptx` artifacts with SHA-256 readback.",
+      "finding": "Siete formatos se crean y validan por parser/journal; evidencia nativa Word/Excel previa conservada y PowerPoint privado ahora reabre copia, exporta PDF y preserva original. Recupera formato/exportación/render local; no acredita diseño profesional, F-056 permanece parcial.",
       "permission_boundary": "DOCX/PDF/XLSX/PPTX/CSV/HTML/Markdown; exportación, render y validación.",
       "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
       "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
@@ -5575,10 +5586,12 @@
         "GENESIS-DOCUMENT-COMMON-AUTHORITY",
         "GENESIS-NEXUS-NO-MODEL-APPROVAL",
         "GENESIS-NEXUS-DOCUMENT-ADMISSION",
-        "GENESIS-DOCUMENT-UNIFIED-REGRESSION"
+        "GENESIS-DOCUMENT-UNIFIED-REGRESSION",
+        "GENESIS-NEXUS-CAUSAL-CONSUMERS",
+        "GENESIS-LOCAL-REMINDER-CAPABILITY"
       ],
       "dependencies": [],
-      "finding": "doc.studio usa axx.document.create, CommandService y ActionExecutor existentes con ownership y admisión SQLite atómica de plan/revisión/hash/contexto, cancelación y caducidad. UNKNOWN no se repite; revocación posterior conserva recibo conocido. I-022 permanece PARTIAL: otras familias de mutación aún requieren la misma convergencia (por ejemplo Time Machine).",
+      "finding": "Documentos y todos los command:* de Nexus validan propietario/revisión/contexto en admisión SQL común; recordatorios usan el mismo CommandService/ActionExecutor y EventHub. No se declara autoridad total: conectores, Creative Studio y otros caminos directos siguen pendientes de convergencia.",
       "permission_boundary": "El adaptador opera tras admisión y las postcondiciones se comprueban por separado.",
       "gap": "Admisión de Acts y executor común conservan pruebas previas. Nexus doc.studio crea un archivo con CommandService presente sin llamar prepare ni execute. Sus efectos directos no están en el mismo journal/fencing y postcondiciones independientes.",
       "next_step": "Adaptar los efectos de documentos al CommandService/ActionExecutor existente, enlazando contexto, cancelación, postcondición y UNKNOWN. Auditar las demás familias con escrituras directas.",
