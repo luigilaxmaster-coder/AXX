@@ -135,7 +135,7 @@ const inventory = () => {
         if (v === 'settings') await page.evaluate(() => { for (const d of document.querySelectorAll('#view-settings details')) d.open = true; }); await page.waitForTimeout(200);
         const bad = await page.evaluate(audit), kinds = k => bad.filter(b => b[0] === k).length; total += bad.length;
         console.log(`${t.padEnd(5)} ${v.padEnd(12)} text:${String(kinds('text')).padStart(3)} edge:${String(kinds('edge')).padStart(3)}  ${process.env.P7_VERBOSE ? '\n   ' + bad.map(b => b.join(' ')).join('\n   ') : bad.slice(0, 3).map(b => b[1] + ' ' + b[2]).join(' | ')}`); } }
-      console.log('total below threshold:', total); return;
+      console.log('total below threshold:', total); process.exitCode = total ? 1 : 0; return;
     }
 
     if (mode === 'outline') { await open(outDir); console.log(await page.evaluate(v => { const tag = n => n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (typeof n.className === 'string' && n.className ? '.' + n.className.trim().split(/\s+/).join('.') : '') + (n.hidden ? ' [hidden]' : '');

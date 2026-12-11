@@ -2,6 +2,13 @@
    ids, handlers, persistence and permissions stay with their owners. Nothing is cloned or re-created. */
 (function (Axx) {
   'use strict'; if (!Axx?.isNative() || Axx.phase7) return;
+  if (!document.getElementById('axx-desktop-surfaces-link')) {
+    const surfaces = document.createElement('link');
+    surfaces.id = 'axx-desktop-surfaces-link';
+    surfaces.rel = 'stylesheet';
+    surfaces.href = 'scripts/desktop-surfaces.css';
+    document.head.append(surfaces);
+  }
   const $ = id => document.getElementById(id);
   const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
   const relayout = () => Axx.resident?.schedule?.();
@@ -248,11 +255,11 @@
     if ($('nx-activation-center')) return;
     const card = make('section', 'nx-card'); card.id = 'nx-activation-center';
     const head = make('div', 'nx-card-head');
-    head.append(make('strong', '', 'Centro de activación y conexiones (AXX Nexus)'), make('small', '', 'Qué funciona localmente hoy y conexiones consolidadas opcionales.'));
+    head.append(make('strong', '', 'Configura tu AXX'), make('small', '', 'Empieza con lo que ya tienes. Activa las conexiones cuando las necesites.'));
     const statusLine = make('p', 'nx-status-line', 'Consultando disponibilidad…'); statusLine.id = 'nx-activation-summary';
     statusLine.setAttribute('role', 'status');
     const capList = make('div', 'nx-list'); capList.id = 'nx-cap-list';
-    const connHead = make('div', 'nx-subhead'); connHead.append(make('strong', '', 'Conexiones consolidadas (79 integraciones externas)'), make('small', '', '5 cuentas recomendadas desbloquean la mayoría de flujos; desactivar cualquiera conserva el núcleo operativo.'));
+    const connHead = make('div', 'nx-subhead'); connHead.append(make('strong', '', 'Conexiones y cuentas'), make('small', '', 'Activa las cuentas que necesites. Las conexiones opcionales no bloquean el núcleo de AXX.'));
     const connList = make('div', 'nx-list'); connList.id = 'nx-conn-list';
     const localBox = make('div', 'nx-local-box');
     localBox.innerHTML = '<strong class="nx-sub-title">Automatización local loopback (n8n / Home Assistant)</strong>'
