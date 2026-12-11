@@ -282,32 +282,43 @@ class PlatformGovernanceManager:
         optional_fields: list[str] | None = None,
         field_types: dict[str, str] | None = None,
     ) -> dict[str, Any]:
+        with self._lock, self._db:
+            return self._register_schema_in_transaction(schema_id=schema_id, version=version, required_fields=required_fields, optional_fields=optional_fields, field_types=field_types)
+
+    def _register_schema_in_transaction(
+        self,
+        *,
+        schema_id: str,
+        version: int,
+        required_fields: list[str],
+        optional_fields: list[str] | None = None,
+        field_types: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
         if not schema_id or version < 1:
             raise SchemaValidationError('Valid schema_id and version >= 1 are required')
         req = list(dict.fromkeys(required_fields or []))
         opt = list(dict.fromkeys(optional_fields or []))
         ftypes = dict(field_types or {})
-        with self._lock, self._db:
-            prev = self._db.execute(
-                'SELECT required_fields_json, field_types_json, version FROM nexus_schemas WHERE schema_id=? AND version < ? ORDER BY version DESC LIMIT 1',
-                (schema_id, version),
-            ).fetchone()
-            if prev:
-                prev_req = set(json.loads(prev['required_fields_json']))
-                added_req = set(req) - prev_req
-                if added_req:
-                    raise SchemaValidationError(
-                        f'Breaking upgrade for {schema_id} v{version}: cannot add new required fields {sorted(added_req)} over v{prev["version"]}'
-                    )
-            self._db.execute(
-                '''INSERT INTO nexus_schemas (schema_id, version, required_fields_json, optional_fields_json, field_types_json, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(schema_id, version) DO UPDATE SET
-                   required_fields_json=excluded.required_fields_json,
-                   optional_fields_json=excluded.optional_fields_json,
-                   field_types_json=excluded.field_types_json''',
-                (schema_id, version, json.dumps(req), json.dumps(opt), json.dumps(ftypes), time.time()),
-            )
+        prev = self._db.execute(
+            'SELECT required_fields_json, field_types_json, version FROM nexus_schemas WHERE schema_id=? AND version < ? ORDER BY version DESC LIMIT 1',
+            (schema_id, version),
+        ).fetchone()
+        if prev:
+            prev_req = set(json.loads(prev['required_fields_json']))
+            added_req = set(req) - prev_req
+            if added_req:
+                raise SchemaValidationError(
+                    f'Breaking upgrade for {schema_id} v{version}: cannot add new required fields {sorted(added_req)} over v{prev["version"]}'
+                )
+        self._db.execute(
+            '''INSERT INTO nexus_schemas (schema_id, version, required_fields_json, optional_fields_json, field_types_json, created_at)
+               VALUES (?, ?, ?, ?, ?, ?)
+               ON CONFLICT(schema_id, version) DO UPDATE SET
+               required_fields_json=excluded.required_fields_json,
+               optional_fields_json=excluded.optional_fields_json,
+               field_types_json=excluded.field_types_json''',
+            (schema_id, version, json.dumps(req), json.dumps(opt), json.dumps(ftypes), time.time()),
+        )
         return {'schema_id': schema_id, 'version': version, 'required_fields': req, 'optional_fields': opt, 'backward_compatible': True}
 
     def negotiate_schema(self, schema_id: str, client_max_version: int) -> dict[str, Any]:
@@ -349,13 +360,14 @@ class PlatformGovernanceManager:
 
     def list_schemas(self) -> list[dict[str, Any]]:
         with self._lock:
-            rows = self._db.execute('SELECT schema_id, version, required_fields_json, optional_fields_json FROM nexus_schemas ORDER BY schema_id, version').fetchall()
+            rows = self._db.execute('SELECT schema_id, version, required_fields_json, optional_fields_json, field_types_json FROM nexus_schemas ORDER BY schema_id, version').fetchall()
         return [
             {
                 'schema_id': r['schema_id'],
                 'version': r['version'],
                 'required_fields': json.loads(r['required_fields_json']),
                 'optional_fields': json.loads(r['optional_fields_json']),
+                'field_types': json.loads(r['field_types_json']),
             }
             for r in rows
         ]
@@ -688,21 +700,24 @@ class PlatformGovernanceManager:
 
     # ---- B-019: Reusable Prompt Library ----
     def save_prompt_template(self, *, slash_cmd: str, title: str, template_text: str, tags: list[str] | None = None) -> dict[str, Any]:
+        with self._lock, self._db:
+            return self._save_prompt_template_in_transaction(slash_cmd=slash_cmd, title=title, template_text=template_text, tags=tags)
+
+    def _save_prompt_template_in_transaction(self, *, slash_cmd: str, title: str, template_text: str, tags: list[str] | None = None) -> dict[str, Any]:
         cmd = slash_cmd.strip().lstrip('/')
         if not re.fullmatch(r'[a-z0-9_-]{2,40}', cmd):
             raise ValueError('slash_cmd must match [a-z0-9_-]{2,40}')
         variables = sorted(set(re.findall(r'\{\{([a-zA-Z0-9_]{1,40})\}\}', template_text)))
         pid = 'pmt-' + hashlib.sha256(cmd.encode('utf-8')).hexdigest()[:10]
         now = time.time()
-        with self._lock, self._db:
-            self._db.execute(
-                '''INSERT INTO nexus_prompt_library (prompt_id, slash_cmd, title, template_text, variables_json, tags_json, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(slash_cmd) DO UPDATE SET
-                   title=excluded.title, template_text=excluded.template_text, variables_json=excluded.variables_json,
-                   tags_json=excluded.tags_json, updated_at=excluded.updated_at''',
-                (pid, cmd, title.strip()[:120], template_text[:8000], json.dumps(variables), json.dumps(list(tags or [])), now),
-            )
+        self._db.execute(
+            '''INSERT INTO nexus_prompt_library (prompt_id, slash_cmd, title, template_text, variables_json, tags_json, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(slash_cmd) DO UPDATE SET
+               title=excluded.title, template_text=excluded.template_text, variables_json=excluded.variables_json,
+               tags_json=excluded.tags_json, updated_at=excluded.updated_at''',
+            (pid, cmd, title.strip()[:120], template_text[:8000], json.dumps(variables), json.dumps(list(tags or [])), now),
+        )
         return {'prompt_id': pid, 'slash_cmd': f'/{cmd}', 'title': title, 'variables': variables, 'tags': list(tags or [])}
 
     def list_prompt_templates(self) -> list[dict[str, Any]]:
@@ -849,6 +864,8 @@ class PlatformGovernanceManager:
         if manifest_path.is_symlink() or manifest_path.is_junction() or manifest_path.stat().st_size > 65536:
             raise ValueError('Portable manifest must be a bounded regular file')
         manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+        if not isinstance(manifest, dict):
+            raise ValueError('Portable manifest must be an object')
         expected_files = {'bundle.json', 'axx_portable_state.db'}
         files = manifest.get('files')
         if (manifest.get('format') != 'axx-portable-dir-v1' or not isinstance(files, dict)
@@ -871,34 +888,63 @@ class PlatformGovernanceManager:
             if fname == 'bundle.json':
                 bundle_bytes = content
         bundle = json.loads(bundle_bytes)
-        if (bundle.get('bundle_format') != 'axx-portable-v1' or bundle.get('includes_secrets') is not False
+        if (not isinstance(bundle, dict) or bundle.get('bundle_format') != 'axx-portable-v1' or bundle.get('includes_secrets') is not False
+                or bundle.get('reauth_required') is not True or bundle.get('dpapi_excluded') is not True
                 or bundle.get('identity_bindings') or bundle.get('clipboard_pinned')):
             raise ValueError('Portable bundle must not include DPAPI/provider secrets')
-        restored_prompts = 0
-        for pt in bundle.get('prompt_templates') or []:
-            self.save_prompt_template(
-                slash_cmd=pt['slash_cmd'],
-                title=pt['title'],
-                template_text=pt['template_text'],
-                tags=pt.get('tags') or [],
-            )
-            restored_prompts += 1
-        restored_schemas = 0
-        for sc in bundle.get('schemas') or []:
-            self.register_schema(
-                sc['schema_id'],
-                required_fields=sc.get('required_fields') or [],
-                optional_fields=sc.get('optional_fields') or [],
-                field_types=sc.get('field_types') or {},
-                version=int(sc.get('version', 1)),
-            )
-            restored_schemas += 1
+        canonical = json.dumps({k: v for k, v in bundle.items() if k != 'bundle_sha256'},
+                               sort_keys=True, ensure_ascii=False).encode('utf-8')
+        if bundle.get('bundle_sha256') != hashlib.sha256(canonical).hexdigest():
+            raise ValueError('Portable bundle checksum mismatch')
+        prompts = bundle.get('prompt_templates', [])
+        schemas = bundle.get('schemas', [])
+        for records in (prompts, schemas):
+            if not isinstance(records, list) or len(records) > 1000 or any(not isinstance(x, dict) for x in records):
+                raise ValueError('Portable records must be bounded object lists')
+
+        def text(value: Any, limit: int) -> bool:
+            return isinstance(value, str) and len(value) <= limit
+
+        def strings(value: Any) -> bool:
+            return isinstance(value, list) and len(value) <= 200 and all(text(x, 120) for x in value)
+
+        prompt_keys: set[str] = set()
+        for pt in prompts:
+            cmd = pt.get('slash_cmd')
+            if (not text(cmd, 41) or not re.fullmatch(r'/?[a-z0-9_-]{2,40}', cmd)
+                    or not text(pt.get('title'), 120) or not text(pt.get('template_text'), 8000)
+                    or not strings(pt.get('tags', [])) or cmd.lstrip('/') in prompt_keys):
+                raise ValueError('Invalid or duplicate portable prompt')
+            prompt_keys.add(cmd.lstrip('/'))
+        schema_keys: set[tuple[str, int]] = set()
+        for sc in schemas:
+            sid, version = sc.get('schema_id'), sc.get('version')
+            ftypes = sc.get('field_types', {})
+            if (not text(sid, 200) or not sid.strip() or type(version) is not int or not 1 <= version <= 2147483647
+                    or not strings(sc.get('required_fields', [])) or not strings(sc.get('optional_fields', []))
+                    or not isinstance(ftypes, dict) or len(ftypes) > 200
+                    or any(not text(k, 120) or not isinstance(v, str) or v not in ('str', 'int', 'float', 'bool', 'list', 'dict') for k, v in ftypes.items())
+                    or (sid, version) in schema_keys):
+                raise ValueError('Invalid or duplicate portable schema')
+            schema_keys.add((sid, version))
+        # One writer transaction covers both tables. Helpers never commit independently.
+        # Validate schema upgrades in version order, regardless of input ordering.
+        with self._lock, self._db:
+            for pt in prompts:
+                self._save_prompt_template_in_transaction(
+                    slash_cmd=pt['slash_cmd'], title=pt['title'],
+                    template_text=pt['template_text'], tags=pt.get('tags', []))
+            for sc in sorted(schemas, key=lambda item: (item['schema_id'], item['version'])):
+                self._register_schema_in_transaction(
+                    schema_id=sc['schema_id'], required_fields=sc.get('required_fields', []),
+                    optional_fields=sc.get('optional_fields', []),
+                    field_types=sc.get('field_types', {}), version=sc['version'])
         return {
             'verified_manifest': True,
             'reauth_required': True,
             'secrets_imported': 0,
-            'restored_prompts': restored_prompts,
-            'restored_schemas': restored_schemas,
+            'restored_prompts': len(prompts),
+            'restored_schemas': len(schemas),
             'imported_at_utc': _utc_iso(),
         }
 

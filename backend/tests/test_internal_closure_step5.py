@@ -3,6 +3,7 @@ B-026 Inline FIM, B-029 Multi-file Hunk Preview, and B-019 Prompt Library wiring
 from __future__ import annotations
 
 import http.client
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from backend.agents.http_api import EvolutionHttpRuntime
+from backend.agents.platform_governance import SchemaValidationError
 from backend.server import AxxBridgeHandler, ThreadedHTTPServer
 
 
@@ -253,6 +255,55 @@ class InternalClosureStep5Tests(unittest.TestCase):
         path.write_text(json.dumps(original), encoding='utf-8')
         with self.assertRaisesRegex(ValueError, 'empty destination'):
             self.rt.governance.export_portable_directory(self.rt, out)
+
+    def test_portable_import_is_atomic_and_preserves_schema_types(self):
+        gov = self.rt.governance
+        gov.register_schema(schema_id='portable.contract', version=1,
+                            required_fields=['count'], field_types={'count': 'int'})
+        out = self.work / 'atomic_portable'
+        gov.export_portable_directory(self.rt, out)
+        original = json.loads((out / 'bundle.json').read_text(encoding='utf-8'))
+        self.assertEqual(next(x for x in original['schemas'] if x['schema_id'] == 'portable.contract')['field_types'],
+                         {'count': 'int'})
+
+        def write_bundle(bundle):
+            canonical = json.dumps({k: v for k, v in bundle.items() if k != 'bundle_sha256'},
+                                   sort_keys=True, ensure_ascii=False).encode('utf-8')
+            bundle['bundle_sha256'] = hashlib.sha256(canonical).hexdigest()
+            raw = json.dumps(bundle).encode('utf-8')
+            (out / 'bundle.json').write_bytes(raw)
+            manifest = json.loads((out / 'portable-manifest.json').read_text())
+            manifest['files']['bundle.json'] = hashlib.sha256(raw).hexdigest()
+            (out / 'portable-manifest.json').write_text(json.dumps(manifest))
+
+        prompt = {'slash_cmd': '/atomic-import', 'title': 'New', 'template_text': 'Hello {{name}}', 'tags': []}
+        valid_schema = {'schema_id': 'portable.added', 'version': 1, 'required_fields': ['ok'],
+                        'optional_fields': [], 'field_types': {'ok': 'bool'}}
+        # A late compatibility error must roll back earlier inserts and overwritten prompts.
+        gov.save_prompt_template(slash_cmd='atomic-import', title='Original', template_text='Keep me')
+        broken = original | {'prompt_templates': [prompt], 'schemas': [valid_schema,
+            {'schema_id': 'portable.contract', 'version': 2, 'required_fields': ['count', 'breaking']}]}
+        write_bundle(broken)
+        status, _ = self._req('POST', '/axx-api/agents/v1/nexus/portable/import', {'bundle_dir': str(out)})
+        self.assertEqual(status, 400)
+        self.assertEqual(gov.render_prompt_template('atomic-import')['rendered_text'], 'Keep me')
+        self.assertFalse(any(x['schema_id'] == 'portable.added' for x in gov.list_schemas()))
+        self.assertFalse(any(x['schema_id'] == 'portable.contract' and x['version'] == 2 for x in gov.list_schemas()))
+        for malformed in ([prompt, prompt], [prompt, {'slash_cmd': '/invalid'}], 'not-a-list'):
+            write_bundle(original | {'prompt_templates': malformed})
+            status, _ = self._req('POST', '/axx-api/agents/v1/nexus/portable/import', {'bundle_dir': str(out)})
+            self.assertEqual(status, 400)
+            self.assertEqual(gov.render_prompt_template('atomic-import')['rendered_text'], 'Keep me')
+
+        write_bundle(original | {'prompt_templates': [prompt], 'schemas': [valid_schema]})
+        status, result = self._req('POST', '/axx-api/agents/v1/nexus/portable/import', {'bundle_dir': str(out)})
+        self.assertEqual(status, 200)
+        self.assertEqual(result['restored_schemas'], 1)
+        self.assertEqual(gov.render_prompt_template('atomic-import', {'name': 'Ada'})['rendered_text'], 'Hello Ada')
+        with self.assertRaises(SchemaValidationError) as invalid:
+            gov.validate_schema_payload('portable.added', 1, {'ok': 'wrong type'})
+        self.assertIn('expected bool', str(invalid.exception))
+        self.assertTrue(gov.validate_schema_payload('portable.added', 1, {'ok': True})['valid'])
 
     def test_s032_workspace_snapshot_and_safe_restart_restoration(self) -> None:
         ws = self.work / 'ws_proj'
