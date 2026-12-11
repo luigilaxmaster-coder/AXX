@@ -36,8 +36,8 @@
     "latest_code_checkpoint": "5d03011eb83d791aac0bab0c3effbf4475a7533a",
     "reference_review_progress": {
       "original_reference_rows": 88,
-      "adjudicated": 52,
-      "pending": 36
+      "adjudicated": 54,
+      "pending": 34
     },
     "reviewed_reference_repair": {
       "adjudicated_rows": 47,
@@ -3998,7 +3998,7 @@
       "original_acceptance": "Resuelve entidad canónica; no fusiona ambiguas sin prueba.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDEPENDENT_SCOPED_BEHAVIOR_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-FULLSCOPE-SUITE-20261208"
       ],
@@ -4017,7 +4017,7 @@
       ],
       "test_refs": [
         "backend/tests/test_application_catalog.py",
-        "backend/tests/test_media_lyrics.py::test_projection_refuses_other_recordings_instead_of_showing_wrong_lyrics",
+        "backend/tests/test_media_lyrics.py::test_projection_refuses_other_recordings_instead_of_showing_a_wrong_lyric",
         "backend/tests/test_omnis_scene.py::test_ambiguity_partial_coverage_and_coordinate_only_selectors_abstain",
         "backend/tests/test_nexus_cognitive_runtime.py",
         "backend/tests/test_competitive_capabilities.py",
@@ -4025,8 +4025,28 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "SCOPED_EQUIVALENT_RECOVERED",
+        "criterion": "Resuelve entidad canónica; no fusiona ambiguas sin prueba.",
+        "existing_code": [
+          "backend/application_catalog.py",
+          "backend/media_lyrics.py",
+          "backend/agents/scene.py",
+          "backend/actions/browser_tasks.py",
+          "backend/agents/nexus_runtime.py",
+          "backend/agents/competitive_systems.py",
+          "backend/agents/http_api.py"
+        ],
+        "real_integration": "El catálogo rechaza aliases ambiguos/perfiles corruptos; letras rechaza grabación ajena y scene abstiene cobertura ambigua; Nexus conserva desambiguación antes de escribir.",
+        "available_evidence": [
+          "NEXUS-FULLSCOPE-SUITE-20261208",
+          "GENESIS-KNOWLEDGE-REFERENCE-FOCAL"
+        ],
+        "retired_unresolved_refs": [
+          "G0-MATRIX-SURVEY-20261208"
+        ],
+        "review_commit": "8159d7414b81b0d15e135245b405fdbc25aefa02",
+        "evidence_id": "GENESIS-KNOWLEDGE-REFERENCE-FOCAL",
+        "remaining_action": "Native/device acceptance remains separate where applicable."
       }
     },
     {
@@ -4034,7 +4054,7 @@
       "original_acceptance": "Orden de eventos y vigencia por fuente; detecta cambios entre snapshots.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDEPENDENT_SCOPED_BEHAVIOR_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-FULLSCOPE-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
@@ -4056,7 +4076,7 @@
         "backend/memory/knowledge_fabric.py"
       ],
       "test_refs": [
-        "backend/tests/test_omnis_scene.py::test_semantic_transition_reports_add_remove_content_geometry_and_error_deltas",
+        "backend/tests/test_omnis_scene.py::test_semantic_transition_reports_add_remove_content_geometry_and_error_without_pixel_diff",
         "backend/tests/test_omnis_events.py",
         "backend/tests/test_omnis_sentinel.py::test_capture_failure_and_ttl_never_serve_previous_evidence",
         "backend/tests/test_nexus_cognitive_runtime.py",
@@ -4067,8 +4087,32 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "SCOPED_EQUIVALENT_RECOVERED",
+        "criterion": "Orden de eventos y vigencia por fuente; detecta cambios entre snapshots.",
+        "existing_code": [
+          "backend/agents/scene.py",
+          "backend/sentinel.py",
+          "backend/agents/events.py",
+          "backend/memory/task_memory.py",
+          "backend/agents/routines.py",
+          "src-tauri/src/system_media.rs",
+          "backend/agents/nexus_runtime.py",
+          "backend/agents/competitive_systems.py",
+          "backend/agents/platform_governance.py",
+          "backend/memory/knowledge_fabric.py"
+        ],
+        "real_integration": "Scene calcula deltas semánticos entre snapshots y Sentinel descarta evidencia vencida/fallo de captura con reloj determinista; memoria conserva generaciones. No extrapola a captura física ni sensores externos.",
+        "available_evidence": [
+          "NEXUS-FULLSCOPE-SUITE-20261208",
+          "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+          "GENESIS-KNOWLEDGE-REFERENCE-FOCAL"
+        ],
+        "retired_unresolved_refs": [
+          "G0-MATRIX-SURVEY-20261208"
+        ],
+        "review_commit": "8159d7414b81b0d15e135245b405fdbc25aefa02",
+        "evidence_id": "GENESIS-KNOWLEDGE-REFERENCE-FOCAL",
+        "remaining_action": "Native/device acceptance remains separate where applicable."
       }
     },
     {

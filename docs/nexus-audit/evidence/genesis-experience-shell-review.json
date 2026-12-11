@@ -1,0 +1,37 @@
+{
+  "source_commit": "8253cfe0fada04ed8c572c2478d34c8980bbb9d2",
+  "result": "PASS_SCOPED_INTERACTION",
+  "source_hashes": {
+    "1.AXX/scripts/experience-shell.js": "f9d47e5943164453dff997565184fe143d4b4a347c5931939a3602ef17c31fcc",
+    "1.AXX/scripts/experience-shell.css": "d28044ed8a0057d97c62e5c6a41596e99ea5fa45b0d58c8ada44e5c64e269c70",
+    "1.AXX/scripts/phase7-ui.js": "46559a3500900cd648f4947fdc92705dace4f5a0b110af4808c09f9991c55f49",
+    "1.AXX/scripts/phase7-ui-harness.cjs": "05ce5f3c552071d85c24da9b0c891209d6b2fe27b6f6f31fbd6d4ac8edb2db16"
+  },
+  "checks": 16,
+  "scope": "Actual AXX renderer and component with private Native API fixture, not installed runtime",
+  "behavior": [
+    "Navigation uses existing allowlisted Companion routes only; action shortcuts excluded",
+    "Search and keyboard navigation; Escape closes local transient before resident collapse",
+    "Preserves unsent chat text and operational control owners",
+    "Runtime activity read from existing AvatarMachine status; sample state labeled; idle quiet",
+    "Existing Axx.Spring drives finite reveal, interrupted at hide/dispose/reduced motion; no extra idle animation loop",
+    "Light/dark 408px explorer constrained to the current pane; content list scrolls while title/search remain fixed"
+  ],
+  "evidence": [
+    "build/nexus-gpt62/experience-shell-official-checkpoint.log",
+    "build/nexus-gpt62/experience-shell-visual/before-capture.json",
+    "build/nexus-gpt62/experience-shell-visual/final-capture.json"
+  ],
+  "design_references": [
+    "https://developer.apple.com/design/human-interface-guidelines/materials",
+    "https://developer.apple.com/design/human-interface-guidelines/spatial-layout",
+    "https://developer.apple.com/design/human-interface-guidelines/accessibility"
+  ],
+  "protected_baselines": "Ten protected hashes validated unchanged; no hash refresh",
+  "limitations": [
+    "Not integral aesthetic acceptance across all surfaces",
+    "Avatar geometry/material identity, mobile baseline and Notch rendering unchanged; separate visual proposal required before protected-file edits",
+    "No microphone capture, provider execution, installed/native or physical mobile claim",
+    "Existing 28 Phase7 regression checks passed earlier in this batch; final 16 focused checks bind these source hashes"
+  ]
+}

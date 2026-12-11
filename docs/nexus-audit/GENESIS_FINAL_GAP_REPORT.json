@@ -12821,8 +12821,8 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-FULLSCOPE-SUITE-20261208"
+        "NEXUS-FULLSCOPE-SUITE-20261208",
+        "GENESIS-KNOWLEDGE-REFERENCE-FOCAL"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
@@ -12870,9 +12870,9 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-FULLSCOPE-SUITE-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+        "GENESIS-KNOWLEDGE-REFERENCE-FOCAL"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"

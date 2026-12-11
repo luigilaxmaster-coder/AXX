@@ -2426,6 +2426,37 @@
       "receipt_ref": "docs/nexus-audit/evidence/genesis-document-packaged-backend.json",
       "receipt_sha256": "e57b68741ebc095b52733384943572268236c19c1daaab4f000032f58f343703",
       "limitations": "Candidate only; no install/sign/publish, native window and physical Android acceptance separate."
+    },
+    {
+      "id": "GENESIS-KNOWLEDGE-REFERENCE-FOCAL",
+      "commit": "8159d7414b81b0d15e135245b405fdbc25aefa02",
+      "status": "PASS",
+      "level": "DETERMINISTIC_NATIVE_API_FIXTURES_AND_LOCAL_SQLITE",
+      "command": "python build/nexus-gpt62/verify-knowledge-reference-tests.py",
+      "counts": {
+        "ran": 9
+      },
+      "log_ref": "build/nexus-gpt62/knowledge-reference-tests.log",
+      "log_sha256": "46feefe933cf1a3e97e8a9db3c39e227b6ead769155a5e07a1f24da6ad5caf0d",
+      "limitations": "No external provider, physical capture or native window acceptance. Empty selector initially ran zero and is explicitly excluded; runner now asserts minimum eight."
+    },
+    {
+      "id": "GENESIS-EXPERIENCE-SHELL",
+      "commit": "8253cfe0fada04ed8c572c2478d34c8980bbb9d2",
+      "status": "PASS",
+      "level": "SCOPED_UI_INTERACTION_WITH_NATIVE_API_FIXTURE",
+      "counts": {
+        "checks": 16
+      },
+      "command": "node 1.AXX/scripts/phase7-ui-harness.cjs experience-test build/nexus-gpt62/experience-shell-visual verified",
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-experience-shell-review.json",
+      "receipt_sha256": "d3c63da36a02169ffd3bbe7d62638afef9f50087626435779234375570ef2534",
+      "limitations": [
+        "Not integral aesthetic acceptance across all surfaces",
+        "Avatar geometry/material identity, mobile baseline and Notch rendering unchanged; separate visual proposal required before protected-file edits",
+        "No microphone capture, provider execution, installed/native or physical mobile claim",
+        "Existing 28 Phase7 regression checks passed earlier in this batch; final 16 focused checks bind these source hashes"
+      ]
     }
   ]
 }

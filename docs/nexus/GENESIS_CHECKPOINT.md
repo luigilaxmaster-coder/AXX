@@ -1,3 +1,10 @@
+## Interacción de producto y navegación contextual · 11 de diciembre de 2026
+
+- Código `8253cfe`: experience-shell reutiliza rutas Companion y Spring existentes; búsqueda, conservación de borradores, foco/Escape, contexto de actividad real y reduced motion. No concede autoridad ni captura audio. UI16 PASS en fuente final, Phase7 anterior del lote28 PASS; diez hashes baseline intactos. Capturas reales del renderer antes/después con fixture privado, no aceptación instalada. Recibo genesis-experience-shell-review.json.
+- No declarar Apple-grade integral. Avatares/materiales protegidos, Mobile y todas las superficies aún requieren revisión de composición y propuesta independiente donde se afecte baseline; no confundir componente navegacional con cierre del diseño completo.
+- Referencias K-005/K-006 recuperadas con nueve casos focalizados (runner corrigió selección vacía y ahora exige mínimo8). 54 revisadas/34 pendientes; 88 VERIFIED_INTEGRATION /165 PARTIAL /3 UNSUPPORTED, sin promoción artificial.
+- Último candidato completo `8159d74` (backend HTTP9 PASS, hash y Companion), ya archivado; no contiene esta UI posterior. Compilar UI incremental con -SkipBackend y cotejo de fingerprint, conservando backend8159 y fuente fija. Después F-010/F-021 y K-007 (todavía etiqueta verified_effect por resultado del paso, no por causalidad demostrada) siguen internamente viables.
+
 ## Candidato documental integrado · 11 de diciembre de 2026
 
 - Fuente fija limpia `8159d74`, Windows full build y Companion PASS. Los cuatro artefactos se cotejaron y archivaron en `C:\Users\luigi\Desktop\axx2-nexus-evidence\2026-12-11-8159d74`. Recibos `genesis-document-batch-{windows,companion}.json`; procesos finalizados. Un fallo inicial de comillas en el launcher no inició compilación; se corrigió y el build final terminó completo.

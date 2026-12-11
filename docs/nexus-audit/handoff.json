@@ -3239,15 +3239,15 @@
       ],
       "test_refs": [
         "backend/tests/test_application_catalog.py",
-        "backend/tests/test_media_lyrics.py::test_projection_refuses_other_recordings_instead_of_showing_wrong_lyrics",
+        "backend/tests/test_media_lyrics.py::test_projection_refuses_other_recordings_instead_of_showing_a_wrong_lyric",
         "backend/tests/test_omnis_scene.py::test_ambiguity_partial_coverage_and_coordinate_only_selectors_abstain",
         "backend/tests/test_nexus_cognitive_runtime.py",
         "backend/tests/test_competitive_capabilities.py",
         "backend/tests/test_cross_domain_workflows_ag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-FULLSCOPE-SUITE-20261208"
+        "NEXUS-FULLSCOPE-SUITE-20261208",
+        "GENESIS-KNOWLEDGE-REFERENCE-FOCAL"
       ],
       "dependencies": [],
       "finding": "K-005 implemented and verified end-to-end across NexusCognitiveRuntime + CompetitiveSystemsManager with SQLite persistence, readback verification, and isolation boundaries.",
@@ -3273,7 +3273,7 @@
         "backend/memory/knowledge_fabric.py"
       ],
       "test_refs": [
-        "backend/tests/test_omnis_scene.py::test_semantic_transition_reports_add_remove_content_geometry_and_error_deltas",
+        "backend/tests/test_omnis_scene.py::test_semantic_transition_reports_add_remove_content_geometry_and_error_without_pixel_diff",
         "backend/tests/test_omnis_events.py",
         "backend/tests/test_omnis_sentinel.py::test_capture_failure_and_ttl_never_serve_previous_evidence",
         "backend/tests/test_nexus_cognitive_runtime.py",
@@ -3283,9 +3283,9 @@
         "backend/tests/test_knowledge_fabric_rag.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-FULLSCOPE-SUITE-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+        "GENESIS-KNOWLEDGE-REFERENCE-FOCAL"
       ],
       "dependencies": [],
       "finding": "Temporal ordering in Chronos, TTL freshness (`STALE`) in HealthMatrix, and SHA-256 incremental snapshot change detection verified.",
