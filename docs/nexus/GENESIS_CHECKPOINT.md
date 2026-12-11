@@ -1,3 +1,11 @@
+## Build fijo y referencias de seguridad/completitud · 11 de diciembre de 2026
+
+- Código fuente fijo `4103ab752e8b317dd6b75121f5db5654a2de9272` (documentación sobre código38b5b02). Windows full y Companion iniciados con árbol limpio, sesiones92268 y73385. Recuperar build/nexus-gpt62/local-capabilities-running.json, local-capabilities-windows.log y su build-result.json; local-capabilities-companion.{log,json}. No iniciar duplicados ni editar producción hasta terminar. Los commits nuevos aquí son sólo documentales.
+- Revisadas58/88 referencias originales; quedan30. Inventario actual87 VERIFIED_INTEGRATION/166 PARTIAL/3 UNSUPPORTED, 256 IDs. F-021 conserva workflow local acreditado, K-007 y S-010 evidencia recuperada.
+- K-019: fuga de texto de excepción reproducida con valor efímero generado; no se leyó/imprimió credencial de usuario. Receipt evidence/k019-exception-redaction-gap.json. Un candidato está preparado fuera de producción: build/nexus-gpt62/platform_governance_logging_candidate.py y verify-k019-logging-candidate.py; k019-logging-candidate.json contiene hash original/candidato y4 verificaciones PASS sólo del candidato. Extraer/aplicar delta de install_global_secret_redaction_filter después del build, fortalecer patrones y agregar regresiones completas. No copiar archivo entero si el hash original cambió.
+- K-020: magic_pen.guide responde completed/verified sin observación ni overlay; receipt evidence/k020-guidance-false-completion.json. Reutilizar LiveGuide/Guardian/observación/overlay reales; disponibilidad no es una tarea completada. Vincular como capacidad completa de Guidance después de recuperar build.
+- F-010 e I-022 restante siguen abiertos; cumplirlos con consumidores reales. Goal ACTIVE. No existe finalización ni candidato final de Genesis; artefactos d403fbf conservados históricos.
+
 ## Consumidores reales, procedencia y recordatorios · 11 de diciembre de 2026
 
 - HEAD código `38b5b02`. Commits c870c9f (proveniencia/receipts/admisión de command:*),783356c (Personalizar único/Code Studio),38b5b02 (recordatorios end-to-end y revisión sin planes huérfanos).

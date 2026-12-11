@@ -1049,7 +1049,7 @@
       "requirements": [
         "F-021"
       ],
-      "effect": "Workflow local completo: formulario real, aprobación, CommandService/ActionExecutor comunes, readback y zona explícita, scheduler existente, EventHub outbox, reclamación exclusiva y aviso visible en Actividad con ack. Cancelación y olvido comprobados; no se atribuye entrega física ni calendario externo.",
+      "effect": "Workflow local completo: formulario real, aprobaciÃ³n, CommandService/ActionExecutor comunes, readback y zona explÃ­cita, scheduler existente, EventHub outbox, reclamaciÃ³n exclusiva y aviso visible en Actividad con ack. CancelaciÃ³n y olvido comprobados; no se atribuye entrega fÃ­sica ni calendario externo.",
       "evidence": [
         "GENESIS-LOCAL-REMINDER-CAPABILITY"
       ]
@@ -1074,11 +1074,29 @@
       "evidence": [
         "GENESIS-UNIFIED-PERSONALIZE"
       ]
+    },
+    {
+      "id": "GENESIS-LOGGING-AND-GUIDANCE-CONSUMERS",
+      "state": "CANDIDATE_PREPARED_BUILD_FROZEN",
+      "requirements": [
+        "K-019",
+        "K-020",
+        "I-007"
+      ],
+      "files": [
+        "backend/agents/platform_governance.py",
+        "backend/agents/nexus_runtime.py"
+      ],
+      "effect": "Apply final logging redaction candidate and real Guidance verification after current build. Reproduced gaps, no user secrets/windows accessed.",
+      "evidence": [
+        "docs/nexus-audit/evidence/k019-exception-redaction-gap.json",
+        "docs/nexus-audit/evidence/k020-guidance-false-completion.json"
+      ]
     }
   ],
   "final_closure_summary": {
-    "verified_integration": 89,
-    "partial": 164,
+    "verified_integration": 87,
+    "partial": 166,
     "missing": 0,
     "unsupported": 3,
     "unassessed": 0,

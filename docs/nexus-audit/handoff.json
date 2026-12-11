@@ -2,9 +2,9 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-10T14:33:52+00:00",
-  "summary": "Revisión y ejecución independientes activas. {'VERIFIED_INTEGRATION': 89, 'PARTIAL': 164, 'UNSUPPORTED': 3}. F-021 acreditado por workflow local completo; Genesis no finalizado.",
+  "summary": "Ejecución independiente activa. {'VERIFIED_INTEGRATION': 87, 'PARTIAL': 166, 'UNSUPPORTED': 3}. F-021 verificado localmente; K-019/K-020 reclasificados por fallos reproducidos. Genesis no finalizado.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Compilación agrupada del lote actual en fuente fija; mientras corre, revisar las 32 referencias pendientes sin editar producción. Luego F-010 (lectura autorizada de inbox/sent, hilos y borrador normal) e I-022 restante, Sculta/CUA/Magic Pen y capacidades mayores. No repetir evidencia d403fbf ni gates ya aprobados.",
+  "next_action": "Recuperar builds sobre4103ab7 (local-capabilities-running.json); no duplicar. Al terminar, aplicar/validar candidato K-019 y completar consumidor Guidance K-020. Continuar F-010/I-022 y30 referencias pendientes; no editar producción durante compilación.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -3688,7 +3688,7 @@
     },
     {
       "id": "K-019",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/inference/adapter.py",
         "backend/agents/nexus_runtime.py",
@@ -3702,15 +3702,10 @@
         "backend/tests/test_platform_governance.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-M5-VISUAL-CONTRAST-20261208",
-        "NEXUS-M6-PERF-PACKAGING-20261208",
-        "NEXUS-COMPLETION-SUITE-20261208",
-        "GENESIS-CLOSURE-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/evidence/k019-exception-redaction-gap.json"
       ],
       "dependencies": [],
-      "finding": "Observability Engine verified end-to-end with `trace_id` propagation across HTTP runtime, `InferenceAdapter`, and child subprocesses plus live diagnostics (`lifecycle_workers`, handles, secret redaction).",
+      "finding": "El getMessage global redacta el mensaje pero no Formatter.formatException: una excepción con credencial efímera se conserva sin redactar. Candidato aislado de redacción final validado, todavía no aplicado durante build fijo.",
       "permission_boundary": "Trazas, logs redactados, métricas y diagnósticos correlacionados.",
       "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
       "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
@@ -3719,7 +3714,7 @@
     },
     {
       "id": "K-020",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/goal_contract.py#contract",
         "backend/goal_criteria.py#evaluate_criteria",
@@ -3737,12 +3732,10 @@
         "scripts/verify_native_uia.ps1"
       ],
       "evidence_refs": [
-        "GENESIS-COGNITION",
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        "docs/nexus-audit/evidence/k020-guidance-false-completion.json"
       ],
       "dependencies": [],
-      "finding": "Evaluacion independiente (IndependentVerifierService), holdouts multi-dominio (7/7), flujos A-G (7/7), Acts reales con Ollama CPU (5/5) y aceptacion UIA ligada a compilacion Windows del commit actual.",
+      "finding": "El consumidor Nexus magic_pen.guide devuelve completed y verified=True con requires_window_binding=True, cero despachos y ninguna observación/overlay. Es disponibilidad de catálogo, no ejecución ni verificación independiente.",
       "permission_boundary": "Usar inputs sellados y efecto de ensayo bajo scope. La verificación es distinta de la aprobación.",
       "gap": "Internal implementation, runtime wiring, and local/endurance verification complete under GENESIS_OBJECTIVE_AMENDMENT_01.",
       "next_step": "Maintain regression coverage; owner-accepted limitations (no 2h/8h or dual-PC) recorded per GENESIS_OBJECTIVE_AMENDMENT_01.",

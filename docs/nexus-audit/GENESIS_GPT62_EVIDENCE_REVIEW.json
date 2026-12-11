@@ -8,8 +8,8 @@
       "UNSUPPORTED": 3
     },
     "updated_status_counts": {
-      "VERIFIED_INTEGRATION": 89,
-      "PARTIAL": 164,
+      "VERIFIED_INTEGRATION": 87,
+      "PARTIAL": 166,
       "UNSUPPORTED": 3
     },
     "individually_reviewed": 20,
@@ -36,8 +36,8 @@
     "latest_code_checkpoint": "38b5b0282b2c19e63d3fb1bd942dc87f2349cb27",
     "reference_review_progress": {
       "original_reference_rows": 88,
-      "adjudicated": 56,
-      "pending": 32
+      "adjudicated": 58,
+      "pending": 30
     },
     "reviewed_reference_repair": {
       "adjudicated_rows": 47,
@@ -4551,8 +4551,8 @@
       "id": "K-019",
       "original_acceptance": "Trazas, logs redactados, métricas y diagnósticos correlacionados.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "assessed_status": "PARTIAL",
+      "review_level": "INDEPENDENT_REPRODUCED_CONSUMER_GAP",
       "baseline_resolvable_evidence": [
         "NEXUS-M5-VISUAL-CONTRAST-20261208",
         "NEXUS-M6-PERF-PACKAGING-20261208",
@@ -4578,16 +4578,37 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "BEHAVIOR_GAP_FOUND",
+        "criterion": "Trazas, logs redactados, métricas y diagnósticos correlacionados.",
+        "existing_code": [
+          "backend/inference/adapter.py",
+          "backend/agents/nexus_runtime.py",
+          "backend/agents/http_api.py",
+          "backend/agents/platform_governance.py#PlatformGovernanceManager.collect_runtime_diagnostics",
+          "backend/agents/http_api.py#/axx-api/agents/v1/nexus/diagnostics"
+        ],
+        "real_integration": "El getMessage global redacta el mensaje pero no Formatter.formatException: una excepción con credencial efímera se conserva sin redactar. Candidato aislado de redacción final validado, todavía no aplicado durante build fijo.",
+        "available_evidence": [
+          "docs/nexus-audit/evidence/k019-exception-redaction-gap.json"
+        ],
+        "historical_evidence_refs": [
+          "G0-MATRIX-SURVEY-20261208",
+          "NEXUS-M5-VISUAL-CONTRAST-20261208",
+          "NEXUS-M6-PERF-PACKAGING-20261208",
+          "NEXUS-COMPLETION-SUITE-20261208",
+          "GENESIS-CLOSURE-20261208",
+          "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        ],
+        "test_needed": "Aplicar candidato seguro al límite final de logging, cubrir excepciones encadenadas/extra/stack sin perder correlación; verificar y completar trace del consumidor Nexus.",
+        "review_commit": "4103ab752e8b317dd6b75121f5db5654a2de9272"
       }
     },
     {
       "id": "K-020",
       "original_acceptance": "Evaluación independiente, versiones y generalización; no falso PASS.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "assessed_status": "PARTIAL",
+      "review_level": "INDEPENDENT_REPRODUCED_CONSUMER_GAP",
       "baseline_resolvable_evidence": [
         "GENESIS-COGNITION"
       ],
@@ -4614,8 +4635,27 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "BEHAVIOR_GAP_FOUND",
+        "criterion": "Evaluación independiente, versiones y generalización; no falso PASS.",
+        "existing_code": [
+          "backend/goal_contract.py#contract",
+          "backend/goal_criteria.py#evaluate_criteria",
+          "backend/action_learning.py#ActionLearningService.assess_goal_progress",
+          "backend/agents/verifier.py",
+          "backend/agents/nexus_runtime.py",
+          "backend/tests/test_nexus_holdout_generalization.py"
+        ],
+        "real_integration": "El consumidor Nexus magic_pen.guide devuelve completed y verified=True con requires_window_binding=True, cero despachos y ninguna observación/overlay. Es disponibilidad de catálogo, no ejecución ni verificación independiente.",
+        "available_evidence": [
+          "docs/nexus-audit/evidence/k020-guidance-false-completion.json"
+        ],
+        "historical_evidence_refs": [
+          "GENESIS-COGNITION",
+          "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
+          "GENESIS-SCOPE-AMENDMENT-01-20261208"
+        ],
+        "test_needed": "Conectar Guidance al LiveGuide/Guardian/observación/overlay existentes con binding real y estados needs_context/UNKNOWN; no declarar completado antes de postcondición.",
+        "review_commit": "4103ab752e8b317dd6b75121f5db5654a2de9272"
       }
     },
     {

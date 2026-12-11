@@ -1,0 +1,10 @@
+{
+  "source_commit": "4103ab752e8b317dd6b75121f5db5654a2de9272",
+  "requirement": "K-019",
+  "normal_message_redacted": true,
+  "exception_text_leaked": true,
+  "secret_origin": "ephemeral generated probe only; no user credential read or printed",
+  "cause": "LogRecord.getMessage redaction does not sanitize Formatter.formatException output",
+  "result": "REPRODUCED_BEHAVIOR_GAP",
+  "necessary_fix": "Sanitize formatted exception chains and stack text at the final logging boundary; keep trace/correlation and test structured and chained errors."
+}

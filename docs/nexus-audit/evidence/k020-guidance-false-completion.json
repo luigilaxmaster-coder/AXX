@@ -1,0 +1,15 @@
+{
+  "source_commit": "4103ab752e8b317dd6b75121f5db5654a2de9272",
+  "requirement": "K-020",
+  "requested": "Actual contextual pointing guidance",
+  "status": "completed",
+  "dispatched_operations": 0,
+  "step_verified": true,
+  "returned_data": {
+    "guide_mode": "non_clicking_overlay",
+    "requires_window_binding": true
+  },
+  "real_window_or_observation_supplied": false,
+  "result": "REPRODUCED_FALSE_COMPLETION",
+  "scope": "Actual Nexus consumer with fresh local runtime; no external or real user window read"
+}
