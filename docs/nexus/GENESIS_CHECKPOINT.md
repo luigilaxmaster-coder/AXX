@@ -2,6 +2,13 @@
 
 ## Reanudación y economía de cómputo · 10 de diciembre de 2026
 
+### Recibos finales recuperables
+
+- Build Windows PASS sobre `2992e26`, con backend reutilizado tras cotejar todos sus inputs y bytes. Cuatro artefactos cotejados por SHA-256. El recibo declara `source_tree_clean=false` por los documentos y evidencias pendientes durante el empaquetado. El primer intento queda como fallo del guard de HEAD, corregido manteniendo el commit fijo.
+- [Build candidato](../nexus-audit/evidence/genesis-gpt62-windows-candidate.json), [Companion vigente](../nexus-audit/evidence/genesis-gpt62-resumed-companion.json) y [arranque nativo aislado](../nexus-audit/evidence/genesis-gpt62-native-startup.json). Ventana y backend listos, cero consolas, 60.73 MB RSS. La captura incluye el fondo transparente del escritorio. Las interacciones de los paneles conservan evidencia Chromium.
+- Ocho pruebas finales de barreras PASS, con solapamiento respecto a las 94 pruebas anteriores. Android conserva cero diferencias de assets embebidos y cero cambios de entradas nativas desde el build histórico examinado. El APK conserva su firma y hash anteriores.
+- Artefactos y recibos archivados en `C:\Users\luigi\Desktop\axx2-nexus-evidence\2026-12-10-2992e26`. Los logs y capturas del incremento están archivados en `2026-12-10-c46687d`.
+
 - HEAD de código `83ee961`, precedido por `2fcdd25` (claim atómico), `d79a3b5` (monedas), `e95d4b9` (Magic Pen y Code Studio) y `0099819` (Activation Center y Acts).
 - Claim HTTP Acts. Contexto, tarjeta persistida, expiración, grants, cancelación durable, identidad del lease y fencing se leen en la transacción SQLite que registra el despacho. Pasaron 94 pruebas. Una revocación posterior al claim conserva la semántica de cancelación cooperativa y conciliación. Las rutas legacy requieren su propia revisión.
 - Diseño. Se corrigió el cambio de tema de Monaco, la posición de revisión de hunks, etiquetas recortadas, distribución en 408 px, foco y contraste de aprobación/denegación. Chromium pasó las interacciones existentes y la preferencia de movimiento reducido.

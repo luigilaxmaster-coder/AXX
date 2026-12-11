@@ -1911,6 +1911,77 @@
       "log_ref": "build/nexus-gpt62/audit-benchmarks-resumed.log",
       "log_sha256": "e6237ef5c49765d460c00b3a74571d467fb770777930f875f5a093b29d220b3b",
       "limitations": "Source/browser fixture, acceptance remains requirement-specific."
+    },
+    {
+      "id": "GPT62-CLAIM-FINAL-BARRIERS",
+      "commit": "c46687dc00abaaeb122460a7c0996a587ed407b0",
+      "command": "python -m unittest backend.tests.test_acts_http_admission.ActsHttpAdmissionTests.test_context_retired_after_lease_blocks_executor_dispatch backend.tests.test_acts_http_admission.ActsHttpAdmissionTests.test_lost_dispatch_refusal_recovers_without_claiming_an_unknown_effect backend.tests.test_acts_http_admission.ActsHttpAdmissionTests.test_durable_cancel_in_another_graph_blocks_claim_without_local_signal backend.tests.test_acts_http_admission.ActsHttpAdmissionTests.test_foreground_fencing_revoked_after_lease_blocks_claim_even_when_idle backend.tests.test_acts_http_admission.ActsHttpAdmissionTests.test_approval_expiration_after_lease_blocks_executor_claim backend.tests.test_acts_http_admission.ActsHttpAdmissionTests.test_reissued_grant_after_lease_does_not_authorize_executor_claim backend.tests.test_acts_http_admission.ActsHttpAdmissionTests.test_expired_grant_after_lease_blocks_executor_claim backend.tests.test_acts_http_admission.ActsHttpAdmissionTests.test_interruption_after_claim_retains_unknown_and_never_repeats_effect -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "status": "PASS",
+      "level": "ISOLATED_HTTP",
+      "counts": {
+        "ran": 8
+      },
+      "log_ref": "build/nexus-gpt62/claim-final-barriers.log",
+      "log_sha256": "a10da4cf5b4e05dae65a2ce8fd541a86981aed5016339122aeebbc027d857c21",
+      "limitations": "Final source fixture. Counts may overlap earlier suites. Physical acceptance remains separate."
+    },
+    {
+      "id": "GPT62-RESUMED-COMPANION",
+      "commit": "c46687dc00abaaeb122460a7c0996a587ed407b0",
+      "command": "python scripts/validate_companion.py --output build/nexus-gpt62/resumed-companion.json",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "status": "PASS",
+      "level": "SOURCE_COMPATIBILITY",
+      "counts": {
+        "contract": 15,
+        "backend": 155,
+        "backend_skipped": 1,
+        "browser": 89,
+        "file_selector": 8,
+        "inputs": 287
+      },
+      "log_ref": "build/nexus-gpt62/resumed-companion.log",
+      "log_sha256": "87dcd352ee78242de6d25cf448527be511d43c8897a7eba4c3222a808c437ff0",
+      "limitations": "Final source fixture. Counts may overlap earlier suites. Physical acceptance remains separate.",
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-gpt62-resumed-companion.json",
+      "receipt_sha256": "5845e20e7b5321121ea90cc7645f6db554263a0b653eefc4b2e230652c6c3306"
+    },
+    {
+      "id": "GPT62-WINDOWS-HEAD-GUARD",
+      "commit": "2992e2692fb75419f60d420aa8a937de5c8cd612",
+      "command": "scripts/build-windows.ps1; HEAD changed during packaging, preserved failure",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "status": "FAIL",
+      "level": "CANDIDATE_BUILD_OR_ISOLATED_NATIVE",
+      "log_ref": "build/nexus-gpt62/resumed-windows.log",
+      "log_sha256": "3f7c8ca9ca7e0ff0cdc9c5ecb1904cce71b4c68836fed72a41cda59c11d46ee3",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-10-2992e26\\resumed-windows.log",
+      "limitations": "Build source_tree_clean=False records pending documentation/evidence. Scoped source hashes verified. Native is startup acceptance only."
+    },
+    {
+      "id": "GPT62-WINDOWS-FINAL",
+      "commit": "2992e2692fb75419f60d420aa8a937de5c8cd612",
+      "command": "scripts/build-windows.ps1 -SkipBackend -CargoTargetDirectory build/tauri-target -WorkerTargetDirectory C:/axx-wt -EvidenceDirectory build/nexus-gpt62/final-windows",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "status": "PASS",
+      "level": "CANDIDATE_BUILD_OR_ISOLATED_NATIVE",
+      "log_ref": "build/nexus-gpt62/final-windows.log",
+      "log_sha256": "0082164c27c9e2a8e7315469a422dfd8525363bdea91fe5d576e5d4eedafd079",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-10-2992e26\\final-windows.log",
+      "limitations": "Build source_tree_clean=False records pending documentation/evidence. Scoped source hashes verified. Native is startup acceptance only."
+    },
+    {
+      "id": "GPT62-NATIVE-STARTUP",
+      "commit": "2992e2692fb75419f60d420aa8a937de5c8cd612",
+      "command": "powershell -File build/nexus-gpt62/resumed-native-uia.ps1 -OutDir build/nexus-gpt62/resumed-native",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "status": "PASS",
+      "level": "CANDIDATE_BUILD_OR_ISOLATED_NATIVE",
+      "log_ref": "build/nexus-gpt62/resumed-native.log",
+      "log_sha256": "49d89a7ce23a7112700371fdb9a97e13d6408fb926698b49f194491921823730",
+      "archive_log": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-10-2992e26\\resumed-native.log",
+      "limitations": "Build source_tree_clean=False records pending documentation/evidence. Scoped source hashes verified. Native is startup acceptance only."
     }
   ]
 }

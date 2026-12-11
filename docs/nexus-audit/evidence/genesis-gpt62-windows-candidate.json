@@ -1,0 +1,38 @@
+{
+  "source_commit": "2992e2692fb75419f60d420aa8a937de5c8cd612",
+  "source_tree_clean": false,
+  "result": "PASS",
+  "artifacts": [
+    {
+      "architecture": "x86_64",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\build\\tauri-target\\release\\bundle\\nsis\\Axx_0.23.19_x64-setup.exe",
+      "sha256": "F58F1730A07726588A001142CB5B1456C96F2C02A981EEC0072811C6CCEE05D9",
+      "bytes": 575662385,
+      "version": "0.23.19"
+    },
+    {
+      "architecture": "x86_64",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\build\\tauri-target\\release\\Axx.exe",
+      "sha256": "EB9DF8360FA283E6406B7D3E7A08226C7526C8DFE07FED7E8F15B10B903B961D",
+      "bytes": 17289728,
+      "version": "0.23.19"
+    },
+    {
+      "architecture": "x86_64",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\dist\\axx-backend\\axx-backend.exe",
+      "sha256": "55FC0BC21A5FB870BA9D1C4D07FAEC3818CD966DA1D61FFFB736387B9B4DB396",
+      "bytes": 46425114,
+      "version": "0.23.19"
+    },
+    {
+      "architecture": "x86_64",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\workers\\dictation-asr\\target\\release\\axx-dictation-asr.exe",
+      "sha256": "0C160F6E0C61703D90F7C68070BAFEB8E229C793544D8851C245F7DFD098C3C9",
+      "bytes": 3707392,
+      "version": "0.23.19"
+    }
+  ],
+  "build_receipt": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\build\\nexus-gpt62\\final-windows\\build-result.json",
+  "build_receipt_sha256": "be400f4bca2c9c147eb32829f20c7ed911e56a3d370ebc3cc2d407cbd837957c",
+  "scope": "Candidate build. Documentation and evidence files were pending in the worktree during packaging. Input hashes checked by official build script."
+}
