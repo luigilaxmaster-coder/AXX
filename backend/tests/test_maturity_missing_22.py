@@ -281,7 +281,14 @@ class MaturityMissing22Tests(unittest.TestCase):
         subprocess.run(['git', 'commit', '-m', 'Ship Nexus v1'], cwd=repo, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         (repo / 'wip.txt').write_text('pending', encoding='utf-8')
         rel = self.mat.generate_release_notes_from_git(repo_path=repo)
-        self.assertEqual(rel['shipped'][0]['summary'], 'Ship Nexus v1')
+        self.assertEqual(rel['commits'][0]['summary'], 'Ship Nexus v1')
+        self.assertEqual(len(rel['commits'][0]['commit']), 40)
+        self.assertEqual(rel['shipped'], [])
+        self.assertEqual(rel['release_status'], 'unverified')
+        self.assertTrue(rel['requires_release_evidence'])
+        for count in (0, -1, True, 101):
+            with self.subTest(max_commits=count), self.assertRaises(ValueError):
+                self.mat.generate_release_notes_from_git(repo_path=repo, max_commits=count)
         self.assertIn('?? wip.txt', rel['pending_uncommitted'])
 
         figma = self.mat.inspect_figma_tree({'version': 'v3', 'document': {'id': '0:0', 'name': 'Page', 'children': [{'id': '1:2', 'name': 'Frame 42'}]}})

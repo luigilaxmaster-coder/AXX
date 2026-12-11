@@ -548,16 +548,20 @@ class FunctionalMaturityManager:
         return {'unique_actions': len(ranked), 'actions': ranked}
 
     def generate_release_notes_from_git(self, *, repo_path: str | Path, max_commits: int = 10) -> dict[str, Any]:
+        if type(max_commits) is not int or not 1 <= max_commits <= 100:
+            raise ValueError('Commit history limit must be between 1 and 100')
         rp = Path(repo_path).resolve(strict=True)
-        log = subprocess.run(['git', 'log', f'-n{max_commits}', '--format=%h|%s'], cwd=rp, capture_output=True, text=True, check=True)
-        shipped = []
+        log = subprocess.run(['git', 'log', f'-n{max_commits}', '--format=%H|%s'], cwd=rp, capture_output=True, text=True, check=True)
+        commits = []
         for line in log.stdout.splitlines():
             if '|' in line:
                 sha, msg = line.split('|', 1)
-                shipped.append({'commit': sha, 'summary': msg})
+                commits.append({'commit': sha, 'summary': msg})
         st = subprocess.run(['git', 'status', '--short'], cwd=rp, capture_output=True, text=True, check=True)
         pending = [ln.strip() for ln in st.stdout.splitlines() if ln.strip()]
-        return {'repo': str(rp), 'shipped': shipped, 'pending_uncommitted': pending}
+        return {'repo': str(rp), 'shipped': [], 'commits': commits, 'pending_uncommitted': pending,
+                'release_status': 'unverified', 'history_scope': 'local_head',
+                'requires_release_evidence': True}
 
     def inspect_figma_tree(self, figma_doc: dict[str, Any]) -> dict[str, Any]:
         findings = []
