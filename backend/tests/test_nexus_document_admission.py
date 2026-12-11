@@ -104,6 +104,17 @@ class NexusDocumentAdmissionTests(unittest.TestCase):
         self.assertTrue(command['evidence']['admission_denied'])
         self.assertEqual(command['dispatch_status'], 'not_attempted')
 
+    def test_replay_rechecks_the_actual_artifact_without_rewriting_external_edits(self):
+        plan, target = self.plan(kind='md')
+        self.assertEqual(self.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True)['status'], 'completed')
+        target.write_text('User edit after the original successful operation', encoding='utf-8')
+        before = target.read_bytes(), target.stat().st_mtime_ns
+        result = self.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True)
+        self.assertEqual(result['status'], 'unknown', result)
+        self.assertFalse(any(edge['verified_effect'] for edge in result['causal_edges']))
+        self.assertEqual((target.read_bytes(), target.stat().st_mtime_ns), before)
+        self.assertEqual(self.commands.get(self.command_id(plan))['state'], 'succeeded')  # Historical receipt retained.
+
     def test_cancellation_expiry_and_memory_retirement_at_admission_prevent_effect(self):
         for cause in ('cancel', 'expiry', 'forget'):
             with self.subTest(cause=cause):

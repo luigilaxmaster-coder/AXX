@@ -1168,6 +1168,18 @@ class NexusCognitiveRuntime:
 
             result = commands.execute(prepared['operation_id'], approved=True, _validate_admission=admit)
             verified = result.get('state') == 'succeeded' and result.get('postconditions_passed') is True
+            if verified and result.get('replayed'):
+                # A historical success receipt is not a fresh observation. Reuse
+                # the same identity/hash/parser postcondition without rewriting.
+                from backend.actions.tools import ToolResult, get_tool
+                try:
+                    verified, _ = get_tool('file_artifact_writer').verify_postconditions(
+                        dict(prepared['inputs'], path=str(target)),
+                        ToolResult(success=True, output=result.get('output'), evidence=dict(result.get('evidence') or {})))
+                except Exception:
+                    verified = False
+                if not verified:
+                    result = dict(result, state='unknown', postconditions_passed=False)
             data = dict(result.get('output') or {}, kind=document['kind'], operation_id=operation_id,
                         action_operation_id=result.get('action_operation_id'), postconditions_passed=verified)
             return {'family': family, 'state': result.get('state'), 'dispatched': result.get('dispatch_status') == 'delivered',
