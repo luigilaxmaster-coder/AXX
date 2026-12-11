@@ -2075,6 +2075,46 @@
       "log_ref": "build/nexus-gpt62/internal-batch-checkpoint.log",
       "log_sha256": "f9e9f0a7f88b2e27989189f398d74301d8d13f7d628e14e24c87acb5eb4e5596",
       "limitations": "Overlaps focused cases. No installed app or device acceptance."
+    },
+    {
+      "id": "GENESIS-REFERENCE-F007",
+      "commit": "30b72b5",
+      "command": "python -m unittest backend.tests.test_session_memory.SessionMemoryTests.test_forget_closes_known_derivatives_and_preserves_b_files_and_receipts backend.tests.test_session_memory.SessionMemoryTests.test_late_inference_cannot_publish_candidate_or_reset_budget_after_forgetting backend.tests.test_chat_forgetting.ChatForgettingTests.test_effect_receipts_are_preserved_and_only_old_a_projection_is_forgotten backend.tests.test_chat_forgetting.ChatForgettingTests.test_late_mutations_and_relink_rejected_across_restart -q",
+      "status": "PASS",
+      "level": "SOURCE_FIXTURE",
+      "counts": {
+        "ran": 4
+      },
+      "log_ref": "build/nexus-gpt62/reference-f007.log",
+      "log_sha256": "af2faa386220c1465dec61fc4c1294ee7154405f03af4099a8f848a0d8d9bba9",
+      "limitations": "Scoped local memory retirement, callbacks and effect receipts."
+    },
+    {
+      "id": "GENESIS-INTERNAL-BATCH-WINDOWS",
+      "commit": "30b72b5e740401f85ab99a22d7b591518d813f83",
+      "status": "PASS",
+      "level": "CANDIDATE_BUILD_HASHES",
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-internal-batch-windows.json",
+      "receipt_sha256": "5cb9caaca2d19edefde4355407f703b5660c7e6bf28e9eacf999bf0fc9df95da",
+      "limitations": "Candidate verification. No installation, signing, publication or physical Android acceptance."
+    },
+    {
+      "id": "GENESIS-INTERNAL-BATCH-COMPANION",
+      "commit": "30b72b5e740401f85ab99a22d7b591518d813f83",
+      "status": "PASS",
+      "level": "COMPANION_REGRESSION",
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-internal-batch-companion.json",
+      "receipt_sha256": "98b27676c60d8644ad01e60ba46a7d0bbcf0866bfdd68246b7d52e09b191f935",
+      "limitations": "Candidate verification. No installation, signing, publication or physical Android acceptance."
+    },
+    {
+      "id": "GENESIS-INTERNAL-BATCH-NATIVE",
+      "commit": "30b72b5e740401f85ab99a22d7b591518d813f83",
+      "status": "PASS",
+      "level": "ISOLATED_NATIVE_STARTUP",
+      "receipt_ref": "docs/nexus-audit/evidence/genesis-internal-batch-native.json",
+      "receipt_sha256": "60872c7431cfa3de7cc541a6c27c238bc1c2c69d5ab56b5628fac48bbe993a55",
+      "limitations": "Candidate verification. No installation, signing, publication or physical Android acceptance."
     }
   ]
 }

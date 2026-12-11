@@ -1,0 +1,12 @@
+{
+  "source_commit": "30b72b5e740401f85ab99a22d7b591518d813f83",
+  "result": "PASS",
+  "scope": "ISOLATED_NATIVE_STARTUP_ONLY",
+  "window_found": true,
+  "backend_ready": true,
+  "console_windows": 0,
+  "rss_mb": 50.57,
+  "handles": 473,
+  "startup_ms": 11053.4,
+  "limitations": "Startup only. No panel interaction or visual approval implied."
+}

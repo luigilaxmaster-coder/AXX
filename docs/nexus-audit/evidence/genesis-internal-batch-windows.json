@@ -1,0 +1,37 @@
+{
+  "source_commit": "30b72b5e740401f85ab99a22d7b591518d813f83",
+  "source_tree_clean_at_start": true,
+  "result": "PASS",
+  "artifacts": [
+    {
+      "architecture": "x86_64",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\build\\tauri-target\\release\\bundle\\nsis\\Axx_0.23.19_x64-setup.exe",
+      "sha256": "AA44A5C589AB4382FECBE496F875F5A166C3F3C380DBD0E939F38A8BB586D2FA",
+      "bytes": 575661839,
+      "version": "0.23.19"
+    },
+    {
+      "architecture": "x86_64",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\build\\tauri-target\\release\\Axx.exe",
+      "sha256": "E71B4ED2FCAFED8E1BCBC3D1449F4A60E925ED791C67413849941A34A92796EA",
+      "bytes": 17289728,
+      "version": "0.23.19"
+    },
+    {
+      "architecture": "x86_64",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\dist\\axx-backend\\axx-backend.exe",
+      "sha256": "61397B2069BD348C80409667B38BBA9CD83C8F590CA147B1A00EAC81344413F9",
+      "bytes": 46427529,
+      "version": "0.23.19"
+    },
+    {
+      "architecture": "x86_64",
+      "path": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence\\workers\\dictation-asr\\target\\release\\axx-dictation-asr.exe",
+      "sha256": "0C160F6E0C61703D90F7C68070BAFEB8E229C793544D8851C245F7DFD098C3C9",
+      "bytes": 3707392,
+      "version": "0.23.19"
+    }
+  ],
+  "build_receipt_sha256": "b08fd91c831e1b6983fe7f01fabd2771ee2efaf58b90b3ccd5ecc345b2ec0c1d",
+  "archive": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-10-30b72b5"
+}

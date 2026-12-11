@@ -44,8 +44,8 @@
   ],
   "summary": {
     "total_requirements": 256,
-    "verified_integration": 103,
-    "partial": 150,
+    "verified_integration": 101,
+    "partial": 152,
     "missing": 0,
     "unsupported": 3,
     "unassessed": 0,
@@ -53,7 +53,7 @@
     "all_internal_automatable_gaps_closed": false,
     "blocker_category_breakdown": {
       "MODEL_ASSET_REQUIRED": 4,
-      "INTERNAL_INTEGRATION_REQUIRED": 20,
+      "INTERNAL_INTEGRATION_REQUIRED": 22,
       "PHYSICAL_DEVICE_REQUIRED": 29,
       "EXTERNAL_AUTH_REQUIRED": 77,
       "INTERNAL_IMPLEMENTATION_REQUIRED": 5,
@@ -66,8 +66,8 @@
     "surface_breakdown": {
       "AXX Core": {
         "total": 140,
-        "VERIFIED_INTEGRATION": 103,
-        "PARTIAL": 37
+        "VERIFIED_INTEGRATION": 101,
+        "PARTIAL": 39
       },
       "AXX Devices": {
         "total": 30,
@@ -316,6 +316,51 @@
       ],
       "next_executable_action": "Record live acoustic microphone/WASAPI loopback session across focus switches with installed GGUF dictation models.",
       "inherited_internal_code_status": "COMPLETE"
+    },
+    {
+      "requirement_id": "F-010",
+      "group": "comunicacion",
+      "title": "Gestionar bandeja de entrada",
+      "acceptance_surface": "AXX Core",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
+      "transport_stage_status": "VERIFIED_INTEGRATION",
+      "acquisition_stage_status": "VERIFIED_INTEGRATION",
+      "processing_stage_status": "VERIFIED_INTEGRATION",
+      "internal_code_status": "PARTIAL",
+      "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
+      "runtime_wiring_status": "WIRED",
+      "local_verification_status": "PASS",
+      "hardware_acceptance_status": "PASSED_ON_HOST",
+      "existing_code": [
+        "backend/actions/desktop.py",
+        "backend/agents/maturity_engines.py",
+        "backend/agents/http_api.py",
+        "backend/connect/chat_tools.py",
+        "1.AXX/scripts/notch/notch-coordinator.js"
+      ],
+      "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
+      "demonstrated_behavior": "backend/tests/test_maturity_missing_22.py",
+      "functional_gap": "El triaje procesa mensajes suministrados y recorta su texto. Falta recuperación autorizada de recibidos/enviados, resumen de hilos y composición normal del borrador.",
+      "pending_test": "None",
+      "concrete_external_dependency": "None",
+      "automatable_alternative": "N/A",
+      "blocker_evidence": "Verified on host.",
+      "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
+      "original_acceptance_criteria": "Clasifica recibidos y enviados permitidos, resume hilos y genera borradores revisables.",
+      "audit_level": "INDIVIDUAL_REVIEW",
+      "verification_commit": null,
+      "test_commands": [],
+      "evidence_refs": [
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208",
+        "NEXUS-P1-P8-SUITE-20261208"
+      ],
+      "unsupported_evidence_refs_at_baseline": [
+        "G0-MATRIX-SURVEY-20261208"
+      ],
+      "next_executable_action": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
     },
     {
       "requirement_id": "F-011",
@@ -655,6 +700,48 @@
       ],
       "next_executable_action": "Run F-020 (`Planificar el día`) end-to-end using authenticated owner SaaS data sources.",
       "inherited_internal_code_status": "COMPLETE"
+    },
+    {
+      "requirement_id": "F-021",
+      "group": "planificacion",
+      "title": "Gestionar calendario y recordatorios",
+      "acceptance_surface": "AXX Core",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
+      "transport_stage_status": "VERIFIED_INTEGRATION",
+      "acquisition_stage_status": "VERIFIED_INTEGRATION",
+      "processing_stage_status": "VERIFIED_INTEGRATION",
+      "internal_code_status": "PARTIAL",
+      "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
+      "runtime_wiring_status": "WIRED",
+      "local_verification_status": "PASS",
+      "hardware_acceptance_status": "PASSED_ON_HOST",
+      "existing_code": [
+        "1.AXX/Axx.html",
+        "backend/agents/maturity_engines.py",
+        "backend/agents/http_api.py"
+      ],
+      "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
+      "demonstrated_behavior": "backend/tests/test_maturity_missing_22.py",
+      "functional_gap": "Calendario usa SQLite y readback con aprobación explícita. El recordatorio no tiene consumidor productivo ni entrega del scheduler demostrados.",
+      "pending_test": "None",
+      "concrete_external_dependency": "None",
+      "automatable_alternative": "N/A",
+      "blocker_evidence": "Verified on host.",
+      "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
+      "original_acceptance_criteria": "Evento y recordatorio de ensayo con zona horaria, permisos y readback.",
+      "audit_level": "INDIVIDUAL_REVIEW",
+      "verification_commit": null,
+      "test_commands": [],
+      "evidence_refs": [
+        "G0-MATRIX-SURVEY-20261208",
+        "NEXUS-MATURITY-SUITE-20261208"
+      ],
+      "unsupported_evidence_refs_at_baseline": [
+        "G0-MATRIX-SURVEY-20261208"
+      ],
+      "next_executable_action": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough."
     },
     {
       "requirement_id": "F-023",
@@ -7071,7 +7158,8 @@
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-MATURITY-COMPANION-20261208"
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "GENESIS-REFERENCE-F007"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
@@ -7174,13 +7262,13 @@
       "group": "comunicacion",
       "title": "Gestionar bandeja de entrada",
       "acceptance_surface": "AXX Core",
-      "overall_status": "VERIFIED_INTEGRATION",
-      "status": "VERIFIED_INTEGRATION",
-      "blocker_category": "NONE",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
-      "internal_code_status": "COMPLETE",
+      "internal_code_status": "PARTIAL",
       "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
       "runtime_wiring_status": "WIRED",
       "local_verification_status": "PASS",
@@ -7194,14 +7282,14 @@
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
       "demonstrated_behavior": "backend/tests/test_maturity_missing_22.py",
-      "functional_gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
+      "functional_gap": "El triaje procesa mensajes suministrados y recorta su texto. Falta recuperación autorizada de recibidos/enviados, resumen de hilos y composición normal del borrador.",
       "pending_test": "None",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Clasifica recibidos y enviados permitidos, resume hilos y genera borradores revisables.",
-      "audit_level": "STRUCTURAL_REVIEW",
+      "audit_level": "INDIVIDUAL_REVIEW",
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
@@ -7422,7 +7510,8 @@
       "test_commands": [],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-MATURITY-SUITE-20261208"
+        "NEXUS-MATURITY-SUITE-20261208",
+        "GENESIS-TRIAGE-INFERENCE"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
@@ -7645,13 +7734,13 @@
       "group": "planificacion",
       "title": "Gestionar calendario y recordatorios",
       "acceptance_surface": "AXX Core",
-      "overall_status": "VERIFIED_INTEGRATION",
-      "status": "VERIFIED_INTEGRATION",
-      "blocker_category": "NONE",
+      "overall_status": "PARTIAL",
+      "status": "PARTIAL",
+      "blocker_category": "INTERNAL_INTEGRATION_REQUIRED",
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
-      "internal_code_status": "COMPLETE",
+      "internal_code_status": "PARTIAL",
       "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
       "runtime_wiring_status": "WIRED",
       "local_verification_status": "PASS",
@@ -7663,14 +7752,14 @@
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
       "demonstrated_behavior": "backend/tests/test_maturity_missing_22.py",
-      "functional_gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
+      "functional_gap": "Calendario usa SQLite y readback con aprobación explícita. El recordatorio no tiene consumidor productivo ni entrega del scheduler demostrados.",
       "pending_test": "None",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Evento y recordatorio de ensayo con zona horaria, permisos y readback.",
-      "audit_level": "STRUCTURAL_REVIEW",
+      "audit_level": "INDIVIDUAL_REVIEW",
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [

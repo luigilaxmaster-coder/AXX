@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-10T14:33:52+00:00",
-  "summary": "Revisión independiente en curso. {'VERIFIED_INTEGRATION': 103, 'PARTIAL': 150, 'UNSUPPORTED': 3}. Correcciones de claim y diseño verificadas localmente.",
+  "summary": "Revisión independiente en curso. {'VERIFIED_INTEGRATION': 101, 'PARTIAL': 152, 'UNSUPPORTED': 3}. F-007 recupera evidencia específica. F-010 y F-021 conservan brechas de consumidor.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
   "next_action": "Cerrar revisión individual de 88 filas y brechas internas por sus entradas normales.",
   "baseline": {
@@ -311,7 +311,8 @@
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-MATURITY-COMPANION-20261208"
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "GENESIS-REFERENCE-F007"
       ],
       "dependencies": [],
       "finding": "F-007 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
@@ -373,7 +374,7 @@
     },
     {
       "id": "F-010",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "backend/actions/desktop.py",
         "backend/agents/maturity_engines.py",
@@ -392,8 +393,8 @@
       "dependencies": [],
       "finding": "F-010 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Clasifica recibidos y enviados permitidos, resume hilos y genera borradores revisables.",
-      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
-      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough.",
+      "gap": "El triaje procesa mensajes suministrados y recorta su texto. Falta recuperación autorizada de recibidos/enviados, resumen de hilos y composición normal del borrador.",
+      "next_step": "Integrar el consumidor normal y demostrar el criterio completo.",
       "title": "Gestionar bandeja de entrada",
       "group": "comunicacion"
     },
@@ -503,7 +504,8 @@
       ],
       "evidence_refs": [
         "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-MATURITY-SUITE-20261208"
+        "NEXUS-MATURITY-SUITE-20261208",
+        "GENESIS-TRIAGE-INFERENCE"
       ],
       "dependencies": [],
       "finding": "F-015 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
@@ -630,7 +632,7 @@
     },
     {
       "id": "F-021",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
         "1.AXX/Axx.html",
         "backend/agents/maturity_engines.py",
@@ -646,8 +648,8 @@
       "dependencies": [],
       "finding": "F-021 internal capability engine implemented in FunctionalMaturityManager, wired under NexusCognitiveRuntime/http_api, and verified in test_maturity_missing_22.py (45/45 regression PASS).",
       "permission_boundary": "Evento y recordatorio de ensayo con zona horaria, permisos y readback.",
-      "gap": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates.",
-      "next_step": "Maintain regression coverage and include in packaged Windows WebView2 smoke walkthrough.",
+      "gap": "Calendario usa SQLite y readback con aprobación explícita. El recordatorio no tiene consumidor productivo ni entrega del scheduler demostrados.",
+      "next_step": "Integrar el consumidor normal y demostrar el criterio completo.",
       "title": "Gestionar calendario y recordatorios",
       "group": "planificacion"
     },

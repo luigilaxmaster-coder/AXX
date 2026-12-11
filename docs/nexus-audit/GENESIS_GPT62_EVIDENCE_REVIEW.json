@@ -8,8 +8,8 @@
       "UNSUPPORTED": 3
     },
     "updated_status_counts": {
-      "VERIFIED_INTEGRATION": 103,
-      "PARTIAL": 150,
+      "VERIFIED_INTEGRATION": 101,
+      "PARTIAL": 152,
       "UNSUPPORTED": 3
     },
     "individually_reviewed": 20,
@@ -33,7 +33,7 @@
       "NEXUS-CONNECTORS-54-20261208"
     ],
     "reference_review_complete": false,
-    "latest_code_checkpoint": "83ee961"
+    "latest_code_checkpoint": "4bf24eafee5dd8bbc29a3166fab0370ab11b3c80"
   },
   "requirements": [
     {
@@ -259,8 +259,9 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "SCOPED_EQUIVALENT_RECOVERED",
+        "evidence_id": "GENESIS-REFERENCE-F007",
+        "remaining_action": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates."
       }
     },
     {
@@ -324,8 +325,8 @@
       "id": "F-010",
       "original_acceptance": "Clasifica recibidos y enviados permitidos, resume hilos y genera borradores revisables.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "assessed_status": "PARTIAL",
+      "review_level": "INDIVIDUAL_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-P1-P8-SUITE-20261208"
@@ -346,8 +347,8 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "BEHAVIOR_GAP_FOUND",
+        "finding": "El triaje procesa mensajes suministrados y recorta su texto. Falta recuperación autorizada de recibidos/enviados, resumen de hilos y composición normal del borrador."
       }
     },
     {
@@ -482,8 +483,9 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "SCOPED_EQUIVALENT_RECOVERED",
+        "evidence_id": "GENESIS-TRIAGE-INFERENCE",
+        "remaining_action": "External SaaS credentials or packaged desktop WebView2 acceptance remain separate optional/native gates."
       }
     },
     {
@@ -624,8 +626,8 @@
       "id": "F-021",
       "original_acceptance": "Evento y recordatorio de ensayo con zona horaria, permisos y readback.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "assessed_status": "PARTIAL",
+      "review_level": "INDIVIDUAL_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208"
       ],
@@ -643,8 +645,8 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "BEHAVIOR_GAP_FOUND",
+        "finding": "Calendario usa SQLite y readback con aprobación explícita. El recordatorio no tiene consumidor productivo ni entrega del scheduler demostrados."
       }
     },
     {

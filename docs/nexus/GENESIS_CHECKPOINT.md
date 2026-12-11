@@ -4,8 +4,10 @@
 
 - Fuentes `89f62c6` (clima fechado y finito), `53dddf8` (urgencia atribuida), `2dac636` (historial Git sin afirmar publicación), `4ce1ce1` (paginación Chronos) y `4bf24ea` (portabilidad confinada).
 - Pasaron 38 pruebas de regresión en `internal-batch-checkpoint.log`. La observación pública de clima respondió con fecha reciente. Los ensayos de Chronos usan la entrada HTTP y timestamps empatados. El export portable sanea una copia en memoria antes de escribir SQLite y mantiene identidades y portapapeles fuera del JSON.
-- Los cinco requisitos conservan `PARTIAL` con brechas específicas actualizadas. El inventario mantiene 103 verificados, 150 parciales y 3 incompatibles. La revisión de las 88 referencias permanece activa.
-- Las fuentes de este lote son posteriores al build de `2992e26`. Generar el siguiente recibo de compatibilidad y artefactos manteniendo fijo el HEAD durante la compilación.
+- Los cinco requisitos conservan `PARTIAL` con brechas específicas actualizadas. El inventario vigente mantiene 101 verificados, 152 parciales y 3 incompatibles. F-010 y F-021 requieren consumidores productivos completos. La revisión de las 88 referencias permanece activa.
+- Build Windows y Companion PASS sobre HEAD fijo `30b72b5`, limpio al inicio. Cuatro binarios cotejados y archivados en `C:\Users\luigi\Desktop\axx2-nexus-evidence\2026-12-10-30b72b5`. Recibos en `docs/nexus-audit/evidence/genesis-internal-batch-*.json`.
+- Arranque nativo aislado PASS. Ventana y backend listos, cero consolas, 50.57 MB RSS, 473 handles. No acredita interacción de paneles ni aprobación visual. No se instaló ni publicó. Android no cambió desde el checkpoint anterior.
+- F-007 recupera cuatro pruebas específicas. F-015 conserva evidencia acotada de renovación. La revisión de referencias sigue incompleta. Próxima unidad D-016, importación atómica y validada sin restauraciones parciales.
 
 ## Reanudación y economía de cómputo · 10 de diciembre de 2026
 
