@@ -75,6 +75,35 @@ class NexusGuidanceWorkflowTests(unittest.TestCase):
         self.assertEqual(answer['status'],'needs_context',answer)
         self.assertFalse(next(iter(answer['step_results'].values()))['verified'])
 
+    def test_normal_model_tool_never_labels_missing_guidance_verified(self):
+        from backend.connect import chat_tools
+        _,tools=chat_tools.catalog(self.commands,
+            {'providers':[{'name':'local','model':'fixture','enabled':True,'capabilities':['tools']}]},
+            {'provider_name':'local','model':'fixture','selection_mode':'manual'},include_omnis=True)
+        receipts=chat_tools.dispatch_batch(None,[{'id':'guide-call','type':'function','function':{
+            'name':'axx_nexus_plan_and_run','arguments':json.dumps({'instruction':'Guíame','mode':'guide'})}},
+            {'id':'following-write','type':'function','function':{'name':'axx_nexus_plan_and_run',
+            'arguments':json.dumps({'instruction':'Crea informe','mode':'command'})}}],
+            tools,'guide-turn',{'conversation_id':self.cid},commands=self.commands,omnis_runtime=self.rt)
+        receipt=receipts[0]
+        self.assertEqual(receipt['state'],'unknown',receipt)
+        self.assertNotEqual(receipt.get('verification'),'nexus_verified',receipt)
+        self.assertFalse(receipt.get('postconditions_passed'),receipt)
+        self.assertEqual(receipt['output']['status'],'needs_context')
+        self.assertEqual(receipts[1]['state'],'blocked')
+        self.assertEqual(receipts[1]['error']['code'],'PREVIOUS_TOOL_NOT_RESOLVED')
+        self.assertEqual(self.executor.db.execute('SELECT COUNT(*) FROM operations').fetchone()[0],0)
+
+    def test_cached_model_tool_dictation_never_reinterpreted_as_query(self):
+        from backend.connect import chat_tools
+        with patch.object(self.rt.nexus,'_dispatch_family_step',side_effect=AssertionError('dictation must not dispatch')):
+            result=chat_tools._execute_omnis_tool('axx_nexus_plan_and_run',
+                {'instruction':'Guíame y crea informe','mode':'dictation'},connect=None,commands=self.commands,
+                policy={'conversation_id':self.cid},op_id='dictation-guide',request_id='dictation-turn',
+                config=None,envelope={},omnis_runtime=self.rt)
+        self.assertEqual(result['output']['status'],'dictation_no_dispatch')
+        self.assertFalse(result['postconditions_passed'])
+
     def test_normal_endpoint_observation_reanchor_explanation_and_independent_confirmation(self):
         code, started = self.start()
         self.assertEqual(code,200,started);self.assertEqual(started['nexus_status'],'waiting_user')

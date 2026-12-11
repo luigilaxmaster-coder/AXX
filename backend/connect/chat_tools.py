@@ -815,8 +815,6 @@ def _execute_omnis_tool(
                 'error': {'code': 'NEXUS_UNAVAILABLE', 'message': 'NexusCognitiveRuntime no está inicializado en este servidor.'},
             }
         mode = str(inputs.get('mode') or 'command')
-        if mode == 'dictation':
-            mode = 'query'
         res = nx.execute(
             instruction=str(inputs.get('instruction') or ''),
             plan_id=inputs.get('plan_id'),
@@ -835,7 +833,10 @@ def _execute_omnis_tool(
                 'postconditions_passed': False,
                 'output': res,
             }
-        return {'consultative': mode in ('query', 'guide', 'plan'), 'verification': 'nexus_verified', 'output': res}
+        completed = res.get('status') == 'completed'
+        return {'consultative': mode in ('query', 'guide', 'plan', 'dictation'),
+                'verification': 'nexus_verified' if completed else 'nexus_unverified',
+                'postconditions_passed': completed, 'output': res}
     if tool_name == 'axx_nexus_search_knowledge':
         nx = getattr(omnis_runtime, 'nexus', None) if omnis_runtime is not None else None
         if nx is None:
@@ -1071,15 +1072,16 @@ def dispatch_single(
                 res.setdefault('tool_name', tool_name)
                 res.setdefault('operation_id', op_id)
                 return res
+            postconditions_passed = res.get('postconditions_passed', True) is True
             return {
                 'tool_call_id': call_id,
                 'tool_name': tool_name,
                 'command_id': command_id,
                 'operation_id': op_id,
                 'args_sha256': args_sha,
-                'state': 'succeeded',
+                'state': 'succeeded' if postconditions_passed else 'unknown',
                 'consultative': bool(res.get('consultative', True)),
-                'postconditions_passed': True,
+                'postconditions_passed': postconditions_passed,
                 'verification': res.get('verification', 'consultative_read'),
                 'output': res.get('output'),
             }
