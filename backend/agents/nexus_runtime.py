@@ -355,7 +355,7 @@ class NexusCognitiveRuntime:
             'meeting.intel': {'provider': 'competitive.meeting', 'status': 'operational', 'risk': 'read', 'requires_approval': False},
             'research.brief': {'provider': 'competitive.research', 'status': 'operational', 'risk': 'read', 'requires_approval': False},
             'data.reconcile': {'provider': 'competitive.data', 'status': 'operational', 'risk': 'read', 'requires_approval': False},
-            'doc.studio': {'provider': 'competitive.document', 'status': 'operational', 'risk': 'workspace_write', 'requires_approval': False},
+            'doc.studio': {'provider': 'competitive.document', 'status': 'operational', 'risk': 'workspace_write', 'requires_approval': True},
             'skill.forge': {'provider': 'competitive.skill_forge', 'status': 'operational', 'risk': 'local_state', 'requires_approval': False},
             'time_machine.snapshot': {'provider': 'competitive.time_machine', 'status': 'operational', 'risk': 'workspace_write', 'requires_approval': False},
             'digital_twin.inspect': {'provider': 'competitive.digital_twin', 'status': 'operational', 'risk': 'read', 'requires_approval': False},
@@ -773,9 +773,11 @@ class NexusCognitiveRuntime:
             }
 
         approved = set(approved_steps or [])
+        live_capabilities = self.discover_capabilities()['families']
         pending_approval = [
             s['step_id'] for s in plan_obj['steps']
-            if s['requires_approval'] and not s.get('already_verified') and not confirm_sensitive and s['step_id'] not in approved
+            if (s['requires_approval'] or live_capabilities.get(s['family'], {}).get('requires_approval', True))
+            and not s.get('already_verified') and not confirm_sensitive and s['step_id'] not in approved
         ]
         if pending_approval:
             self._update_plan_status(plan_id, 'waiting_approval')

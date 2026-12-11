@@ -192,7 +192,6 @@ OMNIS_CHAT_TOOLS: dict[str, dict[str, Any]] = {
                 'instruction': {'type': 'string', 'description': 'Instrucción natural a planificar/ejecutar'},
                 'mode': {'type': 'string', 'enum': ['query', 'guide', 'plan', 'command']},
                 'plan_id': {'type': 'string'},
-                'approved_steps': {'type': 'array', 'items': {'type': 'string'}},
                 'context_refs': {'type': 'object'},
             },
             'required': ['instruction'],
@@ -824,7 +823,9 @@ def _execute_omnis_tool(
             conversation_id=policy.get('conversation_id') or (envelope or {}).get('conversation_id'),
             mode=mode,
             context_refs=inputs.get('context_refs') if isinstance(inputs.get('context_refs'), dict) else None,
-            approved_steps=inputs.get('approved_steps') if isinstance(inputs.get('approved_steps'), list) else None,
+            # Model-supplied arguments cannot represent a human approval, including
+            # calls produced from a previously cached tool schema.
+            approved_steps=None,
             confirm_sensitive=False,
         )
         if res.get('status') == 'waiting_approval':
