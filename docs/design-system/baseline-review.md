@@ -8,7 +8,7 @@ Máquina de estados por archivo (ninguno saltable): `PENDING` → `IMPLEMENTED` 
 
 | Archivo | Hash original (SHA-256) | Estado | Hash nuevo | Motivo / evidencia |
 |---|---|---|---|---|
-| `1.AXX/Axx.html#inline-styles` | `bc43214d0d212d5ed6b87ad05642156182393d3e5964d30d02d82986133e7aa1` | `PENDING` | — | — |
+| `1.AXX/Axx.html#inline-styles` | `bc43214d0d212d5ed6b87ad05642156182393d3e5964d30d02d82986133e7aa1` | `REBASELINED` | `a6bb7d41c10c536b8e9276d7832449044fabffee93d3a9ad29a8f70858051e28` | D-1 Option A (2026-12-11): extracción de `<style>` inline a hojas por capas `@layer` (`1.AXX/styles/layers.css` + tokens/layout/components/material-fallback/motion/utilities) y reducción de `!important`. Referencias: AXX Graphics Standard 1.0, OMOX/PRYDA, Apple HIG, QuickLiquid 0.2.0. Evidencia antes/después: `docs/design-system/evidence/F2/{before,after,noimp,noimp2}` y `docs/design-system/evidence/F7/design-lab.png` + `GUI-F5-F14-20261211-172507.json`. Pruebas funcionales y visuales: `test-graphics-perf.cjs` (4/4), `verify-graphics-evolution-f5-f14.py` (PASS), `validate_companion.py` (PASS). Impacto Companion: cero cambios en las otras 9 superficies protegidas ni en `/v1`. |
 | `mobile/client.html#home` | `a169345946c4012860e7e14dc804d5474cf1420e63b864159415f544d0d93eb4` | `PENDING` | — | — |
 | `mobile/css/live-client.css` | `7c8cfb08c1cd3a43a8ee232ab5dbdf7a9b26ae9f03b3647553febce874f5c9ed` | `PENDING` | — | — |
 | `mobile/css/remote-control.css` | `f0dfc5ab87abab55f3af202faae238a7e50602d20f3efe9c7ee9f33d53303eac` | `PENDING` | — | — |

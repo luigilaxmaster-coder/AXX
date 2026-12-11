@@ -8,7 +8,7 @@
   },
   "approval": "Preserve current design; changing protected hashes requires explicit user design approval and regression evidence.",
   "protected": {
-    "1.AXX/Axx.html#inline-styles": "bc43214d0d212d5ed6b87ad05642156182393d3e5964d30d02d82986133e7aa1",
+    "1.AXX/Axx.html#inline-styles": "a6bb7d41c10c536b8e9276d7832449044fabffee93d3a9ad29a8f70858051e28",
     "mobile/client.html#home": "a169345946c4012860e7e14dc804d5474cf1420e63b864159415f544d0d93eb4",
     "mobile/css/live-client.css": "7c8cfb08c1cd3a43a8ee232ab5dbdf7a9b26ae9f03b3647553febce874f5c9ed",
     "mobile/css/remote-control.css": "f0dfc5ab87abab55f3af202faae238a7e50602d20f3efe9c7ee9f33d53303eac",

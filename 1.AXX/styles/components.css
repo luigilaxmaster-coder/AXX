@@ -64,7 +64,8 @@
   .axx-icon-button[data-shape="squircle"] { border-radius: 30%; }
   .axx-icon-button[data-shape="hexagon"] { clip-path: polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0 50%); }
   .axx-icon-button[data-shape="capsule"] { border-radius: var(--axx-radius-pill); width: calc(var(--axx-hit-primary) * 1.6); }
-  .axx-icon-button[data-shape="drop"] { border-radius: 50% 50% 50% 8px; }
+  .axx-icon-button[data-shape="drop"],
+  .axx-icon-button[data-shape="organic"] { border-radius: 56% 44% 52% 48% / 48% 54% 46% 52%; }
 
   .axx-separator { display: block; height: 1px; background: var(--axx-line); margin: var(--axx-space-4) 0; border: 0; }
   .axx-separator[data-orientation="vertical"] { width: 1px; height: auto; align-self: stretch; margin: 0 var(--axx-space-4); }
