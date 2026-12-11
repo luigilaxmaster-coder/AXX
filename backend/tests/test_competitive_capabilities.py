@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import hashlib
 from pathlib import Path
 import sys
 import tempfile
@@ -125,6 +126,23 @@ class CompetitiveCapabilitiesTests(unittest.TestCase):
         self.assertEqual(structured['action_items'][1]['owner'], 'undetermined')
         self.assertEqual(structured['action_items'][1]['due'], 'undetermined')
         self.assertTrue(structured['follow_up_draft']['requires_approval_to_send'])
+
+    def test_nexus_transcript_requires_boolean_consent_and_binds_sources(self):
+        text = 'Ana: Acordamos revisar el contrato.\nLuis: Acción: enviar borrador el lunes.'
+        for consent in (False, None, 'false', 'true', 1, ['approved']):
+            with self.subTest(consent=consent), self.assertRaises(PermissionError):
+                self.rt.nexus.execute(instruction='Procesa transcripcion de reunion', mode='query',
+                    context_refs={'meeting.intel': {'transcript_text': text, 'consent_recorded': consent}})
+        result = self.rt.nexus.execute(instruction='Procesa transcripcion de reunion', mode='query',
+            context_refs={'meeting.intel': {'transcript_text': text, 'consent_recorded': True}})
+        data = next(x['data'] for x in result['step_results'].values() if x['family'] == 'meeting.intel')
+        self.assertEqual(result['status'], 'completed')
+        self.assertEqual(data['source_type'], 'supplied_transcript')
+        for record in data['decisions'] + data['action_items']:
+            self.assertEqual(record['source_ref'], f"meeting:{data['meeting_id']}#L{record['line']}")
+        self.assertEqual(data['transcript_sha256'], hashlib.sha256(text.encode()).hexdigest())
+        self.assertTrue(any(x['owner'] == 'Luis' and 'enviar borrador' in x['task'] for x in data['action_items']))
+        self.assertTrue(data['follow_up_draft']['requires_approval_to_send'])
 
     def test_document_studio_generates_and_verifies_all_formats(self) -> None:
         for kind, kwargs in (

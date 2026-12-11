@@ -983,7 +983,7 @@ class NexusCognitiveRuntime:
             if bindings.get('transcript_text') is not None:
                 res = self.competitive.structure_transcript(
                     transcript_text=bindings['transcript_text'],
-                    consent_recorded=bool(bindings.get('consent_recorded', False)),
+                    consent_recorded=bindings.get('consent_recorded', False),
                     meeting_id=bindings.get('meeting_id'),
                     participants=bindings.get('participants'),
                 )

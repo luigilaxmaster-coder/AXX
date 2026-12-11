@@ -725,8 +725,11 @@ class CompetitiveSystemsManager:
         meeting_id: str | None = None,
         participants: list[str] | None = None,
     ) -> dict[str, Any]:
-        if not consent_recorded:
+        if consent_recorded is not True:
             raise PermissionError('Hidden audio/meeting capture forbidden: explicit participant consent required.')
+        if not isinstance(transcript_text, str) or not 1 <= len(transcript_text.strip()) <= 200000:
+            raise ValueError('Transcript must contain 1 to 200000 characters')
+        resolved_meeting_id = meeting_id or f'mtg-{uuid.uuid4().hex[:8]}'
         sanitized = inspect_and_sanitize_untrusted_text(transcript_text)
         decisions: list[dict[str, Any]] = []
         action_items: list[dict[str, Any]] = []
@@ -741,11 +744,16 @@ class CompetitiveSystemsManager:
             due_match = re.search(r'\b(20\d{2}-\d{2}-\d{2}|mañana|viernes|lunes)\b', body, re.IGNORECASE)
             due = due_match.group(1) if due_match else 'undetermined'
             if any(k in low for k in ('acordamos', 'decisión', 'decision', 'agreed', 'approved')):
-                decisions.append({'line': idx, 'text': body, 'speaker': speaker, 'source_ref': f'meeting:{meeting_id or "local"}#L{idx}'})
+                decisions.append({'line': idx, 'text': body, 'speaker': speaker, 'source_ref': f'meeting:{resolved_meeting_id}#L{idx}'})
             if any(k in low for k in ('acción', 'action:', 'todo', 'preparar', 'enviar', 'revisar', 'assign')):
-                action_items.append({'line': idx, 'task': body, 'owner': speaker, 'due': due, 'source_ref': f'meeting:{meeting_id or "local"}#L{idx}'})
+                action_items.append({'line': idx, 'task': body, 'owner': speaker, 'due': due, 'source_ref': f'meeting:{resolved_meeting_id}#L{idx}'})
         return {
-            'meeting_id': meeting_id or f'mtg-{uuid.uuid4().hex[:8]}',
+            'meeting_id': resolved_meeting_id,
+            'source_type': 'supplied_transcript',
+            'transcript_sha256': hashlib.sha256(transcript_text.encode('utf-8')).hexdigest(),
+            'line_reference_basis': 'sanitized_transcript',
+            'sanitized_transcript_sha256': hashlib.sha256(sanitized['sanitized_text'].encode('utf-8')).hexdigest(),
+            'extraction_kind': 'heuristic_candidates_require_review',
             'participants': list(participants or []),
             'consent_recorded': True,
             'decisions': decisions,
