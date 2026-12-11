@@ -1,0 +1,68 @@
+/* Semantic tokens map to the owner's palette, typography and scale. Content stays
+   opaque; the elevated navigation plane is the only transient material layer. */
+body.native.axx-resident #panel.axx-experience-shell {
+  --experience-content:var(--surface,#fff);
+  --experience-ground:var(--surface-subtle,#f5f5f7);
+  --experience-ink:var(--ink,#202024);
+  --experience-muted:var(--secondary,#5b5b65);
+  --experience-rule:var(--line,#808088);
+  --experience-action:var(--accent,#0064d9);
+  --experience-space:calc(8px * var(--interface-scale,1));
+}
+body.native.axx-resident #panel .axx-experience-bar {
+  display:flex;align-items:center;gap:var(--experience-space);min-height:44px;
+  margin:4px 0 0;padding:2px 0 7px;color:var(--experience-muted);font-size:12px;
+}
+body.native.axx-resident #panel .axx-experience-trigger {
+  display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:6px 11px;
+  border:1px solid var(--p7-field-line,var(--experience-muted));border-radius:9px;
+  background:var(--experience-content);color:var(--experience-ink);font-size:12px;font-weight:600;
+}
+body.native.axx-resident #panel .axx-experience-trigger::after {content:'⌄';font-size:14px;line-height:1;}
+body.native.axx-resident #panel .axx-experience-location {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+body.native.axx-resident #panel .axx-experience-activity {margin-left:auto;white-space:nowrap;font-size:11px;font-weight:500;}
+body.native.axx-resident #panel .axx-experience-activity[data-activity=approval] {color:var(--experience-ink);text-decoration:underline;text-underline-offset:3px;}
+body.native.axx-resident #panel .axx-experience-explorer {
+  display:flex;flex-direction:column;
+  position:absolute;z-index:100;top:100px;left:16px;right:16px;padding:20px;
+  background:var(--experience-content);color:var(--experience-ink);
+  border:1px solid var(--experience-muted);border-radius:18px;
+  box-shadow:0 18px 55px rgba(0,0,0,.22);max-height:min(560px,calc(100dvh - 200px));overflow:hidden;
+  overscroll-behavior:contain;scrollbar-gutter:stable;
+}
+body.native.axx-resident #panel .axx-experience-results {overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-gutter:stable;}
+body.native.axx-resident #panel .axx-experience-explorer>:is(h3,p,input) {flex-shrink:0;}
+body.native.axx-resident #panel .axx-experience-title {font-size:20px;font-weight:650;letter-spacing:-.025em;margin:0 0 5px;}
+body.native.axx-resident #panel .axx-experience-hint {font-size:12px;line-height:1.5;color:var(--experience-muted);margin:0 0 16px;max-width:48ch;}
+body.native.axx-resident #panel .axx-experience-search {width:100%;min-height:42px;border:1px solid var(--experience-muted);border-radius:9px;background:var(--experience-ground);color:var(--experience-ink);padding:9px 12px;font:inherit;}
+body.native.axx-resident #panel .axx-experience-section {font-size:11px;font-weight:600;color:var(--experience-muted);margin:18px 10px 6px;}
+body.native.axx-resident #panel .axx-experience-route {
+  display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;
+  width:100%;min-height:52px;padding:11px 10px;border:0;border-radius:9px;
+  background:transparent;color:var(--experience-ink);font:inherit;
+}
+body.native.axx-resident #panel .axx-experience-route>span {font-size:14px;font-weight:600;letter-spacing:-.015em;}
+body.native.axx-resident #panel .axx-experience-route>small {font-size:12px;font-weight:400;color:var(--experience-muted);line-height:1.45;max-width:62ch;}
+body.native.axx-resident[data-ui-theme] #panel.panel.axx-experience-shell .axx-experience-route {
+  border:0!important;background:transparent!important;box-shadow:none!important;border-radius:8px!important;
+  min-width:0!important;white-space:normal!important;
+}
+body.native.axx-resident[data-ui-theme] #panel.panel.axx-experience-shell .axx-experience-route>small {
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+body.native.axx-resident #panel .axx-experience-route:is(:hover,:focus-visible),
+body.native.axx-resident #panel .axx-experience-route[aria-current=page] {background:var(--experience-ground);}
+body.native.axx-resident[data-ui-theme] #panel.panel.axx-experience-shell .axx-experience-route:is(:hover,:focus-visible,[aria-current=page]) {background:var(--experience-ground)!important;}
+body.native.axx-resident #panel .axx-experience-route[aria-current=page]>span::after {content:' · Actual';font-weight:400;color:var(--experience-muted);}
+body.native.axx-resident #panel .axx-experience-empty {font-size:13px;padding:20px 0;color:var(--experience-muted);}
+body.native.axx-resident #panel :is(.axx-experience-trigger,.axx-experience-route,.axx-experience-search):focus-visible {outline:2px solid var(--experience-action);outline-offset:3px;}
+body.native.axx-resident #panel :is(.axx-experience-explorer,.axx-experience-empty,.axx-experience-activity)[hidden] {display:none!important;}
+@media(max-width:600px) {
+  body.native.axx-resident #panel .axx-experience-location {display:none;}
+  body.native.axx-resident #panel .axx-experience-trigger {min-height:44px;}
+  body.native.axx-resident #panel .axx-experience-explorer {left:8px;right:8px;padding:16px;max-height:calc(100dvh - 220px);}
+}
+@media(forced-colors:active) {
+  body.native.axx-resident #panel .axx-experience-explorer {background:Canvas;color:CanvasText;box-shadow:none;border:1px solid CanvasText;}
+  body.native.axx-resident #panel .axx-experience-route[aria-current=page] {outline:1px solid Highlight;}
+}

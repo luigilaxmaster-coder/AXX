@@ -2,6 +2,11 @@
    ids, handlers, persistence and permissions stay with their owners. Nothing is cloned or re-created. */
 (function (Axx) {
   'use strict'; if (!Axx?.isNative() || Axx.phase7) return;
+  if (!document.getElementById('axx-experience-shell-link')) {
+    const style = document.createElement('link'); style.id = 'axx-experience-shell-link';
+    style.rel = 'stylesheet'; style.href = 'scripts/experience-shell.css'; document.head.append(style);
+    const component = document.createElement('script'); component.src = 'scripts/experience-shell.js'; document.head.append(component);
+  }
   if (!document.getElementById('axx-desktop-surfaces-link')) {
     const surfaces = document.createElement('link');
     surfaces.id = 'axx-desktop-surfaces-link';

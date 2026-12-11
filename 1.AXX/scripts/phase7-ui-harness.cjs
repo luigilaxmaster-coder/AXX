@@ -138,6 +138,63 @@ const inventory = () => {
       console.log('total below threshold:', total); process.exitCode = total ? 1 : 0; return;
     }
 
+    if (mode === 'experience-test') {
+      await theme('dark'); await open('settings'); await page.waitForFunction(()=>!!Axx.experienceShell);
+      let checked=0;
+      const trigger=page.locator('.axx-experience-trigger'), explorer=page.locator('#axx-experience-explorer');
+      await trigger.click(); await page.waitForTimeout(700);
+      assert.equal(await trigger.getAttribute('aria-expanded'),'true'); checked++;
+      assert.equal(await page.locator('.axx-experience-route[data-feature=focusNow]').count(),0); checked++;
+      assert.equal(await page.locator('.axx-experience-route[data-feature=tour]').count(),0); checked++;
+      await page.locator('.axx-experience-search').fill('no-route-xxxxxxxx');
+      assert.equal(await page.locator('.axx-experience-empty').isVisible(),true); checked++;
+      await page.locator('.axx-experience-search').fill('');
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await page.evaluate(()=>document.activeElement.matches('.axx-experience-route')),true); checked++;
+      await page.keyboard.press('Escape');
+      assert.equal(await explorer.isHidden(),true); assert.equal(await trigger.evaluate(n=>n===document.activeElement),true); checked++;
+      await page.evaluate(()=>document.getElementById('chat-input').value='Keep this unsent draft');
+      await trigger.click(); await page.locator('.axx-experience-route[data-feature=chat]').click();
+      await page.waitForTimeout(150);
+      assert.equal(await page.evaluate(()=>document.getElementById('panel').dataset.view),'chat');
+      assert.equal(await page.locator('#chat-input').inputValue(),'Keep this unsent draft'); checked++;
+      await open('ai'); await trigger.click();
+      const blocked=await page.locator('.axx-experience-route').evaluateAll(ns=>ns.map(n=>n.dataset.feature));
+      assert.ok(!blocked.some(x=>/omni|focusNow|tour/.test(x))); checked++;
+      await page.keyboard.press('Escape');
+      await page.evaluate(()=>Axx.app.machine.setConversation('thinking'));
+      await page.waitForFunction(()=>Axx.experienceShell.status().activity==='thinking'); checked++;
+      await page.evaluate(()=>Axx.app.machine.setConversation('idle'));
+      await page.waitForFunction(()=>Axx.experienceShell.status().activity==='idle');
+      assert.equal(await page.locator('.axx-experience-activity').isHidden(),true); checked++;
+      await page.emulateMedia({reducedMotion:'reduce'});
+      const before=await page.evaluate(()=>Axx.experienceShell.status().animationFrames);
+      await trigger.click(); await page.waitForTimeout(100);
+      assert.equal(await page.evaluate(()=>Axx.experienceShell.status().animationFrames),before); checked++;
+      await page.keyboard.press('Escape'); await page.emulateMedia({reducedMotion:'no-preference'});
+      await trigger.click(); await page.waitForTimeout(750);
+      assert.equal(await page.evaluate(()=>Axx.experienceShell.status().animationPending),false);
+      const settled=await page.evaluate(()=>Axx.experienceShell.status().animationFrames);
+      await page.waitForTimeout(150);
+      assert.equal(await page.evaluate(()=>Axx.experienceShell.status().animationFrames),settled); checked++;
+      const f=await page.evaluate(()=>({calls:window.__calls.filter(x=>x.name==='dictation_control' && x.request?.action!=='audio_devices').length,
+        methods:window.__calls.filter(x=>x.name==='backend_request' && x.path?.includes('/nexus/execute')).length}));
+      assert.equal(f.calls,0);assert.equal(f.methods,0); checked++;
+      fs.mkdirSync(outDir,{recursive:true});await page.locator('#panel').screenshot({path:path.join(outDir,'explorer-dark.png'),animations:'disabled'});
+      await page.keyboard.press('Escape');
+      for (const palette of ['light','dark']) {
+        await theme(palette); await page.locator('#panel').evaluate(p=>p.style.setProperty('width','408px','important'));
+        await trigger.click(); await page.waitForTimeout(100);
+        const geometry=await explorer.evaluate(n=>({width:n.clientWidth,scroll:n.scrollWidth,top:n.getBoundingClientRect().top,bottom:n.getBoundingClientRect().bottom,panel:n.parentElement.getBoundingClientRect().bottom}));
+        assert.ok(geometry.width>200 && geometry.scroll<=geometry.width+2,JSON.stringify(geometry));
+        assert.ok(geometry.bottom<=geometry.panel+2,JSON.stringify(geometry)); checked++;
+        await page.locator('#panel').screenshot({path:path.join(outDir,`explorer-${palette}-408.png`),animations:'disabled'});
+        await page.keyboard.press('Escape');
+      }
+      await page.evaluate(()=>Axx.experienceShell.dispose());
+      assert.equal(await page.locator('.axx-experience-bar').count(),0);assert.equal(await page.locator('#axx-experience-explorer').count(),0); checked++;
+      console.log(JSON.stringify({result:'PASS',checks:checked,scope:'REAL_RENDERER_WITH_PRIVATE_NATIVE_API_FIXTURE',external_or_physical_acceptance:false}));return;
+    }
     if (mode === 'outline') { await open(outDir); console.log(await page.evaluate(v => { const tag = n => n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (typeof n.className === 'string' && n.className ? '.' + n.className.trim().split(/\s+/).join('.') : '') + (n.hidden ? ' [hidden]' : '');
       const walk = (n, d) => d > 2 ? [] : [...n.children].flatMap(c => ['  '.repeat(d) + tag(c) + ' :: ' + c.textContent.trim().replace(/\s+/g, ' ').slice(0, 40), ...walk(c, d + 1)]); return walk(document.getElementById('view-' + v), 0).join('\n'); }, outDir)); return; }
     if (mode === 'inventory') { process.stdout.write(JSON.stringify({ errors, views: await page.evaluate(inventory) }, null, 1)); return; }
