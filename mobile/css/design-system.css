@@ -1,23 +1,25 @@
 /* ==========================================================================
-   Axx Mobile · Sistema de Diseño "Obsidiana Líquida" (Tokens y Primitivas)
+   Axx Mobile · Sistema de Diseño "Optical Spatial Intelligence" (Tokens y Primitivas)
+   Alineado con Desktop (`1.AXX/scripts/design-system/optical-tokens.css`)
    ========================================================================== */
 
 :root {
   color-scheme: dark;
 
-  /* Paleta cromática Obsidiana Líquida */
-  --bg-main: #090B10;
-  --bg-surface: #11151D;
-  --bg-surface-elevated: #1A202B;
-  --bg-surface-glass: rgba(17, 21, 29, 0.82);
-  --bg-elevated-glass: rgba(26, 32, 43, 0.88);
-  --bg-floating: rgba(14, 18, 26, 0.94);
+  /* Paleta cromática Optical Spatial Obsidian */
+  --bg-main: #080b12;
+  --bg-surface: #0e131d;
+  --bg-surface-elevated: #141b28;
+  --bg-surface-glass: rgba(14, 19, 29, 0.78);
+  --bg-elevated-glass: rgba(24, 32, 46, 0.86);
+  --bg-floating: rgba(12, 17, 26, 0.94);
 
-  /* Bordes y líneas sutiles */
-  --border-subtle: rgba(255, 255, 255, 0.07);
-  --border-medium: rgba(255, 255, 255, 0.12);
-  --border-strong: rgba(255, 255, 255, 0.22);
-  --border-accent: rgba(184, 170, 255, 0.35);
+  /* Bordes especulares y líneas de precisión */
+  --border-subtle: rgba(255, 255, 255, 0.075);
+  --border-medium: rgba(255, 255, 255, 0.13);
+  --border-strong: rgba(255, 255, 255, 0.24);
+  --border-specular-top: rgba(255, 255, 255, 0.28);
+  --border-accent: rgba(138, 212, 255, 0.42);
 
   /* Jerarquía de Texto (WCAG AA / AAA) */
   --text-primary: #F3F5F7;

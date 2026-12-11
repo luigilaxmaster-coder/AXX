@@ -5,7 +5,8 @@
   "license": "MIT",
   "description": "Axx Windows desktop distribution",
   "scripts": {
-    "prepare:renderer": "node scripts/prepare-monaco.cjs",
+    "prepare:renderer": "node scripts/prepare-monaco.cjs && node scripts/prepare-quick-liquid.cjs",
+    "prepare:quick-liquid": "node scripts/prepare-quick-liquid.cjs",
     "tauri": "tauri",
     "build:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1",
     "connect:install": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-axx-connect.ps1",
@@ -18,7 +19,8 @@
     "esbuild": "0.28.2"
   },
   "dependencies": {
-    "monaco-editor": "0.57.0"
+    "monaco-editor": "0.57.0",
+    "quick-liquid": "0.2.0"
   },
   "overrides": {
     "dompurify": "3.4.18"

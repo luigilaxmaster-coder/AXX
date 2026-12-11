@@ -72,19 +72,19 @@
    4. AGENT DESIGNER MODAL & CARDS (APPLE-TIER ELEVATION)
    ========================================================================== */
 .axx-agent-designer-modal {
-  background: var(--axx-bg-glass) !important;
-  backdrop-filter: var(--axx-glass-blur) !important;
-  -webkit-backdrop-filter: var(--axx-glass-blur) !important;
-  border: 1px solid var(--axx-hairline-specular) !important;
-  border-top-color: var(--axx-hairline-specular-top) !important;
-  border-radius: var(--axx-radius-lg) !important;
-  box-shadow: var(--axx-shadow-elevation) !important;
-  color: var(--axx-text-primary) !important;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif !important;
-  letter-spacing: -0.012em !important;
-  transition: transform var(--axx-duration-standard) var(--axx-spring-snappy),
-              opacity var(--axx-duration-standard) ease !important;
-  overflow: hidden !important;
+  background: var(--osi-glass-regular, var(--axx-bg-glass));
+  backdrop-filter: var(--osi-blur-regular, var(--axx-glass-blur));
+  -webkit-backdrop-filter: var(--osi-blur-regular, var(--axx-glass-blur));
+  border: 1px solid var(--osi-edge-regular, var(--axx-hairline-specular));
+  border-top-color: var(--osi-specular-top, var(--axx-hairline-specular-top));
+  border-radius: var(--osi-r-lg, var(--axx-radius-lg));
+  box-shadow: var(--osi-shadow-3, var(--axx-shadow-elevation));
+  color: var(--osi-ink-primary, var(--axx-text-primary));
+  font-family: var(--osi-font-text, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif);
+  letter-spacing: var(--osi-track-body, 0em);
+  transition: transform var(--osi-dur-standard, var(--axx-duration-standard)) var(--osi-spring-snappy, var(--axx-spring-snappy)),
+              opacity var(--osi-dur-standard, var(--axx-duration-standard)) ease;
+  overflow: hidden;
 }
 
 .axx-agent-designer-tabs {
