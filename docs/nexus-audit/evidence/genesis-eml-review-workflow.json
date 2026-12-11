@@ -1,0 +1,61 @@
+{
+  "source_commit": "6f5784b529d42e2d85a0f9d43620c13215ae36c1",
+  "status": "PASS_LOCAL_EML_REVIEW_WORKFLOW",
+  "requirement": "F-010",
+  "workflow": [
+    "Common CommandLibrary with business fields, no JSON input",
+    "Explicit file-read approval",
+    "Existing ActionExecutor, stable source bytes and opened Win32 handle confinement",
+    "MIME text extraction with attachments and remote resources excluded",
+    "Account-scoped incoming/outgoing thread and source references",
+    "Editable review with per-chat client draft retention",
+    "Separate document approval and native protected writer",
+    "Actual saved Markdown independently read back",
+    "Forget removes view/state and stale-generation result cannot notify current chat"
+  ],
+  "verification": {
+    "acquisition_tests": 4,
+    "real_renderer_http_and_file_io_workflow": 1,
+    "command_library_regression": 34
+  },
+  "logs": [
+    {
+      "path": "build/nexus-gpt62/correspondence-acquisition-final.log",
+      "sha256": "40df722b8ebd3c752b7b643dae1581defc54868355f490e6b8122d799b0b9741"
+    },
+    {
+      "path": "build/nexus-gpt62/correspondence-ui-release-checkpoint.log",
+      "sha256": "6f143c222c189350faaf1a90315b3264871e4ee7d3bc5d5f1108c3466501eefd"
+    },
+    {
+      "path": "build/nexus-gpt62/correspondence-command-ui-regression.log",
+      "sha256": "6709d5ed4249241a1e0526303a03ef7a546c930a29a51467a54477fcadbfa096"
+    }
+  ],
+  "images": [
+    {
+      "path": "build/nexus-gpt62/correspondence-visual/before-form.png",
+      "sha256": "ab1c2b7db2e03e91f2c677f0e388300da1744ccf621c64d4964c0689a8be3c6f",
+      "archive": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-11-6f5784b-correspondence\\before-form.png"
+    },
+    {
+      "path": "build/nexus-gpt62/correspondence-visual/after-form.png",
+      "sha256": "3269ac471836d982a86477099fe2655f346a174abf6982a4f497679f36b02a91",
+      "archive": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-11-6f5784b-correspondence\\after-form.png"
+    },
+    {
+      "path": "build/nexus-gpt62/correspondence-visual/after-review.png",
+      "sha256": "0cb9e1d2e0b1cf818591832331f39dfcceb66db23d7203cd89fda657cf9cae03",
+      "archive": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\2026-12-11-6f5784b-correspondence\\after-review.png"
+    }
+  ],
+  "comparison_baseline": "Only command-library.js served from526d9d6 for the before capture; current shared stylesheet/materials retained.",
+  "visual_review": "Contextual composition hides irrelevant catalogue chrome during review; original typography/materials retained. Visuals are real Chromium renderer captures under private native IPC fixture, not installed WebView2 aesthetic acceptance.",
+  "limitations": [
+    "F-010 remains PARTIAL: grounded semantic synthesis and autonomous draft authoring through a configured model still need normal-consumer acceptance.",
+    "Current summaries are source extracts, categories are heuristic inferences, and reply brief is an unverified proposal.",
+    "No actual mailbox/account, model inference or email send was performed.",
+    "Intermediate failed UI/layout fixture logs remain outside acceptance; final source and final acceptance logs are bound here.",
+    "Not integral Apple-grade acceptance; no protected baseline hash changes, installation or publication."
+  ]
+}

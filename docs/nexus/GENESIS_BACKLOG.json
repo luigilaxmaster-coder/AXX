@@ -1143,6 +1143,23 @@
       "evidence": [
         "docs/nexus-audit/evidence/genesis-correspondence-consumer.json"
       ]
+    },
+    {
+      "id": "GENESIS-EML-REVIEW-REAL-CONSUMER",
+      "state": "VERIFIED_LOCAL_EML_WORKFLOW_SEMANTIC_F010_PENDING",
+      "requirements": [
+        "F-010",
+        "I-022"
+      ],
+      "files": [
+        "backend/actions/correspondence.py",
+        "1.AXX/scripts/command-library.js",
+        "backend/tests/test_correspondence_acquisition.py"
+      ],
+      "evidence": [
+        "docs/nexus-audit/evidence/genesis-eml-review-workflow.json"
+      ],
+      "effect": "Adquisición .eml real por CommandService/ActionExecutor con aprobación y confinamiento del handle Win32, hilos por cuenta y UI de revisión/edición/guardado .md por escritor común con segunda aprobación; readback real y memoria de interfaz acotada al chat. Semántica actual extractiva y brief propuesto: F-010 integral sigue PARTIAL."
     }
   ],
   "final_closure_summary": {

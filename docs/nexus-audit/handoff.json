@@ -4,7 +4,7 @@
   "audited_at": "2026-12-10T14:33:52+00:00",
   "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 88, 'PARTIAL': 165, 'UNSUPPORTED': 3}. K-019 verificado con consumidor real. Referencias58/88,30 pendientes; no finalización.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Continuar27 referencias pendientes, adquisición/UX de F-010 y rutas restantes I-022. Fuente526d9d6 conserva Guidance67a2228 y recibos honestos d3b7a66. Build4103ab7 ya recuperado, no duplicar; próximo build agrupado debe conservar HEAD fijo.",
+  "next_action": "Continuar27 referencias pendientes, autoridad I-022 restante y síntesis semántica normal F-010. Fuente6f5784b integra K-019, Guidance y revisión EML. Preparar próximo lote Windows/Companion con HEAD fijo; build4103ab7 ya recuperado, no duplicarlo.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -385,10 +385,11 @@
         "backend/tests/test_maturity_missing_22.py"
       ],
       "evidence_refs": [
+        "docs/nexus-audit/evidence/genesis-eml-review-workflow.json",
         "docs/nexus-audit/evidence/genesis-correspondence-consumer.json"
       ],
       "dependencies": [],
-      "finding": "Consumidor HTTP/chat de correspondencia implementado y probado: hilos por cuenta, fuentes, clasificación atribuida y propuesta revisable. No acredita mailbox autenticado, resumen semántico ni editor dedicado; continúa PARTIAL.",
+      "finding": "Adquisición .eml real por CommandService/ActionExecutor con aprobación y confinamiento del handle Win32, hilos por cuenta y UI de revisión/edición/guardado .md por escritor común con segunda aprobación; readback real y memoria de interfaz acotada al chat. Semántica actual extractiva y brief propuesto: F-010 integral sigue PARTIAL.",
       "permission_boundary": "Clasifica recibidos y enviados permitidos, resume hilos y genera borradores revisables.",
       "gap": "El triaje procesa mensajes suministrados y recorta su texto. Falta recuperación autorizada de recibidos/enviados, resumen de hilos y composición normal del borrador.",
       "next_step": "Integrar el consumidor normal y demostrar el criterio completo.",

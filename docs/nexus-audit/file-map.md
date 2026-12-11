@@ -45,3 +45,10 @@ El catálogo llama a `CommandService` y después a `ActionExecutor`. La ruta HTT
 - nexus_guidance.py adapta plan/step al único LiveGuide; no crea observer, ejecutor, memoria ni worker.
 - LiveGuide conserva owner/revisión e identidad de ventana; API normal conduce observación/explicación/anclaje y journal Nexus. El host Rust existente consume esos bounds en overlay click-through.
 - test_nexus_guidance_workflow.py separa fixtures semánticos, ventana Win32/UIA real y aceptación visual nativa aún pendiente.
+
+## Correspondencia local · 6f5784b
+
+- actions/correspondence.py: lectura .eml por handle Win32 confinado al workspace y snapshot SHA256; MIME sin adjuntos/red.
+- commands/executor/tools/execution_contract: único adaptador aprobado correspondence_analyze. No nueva autoridad ni almacenamiento paralelo.
+- command-library.js: selección humana, revisión contextual, borrador editable por chat y guardado por axx.document.create; invalidación y supresión de resultado tardío.
+- test_correspondence_acquisition.py: HTTP/readback real, handle redirigido antes de leer, fallo conocido sin repetición y flujo renderer→archivo.

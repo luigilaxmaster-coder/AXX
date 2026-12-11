@@ -409,7 +409,9 @@
       "test_refs": [
         "backend/tests/test_maturity_missing_22.py"
       ],
-      "new_evidence": [],
+      "new_evidence": [
+        "docs/nexus-audit/evidence/genesis-eml-review-workflow.json"
+      ],
       "reference_adjudication": {
         "state": "BEHAVIOR_GAP_FOUND",
         "finding": "El triaje procesa mensajes suministrados y recorta su texto. Falta recuperación autorizada de recibidos/enviados, resumen de hilos y composición normal del borrador.",

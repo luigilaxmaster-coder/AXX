@@ -2593,6 +2593,25 @@
         "F-010 remains PARTIAL; pure analysis and supplied brief composition do not establish the complete original workflow.",
         "Local Ollama port11434 was inactive when checked; no service, model, account, installation or paid fallback activated."
       ]
+    },
+    {
+      "id": "GENESIS-EML-REVIEW-REAL-CONSUMER",
+      "commit": "6f5784b529d42e2d85a0f9d43620c13215ae36c1",
+      "status": "PASS",
+      "level": "REAL_RENDERER_AUTHENTICATED_HTTP_COMMON_COMMANDS_WIN32_FILE_IO_AND_NATIVE_ARTIFACT_WRITER",
+      "counts": {
+        "acquisition_tests": 4,
+        "real_renderer_http_and_file_io_workflow": 1,
+        "command_library_regression": 34
+      },
+      "evidence_ref": "docs/nexus-audit/evidence/genesis-eml-review-workflow.json",
+      "limitations": [
+        "F-010 remains PARTIAL: grounded semantic synthesis and autonomous draft authoring through a configured model still need normal-consumer acceptance.",
+        "Current summaries are source extracts, categories are heuristic inferences, and reply brief is an unverified proposal.",
+        "No actual mailbox/account, model inference or email send was performed.",
+        "Intermediate failed UI/layout fixture logs remain outside acceptance; final source and final acceptance logs are bound here.",
+        "Not integral Apple-grade acceptance; no protected baseline hash changes, installation or publication."
+      ]
     }
   ]
 }

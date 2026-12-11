@@ -329,7 +329,7 @@
       "internal_code_status": "PARTIAL",
       "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
       "runtime_wiring_status": "WIRED",
-      "local_verification_status": "PASS",
+      "local_verification_status": "PASS_LOCAL_EML_UI_WORKFLOW",
       "hardware_acceptance_status": "PASSED_ON_HOST",
       "existing_code": [
         "backend/actions/desktop.py",
@@ -339,9 +339,9 @@
         "1.AXX/scripts/notch/notch-coordinator.js"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "Consumidor HTTP/chat de correspondencia implementado y probado: hilos por cuenta, fuentes, clasificación atribuida y propuesta revisable. No acredita mailbox autenticado, resumen semántico ni editor dedicado; continúa PARTIAL.",
-      "functional_gap": "Mailbox acquisition, grounded semantic synthesis and complete editable-review workflow not yet accepted.",
-      "pending_test": "Normal UI workflow on authorized local .eml or configured mailbox, scoped source readback, review/edit and explicit no-send; configured model optional.",
+      "demonstrated_behavior": "Adquisición .eml real por CommandService/ActionExecutor con aprobación y confinamiento del handle Win32, hilos por cuenta y UI de revisión/edición/guardado .md por escritor común con segunda aprobación; readback real y memoria de interfaz acotada al chat. Semántica actual extractiva y brief propuesto: F-010 integral sigue PARTIAL.",
+      "functional_gap": "Local EML acquisition/edit/save workflow complete. Grounded semantic thread synthesis and autonomous draft authoring via configured existing model route remain unaccepted.",
+      "pending_test": "Normal model-consuming mail workflow with source-grounded synthesis and draft quality; optional accounts/providers must not block local Core.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
@@ -351,7 +351,7 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "docs/nexus-audit/evidence/genesis-correspondence-consumer.json"
+        "docs/nexus-audit/evidence/genesis-eml-review-workflow.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"
@@ -7831,7 +7831,7 @@
       "internal_code_status": "PARTIAL",
       "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
       "runtime_wiring_status": "WIRED",
-      "local_verification_status": "PASS",
+      "local_verification_status": "PASS_LOCAL_EML_UI_WORKFLOW",
       "hardware_acceptance_status": "PASSED_ON_HOST",
       "existing_code": [
         "backend/actions/desktop.py",
@@ -7841,9 +7841,9 @@
         "1.AXX/scripts/notch/notch-coordinator.js"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "Consumidor HTTP/chat de correspondencia implementado y probado: hilos por cuenta, fuentes, clasificación atribuida y propuesta revisable. No acredita mailbox autenticado, resumen semántico ni editor dedicado; continúa PARTIAL.",
-      "functional_gap": "Mailbox acquisition, grounded semantic synthesis and complete editable-review workflow not yet accepted.",
-      "pending_test": "Normal UI workflow on authorized local .eml or configured mailbox, scoped source readback, review/edit and explicit no-send; configured model optional.",
+      "demonstrated_behavior": "Adquisición .eml real por CommandService/ActionExecutor con aprobación y confinamiento del handle Win32, hilos por cuenta y UI de revisión/edición/guardado .md por escritor común con segunda aprobación; readback real y memoria de interfaz acotada al chat. Semántica actual extractiva y brief propuesto: F-010 integral sigue PARTIAL.",
+      "functional_gap": "Local EML acquisition/edit/save workflow complete. Grounded semantic thread synthesis and autonomous draft authoring via configured existing model route remain unaccepted.",
+      "pending_test": "Normal model-consuming mail workflow with source-grounded synthesis and draft quality; optional accounts/providers must not block local Core.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
@@ -7853,7 +7853,7 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "docs/nexus-audit/evidence/genesis-correspondence-consumer.json"
+        "docs/nexus-audit/evidence/genesis-eml-review-workflow.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"

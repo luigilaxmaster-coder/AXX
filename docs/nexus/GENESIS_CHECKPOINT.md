@@ -1,3 +1,12 @@
+## Revisión EML vertical y candidato de código · 11 de diciembre de 2026
+
+- Código6f5784b, árbol de código probado. xx.correspondence.analyze (ID real axx.correspondence.analyze) usa CommandService/ActionExecutor existente, aprobación de lectura, handle Win32 real confinado a workspace y SHA256 estable. MIME sin adjuntos ni recursos remotos. UI deja de pedir JSON: archivos/cuenta/dirección → hilo/fuentes → borrador editable → segunda aprobación → documento local por escritor protegido. No envía.
+- Pruebas finales:4 adquisición,1 flujo renderer/API/archivo real (31.092s),34 regresiones CommandLibrary. No sumar con corridas previas solapadas. Flujo final incluye retención de editor entre contextos sin cruce de chat, forget y carrera de aviso de generación anterior. Fuentes/receipts quedan ligadas a6f5784b en genesis-eml-review-workflow.json.
+- Capturas before/after reales revisadas; comparación sólo command-library.js526d9d6 frente a actual con estilos compartidos actuales. Archivo externo2026-12-11-6f5784b-correspondence. No aprobación estética Apple-grade integral ni aceptación instalada/WebView2. Baselines protegidos sin modificar.
+- F-010 continúa PARTIAL: adquisición local y revisión guardada acreditadas; falta síntesis semántica y autoría autónoma de borrador por la ruta normal de modelo existente. No disfrazar extractos/brief de generación inteligente. Ollama local estaba inactivo al consultar; no se inició ni se activó ningún modelo/cuenta.
+- Referencias61/88 revisadas,27 pendientes; inventario88 VERIFIED_INTEGRATION/165 PARTIAL/3 UNSUPPORTED. K-019 integrado557f985; Guidance67a2228 y recibos honestosd3b7a66 preservados; F-021 intacto. I-022 restante sigue abierto.
+- Build4103ab7 recuperado sin duplicación, artefactos archivados; wrapperEXIT1 por commit documental, no PASS oficial. Ningún build propio activo ahora. Próximo lote agrupará estas capacidades: mantener HEAD fijo, incluso commits documentales, y registrar sesiones antes de trabajar en evidencias. Goal ACTIVE, no finalización.
+
 ## Consumidores de chat/correspondencia y referencias recuperadas · 11 de diciembre de 2026
 
 - Código526d9d6: CommunicationsEngine existente analiza recibidos/enviados proporcionados, conserva cuentas/hilos/referencias/hashes, clasifica con etiquetas de inferencia y propone borrador revisable a partir de brief. HTTP autenticado y herramienta normal de chat7 PASS. No lee mailbox ni envía; F-010 sigue PARTIAL por adquisición/semántica/UX integral.
