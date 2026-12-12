@@ -15,18 +15,25 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from backend.agents.http_api import EvolutionHttpRuntime
+from backend.actions.executor import ActionExecutor
+from backend.commands import CommandService
 
 
 class CompetitiveCapabilitiesTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.work = Path(self.tmp.name)
-        self.rt = EvolutionHttpRuntime(self.work / 'comp.db', storage_dir=self.work / 'evo')
+        self.executor = ActionExecutor(self.work / 'comp.db', workspace_root=self.work / 'artifacts')
+        self.commands = CommandService(self.executor)
+        self.rt = EvolutionHttpRuntime(self.work / 'comp.db', storage_dir=self.work / 'evo',
+                                       action_executor=self.executor, command_service=self.commands)
         self.comp = self.rt.nexus.competitive
         self.comp.allowed_roots = [self.work, self.rt.base_dir]
 
     def tearDown(self) -> None:
         self.rt.close()
+        self.commands.close()
+        self.executor.close()
         self.tmp.cleanup()
 
     def test_chronos_absence_recovery_and_forget_isolation(self) -> None:
@@ -204,7 +211,8 @@ class CompetitiveCapabilitiesTests(unittest.TestCase):
         self.assertEqual(by_vendor['Invalid term']['invalid_fields'], ['delivery_days'])
 
     def test_nexus_reconciliation_keeps_duplicates_and_missing_values_visible(self) -> None:
-        csv_path = self.work / 'receipts.csv'
+        csv_path = self.executor.workspace_root / 'receipts.csv'
+        csv_path.parent.mkdir(parents=True, exist_ok=True)
         csv_path.write_text('item,amount,currency,receipt_id\n'
                             'Consulting,20,USD,ref-a\nConsulting,20,USD,ref-a\n'
                             'Consulting,20,USD,ref-b\nSoftware,15,EUR,ref-c\n'
@@ -214,7 +222,8 @@ class CompetitiveCapabilitiesTests(unittest.TestCase):
             instruction='Concilia gastos CSV contra el presupuesto',
             conversation_id='ledger-mixed',
             mode='command',
-            context_refs={'allowed_roots': [str(self.work)], 'data.reconcile': {
+            confirm_sensitive=True,
+            context_refs={'data.reconcile': {
                 'csv_path': str(csv_path), 'currency': 'USD', 'expected_total': 62.5,
             }},
         )
