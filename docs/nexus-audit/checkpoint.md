@@ -221,3 +221,9 @@ El usuario pidió continuar integración; este checkpoint es auditoría bloquead
 
 - Home Assistant `call_service` now requires exact entity identity and expected remote state for `light|switch|input_boolean|fan` `turn_on/off`; unsupported operations and mismatches remain unverified. n8n webhook receipts are explicitly scoped to HTTP dispatch acknowledgement.
 - Focused loopback integration: 1 test passed; log and source hashes are pinned in [genesis-local-automation-readback.json](evidence/genesis-local-automation-readback.json). No retry or status promotion. I-022 remains partial.
+
+
+## Guidance capture identity binding (2026-12-12)
+
+- Native capture now carries and validates the exact HWND, PID, process birth identity, and bounds; CUA response labels the same authorized window identity with its capture hash. A foreign HWND is rejected before image evidence is returned.
+- Verification: 20 focused capture/window tests, PowerShell worker parse, and 1 native private WPF Guidance workflow passed. Receipt: [genesis-guidance-window-identity.json](evidence/genesis-guidance-window-identity.json). The external pinned CUA driver and visual pointer-accuracy acceptance remain pending; no status promotion.

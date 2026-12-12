@@ -48,8 +48,13 @@ def capture(grant, identity, event, *, overview=False, hidden=(), captured=None)
         im.thumbnail((1280,1280),Image.Resampling.LANCZOS);buffer=io.BytesIO();im.convert('RGB').save(buffer,format='JPEG',quality=80);jpeg=buffer.getvalue()
     else:
         if captured is None: captured=uia.capture_window(grant['window_id'],grant['pid'],grant['birth'],cancelled=event)
-        elif not isinstance(captured, dict) or captured.get('process_started') != grant['birth']:
-            raise ValueError('La imagen combinada no pertenece al proceso autorizado.')
+        if (not isinstance(captured, dict)
+                or type(captured.get('window_id')) is not int
+                or type(captured.get('pid')) is not int
+                or captured.get('window_id') != grant['window_id']
+                or captured.get('pid') != grant['pid']
+                or captured.get('process_started') != grant['birth']):
+            raise ValueError('La imagen no pertenece a la ventana autorizada y su instancia de proceso.')
         if captured['window_bounds']!=bounds:raise ValueError('La geometría cambió durante la captura; observa de nuevo.')
         jpeg=base64.b64decode(captured['jpeg'],validate=True)
     after=uia.observe_geometry(grant['window_id'])

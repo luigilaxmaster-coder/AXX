@@ -135,7 +135,8 @@ class CuaReader:
                 'bounds': {k: frame.get(v) for k, v in (('x', 'x'), ('y', 'y'), ('width', 'w'), ('height', 'h'))} if frame else None,
                 'patterns': row.get('actions') or [], 'state': {'SelectionItem': row['selected']} if type(row.get('selected')) is bool else {},
                 'read_only': 'set_value' not in row.get('actions', [])})
-        return {'observation_id': uuid.uuid4().hex, 'title': str(data.get('window_title') or '')[:512],
+        return {'observation_id': uuid.uuid4().hex, 'window_id': grant['window_id'], 'pid': grant['pid'],
+            'process_started': grant['birth'], 'title': str(data.get('window_title') or '')[:512],
             'process_name': str(data.get('app_name') or '')[:128], 'window_bounds': after['window_bounds'],
             'foreground_window_id': after['foreground_window_id'], 'controls': controls, 'image_sha256': shot['hash'],
             'truncated': data.get('elements_complete') is not True or bool(data.get('truncated')) or len(rows) > 256,

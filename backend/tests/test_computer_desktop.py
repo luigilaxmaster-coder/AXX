@@ -170,7 +170,8 @@ class DesktopComputerTests(unittest.TestCase):
 
     def test_uia_timeout_still_returns_an_identified_real_image(self):
         geometry={**self.observed['observation'],'minimized':False};image=Image.new('RGB',(300,200),'white');value=shot(image,self.observed,geometry['window_bounds'])
-        captured={'window_bounds':geometry['window_bounds'],'jpeg':cu.base64.b64encode(value['jpeg']).decode()}
+        captured={'window_id':self.grant['window_id'],'pid':self.grant['pid'],'process_started':self.grant['birth'],
+                  'window_bounds':geometry['window_bounds'],'jpeg':cu.base64.b64encode(value['jpeg']).decode()}
         with patch.object(cu.uia,'observe_geometry',return_value=geometry),patch.object(cu.uia,'read_window_content',side_effect=ValueError('UI Automation excedió el límite')),patch.object(cu.uia,'capture_window',return_value=captured):
             frame,output=self.service._observe(self.grant,threading.Event())
         self.assertTrue(output['accessibility_warning']);self.assertEqual(output['controls'],[]);self.assertTrue(output['truncated']);self.assertTrue(frame['jpeg'])

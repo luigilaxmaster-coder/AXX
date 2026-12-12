@@ -153,7 +153,8 @@ class ComputerUseTests(unittest.TestCase):
     def test_capture_matches_physical_window_and_rejects_changed_geometry(self):
         from PIL import Image
         buffer=io.BytesIO();Image.new('RGB',(300,200),'white').save(buffer,format='JPEG')
-        captured={'window_bounds':dict(self.observed['observation']['window_bounds']),'jpeg':cu.base64.b64encode(buffer.getvalue()).decode()}
+        captured={'window_id':self.grant['window_id'],'pid':self.grant['pid'],'process_started':self.grant['birth'],
+                  'window_bounds':dict(self.observed['observation']['window_bounds']),'jpeg':cu.base64.b64encode(buffer.getvalue()).decode()}
         geometry={k:self.observed['observation'][k] for k in ('window_bounds','monitors')}
         with patch.object(cu.uia,'read_window_content',return_value=self.observed),patch.object(cu.uia,'capture_window',return_value=captured),patch.object(cu.uia,'observe_geometry',return_value=geometry):
             shot,result=self.service._observe(self.grant,threading.Event())

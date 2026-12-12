@@ -1,0 +1,33 @@
+{
+  "scope": "Guidance and CUA capture identity binding",
+  "base_commit": "4b0084cb3f20ab3b640909093324919c143b00a0",
+  "result": "PASS_WINDOW_BOUND_CAPTURE_CONTRACT_AND_NATIVE_GUIDANCE_FLOW",
+  "tests_run": 21,
+  "commands": [
+    "python -m unittest backend.tests.test_window_title_scope backend.tests.test_omnis_cua_reader backend.tests.test_computer_use.ComputerUseTests.test_capture_matches_physical_window_and_rejects_changed_geometry backend.tests.test_computer_desktop.DesktopComputerTests.test_uia_timeout_still_returns_an_identified_real_image",
+    "PowerShell AST parse of backend/actions/uia_worker.ps1",
+    "$env:AXX_RUN_UIA_FIXTURE=1; python -m unittest backend.tests.test_nexus_guidance_workflow.NexusGuidanceNativeWorkflowTests.test_real_native_window_guided_through_normal_authenticated_endpoints"
+  ],
+  "log": "build/nexus-gpt62/genesis-guidance-window-identity.log",
+  "log_sha256": "7536fb9b2df58a134c1bc575d616af15e84956a5c31c80e6f9b803f20fa715dd",
+  "components": {
+    "backend/actions/uia_worker.ps1": "91f19b3a9cbc63efae7b7e2c22d2e8c4df3e5ee0cbeaf46ee76897c912476d37",
+    "backend/computer_vision.py": "47ff1dce3a2c9e2e5320716d453c492c9e90657599926c8cac94ab86e2c73503",
+    "backend/agents/cua_reader.py": "6297d56c0c369a558931dda3b38bbd40186601f1b9d0d3b8f58e3a4a90dbd1a9",
+    "backend/tests/test_window_title_scope.py": "b8f2b2c8319246306cf2a27c80b89560d429d86399fab3a823d5d91c46e331d9",
+    "backend/tests/test_omnis_cua_reader.py": "1e13677da5e85d892b2691db5ba866967f2d025b6c0734514d4361802c588ff9",
+    "backend/tests/test_computer_use.py": "41bffad8b95f594355d4c1546be50ef51572ba0ff2dea270bc5271baf3f290f1",
+    "backend/tests/test_computer_desktop.py": "76f7eaf844bc03a1948635e0e5f3c20d3b567ae01ae62a7f40f0d84606b4ca07"
+  },
+  "verified": [
+    "Native capture worker emits the target HWND, PID, process start identity, and bounds with the image bytes.",
+    "Capture rejects a mismatched window handle, PID, process instance, geometry, black image, or post-capture identity change before exposing visual evidence.",
+    "CUA observation exposes the same authorized identity alongside the local capture hash.",
+    "20 focused window/capture tests passed; PowerShell worker parsed; one opt-in private native WPF Guidance workflow passed through authenticated endpoints."
+  ],
+  "limits": [
+    "The pinned external CUA driver was not available for a real-driver run; CUA native adapter acceptance remains pending.",
+    "No screenshot was retained or visually reviewed; this receipt verifies target binding and native Guidance workflow, not visual pointer accuracy.",
+    "No requirement/reference promotion; no installed-app or physical acceptance."
+  ]
+}

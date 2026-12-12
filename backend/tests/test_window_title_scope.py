@@ -143,7 +143,8 @@ class WindowTitleScopeTests(unittest.TestCase):
 class TargetedVisionTests(unittest.TestCase):
     def test_combined_capture_is_not_repeated_and_raw_frame_is_not_returned_as_evidence(self):
         geometry, observed, shot = self.frame()
-        bundled = {'process_started': 'birth', 'window_bounds': geometry['window_bounds'], 'jpeg': 'ephemeral'}
+        bundled = {'window_id': 10, 'pid': 20, 'process_started': 'birth',
+            'window_bounds': geometry['window_bounds'], 'jpeg': 'ephemeral'}
         observed['native_capture'] = bundled
         with patch.object(uia, 'list_windows', return_value=[{'window_id': 10, 'pid': 20}]), \
                 patch.object(uia, 'observe_geometry', return_value=geometry), \
@@ -164,7 +165,7 @@ class TargetedVisionTests(unittest.TestCase):
         grant = {'window_id': 10, 'pid': 20, 'birth': 'birth'}
         def frame(color):
             stream = io.BytesIO(); Image.new('RGB', (30, 20), color).save(stream, format='JPEG')
-            return {'process_started': 'birth', 'window_bounds': geometry['window_bounds'],
+            return {'window_id': 10, 'pid': 20, 'process_started': 'birth', 'window_bounds': geometry['window_bounds'],
                 'jpeg': base64.b64encode(stream.getvalue()).decode()}
         valid = frame('white')
         changed = copy.deepcopy(geometry); changed['window_bounds']['width'] += 1
@@ -172,7 +173,8 @@ class TargetedVisionTests(unittest.TestCase):
                 patch.object(vision, '_interactive_session'), \
                 patch.object(uia, 'observe_geometry', return_value=geometry) as after, \
                 patch.object(uia, 'process_started', return_value='birth'), patch.object(uia, 'capture_window') as legacy:
-            for invalid in (dict(valid, process_started='other'), dict(valid, window_bounds=changed['window_bounds']), frame('black')):
+            for invalid in (dict(valid, window_id=11), dict(valid, pid=21), dict(valid, process_started='other'),
+                    dict(valid, window_bounds=changed['window_bounds']), frame('black')):
                 with self.assertRaises(ValueError): vision.capture(grant, observed['observation'], event, captured=invalid)
             after.return_value = changed
             with self.assertRaises(ValueError): vision.capture(grant, observed['observation'], event, captured=valid)

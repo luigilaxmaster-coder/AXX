@@ -118,7 +118,7 @@ public static class AxxClipboardRead {
             $small=[Drawing.Bitmap]::new($bitmap,[int][Math]::Round($width*$scale),[int][Math]::Round($height*$scale))
             $small.Save($memory,[Drawing.Imaging.ImageFormat]::Jpeg)
             if ($memory.Length -gt 350000) { throw 'La imagen excede el límite de envío.' }
-            return @{success=$true;process_started=$processStarted;window_bounds=$physical;jpeg=[Convert]::ToBase64String($memory.ToArray())}
+            return @{success=$true;window_id=[long]$request.window_id;pid=[int]$request.pid;process_started=$processStarted;window_bounds=$physical;jpeg=[Convert]::ToBase64String($memory.ToArray())}
         } finally { if ($small) {$small.Dispose()};$memory.Dispose();$graphics.Dispose();$bitmap.Dispose() }
         } finally { [void][AxxUiNative]::SetThreadDpiAwarenessContext($previousDpi) }
     }
