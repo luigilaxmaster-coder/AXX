@@ -44,7 +44,7 @@ class ArtifactVerificationTests(unittest.TestCase):
                 '<dimension ref="A1:B2"/><sheetData><row r="1">'
                 '<c r="A1" t="inlineStr"><is><t>Weight</t></is></c>'
                 '<c r="B1" t="inlineStr"><is><t>Total</t></is></c></row><row r="2">'
-                '<c r="A2" s="1"><v>2.5</v></c><c r="B2"><f>SUM(A2:A2)</f><v>2.5</v></c>'
+                '<c r="A2" s="1"><v>2.5</v></c><c r="B2" s="1"><f>SUM(A2:A2)</f><v>2.5</v></c>'
                 '</row></sheetData></worksheet>'),
         }
         with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as package:
@@ -138,10 +138,47 @@ class ArtifactVerificationTests(unittest.TestCase):
             self.assertEqual(weight['number_format'], '0.00 "kg"')
             self.assertEqual(total['formula'], 'SUM(A2:A2)')
             self.assertEqual(total['value'], '2.5')
+            self.assertEqual(total['formula_check'], {
+                'status': 'verified', 'operation': 'SUM', 'range': 'A2:A2',
+                'calculated_total': '2.5', 'cached_total': '2.5', 'unit': 'kg',
+                'unit_status': 'verified', 'formula_executed': False})
+            self.assertEqual(result['output']['formula_checks'],
+                             {'verified': 1, 'mismatch': 0, 'unknown': 0, 'omitted': 0})
             self.assertFalse(result['output']['formulas_evaluated'])
-            self.assertEqual(result['evidence']['verification'], 'ooxml_structure_cells_formulas_and_number_formats')
+            self.assertEqual(result['evidence']['verification'], 'ooxml_structure_and_bounded_sum_formula_checks')
             self.assertEqual(result['output']['sha256'], executor.get_operation(
                 'cmd-' + hashlib.sha256(b'xlsx-read').hexdigest())['output']['sha256'])
+
+    def test_xlsx_sum_checker_reports_cached_total_mismatch(self):
+        source = self.xlsx()
+        target = self.root / 'wrong-total.xlsx'
+        with zipfile.ZipFile(source) as original, zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as forged:
+            for item in original.infolist():
+                content = original.read(item.filename)
+                if item.filename == 'xl/worksheets/sheet1.xml':
+                    content = content.replace(b'<f>SUM(A2:A2)</f><v>2.5</v>',
+                                              b'<f>SUM(A2:A2)</f><v>9.5</v>')
+                forged.writestr(item.filename, content)
+        result = inspect_xlsx(str(target))
+        total = next(cell for cell in result['sheets'][0]['cells'] if cell['cell'] == 'B2')
+        self.assertEqual(total['formula_check']['status'], 'mismatch')
+        self.assertEqual(total['formula_check']['reason'], 'cached_total_differs')
+        self.assertEqual(total['formula_check']['calculated_total'], '2.5')
+        self.assertEqual(total['formula_check']['cached_total'], '9.5')
+
+    def test_xlsx_formula_outside_safe_subset_is_unknown(self):
+        source = self.xlsx()
+        target = self.root / 'unsupported-formula.xlsx'
+        with zipfile.ZipFile(source) as original, zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as forged:
+            for item in original.infolist():
+                content = original.read(item.filename)
+                if item.filename == 'xl/worksheets/sheet1.xml':
+                    content = content.replace(b'<f>SUM(A2:A2)</f>', b'<f>SUM(A2:A2)+1</f>')
+                forged.writestr(item.filename, content)
+        result = inspect_xlsx(str(target))
+        total = next(cell for cell in result['sheets'][0]['cells'] if cell['cell'] == 'B2')
+        self.assertEqual(total['formula_check']['status'], 'unknown')
+        self.assertEqual(total['formula_check']['reason'], 'formula_outside_safe_sum_subset')
 
     def test_xlsx_rejects_relationship_path_traversal(self):
         source = self.xlsx()

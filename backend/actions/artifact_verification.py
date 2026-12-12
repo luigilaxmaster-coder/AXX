@@ -8,11 +8,13 @@ import math
 import os
 import posixpath
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import threading
 import time
+from decimal import Decimal, InvalidOperation
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -28,6 +30,83 @@ BUILTIN_XLSX_FORMATS = {0: 'General', 1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.0
 XLSX_NS = {'s': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main',
            'r': 'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
            'p': 'http://schemas.openxmlformats.org/package/2006/relationships'}
+
+
+def _xlsx_coordinate(ref):
+    match = re.fullmatch(r'([A-Z]{1,3})([1-9][0-9]{0,6})', str(ref or '').upper())
+    if not match:
+        raise ValueError('Referencia de celda XLSX inválida')
+    column = 0
+    for char in match.group(1):
+        column = column * 26 + ord(char) - 64
+    row = int(match.group(2))
+    if column > 16384 or row > 1048576:
+        raise ValueError('Referencia de celda fuera de límites XLSX')
+    return match.group(1), row
+
+
+def _xlsx_unit(number_format):
+    if not isinstance(number_format, str):
+        return None
+    match = re.search(r'"([^"\r\n]{1,16})"\s*$', number_format)
+    return match.group(1).strip() or None if match else None
+
+
+def _xlsx_decimal(value):
+    if value in ('', None) or len(str(value)) > 64:
+        return None
+    try:
+        number = Decimal(str(value))
+        return number if number.is_finite() else None
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def _verify_xlsx_sum(formula, cached_value, formula_unit, numeric_cells, occupied_cells):
+    """Verify only a single-column SUM range over literal numeric cells; never execute workbook code."""
+    match = re.fullmatch(r'\s*SUM\(\$?([A-Z]{1,3})\$?([1-9][0-9]{0,6}):\$?\1\$?([1-9][0-9]{0,6})\)\s*',
+                         str(formula or ''), re.IGNORECASE)
+    if not match:
+        return {'status': 'unknown', 'reason': 'formula_outside_safe_sum_subset'}
+    column = match.group(1).upper()
+    first, last = int(match.group(2)), int(match.group(3))
+    try:
+        _xlsx_coordinate(f'{column}{first}')
+        _xlsx_coordinate(f'{column}{last}')
+    except ValueError:
+        return {'status': 'unknown', 'reason': 'formula_range_out_of_bounds'}
+    if last < first:
+        return {'status': 'unknown', 'reason': 'formula_range_reversed'}
+    if last - first > 20000:
+        return {'status': 'unknown', 'reason': 'formula_range_exceeds_verification_limit'}
+    values, units, missing_unit = [], set(), False
+    for row in range(first, last + 1):
+        ref = f'{column}{row}'
+        if ref in occupied_cells and ref not in numeric_cells:
+            return {'status': 'unknown', 'reason': 'range_contains_non_numeric_or_formula_cell'}
+        if ref in numeric_cells:
+            number, unit = numeric_cells[ref]
+            values.append(number)
+            if unit:
+                units.add(unit)
+            else:
+                missing_unit = True
+    if len(units) > 1 or (units and formula_unit and next(iter(units)) != formula_unit):
+        return {'status': 'mismatch', 'reason': 'unit_mismatch', 'source_units': sorted(units),
+                'result_unit': formula_unit}
+    calculated = sum(values, Decimal(0))
+    cached = _xlsx_decimal(cached_value)
+    if cached is None:
+        return {'status': 'unknown', 'reason': 'missing_or_non_numeric_cached_value'}
+    if calculated != cached:
+        return {'status': 'mismatch', 'reason': 'cached_total_differs',
+                'calculated_total': str(calculated), 'cached_total': str(cached), 'unit': formula_unit}
+    unit_status = ('verified' if units and not missing_unit and formula_unit and next(iter(units)) == formula_unit
+                   else 'unknown')
+    return {'status': 'verified', 'operation': 'SUM', 'range': f'{column}{first}:{column}{last}',
+            'calculated_total': str(calculated), 'cached_total': str(cached), 'unit': formula_unit,
+            'unit_status': unit_status,
+            'formula_executed': False}
 
 
 def inspect_pdf(raw):
@@ -98,12 +177,13 @@ def _xlsx_xml(package, name, *, limit=8 * 1024 * 1024):
 
 
 def inspect_xlsx(raw):
-    """Read bounded OOXML structure; preserve formulas and formats without evaluating formulas."""
+    """Read bounded OOXML structure and verify a narrow SUM subset without executing formulas."""
     path = validate_path(raw)
     if path.suffix.casefold() != '.xlsx' or path.stat().st_size > MAX_XLSX_BYTES:
         raise ValueError('Selecciona un XLSX local de hasta 40 MiB')
     before = hash_file(str(path), threading.Event())
     sheets, total_cells, total_formulas = [], 0, 0
+    formula_checks = {'verified': 0, 'mismatch': 0, 'unknown': 0, 'omitted': 0}
     with zipfile.ZipFile(path) as package:
         infos = package.infolist()
         names = [row.filename for row in infos]
@@ -158,7 +238,7 @@ def inspect_xlsx(raw):
             total_cells += len(cells)
             if total_cells > 20000:
                 raise ValueError('El libro supera 20000 celdas')
-            preview, formulas = [], 0
+            preview, formulas, numeric_cells, occupied_cells = [], 0, {}, set()
             for cell in cells:
                 value = cell.findtext('s:v', '', XLSX_NS)
                 kind = cell.attrib.get('t', 'n')
@@ -188,8 +268,24 @@ def inspect_xlsx(raw):
                           'number_format': formats.get(num_fmt, BUILTIN_XLSX_FORMATS.get(num_fmt))}
                 if not record['cell'] or len(record['cell']) > 32 or len(str(value)) > 256:
                     raise ValueError('Celda XLSX inválida o demasiado grande')
+                column, row = _xlsx_coordinate(record['cell'])
+                occupied_cells.add(f'{column}{row}')
+                if formula is None and kind == 'n':
+                    number = _xlsx_decimal(value)
+                    if number is not None:
+                        numeric_cells[f'{column}{row}'] = (number, _xlsx_unit(record['number_format']))
                 if len(preview) < min(20, MAX_XLSX_PREVIEW_CELLS - sum(len(item['cells']) for item in sheets)):
                     preview.append(record)
+            for record in preview:
+                if record['formula'] is None:
+                    continue
+                if formula_checks['verified'] + formula_checks['mismatch'] + formula_checks['unknown'] >= MAX_XLSX_PREVIEW_CELLS:
+                    formula_checks['omitted'] += 1
+                    continue
+                check = _verify_xlsx_sum(record['formula'], record['value'], _xlsx_unit(record['number_format']),
+                                         numeric_cells, occupied_cells)
+                record['formula_check'] = check
+                formula_checks[check['status']] += 1
             total_formulas += formulas
             sheets.append({'name': name, 'state': sheet.attrib.get('state', 'visible'),
                 'range': dimension.attrib.get('ref') if dimension is not None else None,
@@ -199,9 +295,10 @@ def inspect_xlsx(raw):
     if after != before:
         raise ValueError('El XLSX cambió durante la inspección')
     return {**after, 'sheet_count': len(sheets), 'cell_count': total_cells,
-        'formula_count': total_formulas, 'sheets': sheets,
-        'verification': 'ooxml_structure_cells_formulas_and_number_formats',
-        'formulas_evaluated': False, 'semantic_accuracy_verified': False}
+        'formula_count': total_formulas, 'formula_checks': formula_checks, 'sheets': sheets,
+        'verification': 'ooxml_structure_and_bounded_sum_formula_checks',
+        'formulas_evaluated': False, 'safe_subset_formula_verification': True,
+        'semantic_accuracy_verified': False}
 
 
 def run_inspector(kind, path, cancelled=None):
