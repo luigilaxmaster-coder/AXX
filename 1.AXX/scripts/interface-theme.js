@@ -2,7 +2,7 @@
 (function(Axx){
  'use strict';if(!Axx?.isNative()||Axx.interfaceTheme)return;
  const key='axx.interface.theme',valid=new Set(['light','dark']);
- let current='light';try{const saved=localStorage.getItem(key);if(valid.has(saved))current=saved;}catch{}
+ let current='dark';try{const saved=localStorage.getItem(key);if(valid.has(saved))current=saved;}catch{}
  const prefsKey='axx.interface.customization',hex=/^#[0-9a-f]{6}$/i;
  const fonts={system:'"Segoe UI Variable", "Segoe UI", sans-serif',rounded:'"Trebuchet MS", "Segoe UI", sans-serif',serif:'Georgia, serif'};
  let preferences={};try{const saved=JSON.parse(localStorage.getItem(prefsKey)||'{}');if(saved&&typeof saved==='object'&&!Array.isArray(saved))preferences=saved;}catch{}
@@ -11,7 +11,7 @@
  const luminance=c=>rgb(c).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
  const bounded=(key,fallback,min,max)=>Number.isFinite(preferences[key])?Math.max(min,Math.min(max,preferences[key])):fallback;
  function customize(){
-  const dark=current==='dark',p=preferences[current]||{},defaults=dark?{background:'#202023',text:'#ededf1',icons:'#64afff'}:{background:'#ffffff',text:'#29292f',icons:'#005fc7'};
+  const dark=current==='dark',p=preferences[current]||{},defaults=dark?{background:'#1d2421',text:'#edf1ee',icons:'#a6c9b1'}:{background:'#f4f6f1',text:'#202722',icons:'#496f55'};
   const colors=Object.fromEntries(Object.entries(defaults).map(([k,v])=>[k,hex.test(p[k])?p[k]:v]));
   const root=document.body.style;for(const token of ['surface','surface-subtle','surface-raised','field','line','ink','secondary','quiet','accent'])root.removeProperty('--'+token);
   if(hex.test(p.background)||hex.test(p.text))for(const [k,v] of Object.entries({surface:colors.background,'surface-subtle':mix(colors.background,colors.text,.035),'surface-raised':mix(colors.background,colors.text,.065),field:mix(colors.background,colors.text,.025),line:colors.text+'22',ink:colors.text,secondary:mix(colors.text,colors.background,.2),quiet:mix(colors.text,colors.background,.25)}))root.setProperty('--'+k,v);

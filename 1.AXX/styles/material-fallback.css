@@ -1,6 +1,4 @@
-/* Master Optical Material System — CSS fallback + specular bevels for all 10 canonical materials.
- * Synthesizes OMOX/Sogaso smoked depth, PRYDA light-conducting edges, visionOS glass, and Apple HIG legibility.
- */
+/* Semantic CSS fallback for AXX's ten canonical materials. */
 @layer axx.materials {
   [data-material] {
     position: relative;
@@ -13,90 +11,101 @@
   }
 
   [data-material="flat"] {
-    background: var(--axx-surface);
-    border: 1px solid var(--axx-line);
+    background: var(--axx-surface-container);
+    border: 0;
     box-shadow: var(--axx-depth-1);
   }
   [data-material="tint"] {
-    background: rgb(var(--axx-glass-tint) / .09);
-    border: 1px solid var(--axx-line);
-    border-top-color: rgba(255, 255, 255, .20);
-    box-shadow: var(--axx-specular), var(--axx-depth-1);
+    background: color-mix(in srgb, var(--axx-primary) 8%, var(--axx-surface-container));
+    border: 0;
+    box-shadow: var(--axx-depth-1);
   }
   [data-material="glass"],
   [data-material="optical-glass"] {
-    background:
-      radial-gradient(120% 70% at 50% -20%, rgba(188, 222, 255, .22), transparent 60%),
-      linear-gradient(155deg, rgba(188, 214, 240, .18), rgba(14, 21, 34, .56) 52%, rgba(10, 15, 25, .74));
-    border: 1px solid rgba(255, 255, 255, .16);
-    border-top-color: rgba(255, 255, 255, .36);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .26), inset 0 -1px 0 rgba(0, 0, 0, .35), var(--axx-depth-2);
-    backdrop-filter: blur(var(--axx-glass-blur, 24px)) saturate(175%) contrast(104%);
-    -webkit-backdrop-filter: blur(var(--axx-glass-blur, 24px)) saturate(175%) contrast(104%);
+    background: color-mix(in srgb, var(--axx-surface-raised) 88%, transparent);
+    border: 0;
+    box-shadow: var(--axx-specular), var(--axx-depth-1);
+    backdrop-filter: blur(var(--axx-glass-blur, 16px)) saturate(var(--axx-glass-saturate, 118%));
+    -webkit-backdrop-filter: blur(var(--axx-glass-blur, 16px)) saturate(var(--axx-glass-saturate, 118%));
   }
   [data-material="smoked"],
   [data-material="smoked-glass"] {
-    background:
-      radial-gradient(110% 65% at 50% -18%, rgba(154, 194, 236, .14), transparent 58%),
-      linear-gradient(160deg, rgba(16, 22, 34, .82), rgba(7, 11, 18, .92));
-    border: 1px solid rgba(255, 255, 255, .12);
-    border-top-color: rgba(255, 255, 255, .26);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 -1px 0 rgba(0, 0, 0, .48), var(--axx-depth-3);
-    backdrop-filter: blur(28px) saturate(145%);
-    -webkit-backdrop-filter: blur(28px) saturate(145%);
+    background: color-mix(in srgb, var(--axx-surface-sunken) 84%, transparent);
+    border: 0;
+    box-shadow: var(--axx-specular), var(--axx-depth-2);
+    backdrop-filter: blur(var(--axx-glass-blur, 16px)) saturate(var(--axx-glass-saturate, 118%));
+    -webkit-backdrop-filter: blur(var(--axx-glass-blur, 16px)) saturate(var(--axx-glass-saturate, 118%));
   }
   [data-material="frosted"] {
-    background: linear-gradient(155deg, rgba(206, 224, 244, .18), rgba(20, 28, 42, .62));
-    border: 1px solid rgba(255, 255, 255, .18);
-    border-top-color: rgba(255, 255, 255, .34);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .24), var(--axx-depth-2);
-    backdrop-filter: blur(32px) saturate(165%);
-    -webkit-backdrop-filter: blur(32px) saturate(165%);
+    background: color-mix(in srgb, var(--axx-surface-raised) 86%, var(--axx-primary) 14%);
+    border: 0;
+    box-shadow: var(--axx-specular), var(--axx-depth-1);
+    backdrop-filter: blur(14px) saturate(118%);
+    -webkit-backdrop-filter: blur(14px) saturate(118%);
   }
   [data-material="obsidian"] {
-    background:
-      radial-gradient(100% 60% at 50% -15%, rgba(130, 178, 235, .14), transparent 55%),
-      linear-gradient(155deg, #161f2e, #080c14 72%);
-    border: 1px solid rgba(255, 255, 255, .13);
-    border-top-color: rgba(255, 255, 255, .28);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .20), inset 0 -1px 0 rgba(0, 0, 0, .55), var(--axx-depth-3);
+    background: var(--axx-deep);
+    border: 0;
+    box-shadow: var(--axx-specular), var(--axx-depth-2);
   }
   [data-material="metallic"] {
-    background: linear-gradient(148deg, #9eb0c4, #415266 28%, #bacad9 52%, #283647 78%, #7e92a6);
-    border: 1px solid rgba(255, 255, 255, .36);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .52), var(--axx-depth-2);
-    color: var(--axx-ink-inverse);
+    background: color-mix(in srgb, var(--axx-surface-high) 76%, var(--axx-ink-soft) 24%);
+    border: 0;
+    box-shadow: var(--axx-specular), var(--axx-depth-1);
+    color: var(--axx-ink);
   }
   [data-material="titanium"] {
-    background: linear-gradient(152deg, #323c4a, #1d242f 48%, #28313e 100%);
-    border: 1px solid rgba(214, 226, 240, .22);
-    border-top-color: rgba(235, 244, 255, .38);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .24), var(--axx-depth-2);
+    background: color-mix(in srgb, var(--axx-surface-high) 82%, var(--axx-ink-soft) 18%);
+    border: 0;
+    box-shadow: var(--axx-specular), var(--axx-depth-1);
   }
   [data-material="matte"] {
-    background: linear-gradient(180deg, #161d28, #111722);
-    border: 1px solid rgba(255, 255, 255, .09);
+    background: var(--axx-surface-container);
+    border: 0;
     box-shadow: var(--axx-depth-1);
   }
   [data-material="crystal"] {
-    background:
-      radial-gradient(90% 60% at 25% 0%, rgba(210, 238, 255, .28), transparent 55%),
-      linear-gradient(145deg, rgba(225, 242, 255, .14), rgba(160, 198, 245, .05));
-    border: 1px solid rgba(220, 240, 255, .28);
-    border-top-color: rgba(255, 255, 255, .52);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .40), var(--axx-depth-2);
-    backdrop-filter: blur(18px) saturate(210%) contrast(106%);
-    -webkit-backdrop-filter: blur(18px) saturate(210%) contrast(106%);
+    background: color-mix(in srgb, var(--axx-surface-raised) 90%, var(--axx-primary) 10%);
+    border: 1px solid var(--axx-line-strong);
+    box-shadow: var(--axx-specular), var(--axx-depth-1);
+    backdrop-filter: blur(12px) saturate(122%);
+    -webkit-backdrop-filter: blur(12px) saturate(122%);
   }
   [data-material="outline"] {
-    background: rgba(12, 18, 28, .28);
-    border: 1.5px solid rgba(188, 214, 240, .34);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
+    background: transparent;
+    border: 1px solid color-mix(in srgb, var(--axx-accent) 42%, transparent);
+    box-shadow: none;
   }
   [data-material="transparent"] {
-    background: rgba(255, 255, 255, .03);
-    border: 1px solid rgba(255, 255, 255, .08);
+    background: transparent;
+    border: 0;
+    box-shadow: none;
   }
 
   [data-material-layer] { position: absolute; inset: 0; pointer-events: none; z-index: -1; }
+
+  /* Values are written through Axx.graphics from the existing Axx.prefs resolver. */
+  [data-axx-customized="true"] {
+    border-radius: var(--axx-personal-radius, inherit) !important;
+    color: var(--axx-personal-color, inherit) !important;
+    font-size: var(--axx-personal-font-size, inherit) !important;
+    font-family: var(--axx-personal-font-family, inherit) !important;
+    opacity: var(--axx-personal-opacity, 1);
+    translate: var(--axx-personal-x, 0px) var(--axx-personal-y, 0px);
+    transition-duration: var(--axx-personal-motion, var(--axx-dur-base));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / var(--axx-personal-light, 0));
+    width: var(--axx-personal-width, revert-layer);
+    height: var(--axx-personal-height, revert-layer);
+  }
+  [data-axx-customized="true"]:is(button, [role="button"]) { min-width: var(--axx-personal-size, var(--axx-hit-min)); min-height: var(--axx-personal-size, var(--axx-hit-min)); }
+  [data-axx-customized="true"][data-shape="circle"] { border-radius: 50% !important; }
+  [data-axx-customized="true"][data-shape="squircle"] { border-radius: 30% !important; }
+  [data-axx-customized="true"][data-shape="capsule"] { border-radius: var(--axx-radius-pill) !important; }
+  [data-axx-customized="true"][data-shape="hexagon"] { clip-path: polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0 50%); }
+  [data-axx-customized="true"][data-shape="organic"] { border-radius: 56% 44% 52% 48% / 48% 54% 46% 52% !important; }
+  [data-axx-personal-material="frosted"] { backdrop-filter: blur(16px) saturate(120%); -webkit-backdrop-filter: blur(16px) saturate(120%); }
+  [data-axx-personal-material="smoked-glass"] { backdrop-filter: blur(12px) saturate(112%); -webkit-backdrop-filter: blur(12px) saturate(112%); }
+  [data-axx-personal-material="optical-glass"] { backdrop-filter: blur(20px) saturate(135%); -webkit-backdrop-filter: blur(20px) saturate(135%); }
+  [data-axx-personal-material="crystal"] { backdrop-filter: blur(14px) saturate(128%); -webkit-backdrop-filter: blur(14px) saturate(128%); }
+  [data-axx-personal-material="solid"], [data-axx-personal-material="matte"] { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }

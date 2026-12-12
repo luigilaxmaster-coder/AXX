@@ -16,15 +16,15 @@
   const ql = root.AxxQuickLiquid;
 
   const MATERIALS = Object.freeze({
-    'optical-glass': { preset: 'clear', tint: '188, 214, 240', tintOpacity: .07, refractionStrength: 26, chromaticAberration: .22, specularStrength: .34, blur: 4 },
-    'smoked-glass': { preset: 'thick', tint: '22, 32, 46', tintOpacity: .24, refractionStrength: 14, chromaticAberration: .09, specularStrength: .22, blur: 8 },
-    frosted: { preset: 'thin', tint: '200, 220, 240', tintOpacity: .11, refractionStrength: 9, chromaticAberration: .05, specularStrength: .16, blur: 18 },
-    obsidian: { preset: 'thick', tint: '8, 12, 20', tintOpacity: .42, refractionStrength: 5, chromaticAberration: .02, specularStrength: .28, blur: 6 },
-    metallic: { preset: 'regular', tint: '176, 194, 214', tintOpacity: .18, refractionStrength: 4, chromaticAberration: .02, specularStrength: .62, blur: 2 },
-    titanium: { preset: 'thin', tint: '158, 176, 194', tintOpacity: .13, refractionStrength: 6, chromaticAberration: .03, specularStrength: .48, blur: 3 },
-    matte: { preset: 'thin', tint: '120, 140, 162', tintOpacity: .09, refractionStrength: 0, chromaticAberration: 0, specularStrength: .06, blur: 12 },
-    crystal: { preset: 'ultra', tint: '225, 240, 255', tintOpacity: .04, refractionStrength: 34, chromaticAberration: .34, specularStrength: .46, blur: 1 },
-    outline: { preset: 'thin', tint: '188, 214, 240', tintOpacity: .03, refractionStrength: 2, chromaticAberration: 0, specularStrength: .18, blur: 1 },
+    'optical-glass': { preset: 'clear', tint: '191, 214, 198', tintOpacity: .07, refractionStrength: 26, chromaticAberration: .22, specularStrength: .34, blur: 4 },
+    'smoked-glass': { preset: 'thick', tint: '18, 24, 22', tintOpacity: .24, refractionStrength: 14, chromaticAberration: .09, specularStrength: .22, blur: 8 },
+    frosted: { preset: 'thin', tint: '208, 219, 211', tintOpacity: .11, refractionStrength: 9, chromaticAberration: .05, specularStrength: .16, blur: 18 },
+    obsidian: { preset: 'thick', tint: '10, 14, 13', tintOpacity: .42, refractionStrength: 5, chromaticAberration: .02, specularStrength: .28, blur: 6 },
+    metallic: { preset: 'regular', tint: '182, 190, 184', tintOpacity: .18, refractionStrength: 4, chromaticAberration: .02, specularStrength: .62, blur: 2 },
+    titanium: { preset: 'thin', tint: '157, 166, 160', tintOpacity: .13, refractionStrength: 6, chromaticAberration: .03, specularStrength: .48, blur: 3 },
+    matte: { preset: 'thin', tint: '127, 138, 131', tintOpacity: .09, refractionStrength: 0, chromaticAberration: 0, specularStrength: .06, blur: 12 },
+    crystal: { preset: 'ultra', tint: '229, 235, 230', tintOpacity: .04, refractionStrength: 34, chromaticAberration: .34, specularStrength: .46, blur: 1 },
+    outline: { preset: 'thin', tint: '191, 214, 198', tintOpacity: .03, refractionStrength: 2, chromaticAberration: 0, specularStrength: .18, blur: 1 },
     transparent: { preset: 'clear', tint: '255, 255, 255', tintOpacity: .02, refractionStrength: 3, chromaticAberration: 0, specularStrength: .08, blur: 0 },
   });
   const LEVELS = Object.freeze(['flat', 'tint', 'glass', 'liquid']);
@@ -40,19 +40,32 @@
     return 'high';
   }
 
+  function accentTint(tint) {
+    let accent = '';
+    try { accent = root.getComputedStyle?.(root.document?.body)?.getPropertyValue('--accent')?.trim() || ''; } catch (_) {}
+    if (!/^#[0-9a-f]{6}$/i.test(accent)) accent = Axx.appearance?.get?.().accent || Axx.prefs?.get?.('appearance.accent') || '';
+    if (!/^#[0-9a-f]{6}$/i.test(accent)) return tint;
+    const base = tint.split(',').map(Number);
+    const color = [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16));
+    if (base.length !== 3 || base.some((n) => !Number.isFinite(n))) return tint;
+    return base.map((n, i) => Math.round(n * .92 + color[i] * .08)).join(', ');
+  }
+
   function configFor(material, patch, radius) {
     const spec = MATERIALS[material] || MATERIALS['optical-glass'];
     const preset = ql?.MATERIAL_PRESETS?.[spec.preset] || {};
+    const savedLight = Number(Axx.prefs?.get?.('appearance.illumination'));
+    const light = Number.isFinite(savedLight) ? Math.max(0, Math.min(100, savedLight)) / 100 : 1;
     return {
       ...ql?.DEFAULT_CONFIG,
       ...preset,
       blur: spec.blur,
       saturation: 1.5,
-      tint: spec.tint,
-      tintOpacity: spec.tintOpacity,
+      tint: accentTint(spec.tint),
+      tintOpacity: spec.tintOpacity * (0.55 + light * 0.45),
       refractionStrength: spec.refractionStrength,
       chromaticAberration: spec.chromaticAberration,
-      specularStrength: spec.specularStrength,
+      specularStrength: spec.specularStrength * (0.35 + light * 0.65),
       borderRadius: radius,
       quality: qualityForProfile(),
       hoverLighting: !reduced,
@@ -60,7 +73,7 @@
       parallax: !reduced,
       dynamicLighting: !reduced && qualityForProfile() === 'high',
       inertia: !reduced,
-      appearance: 'dark',
+      appearance: Axx.interfaceTheme?.value || Axx.appearance?.get?.().theme || 'dark',
       respectPreferences: true,
       refractionMode: 'auto',
       ...(patch || {}),
@@ -149,7 +162,7 @@
       handle.unregister = null;
       handle.level = next;
     }
-    if (handle.engine && handle.patch) {
+    if (handle.engine) {
       try { handle.engine.updateConfig(configFor(handle.material, handle.patch, handle.radius)); } catch (e) { handle.error = String(e?.message || e); }
     }
     ensureEngine(handle);

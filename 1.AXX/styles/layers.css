@@ -1,14 +1,14 @@
 /* AXX cascade authority — F2.
- * Layer order is the contract. `axx.legacy` sits between base and layout so the
- * historical inline/external rules keep their old relative precedence while
- * canonical components can finally override them without !important.
+ * Keep interface-theme after the base surface defaults in axx.base so its
+ * existing semantic roles govern native panels without duplicating product CSS.
+ * `axx.legacy` remains between base and layout for historical feature rules.
  */
 @layer axx.tokens, axx.base, axx.legacy, axx.layout, axx.components, axx.materials, axx.motion, axx.utilities;
 
 @import url("tokens.css") layer(axx.tokens);
 @import url("legacy-base.css") layer(axx.base);
+@import url("../scripts/interface-theme.css") layer(axx.base);
 @import url("../scripts/chat-workspace.css") layer(axx.legacy);
-@import url("../scripts/interface-theme.css") layer(axx.legacy);
 @import url("../scripts/transfer.css") layer(axx.legacy);
 @import url("../scripts/phase7-ui.css") layer(axx.legacy);
 @import url("../scripts/notch/notch.css") layer(axx.legacy);

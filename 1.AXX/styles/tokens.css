@@ -6,35 +6,43 @@
   :root {
     color-scheme: dark;
 
-    /* Color — spatial industrial luxury */
-    --axx-ink: #e9f0f8;
-    --axx-ink-soft: #b9c8d9;
-    --axx-ink-quiet: #8296ad;
-    --axx-ink-inverse: #07101c;
-    --axx-void: #05080e;
-    --axx-deep: #0a1019;
-    --axx-surface: #121b27;
-    --axx-surface-raised: #182432;
-    --axx-surface-sunken: #0b121c;
-    --axx-line: #a8c8e626;
-    --axx-line-strong: #a8c8e64d;
-    --axx-accent: #a9d4ff;
-    --axx-accent-deep: #4d91d8;
-    --axx-mint: #86cfbf;
-    --axx-amber: #e8b87b;
-    --axx-danger: #ff8d8d;
-    --axx-focus: #9fd0ff;
-    --axx-selection: #62a7ec40;
+    /* M3 Expressive tonal roles tuned to AXX's mineral graphite and original accent. */
+    --axx-primary: #b9d1c0;
+    --axx-on-primary: #1b261e;
+    --axx-primary-container: #34473a;
+    --axx-on-primary-container: #d7e8db;
+    --axx-secondary: #b8cbbd;
+    --axx-tertiary: #d7c3a6;
+    --axx-ink: #edf1ee;
+    --axx-ink-soft: #bac4bd;
+    --axx-ink-quiet: #84918a;
+    --axx-ink-inverse: #141a17;
+    --axx-void: #0d1212;
+    --axx-deep: #121818;
+    --axx-surface: #181f1e;
+    --axx-surface-raised: #222a28;
+    --axx-surface-sunken: #111716;
+    --axx-surface-container: #1d2523;
+    --axx-surface-high: #29312f;
+    --axx-line: #d5e5d91a;
+    --axx-line-strong: #d5e5d94a;
+    --axx-accent: var(--axx-primary);
+    --axx-accent-deep: #6d9279;
+    --axx-mint: #9fc7ad;
+    --axx-amber: #dfbd8a;
+    --axx-danger: #efb4ab;
+    --axx-focus: #c2dec9;
+    --axx-selection: #9bbda52e;
 
     /* Surface / material */
-    --axx-glass-tint: 188 214 240;
-    --axx-glass-alpha: .10;
-    --axx-glass-blur: 22px;
-    --axx-glass-saturate: 150%;
+    --axx-glass-tint: 192 214 198;
+    --axx-glass-alpha: .08;
+    --axx-glass-blur: 16px;
+    --axx-glass-saturate: 118%;
     --axx-glass-edge: 1px solid var(--axx-line);
-    --axx-specular: 0 1px 0 #ffffff26 inset;
-    --axx-shadow-ambient: 0 18px 50px #02060d80;
-    --axx-shadow-contact: 0 2px 8px #02060d99;
+    --axx-specular: 0 1px 0 #e7f1e91a inset;
+    --axx-shadow-ambient: 0 18px 48px #0000004d;
+    --axx-shadow-contact: 0 2px 8px #00000066;
     --axx-depth-0: 0 0 0 transparent;
     --axx-depth-1: 0 1px 2px #02060d66, 0 6px 18px #02060d40;
     --axx-depth-2: 0 2px 6px #02060d80, 0 18px 48px #02060d59;
@@ -47,11 +55,11 @@
     --axx-z-panel: 30;
     --axx-z-overlay: 60;
     --axx-z-input: 90;
-    --axx-radius-xs: 6px;
-    --axx-radius-sm: 10px;
-    --axx-radius-md: 14px;
-    --axx-radius-lg: 20px;
-    --axx-radius-xl: 28px;
+    --axx-radius-xs: 8px;
+    --axx-radius-sm: 12px;
+    --axx-radius-md: 16px;
+    --axx-radius-lg: 24px;
+    --axx-radius-xl: 32px;
     --axx-radius-pill: 999px;
 
     /* Space — 4px base rhythm */
@@ -66,11 +74,11 @@
     --axx-space-12: 48px;
 
     /* Typography */
-    --axx-font: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    --axx-font: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
     --axx-font-mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
-    --axx-text-2xs: 10px;
-    --axx-text-xs: 11px;
-    --axx-text-sm: 12px;
+    --axx-text-2xs: 11px;
+    --axx-text-xs: 12px;
+    --axx-text-sm: 13px;
     --axx-text-md: 14px;
     --axx-text-lg: clamp(16px, 1.2vw, 20px);
     --axx-text-xl: clamp(22px, 2vw, 32px);
@@ -100,6 +108,12 @@
     --axx-border-hairline: 1px;
     --axx-focus-width: 2px;
   }
+
+  :root[data-axx-radius="xs"] { --axx-radius-xs: 4px; --axx-radius-sm: 8px; --axx-radius-md: 10px; --axx-radius-lg: 14px; --axx-radius-xl: 18px; }
+  :root[data-axx-radius="sm"] { --axx-radius-xs: 6px; --axx-radius-sm: 10px; --axx-radius-md: 12px; --axx-radius-lg: 18px; --axx-radius-xl: 24px; }
+  :root[data-axx-radius="lg"] { --axx-radius-xs: 8px; --axx-radius-sm: 14px; --axx-radius-md: 20px; --axx-radius-lg: 28px; --axx-radius-xl: 36px; }
+  :root[data-axx-radius="xl"] { --axx-radius-xs: 10px; --axx-radius-sm: 16px; --axx-radius-md: 24px; --axx-radius-lg: 34px; --axx-radius-xl: 42px; }
+  :root[data-axx-radius="pill"] { --axx-radius-xs: 999px; --axx-radius-sm: 999px; --axx-radius-md: 999px; --axx-radius-lg: 999px; --axx-radius-xl: 999px; }
 
   :root[data-axx-density="compact"] { --axx-density: .88; --axx-hit-min: 40px; }
   :root[data-axx-density="comfortable"] { --axx-density: 1; }

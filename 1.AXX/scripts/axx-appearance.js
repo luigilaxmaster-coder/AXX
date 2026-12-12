@@ -13,7 +13,7 @@
   const Axx = root.Axx || (root.Axx = {});
   const KEY = 'axx.appearance.v1';
   const DEFAULTS = Object.freeze({
-    theme: 'dark', accent: '#b9d1ee', density: 'comfortable', radius: 'md',
+    theme: 'dark', accent: '#b9d1c0', density: 'comfortable', radius: 'md',
     materialLevel: 'auto', motionLevel: 'full', avatarPreset: 'default',
   });
   const ENUMS = {
