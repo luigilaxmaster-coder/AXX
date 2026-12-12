@@ -28,6 +28,7 @@ from .actions.execution_contract import delivery_policy, resolve_mode
 from .actions.computer_tools import ADAPTERS as COMPUTER_ADAPTERS
 from .actions.application_tools import ADAPTERS as APPLICATION_ADAPTERS, resolve_application_command
 from .computer_use import ADAPTERS as COMPUTER_USE_ADAPTERS
+from .actions.creative_studio_tool import ADAPTERS as CREATIVE_STUDIO_ADAPTERS
 from .actions import artifact_compensation as compensation
 from .procedure_library import ProcedureLibrary
 from .memory import task_memory
@@ -227,6 +228,7 @@ for _reminder_action in ('create', 'cancel'):
             'timezone': {'type': 'string', 'required': True, 'maxLength': 100}} if _reminder_action == 'create' else {})}}
 ADAPTERS.update(APPLICATION_ADAPTERS)
 ADAPTERS.update(COMPUTER_USE_ADAPTERS)
+ADAPTERS.update(CREATIVE_STUDIO_ADAPTERS)
 # Keep the established default selection; optional mail acquisition is appended.
 ADAPTERS['axx.correspondence.analyze'] = ADAPTERS.pop('axx.correspondence.analyze')
 ADAPTERS['axx.data.reconcile'] = {
@@ -1354,7 +1356,47 @@ class CommandService:
         try:
             with self.executor.lock, self.lock:
                 result = self.get(operation_id)
-                if not result or result['state'] != 'unknown': raise ValueError('La operación no está pendiente de reconciliación.')
+                if not result or (result['state'] != 'unknown'
+                                  and not (result.get('command_id') == 'axx.creative.execute' and result['state'] == 'succeeded')):
+                    raise ValueError('La operación no está pendiente de reconciliación.')
+                if result.get('command_id') == 'axx.creative.execute':
+                    action_id = result.get('action_operation_id')
+                    action = self.executor.get_operation(action_id) if action_id else None
+                    if (not action or action.get('tool_name') != 'creative_studio_action'
+                            or action.get('inputs') != result.get('inputs')
+                            or action.get('state') not in ('unknown', 'succeeded')):
+                        raise ValueError('CREATIVE_EXECUTOR_RECEIPT_CHANGED')
+                    from .actions.tools import ToolResult, get_tool
+                    tool = get_tool('creative_studio_action')
+                    verified, _ = tool.verify_postconditions(result['inputs'], ToolResult(
+                        success=True, output=action.get('output'),
+                        evidence=dict(action.get('evidence') or {})))
+                    if verified:
+                        evidence = dict(result.get('evidence') or {}, reconciled=True,
+                                        reconciliation_required=False, effect_uncertain=False,
+                                        verification='creative_artifact_sha256_readback')
+                        result.update(state='succeeded', postconditions_passed=True, error=None,
+                                      evidence=evidence, effect_status='confirmed', dispatch_status='delivered')
+                        action.update(state='succeeded', postconditions_passed=True, error=None,
+                                      evidence=evidence, effect_status='confirmed', dispatch_status='delivered')
+                    else:
+                        evidence = dict(result.get('evidence') or {}, reconciled=False,
+                                        reconciliation_required=True, effect_uncertain=True,
+                                        verification='creative_artifact_readback_unresolved')
+                        result.update(state='unknown', postconditions_passed=False,
+                                      error={'code':'CREATIVE_READBACK_UNRESOLVED',
+                                             'message':'El artefacto no coincide; no se repetirá la creación.'},
+                                      evidence=evidence, effect_status='unknown', dispatch_status='unknown')
+                        action.update(state='unknown', postconditions_passed=False,
+                                      error='Creative artifact readback unresolved; do not redispatch.',
+                                      evidence=evidence, effect_status='unknown', dispatch_status='unknown')
+                    with self.db:
+                        self.db.execute('UPDATE operations SET state=?,result_json=?,evidence_json=? WHERE operation_id=?',
+                            (action['state'], json.dumps(action, ensure_ascii=False),
+                             json.dumps(action['evidence'], ensure_ascii=False), action_id))
+                        self.db.execute('UPDATE command_runs SET state=?,result_json=? WHERE operation_id=?',
+                            (result['state'], json.dumps(result, ensure_ascii=False), operation_id))
+                    return result
                 if result['command_id'] in compensation.COMMAND_ACTIONS:
                     action_id = result.get('action_operation_id') or 'cmd-' + hashlib.sha256(operation_id.encode()).hexdigest()
                     action = self.executor.get_operation(action_id)

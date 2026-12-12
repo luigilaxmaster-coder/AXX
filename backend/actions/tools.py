@@ -697,6 +697,8 @@ TOOL_REGISTRY['data_reconcile'] = DataReconcileTool()
 from .time_machine_snapshot import TimeMachineSnapshotTool
 TOOL_REGISTRY['time_machine_snapshot'] = TimeMachineSnapshotTool()
 TOOL_REGISTRY['correspondence_analyze'] = CorrespondenceTool()
+from .creative_studio_tool import CreativeStudioActionTool
+TOOL_REGISTRY[CreativeStudioActionTool.name] = CreativeStudioActionTool()
 for _reminder_action in ('create', 'cancel'):
     _reminder_tool = LocalReminderTool(_reminder_action)
     TOOL_REGISTRY[_reminder_tool.name] = _reminder_tool

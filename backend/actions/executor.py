@@ -94,12 +94,17 @@ class ActionExecutor:
             while self.parallel_reads:
                 self.reads_done.wait()
 
-    def invoke_primitive(self, tool, inputs, cancelled):
-        if hasattr(tool, 'execute_with_runtime'):
-            return tool.execute_with_runtime(inputs, self.workspace_root, cancelled, self)
-        if hasattr(tool, 'execute_with_control'):
-            return tool.execute_with_control(inputs, self.workspace_root, cancelled, self.input_control)
-        return tool.execute_cancellable(inputs, self.workspace_root, cancelled)
+    def invoke_primitive(self, tool, inputs, cancelled, operation_id=None):
+        previous = getattr(self, '_active_operation_id', None)
+        self._active_operation_id = operation_id
+        try:
+            if hasattr(tool, 'execute_with_runtime'):
+                return tool.execute_with_runtime(inputs, self.workspace_root, cancelled, self)
+            if hasattr(tool, 'execute_with_control'):
+                return tool.execute_with_control(inputs, self.workspace_root, cancelled, self.input_control)
+            return tool.execute_cancellable(inputs, self.workspace_root, cancelled)
+        finally:
+            self._active_operation_id = previous
 
     def execute_action(self, tool_name: str, inputs: dict, operation_id: str | None = None, cancel_event=None,
                        *, allow_parallel_read=False, delivery_mode=None, _expected_artifact: tuple[str, str] | None = None,
@@ -251,6 +256,7 @@ class ActionExecutor:
                      'desktop_invoke_window_button': {'window_id', 'pid', 'control_id', 'expected_title', 'expected_name'},
                      'desktop_notepad_text': {'window_title', 'value'}, 'desktop_explorer_folder': {'path'},
                      'file_inspection': {'path', 'other_path'}, 'architecture_status': set(),
+                     'creative_studio_action': {'action', 'parameters'},
                      'desktop_find_control': {'window_id', 'pid', 'name'}}
         from .computer_tools import ADAPTERS as COMPUTER_ADAPTERS
         permitted['local_reminder_create'] = {'reminder_id', 'title', 'due_iso', 'timezone'}
@@ -374,11 +380,11 @@ class ActionExecutor:
                 if self.native_bridge is not None and tool_name in self.native_bridge.tools:
                     cancelled = cancel_event or threading.Event()
                     tool_res = self.native_bridge.execute(tool_name,
-                        lambda: self.invoke_primitive(tool, inputs, cancelled), cancelled, op_id)
+                        lambda: self.invoke_primitive(tool, inputs, cancelled, op_id), cancelled, op_id)
                 elif hasattr(tool, 'execute_admitted'):
                     tool_res = tool.execute_admitted(inputs, self.workspace_root, cancel_event or threading.Event(), self, op_id)
                 else:
-                    tool_res = self.invoke_primitive(tool, inputs, cancel_event or threading.Event())
+                    tool_res = self.invoke_primitive(tool, inputs, cancel_event or threading.Event(), op_id)
             finally:
                 if allow_parallel_read:
                     self.lock.acquire()

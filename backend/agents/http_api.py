@@ -251,6 +251,8 @@ class EvolutionHttpRuntime:
         self.connectors = ConnectorCatalogAndSDK(omnis_db, allowed_roots=[self.base_dir], governance=self.governance)
         self.knowledge_fabric = KnowledgeFabricIndex(self.base_dir / 'knowledge_fabric.db')
         self.creative_studio = CreativeStudioService(self.base_dir / 'creative_studio')
+        if self.action_executor is not None:
+            self.action_executor.creative_studio = self.creative_studio
         self.nexus = NexusCognitiveRuntime(self, allowed_roots=[self.base_dir])
         self.nexus.connector_registry = self.connectors
         self.nexus.knowledge_fabric = self.knowledge_fabric
@@ -3168,23 +3170,45 @@ class EvolutionHTTP:
             act = str(body.get('action') or '').strip()
             params = dict(body.get('params') or {})
             try:
-                if act == 'texture_map':
-                    res = self.rt.creative_studio.texture_map(**params)
-                elif act == 'image_edit':
-                    res = self.rt.creative_studio.image_edit(**params)
-                elif act == 'storyboard_render':
-                    res = self.rt.creative_studio.storyboard_render(**params)
-                elif act == 'image_generate':
-                    res = self.rt.creative_studio.image_generate(**params)
-                elif act == 'video_generate':
-                    res = self.rt.creative_studio.video_generate(**params)
-                else:
-                    raise ValueError(f'Unsupported creative action: {act}')
-                self.handler._send_json(200, res)
+                commands = getattr(self.rt, 'command_service', None)
+                if commands is None:
+                    raise RuntimeError('CommandService authority unavailable')
+                if Path(commands.executor.db_path).resolve() != Path(self.rt.db_path).resolve():
+                    raise PermissionGuardError('CREATIVE_REQUIRES_SHARED_COMMAND_JOURNAL', code='CREATIVE_AUTHORITY_MISMATCH')
+                approved = params.pop('approved', body.get('approved', False)) is True
+                nested_run_id = params.pop('run_id', None)
+                requested_operation = body.get('operation_id')
+                if any(params.get(key) is True for key in ('allow_paid', 'provider_authorized', 'budget_approved')):
+                    raise PaymentApprovalRequiredError('Paid Creative Studio providers are disabled by current project policy')
+                if act == 'image_generate':
+                    raise PaymentApprovalRequiredError('No free image-generation provider is configured')
+                if act == 'video_generate' and str(params.get('backend') or '').lower() == 'cloud':
+                    raise PaymentApprovalRequiredError('Paid Creative Studio providers are disabled by current project policy')
+                prepared = commands.prepare('axx.creative.execute', {'action': act, 'parameters': params},
+                    source='text', operation_id=requested_operation, channel='desktop',
+                    correlation_id=nested_run_id if isinstance(nested_run_id, str) else None)
+                if not approved:
+                    self.handler._send_json(403, {'error': {'code': 'APPROVAL_REQUIRED',
+                        'message': 'Creative Studio operation awaits explicit user approval.'},
+                        'command_receipt': prepared})
+                    return True
+                result = commands.execute(prepared['operation_id'], approved=True)
+                if result.get('replayed') and result.get('state') in ('succeeded', 'unknown'):
+                    result = commands.reconcile(prepared['operation_id'])
+                if result.get('state') != 'succeeded' or result.get('postconditions_passed') is not True:
+                    error = result.get('error') or {}
+                    status = 403 if error.get('code') in ('APPROVAL_REQUIRED', 'PAYMENT_APPROVAL_REQUIRED') else 409
+                    self.handler._send_json(status, {'error': error or {'code': 'CREATIVE_RESULT_UNVERIFIED',
+                        'message': 'Creative output requires reconciliation.'}, 'command_receipt': result})
+                    return True
+                output = (result.get('output') or {}).get('result') or {}
+                self.handler._send_json(200, dict(output, operation_id=result['operation_id'], command_receipt=result))
             except (PermissionGuardError, PaymentApprovalRequiredError, CredentialRequiredError) as exc:
                 self.handler._send_json(403, {'error': {'code': exc.code, 'message': str(exc)}})
             except (BudgetGuardError, CreativeRouteError, CreativeStudioError) as exc:
                 self.handler._send_json(400, {'error': {'code': exc.code, 'message': str(exc)}})
+            except ValueError as exc:
+                self.handler._send_json(400, {'error': {'code': 'INVALID_CREATIVE_REQUEST', 'message': str(exc)[:400]}})
             return True
         if path == '/axx-api/spatial/v2/simulate':
             disc = str(body.get('discipline') or '').strip()

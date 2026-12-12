@@ -1531,67 +1531,36 @@ class NexusCognitiveRuntime:
             raise ValueError('connect.action requires connector_id in context_refs')
 
         if family == 'creative.studio':
-            cs = getattr(self.rt, 'creative_studio', None)
-            if cs is None:
-                raise RuntimeError('CreativeStudioService authority unavailable')
+            commands = getattr(self.rt, 'command_service', None)
+            if commands is None or not conversation_id or not context_binding or not plan_sha256:
+                raise PermissionError('CREATIVE_REQUIRES_COMMON_COMMAND_AUTHORITY')
+            from backend.actions.creative_studio_tool import PARAMETERS
             action = str(bindings.get('action') or 'texture_map')
-            approved = (bindings.get('approved', False) is True)
-            if action == 'texture_map':
-                out = cs.texture_map(
-                    material=str(bindings.get('material') or 'brushed_metal'),
-                    size=int(bindings.get('size', 256)),
-                    output_stem=str(bindings.get('output_stem') or f'{plan_id}_mat'),
-                    approved=approved,
-                    run_id=plan_id,
-                )
-            elif action == 'image_edit':
-                out = cs.image_edit(
-                    source_path=str(bindings['source_path']),
-                    operations=bindings.get('operations') or [],
-                    output_stem=str(bindings.get('output_stem') or f'{plan_id}_edit'),
-                    approved=approved,
-                    allowed_roots=allowed_roots or None,
-                    run_id=plan_id,
-                )
-            elif action == 'storyboard_render':
-                out = cs.storyboard_render(
-                    panels=bindings.get('panels') or [],
-                    title=str(bindings.get('title') or instruction[:80]),
-                    output_stem=str(bindings.get('output_stem') or f'{plan_id}_board'),
-                    approved=approved,
-                    run_id=plan_id,
-                )
-            elif action == 'image_generate':
-                out = cs.image_generate(
-                    prompt=str(bindings.get('prompt') or instruction),
-                    approved=approved,
-                    allow_paid=(bindings.get('allow_paid', False) is True),
-                    provider_authorized=(bindings.get('provider_authorized', False) is True),
-                    budget_approved=(bindings.get('budget_approved', False) is True),
-                    budget_usd=float(bindings.get('budget_usd', 0.0)),
-                    preferred_provider=bindings.get('preferred_provider'),
-                    dry_run=bool(bindings.get('dry_run', False)),
-                    run_id=plan_id,
-                )
-            elif action == 'video_generate':
-                out = cs.video_generate(
-                    keyframes=bindings.get('keyframes'),
-                    storyboard_panels=bindings.get('storyboard_panels'),
-                    prompt=bindings.get('prompt'),
-                    backend=str(bindings.get('backend') or 'cv2_or_ffmpeg'),
-                    output_stem=str(bindings.get('output_stem') or f'{plan_id}_video'),
-                    approved=approved,
-                    allow_paid=(bindings.get('allow_paid', False) is True),
-                    provider_authorized=(bindings.get('provider_authorized', False) is True),
-                    budget_approved=(bindings.get('budget_approved', False) is True),
-                    budget_usd=float(bindings.get('budget_usd', 0.0)),
-                    preferred_provider=bindings.get('preferred_provider'),
-                    dry_run=bool(bindings.get('dry_run', False)),
-                    run_id=plan_id,
-                )
-            else:
+            if action not in PARAMETERS:
                 raise ValueError(f'Unsupported creative.studio action: {action}')
-            return {'family': family, 'dispatched': True, 'verified': True, 'data': out}
+            if any(bindings.get(key) is True for key in ('allow_paid', 'provider_authorized', 'budget_approved')):
+                raise PermissionError('PAID_CREATIVE_DISABLED_BY_PROJECT_POLICY')
+            parameters = {key: bindings[key] for key in PARAMETERS[action] if key in bindings}
+            common = self._dispatch_family_step(
+                plan_id=plan_id, step_id=step_id, family='command:axx.creative.execute',
+                instruction=instruction, conversation_id=conversation_id,
+                bindings={'inputs': {'action': action, 'parameters': parameters}},
+                prior_results=prior_results, allowed_roots=allowed_roots, refs=refs, trace_id=trace_id,
+                plan_revision=plan_revision, plan_sha256=plan_sha256, context_binding=context_binding)
+            operation = common['data']
+            verified = common['verified']
+            if operation.get('replayed') and operation.get('state') in ('succeeded', 'unknown'):
+                operation = commands.reconcile(common['operation_id'])
+                verified = operation.get('state') == 'succeeded' and operation.get('postconditions_passed') is True
+            tool_output = operation.get('output') or {}
+            data = dict(tool_output.get('result') or {}, operation_id=common['operation_id'],
+                        action_operation_id=operation.get('action_operation_id'),
+                        postconditions_passed=verified,
+                        artifact_verification=tool_output.get('verified_artifacts', []))
+            return {'family': family, 'state': operation.get('state'),
+                    'dispatched': common.get('dispatched', False), 'verified': verified,
+                    'sha256': (tool_output.get('verified_artifacts') or [{}])[0].get('sha256'),
+                    'data': data}
 
         if family == 'spatial.simulate':
             disc = str(bindings.get('discipline') or 'educational_approximation').strip()

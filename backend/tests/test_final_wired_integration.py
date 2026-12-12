@@ -20,6 +20,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from backend.agents.http_api import EvolutionHttpRuntime
+from backend.actions.executor import ActionExecutor
+from backend.commands import CommandService
 from backend.chat_store import ChatStore
 from backend.connect import chat_tools
 from backend.server import AxxBridgeHandler, ThreadedHTTPServer
@@ -36,7 +38,10 @@ class FinalWiredIntegrationTests(unittest.TestCase):
         self.work = Path(self.tmp.name)
         db_file = self.work / 'wired.db'
         self.chats = ChatStore(db_file)
-        self.rt = EvolutionHttpRuntime(db_file, storage_dir=self.work / 'evo', chat_store=self.chats)
+        self.executor = ActionExecutor(db_file, workspace_root=self.work / 'artifacts')
+        self.commands = CommandService(self.executor)
+        self.rt = EvolutionHttpRuntime(db_file, storage_dir=self.work / 'evo', chat_store=self.chats,
+                                       action_executor=self.executor, command_service=self.commands)
         handler_cls = type('WiredHandler', (AxxBridgeHandler,), {'chats': self.chats})
         self.server = ThreadedHTTPServer(('127.0.0.1', 0), handler_cls)
         self.server.evolution_runtime = self.rt
@@ -48,6 +53,8 @@ class FinalWiredIntegrationTests(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
         self.rt.close()
+        self.commands.close()
+        self.executor.close()
         self.chats.close()
         self.tmp.cleanup()
 
@@ -122,6 +129,7 @@ class FinalWiredIntegrationTests(unittest.TestCase):
         self.assertEqual(paid_denied['error']['code'], 'PAYMENT_APPROVAL_REQUIRED')
 
         st, tex = self._req('POST', '/axx-api/agents/v1/nexus/creative/execute', {
+            'operation_id': 'creative-http-authority-1',
             'action': 'texture_map',
             'params': {'material': 'brushed_metal', 'size': 64, 'output_stem': 'http_metal', 'approved': True},
         })
@@ -129,6 +137,17 @@ class FinalWiredIntegrationTests(unittest.TestCase):
         self.assertEqual(tex['status'], 'completed')
         self.assertIn('albedo', tex['maps'])
         self.assertIn('sha256', tex['maps']['albedo'])
+        self.assertEqual(tex['command_receipt']['command_id'], 'axx.creative.execute')
+        self.assertTrue(tex['command_receipt']['postconditions_passed'])
+        Path(tex['maps']['albedo']['path']).write_bytes(b'tampered')
+        st, creative_replay = self._req('POST', '/axx-api/agents/v1/nexus/creative/execute', {
+            'operation_id': 'creative-http-authority-1',
+            'action': 'texture_map',
+            'params': {'material': 'brushed_metal', 'size': 64, 'output_stem': 'http_metal', 'approved': True},
+        })
+        self.assertEqual(st, 409, creative_replay)
+        self.assertEqual(creative_replay['command_receipt']['state'], 'unknown')
+        self.assertTrue(creative_replay['command_receipt']['evidence']['reconciliation_required'])
         st, arts = self._req('GET', '/axx-api/agents/v1/nexus/creative/artifacts?modality=texture_map')
         self.assertEqual(st, 200, arts)
         self.assertGreaterEqual(len(arts['artifacts']), 3)
