@@ -10,6 +10,7 @@ MODES = ('background', 'foreground', 'isolated')
 BACKGROUND_TOOLS = frozenset({
     'correspondence_analyze',
     'data_reconcile',
+    'time_machine_snapshot',
     'local_reminder_create', 'local_reminder_cancel',
     'file_artifact_writer', 'file_inspection', 'system_telemetry', 'process_state_inspector',
     'artifact_quarantine', 'artifact_restore',

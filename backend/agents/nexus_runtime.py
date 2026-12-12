@@ -384,7 +384,7 @@ class NexusCognitiveRuntime:
             'data.reconcile': {'provider': 'CommandService/ActionExecutor:axx.data.reconcile', 'status': 'operational', 'risk': 'local_file_read', 'requires_approval': True},
             'doc.studio': {'provider': 'competitive.document', 'status': 'operational', 'risk': 'workspace_write', 'requires_approval': True},
             'skill.forge': {'provider': 'competitive.skill_forge', 'status': 'operational', 'risk': 'local_state', 'requires_approval': False},
-            'time_machine.snapshot': {'provider': 'competitive.time_machine', 'status': 'operational', 'risk': 'workspace_write', 'requires_approval': False},
+            'time_machine.snapshot': {'provider': 'CommandService/ActionExecutor:axx.time_machine.snapshot', 'status': 'operational', 'risk': 'workspace_write', 'requires_approval': True},
             'digital_twin.inspect': {'provider': 'competitive.digital_twin', 'status': 'operational', 'risk': 'read', 'requires_approval': False},
             'code.studio': {
                 'provider': 'runtime.code_studio',
@@ -802,6 +802,15 @@ class NexusCognitiveRuntime:
                     success=True, output=record.get('output'), evidence=dict(record.get('evidence') or {})))[0]
             except (OSError, ValueError, KeyError, TypeError):
                 return False
+        if step['family'] == 'time_machine.snapshot':
+            commands=getattr(self.rt,'command_service',None)
+            record=commands.get((outcome.get('data') or {}).get('operation_id')) if commands else None
+            if not record or record['command_id']!='axx.time_machine.snapshot' or record['state']!='succeeded':return False
+            try:
+                from backend.actions.tools import ToolResult,get_tool
+                return get_tool('time_machine_snapshot').verify_admitted(record['inputs'],ToolResult(
+                    success=True,output=record.get('output'),evidence=dict(record.get('evidence') or {})),commands.executor,record['operation_id'])[0]
+            except (OSError,ValueError,KeyError,TypeError):return False
         return False
 
     def _record_step_outcome(self, plan_id: str, revision: int, step: dict, outcome: dict) -> None:
@@ -1427,12 +1436,27 @@ class NexusCognitiveRuntime:
                         target_path = p_res['data']['path']
             if not target_path:
                 raise ValueError('time_machine.snapshot requires target_path or upstream doc.studio output')
-            snap = self.competitive.create_snapshot(
-                target_path=target_path,
-                label=str(bindings.get('label') or plan_id),
-                allowed_roots=allowed_roots or None,
-            )
-            return {'family': family, 'dispatched': True, 'verified': True, 'sha256': snap['content_sha256'], 'data': snap}
+            commands=getattr(self.rt,'command_service',None)
+            if commands is None or Path(commands.executor.db_path).resolve()!=Path(self.db_path).resolve():
+                raise PermissionError('TIME_MACHINE_REQUIRES_SHARED_ACTION_JOURNAL')
+            common=self._dispatch_family_step(plan_id=plan_id,step_id=step_id,
+                family='command:axx.time_machine.snapshot',instruction=instruction,conversation_id=conversation_id,
+                bindings={'inputs':{'source_path':str(target_path),'label':str(bindings.get('label') or plan_id)}},
+                prior_results=prior_results,allowed_roots=allowed_roots,refs=refs,trace_id=trace_id,
+                plan_revision=plan_revision,plan_sha256=plan_sha256,context_binding=context_binding)
+            operation=common['data'];data=dict(operation.get('output') or {},operation_id=common['operation_id'],
+                action_operation_id=operation.get('action_operation_id'),postconditions_passed=common['verified'])
+            if not common['verified']:
+                state='unknown' if operation.get('state')=='unknown' else common['state']
+                return {'family':family,'state':state,'dispatched':common['dispatched'],'verified':False,'data':data}
+            if operation.get('replayed'):
+                rec=commands.get(common['operation_id'])
+                from backend.actions.tools import ToolResult,get_tool
+                verified=get_tool('time_machine_snapshot').verify_admitted(rec['inputs'],ToolResult(
+                    success=True,output=rec.get('output'),evidence=dict(rec.get('evidence') or {})),commands.executor,common['operation_id'])[0]
+                if not verified:return {'family':family,'state':'unknown','dispatched':False,'verified':False,'data':data}
+            return {'family':family,'state':common['state'],'dispatched':common['dispatched'],
+                'verified':common['verified'],'sha256':data.get('content_sha256'),'data':data}
 
         if family == 'digital_twin.inspect':
             return {'family': family, 'dispatched': False, 'verified': True, 'data': self.maturity.collect_digital_twin(self.rt)}

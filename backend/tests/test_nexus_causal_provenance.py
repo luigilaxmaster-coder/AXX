@@ -18,7 +18,8 @@ class NexusCausalProvenanceTests(unittest.TestCase):
 
     def data_plan(self, *, document=True, sections=None):
         self.nexus.competitive.allowed_roots = [self.root]
-        csv = self.root / 'costs.csv'
+        csv = self.executor.workspace_root / 'costs.csv'
+        csv.parent.mkdir(parents=True, exist_ok=True)
         csv.write_text('item,amount,currency\nHosting,100,USD\n', encoding='utf-8')
         refs = {'data.reconcile': {'csv_path': str(csv), 'expected_total': 100, 'currency': 'USD'}}
         families = ['data.reconcile']
@@ -88,7 +89,10 @@ class NexusCausalProvenanceTests(unittest.TestCase):
         snapshot = next(v['data'] for v in done['step_results'].values() if v['family'] == 'time_machine.snapshot')
         self.assertEqual(snapshot['content_sha256'], hashlib.sha256(before[0]).hexdigest())
         self.assertEqual((target.read_bytes(), target.stat().st_mtime_ns), before)
-        self.assertEqual(self.executor.db.execute('SELECT COUNT(*) FROM operations').fetchone()[0], 1)
+        self.assertEqual(self.executor.db.execute('SELECT COUNT(*) FROM operations').fetchone()[0], 3)
+        snap_op=next(v['data']['operation_id'] for v in done['step_results'].values() if v['family']=='time_machine.snapshot')
+        self.assertEqual(self.commands.get(snap_op)['command_id'],'axx.time_machine.snapshot')
+        self.assertEqual(self.commands.get(snap_op)['state'],'succeeded')
 
     def test_changed_csv_after_revision_forces_reconciliation_without_new_effects(self):
         plan, csv = self.data_plan()

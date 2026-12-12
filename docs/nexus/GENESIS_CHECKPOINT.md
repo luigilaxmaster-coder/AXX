@@ -1,3 +1,10 @@
+## Snapshot Time Machine por autoridad común · 12 de diciembre de 2026
+
+- Cambios pendientes sobre HEAD5b303dc: nueva herramienta `time_machine_snapshot` y comando `axx.time_machine.snapshot`. Approval→CommandService→ActionExecutor `execute_admitted`→lectura de handle estable confinada al workspace→INSERT en la tabla/SQLite Nexus existente→readback de identidad/hash/longitud→recibo de operación común. Reutiliza contenido/ID/schema existente sin almacén alternativo.
+- Dos pruebas focalizadas PASS (6.264s), incluida la regresión Nexus doc.studio→snapshot con artefacto real, y flujo de aprobación/recibo/bytes SQLite exactos. Evidencia genesis-nexus-time-machine-action-consumer.json.
+- 32MiB máximo; bases SQLite vivas se rechazan porque necesitan snapshot coordinado. Fuente mutada/handle reparse y transiciones unknown deben mantener los estados de ActionExecutor; ampliar barreras antes de compilar agrupado.
+- Próximo: ampliar pruebas de replay/cancelación/sustitución, revisar diffs y hacer commit; continuar demás directos I-022 y 26 referencias. No build para cambios posteriores a0dd4df4. No declarar integración Genesis completa. Goal ACTIVE.
+
 ## Recuperación terminal y privacidad de clipboard · 11 de diciembre de 2026
 
 - Código6f21f45: snapshot Win32 acotado por GlobalSize, owner/root/foreground/identidad/secuencia; productores sensibles o ambiguos/browser abstienen. Generaciones cercan admisión de persistencia tras revoke/re-enable/stop; purge bloquea reactivación y exige retry exitoso si falla. Un listener y almacenamiento existentes. HTTP400 para opt-in mal tipado y409 para transición pendiente.

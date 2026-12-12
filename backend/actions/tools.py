@@ -694,6 +694,8 @@ from .local_reminders import LocalReminderTool
 from .correspondence import CorrespondenceTool
 from .data_reconcile import DataReconcileTool
 TOOL_REGISTRY['data_reconcile'] = DataReconcileTool()
+from .time_machine_snapshot import TimeMachineSnapshotTool
+TOOL_REGISTRY['time_machine_snapshot'] = TimeMachineSnapshotTool()
 TOOL_REGISTRY['correspondence_analyze'] = CorrespondenceTool()
 for _reminder_action in ('create', 'cancel'):
     _reminder_tool = LocalReminderTool(_reminder_action)

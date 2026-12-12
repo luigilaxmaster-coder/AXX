@@ -133,5 +133,28 @@ class NexusDataConsumerTests(unittest.TestCase):
                        {'path':str(self.source),'currency':'$'}, {'path':str(self.source),'expected_total':True}):
             self.assertFalse(get_tool('data_reconcile').verify_preconditions(inputs)[0])
 
+    def test_time_machine_snapshot_uses_approved_command_and_shared_store_receipt(self):
+        self.source=self.executor.workspace_root/'snapshot-source.md'
+        self.source.parent.mkdir(parents=True,exist_ok=True);self.source.write_text('Approved synthetic snapshot')
+        code,plan=self._req('POST','/axx-api/agents/v1/nexus/plan',{
+            'instruction':'Guarda snapshot time machine','conversation_id':self.cid,
+            'hints':{'required_families':['time_machine.snapshot']},
+            'context_refs':{'time_machine.snapshot':{'target_path':str(self.source),'label':'approved-fixture'}}})
+        self.assertEqual(code,200,plan)
+        self.assertEqual(self.run_plan(plan)[1]['status'],'waiting_approval')
+        self.assertEqual(len(self.commands.operations()),0)
+        code,done=self.run_plan(plan,confirm_sensitive=True)
+        self.assertEqual(code,200,done);self.assertEqual(done['status'],'completed',done)
+        item=next(x for x in done['step_results'].values() if x['family']=='time_machine.snapshot')
+        operation=self.commands.get(item['data']['operation_id'])
+        self.assertEqual(operation['command_id'],'axx.time_machine.snapshot')
+        self.assertEqual(operation['state'],'succeeded')
+        self.assertEqual(item['data']['content_sha256'],hashlib.sha256(self.source.read_bytes()).hexdigest())
+        row=self.executor.db.execute('SELECT content_sha256,content_blob FROM nexus_time_machine WHERE snapshot_id=?',
+            (item['data']['snapshot_id'],)).fetchone()
+        self.assertEqual(row[0],hashlib.sha256(bytes(row[1])).hexdigest())
+        self.assertEqual(bytes(row[1]),self.source.read_bytes())
+        self.assertEqual(self.executor.db.execute('SELECT COUNT(*) FROM nexus_time_machine').fetchone()[0],1)
+
 
 if __name__ == '__main__':unittest.main()

@@ -257,6 +257,7 @@ class ActionExecutor:
         permitted['local_reminder_cancel'] = {'reminder_id'}
         permitted['correspondence_analyze'] = {'files', 'reply_brief'}
         permitted['data_reconcile'] = {'path', 'expected_total', 'currency'}
+        permitted['time_machine_snapshot'] = {'source_path', 'label'}
         permitted.update({adapter['tool']: set(adapter['parameters']) for adapter in COMPUTER_ADAPTERS.values()})
         from .application_tools import ADAPTERS as APPLICATION_ADAPTERS
         permitted.update({adapter['tool']: set(adapter['parameters']) for adapter in APPLICATION_ADAPTERS.values()})
@@ -402,7 +403,10 @@ class ActionExecutor:
         # 5. Verify Postconditions
         verification_unknown = False
         try:
-            post_ok, post_msg = tool.verify_postconditions(inputs, tool_res)
+            if hasattr(tool, 'verify_admitted'):
+                post_ok, post_msg = tool.verify_admitted(inputs, tool_res, self, op_id)
+            else:
+                post_ok, post_msg = tool.verify_postconditions(inputs, tool_res)
         except Exception as exc:
             post_ok = False
             post_msg = f'Cannot verify the possible effect; inspect it before retrying: {exc}'

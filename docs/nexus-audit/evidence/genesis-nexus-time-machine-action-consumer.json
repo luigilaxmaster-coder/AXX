@@ -1,0 +1,30 @@
+{
+  "source_commit": "5b303dc0dc341f4fecec1e8bd469b2f29329dbeb",
+  "candidate_changes_pending_commit": true,
+  "result": "PASS_FOCUSED_TIME_MACHINE_ACTION_CONSUMER",
+  "tests_run": 2,
+  "log": "build\\nexus-gpt62\\time-machine-consumer-final.log",
+  "log_sha256": "752a4286cb35c3836d05ef40c57a0015de0872974a85fb17cc061122055b9b08",
+  "sources": {
+    "backend/actions/time_machine_snapshot.py": "f45c852465fd0580ced1a7da1894469376bfdb07bb6b120e1289ca7d3addf4bf",
+    "backend/actions/executor.py": "f14002dc0d5fe9fe8ed13820619b14d9e44e6e319c1560860f7cb282a3a3eecb",
+    "backend/actions/tools.py": "7dacb12c5059220307247a02ae8792e0a28367998992ad587e48d294e5c9fa2f",
+    "backend/actions/execution_contract.py": "4b4b67bb9984213472d0441a06123fccb5a1da4a5f5ca98ba9f854f3f0bbdade",
+    "backend/commands.py": "c8f2229a49ae777d8d11c99b278e9c2b413b4175b3bca5f0c120f333a168e365",
+    "backend/agents/nexus_runtime.py": "5e87b36d149330c6e3b6fe2bfe21907df35aba3010d2283b8c9985b84bada873"
+  },
+  "verified": [
+    "approval required before read or persistent snapshot",
+    "normal CommandService operation bound to shared ActionExecutor journal",
+    "reuses existing SQLite nexus_time_machine store and content_blob format",
+    "opened-handle workspace confinement and stable source SHA256",
+    "atomic row identity/hash/length readback",
+    "replay uses original action receipt and does not rewrite",
+    "existing document-to-snapshot Nexus consumer remains functional"
+  ],
+  "limits": [
+    "32MiB source cap; live SQLite files refused pending coordinated backup semantics",
+    "Windows native handle path checks; no packaged build for these sources yet",
+    "remaining direct I-022 families and all broader Genesis gates remain"
+  ]
+}
