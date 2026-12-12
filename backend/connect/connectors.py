@@ -474,7 +474,7 @@ BUILTIN_CONNECTOR_SPECS: list[dict[str, Any]] = [
     _spec('C-013', 'connect.local_files', 'Local Files', 'storage', 'local_adapter', 'operational',
           ['read', 'sha256', 'compare', 'search'], scopes=['workspace_read'], requires_approval=False,
           mechanism_category='local_files', requires_oauth=False, local_alternative_available=True,
-          notes='Operational via ActionExecutor + UniversalSearch with root boundary enforcement.'),
+          notes='Local read/hash/compare plus filename-only search are bounded by allowed_roots; Nexus dispatch uses CommandService/ActionExecutor.'),
     _spec('C-014', 'connect.google_drive', 'Google Drive', 'storage', 'official_rest_oauth', 'authorization_required',
           ['search', 'download_meta', 'upload'], scopes=['drive.readonly', 'drive.file'], allowed_hosts=['www.googleapis.com'],
           mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
