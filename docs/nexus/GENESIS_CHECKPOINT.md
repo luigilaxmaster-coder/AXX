@@ -460,3 +460,9 @@
 - Nueva familia `artifact.inspect` usa exclusivamente adaptadores existentes `axx.artifact.{pdf,media,ocr,xlsx}` y el mismo journal/autoridad. Requiere aprobación, enlaza el path exacto y limita workflows Nexus a raíces configuradas; verificación compara el hash actual con el recibo del worker y los journals.
 - Suite focal **22/22 PASS**, y rerun final del consumidor nuevo **2/2 PASS**; logs y SHA-256 en el recibo. Cubre aprobación previa, PDF real de fixture, receipts de CommandService/ActionExecutor, hash, replay sin redispatch y rechazo fuera de raíz antes de crear operación.
 - CSV y artefactos no alteran requisitos ni referencias. Mantener `87 VERIFIED_INTEGRATION / 166 PARTIAL / 3 UNSUPPORTED`, `66/88` referencias adjudicadas; I-022 y F-010 continúan pendientes. Media/OCR dependen de motores locales opcionales; no hubo build, aceptación visual nativa, instalación ni validación móvil física. Goal ACTIVE.
+
+## F-010: borrador local de revisión sin brief — 12 de diciembre de 2026
+
+- Commit `e6a87a0832d9294802e1aad001d9ce4f3d02be99`; recibo [genesis-f010-review-draft.json](../nexus-audit/evidence/genesis-f010-review-draft.json). Cuando no existe brief, el análisis genera una plantilla editable enlazada a la pregunta fuente y siempre requiere revisión; brief marcado como inyección se descarta. Hilos sólo salientes no crean respuesta a uno mismo.
+- **11/11 PASS** en sanitización, agrupación, cita/procedencia, flujo EML real aprobado, readback de fuente, endpoint autenticado y chat tool. No se envía correo ni se accede a cuenta externa.
+- F-010 queda `PARTIAL`: importación EML seleccionada, resumen extractivo/categoría heurística y plantilla no equivalen a recuperación autenticada de una bandeja ni a composición semántica. Conteos conservados `87/166/3`; referencias `66/88`. No se promovieron estados.

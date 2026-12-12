@@ -1,0 +1,32 @@
+{
+  "source_commit": "e6a87a0832d9294802e1aad001d9ce4f3d02be99",
+  "requirement": "F-010",
+  "status": "PARTIAL",
+  "result": "PASS_SOURCE_GROUNDED_REVIEW_DRAFT",
+  "tests": {
+    "command": "python -m unittest backend.tests.test_correspondence_workflow.CorrespondenceTests backend.tests.test_correspondence_workflow.CorrespondenceConsumerTests backend.tests.test_correspondence_acquisition.CorrespondenceAcquisitionTests -v",
+    "run": 11,
+    "passed": 11,
+    "failed": 0,
+    "log": "build/nexus-gpt62/genesis-f010-local-draft-final.log",
+    "log_sha256": "9aede49fb48149021a4f3673ad092066f17392780f9d2e451c77aa1b172af163"
+  },
+  "components": {
+    "backend/agents/correspondence.py": "fb009511da3ffdfaeaf59a2871cee9b6b1ba3c5ffd0c67d33cf0fae94931f504",
+    "backend/actions/correspondence.py": "736e8cae8a2086acfe730bec504db1285d8b6cc39825b457bb36182c21a03f46",
+    "backend/commands.py": "7b265dba76005c634928131e21000097690f7c948266b6a9aaf8c4a8d57ebf5d",
+    "backend/tests/test_correspondence_workflow.py": "f9399072e52442e46984eb21456d3e9f32d3f2a2591cd87160477e1358a1cd59",
+    "backend/tests/test_correspondence_acquisition.py": "7df69b1581c7bf03a5fe92ce480bcd354bd1f65a1e960b75be4e45c4a0728caf"
+  },
+  "verified": [
+    "When an approved brief is absent, inbound correspondence now receives a nonempty editable review placeholder that references the first source question when present.",
+    "A supplied brief matching the existing injection detector is discarded; the safe placeholder remains and records rejected_untrusted_brief.",
+    "Outgoing-only threads do not receive drafts addressed to the sender.",
+    "The actual approved local EML ActionExecutor workflow, source readback, authenticated triage route, and chat tool remain passing.",
+    "All drafts require human review and approval to send; no send attempt or mailbox action is performed."
+  ],
+  "limits": [
+    "Placeholder is not a semantic answer or model-generated summary; content summaries remain extractive and categories/urgency remain heuristic.",
+    "This receipt does not establish live mailbox/provider retrieval or installed mail UI acceptance; F-010 remains PARTIAL."
+  ]
+}

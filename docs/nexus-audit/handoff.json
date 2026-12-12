@@ -376,23 +376,28 @@
       "status": "PARTIAL",
       "code_refs": [
         "backend/actions/desktop.py",
+        "backend/actions/correspondence.py",
+        "backend/agents/correspondence.py",
         "backend/agents/maturity_engines.py",
         "backend/agents/http_api.py",
         "backend/connect/chat_tools.py",
         "1.AXX/scripts/notch/notch-coordinator.js"
       ],
       "test_refs": [
-        "backend/tests/test_maturity_missing_22.py"
+        "backend/tests/test_maturity_missing_22.py",
+        "backend/tests/test_correspondence_workflow.py",
+        "backend/tests/test_correspondence_acquisition.py"
       ],
       "evidence_refs": [
         "docs/nexus-audit/evidence/genesis-eml-review-workflow.json",
-        "docs/nexus-audit/evidence/genesis-correspondence-consumer.json"
+        "docs/nexus-audit/evidence/genesis-correspondence-consumer.json",
+        "docs/nexus-audit/evidence/genesis-f010-review-draft.json"
       ],
       "dependencies": [],
-      "finding": "Adquisición .eml real por CommandService/ActionExecutor con aprobación y confinamiento del handle Win32, hilos por cuenta y UI de revisión/edición/guardado .md por escritor común con segunda aprobación; readback real y memoria de interfaz acotada al chat. Semántica actual extractiva y brief propuesto: F-010 integral sigue PARTIAL.",
+      "finding": "Adquisición .eml real por CommandService/ActionExecutor con aprobación y confinamiento del handle Win32, hilos por cuenta, resumen extractivo con procedencia y borrador no vacío de revisión sin brief; prompt injection en brief se descarta. UI de revisión/edición/guardado .md por escritor común y segunda aprobación; readback real. Prueba focal 11/11 PASS en genesis-f010-review-draft.json. F-010 sigue PARTIAL.",
       "permission_boundary": "Clasifica recibidos y enviados permitidos, resume hilos y genera borradores revisables.",
-      "gap": "El triaje procesa mensajes suministrados y recorta su texto. Falta recuperación autorizada de recibidos/enviados, resumen de hilos y composición normal del borrador.",
-      "next_step": "Integrar el consumidor normal y demostrar el criterio completo.",
+      "gap": "Los mensajes se importan como EML local seleccionado, no hay recuperación autenticada directa de bandeja/cuenta; resúmenes y clasificación son extractivos/heurísticos y el borrador sin brief es un marcador revisable, no una respuesta semántica.",
+      "next_step": "Mantener envío cerrado; completar acceso a mensajes sólo por conector ya autorizado y demostrar resúmenes/respuestas semánticas con ruta privada aprobada, sin activar cuentas ni transmitir correspondencia a un proveedor remoto.",
       "title": "Gestionar bandeja de entrada",
       "group": "comunicacion"
     },
