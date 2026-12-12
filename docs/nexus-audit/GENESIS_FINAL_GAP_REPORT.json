@@ -12797,10 +12797,10 @@
       "transport_stage_status": "VERIFIED_INTEGRATION",
       "acquisition_stage_status": "VERIFIED_INTEGRATION",
       "processing_stage_status": "VERIFIED_INTEGRATION",
-      "internal_code_status": "COMPLETE",
+      "internal_code_status": "VERIFIED_INTEGRATION",
       "external_integration_status": "NOT_REQUIRED_OR_LOCAL_VERIFIED",
       "runtime_wiring_status": "WIRED",
-      "local_verification_status": "PASS",
+      "local_verification_status": "REAL_NEXUS_CSV_TO_DOCUMENT_SNAPSHOT_CONSUMER_PASS",
       "hardware_acceptance_status": "PASSED_ON_HOST",
       "existing_code": [
         "backend/actions/ifc_inventory.py",
@@ -12813,9 +12813,9 @@
         "backend/spatial/scientific_solvers.py"
       ],
       "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime / CommandService / UI suites",
-      "demonstrated_behavior": "backend/tests/test_ifc_inventory.py; backend/tests/test_office_workflows.py; backend/tests/test_converter.py; backend/tests/test_scene_document_and_diagram_studio.py; backend/tests/test_nexus_cognitive_runtime.py; backend/tests/test_cross_domain_workflows_ag.py; backend/tests/test_final_wired_integration.py; backend/tests/test_creative_and_scientific_solvers.py",
+      "demonstrated_behavior": "Nexus lee un CSV aprobado desde el workspace mediante handle confinado, reconcilia importes como Decimal y valida moneda; el resultado tipado/hash se consume por doc.studio en el mismo plan con receipt y dataflow explícitos. Time Machine conserva hash/blob del mismo artifact. Consumer tests verifican importes, moneda, hash de origen, rechazo de cambios y documento/snapshot reales.",
       "functional_gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
-      "pending_test": "None",
+      "pending_test": "Future adapters still require per-format contracts; this review only closes evidence reference for current tested path.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host after final edits.",
@@ -12825,9 +12825,10 @@
       "verification_commit": null,
       "test_commands": [],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-FULLSCOPE-SUITE-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+        "docs/nexus-audit/evidence/genesis-nexus-approved-csv-consumer.json",
+        "docs/nexus-audit/evidence/genesis-nexus-time-machine-action-consumer.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "G0-MATRIX-SURVEY-20261208"

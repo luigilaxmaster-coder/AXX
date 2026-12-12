@@ -2,9 +2,9 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-10T14:33:52+00:00",
-  "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 87, 'PARTIAL': 166, 'UNSUPPORTED': 3}. Referencias62/88,26 pendientes. D-022 reclasificado por falla de origen/frescura reproducida, no por enlace documental. No finalizado.",
+  "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 87, 'PARTIAL': 166, 'UNSUPPORTED': 3}. Referencias 63/88; 25 pendientes. No finalizado.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Source 6f21f45 after successful archived Windows/Companion candidate0dd4df4. No build active. Continue26 references, common approved managed-artifact read/consumer scope, F-010 semantic drafting, I-022 remaining families. Do not repeat accredited tests or build0dd4df4.",
+  "next_action": "Continuar 25 referencias individualmente, demás brechas I-022, F-010, aceptación nativa Guidance y capacidades Genesis. No declarar cierre.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -3216,15 +3216,19 @@
         "backend/tests/test_nexus_cognitive_runtime.py",
         "backend/tests/test_cross_domain_workflows_ag.py",
         "backend/tests/test_final_wired_integration.py",
-        "backend/tests/test_creative_and_scientific_solvers.py"
+        "backend/tests/test_creative_and_scientific_solvers.py",
+        "backend/tests/test_nexus_data_consumer.py#test_normal_workspace_approval_exact_decimal_trace_and_real_report",
+        "backend/tests/test_nexus_data_consumer.py#test_time_machine_snapshot_uses_approved_command_and_shared_store_receipt",
+        "backend/tests/test_nexus_data_consumer.py#test_changed_source_after_readback_is_unknown_on_replay_without_repeat"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-FULLSCOPE-SUITE-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json",
+        "docs/nexus-audit/evidence/genesis-nexus-approved-csv-consumer.json",
+        "docs/nexus-audit/evidence/genesis-nexus-time-machine-action-consumer.json"
       ],
       "dependencies": [],
-      "finding": "Typed schemas, unit enforcement (`m`, `Pa`, `kg/m3`, currencies), and provenance validation bridge commands, connectors, data tools, and scientific solvers.",
+      "finding": "Nexus lee un CSV aprobado desde el workspace mediante handle confinado, reconcilia importes como Decimal y valida moneda; el resultado tipado/hash se consume por doc.studio en el mismo plan con receipt y dataflow explícitos. Time Machine conserva hash/blob del mismo artifact. Consumer tests verifican importes, moneda, hash de origen, rechazo de cambios y documento/snapshot reales.",
       "permission_boundary": "Convierte datos entre herramientas con tipos/unidades/procedencia comprobados.",
       "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
       "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",

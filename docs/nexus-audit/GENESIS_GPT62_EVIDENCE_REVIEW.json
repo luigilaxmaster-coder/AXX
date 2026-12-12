@@ -36,8 +36,8 @@
     "latest_code_checkpoint": "38b5b0282b2c19e63d3fb1bd942dc87f2349cb27",
     "reference_review_progress": {
       "original_reference_rows": 88,
-      "adjudicated": 62,
-      "pending": 26
+      "adjudicated": 63,
+      "pending": 25
     },
     "reviewed_reference_repair": {
       "adjudicated_rows": 47,
@@ -3970,7 +3970,7 @@
       "original_acceptance": "Convierte datos entre herramientas con tipos/unidades/procedencia comprobados.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDEPENDENT_REAL_CONSUMER_AND_SOURCE_PROVENANCE",
       "baseline_resolvable_evidence": [
         "NEXUS-FULLSCOPE-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
@@ -4001,8 +4001,31 @@
       ],
       "new_evidence": [],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "INDIVIDUAL_REVIEW_COMPLETED",
+        "criterion": "Convierte datos entre herramientas con tipos/unidades/procedencia comprobados.",
+        "existing_code": [
+          "backend/actions/ifc_inventory.py",
+          "backend/actions/office_workflows.py",
+          "backend/spatial/mesh_export.py",
+          "backend/converter.py",
+          "backend/agents/nexus_runtime.py",
+          "backend/agents/competitive_systems.py",
+          "backend/connect/registry.py",
+          "backend/spatial/scientific_solvers.py"
+        ],
+        "real_integration": "Nexus lee un CSV aprobado desde el workspace mediante handle confinado, reconcilia importes como Decimal y valida moneda; el resultado tipado/hash se consume por doc.studio en el mismo plan con receipt y dataflow explícitos. Time Machine conserva hash/blob del mismo artifact. Consumer tests verifican importes, moneda, hash de origen, rechazo de cambios y documento/snapshot reales.",
+        "defective_reference": "G0-MATRIX-SURVEY-20261208 retired; replaced with current source-bound consumer receipts.",
+        "available_evidence": [
+          "docs/nexus-audit/evidence/genesis-nexus-approved-csv-consumer.json",
+          "docs/nexus-audit/evidence/genesis-nexus-time-machine-action-consumer.json"
+        ],
+        "tests": [
+          "backend/tests/test_nexus_data_consumer.py#test_normal_workspace_approval_exact_decimal_trace_and_real_report",
+          "backend/tests/test_nexus_data_consumer.py#test_time_machine_snapshot_uses_approved_command_and_shared_store_receipt",
+          "backend/tests/test_nexus_data_consumer.py#test_changed_source_after_readback_is_unknown_on_replay_without_repeat"
+        ],
+        "correct_status": "VERIFIED_INTEGRATION",
+        "review_commit": "1fb2f13"
       }
     },
     {
