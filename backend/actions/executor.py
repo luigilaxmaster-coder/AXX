@@ -267,6 +267,7 @@ class ActionExecutor:
         permitted['time_machine_snapshot'] = {'source_path', 'label'}
         permitted['knowledge_entity_upsert'] = {'entity_id', 'kind', 'canonical_name', 'aliases', 'scope', 'source_ref', 'attributes', 'confidence'}
         permitted['knowledge_document_index'] = {'doc_id', 'source_kind', 'source_ref', 'content', 'project_id', 'scope', 'title'}
+        permitted['skill_forge_candidate'] = {'name', 'parameters_schema', 'steps', 'source_ref', 'holdout_inputs'}
         permitted['routine_register'] = {'routine_id', 'agent_id', 'conversation_id', 'schedule_spec', 'requested_capabilities', 'enabled', 'requires_approval', 'prompt_text', 'max_retries', 'budget_usd', 'team_id'}
         permitted['connector_execute'] = {'connector_id', 'operation', 'params'}
         permitted['mobile_transfer_queue'] = {'transfer_id', 'device_id', 'artifact_path'}

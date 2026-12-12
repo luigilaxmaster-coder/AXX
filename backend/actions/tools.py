@@ -700,6 +700,8 @@ from .knowledge_entity import KnowledgeEntityTool
 TOOL_REGISTRY[KnowledgeEntityTool.name] = KnowledgeEntityTool()
 from .knowledge_document import KnowledgeDocumentTool
 TOOL_REGISTRY[KnowledgeDocumentTool.name] = KnowledgeDocumentTool()
+from .skill_forge import SkillForgeCandidateTool
+TOOL_REGISTRY[SkillForgeCandidateTool.name] = SkillForgeCandidateTool()
 from .routine_register import RoutineRegisterTool
 TOOL_REGISTRY[RoutineRegisterTool.name] = RoutineRegisterTool()
 from .connector_execution import ConnectorExecutionTool

@@ -115,6 +115,49 @@ class NexusCognitiveRuntimeTests(unittest.TestCase):
             ('project-atlas-command-test',)).fetchone()
         self.assertEqual(row[0], 'tampered', 'reconciliation must not repeat the entity mutation')
 
+    def test_skill_forge_candidate_uses_shared_approval_journal_and_independent_readback(self):
+        bindings = {
+            'name': 'approved-skill-forge-test',
+            'parameters_schema': {'type': 'object', 'required': ['item_id']},
+            'steps': [{'tool': 'system_telemetry', 'args': {}}],
+            'holdout_inputs': [{'item_id': 'fixture'}, {}],
+        }
+        plan = self.rt.nexus.plan(instruction='Guarda candidato de skill para prueba',
+            conversation_id='skill-forge-authority', mode='command',
+            hints={'required_families': ['skill.forge']},
+            context_refs={'skill.forge': bindings})
+        awaiting = self.rt.nexus.execute(plan_id=plan['plan_id'])
+        self.assertEqual(awaiting['status'], 'waiting_approval', awaiting)
+        self.assertIsNone(self.executor.db.execute(
+            'SELECT 1 FROM nexus_skill_forge WHERE name=?', (bindings['name'],)).fetchone())
+
+        result = self.rt.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True)
+        self.assertEqual(result['status'], 'completed', result)
+        step = result['step_results']['step-1']
+        self.assertTrue(step['dispatched'], step)
+        self.assertTrue(step['verified'], step)
+        self.assertTrue(step['data']['postconditions_passed'])
+        operation_id = step['data']['operation_id']
+        command = self.commands.get(operation_id)
+        self.assertEqual(command['command_id'], 'axx.skill.forge')
+        self.assertEqual(command['state'], 'succeeded')
+        self.assertTrue(command['postconditions_passed'])
+        candidate = self.executor.db.execute(
+            'SELECT stage,holdout_cases,source_ref FROM nexus_skill_forge WHERE skill_id=?',
+            (step['data']['skill_id'],)).fetchone()
+        self.assertEqual(tuple(candidate), ('candidate', 2, f"nexus_plan:{plan['plan_id']}"))
+        self.assertFalse(step['data']['auto_promoted'])
+        self.executor.db.execute('UPDATE nexus_skill_forge SET name=? WHERE skill_id=?',
+                                 ('tampered-candidate', step['data']['skill_id']))
+        self.executor.db.commit()
+        reconciled = self.commands.reconcile(operation_id)
+        self.assertEqual(reconciled['state'], 'unknown', reconciled)
+        self.assertFalse(reconciled['postconditions_passed'])
+        current_name = self.executor.db.execute(
+            'SELECT name FROM nexus_skill_forge WHERE skill_id=?',
+            (step['data']['skill_id'],)).fetchone()[0]
+        self.assertEqual(current_name, 'tampered-candidate', 'UNKNOWN reconciliation must not repeat the mutation')
+
     def test_knowledge_document_index_uses_common_approval_and_independent_store_readback(self):
         content = 'Approved project notes: the local gateway handles bounded artifact indexing.'
         plan = self.rt.nexus.plan(

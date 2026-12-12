@@ -111,7 +111,7 @@ FAMILY_SPECS: dict[str, dict[str, Any]] = {
     },
     'skill.forge': {
         'description': 'Extract reusable procedural candidate skills, study notes, or quizzes evaluated against holdouts.',
-        'inputs': ['name', 'notes_text', 'steps'],
+        'inputs': ['name', 'notes_text', 'parameters_schema', 'steps', 'holdout_inputs'],
         'outputs': ['forged_skill', 'study_package'],
         'risk': 'local_state',
         'cues': ('skill', 'habilidad', 'aprende este flujo', 'estudio', 'apuntes', 'cuestionario', 'quiz', 'flashcard', 'learn workflow'),
@@ -185,6 +185,7 @@ class NexusCognitiveRuntime:
         if command_service is not None:
             command_service.executor.runtime_services['mobile_gateway_provider'] = (
                 lambda runtime=runtime: getattr(runtime, 'mobile_gateway', None))
+            command_service.executor.runtime_services['skill_forge_provider'] = lambda manager=self.competitive: manager
         self.planner_callback = planner_callback
         self._lock = threading.RLock()
         self._idle = threading.Condition(self._lock)
@@ -395,7 +396,7 @@ class NexusCognitiveRuntime:
             'data.reconcile': {'provider': 'CommandService/ActionExecutor:axx.data.reconcile', 'status': 'operational', 'risk': 'local_file_read', 'requires_approval': True},
             'artifact.inspect': {'provider': 'CommandService/ActionExecutor:axx.artifact.{pdf,media,ocr,xlsx}', 'status': 'operational', 'risk': 'local_file_read', 'requires_approval': True},
             'doc.studio': {'provider': 'competitive.document', 'status': 'operational', 'risk': 'workspace_write', 'requires_approval': True},
-            'skill.forge': {'provider': 'competitive.skill_forge', 'status': 'operational', 'risk': 'local_state', 'requires_approval': False},
+            'skill.forge': {'provider': 'CommandService/ActionExecutor:axx.skill.forge; study packages remain read-only', 'status': 'operational', 'risk': 'local_state', 'requires_approval': True},
             'time_machine.snapshot': {'provider': 'CommandService/ActionExecutor:axx.time_machine.snapshot', 'status': 'operational', 'risk': 'workspace_write', 'requires_approval': True},
             'digital_twin.inspect': {'provider': 'competitive.digital_twin', 'status': 'operational', 'risk': 'read', 'requires_approval': False},
             'code.studio': {
@@ -559,8 +560,12 @@ class NexusCognitiveRuntime:
             knowledge_mutation = fam == 'knowledge.fabric' and (
                 bool(knowledge_bindings.get('entity_id'))
                 or (bool(knowledge_bindings.get('doc_id')) and knowledge_bindings.get('content') is not None))
-            needs_approval = (bool(cap.get('requires_approval', False)) or fam in
-                              ('mobile.deliver', 'automation.schedule', 'connect.action') or knowledge_mutation)
+            skill_mutation = fam == 'skill.forge' and refs.get('skill.forge', {}).get('notes_text') is None
+            capability_approval = bool(cap.get('requires_approval', False)) and not (
+                fam == 'skill.forge' and refs.get('skill.forge', {}).get('notes_text') is not None)
+            needs_approval = (capability_approval or fam in
+                              ('mobile.deliver', 'automation.schedule', 'connect.action') or knowledge_mutation
+                              or skill_mutation)
             step = {
                 'step_id': step_id,
                 'family': fam,
@@ -681,6 +686,7 @@ class NexusCognitiveRuntime:
         return {
             'doc.studio': 'DocumentStudioService.verify_document',
             'data.reconcile': 'DataIntelligenceService.reconcile_csv_and_expenses',
+            'skill.forge': 'CommandService/ActionExecutor independent Nexus candidate readback',
             'knowledge.fabric': 'CommandService/ActionExecutor shared entity readback when entity_id is supplied',
             'time_machine.snapshot': 'TimeMachineService.sha256_verify',
             'spatial.scene3d': 'SceneDocumentStore.revision_readback',
@@ -838,6 +844,21 @@ class NexusCognitiveRuntime:
                 from backend.actions.tools import ToolResult, get_tool
                 return get_tool('artifact_' + kind).verify_postconditions(record['inputs'], ToolResult(
                     success=True, output=record.get('output'), evidence=dict(record.get('evidence') or {})))[0]
+            except (OSError, ValueError, KeyError, TypeError):
+                return False
+        if step['family'] == 'skill.forge':
+            if (step.get('bindings') or {}).get('notes_text') is not None:
+                return True
+            commands = getattr(self.rt, 'command_service', None)
+            data = outcome.get('data') or {}
+            record = commands.get(data.get('operation_id')) if commands else None
+            if not record or record['command_id'] != 'axx.skill.forge' or record['state'] != 'succeeded':
+                return False
+            try:
+                from backend.actions.tools import ToolResult, get_tool
+                return get_tool('skill_forge_candidate').verify_admitted(record['inputs'], ToolResult(
+                    success=True, output=dict(record.get('output') or {}),
+                    evidence=dict(record.get('evidence') or {})), commands.executor, record['action_operation_id'])[0]
             except (OSError, ValueError, KeyError, TypeError):
                 return False
         if step['family'] == 'time_machine.snapshot':
@@ -1468,15 +1489,36 @@ class NexusCognitiveRuntime:
                     topic=str(bindings.get('topic') or instruction[:60]),
                     notes_text=bindings['notes_text'],
                 )
-            else:
-                res = self.competitive.forge_skill(
-                    name=str(bindings.get('name') or 'forged-workflow'),
-                    parameters_schema=bindings.get('parameters_schema') or {'type': 'object', 'required': []},
-                    steps=bindings.get('steps') or [],
-                    source_ref=f'nexus_plan:{plan_id}',
-                    holdout_inputs=bindings.get('holdout_inputs'),
-                )
-            return {'family': family, 'dispatched': False, 'verified': True, 'data': res}
+                return {'family': family, 'dispatched': False, 'verified': True, 'data': res}
+            commands = getattr(self.rt, 'command_service', None)
+            if (commands is None or Path(commands.executor.db_path).resolve() != Path(self.db_path).resolve()
+                    or not conversation_id or not context_binding or not plan_sha256):
+                raise PermissionError('SKILL_FORGE_REQUIRES_SHARED_COMMAND_AUTHORITY')
+            forge_inputs = {
+                'name': str(bindings.get('name') or 'forged-workflow'),
+                'parameters_schema': bindings.get('parameters_schema') or {'type': 'object', 'required': []},
+                'steps': bindings.get('steps') or [],
+                'source_ref': f'nexus_plan:{plan_id}',
+            }
+            if 'holdout_inputs' in bindings:
+                forge_inputs['holdout_inputs'] = bindings['holdout_inputs']
+            common = self._dispatch_family_step(
+                plan_id=plan_id, step_id=step_id, family='command:axx.skill.forge',
+                instruction=instruction, conversation_id=conversation_id,
+                bindings={'inputs': forge_inputs}, prior_results=prior_results,
+                allowed_roots=allowed_roots, refs=refs, trace_id=trace_id,
+                plan_revision=plan_revision, plan_sha256=plan_sha256, context_binding=context_binding)
+            operation = common['data']
+            verified = common['verified']
+            if operation.get('replayed'):
+                operation = commands.reconcile(common['operation_id'])
+                verified = operation.get('state') == 'succeeded' and operation.get('postconditions_passed') is True
+            output = operation.get('output') or {}
+            return {'family': family, 'state': operation.get('state'),
+                    'dispatched': common.get('dispatched', False), 'verified': verified,
+                    'data': dict(output, operation_id=common.get('operation_id'),
+                                 action_operation_id=operation.get('action_operation_id'),
+                                 postconditions_passed=verified)}
 
         if family == 'doc.studio':
             commands = getattr(self.rt, 'command_service', None)

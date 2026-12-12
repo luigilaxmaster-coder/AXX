@@ -277,6 +277,18 @@ ADAPTERS['axx.knowledge.document.index'] = {
         'title': {'type': 'string', 'required': False, 'maxLength': 512},
     },
 }
+ADAPTERS['axx.skill.forge'] = {
+    'title': 'Guardar candidato de skill con revisión', 'tool': 'skill_forge_candidate',
+    'risk': 'local_state', 'requires_approval': True, 'aliases': [],
+    'description': 'Guarda un candidato no promovido en el Nexus compartido y verifica su lectura independiente.',
+    'parameters': {
+        'name': {'type': 'string', 'required': True, 'maxLength': 128},
+        'parameters_schema': {'type': 'object', 'required': True},
+        'steps': {'type': 'array', 'required': True, 'maxItems': 32},
+        'source_ref': {'type': 'string', 'required': True, 'maxLength': 160},
+        'holdout_inputs': {'type': 'array', 'required': False, 'maxItems': 50},
+    },
+}
 ADAPTERS['axx.routine.register'] = {
     'title': 'Registrar rutina persistente', 'tool': 'routine_register',
     'risk': 'local_state', 'requires_approval': True, 'aliases': [],
@@ -1426,7 +1438,7 @@ class CommandService:
                 if not result or (result['state'] != 'unknown'
                                   and not (result.get('command_id') in ('axx.creative.execute', 'axx.knowledge.entity.upsert',
                                                                         'axx.knowledge.document.index', 'axx.routine.register',
-                                                                        'axx.connector.execute')
+                                                                        'axx.connector.execute', 'axx.skill.forge')
                                            and result['state'] == 'succeeded')):
                     raise ValueError('La operación no está pendiente de reconciliación.')
                 if result.get('command_id') == 'axx.creative.execute':
@@ -1468,7 +1480,7 @@ class CommandService:
                             (result['state'], json.dumps(result, ensure_ascii=False), operation_id))
                     return result
                 if result.get('command_id') in ('axx.knowledge.entity.upsert', 'axx.knowledge.document.index',
-                                                'axx.routine.register', 'axx.connector.execute'):
+                                                'axx.routine.register', 'axx.connector.execute', 'axx.skill.forge'):
                     action_id = result.get('action_operation_id')
                     action = self.executor.get_operation(action_id) if action_id else None
                     adapter = self.adapters.get(result['command_id']) or {}
