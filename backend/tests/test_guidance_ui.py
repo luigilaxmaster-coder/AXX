@@ -69,6 +69,14 @@ class GuidanceUiTests(unittest.TestCase):
             try:
                 page = self.open(browser, capture['id'])
                 page.wait_for_function('Axx.magicPen.player?.scene && Axx.magicPen.presentationQuery()?.guide_session', timeout=60000)
+                self.assertEqual(
+                    page.locator('#mp-answers .mp-step-meta .mp-visual-basis').all_inner_texts(),
+                    ['Observado', 'Inferido', 'Inferido', 'Inferido', 'Inferido'],
+                )
+                self.assertIn(
+                    'Escena conceptual · no es una simulación ni geometría exacta',
+                    page.locator('#mp-answers .mp-scene .mp-visual-fidelity').first.inner_text(),
+                )
                 scene = 'Axx.magicPen.player.scene'
                 page.wait_for_function(scene + '.guideState().labels.length>8', timeout=30000)
                 overview = page.evaluate(scene + '.guideState()')
