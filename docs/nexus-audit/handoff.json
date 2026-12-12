@@ -4,7 +4,7 @@
   "audited_at": "2026-12-12T11:22:28-04:00",
   "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 85, 'PARTIAL': 168, 'UNSUPPORTED': 3}. De 88 referencias originales, 69 adjudicadas y 19 pendientes. No finalizado.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Continuar las 19 referencias pendientes individualmente; implementar C-013 content search/clasificación/edición bajo CommandService/ActionExecutor; seguir F-010, I-022 y la aceptación visual nativa de Guidance. No reiniciar auditoría general.",
+  "next_action": "Continuar las 19 referencias pendientes individualmente; cerrar C-013 semantic classification y scoped in-place editing con readback independiente (bounded content search ya implementada bajo CommandService/ActionExecutor); seguir F-010, I-022 y aceptación visual nativa de Guidance. No reiniciar auditoría general.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -2069,14 +2069,17 @@
         "backend/actions/file_workflows.py#FileBundleTool",
         "backend/actions/executor.py",
         "backend/commands.py#review_task_action",
-        "backend/connect/connectors.py"
+        "backend/connect/connectors.py",
+        "backend/connect/connectors.py#search_content"
       ],
       "test_refs": [
         "backend/tests/test_nexus_cognitive_runtime.py#test_local_files_connector_reads_through_approved_command_and_executor",
-        "backend/tests/test_file_workflows.py"
+        "backend/tests/test_file_workflows.py",
+        "backend/tests/test_nexus_cognitive_runtime.py#test_local_files_content_search_runs_under_approved_root_through_nexus"
       ],
       "evidence_refs": [
-        "docs/nexus-audit/evidence/genesis-c013-reference-review.json"
+        "docs/nexus-audit/evidence/genesis-c013-reference-review.json",
+        "docs/nexus-audit/evidence/genesis-c013-content-search.json"
       ],
       "dependencies": [
         "I-006",
@@ -2084,8 +2087,8 @@
       ],
       "finding": "Nexus connect.action reaches local_files through CommandService/ActionExecutor after approval; Act review scopes exact canonical paths. Safe file bundling copies with hash checks.",
       "permission_boundary": "Nexus allowed roots, connector allowed_roots and Act file grants constrain exact source resources; ActionExecutor receipts are retained.",
-      "gap": "search is filename-only; content search, classification, scoped edits and independent content readback are absent.",
-      "next_step": "Implement content search/classification/edit as scoped common-authority actions with independent readback.",
+      "gap": "Bounded literal content search is implemented through the approved Nexus consumer; semantic classification, scoped edits, and independent content readback remain open.",
+      "next_step": "Implement semantic classification and scoped common-authority edit with independent readback.",
       "title": "Local Files",
       "group": "integraciones"
     },

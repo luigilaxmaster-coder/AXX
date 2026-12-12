@@ -1,0 +1,24 @@
+{
+  "scope": "C-013 bounded text-content search consumer through Nexus authority",
+  "base_commit": "0c991528b939b2a8413527001c24925e17cd4e73",
+  "result": "PASS_C013_APPROVED_ROOT_CONTENT_SEARCH",
+  "command": "python -m unittest backend.tests.test_nexus_cognitive_runtime.NexusCognitiveRuntimeTests.test_local_files_connector_reads_through_approved_command_and_executor backend.tests.test_nexus_cognitive_runtime.NexusCognitiveRuntimeTests.test_local_files_content_search_runs_under_approved_root_through_nexus",
+  "tests_run": 2,
+  "log": "build/nexus-gpt62/genesis-c013-content-search.log",
+  "log_sha256": "294fdeceafc14c46b84d9b483b86873d0aac58cf9c9fd54c9413c771c69d877f",
+  "components": {
+    "backend/connect/connectors.py": "dfbee2a0e25bd41d24161d85d58689f4cbaa32c18811a8b4fc3316c4b3f9cd81",
+    "backend/commands.py": "21fc76891801236532dc1181a70ffad1031b3b36723ac90ae42fe3cc3ebfa534",
+    "backend/tests/test_nexus_cognitive_runtime.py": "8dd26f480cfa0cf46a11cccfb11eb8bfbcf0a064b6eadc6a1fb7a02c888a8a07"
+  },
+  "verified": [
+    "C-013 search_content is exposed by the existing connector registry and scoped to the canonical approved root in CommandService.",
+    "Normal Nexus plan waits for approval before dispatch; ActionExecutor journals the connector action and replay stays idempotent.",
+    "Search uses literal case-insensitive UTF-8 line matching under Windows handle-verified file reads; it excludes non-text extensions and symlink traversal, with per-file, aggregate-byte, file-count, result-count and query-size bounds.",
+    "Result snippets are secret-redacted; test proves filename-only matches are not returned as content hits."
+  ],
+  "limits": [
+    "C-013 remains PARTIAL: semantic classification and approved scoped in-place edit with independent readback are not implemented.",
+    "I-022 remains PARTIAL; no new requirement promotion, full-suite, native or physical acceptance."
+  ]
+}

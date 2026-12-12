@@ -883,7 +883,7 @@ class CommandService:
                 params = normalized_inputs.get('params') or {}
                 operation = normalized_inputs.get('operation')
                 keys = {'read': ('path',), 'sha256': ('path',), 'compare': ('left_path', 'right_path'),
-                        'search': ('root',)}.get(operation)
+                        'search': ('root',), 'search_content': ('root',)}.get(operation)
                 if keys is None or any(not isinstance(params.get(key), str) for key in keys):
                     raise PermissionError('La operación Local Files requiere recursos explícitos por ruta.')
                 family = 'files'

@@ -343,6 +343,7 @@ OPERATION_CONTRACTS: dict[tuple[str, str], dict[str, Any]] = {
     ('connect.local_files', 'sha256'): {'required_params': ['path'], 'mutating': False},
     ('connect.local_files', 'compare'): {'required_params': ['left_path', 'right_path'], 'mutating': False},
     ('connect.local_files', 'search'): {'required_params': ['root'], 'mutating': False},
+    ('connect.local_files', 'search_content'): {'required_params': ['root', 'query'], 'mutating': False},
     ('connect.github', 'parse_pr_payload'): {'required_params': ['payload'], 'mutating': False},
     ('connect.github', 'create_comment'): {'required_params': ['body'], 'mutating': True},
     ('connect.gmail', 'send'): {'required_params': ['to', 'subject', 'body'], 'mutating': True},
@@ -492,9 +493,9 @@ BUILTIN_CONNECTOR_SPECS: list[dict[str, Any]] = [
           bridge_mechanisms=['extension', 'native_messaging', 'api_local'],
           notes='Browser extension + native messaging / loopback bridge + isolated Playwright profiles; checks extensions/axx-browser-companion/manifest.json.'),
     _spec('C-013', 'connect.local_files', 'Local Files', 'storage', 'local_adapter', 'operational',
-          ['read', 'sha256', 'compare', 'search'], scopes=['workspace_read'], requires_approval=False,
+          ['read', 'sha256', 'compare', 'search', 'search_content'], scopes=['workspace_read'], requires_approval=False,
           mechanism_category='local_files', requires_oauth=False, local_alternative_available=True,
-          notes='Local read/hash/compare plus filename-only search are bounded by allowed_roots; Nexus dispatch uses CommandService/ActionExecutor.'),
+          notes='Local read/hash/compare plus bounded filename and UTF-8 text-content search under allowed_roots; Nexus dispatch uses CommandService/ActionExecutor.'),
     _spec('C-014', 'connect.google_drive', 'Google Drive', 'storage', 'official_rest_oauth', 'authorization_required',
           ['search', 'download_meta', 'upload'], scopes=['drive.readonly', 'drive.file'], allowed_hosts=['www.googleapis.com'],
           mechanism_category='oauth', requires_oauth=True, local_alternative_available=False),
@@ -1405,7 +1406,7 @@ class ConnectorCatalogAndSDK:
             return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out})
 
         # Local Files adapter (C-013)
-        if connector_id == 'connect.local_files' and operation in ('read', 'sha256', 'compare', 'search'):
+        if connector_id == 'connect.local_files' and operation in ('read', 'sha256', 'compare', 'search', 'search_content'):
             def _guard_path(p_str: str, must_exist: bool = True) -> Path:
                 target = Path(p_str).resolve(strict=must_exist)
                 if self.allowed_roots and not any(target == r or r in target.parents for r in self.allowed_roots):
@@ -1423,9 +1424,60 @@ class ConnectorCatalogAndSDK:
                 out = {'left': str(left), 'right': str(right), 'identical': lh == rh, 'left_sha256': lh, 'right_sha256': rh}
             else:
                 root_dir = _guard_path(params['root'])
+                if not root_dir.is_dir():
+                    raise ValueError('Local Files search root must be a directory')
                 q = str(params.get('query', '')).casefold()
-                hits = [str(p.relative_to(root_dir)) for p in root_dir.rglob('*') if p.is_file() and (not q or q in p.name.casefold())][:50]
-                out = {'root': str(root_dir), 'hits': hits}
+                if operation == 'search':
+                    hits = [str(p.relative_to(root_dir)) for p in root_dir.rglob('*') if p.is_file() and (not q or q in p.name.casefold())][:50]
+                    out = {'root': str(root_dir), 'hits': hits, 'search_scope': 'filename_only'}
+                else:
+                    raw_query = params.get('query')
+                    if not isinstance(raw_query, str) or not raw_query.strip() or len(raw_query) > 256:
+                        raise ValueError('search_content requires a literal UTF-8 query of 1..256 characters')
+                    if os.name != 'nt':
+                        raise PermissionError('search_content requires Windows handle-based path verification')
+                    max_results = params.get('max_results', 50)
+                    if type(max_results) is not int or not 1 <= max_results <= 100:
+                        raise ValueError('search_content max_results must be an integer from 1 to 100')
+                    text_extensions = {'.txt','.md','.csv','.json','.yaml','.yml','.log','.py','.js','.ts',
+                        '.tsx','.jsx','.html','.css','.xml','.toml','.ini','.cfg','.ps1','.sh'}
+                    hits, scanned_files, scanned_bytes, truncated, walk_errors = [], 0, 0, False, []
+                    for current, directories, filenames in os.walk(root_dir, followlinks=False,
+                            onerror=lambda _error: walk_errors.append(True)):
+                        directories[:] = sorted(d for d in directories if not (Path(current) / d).is_symlink())
+                        for name in sorted(filenames):
+                            candidate = Path(current) / name
+                            if candidate.is_symlink() or candidate.suffix.casefold() not in text_extensions:
+                                continue
+                            scanned_files += 1
+                            if scanned_files > 2000:
+                                truncated = True; break
+                            target = _guard_path(str(candidate))
+                            size = target.stat().st_size
+                            if size > 1024 * 1024 or scanned_bytes + size > 32 * 1024 * 1024:
+                                truncated = True; continue
+                            scanned_bytes += size
+                            try:
+                                from backend.actions.file_inspection import read_workspace_snapshot
+                                raw, _receipt = read_workspace_snapshot(str(target), root_dir, threading.Event(),
+                                    max_bytes=1024 * 1024)
+                                text = raw.decode('utf-8', errors='strict')
+                            except (UnicodeDecodeError, OSError, ValueError):
+                                truncated = True
+                                continue
+                            for line_number, line in enumerate(text.splitlines(), 1):
+                                if raw_query.casefold() in line.casefold():
+                                    hits.append({'path': str(target.relative_to(root_dir)), 'line': line_number,
+                                        'snippet': SecretRedactionFilter.redact_text(line[:240])})
+                                    if len(hits) >= max_results:
+                                        truncated = True; break
+                            if len(hits) >= max_results: break
+                        if truncated or len(hits) >= max_results: break
+                    if walk_errors:
+                        truncated = True
+                    out = {'root': str(root_dir), 'hits': hits, 'query': raw_query,
+                        'search_scope': 'literal_utf8_text_content', 'scanned_files': min(scanned_files, 2000),
+                        'scanned_bytes': min(scanned_bytes, 32 * 1024 * 1024), 'truncated': truncated}
             self._audit(connector_id, operation, 'succeeded', out)
             return _finish({'connector_id': connector_id, 'operation': operation, 'verified': True, 'output': out})
 

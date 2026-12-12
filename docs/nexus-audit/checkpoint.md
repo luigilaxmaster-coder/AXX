@@ -227,3 +227,9 @@ El usuario pidió continuar integración; este checkpoint es auditoría bloquead
 
 - Native capture now carries and validates the exact HWND, PID, process birth identity, and bounds; CUA response labels the same authorized window identity with its capture hash. A foreign HWND is rejected before image evidence is returned.
 - Verification: 20 focused capture/window tests, PowerShell worker parse, and 1 native private WPF Guidance workflow passed. Receipt: [genesis-guidance-window-identity.json](evidence/genesis-guidance-window-identity.json). The external pinned CUA driver and visual pointer-accuracy acceptance remain pending; no status promotion.
+
+
+## C-013 bounded content search (2026-12-12)
+
+- Added `connect.local_files.search_content` under explicit root authorization. It performs bounded literal UTF-8 text search using the existing Windows handle-verifying reader, caps files/bytes/results and redacts credential-like snippets. The normal Nexus approval → CommandService → ActionExecutor path is exercised; no direct registry shortcut is used by the integration test.
+- Focused regressions: 2 passed; hashes in [genesis-c013-content-search.json](evidence/genesis-c013-content-search.json). C-013 remains `PARTIAL`: semantic classification, scoped in-place edit, and independent content readback remain open. Requirement counts and 19/88 reference-review totals are unchanged.

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -345,6 +346,44 @@ class NexusCognitiveRuntimeTests(unittest.TestCase):
         replay = self.rt.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True)
         self.assertEqual(replay['status'], 'completed', replay)
         self.assertEqual(sum(row['command_id'] == 'axx.connector.execute' for row in self.commands.operations()), 1)
+
+    def test_local_files_content_search_runs_under_approved_root_through_nexus(self):
+        self.rt.connectors.allowed_roots = [self.work]
+        content = self.work / 'document.txt'
+        decoy = self.work / 'semantic-term-in-filename.txt'
+        content.write_text('First line\napi_key=fixture-secret Semantic-Term appears here.\nLast line\n', encoding='utf-8')
+        decoy.write_text('No matching content in this file.\n', encoding='utf-8')
+        params = {'root': str(self.work), 'query': 'semantic-term', 'max_results': 20}
+        contract = self.commands.review_task_action('connector_execute', {
+            'connector_id': 'connect.local_files', 'operation': 'search_content', 'params': params})
+        self.assertEqual(contract['family'], 'files')
+        self.assertEqual(contract['file_targets'], [str(self.work.resolve())])
+        plan = self.rt.nexus.plan(instruction='Ejecuta la operación preparada del conector local_files',
+            conversation_id='local-content-search', mode='command',
+            hints={'required_families': ['connect.action'],
+                'planner_callback': lambda _instruction, _catalog: {'families': ['connect.action']}},
+            context_refs={'allowed_roots': [str(self.work)], 'connect.action': {
+                'connector_id': 'connect.local_files', 'operation': 'search_content', 'params': params}})
+        waiting = self.rt.nexus.execute(plan_id=plan['plan_id'])
+        self.assertEqual(waiting['status'], 'waiting_approval', waiting)
+        self.assertEqual(self.commands.operations(), [])
+        completed = self.rt.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True)
+        self.assertEqual(completed['status'], 'completed', completed)
+        step = completed['step_results']['step-1']
+        self.assertTrue(step['verified'], step)
+        self.assertIn('output', step.get('data', {}), step)
+        output = step['data']['output']
+        self.assertEqual(output['search_scope'], 'literal_utf8_text_content')
+        self.assertEqual(output['hits'], [{'path': 'document.txt', 'line': 2,
+            'snippet': 'api_key=[REDACTED] Semantic-Term appears here.'}])
+        self.assertNotIn('fixture-secret', json.dumps(output))
+        self.assertEqual(output['scanned_files'], 2)
+        self.assertFalse(output['truncated'])
+        command = self.commands.get(step['data']['operation_id'])
+        self.assertEqual(command['state'], 'succeeded')
+        action = self.executor.get_operation(command['action_operation_id'])
+        self.assertEqual(action['tool_name'], 'connector_execute')
+        self.assertEqual(action['state'], 'succeeded')
 
     def test_dictation_never_dispatches_effects(self) -> None:
         res = self.rt.nexus.execute(
