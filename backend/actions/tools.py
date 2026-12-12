@@ -702,6 +702,8 @@ from .knowledge_document import KnowledgeDocumentTool
 TOOL_REGISTRY[KnowledgeDocumentTool.name] = KnowledgeDocumentTool()
 from .routine_register import RoutineRegisterTool
 TOOL_REGISTRY[RoutineRegisterTool.name] = RoutineRegisterTool()
+from .connector_execution import ConnectorExecutionTool
+TOOL_REGISTRY[ConnectorExecutionTool.name] = ConnectorExecutionTool()
 TOOL_REGISTRY['correspondence_analyze'] = CorrespondenceTool()
 from .creative_studio_tool import CreativeStudioActionTool
 TOOL_REGISTRY[CreativeStudioActionTool.name] = CreativeStudioActionTool()

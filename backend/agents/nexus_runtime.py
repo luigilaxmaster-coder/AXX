@@ -1586,14 +1586,28 @@ class NexusCognitiveRuntime:
                         'artifact_path':str(target),'sha256':item['sha256'],'confirmed_bytes':item.get('confirmed_bytes')}}
 
         if family == 'connect.action':
-            if self.connector_registry is not None and bindings.get('connector_id'):
-                res = self.connector_registry.execute_operation(
-                    connector_id=bindings['connector_id'],
-                    operation=bindings.get('operation', 'read'),
-                    params=bindings.get('params') or {},
-                    approved=True,
-                )
-                return {'family': family, 'dispatched': True, 'verified': bool(res.get('verified')), 'data': res}
+            commands = getattr(self.rt, 'command_service', None)
+            if (self.connector_registry is not None and commands is not None and bindings.get('connector_id')
+                    and conversation_id and context_binding and plan_sha256):
+                common = self._dispatch_family_step(
+                    plan_id=plan_id, step_id=step_id, family='command:axx.connector.execute',
+                    instruction=instruction, conversation_id=conversation_id,
+                    bindings={'inputs': {'connector_id': bindings['connector_id'],
+                        'operation': str(bindings.get('operation') or 'read'),
+                        'params': bindings.get('params') or {}}}, prior_results=prior_results,
+                    allowed_roots=allowed_roots, refs=refs, trace_id=trace_id,
+                    plan_revision=plan_revision, plan_sha256=plan_sha256, context_binding=context_binding)
+                operation = common['data']
+                if operation.get('replayed'):
+                    operation = commands.reconcile(common['operation_id'])
+                    common['verified'] = operation.get('state') == 'succeeded' and operation.get('postconditions_passed') is True
+                output = operation.get('output') or {}
+                return {'family': family, 'state': operation.get('state', common.get('state')),
+                    'dispatched': common['dispatched'], 'verified': common['verified'],
+                    'data': {**(output if isinstance(output, dict) else {'output': output}),
+                        'operation_id': common['operation_id'],
+                        'action_operation_id': operation.get('action_operation_id'),
+                        'verification_scope': 'connector_registry_idempotency_receipt_only'}}
             raise ValueError('connect.action requires connector_id in context_refs')
 
         if family == 'creative.studio':

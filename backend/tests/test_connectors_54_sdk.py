@@ -15,6 +15,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from backend.agents.http_api import EvolutionHttpRuntime
+from backend.actions.executor import ActionExecutor
+from backend.commands import CommandService
 from backend.connect.connectors import BUILTIN_CONNECTOR_SPECS
 
 
@@ -22,12 +24,17 @@ class Connectors54AndSdkTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.work = Path(self.tmp.name)
-        self.rt = EvolutionHttpRuntime(self.work / 'conn54.db', storage_dir=self.work / 'evo')
+        self.executor = ActionExecutor(self.work / 'conn54.db', workspace_root=self.work)
+        self.commands = CommandService(self.executor)
+        self.rt = EvolutionHttpRuntime(self.work / 'conn54.db', storage_dir=self.work / 'evo',
+            action_executor=self.executor, command_service=self.commands)
         self.rt.connectors.allowed_roots = [self.work, self.rt.base_dir]
         self.rt.nexus.competitive.allowed_roots = [self.work, self.rt.base_dir]
 
     def tearDown(self) -> None:
         self.rt.close()
+        self.commands.close()
+        self.executor.close()
         self.tmp.cleanup()
 
     def test_all_54_requirement_ids_audited_and_truthful(self) -> None:

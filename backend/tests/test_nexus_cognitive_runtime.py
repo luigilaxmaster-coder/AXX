@@ -183,6 +183,48 @@ class NexusCognitiveRuntimeTests(unittest.TestCase):
         self.assertEqual(reconciled['state'], 'unknown', reconciled)
         self.assertEqual(self.rt.routines.get_routine(bindings['routine_id'])['status'], 'tampered')
 
+    def test_connector_action_uses_common_approval_idempotency_and_unknown_reconciliation(self):
+        from backend.actions.tools import get_tool
+        connector_tool = get_tool('connector_execute')
+        self.assertFalse(connector_tool.verify_preconditions({'connector_id': 'sdk.auth.test',
+            'operation': 'write_item', 'params': {'api_key': 'never pass secrets in operation input'}})[0])
+        calls = []
+        self.rt.connectors.register_sdk_connector({
+            'id': 'sdk.authority.test', 'title': 'Authority test', 'version': '1.0.0',
+            'family': 'custom', 'operations': ['write_item'], 'provenance': 'local-test',
+            'requires_approval': True,
+        }, handler=lambda op, params: calls.append((op, dict(params))) or {'written': params['item_id']})
+        bindings = {'connector_id': 'sdk.authority.test', 'operation': 'write_item',
+                    'params': {'item_id': 'sample-1'}}
+        plan = self.rt.nexus.plan(instruction='Guarda item sample-1 mediante el conector de prueba',
+            conversation_id='connector-authority-chat', mode='command',
+            hints={'required_families': ['connect.action']},
+            context_refs={'connect.action': bindings})
+        awaiting = self.rt.nexus.execute(plan_id=plan['plan_id'])
+        self.assertEqual(awaiting['status'], 'waiting_approval', awaiting)
+        self.assertEqual(calls, [])
+        result = self.rt.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True)
+        self.assertEqual(result['status'], 'completed', result)
+        step = result['step_results']['step-1']
+        self.assertTrue(step['verified'], step)
+        self.assertEqual(len(calls), 1)
+        operation_id = step['data']['operation_id']
+        command = self.commands.get(operation_id)
+        self.assertEqual(command['command_id'], 'axx.connector.execute')
+        self.assertTrue(command['postconditions_passed'])
+        row = self.rt.connectors._db.execute(
+            'SELECT response_json FROM nexus_connector_idempotency WHERE idempotency_key=?',
+            (command['action_operation_id'],)).fetchone()
+        self.assertIsNotNone(row)
+        self.rt.connectors._db.execute(
+            'UPDATE nexus_connector_idempotency SET response_json=? WHERE idempotency_key=?',
+            ('{"tampered":true}', command['action_operation_id']))
+        self.rt.connectors._db.commit()
+        reconciled = self.commands.reconcile(operation_id)
+        self.assertEqual(reconciled['state'], 'unknown', reconciled)
+        self.assertEqual(self.executor.get_operation(command['action_operation_id'])['state'], 'unknown')
+        self.assertEqual(len(calls), 1, 'uncertain connector effects must not be redispatched')
+
     def test_dictation_never_dispatches_effects(self) -> None:
         res = self.rt.nexus.execute(
             instruction='Genera informe docx y envialo al telefono ahora mismo',

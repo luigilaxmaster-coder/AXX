@@ -295,6 +295,16 @@ ADAPTERS['axx.routine.register'] = {
         'team_id': {'type': 'string', 'required': False, 'maxLength': 160},
     },
 }
+ADAPTERS['axx.connector.execute'] = {
+    'title': 'Ejecutar operación de conector', 'tool': 'connector_execute',
+    'risk': 'external_write', 'requires_approval': True, 'aliases': [],
+    'description': 'Ejecuta una operación declarada por el catálogo de conectores tras aprobación Nexus; conserva idempotencia y verifica el recibo persistido del registro.',
+    'parameters': {
+        'connector_id': {'type': 'string', 'required': True, 'maxLength': 96},
+        'operation': {'type': 'string', 'required': True, 'maxLength': 96},
+        'params': {'type': 'object', 'required': False},
+    },
+}
 PROCEDURE_BINDINGS = {'AXX-02-0147': 'axx.file.sha256', 'AXX-02-0148': 'axx.file.compare'}
 PARALLEL_READ_COMMANDS = frozenset({'axx.file.sha256', 'axx.file.compare', 'axx.system.telemetry',
                                    'axx.process.inspect', 'axx.desktop.list_apps', 'axx.desktop.list_windows', 'axx.desktop.cli_anything.scan', 'axx.architecture.status'})
@@ -1405,7 +1415,8 @@ class CommandService:
                 result = self.get(operation_id)
                 if not result or (result['state'] != 'unknown'
                                   and not (result.get('command_id') in ('axx.creative.execute', 'axx.knowledge.entity.upsert',
-                                                                        'axx.knowledge.document.index', 'axx.routine.register')
+                                                                        'axx.knowledge.document.index', 'axx.routine.register',
+                                                                        'axx.connector.execute')
                                            and result['state'] == 'succeeded')):
                     raise ValueError('La operación no está pendiente de reconciliación.')
                 if result.get('command_id') == 'axx.creative.execute':
@@ -1447,7 +1458,7 @@ class CommandService:
                             (result['state'], json.dumps(result, ensure_ascii=False), operation_id))
                     return result
                 if result.get('command_id') in ('axx.knowledge.entity.upsert', 'axx.knowledge.document.index',
-                                                'axx.routine.register'):
+                                                'axx.routine.register', 'axx.connector.execute'):
                     action_id = result.get('action_operation_id')
                     action = self.executor.get_operation(action_id) if action_id else None
                     adapter = self.adapters.get(result['command_id']) or {}

@@ -267,6 +267,7 @@ class ActionExecutor:
         permitted['knowledge_entity_upsert'] = {'entity_id', 'kind', 'canonical_name', 'aliases', 'scope', 'source_ref', 'attributes', 'confidence'}
         permitted['knowledge_document_index'] = {'doc_id', 'source_kind', 'source_ref', 'content', 'project_id', 'scope', 'title'}
         permitted['routine_register'] = {'routine_id', 'agent_id', 'conversation_id', 'schedule_spec', 'requested_capabilities', 'enabled', 'requires_approval', 'prompt_text', 'max_retries', 'budget_usd', 'team_id'}
+        permitted['connector_execute'] = {'connector_id', 'operation', 'params'}
         permitted.update({adapter['tool']: set(adapter['parameters']) for adapter in COMPUTER_ADAPTERS.values()})
         from .application_tools import ADAPTERS as APPLICATION_ADAPTERS
         permitted.update({adapter['tool']: set(adapter['parameters']) for adapter in APPLICATION_ADAPTERS.values()})

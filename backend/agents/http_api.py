@@ -249,6 +249,8 @@ class EvolutionHttpRuntime:
         install_global_secret_redaction_filter()
         self.lifecycle = LifecycleManagerRegistry()
         self.connectors = ConnectorCatalogAndSDK(omnis_db, allowed_roots=[self.base_dir], governance=self.governance)
+        if self.action_executor is not None:
+            self.action_executor.connector_registry = self.connectors
         self.knowledge_fabric = KnowledgeFabricIndex(self.base_dir / 'knowledge_fabric.db')
         if self.action_executor is not None:
             self.action_executor.knowledge_fabric = self.knowledge_fabric
