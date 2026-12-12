@@ -45,6 +45,8 @@ Extend these existing authorities. Do not add a parallel preference store, token
 
 Use the existing `surfaces` branch of `Axx.prefs` for per-surface and component overrides. Component identifiers must be stable within their owning surface. Missing values inherit. A reset clears only the selected visual scope and does not alter unrelated settings, data, permissions, avatar configuration, or Companion pairing.
 
+Constrain the Design Lab's real preview panel with the existing `dl-preview-inert` class inside the `axx.base` layer so native fixed-window rules cannot escape the canvas. Remove that class on teardown and restore the panel's original parent, visibility, and geometry.
+
 ## 4. Product surfaces and interactions
 
 Use the live feature registry (`Axx.FEATURES`) and its real `#view-*` elements as the surface inventory. A catalog entry may point to an existing view, but it must not manufacture a sample surface to make the catalog appear complete. When several feature IDs share a view, expose one surface entry and retain every existing route and action.
@@ -52,6 +54,8 @@ Use the live feature registry (`Axx.FEATURES`) and its real `#view-*` elements a
 The existing Design Lab must render the real AXX surface in its canvas, select actual DOM components directly, and expose the selected component's resolved properties. During editing, canvas interactions must be intercepted before product handlers so the preview cannot send messages, start tools, request permissions, change data, or execute actions. Surface navigation may call the existing navigation authority; it must not invoke a sample executor. Route wrappers must honor the transient `Axx.designLabPreview` flag to skip nonvisual loads, marking items read, live playback/docking, and opening operational overlays while preserving the real view. Restore the user's previous route, visibility, and panel ownership when the Lab closes.
 
 Allow the supported visual settings at their appropriate scopes: icon, color, geometry, material, size, position, typography, illumination, and motion. Global settings use their current authorities; surface and component values inherit from those settings and persist in `Axx.prefs`. Keep icon identity distinct from the route/action it decorates.
+
+At compact widths, keep every registered surface and existing Design Lab control reachable, including recipes, icon loading/import/export, comparison, history, and apply/cancel. Scrollable library and inspector regions are valid; functional controls must not disappear through responsive `display:none`. Keep the live canvas and inspector in distinct regions with independent scrolling. Show accessible component names in the inspector and retain stable selectors as metadata.
 
 Preserve all current features, action IDs, data, settings, API routes and payload meanings, avatar behavior, and Companion compatibility. `/v1` remains backward compatible. Do not disguise unavailable, sample, or estimated data as live product state.
 

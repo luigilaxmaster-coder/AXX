@@ -125,7 +125,7 @@ def main():
             ui_page.goto(f'http://127.0.0.1:{port}/Axx.html', wait_until='domcontentloaded', timeout=30000)
             ui_page.wait_for_function('() => Boolean(window.Axx?.liveUiBridge?.openDesignLab && window.Axx?.companion?.openFeature)', timeout=15000)
             ui_page.evaluate("() => Axx.companion.openFeature('settings')")
-            ui_page.evaluate("() => {const p=document.querySelector('#panel'); window.__labBefore={parent:p.parentElement,hidden:p.hidden}}")
+            ui_page.evaluate("() => {const p=document.querySelector('#panel'); window.__labBefore={parent:p.parentElement,hidden:p.hidden,position:getComputedStyle(p).position}}")
             ui_page.evaluate('() => window.Axx.liveUiBridge.openDesignLab()')
             ui_page.evaluate("() => { window.__labPrefsBefore = localStorage.getItem(Axx.prefs.KEY); }")
             ui_page.wait_for_selector('#axx-design-lab-modal #panel #view-settings:not([hidden])', timeout=15000)
@@ -157,7 +157,7 @@ def main():
             ui_page.on('download', lambda download: inert_downloads.append(download.suggested_filename))
             ui_page.locator('#download-diagnostics').click(timeout=5000)
             ui_page.wait_for_timeout(250)
-            selected_directly = ui_page.locator('#dl-selected-title').inner_text().strip() == 'download-diagnostics'
+            selected_directly = ui_page.locator('#dl-selected-title').inner_text().strip() == 'Descargar diagnóstico'
             component_style = ui_page.evaluate("""() => {
                 const range = document.querySelector('#axx-design-lab-modal [data-setting="fontSize"]');
                 if (!range) return false;
@@ -186,6 +186,30 @@ def main():
             compact_layout = ui_page.locator('#axx-design-lab-modal').evaluate("e => {const r=e.getBoundingClientRect(); return r.width===innerWidth && r.height===innerHeight && getComputedStyle(e.querySelector('.dl-workbench')).gridTemplateColumns.split(' ').length===1}")
             compact_png = lab_png.with_name('design-lab-820x620.png')
             ui_page.screenshot(path=str(compact_png), animations='disabled')
+            ui_page.set_viewport_size({'width': 390, 'height': 844})
+            ui_page.wait_for_timeout(120)
+            compact_mobile = ui_page.evaluate("""() => {
+                const canvas = document.querySelector('.dl-canvas').getBoundingClientRect();
+                const area = document.querySelector('.dl-preview-area').getBoundingClientRect();
+                const panel = document.querySelector('#panel').getBoundingClientRect();
+                const inspector = document.querySelector('.dl-inspector').getBoundingClientRect();
+                const visible = selector => { const e=document.querySelector(selector); const r=e?.getBoundingClientRect(); return Boolean(e && getComputedStyle(e).display !== 'none' && r?.width && r?.height); };
+                return {
+                    noOverlap: canvas.bottom <= inspector.top || inspector.bottom <= canvas.top,
+                    canvasContainsPanel: panel.left >= area.left && panel.right <= area.right && panel.top >= area.top && panel.bottom <= area.bottom,
+                    panelPosition: getComputedStyle(document.querySelector('#panel')).position,
+                    registeredSurfaces: document.querySelectorAll('.dl-surface-item').length,
+                    recipeLibraryReachable: visible('.dl-recipe-section') && visible('.dl-library-section'),
+                    comparisonReachable: visible('#dl-compare'),
+                    applyReachable: visible('#dl-apply') && visible('#dl-cancel')
+                };
+            }""")
+            gui_report['compact390'] = compact_mobile
+            if not compact_mobile['noOverlap'] or not compact_mobile['canvasContainsPanel'] or compact_mobile['panelPosition'] != 'absolute' or compact_mobile['registeredSurfaces'] < 30 or not compact_mobile['recipeLibraryReachable'] or not compact_mobile['comparisonReachable'] or not compact_mobile['applyReachable']:
+                raise AssertionError(f"Design Lab compact layout does not expose its real editor: {compact_mobile}")
+            mobile_png = lab_png.with_name('design-lab-390x844.png')
+            ui_page.screenshot(path=str(mobile_png), animations='disabled')
+            ui_page.set_viewport_size({'width': 820, 'height': 620})
             ui_page.set_viewport_size({'width': 1440, 'height': 900})
             surface_shots = ROOT / 'docs' / 'design-system' / 'evidence' / 'F15' / 'after' / 'surfaces'
             surface_shots.mkdir(parents=True, exist_ok=True)
@@ -218,7 +242,7 @@ def main():
                 captured_views.append(str(shot_path.relative_to(ROOT)))
             ui_page.locator('#dl-cancel').click()
             ui_page.wait_for_timeout(150)
-            restored = ui_page.evaluate("() => {const p=document.querySelector('#panel'); return p.parentElement===window.__labBefore.parent && p.hidden===window.__labBefore.hidden && !document.querySelector('#axx-design-lab-modal') && !Axx.designLabPreview}")
+            restored = ui_page.evaluate("() => {const p=document.querySelector('#panel'); return p.parentElement===window.__labBefore.parent && p.hidden===window.__labBefore.hidden && getComputedStyle(p).position===window.__labBefore.position && !document.querySelector('#axx-design-lab-modal') && !Axx.designLabPreview}")
             cancel_restored = ui_page.evaluate("() => localStorage.getItem(Axx.prefs.KEY) === window.__labPrefsBefore && !Axx.prefs.hasTransaction")
             ui_page.evaluate('() => window.Axx.liveUiBridge.openDesignLab()')
             ui_page.wait_for_selector('#axx-design-lab-modal #panel #view-settings:not([hidden])', timeout=15000)

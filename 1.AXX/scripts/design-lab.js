@@ -279,8 +279,24 @@
     }
 
     function describe(element) {
-      const text = element.getAttribute('aria-label') || element.getAttribute('title') || element.id || element.textContent?.trim().replace(/\s+/g, ' ').slice(0, 38);
-      return text || element.tagName.toLowerCase();
+      const label = Array.from(element.labels || []).map((item) => item.textContent?.trim()).find(Boolean);
+      const content = element.matches('button,[role="button"],a') ? element.innerText : element.textContent;
+      const text = element.getAttribute('aria-label') || element.getAttribute('title') || label || content?.trim().replace(/\s+/g, ' ').slice(0, 38);
+      if (text && !/^(?:[×·…⋯]+|\s*)$/.test(text)) return text;
+      if (element.id) return element.id.replace(/[-_]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+      return element.tagName.toLowerCase();
+    }
+
+    function describeRole(element) {
+      if (element.matches('button,[role="button"]')) return 'Botón';
+      if (element.matches('input[type="range"]')) return 'Control deslizante';
+      if (element.matches('input[type="checkbox"],input[type="radio"]')) return 'Opción';
+      if (element.matches('input,textarea')) return 'Campo de texto';
+      if (element.matches('select')) return 'Selector';
+      if (element.matches('a')) return 'Enlace';
+      if (element.matches('nav')) return 'Navegación';
+      if (element.matches('section,article')) return 'Sección';
+      return 'Elemento';
     }
 
     function updateOutline(element) {
@@ -354,7 +370,8 @@
       selectedSelector = selectorFor(target);
       selectedLabel = describe(target);
       byId('dl-selected-title').textContent = selectedLabel;
-      byId('dl-selected-subtitle').textContent = `${target.tagName.toLowerCase()} · ${selectedSelector || 'sin identificador estable'}`;
+      byId('dl-selected-subtitle').textContent = `${describeRole(target)} · Elemento real de AXX`;
+      byId('dl-selected-subtitle').title = selectedSelector || '';
       scope = 'component';
       modal.querySelectorAll('[data-scope]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.scope === scope)));
       updateOutline(target); renderInspector();
@@ -511,7 +528,8 @@
       scope = next;
       modal.querySelectorAll('[data-scope]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.scope === scope)));
       byId('dl-selected-title').textContent = scope === 'global' ? 'AXX' : scope === 'surface' ? (activeSurface?.title || 'Superficie') : (selectedLabel || 'Elemento');
-      byId('dl-selected-subtitle').textContent = scope === 'global' ? 'Preferencias visuales globales' : scope === 'surface' ? `Ajustes de ${activeSurface?.title || 'superficie'}` : (selectedSelector || 'Selecciona un elemento real');
+      byId('dl-selected-subtitle').textContent = scope === 'global' ? 'Preferencias visuales globales' : scope === 'surface' ? `Ajustes de ${activeSurface?.title || 'superficie'}` : (selected ? `${describeRole(selected)} · Elemento real de AXX` : 'Selecciona un elemento real');
+      byId('dl-selected-subtitle').title = scope === 'component' ? (selectedSelector || '') : '';
       renderInspector();
     }
 

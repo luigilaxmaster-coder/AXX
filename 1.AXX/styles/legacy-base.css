@@ -1573,4 +1573,23 @@ body.native.axx-resident[data-ui-theme] #panel[data-material="transparent"]:not(
     box-shadow: none !important;
 }
 
+/* The live canvas must contain the real panel even when feature skins request
+   a fixed native window. Keep the preview host inside the Lab's scroll region. */
+body.native.axx-resident #axx-design-lab-modal .dl-preview-slot #panel.dl-preview-inert {
+    position: absolute !important;
+    inset: 50% auto auto 50% !important;
+    width: min(var(--axx-personal-width, 100%), 100%) !important;
+    height: min(var(--axx-personal-height, 100%), 100%) !important;
+    max-width: none !important;
+    max-height: none !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    transform: translate(-50%, -50%) !important;
+    border-radius: var(--axx-personal-radius, 24px) !important;
+    clip-path: inset(0 round var(--axx-personal-radius, 24px)) !important;
+    overflow: hidden !important;
+    z-index: 1 !important;
+}
+
 }
