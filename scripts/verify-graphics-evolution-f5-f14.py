@@ -4,6 +4,7 @@ import functools
 import hashlib
 import http.server
 import json
+import os
 import socketserver
 import threading
 from datetime import datetime, timezone
@@ -12,7 +13,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 AXX_DIR = ROOT / '1.AXX'
-EV_DIR = ROOT / 'docs' / 'design-system' / 'evidence' / 'F7'
+EV_DIR = Path(os.environ.get('AXX_GRAPHICS_EVIDENCE', ROOT / 'docs' / 'design-system' / 'evidence' / 'F7')).resolve()
 EV_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -141,7 +142,8 @@ def main():
                 module: Boolean(Axx.designLabModule && Axx.designLab),
                 previewModeActive: Axx.designLabPreview === true,
                 themeSurface: getComputedStyle(document.querySelector('#panel')).getPropertyValue('--surface').trim(),
-                themeMatchesCanvas: document.body.dataset.uiTheme === 'dark' && getComputedStyle(document.querySelector('#panel')).getPropertyValue('--surface').trim() === '#1d2421',
+                themeMatchesCanvas: document.body.dataset.uiTheme === 'dark'
+                    && getComputedStyle(document.querySelector('#panel')).getPropertyValue('--surface').trim() === getComputedStyle(document.body).getPropertyValue('--surface').trim(),
                 panelBackground: getComputedStyle(document.querySelector('#panel')).backgroundColor,
                 panelBackgroundImage: getComputedStyle(document.querySelector('#panel')).backgroundImage,
                 panelMaterial: document.querySelector('#panel').dataset.axxPersonalMaterial || '',
@@ -150,7 +152,7 @@ def main():
                 sampleButtonBackground: getComputedStyle(document.querySelector('#panel button')).backgroundColor,
                 materialPreviewNeutral: getComputedStyle(document.querySelector('#panel')).backgroundImage === 'none' && getComputedStyle(document.querySelector('#panel .setup-card')).backgroundImage === 'none',
             })""")
-            overview_png = ROOT / 'docs' / 'design-system' / 'evidence' / 'F15' / 'after' / 'design-lab-overview-1440x900.png'
+            overview_png = EV_DIR / 'after' / 'design-lab-overview-1440x900.png'
             overview_png.parent.mkdir(parents=True, exist_ok=True)
             ui_page.screenshot(path=str(overview_png), animations='disabled')
             inert_downloads = []
@@ -158,6 +160,23 @@ def main():
             ui_page.locator('#download-diagnostics').click(timeout=5000)
             ui_page.wait_for_timeout(250)
             selected_directly = ui_page.locator('#dl-selected-title').inner_text().strip() == 'Descargar diagnóstico'
+            component_labels = ui_page.evaluate("""() => Object.fromEntries(['material','shape'].map(key => {
+                const select = document.querySelector(`#dl-controls [data-setting="${key}"]`);
+                return [key, select ? Array.from(select.options || [], option => ({value:option.value,label:option.textContent.trim()})) : []];
+            }))""")
+            ui_page.locator('#axx-design-lab-modal [data-scope="global"]').click()
+            ui_page.wait_for_function("() => Boolean(document.querySelector('#dl-controls select[data-setting=motion]'))")
+            component_labels['motion'] = ui_page.evaluate("""() => {
+                const select = document.querySelector('#dl-controls select[data-setting="motion"]');
+                return select ? Array.from(select.options || [], option => ({value:option.value,label:option.textContent.trim()})) : [];
+            }""")
+            ui_page.locator('#axx-design-lab-modal [data-scope="component"]').click()
+            ui_page.wait_for_function("() => Boolean(document.querySelector('#dl-controls [data-setting=fontSize]'))")
+            component_labels_localized = (
+                any(option['value'] == 'smoked-glass' and option['label'] == 'Vidrio ahumado' for option in component_labels['material'])
+                and any(option['value'] == 'squircle' and option['label'] == 'Cuadrado redondeado' for option in component_labels['shape'])
+                and any(option['value'] == 'spring' and option['label'] == 'Elástica' for option in component_labels['motion'])
+            )
             component_style = ui_page.evaluate("""() => {
                 const range = document.querySelector('#axx-design-lab-modal [data-setting="fontSize"]');
                 if (!range) return false;
@@ -171,7 +190,7 @@ def main():
             compare_baseline = ui_page.evaluate("() => document.querySelector('#dl-controls').inert && document.querySelector('#download-diagnostics')?.style.getPropertyValue('--axx-personal-font-size') !== '18px'")
             ui_page.locator('#dl-compare').click()
             compare_draft_restored = ui_page.evaluate("() => !document.querySelector('#dl-controls').inert && document.querySelector('#download-diagnostics')?.style.getPropertyValue('--axx-personal-font-size') === '18px'")
-            lab_png = ROOT / 'docs' / 'design-system' / 'evidence' / 'F15' / 'after' / 'design-lab-1440x900.png'
+            lab_png = EV_DIR / 'after' / 'design-lab-1440x900.png'
             lab_png.parent.mkdir(parents=True, exist_ok=True)
             ui_page.screenshot(path=str(lab_png), animations='disabled')
             surface_switch = ui_page.evaluate("""() => {
@@ -209,9 +228,25 @@ def main():
                 raise AssertionError(f"Design Lab compact layout does not expose its real editor: {compact_mobile}")
             mobile_png = lab_png.with_name('design-lab-390x844.png')
             ui_page.screenshot(path=str(mobile_png), animations='disabled')
+            inspector = ui_page.evaluate("""() => {
+                const area=document.querySelector('.dl-inspector'), actions=document.querySelector('.dl-inspector-actions');
+                area.scrollTop=area.scrollHeight;
+                const last=document.querySelector('#dl-controls .dl-control:last-child');
+                const a=actions.getBoundingClientRect(), c=last?.getBoundingClientRect(), i=area.getBoundingClientRect();
+                return {scrollTop:area.scrollTop,scrollMax:area.scrollHeight-area.clientHeight,
+                    actionsInside: a.top>=i.top && a.bottom<=i.bottom,
+                    lastControlReachable:Boolean(c && c.top>=i.top && c.bottom<=a.top+1),
+                    lastControl: last?.textContent.trim() || ''};
+            }""")
+            gui_report['compact390InspectorScroll'] = inspector
+            if inspector['scrollMax'] < 1 or not inspector['actionsInside'] or not inspector['lastControlReachable']:
+                raise AssertionError(f"Design Lab compact inspector hides controls behind its action footer: {inspector}")
+            ui_page.wait_for_timeout(100)
+            ui_page.screenshot(path=str(mobile_png.with_name('design-lab-390x844-inspector-bottom.png')), animations='disabled')
+            ui_page.evaluate("() => { document.querySelector('.dl-inspector').scrollTop = 0; }")
             ui_page.set_viewport_size({'width': 820, 'height': 620})
             ui_page.set_viewport_size({'width': 1440, 'height': 900})
-            surface_shots = ROOT / 'docs' / 'design-system' / 'evidence' / 'F15' / 'after' / 'surfaces'
+            surface_shots = EV_DIR / 'after' / 'surfaces'
             surface_shots.mkdir(parents=True, exist_ok=True)
             captured_views = []
             surface_style_diagnostics = {}
@@ -260,6 +295,7 @@ def main():
                     && document.querySelector('#download-diagnostics')?.style.getPropertyValue('--axx-personal-font-size') === '19px';
             }""")
             lab_report = {**gui_report, 'selectedDirectly': selected_directly, 'componentStyleSaved': component_style,
+                          'componentPropertyLabels': component_labels, 'componentLabelsLocalized': component_labels_localized,
                           'surfaceSwitchUpdatesInspector': surface_switch, 'actionsInert': not inert_downloads, 'compactLayout': compact_layout, 'stateRestored': restored,
                           'compareBaseline': compare_baseline, 'compareDraftRestored': compare_draft_restored,
                           'cancelRestoresPreferences': cancel_restored, 'applyPersistsComponentOverride': apply_persisted,
@@ -275,7 +311,7 @@ def main():
             len(page_errors) == 0
             and len(external_requests) == 0
             and all(axx_report[k] is True for k in ['F9_prefs', 'F10_icons', 'F11_radial', 'F12_buttonStudio', 'F13_motionStudio', 'F14_profiles'])
-            and all(lab_report[k] is True for k in ['realPanel', 'realSurface', 'noIframe', 'surfaceRegistryBound', 'module', 'previewModeActive', 'themeMatchesCanvas', 'materialPreviewNeutral', 'selectedDirectly', 'surfaceSwitchUpdatesInspector', 'actionsInert', 'compactLayout', 'stateRestored', 'compareBaseline', 'compareDraftRestored', 'cancelRestoresPreferences', 'applyPersistsComponentOverride', 'surfaceRoutesOpened', 'visualTokensConsistent'])
+            and all(lab_report[k] is True for k in ['realPanel', 'realSurface', 'noIframe', 'surfaceRegistryBound', 'module', 'previewModeActive', 'themeMatchesCanvas', 'materialPreviewNeutral', 'selectedDirectly', 'componentLabelsLocalized', 'surfaceSwitchUpdatesInspector', 'actionsInert', 'compactLayout', 'stateRestored', 'compareBaseline', 'compareDraftRestored', 'cancelRestoresPreferences', 'applyPersistsComponentOverride', 'surfaceRoutesOpened', 'visualTokensConsistent'])
             and all(component_style[k] is True for k in ['draft', 'persistedUnchanged', 'transactionActive'])
         )
 

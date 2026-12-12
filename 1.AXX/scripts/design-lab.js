@@ -5,6 +5,14 @@
   const HEX = /^#[0-9a-f]{6}$/i;
   const MATERIALS = () => Object.keys(Axx.materials?.MATERIALS || {});
   const SHAPES = () => Axx.buttonStudio?.SHAPES || ['circle', 'squircle', 'hexagon', 'capsule', 'organic'];
+  const MATERIAL_LABELS = Object.freeze({ 'optical-glass': 'Vidrio óptico', 'smoked-glass': 'Vidrio ahumado', frosted: 'Vidrio esmerilado', obsidian: 'Obsidiana', metallic: 'Metal', titanium: 'Titanio satinado', matte: 'Mate', crystal: 'Cristal', outline: 'Contorno', transparent: 'Transparente' });
+  const SHAPE_LABELS = Object.freeze({ circle: 'Círculo', squircle: 'Cuadrado redondeado', hexagon: 'Hexágono', capsule: 'Cápsula', organic: 'Orgánica' });
+  const MOTION_LABELS = Object.freeze({ snappy: 'Ágil', spring: 'Elástica', gentle: 'Suave', reduced: 'Sin movimiento' });
+  const RADIUS_LABELS = Object.freeze({ xs: 'Muy pequeño', sm: 'Pequeño', md: 'Medio', lg: 'Grande', xl: 'Muy grande', pill: 'Cápsula' });
+  const labelled = (values, labels) => values.map((value) => ({ value, label: labels[value] || value }));
+  const materialOptions = () => labelled(MATERIALS(), MATERIAL_LABELS);
+  const shapeOptions = () => labelled(SHAPES(), SHAPE_LABELS);
+  const motionOptions = () => labelled(Object.keys(Axx.motionStudio?.PRESETS || {}), MOTION_LABELS);
   const icons = () => Axx.icons?.listLoaded?.() || [];
   const hexRgb = (color) => HEX.test(String(color || '')) ? [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)).join(', ') : null;
   let mounted = null;
@@ -108,7 +116,7 @@
       const values = { ...(sourcePrefs.appearance || {}), ...(appearanceValues || {}) };
       Axx.appearance?.preview?.({
         theme: values.theme || baseAppearance.theme || 'dark',
-        accent: values.accent || baseAppearance.accent || '#b9d1c0',
+        accent: values.accent || baseAppearance.accent || '#b0baf0',
         density: values.density || baseAppearance.density || 'comfortable',
         radius: values.radius || baseAppearance.radius || 'md',
       });
@@ -188,7 +196,7 @@
     function makeColor(labelText, key, value, onInput, disabled = false) {
       const wrap = root.document.createElement('label'); wrap.className = 'dl-control';
       const title = root.document.createElement('span'); title.textContent = labelText;
-      const input = root.document.createElement('input'); input.type = 'color'; input.value = HEX.test(String(value || '')) ? value : '#b9d1c0'; input.dataset.setting = key; input.disabled = disabled;
+      const input = root.document.createElement('input'); input.type = 'color'; input.value = HEX.test(String(value || '')) ? value : '#b0baf0'; input.dataset.setting = key; input.disabled = disabled;
       input.addEventListener('input', () => onInput(input.value));
       wrap.append(title, input); return wrap;
     }
@@ -419,18 +427,18 @@
         makeSection('Identidad');
         controls.append(
           makeSelect('Tema', 'theme', appearance.theme || prefs.appearance?.theme || 'dark', [{value:'dark',label:'Oscuro'},{value:'light',label:'Claro'}], (v) => saveGlobal('theme', v)),
-          makeColor('Color de acento', 'accent', appearance.accent || '#b9d1c0', (v) => saveGlobal('accent', v)),
+          makeColor('Color de acento', 'accent', appearance.accent || '#b0baf0', (v) => saveGlobal('accent', v)),
           makeSelect('Densidad', 'density', appearance.density || 'comfortable', [{value:'compact',label:'Compacta'},{value:'comfortable',label:'Cómoda'},{value:'spacious',label:'Amplia'}], (v) => saveGlobal('density', v)),
-          makeSelect('Radio de superficies', 'radius', appearance.radius || 'md', ['xs','sm','md','lg','xl','pill'].map((v) => ({value:v,label:v})), (v) => saveGlobal('radius', v))
+          makeSelect('Radio de superficies', 'radius', appearance.radius || 'md', labelled(['xs','sm','md','lg','xl','pill'], RADIUS_LABELS), (v) => saveGlobal('radius', v))
         );
         makeSection('Materia y respuesta');
         controls.append(
-          makeSelect('Material de superficie', 'material', prefs.materials?.surfaceMaterial || 'smoked-glass', MATERIALS().map((v) => ({value:v,label:v})), (v) => saveGlobal('material', v)),
-          makeSelect('Geometría de control', 'shape', prefs.materials?.buttonShape || 'squircle', SHAPES().map((v) => ({value:v,label:v})), (v) => saveGlobal('shape', v)),
-          makeSelect('Tipografía', 'font', prefs.appearance?.fontFamily || fontSelect?.value || 'system', [{value:'system',label:'Sistema'},{value:'rounded',label:'Redondeada'},{value:'serif',label:'Serif'}], (v) => saveGlobal('font', v)),
+          makeSelect('Material de superficie', 'material', prefs.materials?.surfaceMaterial || 'smoked-glass', materialOptions(), (v) => saveGlobal('material', v)),
+          makeSelect('Geometría de control', 'shape', prefs.materials?.buttonShape || 'squircle', shapeOptions(), (v) => saveGlobal('shape', v)),
+          makeSelect('Tipografía', 'font', prefs.appearance?.fontFamily || fontSelect?.value || 'system', [{value:'system',label:'Sistema'},{value:'rounded',label:'Redondeada'},{value:'serif',label:'Clásica'}], (v) => saveGlobal('font', v)),
           makeSelect('Escala de texto', 'textScale', prefs.appearance?.textScale || scaleSelect?.value || 'normal', [{value:'normal',label:'Normal'},{value:'large',label:'Grande'}], (v) => saveGlobal('textScale', v)),
           makeSelect('Biblioteca de iconos', 'iconPack', Axx.icons?.getPack?.() || 'axx', [{value:'axx',label:'AXX'},{value:'lucide',label:'Lucide'}], (v) => saveGlobal('iconPack', v)),
-          makeSelect('Movimiento', 'motion', prefs.motion?.preset || 'spring', Object.keys(Axx.motionStudio?.PRESETS || {}).map((v) => ({value:v,label:v})), (v) => saveGlobal('motion', v)),
+          makeSelect('Movimiento', 'motion', prefs.motion?.preset || 'spring', motionOptions(), (v) => saveGlobal('motion', v)),
           makeRange('Iluminación', 'light', prefs.appearance?.illumination ?? 48, 0, 100, 1, '%', (v) => saveGlobal('light', v)),
           makeRange('Opacidad de widgets', 'opacity', Number(prefs.appearance?.opacity ?? root.document.getElementById('axx-widget-opacity')?.value ?? 96), 40, 100, 1, '%', (v) => saveGlobal('opacity', v)),
           makeRange('Radio del menú radial', 'radial', prefs.radial?.radius || 96, 56, 180, 2, ' px', (v) => saveGlobal('radial', v))
@@ -440,9 +448,9 @@
         makeSection(activeSurface.title);
         const values = readSurface();
         controls.append(
-          makeSelect('Material', 'material', values.material || 'smoked-glass', MATERIALS().map((v) => ({value:v,label:v})), (v) => patchSurface({material:v})),
-          makeColor('Acento local', 'accent', values.accent || appearance.accent || '#b9d1c0', (v) => patchSurface({accent:v})),
-          makeSelect('Tipografía', 'fontFamily', values.fontFamily || 'system', [{value:'system',label:'Sistema'},{value:'rounded',label:'Redondeada'},{value:'serif',label:'Serif'}], (v) => patchSurface({fontFamily:v})),
+          makeSelect('Material', 'material', values.material || 'smoked-glass', materialOptions(), (v) => patchSurface({material:v})),
+          makeColor('Acento local', 'accent', values.accent || appearance.accent || '#b0baf0', (v) => patchSurface({accent:v})),
+          makeSelect('Tipografía', 'fontFamily', values.fontFamily || 'system', [{value:'system',label:'Sistema'},{value:'rounded',label:'Redondeada'},{value:'serif',label:'Clásica'}], (v) => patchSurface({fontFamily:v})),
           makeRange('Iluminación', 'light', values.light ?? 48, 0, 100, 1, '%', (v) => patchSurface({light:v})),
           makeRange('Opacidad', 'opacity', Math.round((values.opacity ?? .94) * 100), 40, 100, 1, '%', (v) => patchSurface({opacity:v/100})),
           makeRange('Radio de superficie', 'radius', Number(values.radius) || 24, 8, 40, 1, ' px', (v) => patchSurface({radius:v})),
@@ -450,17 +458,17 @@
           makeRange('Alto de vista', 'height', values.height || 650, 360, 820, 10, ' px', (v) => patchSurface({height:v})),
           makeRange('Posición horizontal', 'offsetX', values.offsetX || 0, -80, 80, 1, ' px', (v) => patchSurface({offsetX:v})),
           makeRange('Posición vertical', 'offsetY', values.offsetY || 0, -80, 80, 1, ' px', (v) => patchSurface({offsetY:v})),
-          makeSelect('Movimiento', 'motion', values.motion || Axx.prefs.get('motion.preset') || 'spring', Object.keys(Axx.motionStudio?.PRESETS || {}).map((v) => ({value:v,label:v})), (v) => patchSurface({motion:v}))
+          makeSelect('Movimiento', 'motion', values.motion || Axx.prefs.get('motion.preset') || 'spring', motionOptions(), (v) => patchSurface({motion:v}))
         );
       } else {
         if (!selected || !selectedSelector) { controls.textContent = 'Selecciona directamente un elemento dentro del canvas.'; return; }
         const values = readComponent();
         makeSection('Elemento seleccionado');
         controls.append(
-          makeSelect('Material', 'material', values.material || 'smoked-glass', MATERIALS().map((v) => ({value:v,label:v})), (v) => patchComponent({material:v})),
-          makeSelect('Forma', 'shape', values.shape || 'squircle', SHAPES().map((v) => ({value:v,label:v})), (v) => patchComponent({shape:v}), !selected.matches('button,[role="button"]')),
-          makeColor('Color de texto', 'color', values.color || appearance.accent || '#b9d1c0', (v) => patchComponent({color:v})),
-          makeSelect('Tipografía', 'fontFamily', values.fontFamily || 'system', [{value:'system',label:'Sistema'},{value:'rounded',label:'Redondeada'},{value:'serif',label:'Serif'}], (v) => patchComponent({fontFamily:v})),
+          makeSelect('Material', 'material', values.material || 'smoked-glass', materialOptions(), (v) => patchComponent({material:v})),
+          makeSelect('Forma', 'shape', values.shape || 'squircle', shapeOptions(), (v) => patchComponent({shape:v}), !selected.matches('button,[role="button"]')),
+          makeColor('Color de texto', 'color', values.color || appearance.accent || '#b0baf0', (v) => patchComponent({color:v})),
+          makeSelect('Tipografía', 'fontFamily', values.fontFamily || 'system', [{value:'system',label:'Sistema'},{value:'rounded',label:'Redondeada'},{value:'serif',label:'Clásica'}], (v) => patchComponent({fontFamily:v})),
           makeRange('Tamaño del control', 'size', values.size || 44, 32, 80, 1, ' px', (v) => patchComponent({size:v}), !selected.matches('button,[role="button"]')),
           makeRange('Radio', 'radius', values.radius || 16, 4, 40, 1, ' px', (v) => patchComponent({radius:v})),
           makeRange('Tamaño de texto', 'fontSize', values.fontSize || 14, 9, 28, 1, ' px', (v) => patchComponent({fontSize:v})),

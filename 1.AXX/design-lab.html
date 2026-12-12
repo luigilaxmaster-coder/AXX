@@ -8,13 +8,13 @@
   <style id="axx-design-lab-styles">
     #axx-design-lab-modal {
       --dl-ink: var(--ink, var(--axx-ink, #edf1ee));
-      --dl-muted: var(--secondary, var(--axx-ink-soft, #bac4bd));
-      --dl-quiet: var(--quiet, var(--axx-ink-quiet, #84918a));
+      --dl-muted: var(--secondary, var(--axx-ink-soft, #bdc3d6));
+      --dl-quiet: var(--quiet, var(--axx-ink-quiet, #898fa4));
       --dl-surface: var(--surface, var(--axx-surface, #181f1e));
       --dl-raised: var(--surface-raised, var(--axx-surface-raised, #222a28));
       --dl-canvas: var(--surface-subtle, var(--axx-surface-sunken, #111716));
       --dl-line: var(--line, var(--axx-line, #d5e5d91a));
-      --dl-accent: var(--accent, var(--axx-accent, #b9d1c0));
+      --dl-accent: var(--accent, var(--axx-accent, #b0baf0));
       position: fixed; inset: 0; z-index: 2147480000;
       display: grid; place-items: center; padding: 20px;
       color: var(--dl-ink); font: 13px/1.45 var(--axx-font, "Segoe UI", system-ui, sans-serif);
@@ -62,13 +62,13 @@
     .dl-preview-empty p { margin: 0; line-height: 1.65; }
     .dl-selection-outline { position: fixed; z-index: 2147480001; pointer-events: none; border: 1px solid var(--dl-accent); border-radius: 7px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--dl-accent) 16%, transparent); display: none; }
     .dl-selection-outline[data-visible="true"] { display: block; }
-    .dl-selection-label { position: absolute; top: -23px; left: -1px; padding: 3px 7px; border-radius: 7px 7px 7px 2px; background: var(--dl-accent); color: #15201a; font: 600 10px/1.2 var(--axx-font, system-ui, sans-serif); white-space: nowrap; }
+    .dl-selection-label { position: absolute; top: -23px; left: -1px; padding: 3px 7px; border-radius: 7px 7px 7px 2px; background: var(--dl-accent); color: var(--axx-on-primary, #1a1d2e); font: 600 10px/1.2 var(--axx-font, system-ui, sans-serif); white-space: nowrap; }
     .dl-inspector-title { margin: 1px 0 4px; font-size: 17px; font-weight: 580; letter-spacing: -.025em; }
     .dl-inspector-subtitle { margin: 0 0 17px; color: var(--dl-muted); font-size: 11px; }
     .dl-scope-tabs { display: grid; grid-template-columns: repeat(3,1fr); padding: 3px; margin-bottom: 18px; border-radius: 12px; background: var(--dl-canvas); }
     .dl-scope-tabs button { min-height: 32px; border: 0; border-radius: 9px; background: transparent; color: var(--dl-muted); font-size: 11px; cursor: pointer; }
     .dl-scope-tabs button[aria-pressed="true"] { background: var(--dl-raised); color: var(--dl-ink); box-shadow: 0 1px 2px #0002; }
-    .dl-controls { display: grid; gap: 14px; }
+    .dl-controls { display: grid; gap: 14px; padding-bottom: 88px; }
     .dl-control { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 7px 12px; color: var(--dl-muted); font-size: 11px; }
     .dl-control > :is(select,input[type="range"],input[type="color"]) { grid-column: 1 / -1; width: 100%; }
     .dl-control select, .dl-control input[type="number"] { min-height: 36px; width: 100%; padding: 0 10px; border: 1px solid var(--dl-line); border-radius: 10px; background: var(--field, var(--dl-canvas)); color: var(--dl-ink); }
@@ -76,9 +76,9 @@
     .dl-control input[type="color"] { height: 34px; padding: 3px; border: 1px solid var(--dl-line); border-radius: 9px; background: var(--field, var(--dl-canvas)); }
     .dl-value { color: var(--dl-ink); font-variant-numeric: tabular-nums; }
     .dl-divider { height: 1px; margin: 17px 0; background: var(--dl-line); }
-    .dl-inspector-actions { position: sticky; bottom: -24px; display: grid; grid-template-columns: 1fr 1.25fr; gap: 7px; margin: 18px -18px -24px; padding: 12px 18px 14px; background: color-mix(in srgb, var(--dl-surface) 94%, transparent); border-top: 1px solid var(--dl-line); backdrop-filter: blur(12px); }
+    .dl-inspector-actions { position: sticky; bottom: 0; z-index: 4; display: grid; grid-template-columns: 1fr 1.25fr; gap: 7px; margin: 18px -18px 0; padding: 12px 18px 14px; background: var(--dl-surface); border-top: 1px solid var(--dl-line); }
     .dl-inspector-actions .dl-tool-button { border: 1px solid var(--dl-line); font-size: 11px; }
-    #dl-apply { background: var(--dl-accent); color: #17201a; font-weight: 650; }
+    #dl-apply { background: var(--dl-accent); color: var(--axx-on-primary, #1a1d2e); font-weight: 650; }
     #dl-rollback { grid-column: 1 / -1; }
     .dl-icon-tools { display: grid; gap: 7px; margin-top: 14px; }
     .dl-icon-tools textarea { width: 100%; min-height: 66px; padding: 9px; border: 1px solid var(--dl-line); border-radius: 10px; resize: vertical; background: var(--field, var(--dl-canvas)); color: var(--dl-ink); font: 11px/1.45 var(--axx-font-mono, monospace) !important; }
@@ -125,8 +125,8 @@
       .dl-inspector-title { font-size: 16px; }
       .dl-inspector-subtitle { margin-bottom: 12px; }
       .dl-scope-tabs { margin-bottom: 14px; }
-      .dl-controls { gap: 12px; }
-      .dl-inspector-actions { bottom: -16px; margin: 14px -16px -16px; padding: 10px 16px 12px; }
+      .dl-controls { gap: 12px; padding-bottom: 92px; }
+    .dl-inspector-actions { bottom: 0; margin: 14px -16px 0; padding: 10px 16px 12px; }
     }
     @media (max-width: 520px) {
       .dl-brand small { display: none; }
@@ -138,7 +138,9 @@
       .dl-canvas-head { font-size: 10px; }
       .dl-inspector { padding: 11px 12px 12px; }
       .dl-control { font-size: 12px; }
-      .dl-inspector-actions { bottom: -12px; margin: 12px -12px -12px; padding: 9px 12px 10px; }
+      .dl-inspector { scroll-padding-bottom: 84px; }
+      .dl-controls { padding-bottom: 100px; }
+      .dl-inspector-actions { bottom: 0; margin: 12px -12px 0; padding: 9px 12px 10px; }
     }
     @media (prefers-reduced-motion: reduce) { #axx-design-lab-modal *, #axx-design-lab-modal *::before, #axx-design-lab-modal *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
   </style>
@@ -194,12 +196,12 @@
         </div>
         <div id="dl-controls" class="dl-controls"></div>
         <div class="dl-divider"></div>
+        <p class="dl-log" id="dl-output" role="status" aria-live="polite">Los cambios se aplican sobre el elemento seleccionado.</p>
         <div class="dl-inspector-actions">
           <button type="button" class="dl-tool-button" id="dl-rollback">Restaurar ámbito</button>
           <button type="button" class="dl-tool-button" id="dl-cancel">Descartar</button>
           <button type="button" class="dl-tool-button" id="dl-apply">Aplicar cambios</button>
         </div>
-        <p class="dl-log" id="dl-output" role="status" aria-live="polite">Los cambios se aplican sobre el elemento seleccionado.</p>
       </aside>
     </div>
     <div class="dl-selection-outline" id="dl-selection-outline" aria-hidden="true"><span class="dl-selection-label" id="dl-selection-label"></span></div>
