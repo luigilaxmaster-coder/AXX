@@ -252,7 +252,7 @@ def main():
             surface_style_diagnostics = {}
             for surface in gui_report['surfaceInventory']:
                 view = surface['view']
-                ui_page.evaluate("view => {const item=Axx.FEATURES.find(feature=>feature.view===view); if(item) Axx.designLab.selectSurface(item)}", view)
+                ui_page.evaluate("id => {const item=Axx.FEATURES.find(feature=>feature.id===id); if(item) Axx.designLab.selectSurface(item)}", surface['id'])
                 ui_page.wait_for_function("view => {const element=document.getElementById(`view-${view}`); return Boolean(element && !element.hidden)}", arg=view, timeout=10000)
                 ui_page.wait_for_timeout(80)
                 if view in ('music', 'voices'):
@@ -272,7 +272,10 @@ def main():
                             borderWidth:style.borderWidth, color:style.color,
                             tokenMatch:style.backgroundColor===expectedBackground && style.backgroundImage==='none' && style.borderWidth==='0px'};
                     }""", view)
-                shot_path = surface_shots / f"{view}-1440x900.png"
+                if surface['id'] in ('acts', 'codestudio'):
+                    studio = 'acts' if surface['id'] == 'acts' else 'code'
+                    ui_page.wait_for_selector(f'#view-agent .axx-{studio}-studio:not([hidden])')
+                shot_path = surface_shots / f"{surface['id']}-1440x900.png"
                 ui_page.screenshot(path=str(shot_path), animations='disabled')
                 captured_views.append(str(shot_path.relative_to(ROOT)))
             ui_page.locator('#dl-cancel').click()

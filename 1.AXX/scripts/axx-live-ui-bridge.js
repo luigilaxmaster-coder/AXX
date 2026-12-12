@@ -9,11 +9,11 @@
 
   const RECIPES = [
     { id: 'obsidian-liquid', label: 'Grafito', theme: 'dark', surface: 'smoked-glass', button: 'optical-glass', shape: 'squircle', accent: '#b0baf0', motion: 'spring' },
-    { id: 'visionos-crystal', label: 'Mineral', theme: 'dark', surface: 'crystal', button: 'crystal', shape: 'circle', accent: '#c7d7cc', motion: 'gentle' },
+    { id: 'visionos-crystal', label: 'Mineral', theme: 'dark', surface: 'crystal', button: 'crystal', shape: 'circle', accent: '#9bcaeb', motion: 'gentle' },
     { id: 'omox-industrial', label: 'Taller', theme: 'dark', surface: 'obsidian', button: 'titanium', shape: 'hexagon', accent: '#d0c8a5', motion: 'snappy' },
-    { id: 'apple-minimal', label: 'Cerámica', theme: 'light', surface: 'frosted', button: 'frosted', shape: 'capsule', accent: '#557a63', motion: 'spring' },
+    { id: 'apple-minimal', label: 'Cerámica', theme: 'light', surface: 'frosted', button: 'frosted', shape: 'capsule', accent: '#505da3', motion: 'spring' },
     { id: 'amethyst-prism', label: 'Ciruela', theme: 'dark', surface: 'smoked-glass', button: 'optical-glass', shape: 'organic', accent: '#c8b3c5', motion: 'spring' },
-    { id: 'performance-focus', label: 'Enfoque', theme: 'dark', surface: 'matte', button: 'outline', shape: 'squircle', accent: '#9fc7ad', motion: 'reduced' },
+    { id: 'performance-focus', label: 'Enfoque', theme: 'dark', surface: 'matte', button: 'outline', shape: 'squircle', accent: '#b7c3d3', motion: 'reduced' },
   ];
 
   let labOverlay = null;
@@ -88,7 +88,8 @@
     const view = feature?.view ? document.getElementById(`view-${feature.view}`) : null;
     const panel = document.getElementById('panel');
     if (!feature || !view || !panel) return false;
-    const surfaceId = `view-${feature.view}`;
+    const surfaceId = 'view-' + (view.querySelector(':scope > .axx-acts-studio:not([hidden])') ? 'acts'
+      : view.querySelector(':scope > .axx-code-studio:not([hidden])') ? 'codestudio' : feature.view);
     if (force || surfaceId !== activeVisualView) clearStoredSurfaceStyles();
     activeVisualView = surfaceId;
     for (const [element, state] of activeVisualTargets) {
@@ -128,7 +129,7 @@
       activeVisualTargets.set(element, { attrs, handle, kind, icon, signature });
     };
 
-    if (['material', 'accent', 'light', 'opacity', 'width', 'height', 'offsetX', 'offsetY', 'radius', 'motion'].some((key) => key in surface)) {
+    if (['material', 'accent', 'light', 'opacity', 'width', 'height', 'offsetX', 'offsetY', 'radius', 'motion', 'fontFamily'].some((key) => key in surface)) {
       applyOne(panel, surface, `axx-surface-${feature.view}`);
     }
     for (const [selector, values] of Object.entries(surface.components || {})) {
@@ -139,6 +140,13 @@
 
   function applyRecipe(recipeId) {
     const r = RECIPES.find((x) => x.id === recipeId) || RECIPES[0];
+    if (Axx.designLabPreview && Axx.prefs?.hasTransaction) {
+      // One history entry for the entire recipe. No legacy key changes before Apply.
+      Axx.prefs.set('materials', { ...Axx.prefs.get('materials'), surfaceMaterial: r.surface, buttonMaterial: r.button, buttonShape: r.shape });
+      Axx.prefs.set('appearance', { ...Axx.prefs.get('appearance'), theme: r.theme, accent: r.accent }, { recordHistory: false });
+      Axx.prefs.set('motion.preset', r.motion, { recordHistory: false });
+      return;
+    }
     activeRecipeId = r.id;
     Axx.prefs?.set?.('materials', { surfaceMaterial: r.surface, buttonMaterial: r.button, buttonShape: r.shape });
     Axx.appearance?.set?.({ theme: r.theme, accent: r.accent });
@@ -153,6 +161,7 @@
     const c = Axx.companion;
     return {
       panel,
+      focus: document.activeElement,
       parent: panel.parentNode,
       next: panel.nextSibling,
       hidden: panel.hidden,
@@ -194,6 +203,8 @@
     labPromise = null;
     applyLiveSurfaceMaterial();
     applySavedSurfaceStyles(true);
+    Axx.resident?.schedule?.();
+    state.focus?.focus?.({ preventScroll: true });
   }
 
   async function loadDesignLab() {
@@ -226,11 +237,22 @@
     const panel = document.getElementById('panel');
     if (!panel) throw new Error('No existe el panel AXX para previsualizar');
     labPanelState = capturePanelState(panel);
+    clearStoredSurfaceStyles();
     Axx.designLabModule.mount(labOverlay, { panel, onClose: restorePanelState });
     document.addEventListener('keydown', onLabKeyDown, true);
+    labOverlay.querySelector('#dl-filter')?.focus({ preventScroll: true });
+    Axx.resident?.schedule?.();
   }
 
   function onLabKeyDown(event) {
+    if (event.key === 'Tab' && labOverlay?.isConnected) {
+      const items = Array.from(labOverlay.querySelectorAll('button,input,textarea,select,a[href],[tabindex]'))
+        .filter(el => el.tabIndex >= 0 && !el.disabled && !el.closest('[inert]') && el.getClientRects().length);
+      if (items.length && (event.shiftKey ? items[0] : items.at(-1)) === document.activeElement) {
+        event.preventDefault();
+        (event.shiftKey ? items.at(-1) : items[0]).focus();
+      }
+    }
     if (event.key === 'Escape' && labOverlay?.isConnected) {
       event.preventDefault(); event.stopImmediatePropagation();
       document.removeEventListener('keydown', onLabKeyDown, true);
@@ -256,24 +278,25 @@
       if (host.querySelector('.axx-live-studio-card')) continue;
       const card = document.createElement('section');
       card.className = 'axx-live-studio-card';
-      card.setAttribute('data-material', 'smoked-glass');
+      card.setAttribute('aria-label', 'Personalización visual');
       const recipeBtns = RECIPES.map((r) =>
         `<button type="button" class="axx-chip" data-live-recipe="${r.id}" aria-pressed="${r.id === activeRecipeId}">${r.label}</button>`
       ).join('');
       card.innerHTML =
         '<div class="axx-live-studio-head">' +
           '<div>' +
-            '<span class="axx-badge" data-tone="accent">PERSONALIZACIÓN VISUAL</span>' +
-            '<h3>AXX Design Lab &amp; Optical Studio</h3>' +
-            '<p>Ajusta las superficies reales de AXX con sus preferencias visuales existentes.</p>' +
+            '<h3>Design Lab</h3>' +
+            '<p>Elige una combinación o edita cada elemento.</p>' +
           '</div>' +
-          '<button type="button" class="axx-chip axx-live-lab-cta" aria-selected="true">Abrir Design Lab</button>' +
+          '<button type="button" class="axx-chip axx-live-lab-cta">Abrir Design Lab</button>' +
         '</div>' +
         `<div class="axx-live-recipe-row">${recipeBtns}</div>`;
 
       host.prepend(card);
       card.querySelector('.axx-live-lab-cta')?.addEventListener('click', openDesignLab);
       card.querySelectorAll('[data-live-recipe]').forEach((b) => {
+        const recipe = RECIPES.find(item => item.id === b.dataset.liveRecipe);
+        b.style.setProperty('--recipe-accent', recipe.accent);
         b.addEventListener('click', () => applyRecipe(b.dataset.liveRecipe));
       });
     }
@@ -285,8 +308,8 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'axx-chip axx-panel-lab-btn';
-    btn.title = 'Abrir AXX Design Lab Master (Ctrl+Alt+D)';
-    btn.setAttribute('aria-label', 'Abrir AXX Design Lab Master');
+    btn.title = 'Abrir AXX Design Lab (Ctrl+Alt+D)';
+    btn.setAttribute('aria-label', 'Abrir AXX Design Lab');
     btn.textContent = '✦ Design Lab';
     btn.addEventListener('click', (e) => { e.stopPropagation(); openDesignLab(); });
 
@@ -374,6 +397,9 @@
     if (panel && typeof MutationObserver !== 'undefined') {
       const visualObserver = new MutationObserver(() => applySavedSurfaceStyles());
       visualObserver.observe(panel, { childList: true, subtree: true });
+      for (const studio of panel.querySelectorAll('.axx-code-studio,.axx-acts-studio')) {
+        visualObserver.observe(studio, { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true });
+      }
     }
     applySavedSurfaceStyles(true);
 
@@ -384,7 +410,7 @@
       }
     });
 
-    // Global shortcut Ctrl+Alt+D opens AXX Design Lab Master anywhere
+    // Global shortcut Ctrl+Alt+D opens AXX Design Lab anywhere
     document.addEventListener('keydown', (ev) => {
       if (ev.ctrlKey && ev.altKey && ev.key.toLowerCase() === 'd') {
         ev.preventDefault();

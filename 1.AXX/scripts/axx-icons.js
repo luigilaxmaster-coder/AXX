@@ -45,10 +45,10 @@
     if (typeof rawSvg !== 'string' || !rawSvg.trim()) {
       throw new Error('SVG vacío');
     }
-    if (rawSvg.length > MAX_SVG_BYTES) {
+    if (new TextEncoder().encode(rawSvg).length > MAX_SVG_BYTES) {
       throw new Error('SVG excede el tamaño máximo permitido (16 KB)');
     }
-    if (FORBIDDEN_RE.test(rawSvg)) {
+    if (/<!|<\?/.test(rawSvg) || FORBIDDEN_RE.test(rawSvg.replace(/\sxmlns=["']http:\/\/www\.w3\.org\/2000\/svg["']/g, ''))) {
       throw new Error('SVG rechazado: contiene script, evento inline o referencia externa');
     }
     if (typeof DOMParser !== 'undefined') {
@@ -78,6 +78,7 @@
   function importCustomSvg(rawSvg) {
     const cleanInner = sanitizeSvg(rawSvg);
     const id = 'user:' + shortHash(cleanInner);
+    validateCustom(id, cleanInner);
     registry.set(id, cleanInner);
     const custom = Object.assign({}, Axx.prefs?.get?.('icons.custom') || {});
     custom[id] = cleanInner;
@@ -100,9 +101,12 @@
     return true;
   }
 
+  let packRequest = 0;
   async function setPack(packName, options = {}) {
     if (!['axx', 'lucide'].includes(packName)) throw new Error('Pack de iconos no disponible');
+    const request = ++packRequest;
     if (packName === 'lucide') await loadPack(packName);
+    if (request !== packRequest) return selectedPack;
     selectedPack = packName;
     if (options.persist !== false) Axx.prefs?.set?.('icons.pack', packName);
     return selectedPack;
@@ -131,15 +135,29 @@
   }
 
   // Hydrate previously imported user icons lazily from Axx.prefs
-  const savedCustom = Axx.prefs?.get?.('icons.custom');
-  if (savedCustom && typeof savedCustom === 'object') {
-    for (const [id, inner] of Object.entries(savedCustom)) {
-      if (id.startsWith('user:') && typeof inner === 'string') registry.set(id, inner);
+  function validateCustom(id, inner) {
+    if (typeof inner !== 'string' || id !== 'user:' + shortHash(inner) || typeof DOMParser === 'undefined') {
+      throw new Error('Identificador de icono no válido');
     }
+    return sanitizeSvg('<svg>' + inner + '</svg>');
   }
 
+  function syncCustom() {
+    const saved = Axx.prefs?.get?.('icons.custom') || {};
+    for (const id of registry.keys()) if (id.startsWith('user:') && !Object.hasOwn(saved, id)) registry.delete(id);
+    for (const [id, inner] of Object.entries(saved)) {
+      if (!id.startsWith('user:') || registry.get(id) === inner) continue;
+      try { registry.set(id, validateCustom(id, inner)); }
+      catch (_) { registry.delete(id); }
+    }
+  }
+  syncCustom();
+  Axx.prefs?.subscribe?.((path) => {
+    if (['*', 'icons', 'icons.custom'].includes(path)) syncCustom();
+  });
+
   return {
-    sanitizeSvg,
+    sanitizeSvg, validateCustom,
     importCustomSvg,
     loadPack,
     setPack,

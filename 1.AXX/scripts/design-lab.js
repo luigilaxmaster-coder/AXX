@@ -34,13 +34,24 @@
     const outline = byId('dl-selection-outline');
     const label = byId('dl-selection-label');
     const empty = byId('dl-preview-empty');
+    const studioView = root.document.getElementById('view-agent');
+    const studios = [
+      ['acts', 'axx-acts-active', studioView?.querySelector('.axx-acts-studio')],
+      ['codestudio', 'axx-code-active', studioView?.querySelector('.axx-code-studio')],
+    ].filter(([, , node]) => node).map(([id, cls, node]) => ({
+      id, cls, node, hidden: node.hidden, active: studioView.classList.contains(cls),
+    }));
+    const panelLayout = new Map(['left','top','width','height','max-height','min-width','min-height','transform'].map(key =>
+      [key, [panel.style.getPropertyValue(key), panel.style.getPropertyPriority(key)]]));
     const handles = new Map();
     const iconSnapshots = new Map();
     const visualTargets = new Map();
     const rootStyleKeys = ['--interface-font', '--interface-scale', '--widget-opacity', '--axx-light-intensity', '--axx-glass-blur', '--axx-dur-base', '--axx-ease-out', '--axx-accent', '--accent'];
     const rootStyleSnapshot = new Map(rootStyleKeys.map((key) => [key, root.document.documentElement.style.getPropertyValue(key)]));
     const originalPanelMaterial = panel?.getAttribute('data-axx-preview-material') ?? null;
-    let activeFeature = null;
+    let closed = false;
+    let importRequest = 0;
+    let gesture = null;
     let activeSurface = null;
     let selected = null;
     let selectedSelector = null;
@@ -54,7 +65,8 @@
       const headerStatus = byId('dl-status');
       if (headerStatus) headerStatus.textContent = activeSurface?.title || 'AXX · Personalización visual';
     };
-    const surfaceKey = () => activeSurface ? `view-${activeSurface.view}` : '';
+    const routeKey = feature => studios.some(studio => studio.id === feature.id) ? feature.id : feature.view;
+    const surfaceKey = () => activeSurface ? 'view-' + routeKey(activeSurface) : '';
     const liveView = () => activeSurface && root.document.getElementById(`view-${activeSurface.view}`);
     const readSurface = () => Axx.contextualProfiles?.resolveSurface?.(surfaceKey()) || {};
     const readComponent = () => Axx.contextualProfiles?.resolveComponent?.(surfaceKey(), selectedSelector) || {};
@@ -71,6 +83,7 @@
         density: surface.density || appearance.density || profile.density || 'comfortable',
         motion: surface.motion || basePrefs.motion?.preset || profile.motion || 'spring',
         radius: surface.radius || appearance.radius || 'md',
+        fontFamily: surface.fontFamily || basePrefs.appearance.fontFamily,
         accent: surface.accent,
         light: surface.light,
         opacity: surface.opacity,
@@ -84,7 +97,7 @@
 
     function rememberVisualTarget(element) {
       if (!element || visualTargets.has(element)) return;
-      visualTargets.set(element, new Map(['data-shape', 'data-material', 'data-axx-preview-material', 'data-axx-personal-material'].map((key) => [key, element.hasAttribute(key) ? element.getAttribute(key) : null])));
+      visualTargets.set(element, new Map(['data-shape', 'data-material', 'data-material-level', 'data-optics', 'data-axx-preview-material', 'data-axx-personal-material'].map((key) => [key, element.hasAttribute(key) ? element.getAttribute(key) : null])));
     }
 
     function applyVisual(element, values) {
@@ -114,9 +127,15 @@
 
     function previewAppearance(sourcePrefs = Axx.prefs.get(), appearanceValues = sourcePrefs.appearance || {}) {
       const values = { ...(sourcePrefs.appearance || {}), ...(appearanceValues || {}) };
+      const explicitAccent = values.accent !== basePrefs.appearance.accent && !compare;
+      if (!baseAppearancePreviewing) Axx.appearance?.cancel?.();
+      for (const [key, value] of rootStyleSnapshot) {
+        if (value) root.document.documentElement.style.setProperty(key, value);
+        else root.document.documentElement.style.removeProperty(key);
+      }
       Axx.appearance?.preview?.({
         theme: values.theme || baseAppearance.theme || 'dark',
-        accent: values.accent || baseAppearance.accent || '#b0baf0',
+        ...(explicitAccent ? { accent: values.accent } : {}),
         density: values.density || baseAppearance.density || 'comfortable',
         radius: values.radius || baseAppearance.radius || 'md',
       });
@@ -133,7 +152,7 @@
       Axx.liveUiBridge?.applyLiveSurfaceMaterial?.(
         sourcePrefs.materials?.surfaceMaterial || basePrefs.materials?.surfaceMaterial,
         sourcePrefs.materials?.buttonShape || basePrefs.materials?.buttonShape,
-        values.accent || baseAppearance.accent,
+        Axx.interfaceTheme?.accent || baseAppearance.accent,
       );
     }
 
@@ -157,8 +176,8 @@
       return (Axx.FEATURES || []).filter((feature) => {
         if (!feature?.id || !feature.view || ['focusNow', 'tour', 'reach', 'studio'].includes(feature.id)) return false;
         const id = `view-${feature.view}`;
-        if (!root.document.getElementById(id) || seen.has(feature.view)) return false;
-        seen.add(feature.view);
+        if (!root.document.getElementById(id) || seen.has(routeKey(feature))) return false;
+        seen.add(routeKey(feature));
         return true;
       });
     }
@@ -171,7 +190,7 @@
     }
 
     function makeSelect(labelText, key, value, optionsList, onChange, disabled = false) {
-      const wrap = root.document.createElement('label');
+      const wrap = root.document.createElement(scope === 'global' ? 'label' : 'div');
       wrap.className = 'dl-control';
       const title = root.document.createElement('span'); title.textContent = labelText;
       const select = root.document.createElement('select'); select.dataset.setting = key; select.disabled = disabled;
@@ -183,22 +202,57 @@
     }
 
     function makeRange(labelText, key, value, min, max, step, suffix, onInput, disabled = false) {
-      const wrap = root.document.createElement('label'); wrap.className = 'dl-control';
+      const wrap = root.document.createElement(scope === 'global' ? 'label' : 'div'); wrap.className = 'dl-control';
       const title = root.document.createElement('span'); title.textContent = labelText;
       const readout = root.document.createElement('output'); readout.className = 'dl-value';
       const input = root.document.createElement('input'); input.type = 'range'; input.min = min; input.max = max; input.step = step; input.value = Number(value ?? min); input.dataset.setting = key; input.disabled = disabled;
       const set = () => { readout.value = `${input.value}${suffix}`; readout.textContent = readout.value; onInput(Number(input.value)); };
+      input.addEventListener('pointerdown', () => { gesture = { recorded: false }; });
+      const finish = () => { gesture = null; };
+      for (const type of ['change', 'pointercancel', 'blur', 'pointerup']) input.addEventListener(type, finish);
       input.addEventListener('input', set);
       wrap.append(title, readout, input); readout.value = `${input.value}${suffix}`; readout.textContent = readout.value;
       return wrap;
     }
 
     function makeColor(labelText, key, value, onInput, disabled = false) {
-      const wrap = root.document.createElement('label'); wrap.className = 'dl-control';
+      const wrap = root.document.createElement('div'); wrap.className = 'dl-control dl-color';
       const title = root.document.createElement('span'); title.textContent = labelText;
-      const input = root.document.createElement('input'); input.type = 'color'; input.value = HEX.test(String(value || '')) ? value : '#b0baf0'; input.dataset.setting = key; input.disabled = disabled;
-      input.addEventListener('input', () => onInput(input.value));
-      wrap.append(title, input); return wrap;
+      const input = root.document.createElement('input');
+      input.type = 'color'; input.dataset.setting = key; input.disabled = disabled;
+      input.setAttribute('aria-label', labelText);
+      const hex = root.document.createElement('input');
+      hex.type = 'text'; hex.maxLength = 7; hex.spellcheck = false;
+      hex.setAttribute('aria-label', labelText + ' hexadecimal');
+      hex.pattern = '#?[0-9a-fA-F]{6}';
+      const swatches = root.document.createElement('div');
+      swatches.className = 'dl-colors';
+      function paint(color) {
+        input.value = color;
+        hex.value = color.toUpperCase();
+        for (const swatch of swatches.children) swatch.setAttribute('aria-pressed', String(swatch.dataset.color === input.value));
+      }
+      const theme = Axx.interfaceTheme?.value || 'dark';
+      for (const palette of Axx.interfaceTheme?.presets || []) {
+        const button = root.document.createElement('button');
+        const color = palette[theme].icons;
+        button.type = 'button'; button.title = palette.label + ' · ' + color.toUpperCase();
+        button.setAttribute('aria-label', labelText + ' · ' + palette.label);
+        button.dataset.color = color;
+        button.style.setProperty('--swatch', color);
+        button.addEventListener('click', () => { paint(color); onInput(color); });
+        swatches.append(button);
+      }
+      paint(HEX.test(value) ? value : '#b0baf0');
+      input.addEventListener('input', () => { paint(input.value); onInput(input.value); });
+      hex.addEventListener('change', () => {
+        const next = '#' + hex.value.trim().replace(/^#/, '');
+        if (HEX.test(next)) { paint(next); onInput(input.value); }
+        else { paint(input.value); status('El color necesita seis dígitos hexadecimales.'); }
+      });
+      hex.addEventListener('keydown', (event) => { if (event.key === 'Enter') hex.blur(); });
+      wrap.append(title, input, hex, swatches);
+      return wrap;
     }
 
     function makeSection(title) {
@@ -206,7 +260,10 @@
     }
 
     function setPrefs(path, value, recordHistory = true) {
-      Axx.prefs.set(path, value, recordHistory ? undefined : { recordHistory: false });
+      if (gesture?.recorded) recordHistory = false;
+      Axx.prefs.set(path, value, { recordHistory });
+      if (gesture) gesture.recorded = true;
+      syncHistory();
     }
 
     function patchSurface(patch) {
@@ -214,6 +271,7 @@
       const current = Axx.prefs.get(`surfaces.${key}`) || {};
       setPrefs(`surfaces.${key}`, { ...current, ...patch });
       applySurface();
+      markOverrides();
     }
 
     function patchComponent(patch) {
@@ -222,7 +280,8 @@
       const components = { ...(current.components || {}), [selectedSelector]: { ...(current.components?.[selectedSelector] || {}), ...patch } };
       setPrefs(`surfaces.${key}`, { ...current, components });
       if (['material','shape','light','color'].some((name) => name in patch)) applySelectedMaterial();
-      else applyComponent(selected, readComponent());
+      else applyComponent(selected, components[selectedSelector]);
+      markOverrides();
     }
 
     function setExistingControl(id, value, eventName = 'change') {
@@ -237,16 +296,25 @@
       if (!feature || !panel) return;
       disposeHandles();
       restoreVisualTargets();
-      activeFeature = feature;
       activeSurface = feature;
       if (scope === 'component') scope = 'surface';
       selected = null; selectedSelector = null; selectedLabel = '';
       try { Axx.companion.openFeature(feature.id); }
       catch (error) { status(`No se pudo abrir ${feature.title}: ${error.message}`); return; }
+      // Reveal only existing studio DOM. Opening its service-backed entry
+      // here would fetch projects or close another studio's unsaved editor.
+      if (feature.view === 'agent') {
+        for (const studio of studios) {
+          studio.node.hidden = feature.id !== studio.id;
+          studioView.classList.toggle(studio.cls, !studio.node.hidden);
+        }
+        Axx.syncStudioTitle?.();
+      }
+      for (const key of panelLayout.keys()) panel.style.removeProperty(key);
       if (empty) empty.hidden = true;
       if (panel.parentElement !== slot) slot.append(panel);
       panel.classList.add('dl-preview-inert');
-      renderSurfaces();
+      if (!surfaces.childElementCount) renderSurfaces();
       byId('dl-surface-title').textContent = feature.title;
       byId('dl-selection-hint').textContent = 'Vista real · acciones pausadas mientras editas';
       applySurface();
@@ -256,29 +324,55 @@
     }
 
     function renderSurfaces() {
-      surfaces.replaceChildren();
+      const fold = (text) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+      const query = fold(byId('dl-filter').value.trim());
+      const groups = new Map();
+      const categories = {
+        actions: ['Herramientas', 'acts'], settings: ['Preferencias', 'settings'],
+        matter: ['Aspecto', 'magicpen'], focus: ['Concentración', 'timer'], states: ['Estados', 'ai'],
+      };
       for (const feature of safeSurfaces()) {
-        const button = root.document.createElement('button'); button.type = 'button'; button.className = 'dl-surface-item';
-        button.dataset.feature = feature.id;
-        button.dataset.view = feature.view;
-        button.setAttribute('aria-current', String(feature.view === activeSurface?.view));
-        const iconIds = icons();
-        const iconId = iconIds.includes(`axx:${feature.id}`) ? `axx:${feature.id}` : iconIds.includes(`axx:${feature.view}`) ? `axx:${feature.view}` : null;
-        const iconHolder = root.document.createElement('span');
-        if (iconId) iconHolder.innerHTML = Axx.icons.renderSvg(iconId, 16);
-        const text = root.document.createElement('span'); text.textContent = feature.title;
-        button.append(iconHolder, text); button.addEventListener('click', () => selectSurface(feature)); surfaces.append(button);
+        const group = Object.hasOwn(categories, feature.family) ? feature.family : 'actions';
+        if (!fold(feature.title + ' ' + categories[group][0]).includes(query)) continue;
+        if (!groups.has(group)) groups.set(group, []);
+        groups.get(group).push(feature);
       }
+      surfaces.replaceChildren();
+      for (const [group, items] of groups) {
+        const [title, icon] = categories[group];
+        const heading = root.document.createElement('h3');
+        heading.innerHTML = Axx.icons.renderSvg('axx:' + icon, 16);
+        heading.append(title);
+        surfaces.append(heading);
+        for (const feature of items) {
+          const button = root.document.createElement('button');
+          button.type = 'button'; button.className = 'dl-surface-item';
+          button.dataset.feature = feature.id;
+          button.dataset.view = feature.view;
+          button.setAttribute('aria-current', feature.id === activeSurface?.id ? 'page' : 'false');
+          button.textContent = feature.title;
+          button.addEventListener('click', () => selectSurface(feature));
+          surfaces.append(button);
+        }
+      }
+      if (!query) surfaces.querySelector('[aria-current="page"]')?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+      if (!groups.size) surfaces.textContent = 'Sin coincidencias';
     }
 
     function selectorFor(element) {
       if (!element || !activeSurface) return null;
-      if (element.id) return `#${root.CSS?.escape ? root.CSS.escape(element.id) : element.id}`;
       const view = liveView(); if (!view?.contains(element)) return null;
+      if (/^[a-zA-Z_][\w-]*$/.test(element.id)) return '#' + element.id;
+      for (const key of ['action','view','feature','tab','setting','scope','preset','code','sub','p7-tab','live-recipe']) {
+        const value = element.getAttribute('data-' + key);
+        if (!value || !/^[\w-]+$/.test(value)) continue;
+        const selector = element.localName + '[data-' + key + '="' + value + '"]';
+        if (view.querySelectorAll(selector).length === 1) return '#' + view.id + ' ' + selector;
+      }
       const parts = [];
       for (let node = element; node && node !== view; node = node.parentElement) {
         const tag = node.tagName.toLowerCase();
-        const classes = Array.from(node.classList || []).filter((name) => /^[a-zA-Z_-][\w-]*$/.test(name)).slice(0, 2).map((name) => `.${name}`).join('');
+        const classes = Array.from(node.classList || []).filter((name) => !/^(active|selected|open|is-|has-)/.test(name) && /^[a-zA-Z_-][\w-]*$/.test(name)).slice(0, 2).map((name) => `.${name}`).join('');
         const peers = node.parentElement ? Array.from(node.parentElement.children).filter((peer) => peer.tagName === node.tagName) : [];
         const nth = peers.length > 1 ? `:nth-of-type(${peers.indexOf(node) + 1})` : '';
         parts.unshift(`${tag}${classes}${nth}`);
@@ -310,9 +404,16 @@
     function updateOutline(element) {
       if (!element || !panel.contains(element) || !modal.contains(panel)) { outline.dataset.visible = 'false'; return; }
       const rect = element.getBoundingClientRect();
-      if (!rect.width || !rect.height) { outline.dataset.visible = 'false'; return; }
-      outline.style.left = `${Math.round(rect.left)}px`; outline.style.top = `${Math.round(rect.top)}px`;
-      outline.style.width = `${Math.round(rect.width)}px`; outline.style.height = `${Math.round(rect.height)}px`;
+      const canvas = byId('dl-preview-area').getBoundingClientRect();
+      const bounds = panel.getBoundingClientRect();
+      const left = Math.max(rect.left, canvas.left, bounds.left);
+      const top = Math.max(rect.top, canvas.top, bounds.top);
+      const width = Math.min(rect.right, canvas.right, bounds.right) - left;
+      const height = Math.min(rect.bottom, canvas.bottom, bounds.bottom) - top;
+      if (width < 1 || height < 1) { outline.dataset.visible = 'false'; return; }
+      Object.assign(outline.style, { left: left + 'px', top: top + 'px', width: width + 'px', height: height + 'px' });
+      label.hidden = top - canvas.top < 26 || canvas.right - left < 60;
+      label.style.maxWidth = Math.max(0, canvas.right - left - 6) + 'px';
       label.textContent = describe(element); outline.dataset.visible = 'true';
     }
 
@@ -335,7 +436,7 @@
       const source = compare ? basePrefs : Axx.prefs.get();
       const surface = source.surfaces?.[surfaceKey()] || {};
       for (const [selector, values] of Object.entries(surface.components || {})) {
-        try { const element = root.document.querySelector(selector); if (element && panel.contains(element)) applyComponent(element, values); } catch (_) { /* stale selector is ignored */ }
+        try { const element = root.document.querySelector(selector); if (element && liveView()?.contains(element)) applyComponent(element, values); } catch (_) { /* stale selector is ignored */ }
       }
     }
 
@@ -343,10 +444,10 @@
       if (!activeSurface || !panel) return;
       const resolved = compare ? resolveBaseSurface() : readSurface();
       const radii = { xs: 8, sm: 12, md: 16, lg: 24, xl: 32, pill: 40 };
-      applyVisual(panel, { ...resolved, radius: Number(resolved.radius) || radii[resolved.radius] || 24 });
-      panel.dataset.axxPreviewMaterial = resolved.material || '';
       const source = compare ? basePrefs : Axx.prefs.get();
       const surfaceValues = source.surfaces?.[surfaceKey()] || {};
+      applyVisual(panel, { ...surfaceValues, radius: Number(resolved.radius) || radii[resolved.radius] || 24 });
+      panel.dataset.axxPreviewMaterial = resolved.material || '';
       const materialPatch = {};
       const surfaceTint = Object.prototype.hasOwnProperty.call(surfaceValues, 'accent') ? hexRgb(surfaceValues.accent) : null;
       if (surfaceTint) materialPatch.tint = surfaceTint;
@@ -357,7 +458,7 @@
         try { handle = Axx.materials.create({ element: panel, ownerId: 'design-lab-preview-surface', material: resolved.material, level: 'glass', radius: 24, patch: hasMaterialPatch ? materialPatch : null }); handles.set(panel, handle); } catch (_) {}
       }
       if (handle && resolved.material) Axx.materials?.update?.(handle, { material: resolved.material, ...(hasMaterialPatch ? { patch: materialPatch } : {}) });
-      for (const button of modal.querySelectorAll('.dl-surface-item')) button.setAttribute('aria-current', String(button.dataset.view === activeSurface.view));
+      for (const button of modal.querySelectorAll('.dl-surface-item')) button.setAttribute('aria-current', button.dataset.feature === activeSurface.id ? 'page' : 'false');
       updateOutline(selected);
     }
 
@@ -374,8 +475,9 @@
       let target = element;
       if (!target.matches('button,input,select,textarea,a,[role="button"],[data-material],section,article,header,nav,[tabindex]')) target = target.closest('button,input,select,textarea,a,[role="button"],[data-material],section,article,header,nav,[tabindex]') || target;
       if (target === panel || target.matches('#panel .panel-view')) target = target.matches('.panel-view') ? target : target.querySelector('.panel-view:not([hidden])') || target;
-      selected = target;
       selectedSelector = selectorFor(target);
+      if (!selectedSelector) { selected = null; setScope('surface'); return; }
+      selected = target;
       selectedLabel = describe(target);
       byId('dl-selected-title').textContent = selectedLabel;
       byId('dl-selected-subtitle').textContent = `${describeRole(target)} · Elemento real de AXX`;
@@ -389,11 +491,12 @@
       if (field === 'theme' || field === 'density' || field === 'radius' || field === 'accent') {
         setPrefs(`appearance.${field}`, value);
         Axx.appearance?.preview?.({ [field]: value });
+        if (field === 'theme') renderInspector();
       } else if (field === 'material') {
-        setPrefs('materials.surfaceMaterial', value); setPrefs('materials.buttonMaterial', value); Axx.liveUiBridge?.applyLiveSurfaceMaterial?.(value);
+        setPrefs('materials', { ...Axx.prefs.get('materials'), surfaceMaterial: value, buttonMaterial: value }); Axx.liveUiBridge?.applyLiveSurfaceMaterial?.(value);
         applySurface(); if (selected) applySelectedMaterial();
       } else if (field === 'shape') {
-        setPrefs('materials.buttonShape', value); panel?.querySelectorAll('button[data-shape]').forEach((button) => { rememberVisualTarget(button); try { Axx.buttonStudio?.applyButton?.(button, { shape: value }); } catch (_) {} });
+        setPrefs('materials.buttonShape', value);
         Axx.liveUiBridge?.applyLiveSurfaceMaterial?.(Axx.prefs.get('materials.surfaceMaterial'), value, Axx.appearance?.get?.().accent);
       } else if (field === 'motion') { setPrefs('motion.preset', value); Axx.motionStudio?.applyPreset?.(value, { persist: false }); }
       else if (field === 'radial') Axx.radialDesigner?.saveConfig?.({ radius: value });
@@ -413,13 +516,17 @@
         setPrefs('icons.pack', value);
         void Axx.icons?.setPack?.(value, { persist: false }).then(() => { status(`Biblioteca lista para aplicar: ${value}.`); }).catch((error) => status(error.message));
       }
-      status(`Vista previa actualizada: ${field}. Aplica los cambios para guardarlos.`);
+      syncHistory();
+      status('Vista previa actualizada. Pulsa Aplicar cambios para guardar.');
     }
 
     function renderInspector() {
       if (!controls) return;
       controls.replaceChildren();
+      gesture = null;
+      syncHistory();
       const appearance = Axx.appearance?.get?.() || {};
+      if (Axx.interfaceTheme?.accent) appearance.accent = Axx.interfaceTheme.accent;
       const prefs = Axx.prefs.get();
       const fontSelect = root.document.getElementById('axx-interface-font');
       const scaleSelect = root.document.getElementById('axx-interface-size');
@@ -451,7 +558,7 @@
           makeSelect('Material', 'material', values.material || 'smoked-glass', materialOptions(), (v) => patchSurface({material:v})),
           makeColor('Acento local', 'accent', values.accent || appearance.accent || '#b0baf0', (v) => patchSurface({accent:v})),
           makeSelect('Tipografía', 'fontFamily', values.fontFamily || 'system', [{value:'system',label:'Sistema'},{value:'rounded',label:'Redondeada'},{value:'serif',label:'Clásica'}], (v) => patchSurface({fontFamily:v})),
-          makeRange('Iluminación', 'light', values.light ?? 48, 0, 100, 1, '%', (v) => patchSurface({light:v})),
+          makeRange('Iluminación', 'light', values.light ?? prefs.appearance?.illumination ?? 48, 0, 100, 1, '%', (v) => patchSurface({light:v})),
           makeRange('Opacidad', 'opacity', Math.round((values.opacity ?? .94) * 100), 40, 100, 1, '%', (v) => patchSurface({opacity:v/100})),
           makeRange('Radio de superficie', 'radius', Number(values.radius) || 24, 8, 40, 1, ' px', (v) => patchSurface({radius:v})),
           makeRange('Ancho de vista', 'width', values.width || 500, 320, 680, 10, ' px', (v) => patchSurface({width:v})),
@@ -463,24 +570,69 @@
       } else {
         if (!selected || !selectedSelector) { controls.textContent = 'Selecciona directamente un elemento dentro del canvas.'; return; }
         const values = readComponent();
-        makeSection('Elemento seleccionado');
+        const computed = root.getComputedStyle(selected);
+        const rgb = computed.color.match(/\d+/g);
+        const effectiveColor = rgb?.length >= 3 ? '#' + rgb.slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('') : values.color;
+        makeSection(describeRole(selected));
         controls.append(
           makeSelect('Material', 'material', values.material || 'smoked-glass', materialOptions(), (v) => patchComponent({material:v})),
           makeSelect('Forma', 'shape', values.shape || 'squircle', shapeOptions(), (v) => patchComponent({shape:v}), !selected.matches('button,[role="button"]')),
-          makeColor('Color de texto', 'color', values.color || appearance.accent || '#b0baf0', (v) => patchComponent({color:v})),
+          makeColor('Color de texto', 'color', effectiveColor || appearance.accent || '#b0baf0', (v) => patchComponent({color:v})),
           makeSelect('Tipografía', 'fontFamily', values.fontFamily || 'system', [{value:'system',label:'Sistema'},{value:'rounded',label:'Redondeada'},{value:'serif',label:'Clásica'}], (v) => patchComponent({fontFamily:v})),
-          makeRange('Tamaño del control', 'size', values.size || 44, 32, 80, 1, ' px', (v) => patchComponent({size:v}), !selected.matches('button,[role="button"]')),
-          makeRange('Radio', 'radius', values.radius || 16, 4, 40, 1, ' px', (v) => patchComponent({radius:v})),
-          makeRange('Tamaño de texto', 'fontSize', values.fontSize || 14, 9, 28, 1, ' px', (v) => patchComponent({fontSize:v})),
+          makeRange('Tamaño mínimo', 'size', values.size || 44, 44, 80, 1, ' px', (v) => patchComponent({size:v}), !selected.matches('button,[role="button"]')),
+          makeRange('Radio', 'radius', values.radius ?? parseFloat(computed.borderTopLeftRadius), 4, 40, 1, ' px', (v) => patchComponent({radius:v})),
+          makeRange('Tamaño de texto', 'fontSize', values.fontSize ?? parseFloat(computed.fontSize), 9, 28, 1, ' px', (v) => patchComponent({fontSize:v})),
           makeRange('Luz especular', 'light', values.light ?? 48, 0, 100, 1, '%', (v) => patchComponent({light:v})),
           makeRange('Desplazamiento X', 'offsetX', values.offsetX || 0, -40, 40, 1, ' px', (v) => patchComponent({offsetX:v})),
           makeRange('Desplazamiento Y', 'offsetY', values.offsetY || 0, -40, 40, 1, ' px', (v) => patchComponent({offsetY:v})),
-          makeRange('Duración', 'motion', values.motion || 260, 0, 800, 10, ' ms', (v) => patchComponent({motion:v}))
+          makeRange('Duración', 'motion', values.motion ?? 260, 0, 800, 10, ' ms', (v) => patchComponent({motion:v}))
         );
         const iconList = icons();
         if (selected.matches('button,[role="button"]') && selected.querySelector(':scope > svg') && iconList.length) {
-          controls.append(makeSelect('Icono', 'iconId', values.iconId || iconList[0], iconList.map((v) => ({value:v,label:v})), (v) => patchComponent({iconId:v})));
+          controls.append(makeSelect('Icono', 'iconId', values.iconId || '', [{value:'',label:'Icono original'}, ...iconList.map((v) => ({value:v,label:v}))], (v) => {
+            if (v) patchComponent({iconId:v});
+            else controls.querySelector('#dl-field-iconId')?.closest('.dl-control').querySelector('.dl-reset').click();
+          }));
         }
+      }
+      markOverrides();
+    }
+
+    function markOverrides() {
+      if (scope === 'global') return;
+      const surface = Axx.prefs.get('surfaces.' + surfaceKey()) || {};
+      const local = scope === 'component' ? surface.components?.[selectedSelector] || {} : surface;
+      for (const input of controls.querySelectorAll('[data-setting]')) {
+        const row = input.closest('.dl-control');
+        row.hidden = input.disabled;
+        if (input.disabled) continue;
+        const key = input.dataset.setting;
+        const own = Object.hasOwn(local, key);
+        let reset = row.querySelector('.dl-reset');
+        if (!reset) {
+          const title = row.querySelector('span');
+          const id = 'dl-field-' + key;
+          input.id = id;
+          const titleLabel = root.document.createElement('label');
+          titleLabel.htmlFor = id;
+          titleLabel.textContent = title.textContent;
+          title.replaceWith(titleLabel);
+          reset = root.document.createElement('button');
+          reset.className = 'dl-reset'; reset.type = 'button';
+          reset.setAttribute('aria-label', 'Heredar ' + titleLabel.textContent.toLowerCase());
+          reset.addEventListener('click', () => {
+            const next = Axx.prefs.get('surfaces.' + surfaceKey());
+            const target = scope === 'component' ? next.components[selectedSelector] : next;
+            delete target[key];
+            if (scope === 'component' && !Object.keys(target).length) delete next.components[selectedSelector];
+            setPrefs('surfaces.' + surfaceKey(), next);
+            redraw();
+            byId(id)?.focus({ preventScroll: true });
+          });
+          row.insertBefore(reset, input);
+        }
+        reset.textContent = own ? 'Heredar' : 'Heredado';
+        reset.disabled = !own;
       }
     }
 
@@ -491,28 +643,43 @@
         const button = root.document.createElement('button'); button.type = 'button'; button.className = 'dl-recipe-item';
         const dot = root.document.createElement('i'); dot.className = 'dl-recipe-dot';
         const text = root.document.createElement('span'); text.textContent = recipe.label;
-        button.append(dot, text); button.addEventListener('click', () => { Axx.liveUiBridge?.applyRecipe?.(recipe.id); renderInspector(); status(`Receta visual aplicada: ${recipe.label}.`); }); host.append(button);
+        dot.style.background = recipe.accent;
+        button.append(dot, text);
+        button.addEventListener('click', () => {
+          Axx.liveUiBridge.applyRecipe(recipe.id);
+          redraw();
+          status('Receta en vista previa · ' + recipe.label);
+        });
+        host.append(button);
       }
     }
 
     function onPointerMove(event) {
-      const element = root.document.elementFromPoint(event.clientX, event.clientY);
-      if (element && panel.contains(element)) updateOutline(element);
+      const element = event.target;
+      if (panel.contains(element)) updateOutline(element);
+      else if (outline.dataset.visible === 'true') updateOutline(selected);
     }
     function onPointerDown(event) {
       const element = event.target;
       if (!panel.contains(element)) return;
+      const rect = element.getBoundingClientRect();
+      if (element.scrollHeight > element.clientHeight && event.clientX >= rect.left + element.clientWidth) return;
       event.preventDefault(); event.stopImmediatePropagation();
       selectElement(element);
     }
+    function blockEdit(event) {
+      if (panel.contains(event.target)) { event.preventDefault(); event.stopImmediatePropagation(); }
+    }
     function onClick(event) { if (panel.contains(event.target)) { event.preventDefault(); event.stopImmediatePropagation(); } }
     function onKeyDown(event) {
-      if (!panel.contains(event.target)) return;
+      if (!panel.contains(event.target) || ['Tab','Escape'].includes(event.key)) return;
+      event.preventDefault(); event.stopImmediatePropagation();
       if (['Enter',' ','Spacebar'].includes(event.key)) { event.preventDefault(); event.stopImmediatePropagation(); selectElement(event.target); }
     }
 
     function applySelectedMaterial() {
       if (!selected) return;
+      rememberVisualTarget(selected);
       const values = readComponent();
       const surfaceValues = Axx.prefs.get(`surfaces.${surfaceKey()}`) || {};
       const componentValues = surfaceValues.components?.[selectedSelector] || {};
@@ -529,7 +696,7 @@
           try { handle = Axx.materials.create({ element: selected, ownerId: `design-lab-${surfaceKey()}-${selected.id || 'component'}`, material: values.material || 'smoked-glass', level: 'glass', patch: Object.keys(patch).length ? patch : null }); handles.set(selected, handle); } catch (_) {}
         }
       }
-      applyComponent(selected, values);
+      applyComponent(selected, componentValues);
     }
 
     function setScope(next) {
@@ -541,55 +708,65 @@
       renderInspector();
     }
 
+    function syncHistory() {
+      byId('dl-undo').disabled = compare || !Axx.prefs.canUndo;
+      byId('dl-redo').disabled = compare || !Axx.prefs.canRedo;
+    }
+
+    function redraw() {
+      disposeHandles();
+      restoreVisualTargets();
+      previewAppearance();
+      applySurface();
+      applySavedComponents();
+      renderInspector();
+    }
+
     function rollback() {
       if (scope === 'global') {
+        let first = true;
         for (const key of ['appearance', 'materials', 'motion', 'radial', 'icons']) {
-          if (basePrefs[key] !== undefined) setPrefs(key, basePrefs[key]);
+          if (basePrefs[key] !== undefined) { setPrefs(key, basePrefs[key], first); first = false; }
         }
-        previewAppearance();
-        if (activeSurface) { applySurface(); applySavedComponents(); }
-      } else if (scope === 'surface' && activeSurface) {
-        const current = Axx.prefs.get(`surfaces.${surfaceKey()}`) || {};
-        const clean = { ...current }; for (const key of ['material','accent','light','opacity','width','height','offsetX','offsetY','motion','radius','components']) delete clean[key];
-        setPrefs(`surfaces.${surfaceKey()}`, clean); applySurface();
-      } else if (scope === 'component' && activeSurface && selectedSelector) {
-        const current = Axx.prefs.get(`surfaces.${surfaceKey()}`) || {};
-        const components = { ...(current.components || {}) }; delete components[selectedSelector];
-        setPrefs(`surfaces.${surfaceKey()}`, { ...current, components });
-        restoreVisualTargets(); disposeHandles();
-        const inherited = basePrefs.surfaces?.[surfaceKey()]?.components?.[selectedSelector];
-        if (inherited && Object.keys(inherited).length) applyComponent(selected, inherited);
-        selected = null; selectedSelector = null; renderInspector();
+      } else if (activeSurface) {
+        const path = 'surfaces.' + surfaceKey();
+        const current = Axx.prefs.get(path) || {};
+        if (scope === 'surface') {
+          for (const key of ['material','accent','light','opacity','width','height','offsetX','offsetY','motion','radius','fontFamily']) delete current[key];
+        } else if (current.components && selectedSelector) delete current.components[selectedSelector];
+        setPrefs(path, current);
       }
-      status('Se restauró el ámbito seleccionado en la vista previa. Aplica para guardar.');
+      redraw();
+      status('Selección restaurada. Pulsa Aplicar cambios para guardar.');
     }
 
     function applyChanges() {
       try {
         const draft = Axx.prefs.get();
         const appearanceChanged = JSON.stringify(Axx.appearance?.get?.() || {}) !== JSON.stringify(baseAppearance);
+        const committed = Axx.prefs.commitTransaction?.(transactionId);
+        if (!committed) throw new Error('No se pudo confirmar la transacción de preferencias visuales.');
         if (appearanceChanged) Axx.appearance?.commit?.();
         else if (baseAppearancePreviewing) Axx.appearance?.preview?.(baseAppearance);
         else Axx.appearance?.cancel?.();
-        const committed = Axx.prefs.commitTransaction?.(transactionId);
-        if (!committed) throw new Error('No se pudo confirmar la transacción de preferencias visuales.');
         if (draft.appearance?.fontFamily) setExistingControl('axx-interface-font', draft.appearance.fontFamily, 'change');
         if (draft.appearance?.textScale) setExistingControl('axx-interface-size', draft.appearance.textScale, 'change');
         if (draft.appearance?.opacity !== undefined) setExistingControl('axx-widget-opacity', draft.appearance.opacity, 'input');
         void Axx.icons?.setPack?.(draft.icons?.pack || 'axx', { persist: false }).catch?.(() => {});
         Axx.motionStudio?.applyPreset?.(draft.motion?.preset || 'spring', { persist: false });
-        Axx.liveUiBridge?.applyLiveSurfaceMaterial?.(draft.materials?.surfaceMaterial, draft.materials?.buttonShape, draft.appearance?.accent);
-        status('Cambios visuales aplicados y guardados.');
+        Axx.liveUiBridge?.applyLiveSurfaceMaterial?.(draft.materials?.surfaceMaterial, draft.materials?.buttonShape, Axx.interfaceTheme?.accent);
+        status('Cambios visuales guardados.');
         options.onClose?.({ applied: true });
         return true;
       } catch (error) {
+        output.scrollIntoView({ block: 'nearest' });
         status(`No se pudieron aplicar los cambios: ${error.message}`);
         return false;
       }
     }
 
     function applyDefaultSurface() {
-      const current = Axx.companion.currentFeature;
+      const current = studios.find(studio => !studio.hidden && !studioView.hidden)?.id || Axx.companion.currentFeature;
       const candidates = safeSurfaces();
       const feature = candidates.find((item) => item.id === current) || candidates.find((item) => item.id === 'settings') || candidates[0];
       if (feature) selectSurface(feature);
@@ -602,6 +779,8 @@
         compare = !compare;
         modal.dataset.compare = compare ? 'before' : 'after';
         controls.inert = compare;
+        for (const el of modal.querySelectorAll('.dl-recipe-section,.dl-library-section,#dl-rollback,#dl-apply')) el.inert = compare;
+        syncHistory();
         event.currentTarget.setAttribute('aria-pressed', String(compare));
         event.currentTarget.textContent = compare ? 'Volver al borrador' : 'Comparar';
         disposeHandles(); restoreVisualTargets();
@@ -609,14 +788,30 @@
         applySurface(); applySavedComponents();
         byId('dl-selection-hint').textContent = compare ? 'Comparación · valores guardados' : 'Vista real · acciones pausadas mientras editas';
       });
-      byId('dl-undo').addEventListener('click', () => { Axx.prefs.undo(); previewAppearance(); renderInspector(); applySurface(); applySavedComponents(); status('Se deshizo el último cambio visual.'); });
-      byId('dl-redo').addEventListener('click', () => { Axx.prefs.redo(); previewAppearance(); renderInspector(); applySurface(); applySavedComponents(); status('Se rehizo el cambio visual.'); });
+      byId('dl-undo').addEventListener('click', () => { Axx.prefs.undo(); redraw(); status('Se deshizo el último cambio visual.'); });
+      byId('dl-redo').addEventListener('click', () => { Axx.prefs.redo(); redraw(); status('Se rehizo el cambio visual.'); });
+      byId('dl-filter').addEventListener('input', renderSurfaces);
+      byId('dl-import').addEventListener('click', () => byId('dl-file').click());
+      byId('dl-file').addEventListener('change', async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+        const request = ++importRequest;
+        try {
+          if (file.size > 65536) throw new Error('El archivo supera los 64 KB');
+          const raw = await file.text();
+          if (closed || compare || request !== importRequest) return;
+          Axx.prefs.importConfig(raw);
+          redraw();
+          status('Preferencias en vista previa. Pulsa Aplicar cambios para guardarlas.');
+        } catch (error) { status('Importación rechazada. ' + error.message); }
+      });
       byId('dl-rollback').addEventListener('click', rollback);
       byId('dl-close').addEventListener('click', () => options.onClose?.());
       byId('dl-cancel').addEventListener('click', () => options.onClose?.());
       byId('dl-apply').addEventListener('click', applyChanges);
       byId('dl-load-lucide').addEventListener('click', async () => {
-        try { await Axx.icons?.setPack?.('lucide', { persist: false }); setPrefs('icons.pack', 'lucide'); renderInspector(); renderSurfaces(); status('Biblioteca local lista para aplicar.'); }
+        try { await Axx.icons.loadPack('lucide'); if (closed || compare) return; await Axx.icons.setPack('lucide', { persist: false }); if (closed) return; setPrefs('icons.pack', 'lucide'); renderInspector(); renderSurfaces(); status('Biblioteca local lista para aplicar.'); }
         catch (error) { status(`No se pudo cargar la biblioteca: ${error.message}`); }
       });
       byId('dl-svg-import').addEventListener('click', () => {
@@ -632,11 +827,15 @@
           status('Archivo de preferencias visuales exportado.');
         } catch (error) { status(`No se pudo exportar: ${error.message}`); }
       });
+      for (const type of ['beforeinput','drop','paste','cut','submit','dblclick','contextmenu']) {
+        panel.addEventListener(type, blockEdit, true);
+      }
       root.document.addEventListener('pointermove', onPointerMove, true);
       root.document.addEventListener('pointerdown', onPointerDown, true);
       root.document.addEventListener('click', onClick, true);
       root.document.addEventListener('keydown', onKeyDown, true);
-      root.addEventListener('resize', () => updateOutline(selected));
+      root.addEventListener('resize', reposition);
+      panel.addEventListener('scroll', reposition, true);
       if (panel) {
         panel.classList.add('dl-preview-inert');
         observer = new MutationObserver(() => { if (activeSurface) applySavedComponents(); });
@@ -644,7 +843,23 @@
       }
     }
 
+    function reposition() { updateOutline(selected); }
+
     function destroy() {
+      closed = true;
+      for (const studio of studios) {
+        studio.node.hidden = studio.hidden;
+        studioView.classList.toggle(studio.cls, studio.active);
+      }
+      for (const [key, [value, priority]] of panelLayout) {
+        if (value) panel.style.setProperty(key, value, priority);
+        else panel.style.removeProperty(key);
+      }
+      root.removeEventListener('resize', reposition);
+      panel.removeEventListener('scroll', reposition, true);
+      for (const type of ['beforeinput','drop','paste','cut','submit','dblclick','contextmenu']) {
+        panel.removeEventListener(type, blockEdit, true);
+      }
       root.document.removeEventListener('pointermove', onPointerMove, true);
       root.document.removeEventListener('pointerdown', onPointerDown, true);
       root.document.removeEventListener('click', onClick, true);
@@ -653,10 +868,12 @@
       const pendingChanges = Boolean(Axx.prefs.hasTransaction);
       disposeHandles();
       if (pendingChanges) cancelEditing();
+      else restoreVisualTargets();
       panel?.classList.remove('dl-preview-inert');
       outline.dataset.visible = 'false';
       Axx.designLabPreview = false;
       mounted = null;
+      Axx.designLab = null;
     }
 
     bind(); renderRecipes(); applyDefaultSurface();

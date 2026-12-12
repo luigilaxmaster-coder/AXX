@@ -84,25 +84,6 @@
 
   [data-material-layer] { position: absolute; inset: 0; pointer-events: none; z-index: -1; }
 
-  /* Values are written through Axx.graphics from the existing Axx.prefs resolver. */
-  [data-axx-customized="true"] {
-    border-radius: var(--axx-personal-radius, inherit) !important;
-    color: var(--axx-personal-color, inherit) !important;
-    font-size: var(--axx-personal-font-size, inherit) !important;
-    font-family: var(--axx-personal-font-family, inherit) !important;
-    opacity: var(--axx-personal-opacity, 1);
-    translate: var(--axx-personal-x, 0px) var(--axx-personal-y, 0px);
-    transition-duration: var(--axx-personal-motion, var(--axx-dur-base));
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / var(--axx-personal-light, 0));
-    width: var(--axx-personal-width, revert-layer);
-    height: var(--axx-personal-height, revert-layer);
-  }
-  [data-axx-customized="true"]:is(button, [role="button"]) { min-width: var(--axx-personal-size, var(--axx-hit-min)); min-height: var(--axx-personal-size, var(--axx-hit-min)); }
-  [data-axx-customized="true"][data-shape="circle"] { border-radius: 50% !important; }
-  [data-axx-customized="true"][data-shape="squircle"] { border-radius: 30% !important; }
-  [data-axx-customized="true"][data-shape="capsule"] { border-radius: var(--axx-radius-pill) !important; }
-  [data-axx-customized="true"][data-shape="hexagon"] { clip-path: polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0 50%); }
-  [data-axx-customized="true"][data-shape="organic"] { border-radius: 56% 44% 52% 48% / 48% 54% 46% 52% !important; }
   [data-axx-personal-material="frosted"] { backdrop-filter: blur(16px) saturate(120%); -webkit-backdrop-filter: blur(16px) saturate(120%); }
   [data-axx-personal-material="smoked-glass"] { backdrop-filter: blur(12px) saturate(112%); -webkit-backdrop-filter: blur(12px) saturate(112%); }
   [data-axx-personal-material="optical-glass"] { backdrop-filter: blur(20px) saturate(135%); -webkit-backdrop-filter: blur(20px) saturate(135%); }

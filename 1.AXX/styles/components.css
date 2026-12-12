@@ -91,7 +91,8 @@
   /* Live UI Bridge: Inline Optical Studio Card, Panel Controls, 8-Way Resize & Design Lab Overlay */
   .axx-live-studio-card {
     margin: 0 0 16px;
-    padding: 16px;
+    padding: 14px 16px;
+    background: var(--surface-subtle);
     border-radius: var(--axx-radius-lg);
     display: grid;
     gap: 12px;
@@ -105,6 +106,10 @@
   }
   .axx-live-studio-head h3 { margin: 6px 0 2px; font-size: 16px; font-weight: 600; color: var(--axx-ink); }
   .axx-live-studio-head p { margin: 0; font-size: 12px; color: var(--axx-ink-soft); }
+  .axx-live-recipe-row .axx-chip::before {
+    content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--recipe-accent);
+  }
+  .axx-live-recipe-row .axx-chip[aria-pressed="true"] { background: var(--accent-soft); font-weight: 650; }
   .axx-live-recipe-row { display: flex; flex-wrap: wrap; gap: 6px; }
   .axx-live-recipe-row .axx-chip { min-height: 32px; padding: 4px 11px; font-size: 11.5px; }
   .axx-panel-lab-btn, .axx-panel-max-btn { min-height: 30px; padding: 3px 10px; font-size: 11px; flex-shrink: 0; }

@@ -364,12 +364,19 @@
         ['light', '--axx-personal-light', 0, 100, ''],
         ['motion', '--axx-personal-motion', 0, 1200, 'ms'],
       ];
+      rememberAttr('data-axx-overrides');
+      const overrides = new Set((element.getAttribute('data-axx-overrides') || '').split(' ').filter(Boolean));
+      for (const key of ['shape','material','opacity','color','accent','fontFamily', ...mappings.map(([name]) => name)]) {
+        if (values[key] != null) overrides.add(key);
+      }
+      element.setAttribute('data-axx-overrides', [...overrides].join(' '));
       rememberAttr('data-axx-customized');
       element.setAttribute('data-axx-customized', 'true');
       for (const [key, property, min, max, unit] of mappings) {
         if (!(key in values)) continue;
         rememberProperty(property);
-        const n = bounded(values[key], min, max);
+        const raw = values[key];
+        const n = bounded(key === 'motion' ? (globalThis.Axx?.motionStudio?.PRESETS?.[raw]?.duration ?? raw) : raw, min, max);
         if (n === null) element.style.removeProperty(property);
         else element.style.setProperty(property, `${key === 'opacity' ? n / 100 : key === 'light' ? n / 100 * 0.34 : n}${unit}`);
       }

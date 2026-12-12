@@ -75,6 +75,7 @@
       density: surfaceOverride.density || appearance.density || profile.density,
       motion: surfaceOverride.motion || Axx.prefs?.get?.('motion.preset') || profile.motion,
       radius: surfaceOverride.radius || appearance.radius || 'md',
+      fontFamily: surfaceOverride.fontFamily || Axx.prefs?.get?.('appearance.fontFamily'),
       accent: surfaceOverride.accent,
       light: surfaceOverride.light,
       opacity: surfaceOverride.opacity,
@@ -102,7 +103,11 @@
       color: globalAppearance.accent,
       light: Axx.prefs?.get?.('appearance.illumination') ?? 48,
     };
-    const surfaceDefaults = { material: surface.material, density: surface.density, motion: surface.motion };
+    const surfaceDefaults = {
+      material: surface.material, density: surface.density, fontFamily: surface.fontFamily,
+      light: surface.light ?? globalValues.light,
+      motion: Axx.motionStudio?.PRESETS?.[surface.motion]?.duration ?? 260,
+    };
     return { surfaceId, componentId, ...globalValues, ...surfaceDefaults, ...component };
   }
 

@@ -18452,6 +18452,13 @@ var Axx;
                         if (Number.isFinite(saved.width) && saved.width >= 320) width = saved.width;
                         if (Number.isFinite(saved.height) && saved.height >= 400) height = saved.height;
                     }
+                    if (id === 'panel' && !Axx.designLabPreview) {
+                        const style = document.getElementById('panel').style;
+                        const customWidth = parseFloat(style.getPropertyValue('--axx-personal-width'));
+                        const customHeight = parseFloat(style.getPropertyValue('--axx-personal-height'));
+                        if (Number.isFinite(customWidth)) width = customWidth;
+                        if (Number.isFinite(customHeight)) height = customHeight;
+                    }
                     width = Math.min(Math.max(320, width), (g.workWidth || 1920) - margin * 2);
                     height = Math.min(Math.max(id === 'reader-mini' ? 190 : 400, height), (g.workHeight || 1080) - margin * 2);
                     const left = side === null ? g.spaceLeft >= g.spaceRight : side === 'left';
@@ -18516,7 +18523,7 @@ var Axx;
                 this.paintBody();
                 for (const box of boxes) {
                     if (box.id === 'stage') continue;
-                    if (box.id === 'panel' && document.getElementById('panel')?.dataset.notchStage === 'true') continue;
+                    if (box.id === 'panel' && document.getElementById('panel')?.matches('[data-notch-stage="true"],.dl-preview-inert')) continue;
                     const n = document.getElementById(box.id); if (!n) continue;
                     Object.assign(n.style, { left: (box.x - minX) + 'px', top: (box.y - minY) + 'px', width: box.width + 'px', height: box.height + 'px', maxHeight: box.height + 'px', minWidth: '0', minHeight: '0', transform: 'none' });
                     for (const [property, value] of Object.entries({ left: (box.x - minX) + 'px', top: (box.y - minY) + 'px', width: box.width + 'px', height: box.height + 'px', 'max-height': box.height + 'px', transform: 'none' })) n.style.setProperty(property, value, 'important');
@@ -18557,6 +18564,11 @@ var Axx;
             finally { this.layoutBusy = false; if (this.layoutAgain) { this.layoutAgain = false; this.schedule(); } }
         }
         interactiveRegions() {
+            const editor = document.querySelector('#axx-design-lab-modal:not([hidden]) .dl-shell');
+            if (editor?.getClientRects().length) {
+                const { x, y, width, height } = editor.getBoundingClientRect();
+                return [{ x, y, width, height }];
+            }
             const regions = [];
             if (Axx.notch?.isDocked?.()) {
                 regions.push(...(Axx.notch.interactiveRegions?.() || []));

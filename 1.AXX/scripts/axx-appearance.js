@@ -96,7 +96,7 @@
     emit();
     return get();
   }
-  function set(patch) { working = validate({ ...get(), ...patch }); return commit(); }
+  function set(patch) { previewAccentActive = Object.hasOwn(patch || {}, 'accent'); working = validate({ ...get(), ...patch }); return commit(); }
   function reset() { working = { ...DEFAULTS }; return commit(); }
   function get() {
     const values = { ...(previewing ? working : committed) };

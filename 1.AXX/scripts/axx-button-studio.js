@@ -1,4 +1,4 @@
-/* Axx.buttonStudio — F12 Button Material Studio routed through the single Axx.materials adapter.
+/* Axx.buttonStudio â€” F12 Button Material Studio routed through the single Axx.materials adapter.
  * Supports circle, squircle, hexagon, capsule, organic shapes & WCAG AA contrast verification.
  */
 (function (root, factory) {
@@ -41,7 +41,7 @@
     element.dataset.shape = shape;
 
     const prev = handles.get(element);
-    if (prev && typeof prev.destroy === 'function') prev.destroy();
+    if (prev) Axx.materials?.destroy?.(prev);
     if (Axx.materials?.create) {
       const h = Axx.materials.create({
         element,
@@ -60,7 +60,7 @@
 
   function disposeButton(element) {
     const prev = handles.get(element);
-    if (prev && typeof prev.destroy === 'function') prev.destroy();
+    if (prev) Axx.materials?.destroy?.(prev);
     handles.delete(element);
   }
 

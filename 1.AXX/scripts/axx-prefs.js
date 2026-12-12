@@ -13,6 +13,7 @@
   const KEY = 'axx.prefs.v1';
   const SCHEMA_VERSION = 1;
   const MAX_IMPORT_BYTES = 65536;
+  const unsafeKey = (key) => !key || ['__proto__', 'prototype', 'constructor'].includes(key);
   const SECRET_KEY_RE = /(token|secret|password|apikey|api_key|credential|cookie|auth|cert|private_key)/i;
 
   const DEFAULTS = Object.freeze({
@@ -60,7 +61,9 @@
     if (!input || typeof input !== 'object' || Array.isArray(input)) return base;
     for (const domain of ['appearance', 'icons', 'radial', 'materials', 'motion', 'profiles', 'surfaces']) {
       if (input[domain] && typeof input[domain] === 'object' && !Array.isArray(input[domain])) {
-        base[domain] = Object.assign(base[domain], input[domain]);
+        for (const [key, value] of Object.entries(input[domain])) {
+          if (!unsafeKey(key)) base[domain][key] = value;
+        }
       }
     }
     base.schemaVersion = SCHEMA_VERSION;
@@ -90,7 +93,7 @@
     const parts = String(path).split('.');
     let cur = activeStore();
     for (const p of parts) {
-      if (cur == null || typeof cur !== 'object') { cur = undefined; break; }
+      if (cur == null || typeof cur !== 'object' || !Object.hasOwn(cur, p)) { cur = undefined; break; }
       cur = cur[p];
     }
     if (cur === undefined && LEGACY_ADAPTERS[path]) {
@@ -101,7 +104,7 @@
   }
 
   function set(path, value, opts = {}) {
-    if (!path || typeof path !== 'string') return;
+    if (!path || typeof path !== 'string' || path.split('.').some(unsafeKey)) return;
     if (transaction) {
       if (opts.recordHistory !== false) {
         transaction.undoStack.push(clone(transaction.draft));
@@ -112,7 +115,7 @@
       let cur = transaction.draft;
       for (let i = 0; i < parts.length - 1; i++) {
         const p = parts[i];
-        if (!cur[p] || typeof cur[p] !== 'object') cur[p] = {};
+        if (!Object.hasOwn(cur, p) || !cur[p] || typeof cur[p] !== 'object') cur[p] = {};
         cur = cur[p];
       }
       cur[parts[parts.length - 1]] = value && typeof value === 'object' ? clone(value) : value;
@@ -129,7 +132,7 @@
     let cur = store;
     for (let i = 0; i < parts.length - 1; i++) {
       const p = parts[i];
-      if (!cur[p] || typeof cur[p] !== 'object') cur[p] = {};
+      if (!Object.hasOwn(cur, p) || !cur[p] || typeof cur[p] !== 'object') cur[p] = {};
       cur = cur[p];
     }
     cur[parts[parts.length - 1]] = value && typeof value === 'object' ? clone(value) : value;
@@ -138,49 +141,133 @@
     return value;
   }
 
-  function stripSecrets(obj) {
-    if (Array.isArray(obj)) return obj.map(stripSecrets);
-    if (!obj || typeof obj !== 'object') return obj;
-    const out = {};
-    for (const [k, v] of Object.entries(obj)) {
-      if (SECRET_KEY_RE.test(k)) continue;
-      out[k] = stripSecrets(v);
+  // Portable visual fields only. Profiles, automation rules and other local
+  // state never travel with a design, even if supplied by an older export.
+  function portable(data) {
+    const invalid = () => { throw new Error('Preferencia visual no válida'); };
+    const record = (v) => v && typeof v === 'object' && !Array.isArray(v) ? v : invalid();
+    const range = (lo, hi) => (v) => Number.isFinite(v) && v >= lo && v <= hi;
+    const choice = (...items) => (v) => items.includes(v);
+    const hex = (v) => typeof v === 'string' && /^#[\da-f]{6}$/i.test(v);
+    const icon = (v) => typeof v === 'string' && /^(axx|lucide|user):[\w-]{1,100}$/.test(v);
+    const preset = choice('spring', 'snappy', 'gentle', 'reduced');
+    const fontFamily = choice('system', 'rounded', 'serif');
+    const shape = choice('circle', 'squircle', 'hexagon', 'capsule', 'organic');
+    const material = choice('optical-glass','smoked-glass','frosted','obsidian','metallic','titanium','matte','crystal','outline','transparent','solid','inherit');
+    const fields = (source, schema) => {
+      const out = {};
+      for (const [k, check] of Object.entries(schema)) {
+        if (!Object.hasOwn(record(source), k)) continue;
+        if (!check(source[k])) invalid();
+        out[k] = source[k];
+      }
+      return out;
+    };
+    record(data);
+    const result = {};
+    const domains = {
+      appearance: { theme: choice('light','dark'), accent: hex, density: choice('compact','comfortable','spacious'),
+        radius: choice('xs','sm','md','lg','xl','pill'), fontFamily, textScale: choice('normal','large'),
+        illumination: range(0,100), opacity: range(40,100), motionLevel: choice('full','reduced'),
+        materialLevel: choice('auto','off','flat','tint','glass','liquid') },
+      motion: { preset, speed: range(.1,5), reduced: (v) => typeof v === 'boolean' },
+      materials: { surfaceMaterial: material, buttonMaterial: material, buttonShape: shape },
+      radial: { radius: range(56,240), startAngle: range(-360,360), spacing: range(.1,5), minHitPx: range(44,120),
+        order: (v) => Array.isArray(v) && v.every((id) => typeof id === 'string' && /^[\w-]{1,80}$/.test(id) && !unsafeKey(id)) },
+    };
+    for (const [domain, schema] of Object.entries(domains)) {
+      if (Object.hasOwn(data, domain)) result[domain] = fields(data[domain], schema);
     }
-    return out;
+    if (Object.hasOwn(data, 'icons')) {
+      result.icons = fields(data.icons, { pack: choice('axx','lucide') });
+      for (const key of ['custom','bindings']) {
+        if (!Object.hasOwn(data.icons, key)) continue;
+        const out = result.icons[key] = {};
+        for (const [id, value] of Object.entries(record(data.icons[key]))) {
+          if (unsafeKey(id) || SECRET_KEY_RE.test(id)) continue;
+          if (key === 'custom') {
+            if (!root.Axx?.icons?.validateCustom) invalid();
+            out[id] = root.Axx.icons.validateCustom(id, value);
+          } else {
+            if (!/^[\w-]{1,80}$/.test(id) || !icon(value)) invalid();
+            out[id] = value;
+          }
+        }
+      }
+    }
+    if (Object.hasOwn(data, 'surfaces')) {
+      result.surfaces = {};
+      for (const [id, surface] of Object.entries(record(data.surfaces))) {
+        if (!/^view-[\w-]+$/.test(id)) continue;
+        const clean = result.surfaces[id] = fields(surface, { fontFamily, material, light: range(0,100),
+          radius: range(8,40), opacity: range(.4,1), accent: hex, motion: preset, offsetX: range(-80,80),
+          offsetY: range(-80,80), width: range(320,680), height: range(360,820) });
+        if (!Object.hasOwn(surface, 'components')) continue;
+        const viewId = ['view-acts','view-codestudio'].includes(id) ? 'view-agent' : id;
+        clean.components = {};
+        for (const [selector, values] of Object.entries(record(surface.components))) {
+          // Accept only the ID and scoped paths emitted by Design Lab.
+          if (selector.length > 1024 || !/^#[\w-]+$/.test(selector) &&
+              (!selector.startsWith('#' + viewId + ' ') || !/^#[\w-]+ [\w-]+(?:\.[\w-]+|:nth-of-type\(\d+\)| > [\w-]+|\[data-[\w-]+="[\w-]+"\])*$/.test(selector))) invalid();
+          clean.components[selector] = fields(values, { fontFamily, material, shape, color: hex, iconId: icon,
+            radius: range(4,40), light: range(0,100), size: range(32,80), fontSize: range(9,28),
+            offsetX: range(-40,40), offsetY: range(-40,40), motion: range(0,800) });
+        }
+      }
+    }
+    if (!Object.keys(result).length) invalid();
+    return result;
+  }
+
+  function checkSize(raw) {
+    if (typeof raw !== 'string' || new TextEncoder().encode(raw).length > MAX_IMPORT_BYTES) {
+      throw new Error('Archivo inválido o superior a 64 KB');
+    }
+    return raw;
   }
 
   function exportConfig() {
-    return JSON.stringify({
-      schema: 'axx.prefs.v1',
-      schemaVersion: SCHEMA_VERSION,
-      exportedAt: new Date().toISOString(),
-      data: stripSecrets(clone(activeStore())),
-    }, null, 2);
+    return checkSize(JSON.stringify({
+      schema: 'axx.prefs.v1', schemaVersion: SCHEMA_VERSION,
+      exportedAt: new Date().toISOString(), data: portable(activeStore()),
+    }));
   }
 
   function importConfig(rawText) {
-    if (typeof rawText !== 'string' || rawText.length > MAX_IMPORT_BYTES) {
-      throw new Error('Axx.prefs: payload inválido o excede 64 KB');
+    const parsed = JSON.parse(checkSize(rawText));
+    if (parsed?.schema !== 'axx.prefs.v1' || (parsed.schemaVersion !== undefined && parsed.schemaVersion !== SCHEMA_VERSION)) {
+      throw new Error('Versión de preferencias incompatible');
     }
-    const parsed = JSON.parse(rawText);
-    if (!parsed || parsed.schema !== 'axx.prefs.v1' || typeof parsed.data !== 'object') {
-      throw new Error('Axx.prefs: esquema no válido (se requiere axx.prefs.v1)');
+    const incoming = portable(parsed.data);
+    const imported = clone(activeStore());
+    for (const [key, value] of Object.entries(incoming)) {
+      if (key === 'surfaces') {
+        // Preserve unrelated local surface domains that are not portable.
+        const local = Object.entries(imported.surfaces).filter(([id]) => !/^view-[\w-]+$/.test(id));
+        imported.surfaces = { ...Object.fromEntries(local), ...value };
+      } else imported[key] = { ...imported[key], ...value };
     }
-    const imported = deepMergeDefaults(stripSecrets(parsed.data));
     if (transaction) {
       transaction.undoStack.push(clone(transaction.draft));
+      if (transaction.undoStack.length > 30) transaction.undoStack.shift();
       transaction.redoStack.length = 0;
       transaction.draft = imported;
       transaction.dirty = true;
-      emit('*', transaction.draft);
-      return clone(transaction.draft);
+    } else {
+      persist(imported);
+      undoStack.push(clone(store));
+      if (undoStack.length > 30) undoStack.shift();
+      redoStack.length = 0;
+      store = imported;
     }
-    undoStack.push(clone(store));
-    redoStack.length = 0;
-    store = imported;
-    save();
-    emit('*', store);
-    return clone(store);
+    emit('*', imported);
+    return clone(imported);
+  }
+
+  function persist(next) {
+    const json = JSON.stringify(next);
+    localStorage.setItem(KEY, json);
+    if (localStorage.getItem(KEY) !== json) throw new Error('No se pudo verificar el guardado');
   }
 
   function undo() {
@@ -246,11 +333,12 @@
     const current = transaction;
     const hasChanges = JSON.stringify(current.draft) !== JSON.stringify(store);
     if (current.dirty && hasChanges) {
+      const next = deepMergeDefaults(current.draft);
+      persist(next); // Leave the draft and history intact on quota or access errors.
       undoStack.push(clone(store));
       if (undoStack.length > 30) undoStack.shift();
       redoStack.length = 0;
-      store = deepMergeDefaults(current.draft);
-      save();
+      store = next;
     }
     transaction = null;
     emit('*', store);
@@ -278,6 +366,8 @@
     beginTransaction,
     commitTransaction,
     cancelTransaction,
+    get canUndo() { return Boolean((transaction?.undoStack || undoStack).length); },
+    get canRedo() { return Boolean((transaction?.redoStack || redoStack).length); },
     get hasTransaction() { return transaction !== null; },
     get transactionDirty() { return Boolean(transaction?.dirty); },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },

@@ -3,7 +3,9 @@
  * existing semantic roles govern native panels without duplicating product CSS.
  * `axx.legacy` remains between base and layout for historical feature rules.
  */
-@layer axx.tokens, axx.base, axx.legacy, axx.layout, axx.components, axx.materials, axx.motion, axx.utilities;
+/* Important declarations resolve in reverse order. Restrict this first
+   layer to explicit personal overrides and the mounted editor viewport. */
+@layer axx.overrides, axx.tokens, axx.base, axx.legacy, axx.layout, axx.components, axx.materials, axx.motion, axx.utilities;
 
 @import url("tokens.css") layer(axx.tokens);
 @import url("legacy-base.css") layer(axx.base);
@@ -18,3 +20,57 @@
 @import url("material-fallback.css") layer(axx.materials);
 @import url("motion.css") layer(axx.motion);
 @import url("utilities.css") layer(axx.utilities);
+
+@layer axx.overrides {
+  /* Values are written through Axx.graphics from the existing Axx.prefs resolver. */
+  /* A size edit must not replace the inherited text, color or hit geometry.
+     Only the node that owns an override consumes the matching CSS property. */
+  [data-axx-overrides~="accent"] { --accent: var(--axx-personal-accent); --axx-accent: var(--axx-personal-accent); }
+  [data-axx-overrides~="color"] { color: var(--axx-personal-color) !important; }
+  [data-axx-overrides~="fontSize"] { font-size: var(--axx-personal-font-size) !important; }
+  [data-axx-overrides~="fontFamily"] { font-family: var(--axx-personal-font-family) !important; --interface-font: var(--axx-personal-font-family); }
+  [data-axx-overrides~="opacity"] { opacity: var(--axx-personal-opacity); }
+  [data-axx-overrides~="offsetX"], [data-axx-overrides~="offsetY"] {
+    translate: var(--axx-personal-x, 0px) var(--axx-personal-y, 0px);
+  }
+  [data-axx-overrides~="offsetX"]:not([data-axx-overrides~="offsetY"]) { --axx-personal-y: 0px; }
+  [data-axx-overrides~="offsetY"]:not([data-axx-overrides~="offsetX"]) { --axx-personal-x: 0px; }
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-axx-motion="reduced"]) [data-axx-overrides~="motion"] {
+      --axx-dur-base: var(--axx-personal-motion);
+      transition-duration: var(--axx-personal-motion);
+    }
+  }
+  [data-axx-overrides~="light"] { box-shadow: inset 0 1px 0 rgb(255 255 255 / var(--axx-personal-light)); }
+  [data-axx-overrides~="width"] { width: min(100%, var(--axx-personal-width)); }
+  [data-axx-overrides~="height"] { height: min(100%, var(--axx-personal-height)); }
+  [data-axx-overrides~="size"]:is(button, [role="button"]) {
+    min-width: max(var(--axx-hit-min, 44px), var(--axx-personal-size)) !important;
+    min-height: max(var(--axx-hit-min, 44px), var(--axx-personal-size)) !important;
+  }
+  [data-axx-overrides~="shape"][data-shape="circle"] { border-radius: 50% !important; }
+  [data-axx-overrides~="shape"][data-shape="squircle"] { border-radius: 30% !important; }
+  [data-axx-overrides~="shape"][data-shape="capsule"] { border-radius: var(--axx-radius-pill) !important; }
+  [data-axx-overrides~="shape"][data-shape="hexagon"] { clip-path: polygon(12% 5%, 88% 5%, 100% 50%, 88% 95%, 12% 95%, 0 50%); }
+  [data-axx-overrides~="shape"][data-shape="organic"] { border-radius: 56% 44% 52% 48% / 48% 54% 46% 52% !important; }
+  [data-axx-customized][data-axx-overrides~="radius"] { border-radius: var(--axx-personal-radius) !important; }
+  #panel.dl-preview-inert #view-agent:is(.axx-code-active,.axx-acts-active) > .axx-code-entry { display: none !important; }
+  #panel:not([data-view="appearance"]) .id20-apply { display: none !important; }
+  #dl-preview-slot > #panel.dl-preview-inert {
+    position: absolute !important;
+    inset: 50% auto auto 50% !important;
+    width: min(var(--axx-personal-width, 100%), 100%) !important;
+    height: min(var(--axx-personal-height, 100%), 100%) !important;
+    max-width: none !important;
+    max-height: none !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    transform: translate(-50%, -50%) !important;
+    translate: var(--axx-personal-x, 0px) var(--axx-personal-y, 0px) !important;
+    border-radius: var(--axx-personal-radius, 24px) !important;
+    clip-path: inset(0 round var(--axx-personal-radius, 24px)) !important;
+    overflow: hidden !important;
+    z-index: 1 !important;
+  }
+}

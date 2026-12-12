@@ -74,17 +74,69 @@
     .dl-control select, .dl-control input[type="number"] { min-height: 36px; width: 100%; padding: 0 10px; border: 1px solid var(--dl-line); border-radius: 10px; background: var(--field, var(--dl-canvas)); color: var(--dl-ink); }
     .dl-control input[type="range"] { accent-color: var(--dl-accent); }
     .dl-control input[type="color"] { height: 34px; padding: 3px; border: 1px solid var(--dl-line); border-radius: 9px; background: var(--field, var(--dl-canvas)); }
+    #axx-design-lab-modal .dl-color input[type="color"] { grid-column: 1; grid-row: 2; min-width: 0; padding: 0; border: 0; border-radius: 9px; cursor: pointer; }
+    #axx-design-lab-modal .dl-color input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+    #axx-design-lab-modal .dl-color input[type="color"]::-webkit-color-swatch { border: none; border-radius: 9px; }
+    #axx-design-lab-modal .dl-color input[type="text"] { grid-column: 2 / -1; grid-row: 2; width: 94px; height: 34px; border-radius: 9px; border: 0; color: var(--dl-ink); background: var(--button); padding-inline: 10px; font-variant-numeric: tabular-nums; }
+    .dl-colors { grid-column: 1 / -1; display: flex; flex-wrap: wrap; }
+    #axx-design-lab-modal .dl-colors button { display: grid; place-items: center; padding: 0; min-width: 24px; min-height: 28px; border: 0; background: transparent; cursor: pointer; }
+    .dl-colors button::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--swatch); }
+    .dl-colors button[aria-pressed="true"]::before { outline: 1.5px solid var(--dl-ink); outline-offset: 2px; }
     .dl-value { color: var(--dl-ink); font-variant-numeric: tabular-nums; }
     .dl-divider { height: 1px; margin: 17px 0; background: var(--dl-line); }
     .dl-inspector-actions { position: sticky; bottom: 0; z-index: 4; display: grid; grid-template-columns: 1fr 1.25fr; gap: 7px; margin: 18px -18px 0; padding: 12px 18px 14px; background: var(--dl-surface); border-top: 1px solid var(--dl-line); }
     .dl-inspector-actions .dl-tool-button { border: 1px solid var(--dl-line); font-size: 11px; }
-    #dl-apply { background: var(--dl-accent); color: var(--axx-on-primary, #1a1d2e); font-weight: 650; }
+    #axx-design-lab-modal #dl-apply, #axx-design-lab-modal .dl-selection-label { background: var(--accent-fill); color: white; font-weight: 620; border: 0; }
+    .dl-selection-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dl-surface-list h3 { display: flex; align-items: center; gap: 9px; margin: 16px 8px 5px; color: var(--dl-muted); font-size: 12px; font-weight: 600; }
+    .dl-surface-list h3 svg { color: var(--dl-accent); }
+    #dl-filter { width: 100%; min-height: 35px; border: 0; padding-inline: 12px; border-radius: 16px; background: var(--button); color: var(--dl-ink); }
+    #dl-filter::placeholder { color: var(--dl-muted); }
+    #axx-design-lab-modal .dl-surface-item { line-height: 1.3; min-height: 36px; text-wrap: pretty; }
+    #axx-design-lab-modal .dl-surface-item[aria-current="page"] { font-weight: 620; background: var(--accent-soft); box-shadow: inset 3px 0 var(--dl-accent); }
+    #axx-design-lab-modal .dl-control[hidden] { display: none; }
+    #axx-design-lab-modal .dl-control:has(.dl-reset) { grid-template-columns: 1fr auto auto; gap: 4px 7px; }
+    #axx-design-lab-modal .dl-reset { grid-column: 3; padding: 4px 7px; border: 0; border-radius: 12px; background: var(--accent-soft); color: var(--dl-ink); font-size: 11px; cursor: pointer; }
+    #axx-design-lab-modal .dl-reset:disabled { background: transparent; color: var(--dl-muted); cursor: default; }
+    #axx-design-lab-modal .dl-icon-button:disabled { opacity: .4; pointer-events: none; }
+    #axx-design-lab-modal .dl-inspector { padding-bottom: 0; scroll-padding-bottom: 112px; }
+    #axx-design-lab-modal .dl-controls { padding-bottom: 0; gap: 13px; }
+    #axx-design-lab-modal .dl-control { font-size: 12px; margin: 0; padding: 0; }
+    #axx-design-lab-modal .dl-control :is(label, output, select, input, button) { margin: 0; }
+    #axx-design-lab-modal .dl-control label { padding: 0; display: inline; font: inherit; }
+    #axx-design-lab-modal .dl-control input[type="range"] { min-height: 24px; width: 100%; }
+    #axx-design-lab-modal .dl-control .dl-reset:disabled { opacity: 1; }
+    #axx-design-lab-modal .dl-section-heading { margin: 4px 0; }
+    #axx-design-lab-modal .dl-log { font-size: 12px; }
+    #axx-design-lab-modal .dl-surface-list { margin-top: 8px; max-height: min(46vh, 480px); overflow-y: auto; scrollbar-width: thin; }
+    #axx-design-lab-modal .dl-rail .dl-section { min-width: 0; }
+    #axx-design-lab-modal .dl-library-tools textarea { min-width: 0; width: 100%; border: 0; border-radius: 10px; color: var(--dl-ink); background: var(--field); padding: 8px; }
+    @media (min-width: 821px) {
+      .dl-recipe-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      #axx-design-lab-modal .dl-recipe-item { padding-inline: 6px; gap: 6px; font-size: 12px; }
+      #axx-design-lab-modal .dl-rail .dl-section-heading { margin-bottom: 9px; }
+    }
+    @media (max-width: 820px) {
+      #axx-design-lab-modal .dl-surface-list { overflow: visible; }
+      #axx-design-lab-modal .dl-rail .dl-section { min-width: max-content; }
+    }
+    #axx-design-lab-modal .dl-control select { background: var(--button); border: 0; }
+    #axx-design-lab-modal .dl-control option { background: var(--dl-raised); color: var(--dl-ink); }
+    #axx-design-lab-modal .dl-inspector-actions button { font-size: 12px; }
+    #axx-design-lab-modal #dl-rollback { border: 0; min-height: 28px; }
+    @media (max-width: 820px) {
+      .dl-surface-list h3 { display: none; }
+      #dl-filter { width: 154px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .dl-tool-button, .dl-icon-button { transition: none; }
+      .dl-tool-button:active, .dl-icon-button:active { transform: none; }
+    }
     #dl-rollback { grid-column: 1 / -1; }
     .dl-icon-tools { display: grid; gap: 7px; margin-top: 14px; }
     .dl-icon-tools textarea { width: 100%; min-height: 66px; padding: 9px; border: 1px solid var(--dl-line); border-radius: 10px; resize: vertical; background: var(--field, var(--dl-canvas)); color: var(--dl-ink); font: 11px/1.45 var(--axx-font-mono, monospace) !important; }
     .dl-log { min-height: 20px; margin: 12px 0 0; color: var(--dl-quiet); font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
     #panel.dl-preview-inert :is(button,input,select,textarea,summary,a,[role="button"],[contenteditable="true"]) { cursor: crosshair !important; }
-    #axx-design-lab-modal .dl-preview-slot #panel { position: absolute !important; inset: 50% auto auto 50% !important; width: min(var(--axx-personal-width, 100%), 100%) !important; height: min(var(--axx-personal-height, 100%), 100%) !important; max-width: none !important; max-height: none !important; min-width: 0 !important; min-height: 0 !important; margin: 0 !important; transform: translate(-50%, -50%) !important; border-radius: var(--axx-personal-radius, 24px) !important; clip-path: inset(0 round var(--axx-personal-radius, 24px)) !important; overflow: hidden !important; z-index: 1 !important; }
     #axx-design-lab-modal .dl-preview-slot #panel[data-axx-personal-material="frosted"] { background: color-mix(in srgb, var(--dl-raised) 84%, transparent) !important; }
     #axx-design-lab-modal .dl-preview-slot #panel[data-axx-personal-material="smoked-glass"] { background: color-mix(in srgb, var(--dl-surface) 92%, transparent) !important; }
     #axx-design-lab-modal .dl-preview-slot #panel[data-axx-personal-material="optical-glass"],
@@ -92,8 +144,6 @@
     #axx-design-lab-modal .dl-preview-slot #panel[data-axx-personal-material="solid"],
     #axx-design-lab-modal .dl-preview-slot #panel[data-axx-personal-material="matte"] { background: var(--dl-surface) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
     #axx-design-lab-modal .dl-preview-slot #panel .panel-head { cursor: default !important; }
-    #axx-design-lab-modal [data-axx-customized="true"] { border-radius: var(--axx-personal-radius, inherit) !important; color: var(--axx-personal-color, inherit) !important; font-size: var(--axx-personal-font-size, inherit) !important; opacity: var(--axx-personal-opacity, 1); translate: var(--axx-personal-x, 0px) var(--axx-personal-y, 0px); }
-    #axx-design-lab-modal [data-axx-customized="true"] { --axx-accent: var(--axx-personal-accent, var(--dl-accent)); }
     #axx-design-lab-modal [data-axx-customized="true"][data-axx-personal-material="frosted"] { background-color: color-mix(in srgb, var(--dl-raised) 88%, transparent) !important; backdrop-filter: blur(15px) saturate(118%); }
     #axx-design-lab-modal [data-axx-customized="true"][data-axx-personal-material="smoked-glass"] { background-color: color-mix(in srgb, var(--dl-surface) 92%, transparent) !important; backdrop-filter: blur(12px) saturate(110%); }
     #axx-design-lab-modal [data-axx-customized="true"][data-axx-personal-material="optical-glass"],
@@ -148,7 +198,7 @@
 <body>
   <div id="axx-design-lab-template" class="dl-shell" data-axx-design-lab-template>
     <header class="dl-topbar">
-      <div class="dl-brand"><strong>AXX Design Lab</strong><small>Personalización visual · Vista real</small></div>
+      <div class="dl-brand"><strong>AXX Design Lab</strong><small>Personalización visual</small></div>
       <span class="dl-status" id="dl-status" role="status">Esperando superficie</span>
       <div class="dl-top-spacer"></div>
       <div class="dl-toolbar" role="toolbar" aria-label="Historial visual">
@@ -162,6 +212,7 @@
       <aside class="dl-rail" aria-label="Biblioteca de superficies">
         <section class="dl-section">
           <h2 class="dl-section-heading">Superficies</h2>
+          <input type="search" id="dl-filter" aria-label="Buscar superficie" placeholder="Buscar superficie" autocomplete="off">
           <nav class="dl-surface-list" id="dl-surface-list" aria-label="Superficies de AXX"></nav>
         </section>
         <section class="dl-section dl-recipe-section">
@@ -174,6 +225,8 @@
             <button type="button" class="dl-tool-button" id="dl-load-lucide">Cargar biblioteca local</button>
             <button type="button" class="dl-tool-button" id="dl-svg-import">Importar SVG validado</button>
             <textarea id="dl-svg-input" aria-label="SVG personalizado" placeholder="<svg viewBox=...>"></textarea>
+            <input type="file" id="dl-file" accept=".json,application/json" hidden>
+            <button type="button" class="dl-tool-button" id="dl-import">Importar preferencias visuales</button>
             <button type="button" class="dl-tool-button" id="dl-export">Exportar preferencias visuales</button>
           </div>
         </section>
@@ -198,7 +251,7 @@
         <div class="dl-divider"></div>
         <p class="dl-log" id="dl-output" role="status" aria-live="polite">Los cambios se aplican sobre el elemento seleccionado.</p>
         <div class="dl-inspector-actions">
-          <button type="button" class="dl-tool-button" id="dl-rollback">Restaurar ámbito</button>
+          <button type="button" class="dl-tool-button" id="dl-rollback">Restaurar selección</button>
           <button type="button" class="dl-tool-button" id="dl-cancel">Descartar</button>
           <button type="button" class="dl-tool-button" id="dl-apply">Aplicar cambios</button>
         </div>
