@@ -412,7 +412,9 @@
       const height = Math.min(rect.bottom, canvas.bottom, bounds.bottom) - top;
       if (width < 1 || height < 1) { outline.dataset.visible = 'false'; return; }
       Object.assign(outline.style, { left: left + 'px', top: top + 'px', width: width + 'px', height: height + 'px' });
-      label.hidden = top - canvas.top < 26 || canvas.right - left < 60;
+      const full = width >= rect.width - 1 && height >= rect.height - 1;
+      outline.style.borderRadius = full ? root.getComputedStyle(element).borderRadius : '';
+      label.hidden = element === selected || top - canvas.top < 26 || canvas.right - left < 60;
       label.style.maxWidth = Math.max(0, canvas.right - left - 6) + 'px';
       label.textContent = describe(element); outline.dataset.visible = 'true';
     }
@@ -457,7 +459,7 @@
       if (!handle && Axx.materials?.create && resolved.material) {
         try { handle = Axx.materials.create({ element: panel, ownerId: 'design-lab-preview-surface', material: resolved.material, level: 'glass', radius: 24, patch: hasMaterialPatch ? materialPatch : null }); handles.set(panel, handle); } catch (_) {}
       }
-      if (handle && resolved.material) Axx.materials?.update?.(handle, { material: resolved.material, ...(hasMaterialPatch ? { patch: materialPatch } : {}) });
+      if (handle && resolved.material) Axx.materials?.update?.(handle, { material: resolved.material, replacePatch: true, patch: hasMaterialPatch ? materialPatch : null });
       for (const button of modal.querySelectorAll('.dl-surface-item')) button.setAttribute('aria-current', button.dataset.feature === activeSurface.id ? 'page' : 'false');
       updateOutline(selected);
     }
@@ -573,7 +575,6 @@
         const computed = root.getComputedStyle(selected);
         const rgb = computed.color.match(/\d+/g);
         const effectiveColor = rgb?.length >= 3 ? '#' + rgb.slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('') : values.color;
-        makeSection(describeRole(selected));
         controls.append(
           makeSelect('Material', 'material', values.material || 'smoked-glass', materialOptions(), (v) => patchComponent({material:v})),
           makeSelect('Forma', 'shape', values.shape || 'squircle', shapeOptions(), (v) => patchComponent({shape:v}), !selected.matches('button,[role="button"]')),

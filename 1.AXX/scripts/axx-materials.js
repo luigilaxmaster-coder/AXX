@@ -153,7 +153,9 @@
     if (patch.material && MATERIALS[patch.material]) handle.material = patch.material;
     if (patch.radius) handle.radius = Number(patch.radius) || handle.radius;
     if (patch.level) handle.requestedLevel = patch.level;
-    if (patch.patch) handle.patch = { ...(handle.patch || {}), ...patch.patch };
+    // A complete inspector snapshot can remove individual overrides on undo.
+    if (patch.replacePatch === true) handle.patch = patch.patch ? { ...patch.patch } : null;
+    else if (patch.patch) handle.patch = { ...(handle.patch || {}), ...patch.patch };
     const next = effectiveLevel({ level: handle.requestedLevel });
     if (next !== handle.level) {
       if (handle.engine) { try { handle.engine.destroy(); } catch (e) { /* noop */ } }

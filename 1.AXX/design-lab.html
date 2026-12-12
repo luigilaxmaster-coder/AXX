@@ -60,7 +60,7 @@
     .dl-preview-empty { max-width: 320px; color: var(--dl-muted); text-align: center; }
     .dl-preview-empty strong { display: block; margin-bottom: 6px; color: var(--dl-ink); font-size: 16px; font-weight: 560; }
     .dl-preview-empty p { margin: 0; line-height: 1.65; }
-    .dl-selection-outline { position: fixed; z-index: 2147480001; pointer-events: none; border: 1px solid var(--dl-accent); border-radius: 7px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--dl-accent) 16%, transparent); display: none; }
+    .dl-selection-outline { position: fixed; box-sizing: border-box; z-index: 2147480001; pointer-events: none; border: 1px solid var(--dl-accent); border-radius: 7px; outline: 1px solid var(--dl-surface); display: none; }
     .dl-selection-outline[data-visible="true"] { display: block; }
     .dl-selection-label { position: absolute; top: -23px; left: -1px; padding: 3px 7px; border-radius: 7px 7px 7px 2px; background: var(--dl-accent); color: var(--axx-on-primary, #1a1d2e); font: 600 10px/1.2 var(--axx-font, system-ui, sans-serif); white-space: nowrap; }
     .dl-inspector-title { margin: 1px 0 4px; font-size: 17px; font-weight: 580; letter-spacing: -.025em; }
@@ -96,13 +96,14 @@
     #axx-design-lab-modal .dl-surface-item[aria-current="page"] { font-weight: 620; background: var(--accent-soft); box-shadow: inset 3px 0 var(--dl-accent); }
     #axx-design-lab-modal .dl-control[hidden] { display: none; }
     #axx-design-lab-modal .dl-control:has(.dl-reset) { grid-template-columns: 1fr auto auto; gap: 4px 7px; }
-    #axx-design-lab-modal .dl-reset { grid-column: 3; padding: 4px 7px; border: 0; border-radius: 12px; background: var(--accent-soft); color: var(--dl-ink); font-size: 11px; cursor: pointer; }
+    #axx-design-lab-modal .dl-reset { min-height: 30px; grid-column: 3; padding: 4px 7px; border: 0; border-radius: 12px; background: var(--accent-soft); color: var(--dl-ink); font-size: 11px; cursor: pointer; }
     #axx-design-lab-modal .dl-reset:disabled { background: transparent; color: var(--dl-muted); cursor: default; }
     #axx-design-lab-modal .dl-icon-button:disabled { opacity: .4; pointer-events: none; }
-    #axx-design-lab-modal .dl-inspector { padding-bottom: 0; scroll-padding-bottom: 112px; }
+    #axx-design-lab-modal .dl-inspector { padding-bottom: 0; scroll-padding-block: 10px 116px; }
     #axx-design-lab-modal .dl-controls { padding-bottom: 0; gap: 13px; }
     #axx-design-lab-modal .dl-control { font-size: 12px; margin: 0; padding: 0; }
     #axx-design-lab-modal .dl-control :is(label, output, select, input, button) { margin: 0; }
+    #axx-design-lab-modal .dl-control:focus-within { scroll-margin-block: 6px; }
     #axx-design-lab-modal .dl-control label { padding: 0; display: inline; font: inherit; }
     #axx-design-lab-modal .dl-control input[type="range"] { min-height: 24px; width: 100%; }
     #axx-design-lab-modal .dl-control .dl-reset:disabled { opacity: 1; }

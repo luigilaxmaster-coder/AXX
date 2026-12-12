@@ -122,6 +122,30 @@ def exercise(page, port):
     draft = ev(style)
     assert draft == ['18px','rgb(223, 168, 237)','50%','circle'], draft
     snap('dark-element')
+    # Use real Tab navigation across the sticky action row, with no scroll helper.
+    page.focus('#dl-field-shape')
+    for _ in range(60):
+        page.keyboard.press('Tab')
+        if ev("document.activeElement.closest('.dl-inspector-actions') !== null"):
+            break
+        assert ev("""() => {
+          const box=document.activeElement.getBoundingClientRect();
+          const top=document.querySelector('.dl-inspector').getBoundingClientRect().top;
+          const end=document.querySelector('.dl-inspector-actions').getBoundingClientRect().top;
+          return box.top>=top-1 && box.bottom<=end+1;
+        }"""), ev('document.activeElement.outerHTML.slice(0,120)')
+    else:
+        raise AssertionError('Inspector actions unreachable via keyboard')
+    assert ev("""() => {
+      const node=document.createElement('div');
+      const h=Axx.materials.create({element:node, ownerId:'qa-reset',material:'smoked-glass',level:'solid',patch:{tint:'1, 2, 3',blur:13}});
+      try {
+        Axx.materials.update(h,{replacePatch:true,patch:{blur:10}});
+        if (h.patch.tint || h.patch.blur!==10) return false;
+        Axx.materials.update(h,{replacePatch:true,patch:null});
+        return h.patch===null;
+      } finally { Axx.materials.destroy(h); }
+    }""")
     click('.dl-control:has(#dl-field-fontSize) .dl-reset')
     assert ev(style)[0] != '18px'
     assert ev(style)[1:] == draft[1:]
