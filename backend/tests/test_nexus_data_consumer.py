@@ -155,6 +155,33 @@ class NexusDataConsumerTests(unittest.TestCase):
         self.assertEqual(row[0],hashlib.sha256(bytes(row[1])).hexdigest())
         self.assertEqual(bytes(row[1]),self.source.read_bytes())
         self.assertEqual(self.executor.db.execute('SELECT COUNT(*) FROM nexus_time_machine').fetchone()[0],1)
+        # A Nexus replay observes the original receipt and does not insert again.
+        code,replay=self.run_plan(plan,confirm_sensitive=True)
+        self.assertEqual(code,200,replay);self.assertEqual(replay['status'],'completed',replay)
+        self.assertEqual(self.executor.db.execute('SELECT COUNT(*) FROM nexus_time_machine').fetchone()[0],1)
+        self.assertEqual(sum(x['command_id']=='axx.time_machine.snapshot' for x in self.commands.operations()),1)
+
+    def test_snapshot_cancellation_during_protected_read_prevents_database_commit(self):
+        self.source=self.executor.workspace_root/'snapshot-cancel.md'
+        self.source.parent.mkdir(parents=True,exist_ok=True);self.source.write_text('Synthetic cancellation fixture')
+        entered,resume=threading.Event(),threading.Event();results=[]
+        from backend.actions.time_machine_snapshot import TimeMachineSnapshotTool
+        original=TimeMachineSnapshotTool.execute_admitted
+        # Cancellation at the native read boundary must abort before snapshot insertion.
+        def delayed(tool,inputs,workspace,cancelled,executor,operation_id):
+            entered.set()
+            if not resume.wait(3):raise AssertionError('Snapshot barrier was not released')
+            cancelled.set()
+            return original(tool,inputs,workspace,cancelled,executor,operation_id)
+        with patch.object(TimeMachineSnapshotTool,'execute_admitted',delayed):
+            op=threading.Thread(target=lambda:results.append(self.executor.execute_action(
+                'time_machine_snapshot',{'source_path':str(self.source),'label':'cancel-fixture'},
+                operation_id='snapshot-cancel-fixture',cancel_event=threading.Event())))
+            op.start()
+            self.assertTrue(entered.wait(3));resume.set();op.join(4)
+        self.assertFalse(op.is_alive())
+        self.assertEqual(self.executor.db.execute('SELECT COUNT(*) FROM nexus_time_machine').fetchone()[0],0)
+        self.assertIn(results[0]['state'],('cancelled','failed'))
 
 
 if __name__ == '__main__':unittest.main()

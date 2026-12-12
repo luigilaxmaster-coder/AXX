@@ -1,3 +1,7 @@
+## Time Machine replay y cancelación · 12 de diciembre de 2026
+
+- Sobre0ff69d7, dos pruebas adicionales PASS (5.428s): Nexus replay conserva exactamente una operación y un row en `nexus_time_machine`; cancelación durante lectura produce cero rows. Evidencia actualizada en genesis-nexus-time-machine-action-consumer.json. No se disparó build. Próxima unidad: rutas restantes I-022; luego referencia y capacidades Genesis.
+
 ## Snapshot Time Machine por autoridad común · 12 de diciembre de 2026
 
 - Cambios pendientes sobre HEAD5b303dc: nueva herramienta `time_machine_snapshot` y comando `axx.time_machine.snapshot`. Approval→CommandService→ActionExecutor `execute_admitted`→lectura de handle estable confinada al workspace→INSERT en la tabla/SQLite Nexus existente→readback de identidad/hash/longitud→recibo de operación común. Reutiliza contenido/ID/schema existente sin almacén alternativo.

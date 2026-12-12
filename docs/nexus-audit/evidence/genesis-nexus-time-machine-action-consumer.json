@@ -26,5 +26,16 @@
     "32MiB source cap; live SQLite files refused pending coordinated backup semantics",
     "Windows native handle path checks; no packaged build for these sources yet",
     "remaining direct I-022 families and all broader Genesis gates remain"
-  ]
+  ],
+  "verification_extensions": {
+    "source_commit": "0ff69d748ebcc80018cf914025e26f97985548d8",
+    "tests": 2,
+    "result": "PASS",
+    "log": "build\\nexus-gpt62\\time-machine-replay-cancel.log",
+    "log_sha256": "875f2968873a8cdd90431d899bf080b6f80aa378a9fa3b6f737d87e4a7c61a9c",
+    "additional_cases": [
+      "plan replay returns original ActionExecutor receipt without a second Time Machine row",
+      "cancelled read is rejected before Time Machine insert"
+    ]
+  }
 }
