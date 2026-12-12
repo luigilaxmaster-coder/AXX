@@ -1,0 +1,27 @@
+{
+  "source_commit": "3e2d240c885738a5c7b06babf221a9e8374d2d1a",
+  "result": "PASS_BOUNDED_SUM_AND_CACHED_VALUE_VERIFICATION",
+  "tests_run": 29,
+  "artifact_verification_tests": 10,
+  "anticipation_privacy_lifecycle_tests": 19,
+  "command": "python -m unittest backend.tests.test_artifact_verification backend.tests.test_anticipation_sources -v",
+  "log": "build/nexus-gpt62/xlsx-sum-verification-final.log",
+  "log_sha256": "a48459d0237dbdee14ea9db156d288d7cf49054e14282e9a5f1ed109d76a0718",
+  "components": {
+    "backend/actions/artifact_verification.py": "de48a7e94d84779aa17c0b8adae7c37436c139d1f31e67b56055f033dd236345",
+    "backend/tests/test_artifact_verification.py": "d916a8aaa7d5392d07112717e36899c4640cc7b7da14b34282a6ffc09dfcfc39"
+  },
+  "verified": [
+    "A strict single-column SUM(range) subset is computed with Decimal over literal numeric cells only; formulas are never executed.",
+    "The computed total is compared with the workbook cached value; mismatch and unsupported formula syntax are explicit, while unknown results fail closed.",
+    "Range length, OOXML size, worksheet size and output previews are bounded; non-numeric/formula cells inside a referenced range yield UNKNOWN.",
+    "A unit is marked verified only when numeric inputs and the result cell share the same explicitly declared unit in their number formats.",
+    "CommandService approval, ActionExecutor receipt, stable file hash binding, and Anticipation private-content redaction regressions remain passing."
+  ],
+  "limits": [
+    "Only simple same-sheet SUM ranges are checked; other formula functions, cross-sheet references, formula chains and Excel recalculation are unsupported.",
+    "Units are inferred only from explicit quoted number-format suffixes, not headers or domain semantics.",
+    "This is not a model-grounded explanation of arbitrary workbooks and does not establish full F-037 acceptance; F-037 remains PARTIAL.",
+    "No requirement status promoted; no desktop/Android build or native spreadsheet UI acceptance performed."
+  ]
+}

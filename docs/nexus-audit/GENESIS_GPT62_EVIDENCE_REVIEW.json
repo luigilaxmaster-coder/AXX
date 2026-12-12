@@ -1311,7 +1311,8 @@
         "backend/tests/test_anticipation_sources.py"
       ],
       "new_evidence": [
-        "docs/nexus-audit/evidence/genesis-xlsx-artifact-consumer.json"
+        "docs/nexus-audit/evidence/genesis-xlsx-artifact-consumer.json",
+        "docs/nexus-audit/evidence/genesis-xlsx-sum-verification.json"
       ],
       "reference_adjudication": {
         "state": "BEHAVIOR_GAP_FOUND",
@@ -1341,7 +1342,9 @@
           "receipt": "docs/nexus-audit/evidence/genesis-xlsx-artifact-consumer.json",
           "source_commit": "30bf44469f1a21aa2872466da27a21a6860afa3b",
           "result": "PASS_STRUCTURAL_INSPECTION_ONLY",
-          "effect_on_status": "NONE_F037_REMAINS_PARTIAL"
+          "effect_on_status": "NONE_F037_REMAINS_PARTIAL",
+          "sum_verification_receipt": "docs/nexus-audit/evidence/genesis-xlsx-sum-verification.json",
+          "sum_source_commit": "3e2d240c885738a5c7b06babf221a9e8374d2d1a"
         }
       }
     },

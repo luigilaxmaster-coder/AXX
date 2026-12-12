@@ -391,3 +391,9 @@
 - Inspeccioné en modo lectura la ventana AXX instalada (`Axx.exe`, ventana “Axx”). El árbol de accesibilidad expone escenario 3D/avatar y borde del Notch; la captura nativa no muestra el overlay Guidance: AXX aparece reducido/oculto y la ventana foreground cubre la pantalla.
 - Resultado **NO VERIFICADO / BLOQUEADO POR VISIBILIDAD DE SUPERFICIE**; no abrí, moví ni alteré la instalación ni inferí aceptación estética desde pruebas de código. Se conserva pendiente la captura agrupada del overlay nativo y verificación de interacción.
 - El ledger F-037 recibió evidencia suplementaria XLSX; sigue `PARTIAL`. El conteo de referencias permanece **66/88 adjudicadas, 22 pendientes**.
+
+## Verificación acotada de SUM en XLSX — 12 de diciembre de 2026
+
+- Commit `3e2d240c885738a5c7b06babf221a9e8374d2d1a`; **29/29 PASS** en consumidor XLSX más regresiones de privacidad/lifecycle; log `build/nexus-gpt62/xlsx-sum-verification-final.log` y recibo [genesis-xlsx-sum-verification.json](../nexus-audit/evidence/genesis-xlsx-sum-verification.json).
+- Fórmulas aceptadas sólo si son `SUM` simple de una columna en la misma hoja; calcula con Decimal y compara el caché. No ejecuta Excel ni fórmulas. UNKNOWN fuera del subconjunto, con celdas no numéricas/formuladas dentro del rango o límites excedidos. Unidad verificada sólo si los formatos numéricos declaran la misma unidad en entradas y resultado.
+- F-037 sigue **PARTIAL**: interpretación con modelo/citas de celda, unidades derivadas de encabezados y fórmulas generales aún pendientes. Conteo de auditoría permanece **66/88 adjudicadas, 22 pendientes**; balance 256 sin cambio **87/166/3**. No build completo.

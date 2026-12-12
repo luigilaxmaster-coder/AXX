@@ -2631,6 +2631,26 @@
         "F-037 remains PARTIAL and no requirement state is promoted by this unit.",
         "No spreadsheet was opened in the installed desktop app; no full Windows/Android build or native visual acceptance was run."
       ]
+    },
+    {
+      "id": "GENESIS-XLSX-SUM-VERIFICATION",
+      "commit": "3e2d240c885738a5c7b06babf221a9e8374d2d1a",
+      "status": "PASS",
+      "level": "APPROVAL_BOUND_STATIC_SUM_AND_CACHED_READBACK",
+      "counts": {
+        "tests": 29,
+        "artifact_verification": 10,
+        "anticipation_privacy_lifecycle": 19
+      },
+      "log_ref": "build/nexus-gpt62/xlsx-sum-verification-final.log",
+      "log_sha256": "a48459d0237dbdee14ea9db156d288d7cf49054e14282e9a5f1ed109d76a0718",
+      "evidence_ref": "docs/nexus-audit/evidence/genesis-xlsx-sum-verification.json",
+      "limitations": [
+        "Only simple same-sheet SUM ranges are checked; other formula functions, cross-sheet references, formula chains and Excel recalculation are unsupported.",
+        "Units are inferred only from explicit quoted number-format suffixes, not headers or domain semantics.",
+        "This is not a model-grounded explanation of arbitrary workbooks and does not establish full F-037 acceptance; F-037 remains PARTIAL.",
+        "No requirement status promoted; no desktop/Android build or native spreadsheet UI acceptance performed."
+      ]
     }
   ]
 }

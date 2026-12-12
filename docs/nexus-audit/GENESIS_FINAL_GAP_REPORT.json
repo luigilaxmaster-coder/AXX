@@ -1370,16 +1370,16 @@
         "backend/anticipation.py"
       ],
       "existing_integration": "Nexus CommandService -> ActionExecutor -> bounded disposable XLSX structural verifier; optional Anticipation verifier redacts cell/formula payloads.",
-      "demonstrated_behavior": "Approved existing XLSX inspection returns bounded sheet/cell/formula-text/cached-value/number-format structure with stable source hash and receipt. No formulas are evaluated. No natural-language explanation or unit/total correctness is established.",
-      "functional_gap": "Natural-language, source-grounded explanation of arbitrary sheets, formula semantics, units and verified totals remains unimplemented. Structural inspection alone does not meet the original criterion.",
-      "pending_test": "Integrate a configured model-backed explanation with cell citations and independent checks for formula-derived claims; validate on unseen workbooks without retaining raw spreadsheet content.",
+      "demonstrated_behavior": "CommandService/ActionExecutor now returns bounded workbook structure and verifies a strict same-sheet SUM range against its cached value using Decimal. A total unit is verified only when an explicit number-format unit matches all numeric inputs. Unsupported formulas remain UNKNOWN.",
+      "functional_gap": "General model-grounded explanation of arbitrary sheets, header-derived/domain units, formula semantics outside the narrow SUM subset, and independently checked totals across unseen workbooks remains incomplete.",
+      "pending_test": "Add normal-workflow semantic synthesis with cell citations, header/domain unit interpretation, and independent verification across unseen workbooks; do not promote on structural or narrow SUM checks alone.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Explica hoja de cálculo con celdas, fórmulas, unidades y totales comprobados.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": "30bf44469f1a21aa2872466da27a21a6860afa3b",
+      "verification_commit": "3e2d240c885738a5c7b06babf221a9e8374d2d1a",
       "test_commands": [
         "python -m unittest backend.tests.test_artifact_verification backend.tests.test_anticipation_sources -v"
       ],
@@ -1388,7 +1388,8 @@
         "NEXUS-MATURITY-COMPANION-20261208",
         "GENESIS-BROWSER-OFFICE-REFERENCE",
         "GENESIS-NATIVE-OFFICE-REFERENCE",
-        "GENESIS-XLSX-ARTIFACT-CONSUMER"
+        "GENESIS-XLSX-ARTIFACT-CONSUMER",
+        "GENESIS-XLSX-SUM-VERIFICATION"
       ],
       "unsupported_evidence_refs_at_baseline": [],
       "next_executable_action": "Preserve integration checks during packaged binary qualification.",
@@ -9057,16 +9058,16 @@
         "backend/anticipation.py"
       ],
       "existing_integration": "Nexus CommandService -> ActionExecutor -> bounded disposable XLSX structural verifier; optional Anticipation verifier redacts cell/formula payloads.",
-      "demonstrated_behavior": "Approved existing XLSX inspection returns bounded sheet/cell/formula-text/cached-value/number-format structure with stable source hash and receipt. No formulas are evaluated. No natural-language explanation or unit/total correctness is established.",
-      "functional_gap": "Natural-language, source-grounded explanation of arbitrary sheets, formula semantics, units and verified totals remains unimplemented. Structural inspection alone does not meet the original criterion.",
-      "pending_test": "Integrate a configured model-backed explanation with cell citations and independent checks for formula-derived claims; validate on unseen workbooks without retaining raw spreadsheet content.",
+      "demonstrated_behavior": "CommandService/ActionExecutor now returns bounded workbook structure and verifies a strict same-sheet SUM range against its cached value using Decimal. A total unit is verified only when an explicit number-format unit matches all numeric inputs. Unsupported formulas remain UNKNOWN.",
+      "functional_gap": "General model-grounded explanation of arbitrary sheets, header-derived/domain units, formula semantics outside the narrow SUM subset, and independently checked totals across unseen workbooks remains incomplete.",
+      "pending_test": "Add normal-workflow semantic synthesis with cell citations, header/domain unit interpretation, and independent verification across unseen workbooks; do not promote on structural or narrow SUM checks alone.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Explica hoja de cálculo con celdas, fórmulas, unidades y totales comprobados.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": "30bf44469f1a21aa2872466da27a21a6860afa3b",
+      "verification_commit": "3e2d240c885738a5c7b06babf221a9e8374d2d1a",
       "test_commands": [
         "python -m unittest backend.tests.test_artifact_verification backend.tests.test_anticipation_sources -v"
       ],
@@ -9075,7 +9076,8 @@
         "NEXUS-MATURITY-COMPANION-20261208",
         "GENESIS-BROWSER-OFFICE-REFERENCE",
         "GENESIS-NATIVE-OFFICE-REFERENCE",
-        "GENESIS-XLSX-ARTIFACT-CONSUMER"
+        "GENESIS-XLSX-ARTIFACT-CONSUMER",
+        "GENESIS-XLSX-SUM-VERIFICATION"
       ],
       "unsupported_evidence_refs_at_baseline": [],
       "next_executable_action": "Preserve integration checks during packaged binary qualification.",

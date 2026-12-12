@@ -1181,6 +1181,21 @@
       "evidence": [
         "docs/nexus-audit/evidence/genesis-xlsx-artifact-consumer.json"
       ]
+    },
+    {
+      "id": "GENESIS-XLSX-SUM-VERIFICATION",
+      "state": "DONE_SCOPED",
+      "requirements": [
+        "F-037"
+      ],
+      "files": [
+        "backend/actions/artifact_verification.py",
+        "backend/tests/test_artifact_verification.py"
+      ],
+      "effect": "Bounded Decimal verification of simple same-sheet SUM against cached value; formula not executed; explicit number-format units checked only when all values agree. General semantic interpretation remains open.",
+      "evidence": [
+        "docs/nexus-audit/evidence/genesis-xlsx-sum-verification.json"
+      ]
     }
   ],
   "final_closure_summary": {
