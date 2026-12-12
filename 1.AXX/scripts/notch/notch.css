@@ -1650,7 +1650,7 @@ body.axx-notch-docked :is(#flow-pill,#flow-fan,#flow-all,#flow-sheet,#a11-action
 .notch-chat-caption { display:none; }
 .notch-chat-composer { margin-top:0; background:var(--notch-bg-panel); border-color:color-mix(in srgb,var(--agent-accent) 24%,var(--notch-border)); border-radius:17px; padding:11px 13px; }
 .notch-chat-composer:focus-within { box-shadow:0 0 0 2px var(--notch-accent-ring); }
-#axx-notch-root .notch-chat-send-btn { background:var(--agent-accent); color:#10201b; border:0; min-width:74px; font-weight:650; box-shadow:none; }
+#axx-notch-root .notch-chat-send-btn { background:var(--agent-accent); color:var(--agent-on-accent,#10201b); border:0; min-width:74px; font-weight:650; box-shadow:none; }
 .notch-chat-output { max-height:200px; background:transparent; border:0; border-left:2px solid color-mix(in srgb,var(--agent-accent) 50%,transparent); border-radius:0; padding:4px 12px; }
 .notch-chat-status { font-size:10px; margin:0; min-height:14px; }
 .notch-plan { gap:12px; background:var(--notch-bg-panel); border-radius:16px; }
@@ -1664,6 +1664,13 @@ body.axx-notch-docked :is(#flow-pill,#flow-fan,#flow-all,#flow-sheet,#a11-action
 .notch-widget-editor-body { display:flex; flex-direction:column; gap:10px; padding:10px 2px; }
 .notch-widget-field { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:11px; min-height:28px; }
 .notch-widget-field > select { width:140px; min-width:0; }
+.notch-agent-color { display:grid; grid-template-columns:minmax(0,1fr) 34px; gap:6px; align-items:center; }
+.notch-agent-color .notch-widget-field { min-width:0; gap:6px; }
+.notch-agent-color .notch-widget-field > select { width:100px; max-width:50%; }
+#axx-notch-root .notch-agent-picker { width:34px; height:34px; min-width:0; margin:0; padding:4px; background:transparent; border:0; border-radius:12px; cursor:pointer; }
+.notch-agent-picker::-webkit-color-swatch-wrapper { padding:0; }
+.notch-agent-picker::-webkit-color-swatch { border:1px solid color-mix(in srgb,currentColor 28%,transparent); border-radius:9px; }
+.notch-agent-picker:focus-visible { outline:2px solid currentColor; outline-offset:1px; }
 .notch-widget-order { display:flex; flex-direction:column; gap:3px; }
 .notch-widget-order > div { border-left:2px solid var(--agent-accent); padding-left:9px; }
 .notch-agent-title h2 { font-size:17px; font-weight:550; line-height:1.2; letter-spacing:-.035em; margin:2px 0 4px; }

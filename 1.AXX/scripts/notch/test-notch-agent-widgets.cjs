@@ -87,6 +87,12 @@ const resolveAsset = reqUrl => {
     // 2. The editor changes colour, order, density and plan visibility, and persists them.
     await show(page, 'agents');
     await page.click('.notch-subscriptions .notch-widget-editor summary');
+    const picker = page.locator('.notch-subscriptions [aria-label="Color de Codex personalizado"]');
+    await picker.fill('#c2afff');
+    assert.equal(await cardAccent(page, 'codex'), '#c2afff');
+    assert.equal(JSON.parse(await page.evaluate(k => localStorage.getItem(k), KEY)).colors.codex, '#c2afff');
+    await page.selectOption('.notch-subscriptions select[aria-label="Color de Codex"]', 'green');
+    assert.equal(await picker.inputValue(), CANON.codex);
     await page.selectOption('.notch-subscriptions select[aria-label="Color de Antigravity"]', 'violet');
     assert.equal(await cardAccent(page, 'antigravity'), '#7c5cff');
     assert.equal(JSON.parse(await page.evaluate(k => localStorage.getItem(k), KEY)).colors.antigravity, 'violet');
