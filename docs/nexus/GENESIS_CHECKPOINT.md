@@ -1,3 +1,9 @@
+## Mobile FileTransfer con recibo local emparejado · 12 de diciembre de 2026
+
+- Sobrebf7627d: workflow normal Nexus→doc.studio→MobileGateway FileTransfer→lectura de chunks→SHA256→recibo scoped de destinatario→replay plan se probó end-to-end con código actual, pairing efímero, raíz única y sólo files.read/query. 1 PASS en1.661s (`mobile-transfer-consumer.log`). La misión espera `waiting_recipient` antes del recibo; solo termina verificada después de completed y hash coincidente.
+- La prueba es local con MobileGateway/FileTransfer real y dispositivo emulado; no es teléfono Android físico ni TLS desde hardware. No persiste cuenta, credencial, grant ni dispositivo fuera del fixture. Evidencia genesis-mobile-delivery-consumer.json actualizada.
+- Próximo: revisar edges/replay de espera y commit; compilar fuente agrupada más adelante. Otras brechas I-022/26 referencias y capacidades Genesis continúan. Goal ACTIVE.
+
 ## Mobile delivery con recibo del destinatario · 12 de diciembre de 2026
 
 - Código pendiente sobre38a21e9: `mobile.deliver` ya no afirma éxito por calcular SHA256. Sin Mobile Gateway/dispositivo configurado retorna UNKNOWN y la misión no se completa. Con gateway requiere `device_id`, artefacto del workspace del executor y grant `files.read`; busca una coincidencia exacta dentro de roots autorizados y crea transferencia cifrada del servicio Mobile existente con ID estable por plan/revisión/step. Hasta recibo móvil permanece `waiting_recipient`; solo `completed` con hash/bytes del gateway se reconoce verificado.

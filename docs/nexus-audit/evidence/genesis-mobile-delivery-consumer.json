@@ -20,5 +20,24 @@
     "No live paired device physical receipt acceptance in this test",
     "No change to device scopes or configured roots",
     "mobile.deliver requirement remains partial until actual authorized gateway/device flow is exercised"
-  ]
+  ],
+  "real_consumer_test": {
+    "source_commit": "bf7627d0417982f3159f620dae8b40825c0668b3",
+    "result": "PASS_LOCAL_PAIRED_DEVICE_TRANSFER_RECEIPT",
+    "tests": 1,
+    "log": "build\\nexus-gpt62\\mobile-transfer-consumer.log",
+    "log_sha256": "38d8f1501c64f6dcbf807e215f64fe4b8241ff732176a8fa44010047b4a14674",
+    "coverage": [
+      "ephemeral paired device scoped to query and files.read",
+      "single configured root limited to executor artifact workspace",
+      "Nexus prepares encrypted transfer from exact source path",
+      "waiting_recipient persists until recipient fetches every chunk",
+      "recipient receipt requires exact bytes and SHA256",
+      "replayed Nexus plan succeeds only after gateway transfer state completed"
+    ],
+    "limits": [
+      "paired device and receipt are local fixtures using actual MobileGateway/FileTransfer code",
+      "not physical Android or network TLS device acceptance"
+    ]
+  }
 }

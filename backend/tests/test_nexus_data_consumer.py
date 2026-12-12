@@ -183,5 +183,48 @@ class NexusDataConsumerTests(unittest.TestCase):
         self.assertEqual(self.executor.db.execute('SELECT COUNT(*) FROM nexus_time_machine').fetchone()[0],0)
         self.assertIn(results[0]['state'],('cancelled','failed'))
 
+    def test_mobile_delivery_waits_for_real_scoped_transfer_receipt(self):
+        from backend.mobile.gateway import MobileGateway
+        gateway=MobileGateway(self.db,self.work,lambda *args:{'ok':True},host_resolver=lambda:'127.0.0.1')
+        try:
+            pairing=gateway.store.create_pairing(scopes=('query','files.read'))
+            device=gateway.store.consume_pairing(pairing,'Synthetic paired phone')
+            gateway.transfers.configure({'device_id':device['device_id'],'read':True,'write':False,
+                'roots':[str(self.executor.workspace_root)]})
+            self.rt.mobile_gateway=gateway
+            code,plan=self._req('POST','/axx-api/agents/v1/nexus/plan',{
+                'instruction':'Crea un documento y envíalo al teléfono','conversation_id':self.cid,
+                'hints':{'required_families':['doc.studio','mobile.deliver']},
+                'context_refs':{'doc.studio':{'kind':'md','title':'Phone handoff'},
+                    'mobile.deliver':{'device_id':device['device_id']}}})
+            self.assertEqual(code,200,plan)
+            code,waiting=self.run_plan(plan,confirm_sensitive=True)
+            self.assertEqual(code,200,waiting);self.assertEqual(waiting['status'],'waiting_recipient',waiting)
+            step=next(x for x in waiting['step_results'].values() if x['family']=='mobile.deliver')
+            transfer_id=step['data']['transfer_id']
+            deadline=__import__('time').monotonic()+5
+            while __import__('time').monotonic()<deadline:
+                item=gateway.transfers._load(transfer_id,device['device_id'])
+                if item['state']=='ready':break
+                __import__('time').sleep(.02)
+            self.assertEqual(item['state'],'ready',item)
+            for index in range(item['chunk_count']):
+                chunk=gateway.transfers.chunk(device['device_id'],{'transfer_id':transfer_id,'index':index})
+                self.assertEqual(hashlib.sha256(__import__('base64').b64decode(chunk['data'])).hexdigest(),chunk['sha256'])
+            received=b''.join(__import__('base64').b64decode(gateway.transfers.chunk(device['device_id'],
+                {'transfer_id':transfer_id,'index':i})['data']) for i in range(item['chunk_count']))
+            self.assertEqual(hashlib.sha256(received).hexdigest(),item['sha256'])
+            receipt=gateway.transfers.action('receipt',device['device_id'],
+                {'transfer_id':transfer_id,'size':len(received),'sha256':hashlib.sha256(received).hexdigest()})
+            self.assertEqual(receipt['state'],'completed')
+            code,done=self.run_plan(plan,confirm_sensitive=True)
+            self.assertEqual(code,200,done);self.assertEqual(done['status'],'completed',done)
+            delivered=next(x for x in done['step_results'].values() if x['family']=='mobile.deliver')
+            self.assertTrue(delivered['verified']);self.assertEqual(delivered['data']['status'],'completed')
+            self.assertEqual(delivered['sha256'],receipt['sha256'])
+        finally:
+            gateway.close()
+            self.rt.mobile_gateway=None
+
 
 if __name__ == '__main__':unittest.main()
