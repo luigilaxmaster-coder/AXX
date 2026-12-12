@@ -30,6 +30,7 @@
 
   const registry = new Map(Object.entries(BUNDLED));
   const loadedPacks = new Set(['axx']);
+  let selectedPack = Axx.prefs?.get?.('icons.pack') === 'lucide' ? 'lucide' : 'axx';
 
   function shortHash(str) {
     let h = 2166136261;
@@ -99,6 +100,14 @@
     return true;
   }
 
+  async function setPack(packName, options = {}) {
+    if (!['axx', 'lucide'].includes(packName)) throw new Error('Pack de iconos no disponible');
+    if (packName === 'lucide') await loadPack(packName);
+    selectedPack = packName;
+    if (options.persist !== false) Axx.prefs?.set?.('icons.pack', packName);
+    return selectedPack;
+  }
+
   function bindAction(actionId, iconId) {
     if (!actionId || !iconId) return;
     const bindings = Object.assign({}, Axx.prefs?.get?.('icons.bindings') || {});
@@ -109,6 +118,7 @@
   function resolveIconId(actionId) {
     const bindings = Axx.prefs?.get?.('icons.bindings') || {};
     if (bindings[actionId] && registry.has(bindings[actionId])) return bindings[actionId];
+    if (registry.has(`${selectedPack}:${actionId}`)) return `${selectedPack}:${actionId}`;
     if (registry.has(`axx:${actionId}`)) return `axx:${actionId}`;
     if (registry.has(actionId)) return actionId;
     return 'axx:magicpen';
@@ -132,6 +142,8 @@
     sanitizeSvg,
     importCustomSvg,
     loadPack,
+    setPack,
+    getPack: () => selectedPack,
     bindAction,
     resolveIconId,
     renderSvg,

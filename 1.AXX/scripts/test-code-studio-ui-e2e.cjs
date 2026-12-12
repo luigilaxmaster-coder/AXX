@@ -424,7 +424,7 @@ const installTauriMock = () => {
   const browser = await chromium.launch({ headless: true, executablePath });
 
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1040 } });
     page.setDefaultTimeout(20000);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));

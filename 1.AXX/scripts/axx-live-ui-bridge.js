@@ -8,16 +8,20 @@
   if (Axx.liveUiBridge) return;
 
   const RECIPES = [
-    { id: 'obsidian-liquid', label: 'Obsidian Liquid', theme: 'dark', surface: 'smoked-glass', button: 'optical-glass', shape: 'squircle', accent: '#8ad4ff', motion: 'spring' },
-    { id: 'visionos-crystal', label: 'visionOS Crystal', theme: 'dark', surface: 'crystal', button: 'crystal', shape: 'circle', accent: '#c8e6ff', motion: 'gentle' },
-    { id: 'omox-industrial', label: 'OMOX Industrial', theme: 'dark', surface: 'obsidian', button: 'titanium', shape: 'hexagon', accent: '#b8f264', motion: 'snappy' },
-    { id: 'apple-minimal', label: 'Apple Minimal', theme: 'light', surface: 'frosted', button: 'frosted', shape: 'capsule', accent: '#007aff', motion: 'spring' },
-    { id: 'amethyst-prism', label: 'Amethyst Prism', theme: 'dark', surface: 'smoked-glass', button: 'optical-glass', shape: 'organic', accent: '#c4a4ff', motion: 'spring' },
-    { id: 'performance-focus', label: 'Performance', theme: 'dark', surface: 'matte', button: 'outline', shape: 'squircle', accent: '#86cfbf', motion: 'reduced' },
+    { id: 'obsidian-liquid', label: 'Grafito', theme: 'dark', surface: 'smoked-glass', button: 'optical-glass', shape: 'squircle', accent: '#b9d1c0', motion: 'spring' },
+    { id: 'visionos-crystal', label: 'Mineral', theme: 'dark', surface: 'crystal', button: 'crystal', shape: 'circle', accent: '#c7d7cc', motion: 'gentle' },
+    { id: 'omox-industrial', label: 'Taller', theme: 'dark', surface: 'obsidian', button: 'titanium', shape: 'hexagon', accent: '#d0c8a5', motion: 'snappy' },
+    { id: 'apple-minimal', label: 'Cerámica', theme: 'light', surface: 'frosted', button: 'frosted', shape: 'capsule', accent: '#557a63', motion: 'spring' },
+    { id: 'amethyst-prism', label: 'Ciruela', theme: 'dark', surface: 'smoked-glass', button: 'optical-glass', shape: 'organic', accent: '#c8b3c5', motion: 'spring' },
+    { id: 'performance-focus', label: 'Enfoque', theme: 'dark', surface: 'matte', button: 'outline', shape: 'squircle', accent: '#9fc7ad', motion: 'reduced' },
   ];
 
   let labOverlay = null;
+  let labPromise = null;
+  let labPanelState = null;
   let activeRecipeId = 'obsidian-liquid';
+  let activeVisualView = '';
+  const activeVisualTargets = new Map();
 
   function applyLiveSurfaceMaterial(surfaceMat, buttonShape, accent) {
     const mat = surfaceMat || Axx.prefs?.get?.('materials.surfaceMaterial') || 'smoked-glass';
@@ -26,6 +30,8 @@
       document.documentElement.style.setProperty('--axx-accent', accent);
       document.documentElement.style.setProperty('--accent', accent);
     }
+    const light = Number(Axx.prefs?.get?.('appearance.illumination'));
+    if (Number.isFinite(light)) document.documentElement.style.setProperty('--axx-light-intensity', String(Math.max(0, Math.min(100, light)) / 100));
 
     // Apply smoked/optical materiality visually to live AXX panels, dock, notch & cards
     const panels = document.querySelectorAll('#panel, .dock-shell, .reach-tray, #mp-toolbar, #mp-widget, .context-menu');
@@ -53,6 +59,84 @@
     });
   }
 
+  function restoreStoredTarget(element, state) {
+      if (state.kind === 'button') Axx.buttonStudio?.disposeButton?.(element);
+      else if (state.handle) Axx.materials?.destroy?.(state.handle);
+      Axx.graphics?.clearVisualStyle?.(element);
+      for (const [name, value] of state.attrs) {
+        if (value === null) element.removeAttribute(name);
+        else element.setAttribute(name, value);
+      }
+      if (state.icon) {
+        const current = element.querySelector(':scope > svg');
+        if (current) current.replaceWith(state.icon);
+      }
+  }
+
+  function clearStoredSurfaceStyles() {
+    for (const [element, state] of activeVisualTargets) {
+      restoreStoredTarget(element, state);
+    }
+    activeVisualTargets.clear();
+    activeVisualView = '';
+  }
+
+  function applySavedSurfaceStyles(force = false) {
+    if (Axx.designLabPreview) return false;
+    const companion = Axx.companion;
+    const feature = (Axx.FEATURES || []).find((item) => item.id === companion?.currentFeature);
+    const view = feature?.view ? document.getElementById(`view-${feature.view}`) : null;
+    const panel = document.getElementById('panel');
+    if (!feature || !view || !panel) return false;
+    const surfaceId = `view-${feature.view}`;
+    if (force || surfaceId !== activeVisualView) clearStoredSurfaceStyles();
+    activeVisualView = surfaceId;
+    for (const [element, state] of activeVisualTargets) {
+      if (!element.isConnected) {
+        restoreStoredTarget(element, state);
+        activeVisualTargets.delete(element);
+      }
+    }
+    const surface = Axx.prefs?.get?.(`surfaces.${surfaceId}`) || {};
+
+    const applyOne = (element, values, ownerId) => {
+      if (!element || !values || !Object.keys(values).length) return;
+      let state = activeVisualTargets.get(element);
+      const signature = JSON.stringify(values);
+      if (state?.signature === signature) return;
+      if (state) {
+        restoreStoredTarget(element, { ...state, icon: state.icon?.cloneNode(true) || null });
+      }
+      const attrs = new Map(['data-shape', 'data-material', 'data-material-level', 'data-optics', 'data-axx-customized', 'data-axx-personal-material'].map((name) => [name, element.hasAttribute(name) ? element.getAttribute(name) : null]));
+      let handle = null, kind = 'material';
+      if (element.matches('button,[role="button"]') && (values.shape || values.material)) {
+        kind = 'button';
+        try { handle = Axx.buttonStudio?.applyButton?.(element, { ownerId, shape: values.shape, material: values.material, level: 'glass' }); } catch (_) {}
+      } else if (values.material && Axx.materials?.create) {
+        try { handle = Axx.materials.create({ element, ownerId, material: values.material, level: 'glass', radius: Number(values.radius) || 20 }); } catch (_) {}
+      }
+      Axx.graphics?.applyVisualStyle?.(element, values);
+      let icon = null;
+      if (values.iconId && element.matches('button,[role="button"]')) {
+        const old = element.querySelector(':scope > svg');
+        if (old && old.dataset.axxIconId !== values.iconId) {
+          icon = old.cloneNode(true);
+          const holder = document.createElement('span'); holder.innerHTML = Axx.icons?.renderSvg?.(values.iconId, 20) || '';
+          if (holder.firstElementChild) { holder.firstElementChild.dataset.axxIconId = values.iconId; old.replaceWith(holder.firstElementChild); }
+        }
+      }
+      activeVisualTargets.set(element, { attrs, handle, kind, icon, signature });
+    };
+
+    if (['material', 'accent', 'light', 'opacity', 'width', 'height', 'offsetX', 'offsetY', 'radius', 'motion'].some((key) => key in surface)) {
+      applyOne(panel, surface, `axx-surface-${feature.view}`);
+    }
+    for (const [selector, values] of Object.entries(surface.components || {})) {
+      try { const element = document.querySelector(selector); if (element && view.contains(element)) applyOne(element, values, `axx-component-${feature.view}-${element.id || 'custom'}`); } catch (_) { /* stale or invalid selectors are ignored */ }
+    }
+    return true;
+  }
+
   function applyRecipe(recipeId) {
     const r = RECIPES.find((x) => x.id === recipeId) || RECIPES[0];
     activeRecipeId = r.id;
@@ -65,36 +149,105 @@
     });
   }
 
-  function openDesignLab() {
-    if (labOverlay && labOverlay.isConnected) {
-      labOverlay.hidden = false;
-      return;
+  function capturePanelState(panel) {
+    const c = Axx.companion;
+    return {
+      panel,
+      parent: panel.parentNode,
+      next: panel.nextSibling,
+      hidden: panel.hidden,
+      className: panel.className,
+      dataView: panel.getAttribute('data-view'),
+      views: Array.from(panel.querySelectorAll('.panel-view')).map((node) => [node, node.hidden]),
+      title: document.getElementById('panel-title')?.textContent,
+      kicker: document.getElementById('panel-kicker')?.textContent,
+      currentFeature: c?.currentFeature,
+      panelName: c?.panelName,
+      dock: c?.dock ? { family: c.dock.family, level: c.dock.level, selected: c.dock.selected, category: c.dock.category } : null,
+    };
+  }
+
+  function restorePanelState() {
+    const state = labPanelState;
+    if (!state) return;
+    const { panel, parent, next } = state;
+    Axx.designLab?.destroy?.();
+    if (parent?.isConnected) parent.insertBefore(panel, next?.parentNode === parent ? next : null);
+    panel.className = state.className;
+    panel.hidden = state.hidden;
+    if (state.dataView === null) panel.removeAttribute('data-view'); else panel.setAttribute('data-view', state.dataView);
+    for (const [view, hidden] of state.views) if (view.isConnected) view.hidden = hidden;
+    const title = document.getElementById('panel-title'), kicker = document.getElementById('panel-kicker');
+    if (title && state.title !== undefined) title.textContent = state.title;
+    if (kicker && state.kicker !== undefined) kicker.textContent = state.kicker;
+    const c = Axx.companion;
+    if (c) {
+      c.currentFeature = state.currentFeature;
+      c.panelName = state.panelName;
+      if (state.dock && c.dock) Object.assign(c.dock, state.dock);
     }
+    panel.classList.remove('dl-preview-inert');
+    labPanelState = null;
+    document.removeEventListener('keydown', onLabKeyDown, true);
+    if (labOverlay?.isConnected) labOverlay.remove();
+    labOverlay = null;
+    labPromise = null;
+    applyLiveSurfaceMaterial();
+    applySavedSurfaceStyles(true);
+  }
+
+  async function loadDesignLab() {
+    if (labOverlay?.isConnected) { labOverlay.hidden = false; return; }
+    const response = await fetch(new URL('design-lab.html', root.location.href));
+    if (!response.ok) throw new Error(`No se pudo cargar el Design Lab (${response.status})`);
+    const parsed = new DOMParser().parseFromString(await response.text(), 'text/html');
+    const style = parsed.getElementById('axx-design-lab-styles');
+    if (style && !document.getElementById('axx-design-lab-styles')) document.head.append(document.importNode(style, true));
+    const template = parsed.querySelector('[data-axx-design-lab-template]');
+    if (!template) throw new Error('Plantilla visual de AXX incompleta');
     labOverlay = document.createElement('div');
     labOverlay.id = 'axx-design-lab-modal';
     labOverlay.className = 'axx-lab-overlay';
     labOverlay.setAttribute('role', 'dialog');
-    labOverlay.setAttribute('aria-label', 'AXX Design Lab Master');
-    labOverlay.innerHTML =
-      '<div class="axx-lab-frame">' +
-        '<div class="axx-lab-bar">' +
-          '<span class="axx-badge" data-tone="accent">AXX DESIGN LAB MASTER · v0.24.1</span>' +
-          '<span style="font-size:12px;color:var(--axx-ink-soft);margin-left:8px;">Editor visual en vivo (QuickLiquid 0.2.0 · F0–F14)</span>' +
-          '<button type="button" class="axx-chip" id="axx-lab-close" style="margin-left:auto;min-height:30px;padding:4px 12px;">Cerrar ✕</button>' +
-        '</div>' +
-        '<iframe src="design-lab.html" title="AXX Design Lab Master" class="axx-lab-iframe"></iframe>' +
-      '</div>';
-    document.body.appendChild(labOverlay);
-    labOverlay.querySelector('#axx-lab-close')?.addEventListener('click', () => {
-      labOverlay.hidden = true;
-      applyLiveSurfaceMaterial();
-    });
-    document.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape' && labOverlay && !labOverlay.hidden) {
-        labOverlay.hidden = true;
-        applyLiveSurfaceMaterial();
+    labOverlay.setAttribute('aria-modal', 'true');
+    labOverlay.setAttribute('aria-label', 'AXX Design Lab');
+    labOverlay.append(document.importNode(template, true));
+    document.body.append(labOverlay);
+    if (!Axx.designLabModule?.mount) {
+      if (!document.querySelector('script[data-axx-design-lab-module]')) {
+        const script = document.createElement('script');
+        script.src = new URL('scripts/design-lab.js', root.location.href).href;
+        script.dataset.axxDesignLabModule = 'true';
+        const ready = new Promise((resolve, reject) => { script.onload = resolve; script.onerror = () => reject(new Error('No se pudo cargar el módulo del Design Lab')); });
+        document.head.append(script);
+        await ready;
       }
+    }
+    const panel = document.getElementById('panel');
+    if (!panel) throw new Error('No existe el panel AXX para previsualizar');
+    labPanelState = capturePanelState(panel);
+    Axx.designLabModule.mount(labOverlay, { panel, onClose: restorePanelState });
+    document.addEventListener('keydown', onLabKeyDown, true);
+  }
+
+  function onLabKeyDown(event) {
+    if (event.key === 'Escape' && labOverlay?.isConnected) {
+      event.preventDefault(); event.stopImmediatePropagation();
+      document.removeEventListener('keydown', onLabKeyDown, true);
+      restorePanelState();
+    }
+  }
+
+  function openDesignLab() {
+    if (labPromise) return labPromise;
+    labPromise = loadDesignLab().catch((error) => {
+      if (labPanelState) restorePanelState();
+      else { labOverlay?.remove(); labOverlay = null; }
+      labPromise = null;
+      console.error('[AXX Design Lab]', error);
+      Axx.app?.toast?.(`No se pudo abrir Design Lab: ${error.message}`);
     });
+    return labPromise;
   }
 
   function injectInlineStudioCard() {
@@ -110,11 +263,11 @@
       card.innerHTML =
         '<div class="axx-live-studio-head">' +
           '<div>' +
-            '<span class="axx-badge" data-tone="accent">GRAPHICS EVOLUTION · v0.24.1</span>' +
+            '<span class="axx-badge" data-tone="accent">PERSONALIZACIÓN VISUAL</span>' +
             '<h3>AXX Design Lab &amp; Optical Studio</h3>' +
-            '<p>Cambia recetas visuales, materiales QuickLiquid, formas de botones e iconos en tiempo real.</p>' +
+            '<p>Ajusta las superficies reales de AXX con sus preferencias visuales existentes.</p>' +
           '</div>' +
-          '<button type="button" class="axx-chip axx-live-lab-cta" aria-selected="true">✦ Abrir Design Lab (3 paneles)</button>' +
+          '<button type="button" class="axx-chip axx-live-lab-cta" aria-selected="true">Abrir Design Lab</button>' +
         '</div>' +
         `<div class="axx-live-recipe-row">${recipeBtns}</div>`;
 
@@ -207,6 +360,22 @@
     injectPanelHeaderControls();
     injectEightWayResize();
     applyLiveSurfaceMaterial();
+    const companion = Axx.companion;
+    if (companion && typeof companion.openFeature === 'function' && !companion.__axxVisualOpenHook) {
+      const openFeature = companion.openFeature.bind(companion);
+      companion.openFeature = function (...args) {
+        const result = openFeature(...args);
+        queueMicrotask(() => applySavedSurfaceStyles());
+        return result;
+      };
+      companion.__axxVisualOpenHook = true;
+    }
+    const panel = document.getElementById('panel');
+    if (panel && typeof MutationObserver !== 'undefined') {
+      const visualObserver = new MutationObserver(() => applySavedSurfaceStyles());
+      visualObserver.observe(panel, { childList: true, subtree: true });
+    }
+    applySavedSurfaceStyles(true);
 
     // Sync changes saved in Design Lab iframe immediately via storage event
     root.addEventListener('storage', (ev) => {
@@ -232,7 +401,7 @@
     }
   }
 
-  Axx.liveUiBridge = { openDesignLab, applyRecipe, applyLiveSurfaceMaterial };
+  Axx.liveUiBridge = { openDesignLab, applyRecipe, applyLiveSurfaceMaterial, applySavedSurfaceStyles, getRecipes: () => RECIPES.map((recipe) => ({ ...recipe })) };
 
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

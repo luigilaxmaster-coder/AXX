@@ -182,7 +182,7 @@
   }); };
   $('cap-refresh').onclick = () => void run(() => refresh());
   const openFeature = Axx.companion.openFeature.bind(Axx.companion);
-  Axx.companion.openFeature = id => { const result = openFeature(id); if (id === 'commands' && !busy) void run(() => refresh()); return result; };
+  Axx.companion.openFeature = id => { const result = openFeature(id); if (id === 'commands' && !busy && !Axx.designLabPreview) void run(() => refresh()); return result; };
   async function open(goal = '') { await run(async () => { Axx.companion.openFeature('commands'); if (goal) $('cap-goal').value = goal; await refresh(); section.scrollIntoView({block:'start'}); $('cap-goal').focus(); }); }
   function selectDocuments(references, title) {
     selectedDocuments = structuredClone(references);

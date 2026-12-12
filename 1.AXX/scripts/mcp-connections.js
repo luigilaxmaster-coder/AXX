@@ -101,7 +101,7 @@
     const openFeature = A.companion.openFeature.bind(A.companion);
     A.companion.openFeature = id => {
         const result = openFeature(id);
-        if (id === 'mcp') { card.scrollIntoView({block:'start'}); void task(refresh); }
+        if (id === 'mcp') { card.scrollIntoView({block:'start'}); if (!A.designLabPreview) void task(refresh); }
         return result;
     };
     const open = () => { A.companion.openFeature('mcp'); A.resident?.schedule(); };

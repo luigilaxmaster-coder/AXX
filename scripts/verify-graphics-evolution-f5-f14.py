@@ -1,4 +1,4 @@
-"""Comprehensive Playwright verification for AXX Graphics Evolution F5–F14 + Design Lab GUI."""
+"""Regression verification for AXX Graphics Evolution authorities and the live Design Lab."""
 from __future__ import annotations
 import functools
 import hashlib
@@ -23,7 +23,8 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 def start_server():
     handler = functools.partial(QuietHandler, directory=str(AXX_DIR))
-    httpd = socketserver.TCPServer(('127.0.0.1', 0), handler)
+    httpd = socketserver.ThreadingTCPServer(('127.0.0.1', 0), handler)
+    httpd.daemon_threads = True
     port = httpd.server_address[1]
     t = threading.Thread(target=httpd.serve_forever, daemon=True)
     t.start()
@@ -73,6 +74,8 @@ def main():
                 const afterPack = A.icons.getLoadedPacks();
                 A.icons.bindAction('chat', 'lucide:sparkles');
                 const indirectionOk = A.icons.resolveIconId('chat') === 'lucide:sparkles';
+                await A.icons.setPack('lucide');
+                const globalPack = A.icons.getPack() === 'lucide';
                 let rejScript = false, rejOnload = false, rejExt = false;
                 try { A.icons.sanitizeSvg('<svg><script>alert(1)</script></svg>'); } catch (_) { rejScript = true; }
                 try { A.icons.sanitizeSvg('<svg onload="x()"><circle cx="12" cy="12" r="5"/></svg>'); } catch (_) { rejOnload = true; }
@@ -104,7 +107,7 @@ def main():
 
                 return {
                     F9_prefs: densitySet && undoOk && redoOk && noSecrets,
-                    F10_icons: startupPacks.length === 1 && afterPack.includes('lucide') && indirectionOk && rejScript && rejOnload && rejExt && userId.startsWith('user:'),
+                    F10_icons: startupPacks.length === 1 && afterPack.includes('lucide') && indirectionOk && globalPack && rejScript && rejOnload && rejExt && userId.startsWith('user:'),
                     F11_radial: radialOk,
                     F12_buttonStudio: shapesOk,
                     F13_motionStudio: motionReduced && idleZero,
@@ -113,13 +116,134 @@ def main():
                 };
             }""")
 
-            # 2. Verify real Design Lab GUI (F7)
-            page.goto(f'http://127.0.0.1:{port}/design-lab.html', wait_until='domcontentloaded', timeout=30000)
-            page.wait_for_function('() => Boolean(window.AxxDesignLab && window.AxxDesignLab.runAutomatedGates)', timeout=15000)
-            page.wait_for_timeout(400)
-            lab_report = page.evaluate('() => window.AxxDesignLab.runAutomatedGates()')
-            lab_png = EV_DIR / 'design-lab.png'
-            page.screenshot(path=str(lab_png))
+            # 2. The live Lab edits the production panel; the fixture page is not a second renderer.
+            ui_context = browser.new_context(viewport={'width': 1440, 'height': 900}, device_scale_factor=1, reduced_motion='reduce')
+            ui_page = ui_context.new_page()
+            ui_page.add_init_script("window.chrome={webview:{postMessage(){},addEventListener(){},removeEventListener(){}}}")
+            ui_page.on('pageerror', lambda e: page_errors.append(str(e)))
+            ui_page.on('request', lambda r: external_requests.append(r.url) if not r.url.startswith(('http://127.0.0.1', 'data:', 'blob:')) else None)
+            ui_page.goto(f'http://127.0.0.1:{port}/Axx.html', wait_until='domcontentloaded', timeout=30000)
+            ui_page.wait_for_function('() => Boolean(window.Axx?.liveUiBridge?.openDesignLab && window.Axx?.companion?.openFeature)', timeout=15000)
+            ui_page.evaluate("() => Axx.companion.openFeature('settings')")
+            ui_page.evaluate("() => {const p=document.querySelector('#panel'); window.__labBefore={parent:p.parentElement,hidden:p.hidden}}")
+            ui_page.evaluate('() => window.Axx.liveUiBridge.openDesignLab()')
+            ui_page.evaluate("() => { window.__labPrefsBefore = localStorage.getItem(Axx.prefs.KEY); }")
+            ui_page.wait_for_selector('#axx-design-lab-modal #panel #view-settings:not([hidden])', timeout=15000)
+            ui_page.wait_for_timeout(300)
+            gui_report = ui_page.evaluate("""() => ({
+                realPanel: document.querySelector('#axx-design-lab-modal #dl-preview-slot > #panel') === document.querySelector('#panel'),
+                realSurface: Boolean(document.querySelector('#axx-design-lab-modal #panel #view-settings')),
+                noIframe: !document.querySelector('#axx-design-lab-modal iframe'),
+                surfaces: document.querySelectorAll('#dl-surface-list [data-view]').length,
+                surfaceInventory: [...document.querySelectorAll('#dl-surface-list [data-view]')].map(button => ({id:button.dataset.feature,view:button.dataset.view,title:button.textContent.trim()})),
+                surfaceRegistryBound: [...document.querySelectorAll('#dl-surface-list [data-view]')].every(button => Axx.FEATURES.some(feature => feature.id===button.dataset.feature && feature.view===button.dataset.view)),
+                optics: Boolean(document.querySelector('#panel').dataset.optics),
+                module: Boolean(Axx.designLabModule && Axx.designLab),
+                previewModeActive: Axx.designLabPreview === true,
+                themeSurface: getComputedStyle(document.querySelector('#panel')).getPropertyValue('--surface').trim(),
+                themeMatchesCanvas: document.body.dataset.uiTheme === 'dark' && getComputedStyle(document.querySelector('#panel')).getPropertyValue('--surface').trim() === '#1d2421',
+                panelBackground: getComputedStyle(document.querySelector('#panel')).backgroundColor,
+                panelBackgroundImage: getComputedStyle(document.querySelector('#panel')).backgroundImage,
+                panelMaterial: document.querySelector('#panel').dataset.axxPersonalMaterial || '',
+                sampleCardBackground: getComputedStyle(document.querySelector('#panel .setup-card')).backgroundColor,
+                sampleCardBackgroundImage: getComputedStyle(document.querySelector('#panel .setup-card')).backgroundImage,
+                sampleButtonBackground: getComputedStyle(document.querySelector('#panel button')).backgroundColor,
+                materialPreviewNeutral: getComputedStyle(document.querySelector('#panel')).backgroundImage === 'none' && getComputedStyle(document.querySelector('#panel .setup-card')).backgroundImage === 'none',
+            })""")
+            overview_png = ROOT / 'docs' / 'design-system' / 'evidence' / 'F15' / 'after' / 'design-lab-overview-1440x900.png'
+            overview_png.parent.mkdir(parents=True, exist_ok=True)
+            ui_page.screenshot(path=str(overview_png), animations='disabled')
+            inert_downloads = []
+            ui_page.on('download', lambda download: inert_downloads.append(download.suggested_filename))
+            ui_page.locator('#download-diagnostics').click(timeout=5000)
+            ui_page.wait_for_timeout(250)
+            selected_directly = ui_page.locator('#dl-selected-title').inner_text().strip() == 'download-diagnostics'
+            component_style = ui_page.evaluate("""() => {
+                const range = document.querySelector('#axx-design-lab-modal [data-setting="fontSize"]');
+                if (!range) return false;
+                range.value = '18'; range.dispatchEvent(new Event('input', {bubbles:true}));
+                const parts = Axx.prefs.get('surfaces.view-settings')?.components || {};
+                return {draft: Object.values(parts).some(value => value.fontSize === 18) && document.querySelector('#download-diagnostics').dataset.axxCustomized === 'true',
+                    persistedUnchanged: localStorage.getItem(Axx.prefs.KEY) === window.__labPrefsBefore,
+                    transactionActive: Axx.prefs.hasTransaction};
+            }""")
+            ui_page.locator('#dl-compare').click()
+            compare_baseline = ui_page.evaluate("() => document.querySelector('#dl-controls').inert && document.querySelector('#download-diagnostics')?.style.getPropertyValue('--axx-personal-font-size') !== '18px'")
+            ui_page.locator('#dl-compare').click()
+            compare_draft_restored = ui_page.evaluate("() => !document.querySelector('#dl-controls').inert && document.querySelector('#download-diagnostics')?.style.getPropertyValue('--axx-personal-font-size') === '18px'")
+            lab_png = ROOT / 'docs' / 'design-system' / 'evidence' / 'F15' / 'after' / 'design-lab-1440x900.png'
+            lab_png.parent.mkdir(parents=True, exist_ok=True)
+            ui_page.screenshot(path=str(lab_png), animations='disabled')
+            surface_switch = ui_page.evaluate("""() => {
+                const feature = Axx.FEATURES.find(item => item.view === 'layout11');
+                Axx.designLab.selectSurface(feature);
+                return document.querySelector('#axx-design-lab-modal [data-scope="surface"]')?.getAttribute('aria-pressed') === 'true'
+                    && document.getElementById('dl-selected-title')?.textContent === feature.title
+                    && Boolean(document.querySelector('#axx-design-lab-modal [data-setting="material"]'));
+            }""")
+            ui_page.set_viewport_size({'width': 820, 'height': 620})
+            ui_page.wait_for_timeout(150)
+            compact_layout = ui_page.locator('#axx-design-lab-modal').evaluate("e => {const r=e.getBoundingClientRect(); return r.width===innerWidth && r.height===innerHeight && getComputedStyle(e.querySelector('.dl-workbench')).gridTemplateColumns.split(' ').length===1}")
+            compact_png = lab_png.with_name('design-lab-820x620.png')
+            ui_page.screenshot(path=str(compact_png), animations='disabled')
+            ui_page.set_viewport_size({'width': 1440, 'height': 900})
+            surface_shots = ROOT / 'docs' / 'design-system' / 'evidence' / 'F15' / 'after' / 'surfaces'
+            surface_shots.mkdir(parents=True, exist_ok=True)
+            captured_views = []
+            surface_style_diagnostics = {}
+            for surface in gui_report['surfaceInventory']:
+                view = surface['view']
+                ui_page.evaluate("view => {const item=Axx.FEATURES.find(feature=>feature.view===view); if(item) Axx.designLab.selectSurface(item)}", view)
+                ui_page.wait_for_function("view => {const element=document.getElementById(`view-${view}`); return Boolean(element && !element.hidden)}", arg=view, timeout=10000)
+                ui_page.wait_for_timeout(80)
+                if view in ('music', 'voices'):
+                    surface_style_diagnostics[view] = ui_page.evaluate("""view => {
+                        const selector = view === 'music' ? '#view-music .m15-player' : '#view-voices .voice-studio-choice';
+                        const element = document.querySelector(selector);
+                        if (!element) return {found:false, bodyClass:document.body.className, theme:document.body.dataset.uiTheme, panelView:document.querySelector('#panel')?.dataset.view};
+                        const style = getComputedStyle(element);
+                        const probe = document.createElement('span');
+                        probe.style.backgroundColor = view === 'music' ? 'var(--surface-subtle)' : 'var(--surface-raised)';
+                        document.querySelector('#panel').append(probe);
+                        const expectedBackground = getComputedStyle(probe).backgroundColor;
+                        probe.remove();
+                        return {found:true, bodyClass:document.body.className, theme:document.body.dataset.uiTheme,
+                            panelView:document.querySelector('#panel')?.dataset.view, expectedBackground,
+                            background:style.backgroundColor, image:style.backgroundImage, border:style.borderColor,
+                            borderWidth:style.borderWidth, color:style.color,
+                            tokenMatch:style.backgroundColor===expectedBackground && style.backgroundImage==='none' && style.borderWidth==='0px'};
+                    }""", view)
+                shot_path = surface_shots / f"{view}-1440x900.png"
+                ui_page.screenshot(path=str(shot_path), animations='disabled')
+                captured_views.append(str(shot_path.relative_to(ROOT)))
+            ui_page.locator('#dl-cancel').click()
+            ui_page.wait_for_timeout(150)
+            restored = ui_page.evaluate("() => {const p=document.querySelector('#panel'); return p.parentElement===window.__labBefore.parent && p.hidden===window.__labBefore.hidden && !document.querySelector('#axx-design-lab-modal') && !Axx.designLabPreview}")
+            cancel_restored = ui_page.evaluate("() => localStorage.getItem(Axx.prefs.KEY) === window.__labPrefsBefore && !Axx.prefs.hasTransaction")
+            ui_page.evaluate('() => window.Axx.liveUiBridge.openDesignLab()')
+            ui_page.wait_for_selector('#axx-design-lab-modal #panel #view-settings:not([hidden])', timeout=15000)
+            ui_page.locator('#download-diagnostics').click(timeout=5000)
+            ui_page.evaluate("""() => {
+                const range = document.querySelector('#axx-design-lab-modal [data-setting="fontSize"]');
+                if (!range) throw new Error('No existe la propiedad de tamaño de texto del componente.');
+                range.value = '19'; range.dispatchEvent(new Event('input', {bubbles:true}));
+                document.querySelector('#dl-apply').click();
+            }""")
+            ui_page.wait_for_function("() => !document.querySelector('#axx-design-lab-modal') && !Axx.prefs.hasTransaction", timeout=10000)
+            apply_persisted = ui_page.evaluate("""() => {
+                const components = JSON.parse(localStorage.getItem(Axx.prefs.KEY) || '{}').surfaces?.['view-settings']?.components || {};
+                return Object.values(components).some(value => value.fontSize === 19) && Axx.prefs.get('surfaces.view-settings')?.components && !Axx.prefs.hasTransaction
+                    && document.querySelector('#download-diagnostics')?.style.getPropertyValue('--axx-personal-font-size') === '19px';
+            }""")
+            lab_report = {**gui_report, 'selectedDirectly': selected_directly, 'componentStyleSaved': component_style,
+                          'surfaceSwitchUpdatesInspector': surface_switch, 'actionsInert': not inert_downloads, 'compactLayout': compact_layout, 'stateRestored': restored,
+                          'compareBaseline': compare_baseline, 'compareDraftRestored': compare_draft_restored,
+                          'cancelRestoresPreferences': cancel_restored, 'applyPersistsComponentOverride': apply_persisted,
+                          'surfaceRoutesOpened': len(captured_views) == len(gui_report['surfaceInventory']),
+                          'surfaceStyleDiagnostics': surface_style_diagnostics,
+                          'visualTokensConsistent': all(item.get('tokenMatch') is True for item in surface_style_diagnostics.values()),
+                          'surfaceScreenshots': captured_views}
+            ui_context.close()
 
             browser.close()
 
@@ -127,7 +251,8 @@ def main():
             len(page_errors) == 0
             and len(external_requests) == 0
             and all(axx_report[k] is True for k in ['F9_prefs', 'F10_icons', 'F11_radial', 'F12_buttonStudio', 'F13_motionStudio', 'F14_profiles'])
-            and all(lab_report[k] is True for k in ['GUI', 'MAT', 'MOT', 'PER', 'ACC', 'F10_sanitizer', 'F11_radial_no_overlap', 'F14_hysteresis_max1'])
+            and all(lab_report[k] is True for k in ['realPanel', 'realSurface', 'noIframe', 'surfaceRegistryBound', 'module', 'previewModeActive', 'themeMatchesCanvas', 'materialPreviewNeutral', 'selectedDirectly', 'surfaceSwitchUpdatesInspector', 'actionsInert', 'compactLayout', 'stateRestored', 'compareBaseline', 'compareDraftRestored', 'cancelRestoresPreferences', 'applyPersistsComponentOverride', 'surfaceRoutesOpened', 'visualTokensConsistent'])
+            and all(component_style[k] is True for k in ['draft', 'persistedUnchanged', 'transactionActive'])
         )
 
         stamp = datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')
@@ -141,7 +266,11 @@ def main():
             'design_lab_report': lab_report,
             'artifacts': {
                 'design_lab_png': str(lab_png.relative_to(ROOT)),
+                'design_lab_overview_png': str(overview_png.relative_to(ROOT)),
+                'design_lab_compact_png': str(compact_png.relative_to(ROOT)),
                 'design_lab_png_sha256': sha256_file(lab_png),
+                'design_lab_overview_sha256': sha256_file(overview_png),
+                'surface_screenshot_count': len(captured_views),
             },
         }
         ev_file = EV_DIR / f'GUI-F5-F14-{stamp}.json'

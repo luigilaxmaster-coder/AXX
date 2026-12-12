@@ -1077,7 +1077,7 @@
   // Launcher/dock entry: opens the agent view and Code Studio in one step.
   const companion = Axx.companion, openFeature = companion?.openFeature?.bind(companion);
   if (openFeature) companion.openFeature = id => {
-    if (id !== 'codestudio') return openFeature(id);
+    if (id !== 'codestudio' || Axx.designLabPreview) return openFeature(id);
     const res = openFeature('agent');
     if (host.hidden) entry.click();
     requestAnimationFrame(() => host.scrollIntoView({block:'start', behavior:'smooth'}));

@@ -141,7 +141,7 @@
     c.openFeature = function (id) {
       if (id === 'acts') {
         const res = origOpenFeature('agent');
-        void toggleStudio(true).then(() => host.scrollIntoView({block: 'start', behavior: 'smooth'}));
+        if (!Axx.designLabPreview) void toggleStudio(true).then(() => host.scrollIntoView({block: 'start', behavior: 'smooth'}));
         return res;
       }
       return origOpenFeature(id);

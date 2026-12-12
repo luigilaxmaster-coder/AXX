@@ -97,9 +97,9 @@
   const drop=$('tf-search-form');drop.ondragover=e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();drop.classList.add('drag');}};drop.ondragleave=()=>drop.classList.remove('drag');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('drag');const file=e.dataTransfer?.files?.[0];if(file){$('tf-query').value=file.name;void run(search);}};
   A.FEATURES.push({id:'transfer',family:'actions',title:'Archivos',description:'Enviar y recibir copias con tus teléfonos vinculados.',view:'transfer',availability:'TELÉFONO VINCULADO'});
   if(!A.flow.favorites.includes('transfer')){A.flow.favorites.unshift('transfer');if(A.flow.nav.step===2)A.flow.renderQuick();}
-  const previousOpen=A.companion.openFeature.bind(A.companion);A.companion.openFeature=id=>{const result=previousOpen(id);if(id==='transfer'){tab('received');$('panel-title').textContent='Archivos';void refresh();}return result;};
+  const previousOpen=A.companion.openFeature.bind(A.companion);A.companion.openFeature=id=>{const result=previousOpen(id);if(id==='transfer'){tab('received');$('panel-title').textContent='Archivos';if(!A.designLabPreview)void refresh();}return result;};
   const open=()=>{tab('received');A.flow.select('transfer');};
   const prior=A.companion.externalCommand;A.companion.externalCommand=raw=>/^(?:abre|abrir|muestra)?\s*(?:axx transfer|transferencias|archivos del telefono)$/.test(A.plain(raw))?async()=>{open();return 'Archivos abierto. Elige un teléfono y sus carpetas autorizadas.';}:prior?.(raw)||null;
   const launch=button('Archivos',async()=>open());launch.id='tf-launch';launch.className='tf-chat-launch';launch.innerHTML=icon+'<span>Archivos</span>';launch.setAttribute('aria-label','Archivos entre esta PC y el teléfono');document.querySelector('.chat20-head-actions')?.append(launch);
-  A.transfer={open,refresh};setInterval(()=>{if(!view.hidden)void refresh();},2000);
+  A.transfer={open,refresh};setInterval(()=>{if(!view.hidden&&!A.designLabPreview)void refresh();},2000);
 })();

@@ -107,7 +107,7 @@
   await check();$('cu-connection').open=!ready();
   if(current){const status=await api('GET','status?conversation_id='+encodeURIComponent(current));if(revision===grantRevision&&current===Axx.chatWorkspace.active?.id){grant=status;chat=status.active?current:null;if(status.active){$('cu-scope-desktop').checked=status.scope==='desktop';$('cu-scope-window').checked=status.scope!=='desktop';}render();}}
  }
- const originalOpen=c.openFeature.bind(c);c.openFeature=function(id,...args){const result=originalOpen(id,...args);if(id==='computeruse')void run(load)();return result;};
+ const originalOpen=c.openFeature.bind(c);c.openFeature=function(id,...args){const result=originalOpen(id,...args);if(id==='computeruse'&&!Axx.designLabPreview)void run(load)();return result;};
  function open(){Axx.quickReply?.close(false);c.openFeature('computeruse');}
  $('cu-open').onclick=launcher.onclick=open;if($('cu-settings-open'))$('cu-settings-open').onclick=open;
  $('cu-connect').onclick=()=>{c.openFeature('ai');$('tab-mode-chatgpt')?.click();};

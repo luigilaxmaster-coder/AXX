@@ -1408,7 +1408,7 @@
       for (const [owner, method] of [[root.Axx?.app,'openPanel'],[root.Axx?.companion,'openFeature'],[root.Axx?.flow,'select']]) {
         if (typeof owner?.[method] !== 'function') continue;
         const original = owner[method].bind(owner);
-        owner[method] = function(id, ...args) { if (id === 'music' && prefs.enabled) return openMusic(); return original(id, ...args); };
+        owner[method] = function(id, ...args) { if (id === 'music' && prefs.enabled && !root.Axx?.designLabPreview) return openMusic(); return original(id, ...args); };
       }
 
       settingsBinding = ui?.mountSettingsCard(

@@ -15,9 +15,9 @@
     reduced: { duration: 0,   easing: 'linear' },
   });
 
-  function applyPreset(name) {
+  function applyPreset(name, options = {}) {
     const p = PRESETS[name] || PRESETS.spring;
-    Axx.prefs?.set?.('motion.preset', name in PRESETS ? name : 'spring');
+    if (options.persist !== false) Axx.prefs?.set?.('motion.preset', name in PRESETS ? name : 'spring');
     Axx.motion?.setReducedMotion?.(name === 'reduced');
     document.documentElement?.style.setProperty('--axx-dur-base', p.duration + 'ms');
     document.documentElement?.style.setProperty('--axx-ease-out', p.easing);

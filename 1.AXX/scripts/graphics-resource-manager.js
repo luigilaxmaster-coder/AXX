@@ -37,6 +37,7 @@
     const owners = new Map();    // ownerId -> { state, resourceIds: Set, createdAt, updatedAt, disposers: Set }
     const cache = new Map();     // cacheKey -> resourceId (insertion-ordered for LRU)
     const contextHooks = new Set();
+    const visualSnapshots = new WeakMap();
     let seq = 0;
     let totalAcquired = 0;
     let totalReleased = 0;
@@ -336,6 +337,93 @@
       resources.clear();
     }
 
+    // Visual overrides share the product graphics authority and are reversible.
+    // Callers provide already validated semantic values from Axx.prefs.
+    function applyVisualStyle(element, values = {}) {
+      if (!element?.style) return false;
+      let snapshot = visualSnapshots.get(element);
+      if (!snapshot) {
+        snapshot = { properties: new Map(), attrs: new Map() };
+        visualSnapshots.set(element, snapshot);
+      }
+      const rememberProperty = (name) => {
+        if (!snapshot.properties.has(name)) snapshot.properties.set(name, element.style.getPropertyValue(name));
+      };
+      const rememberAttr = (name) => {
+        if (!snapshot.attrs.has(name)) snapshot.attrs.set(name, element.hasAttribute(name) ? element.getAttribute(name) : null);
+      };
+      const bounded = (v, min, max) => Number.isFinite(Number(v)) ? Math.max(min, Math.min(max, Number(v))) : null;
+      const mappings = [
+        ['radius', '--axx-personal-radius', 4, 48, 'px'],
+        ['size', '--axx-personal-size', 28, 160, 'px'],
+        ['width', '--axx-personal-width', 260, 900, 'px'],
+        ['height', '--axx-personal-height', 300, 900, 'px'],
+        ['offsetX', '--axx-personal-x', -120, 120, 'px'],
+        ['offsetY', '--axx-personal-y', -120, 120, 'px'],
+        ['fontSize', '--axx-personal-font-size', 8, 40, 'px'],
+        ['light', '--axx-personal-light', 0, 100, ''],
+        ['motion', '--axx-personal-motion', 0, 1200, 'ms'],
+      ];
+      rememberAttr('data-axx-customized');
+      element.setAttribute('data-axx-customized', 'true');
+      for (const [key, property, min, max, unit] of mappings) {
+        if (!(key in values)) continue;
+        rememberProperty(property);
+        const n = bounded(values[key], min, max);
+        if (n === null) element.style.removeProperty(property);
+        else element.style.setProperty(property, `${key === 'opacity' ? n / 100 : key === 'light' ? n / 100 * 0.34 : n}${unit}`);
+      }
+      if ('opacity' in values) {
+        rememberProperty('--axx-personal-opacity');
+        const rawOpacity = Number(values.opacity);
+        const opacity = bounded(rawOpacity > 1 ? rawOpacity / 100 : rawOpacity, 0.35, 1);
+        if (opacity === null) element.style.removeProperty('--axx-personal-opacity');
+        else element.style.setProperty('--axx-personal-opacity', String(opacity));
+      }
+      if ('color' in values) {
+        rememberProperty('--axx-personal-color');
+        if (/^#[0-9a-f]{6}$/i.test(String(values.color))) element.style.setProperty('--axx-personal-color', values.color);
+        else element.style.removeProperty('--axx-personal-color');
+      }
+      if ('accent' in values) {
+        rememberProperty('--axx-personal-accent');
+        if (/^#[0-9a-f]{6}$/i.test(String(values.accent))) element.style.setProperty('--axx-personal-accent', values.accent);
+        else element.style.removeProperty('--axx-personal-accent');
+      }
+      if ('fontFamily' in values) {
+        rememberProperty('--axx-personal-font-family');
+        const fonts = { system: '"Segoe UI Variable", "Segoe UI", system-ui, sans-serif', rounded: '"Trebuchet MS", "Segoe UI", sans-serif', serif: 'Georgia, serif' };
+        if (fonts[values.fontFamily]) element.style.setProperty('--axx-personal-font-family', fonts[values.fontFamily]);
+        else element.style.removeProperty('--axx-personal-font-family');
+      }
+      if ('material' in values) {
+        rememberAttr('data-axx-personal-material');
+        if (/^(solid|frosted|smoked-glass|optical-glass|obsidian|metallic|titanium|matte|crystal|outline|transparent)$/.test(String(values.material))) element.setAttribute('data-axx-personal-material', values.material);
+        else element.removeAttribute('data-axx-personal-material');
+      }
+      if ('shape' in values) {
+        rememberAttr('data-shape');
+        if (/^(circle|squircle|hexagon|capsule|organic)$/.test(String(values.shape))) element.setAttribute('data-shape', values.shape);
+        else element.removeAttribute('data-shape');
+      }
+      return true;
+    }
+
+    function clearVisualStyle(element) {
+      const snapshot = visualSnapshots.get(element);
+      if (!snapshot) return false;
+      for (const [name, value] of snapshot.properties) {
+        if (value) element.style.setProperty(name, value);
+        else element.style.removeProperty(name);
+      }
+      for (const [name, value] of snapshot.attrs) {
+        if (value === null) element.removeAttribute(name);
+        else element.setAttribute(name, value);
+      }
+      visualSnapshots.delete(element);
+      return true;
+    }
+
     return {
       STATES: LIFECYCLE_STATES,
       acquire,
@@ -350,6 +438,8 @@
       notifyContextLost,
       notifyContextRestored,
       getTelemetry,
+      applyVisualStyle,
+      clearVisualStyle,
       reset,
     };
   }

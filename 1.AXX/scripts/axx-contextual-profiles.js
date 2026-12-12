@@ -37,6 +37,7 @@
   }
 
   function requestContextSwitch(candidateId, nowMs = Date.now()) {
+    if (Axx.designLabPreview) return { switched: false, reason: 'visual_preview', active: activeProfile };
     if (manualOverride) return { switched: false, reason: 'manual_override', active: activeProfile };
     if (!PROFILES[candidateId] || candidateId === activeProfile) {
       return { switched: false, reason: 'unchanged', active: activeProfile };
@@ -66,13 +67,43 @@
     const profile = PROFILES[activeProfile] || PROFILES.default;
     const globalMat = Axx.prefs?.get?.('materials.surfaceMaterial') || profile.material;
     const surfaceOverride = (Axx.prefs?.get?.('surfaces') || {})[surfaceId] || {};
+    const appearance = Axx.appearance?.get?.() || {};
     return {
       surfaceId,
       profile: activeProfile,
       material: surfaceOverride.material && surfaceOverride.material !== 'inherit' ? surfaceOverride.material : globalMat,
-      density: surfaceOverride.density || profile.density,
-      motion: surfaceOverride.motion || profile.motion,
+      density: surfaceOverride.density || appearance.density || profile.density,
+      motion: surfaceOverride.motion || Axx.prefs?.get?.('motion.preset') || profile.motion,
+      radius: surfaceOverride.radius || appearance.radius || 'md',
+      accent: surfaceOverride.accent,
+      light: surfaceOverride.light,
+      opacity: surfaceOverride.opacity,
+      offsetX: surfaceOverride.offsetX,
+      offsetY: surfaceOverride.offsetY,
+      width: surfaceOverride.width,
+      height: surfaceOverride.height,
+      components: surfaceOverride.components || {},
     };
+  }
+
+  // Layering stays in the existing preference and appearance authorities.
+  // Missing component values inherit through the current surface and profile.
+  function resolveComponent(surfaceId, componentId) {
+    const surface = resolveSurface(surfaceId);
+    const profile = PROFILES[surface.profile] || PROFILES.default;
+    const globalAppearance = Axx.appearance?.get?.() || {};
+    const surfaceValues = (Axx.prefs?.get?.(`surfaces.${surfaceId}`) || {});
+    const component = surfaceValues.components?.[componentId] || {};
+    const globalValues = {
+      material: Axx.prefs?.get?.('materials.buttonMaterial') || profile.material,
+      shape: Axx.prefs?.get?.('materials.buttonShape') || 'squircle',
+      density: globalAppearance.density || profile.density,
+      motion: Axx.prefs?.get?.('motion.preset') || profile.motion,
+      color: globalAppearance.accent,
+      light: Axx.prefs?.get?.('appearance.illumination') ?? 48,
+    };
+    const surfaceDefaults = { material: surface.material, density: surface.density, motion: surface.motion };
+    return { surfaceId, componentId, ...globalValues, ...surfaceDefaults, ...component };
   }
 
   return {
@@ -85,6 +116,7 @@
     setManualProfile,
     clearManualOverride,
     resolveSurface,
+    resolveComponent,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   };
 });

@@ -49,6 +49,7 @@
         material,
         level: opts.level || 'glass',
         radius: shape === 'circle' || shape === 'capsule' ? 999 : 14,
+        patch: opts.patch || null,
       });
       handles.set(element, h);
       return h;

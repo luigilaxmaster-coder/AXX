@@ -7306,7 +7306,7 @@ var Axx;
             this.currentFeature = feature.id;
             this.panelName = feature.view;
             this.renderDock();
-            if (id === 'inbox') {
+            if (id === 'inbox' && !Axx.designLabPreview) {
                 this.orchestrator.markRead();
                 this.unread = 0;
                 this.renderActivity();
