@@ -467,3 +467,8 @@
 - Commit `e6a87a0832d9294802e1aad001d9ce4f3d02be99`; recibo [genesis-f010-review-draft.json](../nexus-audit/evidence/genesis-f010-review-draft.json). Cuando no existe brief, el análisis genera una plantilla editable enlazada a la pregunta fuente y siempre requiere revisión; brief marcado como inyección se descarta. Hilos sólo salientes no crean respuesta a uno mismo.
 - **11/11 PASS** en sanitización, agrupación, cita/procedencia, flujo EML real aprobado, readback de fuente, endpoint autenticado y chat tool. No se envía correo ni se accede a cuenta externa.
 - F-010 queda `PARTIAL`: importación EML seleccionada, resumen extractivo/categoría heurística y plantilla no equivalen a recuperación autenticada de una bandeja ni a composición semántica. Conteos conservados `87/166/3`; referencias `66/88`. No se promovieron estados.
+
+## Discrepancia pendiente de reconciliación de referencias
+
+- El resumen y checkpoints reportan `66/88` (22 pendientes), pero un recuento determinista del JSON `GENESIS_GPT62_EVIDENCE_REVIEW.json` encontró 24 filas heredadas VERIFIED marcadas `INDIVIDUAL_REVIEW_PENDING` y 85 con `baseline_unresolved_evidence`. No equivalen al conjunto de 88 filas anunciado; no cambiar conteos ni reauditar contenido hasta reconciliar el selector de filas con las fuentes originales.
+- Siguiente unidad de auditoría: reconstruir por script el conjunto exacto de filas con referencias defectuosas, explicar los tres casos de diferencia y avanzar sólo sobre IDs pendientes corroborados. F-010, CSV, artefactos y aceptación visual nativa están registrados arriba; Guidance continúa bloqueado por asociación de captura.
