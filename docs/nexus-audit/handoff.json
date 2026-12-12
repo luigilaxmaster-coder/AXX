@@ -2,9 +2,9 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-10T14:33:52+00:00",
-  "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 87, 'PARTIAL': 166, 'UNSUPPORTED': 3}. De 88 referencias originales, 66 adjudicadas y 22 pendientes. No finalizado.",
+  "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 86, 'PARTIAL': 167, 'UNSUPPORTED': 3}. De 88 referencias originales, 67 adjudicadas y 21 pendientes. No finalizado.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Continuar las 22 filas pendientes individualmente; resolver I-022 y F-010, y obtener aceptación visual nativa de Guidance cuando la captura AX/imagen sea fiable. No reiniciar auditoría general.",
+  "next_action": "Continuar las 21 filas pendientes individualmente; resolver I-022 y F-010 y la aceptación visual nativa de Guidance cuando la captura AX/imagen sea fiable. No reiniciar auditoría general.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -1999,30 +1999,29 @@
     },
     {
       "id": "C-011",
-      "status": "VERIFIED_INTEGRATION",
+      "status": "PARTIAL",
       "code_refs": [
+        "backend/connect/connectors.py#connect.pdf_reader",
         "backend/actions/artifact_verification.py#inspect_pdf",
-        "backend/actions/computer_tools.py#ADAPTERS",
-        "backend/connect/connectors.py",
-        "backend/agents/competitive_systems.py"
+        "backend/actions/computer_tools.py#artifact.pdf"
       ],
       "test_refs": [
+        "backend/tests/test_connectors_54_sdk.py#test_pdf_reader_local_scope_extraction_and_audit",
         "backend/tests/test_artifact_verification.py",
-        "backend/tests/test_connectors_54_sdk.py",
-        "backend/tests/test_competitive_capabilities.py"
+        "backend/tests/test_nexus_artifact_consumer.py"
       ],
       "evidence_refs": [
-        "GENESIS-G0-ADAPTERS",
-        "NEXUS-CONNECTORS-54-20261208"
+        "docs/nexus-audit/evidence/genesis-c011-pdf-reader-local.json",
+        "docs/nexus-audit/evidence/genesis-csv-artifact-nexus-consumers.json"
       ],
       "dependencies": [
         "I-006",
         "I-022"
       ],
-      "finding": "C-011 local adapter/OpenXML/PDF/Obsidian round-trip read/write and SHA-256 verification executed and passed cleanly.",
-      "permission_boundary": "Ruta local autorizada, cancelación y lectura acotada.",
-      "gap": "Live packaged Windows host interaction/COM verification remains optional external step.",
-      "next_step": "Include in native Windows E2E acceptance.",
+      "finding": "PDF Reader opera localmente con pypdf para lectura/extracción de páginas bajo workspace_read, registra operación y confina rutas. La creación PDF se separa en DocumentStudio con autoridad aprobada.",
+      "permission_boundary": "El lector sólo accede a roots locales autorizadas y no requiere OAuth ni cuenta; las rutas de escritura se excluyen de este conector.",
+      "gap": "No se demuestra renderizado ni explicación visual; el fixture de extracción no prueba análisis semántico arbitrario. PDF Reader no crea PDFs; el conector no modela health/auth de cuenta porque no usa un proveedor remoto.",
+      "next_step": "Completar consumidor de render/explicación visual si el criterio lo exige y valorar una operación create_pdf separada únicamente mediante DocumentStudio aprobado.",
       "title": "PDF Reader",
       "group": "integraciones"
     },

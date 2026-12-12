@@ -1,6 +1,6 @@
 # AXX Nexus — Matriz de Requisitos (256/256)
 
-93 VERIFIED_INTEGRATION, 160 PARTIAL, 3 UNSUPPORTED. Revisión en curso.
+86 VERIFIED_INTEGRATION, 167 PARTIAL, 3 UNSUPPORTED. Revisión en curso.
 
 > Limitación expresamente aceptada por el propietario: Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.
 
@@ -81,7 +81,7 @@
 | C-008 | integraciones | AXX Connect | Linear | PARTIAL | EXTERNAL_AUTH_REQUIRED | EVIDENCE_REVIEW_PENDING | VERIFIED_INTEGRATION / EXTERNAL_AUTH_REQUIRED / VERIFIED_INTEGRATION | Local contract validation, rate limits, SSRF guards, circuit breaker & idempotency verified; live `connect.linear` SaaS account token absent. |
 | C-009 | integraciones | AXX Connect | GitHub | PARTIAL | EXTERNAL_AUTH_REQUIRED | EVIDENCE_REVIEW_PENDING | VERIFIED_INTEGRATION / EXTERNAL_AUTH_REQUIRED / VERIFIED_INTEGRATION | `gh.EXE` local CLI detected and SSRF/contract controls verified; remote GitHub API calls await owner credentials. |
 | C-010 | integraciones | AXX Connect | Figma | PARTIAL | EXTERNAL_AUTH_REQUIRED | EVIDENCE_REVIEW_PENDING | VERIFIED_INTEGRATION / EXTERNAL_AUTH_REQUIRED / VERIFIED_INTEGRATION | Local contract validation, rate limits, SSRF guards, circuit breaker & idempotency verified; live `connect.figma` SaaS account token absent. |
-| C-011 | integraciones | AXX Core | PDF Reader | VERIFIED_INTEGRATION | NONE | COMPLETE | VERIFIED_INTEGRATION / VERIFIED_INTEGRATION / VERIFIED_INTEGRATION | Live packaged Windows host interaction/COM verification remains optional external step. |
+| C-011 | integraciones | AXX Core | PDF Reader | PARTIAL | NONE | PARTIAL | VERIFIED_INTEGRATION / PARTIAL / PARTIAL | Local text/page extraction works; visual explanation and arbitrary semantic analysis are not established. PDF creation is handled separately by approved DocumentStudio. |
 | C-012 | integraciones | AXX Core | Browser Context | VERIFIED_INTEGRATION | NONE | COMPLETE | VERIFIED_INTEGRATION / VERIFIED_INTEGRATION / VERIFIED_INTEGRATION | Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate. |
 | C-013 | integraciones | AXX Core | Local Files | VERIFIED_INTEGRATION | NONE | COMPLETE | VERIFIED_INTEGRATION / VERIFIED_INTEGRATION / VERIFIED_INTEGRATION | Live packaged Windows host interaction/COM verification remains optional external step. |
 | C-014 | integraciones | AXX Connect | Google Drive | PARTIAL | EXTERNAL_AUTH_REQUIRED | EVIDENCE_REVIEW_PENDING | VERIFIED_INTEGRATION / EXTERNAL_AUTH_REQUIRED / VERIFIED_INTEGRATION | Local contract validation, rate limits, SSRF guards, circuit breaker & idempotency verified; live `connect.google_drive` SaaS account token absent. |

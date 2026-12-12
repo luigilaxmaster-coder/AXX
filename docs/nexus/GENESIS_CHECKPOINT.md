@@ -494,3 +494,9 @@
 - Commit funcional d5975aa690e32f9a13562fed11dc789125684052. La creación persistente de skills candidata ahora requiere aprobación Nexus, CommandService y ActionExecutor; usa la tabla Nexus existente, acredita origen del plan, readback SQLite independiente y nunca auto-promueve.
 - Test focal **1/1 PASS**: ausencia de escritura antes de aprobación, operación xx.skill.forge, readback y tampering posterior → UNKNOWN sin redispatch. Recibo genesis-i022-skill-forge-authority.json ligado a hashes actuales.
 - I-022 conserva PARTIAL: otras familias con efectos y readbacks remotos siguen pendientes. No promoción de requisitos. Balance 87/166/3, referencias 66/88 con 22 pendientes. Goal ACTIVE.
+
+## C-011: PDF Reader auditada por operación — 12 de diciembre de 2026
+
+- Commit funcional  8d72c4d6ebefa77cdd78c0a29944bb2b22c494c. La prueba directa **1/1 PASS** cubre read_pdf/extract_pages sobre un PDF real, audit rows, workspace_read, rechazo fuera de roots y que create_pdf no esté anunciado sin handler. Recibo genesis-c011-pdf-reader-local.json.
+- No se aplica OAuth, health ni error de autenticación de cuenta: es un adaptador local. La explicación visual/semántica no queda acreditada; create_pdf se separó del reader y queda en DocumentStudio aprobado. C-011 se reclasifica PARTIAL, sin promoción.
+- Conteos corregidos: 86 VERIFIED_INTEGRATION / 167 PARTIAL / 3 UNSUPPORTED; referencias 67/88, 21 pendientes. I-022 permanece parcial; Guidance visual nativo bloqueado por imagen Codex asociada a AX Axx. Goal ACTIVE.

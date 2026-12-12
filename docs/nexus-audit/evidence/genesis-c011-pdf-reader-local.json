@@ -1,0 +1,32 @@
+{
+  "source_commit": "08d72c4d6ebefa77cdd78c0a29944bb2b22c494c",
+  "requirement": "C-011",
+  "status": "PARTIAL",
+  "result": "PASS_LOCAL_PDF_READ_SCOPE_AND_AUDIT; VISUAL_AND_CREATE_CAPABILITIES_NOT_SUPPORTED",
+  "test": {
+    "command": "python -m unittest backend.tests.test_connectors_54_sdk.Connectors54AndSdkTests.test_pdf_reader_local_scope_extraction_and_audit -v",
+    "tests_run": 1,
+    "passed": 1,
+    "failed": 0,
+    "log": "build/nexus-gpt62/c011-pdf-reader-local.log",
+    "log_sha256": "4c3c7ed293fe036af344744119a987a2a29506eb89249521d30bd6a2b60c3bea"
+  },
+  "components": {
+    "backend/connect/connectors.py": "5cc1930157a02b4fbb4c4f7d552d25b8ea8760636a17acf050bb7f1a11ac8c6e",
+    "backend/actions/artifact_verification.py": "de48a7e94d84779aa17c0b8adae7c37436c139d1f31e67b56055f033dd236345",
+    "backend/tests/test_connectors_54_sdk.py": "9a60f063034a0c8ca13cc2e52b19939ec8e4de871c18d4d239f27a1709aaf1f2",
+    "backend/tests/test_artifact_verification.py": "d916a8aaa7d5392d07112717e36899c4640cc7b7da14b34282a6ffc09dfcfc39"
+  },
+  "verified": [
+    "The connector is a local pypdf adapter with workspace_read scope and no OAuth/account credentials.",
+    "read_pdf and extract_pages parse a real one-page PDF fixture, return page data, and emit operation audit rows.",
+    "A path outside configured roots is rejected.",
+    "create_pdf is no longer advertised by PDF Reader; DocumentStudio remains the separate approved PDF creation capability.",
+    "A separate existing receipt records normal Nexus/CommandService PDF artifact inspection; it does not prove visual rendering or explanation."
+  ],
+  "limits": [
+    "Fixture is blank and proves page extraction contract, not semantic analysis of arbitrary PDFs.",
+    "No PDF rendering, visual explanation, creation, account health or external auth flow is implemented by this local reader.",
+    "C-011 remains PARTIAL; connector state is not promoted to full acceptance."
+  ]
+}

@@ -1,0 +1,6 @@
+test_pdf_reader_local_scope_extraction_and_audit (backend.tests.test_connectors_54_sdk.Connectors54AndSdkTests.test_pdf_reader_local_scope_extraction_and_audit) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 1.635s
+
+OK

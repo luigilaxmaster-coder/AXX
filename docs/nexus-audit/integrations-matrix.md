@@ -14,7 +14,7 @@ Clasificación individual separando explícitamente los **12 mecanismos técnico
 | C-008 | `connect.linear` | `oauth` | Sí | No | `remote_service` | — | — | — | — | `PARTIAL` |
 | C-009 | `connect.github` | `oauth` | Sí | Sí | `gh_cli_installed` | — | — | — | — | `PARTIAL` |
 | C-010 | `connect.figma` | `oauth` | Sí | No | `remote_service` | — | — | — | — | `PARTIAL` |
-| C-011 | `connect.pdf_reader` | `local_files` | No | Sí | `builtin_local_adapter` | — | — | — | — | `VERIFIED_INTEGRATION` |
+| C-011 | `connect.pdf_reader` | `local_files` | No | Sí | `builtin_local_adapter` | `pypdf read/extract` | — | — | — | `PARTIAL` |
 | C-012 | `connect.browser_context` | `extension` | No | Sí | `extension_and_playwright_ready` | — | — | — | — | `VERIFIED_INTEGRATION` |
 | C-013 | `connect.local_files` | `local_files` | No | Sí | `builtin_local_adapter` | — | — | — | — | `VERIFIED_INTEGRATION` |
 | C-014 | `connect.google_drive` | `oauth` | Sí | No | `remote_service` | — | — | — | — | `PARTIAL` |
