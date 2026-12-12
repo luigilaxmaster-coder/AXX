@@ -1,6 +1,6 @@
 # AXX Fluid Expressive — revisión de implementación
 
-**Commit candidato:** `f8a43a945e5611044b1a8de8f65017ed6ba47eeb`. **Resultado general: BLOCKED para aceptación nativa/Companion y rebaseline.** La implementación visual y el Design Lab están en el worktree; el estado no equivale a una entrega instalada ni publicada.
+**Commit candidato actual:** `320b167`. **Resultado general: BLOCKED para aceptación nativa/Companion, rúbrica completa y rebaseline.** Los checkpoints V1 y V5 están registrados abajo; el estado no equivale a una entrega instalada ni publicada.
 
 ## Superficies y evidencia visual
 
@@ -46,4 +46,8 @@
 
 Los candidatos de `chat-workspace.css` e `interface-theme.css` están documentados con hash y evidencia en [baseline-review.md](baseline-review.md), pero `mobile/design-baseline.json` conserva los hashes aprobados. No se completó el rebaseline mientras falten gates críticos. No se cambió `/v1`, Android, el renderer del avatar ni la versión. No se instaló ni publicó.
 
-blocked
+## Checkpoints de Fluid Expressive
+
+- **V1 — DONE_BROWSER_VERIFIED**, commit `5e63ffc`: tokens de forma, jerarquía de controles y materiales semánticos; 32 capturas antes/después, 42 pruebas frontend, 9 de chat, 4/4 de gráficos, 90 assets y tres viewports de layout. Ver [V1 review](evidence/V1/review.json).
+- **V5 — IMPLEMENTED_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE**, commit `320b167`: preview real limitado al canvas, inspector compacto sin solapamiento a 820×620 y 390×844, etiquetas legibles y controles conservados. Ver [V5 review](evidence/V5/review.json).
+- **Pendiente de entrega:** native WebView2/DPI, rúbrica visual por superficie, D-1 con gates completos, Companion físico, build/instalación, push y release.

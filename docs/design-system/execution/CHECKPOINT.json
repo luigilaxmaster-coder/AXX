@@ -3,8 +3,8 @@
   "branch": "codex/axx-graphics-evolution",
   "worktree": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution",
   "base_commit": "bf5ea1e6971c6f32ae9e535dedddafddce1c5e2a",
-  "head_commit": "5e63ffc",
-  "updated_at": "2026-12-12T03:33:13Z",
+  "head_commit": "320b167",
+  "updated_at": "2026-12-12T03:44:22Z",
   "d1_decision": "OPTION_A_AUTHORIZED_2026-12-11",
   "companion_gate": {
     "status": "BLOCKED",
@@ -112,27 +112,28 @@
   },
   "baseline_commit": "5f16d8885b2bde058bb532b25d0059152b9232fc",
   "head_commit_at_review": "e584f1f86c3a42f88bee0d7d15165bc442020fc4",
-  "working_tree": "V1_SOURCE_COMMITTED; V5_WORK_IN_PROGRESS",
+  "working_tree": "V5_SOURCE_COMMITTED; V5_EVIDENCE_AND_CHECKPOINT_IN_PROGRESS",
   "current_phase": {
-    "id": "V1",
-    "status": "DONE_BROWSER_VERIFIED",
+    "id": "V5",
+    "status": "IMPLEMENTED_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE",
     "surface_count": 32,
     "browser_captured": 31,
     "preview_host_only": 1,
-    "baseline_commit": "e584f1f86c3a42f88bee0d7d15165bc442020fc4",
-    "candidate_source_revision": "5e63ffc",
+    "candidate_source_revision": "320b167",
     "evidence": [
-      "docs/design-system/evidence/V1/before/surfaces/manifest.json",
-      "docs/design-system/evidence/V1/after/surfaces/manifest.json",
-      "docs/design-system/evidence/V1/review.json"
+      "docs/design-system/evidence/V5/review.json",
+      "docs/design-system/evidence/V5/GUI-V5-DESIGN-LAB-20261212-034253.json",
+      "docs/design-system/evidence/V5/after/design-lab-1440x900.png",
+      "docs/design-system/evidence/V5/after/design-lab-820x620.png",
+      "docs/design-system/evidence/V5/after/design-lab-390x844.png"
     ],
     "limitations": [
       "Chromium browser only; native WebView2, installed-app, DPI and physical Companion acceptance not run.",
-      "Magic Pen remains host-only in the capture to avoid starting capture/session behavior.",
-      "Per-surface rubric and protected baseline D-1 rebaseline remain incomplete."
+      "Full import/export/reset acceptance, per-surface independent visual rubric and D-1 rebaseline remain incomplete.",
+      "No version bump, install, push or publication performed."
     ]
   },
-  "candidate_source_commit": "5e63ffc",
+  "candidate_source_commit": "320b167",
   "recovery": {
     "status": "V0_RECOVERED",
     "verified_at_utc": "2026-12-12T02:59:31Z",
@@ -175,9 +176,10 @@
       "status": "PENDING"
     },
     "V5": {
-      "status": "IN_PROGRESS",
-      "existing_phase": "F15",
-      "evidence": "docs/design-system/evidence/V5"
+      "status": "IMPLEMENTED_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE",
+      "commit": "320b167",
+      "evidence": "docs/design-system/evidence/V5/review.json",
+      "existing_phase": "F15"
     },
     "V6": {
       "status": "PENDING"
