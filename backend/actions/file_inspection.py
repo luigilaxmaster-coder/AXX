@@ -1,4 +1,5 @@
 """Bounded hashing of explicitly selected local files, without shell evaluation."""
+import ctypes
 import hashlib
 import os
 from pathlib import Path
@@ -57,3 +58,40 @@ def inspect_files(inputs, cancelled=None):
     if 'other_path' in inputs:
         files.append(hash_file(inputs['other_path'], cancelled))
     return {'files': files, **({'equal': files[0]['sha256'] == files[1]['sha256']} if len(files) == 2 else {})}
+
+
+def read_workspace_snapshot(raw, workspace, cancelled, *, max_bytes=1024 * 1024):
+    """Check the opened Win32 handle before reading; path prechecks alone race."""
+    from .tools import artifact_path_error
+    if type(max_bytes) is not int or not 1 <= max_bytes <= MAX_BYTES:
+        raise ValueError('Invalid approved read limit')
+    if os.name!='nt':
+        raise ValueError('Protected local File reader currently requires Windows')
+    path=Path(raw)
+    root=Path(os.path.abspath(workspace))
+    if artifact_path_error(str(root)) or artifact_path_error(raw) or not path.is_relative_to(root):
+        raise ValueError('File must be a direct file in the executor workspace without linked parents')
+    if cancelled.is_set():raise ValueError('File read cancelled')
+    with path.open('rb') as stream:
+        import msvcrt
+        from ctypes import wintypes
+        k32=ctypes.WinDLL('kernel32',use_last_error=True)
+        final=k32.GetFinalPathNameByHandleW
+        final.argtypes=[wintypes.HANDLE,wintypes.LPWSTR,wintypes.DWORD,wintypes.DWORD]
+        final.restype=wintypes.DWORD
+        buf=ctypes.create_unicode_buffer(32768)
+        size=final(wintypes.HANDLE(msvcrt.get_osfhandle(stream.fileno())),buf,len(buf),0)
+        if not 0<size<len(buf):raise OSError('Cannot establish opened File identity')
+        opened=buf.value
+        if opened.startswith('\\\\?\\'):opened=opened[4:]
+        if os.path.normcase(opened)!=os.path.normcase(os.path.abspath(path)) or not Path(opened).is_relative_to(root):
+            raise PermissionError('Opened File escaped its approved workspace path')
+        before=os.fstat(stream.fileno())
+        if before.st_size>max_bytes:raise ValueError('File exceeds the approved read limit')
+        data=stream.read(max_bytes+1)
+        if len(data)>max_bytes or fingerprint(os.fstat(stream.fileno()))!=fingerprint(before):
+            raise ValueError('File changed during read')
+    if cancelled.is_set() or fingerprint(path.stat())!=fingerprint(before):
+        raise ValueError('File cancelled or replaced')
+    return data,{'path':str(path),'sha256':hashlib.sha256(data).hexdigest(),'bytes':len(data)}
+

@@ -163,8 +163,8 @@ class LocalReminderWorkflowTests(unittest.TestCase):
         self.assertEqual(result['output']['timezone'],event['timezone'])
 
     def test_authenticated_nexus_consumer_returns_only_proven_causal_effects(self):
-        self.rt.nexus.competitive.allowed_roots = [self.work]
-        csv = self.work / 'ledger.csv'; csv.write_text('item,amount,currency\nHosting,12,USD\n')
+        csv = self.executor.workspace_root / 'ledger.csv'; csv.parent.mkdir(parents=True, exist_ok=True)
+        csv.write_text('item,amount,currency\nHosting,12,USD\n')
         status, plan = self._req('POST','/axx-api/agents/v1/nexus/plan',{
             'instruction':'Concilia datos y crea informe','conversation_id':self.cid,
             'hints':{'required_families':['data.reconcile','doc.studio']},'context_refs':{

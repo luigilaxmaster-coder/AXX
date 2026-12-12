@@ -886,68 +886,9 @@ class CompetitiveSystemsManager:
         allowed_roots: list[Path] | None = None,
     ) -> dict[str, Any]:
         path = _safe_resolve_under(csv_path, allowed_roots or self.allowed_roots or None)
-        currency_code = _currency_code(currency)
-        if currency_code is None:
-            raise ValueError('Expected an explicit three-letter currency code')
-        expected = _decimal_amount(expected_total)
-        if expected_total is not None and expected is None:
-            raise ValueError('Expected total must be a finite number')
-        rows: list[dict[str, Any]] = []
-        currencies_seen: set[str] = set()
-        anomalies: list[str] = []
-        subtotals: dict[str, Decimal] = {}
-        first_rows: dict[tuple[Any, ...], int] = {}
-        potential_duplicates: list[dict[str, Any]] = []
-        with path.open('r', encoding='utf-8', newline='') as handle:
-            reader = csv.DictReader(handle)
-            for idx, row in enumerate(reader, start=1):
-                amt_raw = row.get('amount') or row.get('total') or row.get('cost')
-                amount = _decimal_amount(amt_raw)
-                cur_raw = row.get('currency')
-                row_cur = _currency_code(cur_raw)
-                label = (row.get('item') or row.get('name') or '').strip()
-                if row_cur is None:
-                    issue = 'missing' if _missing_value(cur_raw) else 'invalid'
-                    anomalies.append(f'Row {idx}: {issue} currency')
-                else:
-                    currencies_seen.add(row_cur)
-                    if row_cur != currency_code:
-                        anomalies.append(f'Row {idx}: mixed currency {row_cur} vs expected {currency_code}')
-                if amount is None:
-                    issue = 'missing' if _missing_value(amt_raw) else 'invalid'
-                    anomalies.append(f'Row {idx}: {issue} amount')
-                if amount is not None and row_cur is not None:
-                    subtotals[row_cur] = subtotals.get(row_cur, Decimal(0)) + amount
-                    ref = (row.get('receipt_id') or row.get('transaction_id') or '').strip()
-                    fingerprint = None
-                    if ref:
-                        fingerprint = ('reference', ref)
-                    elif label:
-                        fingerprint = ('values', label.casefold(), row_cur, amount)
-                    if fingerprint is not None:
-                        first = first_rows.setdefault(fingerprint, idx)
-                        if first != idx:
-                            anomalies.append(f'Row {idx}: potential duplicate of row {first}')
-                            potential_duplicates.append({'row': idx, 'first_row': first, 'basis': fingerprint[0]})
-                rows.append({'row': idx, 'item': label or f'row-{idx}',
-                             'amount': _report_amount(amount) if amount is not None else None, 'currency': row_cur})
-        totals = {code: _report_amount(value) for code, value in sorted(subtotals.items())}
-        total = subtotals.get(currency_code)
-        discrepancy = _report_amount(total - expected) if total is not None and expected is not None else None
-        return {
-            'source_path': str(path),
-            'row_count': len(rows),
-            'currency': currency_code,
-            'currencies_seen': sorted(currencies_seen),
-            'computed_total': totals.get(currency_code),
-            'totals_by_currency': totals,
-            'expected_total': expected_total,
-            'discrepancy': discrepancy,
-            'reconciled': total is not None and expected is not None and total == expected and not anomalies,
-            'anomalies': anomalies,
-            'potential_duplicates': potential_duplicates,
-            'rows': rows,
-        }
+        with path.open('r', encoding='utf-8-sig', newline='') as handle:
+            text = handle.read(1024 * 1024 + 1)
+        return reconcile_csv_text(text, source_path=str(path), expected_total=expected_total, currency=currency)
 
     def compare_quotes(self, quotes: list[dict[str, Any]]) -> dict[str, Any]:
         if not quotes:
@@ -1225,3 +1166,76 @@ class CompetitiveSystemsManager:
                 'command_adapters': len(self.runtime.command_service.adapters) if getattr(self.runtime, 'command_service', None) else 0,
             }
         return twin
+
+
+def reconcile_csv_text(text: str, *, source_path: str, expected_total=None, currency='USD'):
+    """Existing Decimal reconciliation on an already approved bounded snapshot."""
+    if not isinstance(text, str) or len(text.encode('utf-8')) > 1024 * 1024:
+        raise ValueError('CSV exceeds 1 MiB')
+    reader = csv.DictReader(io.StringIO(text, newline=''), strict=True)
+    names = reader.fieldnames
+    if not names or len(names) > 32 or any(not n or len(n)>128 for n in names) or len(set(names))!=len(names):
+        raise ValueError('CSV needs unique bounded column names')
+    currency_code = _currency_code(currency)
+    if currency_code is None:
+        raise ValueError('Expected an explicit three-letter currency code')
+    expected = _decimal_amount(expected_total)
+    if expected_total is not None and expected is None:
+        raise ValueError('Expected total must be a finite number')
+    rows: list[dict[str, Any]] = []
+    currencies_seen: set[str] = set()
+    anomalies: list[str] = []
+    subtotals: dict[str, Decimal] = {}
+    first_rows: dict[tuple[Any, ...], int] = {}
+    potential_duplicates: list[dict[str, Any]] = []
+    for idx, row in enumerate(reader, start=1):
+        if idx > 500 or None in row or any(v is None or len(v)>200 for v in row.values()):
+            raise ValueError('CSV exceeds 500 rows or 200 characters per cell, or has irregular columns')
+        amt_raw = row.get('amount') or row.get('total') or row.get('cost')
+        amount = _decimal_amount(amt_raw)
+        cur_raw = row.get('currency')
+        row_cur = _currency_code(cur_raw)
+        label = (row.get('item') or row.get('name') or '').strip()
+        if row_cur is None:
+            issue = 'missing' if _missing_value(cur_raw) else 'invalid'
+            anomalies.append(f'Row {idx}: {issue} currency')
+        else:
+            currencies_seen.add(row_cur)
+            if row_cur != currency_code:
+                anomalies.append(f'Row {idx}: mixed currency {row_cur} vs expected {currency_code}')
+        if amount is None:
+            issue = 'missing' if _missing_value(amt_raw) else 'invalid'
+            anomalies.append(f'Row {idx}: {issue} amount')
+        if amount is not None and row_cur is not None:
+            subtotals[row_cur] = subtotals.get(row_cur, Decimal(0)) + amount
+            ref = (row.get('receipt_id') or row.get('transaction_id') or '').strip()
+            fingerprint = None
+            if ref:
+                fingerprint = ('reference', ref)
+            elif label:
+                fingerprint = ('values', label.casefold(), row_cur, amount)
+            if fingerprint is not None:
+                first = first_rows.setdefault(fingerprint, idx)
+                if first != idx:
+                    anomalies.append(f'Row {idx}: potential duplicate of row {first}')
+                    potential_duplicates.append({'row': idx, 'first_row': first, 'basis': fingerprint[0]})
+        rows.append({'row': idx, 'item': label or f'row-{idx}',
+                     'amount': _report_amount(amount) if amount is not None else None, 'currency': row_cur})
+    totals = {code: _report_amount(value) for code, value in sorted(subtotals.items())}
+    total = subtotals.get(currency_code)
+    discrepancy = _report_amount(total - expected) if total is not None and expected is not None else None
+    return {
+        'source_path': str(source_path),
+        'row_count': len(rows),
+        'currency': currency_code,
+        'currencies_seen': sorted(currencies_seen),
+        'computed_total': totals.get(currency_code),
+        'totals_by_currency': totals,
+        'expected_total': expected_total,
+        'discrepancy': discrepancy,
+        'reconciled': total is not None and expected is not None and total == expected and not anomalies,
+        'anomalies': anomalies,
+        'potential_duplicates': potential_duplicates,
+        'rows': rows,
+    }
+

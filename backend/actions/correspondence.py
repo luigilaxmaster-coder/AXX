@@ -1,10 +1,8 @@
 """Approved local EML acquisition through the existing ActionExecutor only."""
-import ctypes
 from email import policy
 from email.parser import BytesParser
 import hashlib
 from html.parser import HTMLParser
-import os
 from pathlib import Path
 import threading
 
@@ -32,38 +30,8 @@ def validate(inputs):
 
 
 def read_snapshot(raw,workspace,cancelled):
-    """Check the opened Win32 handle before reading; path prechecks alone race."""
-    from .tools import artifact_path_error
-    from .file_inspection import fingerprint
-    if os.name!='nt':
-        raise ValueError('Protected local EML reader currently requires Windows')
-    path=Path(raw)
-    root=Path(os.path.abspath(workspace))
-    if artifact_path_error(str(root)) or artifact_path_error(raw) or not path.is_relative_to(root):
-        raise ValueError('EML must be a direct file in the executor workspace without linked parents')
-    if cancelled.is_set():raise ValueError('EML read cancelled')
-    with path.open('rb') as stream:
-        import msvcrt
-        from ctypes import wintypes
-        k32=ctypes.WinDLL('kernel32',use_last_error=True)
-        final=k32.GetFinalPathNameByHandleW
-        final.argtypes=[wintypes.HANDLE,wintypes.LPWSTR,wintypes.DWORD,wintypes.DWORD]
-        final.restype=wintypes.DWORD
-        buf=ctypes.create_unicode_buffer(32768)
-        size=final(wintypes.HANDLE(msvcrt.get_osfhandle(stream.fileno())),buf,len(buf),0)
-        if not 0<size<len(buf):raise OSError('Cannot establish opened EML identity')
-        opened=buf.value
-        if opened.startswith('\\\\?\\'):opened=opened[4:]
-        if os.path.normcase(opened)!=os.path.normcase(os.path.abspath(path)) or not Path(opened).is_relative_to(root):
-            raise PermissionError('Opened EML escaped its approved workspace path')
-        before=os.fstat(stream.fileno())
-        if before.st_size>MAX_BYTES:raise ValueError('EML exceeds 1 MiB')
-        data=stream.read(MAX_BYTES+1)
-        if len(data)>MAX_BYTES or fingerprint(os.fstat(stream.fileno()))!=fingerprint(before):
-            raise ValueError('EML changed during read')
-    if cancelled.is_set() or fingerprint(path.stat())!=fingerprint(before):
-        raise ValueError('EML cancelled or replaced')
-    return data,{'path':str(path),'sha256':hashlib.sha256(data).hexdigest(),'bytes':len(data)}
+    from .file_inspection import read_workspace_snapshot
+    return read_workspace_snapshot(raw,workspace,cancelled,max_bytes=MAX_BYTES)
 
 
 class _HTMLText(HTMLParser):

@@ -256,6 +256,7 @@ class ActionExecutor:
         permitted['local_reminder_create'] = {'reminder_id', 'title', 'due_iso', 'timezone'}
         permitted['local_reminder_cancel'] = {'reminder_id'}
         permitted['correspondence_analyze'] = {'files', 'reply_brief'}
+        permitted['data_reconcile'] = {'path', 'expected_total', 'currency'}
         permitted.update({adapter['tool']: set(adapter['parameters']) for adapter in COMPUTER_ADAPTERS.values()})
         from .application_tools import ADAPTERS as APPLICATION_ADAPTERS
         permitted.update({adapter['tool']: set(adapter['parameters']) for adapter in APPLICATION_ADAPTERS.values()})

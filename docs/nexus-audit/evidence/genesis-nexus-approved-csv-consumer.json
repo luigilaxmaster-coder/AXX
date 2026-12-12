@@ -1,0 +1,30 @@
+{
+  "source_commit": "65b3ad06078591e220e9eb6cd0b0a047aae4aa5e",
+  "result": "PASS_FOCUSED_MANAGED_CSV_CONSUMER",
+  "tests_run": 14,
+  "includes_existing_reminder_fixture_regressions": 8,
+  "focused_csv_cases": 6,
+  "log": "build\\nexus-gpt62\\nexus-data-consumer-final2.log",
+  "log_sha256": "3fb0cf6c01f62eb143eda6590c9bba64fb14205cd95c433f8aa012c097f99a5b",
+  "components": {
+    "backend/actions/data_reconcile.py": "edb5a0500f7cd14515655334240d75dcd2c78c888d4c449b018fb5873cede65d",
+    "backend/actions/file_inspection.py": "1351581037e26529d1c445c714027723ae63f7529961a766c5d81db44261f12d",
+    "backend/agents/competitive_systems.py": "b206db598b357a5bd4c5e11b2d00da28ef664937973ad9813276eb5767ade5fd",
+    "backend/agents/nexus_runtime.py": "3280aaa95815efdc51a88efc19708de7b178256db9ef9e87ae53117092a8b19f",
+    "backend/commands.py": "d3b01dad36561c5d04db1174cae9376ac14c2eeffdbb00398fec2eef2471cd58"
+  },
+  "verified": [
+    "normal authenticated Nexus plan uses executor-owned artifacts workspace",
+    "CSV approval precedes file open",
+    "one bounded opened-handle snapshot and independent hash readback",
+    "existing Decimal reconcile consumer preserved",
+    "plan revision/context admission shares command/executor journal",
+    "mutated source replay is UNKNOWN and stops later document writes",
+    "caller roots cannot extend configured trusted roots",
+    "document report consumes reconciled result and emits existing operation receipt"
+  ],
+  "limits": [
+    "Windows tests use synthetic CSV in private temporary workspace",
+    "I-022 other direct families remain open; no full Genesis claim"
+  ]
+}

@@ -229,6 +229,16 @@ ADAPTERS.update(APPLICATION_ADAPTERS)
 ADAPTERS.update(COMPUTER_USE_ADAPTERS)
 # Keep the established default selection; optional mail acquisition is appended.
 ADAPTERS['axx.correspondence.analyze'] = ADAPTERS.pop('axx.correspondence.analyze')
+ADAPTERS['axx.data.reconcile'] = {
+    'title': 'Conciliar gastos de un CSV local', 'tool': 'data_reconcile',
+    'risk': 'local_file_read', 'requires_approval': True, 'aliases': [],
+    'description': 'Lee un CSV aprobado del workspace, compara importes y conserva hash/procedencia. No cambia el archivo. Máximo 1 MiB, 500 filas y 200 caracteres por celda.',
+    'parameters': {
+        'path': {'type': 'string', 'required': True, 'maxLength': 240},
+        'expected_total': {'type': 'number', 'required': False, 'minimum': -1e12, 'maximum': 1e12},
+        'currency': {'type': 'string', 'required': False, 'maxLength': 3},
+    },
+}
 PROCEDURE_BINDINGS = {'AXX-02-0147': 'axx.file.sha256', 'AXX-02-0148': 'axx.file.compare'}
 PARALLEL_READ_COMMANDS = frozenset({'axx.file.sha256', 'axx.file.compare', 'axx.system.telemetry',
                                    'axx.process.inspect', 'axx.desktop.list_apps', 'axx.desktop.list_windows', 'axx.desktop.cli_anything.scan', 'axx.architecture.status'})

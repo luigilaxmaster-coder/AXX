@@ -16,8 +16,8 @@ class NexusTraceWorkflowTests(unittest.TestCase):
     _req = fixtures.LocalReminderWorkflowTests._req
 
     def plan(self):
-        self.rt.nexus.competitive.allowed_roots = [self.work]
-        csv = self.work / 'ledger.csv'
+        csv = self.executor.workspace_root / 'ledger.csv'
+        csv.parent.mkdir(parents=True, exist_ok=True)
         csv.write_text('item,amount,currency\nHosting,12,USD\n', encoding='utf-8')
         code, plan = self._req('POST', '/axx-api/agents/v1/nexus/plan', {
             'instruction': 'Concilia gastos', 'conversation_id': self.cid, 'trace_id': 'trace-local-proof',
@@ -34,7 +34,7 @@ class NexusTraceWorkflowTests(unittest.TestCase):
     def test_authenticated_completion_replay_diagnostics_and_schema(self):
         plan = self.plan()
         for _ in range(2):
-            code, result = self._req('POST', '/axx-api/agents/v1/nexus/execute', {'plan_id': plan['plan_id']})
+            code, result = self._req('POST', '/axx-api/agents/v1/nexus/execute', {'plan_id': plan['plan_id'], 'confirm_sensitive': True})
             self.assertEqual(code, 200, result)
             self.assertEqual(result['status'], 'completed', result)
             self.assertEqual(result['trace_id'], 'trace-local-proof')
@@ -59,7 +59,7 @@ class NexusTraceWorkflowTests(unittest.TestCase):
         plan = self.plan()
         with patch.object(self.rt.event_hub, 'flush_outbox', side_effect=RuntimeError('interrupted publication')):
             with self.assertLogs('backend.agents.nexus_runtime', level='WARNING') as logs:
-                result = self.rt.nexus.execute(plan_id=plan['plan_id'])
+                result = self.rt.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True)
         self.assertEqual(result['status'], 'completed')
         self.assertIn('trace-local-proof', '\n'.join(logs.output))
         with closing(sqlite3.connect(self.db)) as db:
@@ -72,7 +72,7 @@ class NexusTraceWorkflowTests(unittest.TestCase):
         plan = self.plan()
         with patch.object(self.rt.event_hub, 'enqueue_outbox', side_effect=RuntimeError('outbox write failed')):
             with self.assertRaisesRegex(RuntimeError, 'outbox write failed'):
-                self.rt.nexus.execute(plan_id=plan['plan_id'])
+                self.rt.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True)
         with closing(sqlite3.connect(self.db)) as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM runtime_event_outbox').fetchone()[0], 0)
             self.assertEqual(db.execute("SELECT status FROM nexus_cognitive_plans WHERE plan_id=?", (plan['plan_id'],)).fetchone()[0], 'failed')
@@ -101,7 +101,7 @@ class NexusTraceWorkflowTests(unittest.TestCase):
 
         def run():
             try:
-                result.append(self.rt.nexus.execute(plan_id=plan['plan_id']))
+                result.append(self.rt.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True))
             except Exception as exc:
                 errors.append(exc)
 

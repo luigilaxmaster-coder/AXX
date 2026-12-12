@@ -356,6 +356,24 @@ class NexusCognitiveRuntime:
         }
 
     # ---- Step 2: Capability Discovery ----
+    def _authorized_roots(self, refs: dict) -> list[Path]:
+        """Context may narrow configured roots; it cannot create a filesystem grant."""
+        trusted = [Path(p).resolve() for p in self.competitive.allowed_roots]
+        requested = refs.get('allowed_roots')
+        if requested is None:
+            return trusted
+        if not isinstance(requested, list) or not requested or len(requested)>16:
+            raise ValueError('allowed_roots must narrow existing configured roots')
+        roots = []
+        for raw in requested:
+            if not isinstance(raw, str):
+                raise ValueError('Invalid requested root')
+            path = Path(raw).resolve()
+            if not any(path.is_relative_to(root) for root in trusted):
+                raise PermissionError('CONTEXT_CANNOT_GRANT_FILESYSTEM_ROOTS')
+            roots.append(path)
+        return roots
+
     def discover_capabilities(self, *, families: list[str] | None = None) -> dict[str, Any]:
         registry: dict[str, dict[str, Any]] = {
             'chronos.timeline': {'provider': 'competitive.chronos', 'status': 'operational', 'risk': 'read', 'requires_approval': False},
@@ -363,7 +381,7 @@ class NexusCognitiveRuntime:
             'knowledge.fabric': {'provider': 'competitive.knowledge', 'status': 'operational', 'risk': 'read', 'requires_approval': False},
             'meeting.intel': {'provider': 'competitive.meeting', 'status': 'operational', 'risk': 'read', 'requires_approval': False},
             'research.brief': {'provider': 'competitive.research', 'status': 'operational', 'risk': 'read', 'requires_approval': False},
-            'data.reconcile': {'provider': 'competitive.data', 'status': 'operational', 'risk': 'read', 'requires_approval': False},
+            'data.reconcile': {'provider': 'CommandService/ActionExecutor:axx.data.reconcile', 'status': 'operational', 'risk': 'local_file_read', 'requires_approval': True},
             'doc.studio': {'provider': 'competitive.document', 'status': 'operational', 'risk': 'workspace_write', 'requires_approval': True},
             'skill.forge': {'provider': 'competitive.skill_forge', 'status': 'operational', 'risk': 'local_state', 'requires_approval': False},
             'time_machine.snapshot': {'provider': 'competitive.time_machine', 'status': 'operational', 'risk': 'workspace_write', 'requires_approval': False},
@@ -466,7 +484,7 @@ class NexusCognitiveRuntime:
             context_binding = (validate_context(self._db, conversation_id, _captured_context)
                                if _captured_context is not None else capture_context(self._db, conversation_id)) if conversation_id else None
         intent = self.compile_intent(instruction, mode=mode, hints=hints)
-        roots = [Path(r).resolve() for r in (refs.get('allowed_roots') or self.competitive.allowed_roots)]
+        roots = self._authorized_roots(refs)
         entities = self.competitive.resolve_entities(instruction, extra_roots=roots)
 
         # Fuse context cleanly (Chronos + DigitalTwin + active TaskGraph count)
@@ -774,13 +792,15 @@ class NexusCognitiveRuntime:
         if step['family'] == 'data.reconcile':
             if step.get('bindings', {}).get('quotes'):
                 return True  # A pure calculation from the unchanged reviewed JSON.
-            fingerprint = outcome.get('source_fingerprint')
-            if not fingerprint:
+            commands = getattr(self.rt, 'command_service', None)
+            record = commands.get((outcome.get('data') or {}).get('operation_id')) if commands else None
+            if not record or record['command_id'] != 'axx.data.reconcile' or record['state'] != 'succeeded':
                 return False
             try:
-                path = Path(fingerprint['path'])
-                return path.stat().st_size <= 8 * 1024 * 1024 and hashlib.sha256(path.read_bytes()).hexdigest() == fingerprint['sha256']
-            except (OSError, KeyError, TypeError):
+                from backend.actions.tools import ToolResult, get_tool
+                return get_tool('data_reconcile').verify_postconditions(record['inputs'], ToolResult(
+                    success=True, output=record.get('output'), evidence=dict(record.get('evidence') or {})))[0]
+            except (OSError, ValueError, KeyError, TypeError):
                 return False
         return False
 
@@ -857,6 +877,8 @@ class NexusCognitiveRuntime:
     ) -> dict[str, Any]:
         if type(confirm_sensitive) is not bool:
             raise ValueError('confirm_sensitive must be a boolean')
+        if isinstance(context_refs, dict) and 'allowed_roots' in context_refs:
+            self._authorized_roots(context_refs)
         if trace_id is not None:
             identifier(trace_id)
         with self._lock:
@@ -924,6 +946,8 @@ class NexusCognitiveRuntime:
         pending_approval = [
             s['step_id'] for s in plan_obj['steps']
             if (s['requires_approval'] or live_capabilities.get(s['family'], {}).get('requires_approval', True))
+            and not (s['family'] == 'data.reconcile' and s.get('bindings', {}).get('quotes')
+                     and not s.get('bindings', {}).get('csv_path'))
             and not s.get('already_verified') and not confirm_sensitive and s['step_id'] not in approved
         ]
         if pending_approval:
@@ -941,7 +965,7 @@ class NexusCognitiveRuntime:
         causal_edges: list[dict[str, Any]] = []
         dispatched = 0
         previous_step_id = 'intent'
-        roots = [Path(r).resolve() for r in (refs.get('allowed_roots') or self.competitive.allowed_roots)]
+        roots = self._authorized_roots(refs)
         with self._lock:
             if self._closing:
                 raise PermissionError('NEXUS_CLOSED')
@@ -984,7 +1008,7 @@ class NexusCognitiveRuntime:
                     self._record_step_outcome(plan_id, revision, step, step_results[sid])
                     continue
                 bindings = dict(step.get('bindings') or {})
-                if (fam in ('doc.studio', 'magic_pen.guide') or fam.startswith('command:')) and any(
+                if (fam in ('doc.studio', 'magic_pen.guide', 'data.reconcile') or fam.startswith('command:')) and any(
                         bindings.get(key) != value for key, value in refs.get(fam, {}).items() if key != 'approved'):
                     raise PermissionError('DOCUMENT_PARAMETERS_CHANGED_REPLAN_REQUIRED')
                 bindings.update(refs.get(fam, {}))
@@ -1055,7 +1079,7 @@ class NexusCognitiveRuntime:
                         status = 'revoked'
                     return {'plan_id': plan_id, 'trace_id': trace_id, 'status': status,
                             'dispatched_operations': dispatched, 'step_results': step_results, 'causal_edges': causal_edges}
-                if (fam == 'doc.studio' or fam.startswith('command:')) and not outcome.get('verified'):
+                if (fam in ('doc.studio', 'data.reconcile') or fam.startswith('command:')) and not outcome.get('verified'):
                     status = 'unknown' if outcome.get('state') == 'unknown' else ('revoked' if self._is_revoked(plan_id) else 'failed')
                     self._update_plan_status(plan_id, status, revision=revision)
                     return {'plan_id': plan_id, 'trace_id': trace_id, 'status': status,
@@ -1268,18 +1292,28 @@ class NexusCognitiveRuntime:
                 csv_path = bindings.get('csv_path')
                 if not csv_path:
                     raise ValueError('data.reconcile requires csv_path or quotes')
-                source = Path(csv_path)
-                before = hashlib.sha256(source.read_bytes()).hexdigest() if source.stat().st_size <= 8 * 1024 * 1024 else None
-                res = self.competitive.reconcile_csv_and_expenses(
-                    csv_path=csv_path,
-                    expected_total=bindings.get('expected_total'),
-                    currency=str(bindings.get('currency', 'USD')),
-                    allowed_roots=allowed_roots or None,
-                )
-                after = hashlib.sha256(source.read_bytes()).hexdigest() if before else None
-                fingerprint = {'path': str(source.resolve()), 'sha256': before} if before and before == after else None
+                params = {'path': csv_path, 'currency': bindings.get('currency', 'USD')}
+                if bindings.get('expected_total') is not None:
+                    params['expected_total'] = bindings['expected_total']
+                common = self._dispatch_family_step(plan_id=plan_id, step_id=step_id,
+                    family='command:axx.data.reconcile', instruction=instruction,
+                    conversation_id=conversation_id, bindings={'inputs': params}, prior_results=prior_results,
+                    allowed_roots=allowed_roots, refs=refs, trace_id=trace_id, plan_revision=plan_revision,
+                    plan_sha256=plan_sha256, context_binding=context_binding)
+                operation = common['data']
+                res = dict(operation.get('output') or {}, operation_id=common['operation_id'],
+                    action_operation_id=operation.get('action_operation_id'), postconditions_passed=common['verified'])
+                verified = common['verified']
+                if verified and operation.get('replayed'):
+                    from backend.actions.tools import ToolResult, get_tool
+                    record = self.rt.command_service.get(common['operation_id'])
+                    verified = get_tool('data_reconcile').verify_postconditions(record['inputs'], ToolResult(
+                        success=True, output=record.get('output'), evidence=dict(record.get('evidence') or {})))[0]
+                return {'family': family, 'dispatched': common['dispatched'], 'verified': verified,
+                        'state': common['state'] if verified else ('unknown' if operation.get('replayed') else common['state']),
+                        'data': res, 'source_fingerprint': res.get('source_fingerprint')}
             return {'family': family, 'dispatched': False, 'verified': True, 'data': res,
-                    'source_fingerprint': None if bindings.get('quotes') else fingerprint}
+                    'source_fingerprint': None}
 
         if family == 'code.studio':
             proj_id = bindings.get('project_id')
@@ -1576,7 +1610,7 @@ class NexusCognitiveRuntime:
             )
             return {
                 'family': family,
-                'dispatched': True,
+                'dispatched': op_res.get('dispatch_status') == 'delivered',
                 'operation_id': actual_op_id,
                 'state': op_res.get('state'),
                 'verified': op_res.get('state') == 'succeeded' and bool(op_res.get('postconditions_passed')),
