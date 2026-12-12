@@ -84,7 +84,9 @@
   function applySavedSurfaceStyles(force = false) {
     if (Axx.designLabPreview) return false;
     const companion = Axx.companion;
-    const feature = (Axx.FEATURES || []).find((item) => item.id === companion?.currentFeature);
+    const pen = document.getElementById('mp-desktop');
+    const current = pen && !pen.hidden ? 'magicpen' : companion?.currentFeature;
+    const feature = (Axx.FEATURES || []).find((item) => item.id === current);
     const view = feature?.view ? document.getElementById(`view-${feature.view}`) : null;
     const panel = document.getElementById('panel');
     if (!feature || !view || !panel) return false;
@@ -130,7 +132,7 @@
     };
 
     if (['material', 'accent', 'light', 'opacity', 'width', 'height', 'offsetX', 'offsetY', 'radius', 'motion', 'fontFamily'].some((key) => key in surface)) {
-      applyOne(panel, surface, `axx-surface-${feature.view}`);
+      applyOne(feature.id === 'magicpen' ? view.querySelector('#mp-toolbar') : panel, surface, `axx-surface-${feature.view}`);
     }
     for (const [selector, values] of Object.entries(surface.components || {})) {
       try { const element = document.querySelector(selector); if (element && view.contains(element)) applyOne(element, values, `axx-component-${feature.view}-${element.id || 'custom'}`); } catch (_) { /* stale or invalid selectors are ignored */ }
@@ -340,8 +342,11 @@
       const h = document.createElement('div');
       h.className = 'axx-resize-grip';
       h.dataset.edge = edge;
+      // Resident Windows owns capture, bounds and the existing per-view layout.
+      h.dataset.resizeHandle = edge;
       h.setAttribute('aria-hidden', 'true');
       h.addEventListener('pointerdown', (ev) => {
+        if (Axx.resident || Axx.designLabPreview || panel.dataset.windowLocked === 'true') return;
         ev.preventDefault();
         ev.stopPropagation();
         const pid = ev.pointerId;
@@ -397,6 +402,8 @@
     if (panel && typeof MutationObserver !== 'undefined') {
       const visualObserver = new MutationObserver(() => applySavedSurfaceStyles());
       visualObserver.observe(panel, { childList: true, subtree: true });
+      const pen = document.getElementById('mp-desktop');
+      if (pen) visualObserver.observe(pen, { attributes: true, attributeFilter: ['hidden'] });
       for (const studio of panel.querySelectorAll('.axx-code-studio,.axx-acts-studio')) {
         visualObserver.observe(studio, { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true });
       }

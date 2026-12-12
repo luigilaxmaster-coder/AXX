@@ -292,15 +292,42 @@
       return true;
     }
 
+    // Magic Pen normally sits above the desktop. Borrow the original nodes
+    // only while idle, without starting capture or touching the drawing.
+    let penHost = null;
+    function releasePen() {
+      if (!penHost) return;
+      const { node, marker, hidden, viewHidden } = penHost;
+      node.hidden = hidden;
+      node.querySelector('#view-magicpen').hidden = viewHidden;
+      marker.replaceWith(node);
+      penHost = null;
+    }
+
     function selectSurface(feature) {
       if (!feature || !panel) return;
+      const pen = root.document.getElementById('mp-desktop');
+      if (feature.id === 'magicpen' && (!pen?.querySelector('#mp-toolbar') || Axx.magicPen?.isOpen?.())) {
+        status('Cierra Magic Pen antes de editar su barra de herramientas.');
+        return;
+      }
       disposeHandles();
       restoreVisualTargets();
+      releasePen();
       activeSurface = feature;
       if (scope === 'component') scope = 'surface';
       selected = null; selectedSelector = null; selectedLabel = '';
       try { Axx.companion.openFeature(feature.id); }
       catch (error) { status(`No se pudo abrir ${feature.title}: ${error.message}`); return; }
+      if (feature.id === 'magicpen') {
+        const marker = root.document.createComment('Magic Pen');
+        const view = pen.querySelector('#view-magicpen');
+        penHost = {node: pen, marker, hidden: pen.hidden, viewHidden: view.hidden};
+        pen.before(marker);
+        panel.append(pen);
+        pen.hidden = false;
+        view.hidden = false;
+      }
       // Reveal only existing studio DOM. Opening its service-backed entry
       // here would fetch projects or close another studio's unsaved editor.
       if (feature.view === 'agent') {
@@ -448,16 +475,17 @@
       const radii = { xs: 8, sm: 12, md: 16, lg: 24, xl: 32, pill: 40 };
       const source = compare ? basePrefs : Axx.prefs.get();
       const surfaceValues = source.surfaces?.[surfaceKey()] || {};
-      applyVisual(panel, { ...surfaceValues, radius: Number(resolved.radius) || radii[resolved.radius] || 24 });
+      const host = penHost?.node.querySelector('#mp-toolbar') || panel;
+      applyVisual(host, { ...surfaceValues, radius: Number(resolved.radius) || radii[resolved.radius] || 24 });
       panel.dataset.axxPreviewMaterial = resolved.material || '';
       const materialPatch = {};
       const surfaceTint = Object.prototype.hasOwnProperty.call(surfaceValues, 'accent') ? hexRgb(surfaceValues.accent) : null;
       if (surfaceTint) materialPatch.tint = surfaceTint;
       if (Object.prototype.hasOwnProperty.call(surfaceValues, 'light')) Object.assign(materialPatch, { specularStrength: Number(surfaceValues.light) / 100, blur: 10 + Number(surfaceValues.light) * 0.12 });
       const hasMaterialPatch = Object.keys(materialPatch).length > 0;
-      let handle = handles.get(panel);
+      let handle = handles.get(host);
       if (!handle && Axx.materials?.create && resolved.material) {
-        try { handle = Axx.materials.create({ element: panel, ownerId: 'design-lab-preview-surface', material: resolved.material, level: 'glass', radius: 24, patch: hasMaterialPatch ? materialPatch : null }); handles.set(panel, handle); } catch (_) {}
+        try { handle = Axx.materials.create({ element: host, ownerId: 'design-lab-preview-surface', material: resolved.material, level: 'glass', radius: 24, patch: hasMaterialPatch ? materialPatch : null }); handles.set(host, handle); } catch (_) {}
       }
       if (handle && resolved.material) Axx.materials?.update?.(handle, { material: resolved.material, replacePatch: true, patch: hasMaterialPatch ? materialPatch : null });
       for (const button of modal.querySelectorAll('.dl-surface-item')) button.setAttribute('aria-current', button.dataset.feature === activeSurface.id ? 'page' : 'false');
@@ -848,6 +876,7 @@
 
     function destroy() {
       closed = true;
+      releasePen();
       for (const studio of studios) {
         studio.node.hidden = studio.hidden;
         studioView.classList.toggle(studio.cls, studio.active);

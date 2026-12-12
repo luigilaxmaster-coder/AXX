@@ -18212,6 +18212,7 @@ var Axx;
             };
             document.addEventListener('pointerdown', event => {
                 if (event.button !== 0 || this.bodyMovePending) return;
+                if (Axx.designLabPreview && event.target.closest?.('#axx-design-lab-modal')) return;
                 const resizeHandle = isResizeHandle(event.target);
                 if (resizeHandle) {
                     const panelEl = resizeHandle.closest('#panel, #flow-sheet, .organic-satellite, #v13-dock, #v13-settings, #v13-pad, [data-panel-id]') || document.getElementById('panel');
@@ -18219,7 +18220,13 @@ var Axx;
                     if (panelEl?.dataset.windowLocked === 'true') { event.stopImmediatePropagation(); return; }
                     const currentBox = this.boxes.find(b => b.id === panelId) || { width: 420, height: 560 };
                     this.layoutRevision++;
+                    const bounds = panelEl.getBoundingClientRect();
                     this.panelResize = {
+                        edge: resizeHandle.dataset.resizeHandle || 'se',
+                        clientLeft: bounds.left,
+                        clientTop: bounds.top,
+                        initialBoxX: currentBox.x ?? bounds.left - (this.geometry?.spaceLeft || 0),
+                        initialBoxY: currentBox.y ?? bounds.top - (this.geometry?.spaceAbove || 0),
                         id: event.pointerId,
                         target: resizeHandle,
                         panelId,
@@ -18283,21 +18290,36 @@ var Axx;
                     if (!pr.moved && Math.hypot(dx, dy) <= 3) return;
                     pr.moved = true;
                     const g = this.geometry || {};
-                    const maxW = (g.workWidth || 1920) - 40;
-                    const maxH = (g.workHeight || 1080) - 40;
-                    const newW = Math.max(320, Math.min(pr.initialWidth + dx, maxW));
-                    const newH = Math.max(400, Math.min(pr.initialHeight + dy, maxH));
+                    const west = pr.edge.includes('w'), north = pr.edge.includes('n');
+                    const horizontal = west || pr.edge.includes('e');
+                    const vertical = north || pr.edge.includes('s');
+                    const maxW = Math.min((g.workWidth || innerWidth) - 144, west
+                        ? pr.initialBoxX + pr.initialWidth + (g.spaceLeft ?? innerWidth) - 72
+                        : (g.spaceRight ?? innerWidth) - pr.initialBoxX - 72);
+                    const maxH = Math.min((g.workHeight || innerHeight) - 144, north
+                        ? pr.initialBoxY + pr.initialHeight + (g.spaceAbove ?? innerHeight) - 72
+                        : (g.spaceBelow ?? innerHeight) - pr.initialBoxY - 72);
+                    const newW = horizontal ? Math.max(320, Math.min(pr.initialWidth + (west ? -dx : dx), maxW)) : pr.initialWidth;
+                    const newH = vertical ? Math.max(400, Math.min(pr.initialHeight + (north ? -dy : dy), maxH)) : pr.initialHeight;
+                    const offsetX = west ? pr.initialWidth - newW : 0;
+                    const offsetY = north ? pr.initialHeight - newH : 0;
+                    const x = pr.initialBoxX + offsetX, y = pr.initialBoxY + offsetY;
                     pr.newWidth = newW;
                     pr.newHeight = newH;
                     if (pr.el) {
+                        if (west) pr.el.style.setProperty('left', (pr.clientLeft + offsetX) + 'px', 'important');
+                        if (north) pr.el.style.setProperty('top', (pr.clientTop + offsetY) + 'px', 'important');
                         pr.el.style.setProperty('width', newW + 'px', 'important');
                         pr.el.style.setProperty('height', newH + 'px', 'important');
                         pr.el.style.setProperty('max-height', newH + 'px', 'important');
                     }
                     const b = this.boxes.find(item => item.id === pr.panelId);
-                    if (b) { b.width = newW; b.height = newH; }
+                    if (b) Object.assign(b, { x, y, width: newW, height: newH });
                     this.panelPositions[this.panelPositionKey(pr.panelId)] = {
                         ...(this.panelPositions[this.panelPositionKey(pr.panelId)] || {}),
+                        relX: x, relY: y,
+                        screenX: Number.isFinite(g.screenX) ? g.screenX + x * (g.scaleFactor || 1) : undefined,
+                        screenY: Number.isFinite(g.screenY) ? g.screenY + y * (g.scaleFactor || 1) : undefined,
                         width: newW,
                         height: newH
                     };

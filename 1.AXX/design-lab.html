@@ -78,7 +78,11 @@
     #axx-design-lab-modal .dl-color input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
     #axx-design-lab-modal .dl-color input[type="color"]::-webkit-color-swatch { border: none; border-radius: 9px; }
     #axx-design-lab-modal .dl-color input[type="text"] { grid-column: 2 / -1; grid-row: 2; width: 94px; height: 34px; border-radius: 9px; border: 0; color: var(--dl-ink); background: var(--button); padding-inline: 10px; font-variant-numeric: tabular-nums; }
-    .dl-colors { grid-column: 1 / -1; display: flex; flex-wrap: wrap; }
+    .dl-colors { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; }
+    .dl-inspector { container-type: inline-size; }
+    @container (max-width: 263px) {
+      .dl-colors { display: grid; grid-template-columns: repeat(6, minmax(24px,1fr)); }
+    }
     #axx-design-lab-modal .dl-colors button { display: grid; place-items: center; padding: 0; min-width: 24px; min-height: 28px; border: 0; background: transparent; cursor: pointer; }
     .dl-colors button::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--swatch); }
     .dl-colors button[aria-pressed="true"]::before { outline: 1.5px solid var(--dl-ink); outline-offset: 2px; }
@@ -137,6 +141,18 @@
     .dl-icon-tools { display: grid; gap: 7px; margin-top: 14px; }
     .dl-icon-tools textarea { width: 100%; min-height: 66px; padding: 9px; border: 1px solid var(--dl-line); border-radius: 10px; resize: vertical; background: var(--field, var(--dl-canvas)); color: var(--dl-ink); font: 11px/1.45 var(--axx-font-mono, monospace) !important; }
     .dl-log { min-height: 20px; margin: 12px 0 0; color: var(--dl-quiet); font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
+    #axx-design-lab-modal #panel.dl-preview-inert #mp-desktop {
+      display:grid; position:relative; inset:auto; z-index:auto; flex:1; place-items:center;
+      min-width:0; min-height:0; padding:12px; overflow:auto; contain:layout paint;
+    }
+    #axx-design-lab-modal #panel #mp-desktop #view-magicpen { display:block; min-width:0; width:100%; }
+    #axx-design-lab-modal #panel #view-magicpen > :not(#mp-toolbar) { display:none!important; }
+    #axx-design-lab-modal #panel #mp-desktop #mp-toolbar {
+      position:relative; inset:auto; transform:none; animation:none; max-width:100%; margin:auto;
+    }
+    #axx-design-lab-modal #panel #mp-toolbar :is(.mp-toolbar-row,.mp-primary-tools) {
+      flex-wrap:wrap; justify-content:center; min-width:0; max-width:100%; white-space:normal;
+    }
     #panel.dl-preview-inert :is(button,input,select,textarea,summary,a,[role="button"],[contenteditable="true"]) { cursor: crosshair !important; }
     #axx-design-lab-modal .dl-preview-slot #panel[data-axx-personal-material="frosted"] { background: color-mix(in srgb, var(--dl-raised) 84%, transparent) !important; }
     #axx-design-lab-modal .dl-preview-slot #panel[data-axx-personal-material="smoked-glass"] { background: color-mix(in srgb, var(--dl-surface) 92%, transparent) !important; }

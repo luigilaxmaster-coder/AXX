@@ -77,9 +77,22 @@ def exercise(page, port):
     click('.dl-colors button[aria-label$="Coral"]')
     assert ev('Axx.interfaceTheme.accent') == '#e2a394'
     click('#dl-undo')
+    ev('''() => {
+      window.originalToolbar = document.querySelector('#mp-toolbar');
+      window.penOwner = document.querySelector('#mp-desktop').parentNode;
+      window.penClicked = false;
+      originalToolbar.addEventListener('click', () => { window.penClicked = true; }, {once:true});
+    }''')
+    click('#dl-surface-list [data-feature=magicpen]')
+    page.wait_for_selector('#dl-preview-slot #view-magicpen #mp-toolbar')
+    assert ev("document.querySelector('#mp-toolbar') === originalToolbar && !Axx.magicPen.isOpen()")
+    click('#dl-preview-slot #mp-interact')
+    assert ev("!window.penClicked && !Axx.magicPen.isOpen() && document.querySelector('[data-scope=component]').getAttribute('aria-pressed') === 'true'")
+    snap('pen-toolbar')
     for feature, cls in [('acts', 'acts'), ('codestudio', 'code')]:
         page.locator(f'#dl-surface-list [data-feature={feature}]').click()
         page.wait_for_selector(f'#view-agent .axx-{cls}-studio:not([hidden])')
+        assert ev("document.getElementById('mp-desktop').parentNode === penOwner && document.getElementById('mp-desktop').hidden")
         assert not page.is_visible('#appearance-apply')
         snap(feature)
         for width, height in [(390,844), (1440,900)]:
