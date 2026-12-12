@@ -16,7 +16,7 @@ Clasificación individual separando explícitamente los **12 mecanismos técnico
 | C-010 | `connect.figma` | `oauth` | Sí | No | `remote_service` | — | — | — | — | `PARTIAL` |
 | C-011 | `connect.pdf_reader` | `local_files` | No | Sí | `builtin_local_adapter` | `pypdf read/extract` | — | — | — | `PARTIAL` |
 | C-012 | `connect.browser_context` | `extension` | No | Sí | `extension_and_playwright_ready` | — | — | — | — | `VERIFIED_INTEGRATION` |
-| C-013 | `connect.local_files` | `local_files` | No | Sí | `builtin_local_adapter` | — | — | — | — | `VERIFIED_INTEGRATION` |
+| C-013 | `connect.local_files` | `local_files` | No | Sí | `builtin_local_adapter` | — | — | — | — | `PARTIAL` |
 | C-014 | `connect.google_drive` | `oauth` | Sí | No | `remote_service` | — | — | — | — | `PARTIAL` |
 | C-015 | `connect.word` | `local_files` | No | Sí | `installed` | — | — | — | — | `PARTIAL` |
 | C-016 | `connect.excel` | `local_files` | No | Sí | `installed` | — | — | — | — | `PARTIAL` |

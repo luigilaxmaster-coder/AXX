@@ -8,11 +8,11 @@
       "UNSUPPORTED": 3
     },
     "updated_status_counts": {
-      "VERIFIED_INTEGRATION": 86,
-      "PARTIAL": 167,
+      "VERIFIED_INTEGRATION": 85,
+      "PARTIAL": 168,
       "UNSUPPORTED": 3
     },
-    "individually_reviewed": 24,
+    "individually_reviewed": 25,
     "all_requirements_structurally_reviewed": 256,
     "verified_rows_with_unresolved_refs": 88,
     "verified_rows_without_resolvable_ref": [
@@ -33,11 +33,11 @@
       "NEXUS-CONNECTORS-54-20261208"
     ],
     "reference_review_complete": false,
-    "latest_code_checkpoint": "bc8a2989aa00ecb4c3c65040ed5b580231def06d",
+    "latest_code_checkpoint": "1d37919188e6402efa5da438362879dc03342a20",
     "reference_review_progress": {
       "original_reference_rows": 88,
-      "adjudicated": 68,
-      "pending": 20
+      "adjudicated": 69,
+      "pending": 19
     },
     "reviewed_reference_repair": {
       "adjudicated_rows": 68,
@@ -2758,8 +2758,8 @@
       "id": "C-013",
       "original_acceptance": "Búsqueda por contenido, clasificación y edición de archivos. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "inherited_status": "VERIFIED_INTEGRATION",
-      "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "assessed_status": "PARTIAL",
+      "review_level": "INDIVIDUAL_REFERENCE_REVIEW",
       "baseline_resolvable_evidence": [
         "GENESIS-G0-FILES",
         "GENESIS-G1-HTTP",
@@ -2782,10 +2782,31 @@
         "backend/tests/test_connectors_54_sdk.py",
         "backend/tests/test_competitive_capabilities.py"
       ],
-      "new_evidence": [],
+      "new_evidence": [
+        "docs/nexus-audit/evidence/genesis-c013-reference-review.json"
+      ],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "INDIVIDUAL_REVIEW_COMPLETED",
+        "criterion": "Content search, file classification, and editing; audit and permission scope by operation/resource.",
+        "existing_code": [
+          "backend/connect/connectors.py#ConnectorCatalogAndSDK.execute_operation",
+          "backend/actions/connector_execution.py#ConnectorExecutionTool",
+          "backend/commands.py#CommandService.review_task_action",
+          "backend/actions/file_workflows.py#FindFilesTool",
+          "backend/actions/file_workflows.py#FileBundleTool"
+        ],
+        "real_integration": "Nexus connect.action plans invoke connect.local_files through axx.connector.execute, CommandService and ActionExecutor after approval; Act contract scope binds the canonical selected path. File bundling is a separate bounded copy operation with hash readback.",
+        "defective_reference": "NEXUS-CONNECTORS-54-20261208 is retired as proof for this row and replaced by source-bound consumer evidence.",
+        "available_evidence": [
+          "docs/nexus-audit/evidence/genesis-c013-reference-review.json"
+        ],
+        "tests": [
+          "backend/tests/test_nexus_cognitive_runtime.py#test_local_files_connector_reads_through_approved_command_and_executor",
+          "backend/tests/test_file_workflows.py"
+        ],
+        "correct_status": "PARTIAL",
+        "status_reason": "Local read/hash/compare/name-search and safe file bundling work, but content search, classification, and scoped edit operations are absent; registry receipt readback is not independent file-content readback.",
+        "review_commit": "1d37919188e6402efa5da438362879dc03342a20"
       }
     },
     {

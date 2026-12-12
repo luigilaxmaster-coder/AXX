@@ -1,0 +1,39 @@
+{
+  "requirement": "C-013",
+  "inherited_status": "VERIFIED_INTEGRATION",
+  "correct_status": "PARTIAL",
+  "source_commit": "1d37919188e6402efa5da438362879dc03342a20",
+  "result": "PARTIAL_COMMON_AUTHORITY_LOCAL_FILES_CONSUMER",
+  "tests": {
+    "run": 19,
+    "passed": 18,
+    "skipped": 1,
+    "failed": 0,
+    "log": "build/nexus-gpt62/genesis-c013-local-files-review.log",
+    "log_sha256": "b319f63b880e0f58102177640d82f4ddaea0603baf76a3dba96b77b54fd2437a"
+  },
+  "components": {
+    "backend/commands.py": "64304276568fce38253baf442528c430147e1588558859c8335a91c21d533381",
+    "backend/tests/test_nexus_cognitive_runtime.py": "c35a6d02f88763216d5e57e17fa179ea5935b39ec17c32532418d7c09d7685ef",
+    "backend/actions/file_workflows.py": "c91aba83c6d746e689ee26212b064a247a2ee8ba8ea41454c85a0036f640bd47",
+    "backend/connect/connectors.py": "9af241f66b5c9413731e70cba3021b61f8e27adefc7536b27636c650b04ce368",
+    "backend/tests/test_file_workflows.py": "4211335cdbf20316a35e31acbc0f311e0354d086764400c140f8f7f438fb007f"
+  },
+  "verified": [
+    "Normal Nexus connect.action plan invokes connect.local_files.sha256 only after approval and uses axx.connector.execute through CommandService and ActionExecutor.",
+    "CommandService task review binds Local Files Act authorization to the selected canonical path; Nexus configured roots and connector allowed_roots remain separate confinement checks.",
+    "The connector registry receipt is read back and replay does not dispatch a second operation.",
+    "FileBundleTool copies files without overwriting, constrains paths and byte budgets, checks cancellation and verifies source/output/manifest/archive hashes."
+  ],
+  "behavior_gaps": [
+    "connect.local_files.search matches file names and does not search file contents.",
+    "C-013 does not provide file classification or an authorized in-place editing workflow; FileBundleTool creates a verified copy, not an edit.",
+    "ConnectorExecutionTool verifies the registry idempotency receipt; this is not independent readback of file content for every local_files operation."
+  ],
+  "defective_reference": "NEXUS-CONNECTORS-54-20261208 is retired for C-013 and replaced by source-bound consumer evidence and focused tests.",
+  "status_reason": "Local read/hash/compare/name-search and safe file bundling are integrated, but content search, classification, and editing from the original acceptance are incomplete.",
+  "limitations": [
+    "No packaged Windows candidate build or native UI acceptance in this unit.",
+    "No requirement is promoted; C-013 is accurately downgraded to PARTIAL."
+  ]
+}
