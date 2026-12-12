@@ -183,6 +183,27 @@ class NexusCognitiveRuntimeTests(unittest.TestCase):
         self.assertEqual(reconciled['state'], 'unknown', reconciled)
         self.assertEqual(self.rt.routines.get_routine(bindings['routine_id'])['status'], 'tampered')
 
+    def test_routine_registration_never_reports_ready_without_a_routine_service(self):
+        bindings = {'schedule_routine': True, 'routine_id': 'routine-service-missing',
+            'schedule_spec': 'every:60m', 'requires_approval': True,
+            'prompt_text': 'Review local project status.'}
+        plan = self.rt.nexus.plan(instruction='Registra una rutina horaria',
+            conversation_id='routine-service-missing-chat', mode='command',
+            hints={'required_families': ['automation.schedule']},
+            context_refs={'automation.schedule': bindings})
+        routine_service = self.rt.routines
+        self.rt.routines = None
+        try:
+            result = self.rt.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True)
+        finally:
+            self.rt.routines = routine_service
+        self.assertEqual(result['status'], 'blocked', result)
+        step = result['step_results']['step-1']
+        self.assertEqual(step['state'], 'blocked')
+        self.assertFalse(step['verified'])
+        self.assertEqual(step['data']['status'], 'routine_service_unavailable')
+        self.assertFalse(any(row['command_id'] == 'axx.routine.register' for row in self.commands.operations()))
+
     def test_connector_action_uses_common_approval_idempotency_and_unknown_reconciliation(self):
         from backend.actions.tools import get_tool
         connector_tool = get_tool('connector_execute')

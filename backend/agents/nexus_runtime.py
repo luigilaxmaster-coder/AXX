@@ -1119,7 +1119,9 @@ class NexusCognitiveRuntime:
                     or fam in ('doc.studio', 'data.reconcile', 'connect.action', 'creative.studio',
                                'automation.schedule', 'knowledge.fabric', 'time_machine.snapshot'))
                 if not outcome.get('verified') and must_resolve_effect:
-                    status = 'unknown' if outcome.get('state') == 'unknown' else ('revoked' if self._is_revoked(plan_id) else 'failed')
+                    status = ('unknown' if outcome.get('state') == 'unknown' else 'blocked'
+                              if outcome.get('state') == 'blocked' else
+                              'revoked' if self._is_revoked(plan_id) else 'failed')
                     self._update_plan_status(plan_id, status, revision=revision)
                     return {'plan_id': plan_id, 'trace_id': trace_id, 'status': status,
                             'dispatched_operations': dispatched, 'step_results': step_results, 'causal_edges': causal_edges}
@@ -1524,7 +1526,14 @@ class NexusCognitiveRuntime:
             return {'family': family, 'dispatched': False, 'verified': True, 'data': self.maturity.collect_digital_twin(self.rt)}
 
         if family == 'automation.schedule':
-            if getattr(self.rt, 'routines', None) is not None and bindings.get('schedule_routine'):
+            if not bindings.get('schedule_routine'):
+                return {'family': family, 'dispatched': False, 'verified': False, 'state': 'blocked',
+                        'data': {'status': 'routine_registration_not_requested',
+                                 'scheduler': 'not_checked_no_routine_request'}}
+            if getattr(self.rt, 'routines', None) is None:
+                return {'family': family, 'dispatched': False, 'verified': False, 'state': 'blocked',
+                        'data': {'status': 'routine_service_unavailable', 'scheduler': 'unavailable'}}
+            if bindings.get('schedule_routine'):
                 if bindings.get('requires_approval', True) is not True:
                     raise PermissionError('PERSISTENT_ROUTINE_PER_RUN_APPROVAL_REQUIRED')
                 routine_inputs = {
@@ -1551,7 +1560,8 @@ class NexusCognitiveRuntime:
                 output = mutation['data'].get('output') or {}
                 return {'family': family, 'state': mutation.get('state'), 'dispatched': mutation['dispatched'],
                     'verified': mutation['verified'], 'data': {**output, 'operation_id': mutation['operation_id']}}
-            return {'family': family, 'dispatched': False, 'verified': True, 'data': {'scheduler': 'ready'}}
+            return {'family': family, 'dispatched': False, 'verified': False, 'state': 'blocked',
+                    'data': {'status': 'routine_registration_not_supported', 'scheduler': 'unavailable'}}
 
         if family == 'mobile.deliver':
             artifact_path = bindings.get('artifact_path')
