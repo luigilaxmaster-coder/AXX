@@ -252,6 +252,7 @@ class EvolutionHttpRuntime:
         self.knowledge_fabric = KnowledgeFabricIndex(self.base_dir / 'knowledge_fabric.db')
         if self.action_executor is not None:
             self.action_executor.knowledge_fabric = self.knowledge_fabric
+            self.action_executor.routines = self.routines
         self.creative_studio = CreativeStudioService(self.base_dir / 'creative_studio')
         if self.action_executor is not None:
             self.action_executor.creative_studio = self.creative_studio

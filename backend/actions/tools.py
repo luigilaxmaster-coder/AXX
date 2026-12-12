@@ -700,6 +700,8 @@ from .knowledge_entity import KnowledgeEntityTool
 TOOL_REGISTRY[KnowledgeEntityTool.name] = KnowledgeEntityTool()
 from .knowledge_document import KnowledgeDocumentTool
 TOOL_REGISTRY[KnowledgeDocumentTool.name] = KnowledgeDocumentTool()
+from .routine_register import RoutineRegisterTool
+TOOL_REGISTRY[RoutineRegisterTool.name] = RoutineRegisterTool()
 TOOL_REGISTRY['correspondence_analyze'] = CorrespondenceTool()
 from .creative_studio_tool import CreativeStudioActionTool
 TOOL_REGISTRY[CreativeStudioActionTool.name] = CreativeStudioActionTool()

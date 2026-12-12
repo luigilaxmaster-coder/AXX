@@ -1518,16 +1518,32 @@ class NexusCognitiveRuntime:
 
         if family == 'automation.schedule':
             if getattr(self.rt, 'routines', None) is not None and bindings.get('schedule_routine'):
-                routine = self.rt.routines.register_routine(
-                    routine_id=str(bindings.get('routine_id') or f'rtn-{plan_id}'),
-                    agent_id=bindings.get('agent_id', 'assistant-default'),
-                    conversation_id=conversation_id or f'conv-{plan_id}',
-                    schedule_spec=str(bindings.get('schedule_spec') or 'every:60m'),
-                    requested_capabilities=bindings.get('requested_capabilities') or ['read_workspace'],
-                    enabled=bool(bindings.get('enabled', True)),
-                    requires_approval=bool(bindings.get('requires_approval', False)),
-                )
-                return {'family': family, 'dispatched': True, 'verified': True, 'data': routine}
+                if bindings.get('requires_approval', True) is not True:
+                    raise PermissionError('PERSISTENT_ROUTINE_PER_RUN_APPROVAL_REQUIRED')
+                routine_inputs = {
+                    'routine_id': str(bindings.get('routine_id') or f'rtn-{plan_id}'),
+                    'agent_id': str(bindings.get('agent_id') or 'assistant-default'),
+                    'conversation_id': conversation_id or f'conv-{plan_id}',
+                    'schedule_spec': str(bindings.get('schedule_spec') or 'every:60m'),
+                    'requested_capabilities': bindings.get('requested_capabilities') or ['read_workspace'],
+                    'enabled': bindings.get('enabled', True), 'requires_approval': True,
+                    'prompt_text': str(bindings.get('prompt_text') or instruction),
+                    'max_retries': bindings.get('max_retries', 1),
+                    'budget_usd': bindings.get('budget_usd', 0.5),
+                    'team_id': str(bindings.get('team_id') or ''),
+                }
+                mutation = self._dispatch_family_step(
+                    plan_id=plan_id, step_id=step_id, family='command:axx.routine.register',
+                    instruction=instruction, conversation_id=conversation_id,
+                    bindings={'inputs': routine_inputs}, prior_results=prior_results,
+                    allowed_roots=allowed_roots, refs=refs, trace_id=trace_id,
+                    plan_revision=plan_revision, plan_sha256=plan_sha256, context_binding=context_binding)
+                if mutation['data'].get('replayed'):
+                    mutation['data'] = self.rt.command_service.reconcile(mutation['operation_id'])
+                    mutation['verified'] = mutation['data'].get('state') == 'succeeded' and mutation['data'].get('postconditions_passed') is True
+                output = mutation['data'].get('output') or {}
+                return {'family': family, 'state': mutation.get('state'), 'dispatched': mutation['dispatched'],
+                    'verified': mutation['verified'], 'data': {**output, 'operation_id': mutation['operation_id']}}
             return {'family': family, 'dispatched': False, 'verified': True, 'data': {'scheduler': 'ready'}}
 
         if family == 'mobile.deliver':

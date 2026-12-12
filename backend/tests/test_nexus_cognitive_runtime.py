@@ -151,6 +151,38 @@ class NexusCognitiveRuntimeTests(unittest.TestCase):
         self.assertEqual(reconciled['state'], 'unknown', reconciled)
         self.assertEqual(self.executor.get_operation(command['action_operation_id'])['state'], 'unknown')
 
+    def test_routine_registration_uses_common_approval_and_retains_per_run_approval(self):
+        bindings = {'schedule_routine': True, 'routine_id': 'routine-authority-test',
+            'agent_id': 'assistant-default', 'schedule_spec': 'every:60m',
+            'requested_capabilities': ['read_workspace'], 'enabled': True,
+            'requires_approval': True, 'prompt_text': 'Review the local project status and prepare a summary.',
+            'max_retries': 1, 'budget_usd': 0.5}
+        plan = self.rt.nexus.plan(instruction='Registra una rutina horaria de revisión del proyecto',
+            conversation_id='routine-authority-chat', mode='command',
+            hints={'required_families': ['automation.schedule']},
+            context_refs={'automation.schedule': bindings})
+        awaiting = self.rt.nexus.execute(plan_id=plan['plan_id'])
+        self.assertEqual(awaiting['status'], 'waiting_approval', awaiting)
+        self.assertFalse(any(r['routine_id'] == bindings['routine_id'] for r in self.rt.routines.list_routines()))
+        result = self.rt.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True)
+        self.assertEqual(result['status'], 'completed', result)
+        step = result['step_results']['step-1']
+        self.assertTrue(step['dispatched'])
+        self.assertTrue(step['verified'])
+        operation_id = step['data']['operation_id']
+        command = self.commands.get(operation_id)
+        self.assertEqual(command['command_id'], 'axx.routine.register')
+        self.assertTrue(command['postconditions_passed'])
+        routine = self.rt.routines.get_routine(bindings['routine_id'])
+        self.assertTrue(routine['enabled'])
+        self.assertTrue(routine['requires_approval'])
+        with self.executor.lock, self.executor.db:
+            self.executor.db.execute('UPDATE autonomous_routines SET status=? WHERE routine_id=?',
+                ('tampered', bindings['routine_id']))
+        reconciled = self.commands.reconcile(operation_id)
+        self.assertEqual(reconciled['state'], 'unknown', reconciled)
+        self.assertEqual(self.rt.routines.get_routine(bindings['routine_id'])['status'], 'tampered')
+
     def test_dictation_never_dispatches_effects(self) -> None:
         res = self.rt.nexus.execute(
             instruction='Genera informe docx y envialo al telefono ahora mismo',
