@@ -74,6 +74,13 @@ FAMILY_SPECS: dict[str, dict[str, Any]] = {
         'risk': 'read',
         'cues': ('concilia', 'reconcile', 'gastos', 'expenses', 'csv', 'cotizaciones', 'quotes', 'métricas', 'metrics', 'xlsx', 'presupuesto', 'vendor', 'costs', 'budget', 'ledger'),
     },
+    'artifact.inspect': {
+        'description': 'Inspect one explicitly selected local PDF, media, image OCR, or XLSX artifact through the approved file reader.',
+        'inputs': ['kind', 'path'],
+        'outputs': ['artifact_inspection'],
+        'risk': 'local_file_read',
+        'cues': ('inspecciona archivo', 'inspect artifact', 'lee el pdf', 'read this pdf', 'revisa el xlsx', 'inspect xlsx', 'extrae texto del pdf'),
+    },
     'code.studio': {
         'description': 'Inspect repository structure, symbols, Git worktrees, diffs, and run supervised tests.',
         'inputs': ['project_id', 'query'],
@@ -386,6 +393,7 @@ class NexusCognitiveRuntime:
             'meeting.intel': {'provider': 'competitive.meeting', 'status': 'operational', 'risk': 'read', 'requires_approval': False},
             'research.brief': {'provider': 'competitive.research', 'status': 'operational', 'risk': 'read', 'requires_approval': False},
             'data.reconcile': {'provider': 'CommandService/ActionExecutor:axx.data.reconcile', 'status': 'operational', 'risk': 'local_file_read', 'requires_approval': True},
+            'artifact.inspect': {'provider': 'CommandService/ActionExecutor:axx.artifact.{pdf,media,ocr,xlsx}', 'status': 'operational', 'risk': 'local_file_read', 'requires_approval': True},
             'doc.studio': {'provider': 'competitive.document', 'status': 'operational', 'risk': 'workspace_write', 'requires_approval': True},
             'skill.forge': {'provider': 'competitive.skill_forge', 'status': 'operational', 'risk': 'local_state', 'requires_approval': False},
             'time_machine.snapshot': {'provider': 'CommandService/ActionExecutor:axx.time_machine.snapshot', 'status': 'operational', 'risk': 'workspace_write', 'requires_approval': True},
@@ -564,7 +572,7 @@ class NexusCognitiveRuntime:
                 'verifier': self._verifier_for_family(fam),
             }
             steps.append(step)
-            if fam in ('chronos.timeline', 'search.universal', 'meeting.intel', 'research.brief', 'data.reconcile', 'code.studio', 'spatial.scene3d'):
+            if fam in ('chronos.timeline', 'search.universal', 'meeting.intel', 'research.brief', 'data.reconcile', 'artifact.inspect', 'code.studio', 'spatial.scene3d'):
                 prior_read_step = step_id
             if fam in ('doc.studio', 'spatial.scene3d', 'research.brief'):
                 prior_artifact_step = step_id
@@ -653,6 +661,7 @@ class NexusCognitiveRuntime:
             'meeting.intel': 20,
             'research.brief': 22,
             'data.reconcile': 24,
+            'artifact.inspect': 25,
             'code.studio': 26,
             'knowledge.fabric': 30,
             'spatial.scene3d': 40,
@@ -814,6 +823,20 @@ class NexusCognitiveRuntime:
             try:
                 from backend.actions.tools import ToolResult, get_tool
                 return get_tool('data_reconcile').verify_postconditions(record['inputs'], ToolResult(
+                    success=True, output=record.get('output'), evidence=dict(record.get('evidence') or {})))[0]
+            except (OSError, ValueError, KeyError, TypeError):
+                return False
+        if step['family'] == 'artifact.inspect':
+            commands = getattr(self.rt, 'command_service', None)
+            data = outcome.get('data') or {}
+            record = commands.get(data.get('operation_id')) if commands else None
+            kind = (step.get('bindings') or {}).get('kind')
+            if (not record or kind not in ('pdf', 'media', 'ocr', 'xlsx')
+                    or record['command_id'] != f'axx.artifact.{kind}' or record['state'] != 'succeeded'):
+                return False
+            try:
+                from backend.actions.tools import ToolResult, get_tool
+                return get_tool('artifact_' + kind).verify_postconditions(record['inputs'], ToolResult(
                     success=True, output=record.get('output'), evidence=dict(record.get('evidence') or {})))[0]
             except (OSError, ValueError, KeyError, TypeError):
                 return False
@@ -1387,6 +1410,35 @@ class NexusCognitiveRuntime:
                         'data': res, 'source_fingerprint': res.get('source_fingerprint')}
             return {'family': family, 'dispatched': False, 'verified': True, 'data': res,
                     'source_fingerprint': None}
+
+        if family == 'artifact.inspect':
+            kind = bindings.get('kind')
+            raw_path = bindings.get('path')
+            if kind not in ('pdf', 'media', 'ocr', 'xlsx') or not isinstance(raw_path, str):
+                raise ValueError('artifact.inspect requires a supported kind and exact selected path')
+            selected = Path(raw_path)
+            if not selected.is_absolute():
+                raise ValueError('artifact.inspect requires an absolute selected path')
+            resolved = selected.resolve(strict=True)
+            if resolved != selected.absolute() or not any(
+                    resolved.is_relative_to(Path(root).resolve()) for root in allowed_roots):
+                raise PermissionError('ARTIFACT_OUTSIDE_CONFIGURED_APPROVED_ROOTS')
+            common = self._dispatch_family_step(
+                plan_id=plan_id, step_id=step_id, family=f'command:axx.artifact.{kind}',
+                instruction=instruction, conversation_id=conversation_id,
+                bindings={'inputs': {'path': str(selected)}}, prior_results=prior_results,
+                allowed_roots=allowed_roots, refs=refs, trace_id=trace_id,
+                plan_revision=plan_revision, plan_sha256=plan_sha256, context_binding=context_binding)
+            operation = common['data']
+            verified = common['verified']
+            if operation.get('replayed') and verified:
+                record = self.rt.command_service.get(common['operation_id'])
+                from backend.actions.tools import ToolResult, get_tool
+                verified = get_tool('artifact_' + kind).verify_postconditions(record['inputs'], ToolResult(
+                    success=True, output=record.get('output'), evidence=dict(record.get('evidence') or {})))[0]
+            return {'family': family, 'state': common.get('state'), 'dispatched': common['dispatched'],
+                    'verified': verified, 'data': {'operation_id': common['operation_id'],
+                    'inspection': operation.get('output'), 'postconditions_passed': verified}}
 
         if family == 'code.studio':
             proj_id = bindings.get('project_id')
