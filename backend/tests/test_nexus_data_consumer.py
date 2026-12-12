@@ -237,5 +237,21 @@ class NexusDataConsumerTests(unittest.TestCase):
             gateway.close()
             self.rt.mobile_gateway=None
 
+    def test_mobile_destination_change_after_plan_requires_replan_before_dispatch(self):
+        code, plan = self._req('POST', '/axx-api/agents/v1/nexus/plan', {
+            'instruction': 'Crea el documento y envíalo al teléfono', 'conversation_id': self.cid,
+            'hints': {'required_families': ['doc.studio', 'mobile.deliver']},
+            'context_refs': {'doc.studio': {'kind': 'md', 'title': 'Bound transfer'},
+                             'mobile.deliver': {'device_id': 'approved-device'}}})
+        self.assertEqual(code, 200, plan)
+        self.assertEqual(self.run_plan(plan)[1]['status'], 'waiting_approval')
+        code, rejected = self.run_plan(plan, confirm_sensitive=True,
+            context_refs={'mobile.deliver': {'device_id': 'different-device'}})
+        self.assertEqual(code, 403, rejected)
+        operations = self.commands.operations()
+        self.assertEqual([row['command_id'] for row in operations], ['axx.document.create'])
+        self.assertFalse(any(row['command_id'] == 'axx.mobile.transfer.queue' for row in operations))
+        self.assertTrue(any(path.name.startswith(plan['plan_id']) for path in self.executor.workspace_root.iterdir()))
+
 
 if __name__ == '__main__':unittest.main()

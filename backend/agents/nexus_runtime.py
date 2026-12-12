@@ -1039,9 +1039,9 @@ class NexusCognitiveRuntime:
                     self._record_step_outcome(plan_id, revision, step, step_results[sid])
                     continue
                 bindings = dict(step.get('bindings') or {})
-                if (fam in ('doc.studio', 'magic_pen.guide', 'data.reconcile') or fam.startswith('command:')) and any(
+                if (fam in ('doc.studio', 'magic_pen.guide', 'data.reconcile', 'mobile.deliver') or fam.startswith('command:')) and any(
                         bindings.get(key) != value for key, value in refs.get(fam, {}).items() if key != 'approved'):
-                    raise PermissionError('DOCUMENT_PARAMETERS_CHANGED_REPLAN_REQUIRED')
+                    raise PermissionError('APPROVED_STEP_PARAMETERS_CHANGED_REPLAN_REQUIRED')
                 bindings.update(refs.get(fam, {}))
                 outcome = self._dispatch_family_step(
                     plan_id=plan_id,
