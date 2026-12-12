@@ -52,3 +52,22 @@ Set the transient `Axx.designLabPreview` flag only while the live canvas is moun
 - No duplicate preference system or duplicated fake product canvas.
 - No fake pass, estimated quality score, or baseline refresh without owner-reviewed evidence.
 - Keep author attribution human and use the configured human Git identity. Never add an AI `Co-authored-by` trailer.
+
+## Reproducible checks for scoped visual changes
+
+- Read the scoped editing section of Graphics Standard. Find the live feature, owner, data key and action before editing. Use the existing panel, widget controls and handlers. Keep the editor transaction inert and reversible.
+- Check both independently inherited studios under `view-agent`. Apply only explicit properties via `data-axx-overrides`. Preserve zero values, clear removed material keys, keep SVG sanitization on import and refuse a false success on storage errors.
+- Verify all six Settings section destinations after wrapping. The measured navigation height must clear the heading. Inspect first and last controls at 390 × 844 and desktop size. Keep labels complete in both themes. Test custom agent colors, persisted named choices and reset.
+- Run the relevant commands from the repository root and inspect the resulting pixels. Check every new or changed scope in the installed host separately.
+
+```text
+python scripts/verify-design-lab-editing.py
+python scripts/verify-graphics-evolution-f5-f14.py
+node 1.AXX/scripts/phase7-ui-harness.cjs test
+node 1.AXX/scripts/test-interface-theme.cjs
+node 1.AXX/scripts/notch/test-notch-agent-widgets.cjs
+node 1.AXX/scripts/test-graphics-perf.cjs
+python scripts/validate_companion.py --output build/companion-validation.json
+```
+
+Use `AXX_GRAPHICS_EVIDENCE` to isolate new captures. Keep private profiles and upgrade backups outside version control. Report missing device or native evidence explicitly.
