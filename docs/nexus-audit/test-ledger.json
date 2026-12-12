@@ -2612,6 +2612,25 @@
         "Intermediate failed UI/layout fixture logs remain outside acceptance; final source and final acceptance logs are bound here.",
         "Not integral Apple-grade acceptance; no protected baseline hash changes, installation or publication."
       ]
+    },
+    {
+      "id": "GENESIS-XLSX-ARTIFACT-CONSUMER",
+      "commit": "30bf44469f1a21aa2872466da27a21a6860afa3b",
+      "status": "PASS",
+      "level": "APPROVAL_BOUND_COMMANDSERVICE_ACTIONEXECUTOR_STRUCTURAL_INSPECTION",
+      "counts": {
+        "tests": 27,
+        "artifact_tests": 9,
+        "anticipation_privacy_lifecycle_tests": 18
+      },
+      "log_ref": "build/nexus-gpt62/xlsx-artifact-consumer-final.log",
+      "log_sha256": "3ba9a819de76db6dd7adabc0b61918d9bfe090ada555d05792a9eeaa40d59b50",
+      "evidence_ref": "docs/nexus-audit/evidence/genesis-xlsx-artifact-consumer.json",
+      "limitations": [
+        "This provides bounded structural inspection, not model-grounded natural-language interpretation or unit/total correctness.",
+        "F-037 remains PARTIAL and no requirement state is promoted by this unit.",
+        "No spreadsheet was opened in the installed desktop app; no full Windows/Android build or native visual acceptance was run."
+      ]
     }
   ]
 }

@@ -1361,30 +1361,45 @@
       "hardware_acceptance_status": "PASSED_ON_HOST",
       "existing_code": [
         "backend/actions/office_workflows.py",
-        "backend/actions/file_inspection.py"
+        "backend/actions/file_inspection.py",
+        "backend/actions/computer_tools.py",
+        "backend/actions/artifact_verification.py",
+        "backend/commands.py",
+        "backend/actions/tools.py",
+        "backend/actions/execution_contract.py",
+        "backend/anticipation.py"
       ],
-      "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "Office convierte un CSV explícito a XLSX y verifica SUM/readback. file_inspection calcula hashes. No hay consumidor general que explique hojas arbitrarias con celdas, fórmulas y unidades.",
-      "functional_gap": "Office convierte un CSV explícito a XLSX y verifica SUM/readback. file_inspection calcula hashes. No hay consumidor general que explique hojas arbitrarias con celdas, fórmulas y unidades.",
-      "pending_test": "Implementar lectura/explicación de workbook existente con límites, referencias de celda, fórmulas y valores cacheados no confundidos con recálculo.",
+      "existing_integration": "Nexus CommandService -> ActionExecutor -> bounded disposable XLSX structural verifier; optional Anticipation verifier redacts cell/formula payloads.",
+      "demonstrated_behavior": "Approved existing XLSX inspection returns bounded sheet/cell/formula-text/cached-value/number-format structure with stable source hash and receipt. No formulas are evaluated. No natural-language explanation or unit/total correctness is established.",
+      "functional_gap": "Natural-language, source-grounded explanation of arbitrary sheets, formula semantics, units and verified totals remains unimplemented. Structural inspection alone does not meet the original criterion.",
+      "pending_test": "Integrate a configured model-backed explanation with cell citations and independent checks for formula-derived claims; validate on unseen workbooks without retaining raw spreadsheet content.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Explica hoja de cálculo con celdas, fórmulas, unidades y totales comprobados.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": null,
-      "test_commands": [],
+      "verification_commit": "30bf44469f1a21aa2872466da27a21a6860afa3b",
+      "test_commands": [
+        "python -m unittest backend.tests.test_artifact_verification backend.tests.test_anticipation_sources -v"
+      ],
       "evidence_refs": [
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-MATURITY-COMPANION-20261208",
         "GENESIS-BROWSER-OFFICE-REFERENCE",
-        "GENESIS-NATIVE-OFFICE-REFERENCE"
+        "GENESIS-NATIVE-OFFICE-REFERENCE",
+        "GENESIS-XLSX-ARTIFACT-CONSUMER"
       ],
-      "unsupported_evidence_refs_at_baseline": [
-        "G0-MATRIX-SURVEY-20261208"
-      ],
-      "next_executable_action": "Preserve integration checks during packaged binary qualification."
+      "unsupported_evidence_refs_at_baseline": [],
+      "next_executable_action": "Preserve integration checks during packaged binary qualification.",
+      "evidence_review": {
+        "reviewed_on": "2026-12-12",
+        "disposition": {
+          "G0-MATRIX-SURVEY-20261208": "REPLACED_BY_REQUIREMENT_SPECIFIC_SOURCE_COMMIT_TEST_LOG_AND_RECEIPT"
+        },
+        "status_retained": "PARTIAL",
+        "basis": "Source-bound evidence verifies bounded structural inspection only; original semantic interpretation acceptance remains unmet."
+      }
     },
     {
       "requirement_id": "F-038",
@@ -9033,30 +9048,45 @@
       "hardware_acceptance_status": "PASSED_ON_HOST",
       "existing_code": [
         "backend/actions/office_workflows.py",
-        "backend/actions/file_inspection.py"
+        "backend/actions/file_inspection.py",
+        "backend/actions/computer_tools.py",
+        "backend/actions/artifact_verification.py",
+        "backend/commands.py",
+        "backend/actions/tools.py",
+        "backend/actions/execution_contract.py",
+        "backend/anticipation.py"
       ],
-      "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "Office convierte un CSV explícito a XLSX y verifica SUM/readback. file_inspection calcula hashes. No hay consumidor general que explique hojas arbitrarias con celdas, fórmulas y unidades.",
-      "functional_gap": "Office convierte un CSV explícito a XLSX y verifica SUM/readback. file_inspection calcula hashes. No hay consumidor general que explique hojas arbitrarias con celdas, fórmulas y unidades.",
-      "pending_test": "Implementar lectura/explicación de workbook existente con límites, referencias de celda, fórmulas y valores cacheados no confundidos con recálculo.",
+      "existing_integration": "Nexus CommandService -> ActionExecutor -> bounded disposable XLSX structural verifier; optional Anticipation verifier redacts cell/formula payloads.",
+      "demonstrated_behavior": "Approved existing XLSX inspection returns bounded sheet/cell/formula-text/cached-value/number-format structure with stable source hash and receipt. No formulas are evaluated. No natural-language explanation or unit/total correctness is established.",
+      "functional_gap": "Natural-language, source-grounded explanation of arbitrary sheets, formula semantics, units and verified totals remains unimplemented. Structural inspection alone does not meet the original criterion.",
+      "pending_test": "Integrate a configured model-backed explanation with cell citations and independent checks for formula-derived claims; validate on unseen workbooks without retaining raw spreadsheet content.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Explica hoja de cálculo con celdas, fórmulas, unidades y totales comprobados.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": null,
-      "test_commands": [],
+      "verification_commit": "30bf44469f1a21aa2872466da27a21a6860afa3b",
+      "test_commands": [
+        "python -m unittest backend.tests.test_artifact_verification backend.tests.test_anticipation_sources -v"
+      ],
       "evidence_refs": [
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-MATURITY-COMPANION-20261208",
         "GENESIS-BROWSER-OFFICE-REFERENCE",
-        "GENESIS-NATIVE-OFFICE-REFERENCE"
+        "GENESIS-NATIVE-OFFICE-REFERENCE",
+        "GENESIS-XLSX-ARTIFACT-CONSUMER"
       ],
-      "unsupported_evidence_refs_at_baseline": [
-        "G0-MATRIX-SURVEY-20261208"
-      ],
-      "next_executable_action": "Preserve integration checks during packaged binary qualification."
+      "unsupported_evidence_refs_at_baseline": [],
+      "next_executable_action": "Preserve integration checks during packaged binary qualification.",
+      "evidence_review": {
+        "reviewed_on": "2026-12-12",
+        "disposition": {
+          "G0-MATRIX-SURVEY-20261208": "REPLACED_BY_REQUIREMENT_SPECIFIC_SOURCE_COMMIT_TEST_LOG_AND_RECEIPT"
+        },
+        "status_retained": "PARTIAL",
+        "basis": "Source-bound evidence verifies bounded structural inspection only; original semantic interpretation acceptance remains unmet."
+      }
     },
     {
       "requirement_id": "F-038",

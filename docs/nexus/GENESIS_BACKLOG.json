@@ -1160,6 +1160,27 @@
         "docs/nexus-audit/evidence/genesis-eml-review-workflow.json"
       ],
       "effect": "Adquisición .eml real por CommandService/ActionExecutor con aprobación y confinamiento del handle Win32, hilos por cuenta y UI de revisión/edición/guardado .md por escritor común con segunda aprobación; readback real y memoria de interfaz acotada al chat. Semántica actual extractiva y brief propuesto: F-010 integral sigue PARTIAL."
+    },
+    {
+      "id": "GENESIS-XLSX-ARTIFACT-CONSUMER",
+      "state": "DONE_SCOPED",
+      "requirements": [
+        "F-037"
+      ],
+      "files": [
+        "backend/actions/artifact_verification.py",
+        "backend/actions/computer_tools.py",
+        "backend/actions/execution_contract.py",
+        "backend/actions/tools.py",
+        "backend/commands.py",
+        "backend/anticipation.py",
+        "backend/tests/test_artifact_verification.py",
+        "backend/tests/test_anticipation_sources.py"
+      ],
+      "effect": "Approved bounded XLSX structural inspection through CommandService/ActionExecutor; formulas remain unevaluated, semantic interpretation and unit/total verification remain open.",
+      "evidence": [
+        "docs/nexus-audit/evidence/genesis-xlsx-artifact-consumer.json"
+      ]
     }
   ],
   "final_closure_summary": {

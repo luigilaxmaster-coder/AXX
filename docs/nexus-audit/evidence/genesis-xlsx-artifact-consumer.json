@@ -1,0 +1,33 @@
+{
+  "source_commit": "30bf44469f1a21aa2872466da27a21a6860afa3b",
+  "result": "PASS_APPROVAL_BOUND_XLSX_STRUCTURAL_INSPECTION",
+  "tests_run": 27,
+  "focused_artifact_tests": 9,
+  "anticipation_privacy_and_lifecycle_regressions": 18,
+  "command": "python -m unittest backend.tests.test_artifact_verification backend.tests.test_anticipation_sources -v",
+  "log": "build/nexus-gpt62/xlsx-artifact-consumer-final.log",
+  "log_sha256": "3ba9a819de76db6dd7adabc0b61918d9bfe090ada555d05792a9eeaa40d59b50",
+  "components": {
+    "backend/actions/artifact_verification.py": "aeac536351fd7fdc0d711e90cf5fe5b198202bd28944b965497885a4e96e85eb",
+    "backend/actions/computer_tools.py": "63743ca0ba6eac88c7301c4637c0c61428454217c058c9a0c855e01849c08835",
+    "backend/actions/execution_contract.py": "a21621c94610c4b0d98832d22178320217779523fdb506478723ac5b861e4f86",
+    "backend/actions/tools.py": "7efa7692f4a80dc7dc5ff3115385f55dc113bc5e78234a03b4a71d7056f7de2a",
+    "backend/commands.py": "0197143f636807f504663d94884fa111926d0593ce8d771a285743b9d759e07d",
+    "backend/anticipation.py": "d4d4e90476add6d279a2f2ab4c05446ed32ce04e14b35d12bcb53bb8a15e728b",
+    "backend/tests/test_artifact_verification.py": "ed21067204b276f2016be1d3b789073af023228e07094d7b90863e2a08a45774",
+    "backend/tests/test_anticipation_sources.py": "72b690ccd779230d84043d51559583b56a44cf1e79b6124425c58047dc456cf1"
+  },
+  "verified": [
+    "XLSX is read only through the registered axx.artifact.xlsx CommandService adapter and ActionExecutor receipt path.",
+    "Operation-specific approval is required and bound to the selected file; worker execution uses a disposable bounded process.",
+    "Workbook structure, sheet state, bounded cell previews, formula text, cached values, number formats, dimensions, counts, and source SHA-256 are reported.",
+    "No formula is executed or recalculated; cached values are identified as cached data.",
+    "Archive traversal, duplicate entries, external workbook relationships, macros, embedded objects, expansion limits, sheet path escape, and malformed packages fail closed.",
+    "Anticipation only exposes the XLSX verifier where raw cell/formula content is removed from retained mission results."
+  ],
+  "limits": [
+    "This provides bounded structural inspection, not model-grounded natural-language interpretation or unit/total correctness.",
+    "F-037 remains PARTIAL and no requirement state is promoted by this unit.",
+    "No spreadsheet was opened in the installed desktop app; no full Windows/Android build or native visual acceptance was run."
+  ]
+}

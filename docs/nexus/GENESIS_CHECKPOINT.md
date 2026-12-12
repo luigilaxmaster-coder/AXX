@@ -377,3 +377,11 @@
 - La evidencia local `genesis-eml-review-workflow.json` está en la historia de HEAD (`6f5784b` es ancestro de `5a4f56b`) y acredita la adquisición EML aprobada, agrupación por cuenta/hilo, UI editable, guardado/readback por escritor protegido y olvido por chat. No repetí las pruebas ni capturas del recibo.
 - La referencia baseline `G0-MATRIX-SURVEY-20261208` se reemplazó en la auditoría por esa evidencia individual. **F-010 sigue PARTIAL**: síntesis semántica fundada y borradores generados por modelo aún sin aceptación; proveedores/cuentas siguen opcionales.
 - Auditoría de referencias: **66/88 adjudicadas, 22 pendientes**. Balance de requisitos sin cambios (**87/166/3**). Guidance visual nativo y I-022 general permanecen abiertos.
+
+## Lectura XLSX estructural por autoridad Nexus — 12 de diciembre de 2026
+
+- Commit `30bf44469f1a21aa2872466da27a21a6860afa3b`: adaptador XLSX registrado en CommandService y ejecutado por ActionExecutor; la duplicación anterior de PDF/media/OCR quedó consolidada en el adaptador canónico.
+- Suite focalizada: **27/27 PASS**, log `build/nexus-gpt62/xlsx-artifact-consumer-final.log`; recibo [genesis-xlsx-artifact-consumer.json](../nexus-audit/evidence/genesis-xlsx-artifact-consumer.json).
+- Límites OOXML y archivo comprimido, rutas/relaciones externas y contenido activo fallan en cerrado; fórmula y valor cacheado se muestran como texto/dato cacheado, nunca se recalculan. Anticipation elimina `value` y `formula` de resultados persistidos.
+- F-037 permanece **PARTIAL**: falta explicación semántica con citas de celdas y validación independiente de fórmulas/unidades/totales. Se resolvió su referencia baseline `G0-MATRIX-SURVEY-20261208` con evidencia individual; referencias adjudicadas pasan **67/88**, pendientes **21**. Balance 256: **87 VERIFIED_INTEGRATION / 166 PARTIAL / 3 UNSUPPORTED**, sin promociones.
+- No se ejecutó build completo ni aceptación visual nativa; Guidance visual, I-022 general, F-010 semántico y capacidades Genesis mayores siguen abiertos. Goal ACTIVE.
