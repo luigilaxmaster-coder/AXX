@@ -1,0 +1,300 @@
+{
+  "environment": "Chromium 156.0.8078.4, reduced motion, DPR 1, Capacitor fixtures",
+  "base": "a39c53ad583310d8e8af4de1fcca1366464dcc05",
+  "native": false,
+  "css_sha256_lf": {
+    "components.css": "780e0b3f8e76883fde414d5d45271f93b66dde977f38441b58f190a75eaf7bf9",
+    "design-system.css": "d2a477eda507baa80aaae2f5ea008c26d684746234e6c9ba29eee935987d9a78",
+    "live-client.css": "c6f0873ef0d5f4810f0c582e28328746c63af9f2834945b6a8ab51a60b1d12ff",
+    "remote-control.css": "f11ea691070f56bf92cfc076c1dfb47af57ec0171aca10dfdb8e1aa6eb7ca15b",
+    "transfer.css": "8d5a02a00042cc6e8ebef3d9ff230e471d64933bcf7e9c4b01f2152f25c4875a",
+    "widgets.css": "9ee88b5d3a332052f909f83979d5a1072e1ff6852d5f4f91b5f184f9b576c289"
+  },
+  "captures": [
+    {
+      "capture": "light-390x844-home.png",
+      "root": "pane-axx",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "light-390x844-preferences.png",
+      "root": "character-dialog",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "light-390x844-chat.png",
+      "root": "pane-chat",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "light-390x844-work.png",
+      "root": "pane-work",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "light-390x844-widgets.png",
+      "root": "pane-pc",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "light-390x844-customize.png",
+      "root": "",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "light-390x844-pad.png",
+      "root": "control-surface",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "light-390x844-keyboard.png",
+      "root": "control-surface",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "light-390x844-connected.png",
+      "root": "control-surface",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "light-390x844-studio.png",
+      "root": "",
+      "widthExcess": 0,
+      "overflow": [
+        "ms-panel",
+        "ms-group",
+        "ms-group",
+        "ms-group"
+      ]
+    },
+    {
+      "capture": "light-390x844-files.png",
+      "root": "files-dialog",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "light-320x640-home.png",
+      "root": "pane-axx",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "light-320x640-preferences.png",
+      "root": "character-dialog",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "light-320x640-chat.png",
+      "root": "pane-chat",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "light-320x640-work.png",
+      "root": "pane-work",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "light-320x640-widgets.png",
+      "root": "pane-pc",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "light-320x640-customize.png",
+      "root": "",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "light-320x640-pad.png",
+      "root": "control-surface",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "light-320x640-keyboard.png",
+      "root": "control-surface",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "light-320x640-connected.png",
+      "root": "control-surface",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "light-320x640-studio.png",
+      "root": "",
+      "widthExcess": 0,
+      "overflow": [
+        "ms-panel",
+        "ms-group",
+        "ms-group",
+        "ms-group"
+      ]
+    },
+    {
+      "capture": "light-320x640-files.png",
+      "root": "files-dialog",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-390x844-home.png",
+      "root": "pane-axx",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-390x844-preferences.png",
+      "root": "character-dialog",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-390x844-chat.png",
+      "root": "pane-chat",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-390x844-work.png",
+      "root": "pane-work",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-390x844-widgets.png",
+      "root": "pane-pc",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-390x844-customize.png",
+      "root": "",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-390x844-pad.png",
+      "root": "control-surface",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-390x844-keyboard.png",
+      "root": "control-surface",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-390x844-connected.png",
+      "root": "control-surface",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-390x844-studio.png",
+      "root": "",
+      "widthExcess": 0,
+      "overflow": [
+        "ms-panel",
+        "ms-group",
+        "ms-group",
+        "ms-group"
+      ]
+    },
+    {
+      "capture": "dark-390x844-files.png",
+      "root": "files-dialog",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-320x640-home.png",
+      "root": "pane-axx",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-320x640-preferences.png",
+      "root": "character-dialog",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-320x640-chat.png",
+      "root": "pane-chat",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-320x640-work.png",
+      "root": "pane-work",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-320x640-widgets.png",
+      "root": "pane-pc",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-320x640-customize.png",
+      "root": "",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-320x640-pad.png",
+      "root": "control-surface",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-320x640-keyboard.png",
+      "root": "control-surface",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-320x640-connected.png",
+      "root": "control-surface",
+      "widthExcess": 0,
+      "overflow": []
+    },
+    {
+      "capture": "dark-320x640-studio.png",
+      "root": "",
+      "widthExcess": 0,
+      "overflow": [
+        "ms-panel",
+        "ms-group",
+        "ms-group",
+        "ms-group"
+      ]
+    },
+    {
+      "capture": "dark-320x640-files.png",
+      "root": "files-dialog",
+      "widthExcess": 0,
+      "overflow": []
+    }
+  ],
+  "errors": []
+}
