@@ -264,6 +264,7 @@ class ActionExecutor:
         permitted['correspondence_analyze'] = {'files', 'reply_brief'}
         permitted['data_reconcile'] = {'path', 'expected_total', 'currency'}
         permitted['time_machine_snapshot'] = {'source_path', 'label'}
+        permitted['knowledge_entity_upsert'] = {'entity_id', 'kind', 'canonical_name', 'aliases', 'scope', 'source_ref', 'attributes', 'confidence'}
         permitted.update({adapter['tool']: set(adapter['parameters']) for adapter in COMPUTER_ADAPTERS.values()})
         from .application_tools import ADAPTERS as APPLICATION_ADAPTERS
         permitted.update({adapter['tool']: set(adapter['parameters']) for adapter in APPLICATION_ADAPTERS.values()})

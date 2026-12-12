@@ -248,6 +248,21 @@ ADAPTERS['axx.time_machine.snapshot'] = {
     'parameters':{'source_path':{'type':'string','required':True,'maxLength':240},
                   'label':{'type':'string','required':False,'maxLength':160}},
 }
+ADAPTERS['axx.knowledge.entity.upsert'] = {
+    'title': 'Guardar entidad en Knowledge Fabric', 'tool': 'knowledge_entity_upsert',
+    'risk': 'local_state', 'requires_approval': True, 'aliases': [],
+    'description': 'Crea o actualiza una entidad con procedencia en la base Nexus compartida y verifica su lectura posterior.',
+    'parameters': {
+        'entity_id': {'type': 'string', 'required': True, 'maxLength': 160},
+        'kind': {'type': 'string', 'required': True, 'maxLength': 80},
+        'canonical_name': {'type': 'string', 'required': True, 'maxLength': 240},
+        'source_ref': {'type': 'string', 'required': True, 'maxLength': 1024},
+        'aliases': {'type': 'array', 'required': False, 'maxItems': 32},
+        'scope': {'type': 'string', 'required': False, 'maxLength': 80},
+        'attributes': {'type': 'object', 'required': False},
+        'confidence': {'type': 'number', 'required': False, 'minimum': 0, 'maximum': 1},
+    },
+}
 PROCEDURE_BINDINGS = {'AXX-02-0147': 'axx.file.sha256', 'AXX-02-0148': 'axx.file.compare'}
 PARALLEL_READ_COMMANDS = frozenset({'axx.file.sha256', 'axx.file.compare', 'axx.system.telemetry',
                                    'axx.process.inspect', 'axx.desktop.list_apps', 'axx.desktop.list_windows', 'axx.desktop.cli_anything.scan', 'axx.architecture.status'})
@@ -1357,7 +1372,8 @@ class CommandService:
             with self.executor.lock, self.lock:
                 result = self.get(operation_id)
                 if not result or (result['state'] != 'unknown'
-                                  and not (result.get('command_id') == 'axx.creative.execute' and result['state'] == 'succeeded')):
+                                  and not (result.get('command_id') in ('axx.creative.execute', 'axx.knowledge.entity.upsert')
+                                           and result['state'] == 'succeeded')):
                     raise ValueError('La operación no está pendiente de reconciliación.')
                 if result.get('command_id') == 'axx.creative.execute':
                     action_id = result.get('action_operation_id')
@@ -1396,6 +1412,38 @@ class CommandService:
                              json.dumps(action['evidence'], ensure_ascii=False), action_id))
                         self.db.execute('UPDATE command_runs SET state=?,result_json=? WHERE operation_id=?',
                             (result['state'], json.dumps(result, ensure_ascii=False), operation_id))
+                    return result
+                if result.get('command_id') == 'axx.knowledge.entity.upsert':
+                    action_id = result.get('action_operation_id')
+                    action = self.executor.get_operation(action_id) if action_id else None
+                    adapter = self.adapters.get(result['command_id']) or {}
+                    if (not action or action.get('tool_name') != adapter.get('tool')
+                            or action.get('inputs') != result.get('inputs')
+                            or action.get('state') not in ('unknown', 'succeeded')):
+                        raise ValueError('KNOWLEDGE_ENTITY_EXECUTOR_RECEIPT_CHANGED')
+                    from .actions.tools import ToolResult, get_tool
+                    tool = get_tool(adapter['tool'])
+                    verified, reason = tool.verify_admitted(result['inputs'], ToolResult(
+                        success=action.get('state') == 'succeeded', output=action.get('output'),
+                        evidence=dict(action.get('evidence') or {})), self.executor, action_id)
+                    state = 'succeeded' if verified else 'unknown'
+                    evidence = dict(result.get('evidence') or {}, reconciled=True,
+                        reconciliation_required=not verified, effect_uncertain=not verified,
+                        verification=reason)
+                    result.update(state=state, postconditions_passed=verified, error=None if verified else {
+                        'code': 'KNOWLEDGE_ENTITY_READBACK_UNRESOLVED',
+                        'message': 'Entity readback did not match; the mutation will not be repeated.'},
+                        evidence=evidence, effect_status='confirmed' if verified else 'unknown',
+                        dispatch_status='delivered' if verified else 'unknown')
+                    action.update(state=state, postconditions_passed=verified, error=None if verified else
+                        'Knowledge entity readback unresolved; do not redispatch.', evidence=evidence,
+                        effect_status='confirmed' if verified else 'unknown',
+                        dispatch_status='delivered' if verified else 'unknown')
+                    with self.db:
+                        self.db.execute('UPDATE operations SET state=?,result_json=?,evidence_json=? WHERE operation_id=?',
+                            (state, json.dumps(action, ensure_ascii=False), json.dumps(evidence, ensure_ascii=False), action_id))
+                        self.db.execute('UPDATE command_runs SET state=?,result_json=? WHERE operation_id=?',
+                            (state, json.dumps(result, ensure_ascii=False), operation_id))
                     return result
                 if result['command_id'] in compensation.COMMAND_ACTIONS:
                     action_id = result.get('action_operation_id') or 'cmd-' + hashlib.sha256(operation_id.encode()).hexdigest()

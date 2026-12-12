@@ -69,6 +69,50 @@ class NexusCognitiveRuntimeTests(unittest.TestCase):
         nexus = tools['axx_nexus_plan_and_run'][1]
         self.assertNotIn('approved_steps', nexus['parameters']['properties'])
 
+    def test_knowledge_entity_mutation_uses_shared_approved_command_and_readback(self):
+        plan = self.rt.nexus.plan(
+            instruction='Registra el proyecto Atlas con procedencia local',
+            conversation_id='knowledge-entity-command', mode='command',
+            hints={'required_families': ['knowledge.fabric']},
+            context_refs={'knowledge.fabric': {
+                'entity_id': 'project-atlas-command-test', 'kind': 'project',
+                'canonical_name': 'Atlas Project', 'source_ref': 'local:test/atlas',
+                'query': 'Atlas Project',
+            }})
+        awaiting = self.rt.nexus.execute(plan_id=plan['plan_id'])
+        self.assertEqual(awaiting['status'], 'waiting_approval', awaiting)
+        self.assertIsNone(self.executor.db.execute(
+            'SELECT 1 FROM nexus_knowledge_entities WHERE entity_id=?',
+            ('project-atlas-command-test',)).fetchone())
+        result = self.rt.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True)
+        self.assertEqual(result['status'], 'completed', result)
+        step = result['step_results']['step-1']
+        self.assertTrue(step['dispatched'], {**step, 'command': self.commands.get(step['data']['entity_operation_id'])})
+        self.assertTrue(step['verified'])
+        operation_id = step['data']['entity_operation_id']
+        command = self.commands.get(operation_id)
+        self.assertEqual(command['command_id'], 'axx.knowledge.entity.upsert')
+        self.assertEqual(command['state'], 'succeeded')
+        self.assertTrue(command['postconditions_passed'])
+        action = self.executor.get_operation(command['action_operation_id'])
+        self.assertEqual(action['state'], 'succeeded')
+        row = self.executor.db.execute(
+            'SELECT canonical_name,source_ref FROM nexus_knowledge_entities WHERE entity_id=?',
+            ('project-atlas-command-test',)).fetchone()
+        self.assertEqual(tuple(row), ('Atlas Project', 'local:test/atlas'))
+        self.executor.db.execute(
+            'UPDATE nexus_knowledge_entities SET canonical_name=? WHERE entity_id=?',
+            ('tampered', 'project-atlas-command-test'))
+        self.executor.db.commit()
+        reconciled = self.commands.reconcile(operation_id)
+        self.assertEqual(reconciled['state'], 'unknown', reconciled)
+        self.assertFalse(reconciled['postconditions_passed'])
+        self.assertEqual(self.executor.get_operation(command['action_operation_id'])['state'], 'unknown')
+        row = self.executor.db.execute(
+            'SELECT canonical_name FROM nexus_knowledge_entities WHERE entity_id=?',
+            ('project-atlas-command-test',)).fetchone()
+        self.assertEqual(row[0], 'tampered', 'reconciliation must not repeat the entity mutation')
+
     def test_dictation_never_dispatches_effects(self) -> None:
         res = self.rt.nexus.execute(
             instruction='Genera informe docx y envialo al telefono ahora mismo',
@@ -155,10 +199,13 @@ class NexusCognitiveRuntimeTests(unittest.TestCase):
                 'doc.studio': {'output_path': str(out_docx), 'kind': 'docx', 'title': 'Executive Summary'},
             },
         )
-        self.assertEqual(done['status'], 'completed')
+        # Local workflow is complete, but a missing optional device/gateway keeps delivery UNKNOWN.
+        self.assertEqual(done['status'], 'unknown', done)
         self.assertTrue(out_docx.exists())
         families_run = [v['family'] for v in done['step_results'].values()]
         self.assertEqual(families_run, ['research.brief', 'data.reconcile', 'doc.studio', 'mobile.deliver'])
+        self.assertEqual(done['step_results']['step-4']['state'], 'unknown')
+        self.assertEqual(done['step_results']['step-4']['data']['status'], 'device_or_gateway_not_configured')
         self.assertTrue(any(edge['link_kind'] == 'observed_sequence' for edge in done['causal_edges']))
         effects = [edge for edge in done['causal_edges'] if edge['verified_effect']]
         self.assertEqual(len(effects), 1)  # Only the independently journaled document creation.

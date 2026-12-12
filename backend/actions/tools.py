@@ -696,6 +696,8 @@ from .data_reconcile import DataReconcileTool
 TOOL_REGISTRY['data_reconcile'] = DataReconcileTool()
 from .time_machine_snapshot import TimeMachineSnapshotTool
 TOOL_REGISTRY['time_machine_snapshot'] = TimeMachineSnapshotTool()
+from .knowledge_entity import KnowledgeEntityTool
+TOOL_REGISTRY[KnowledgeEntityTool.name] = KnowledgeEntityTool()
 TOOL_REGISTRY['correspondence_analyze'] = CorrespondenceTool()
 from .creative_studio_tool import CreativeStudioActionTool
 TOOL_REGISTRY[CreativeStudioActionTool.name] = CreativeStudioActionTool()

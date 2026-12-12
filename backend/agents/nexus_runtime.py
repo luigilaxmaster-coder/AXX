@@ -378,7 +378,7 @@ class NexusCognitiveRuntime:
         registry: dict[str, dict[str, Any]] = {
             'chronos.timeline': {'provider': 'competitive.chronos', 'status': 'operational', 'risk': 'read', 'requires_approval': False},
             'search.universal': {'provider': 'competitive.search', 'status': 'operational', 'risk': 'read', 'requires_approval': False},
-            'knowledge.fabric': {'provider': 'competitive.knowledge', 'status': 'operational', 'risk': 'read', 'requires_approval': False},
+            'knowledge.fabric': {'provider': 'competitive.knowledge/CommandService entity writes', 'status': 'operational', 'risk': 'read', 'requires_approval': False},
             'meeting.intel': {'provider': 'competitive.meeting', 'status': 'operational', 'risk': 'read', 'requires_approval': False},
             'research.brief': {'provider': 'competitive.research', 'status': 'operational', 'risk': 'read', 'requires_approval': False},
             'data.reconcile': {'provider': 'CommandService/ActionExecutor:axx.data.reconcile', 'status': 'operational', 'risk': 'local_file_read', 'requires_approval': True},
@@ -484,6 +484,11 @@ class NexusCognitiveRuntime:
             context_binding = (validate_context(self._db, conversation_id, _captured_context)
                                if _captured_context is not None else capture_context(self._db, conversation_id)) if conversation_id else None
         intent = self.compile_intent(instruction, mode=mode, hints=hints)
+        knowledge_bindings = refs.get('knowledge.fabric', {})
+        if ('knowledge.fabric' in intent['families'] and isinstance(knowledge_bindings, dict)
+                and (bool(knowledge_bindings.get('entity_id'))
+                     or (bool(knowledge_bindings.get('doc_id')) and knowledge_bindings.get('content') is not None))):
+            intent['risk_classes']['knowledge.fabric'] = 'local_state'
         roots = self._authorized_roots(refs)
         entities = self.competitive.resolve_entities(instruction, extra_roots=roots)
 
@@ -538,7 +543,12 @@ class NexusCognitiveRuntime:
             elif fam == 'knowledge.fabric' and prior_read_step:
                 deps.append(prior_read_step)
 
-            needs_approval = bool(cap.get('requires_approval', False)) or fam in ('mobile.deliver', 'automation.schedule', 'connect.action')
+            knowledge_bindings = refs.get('knowledge.fabric', {}) if fam == 'knowledge.fabric' else {}
+            knowledge_mutation = fam == 'knowledge.fabric' and (
+                bool(knowledge_bindings.get('entity_id'))
+                or (bool(knowledge_bindings.get('doc_id')) and knowledge_bindings.get('content') is not None))
+            needs_approval = (bool(cap.get('requires_approval', False)) or fam in
+                              ('mobile.deliver', 'automation.schedule', 'connect.action') or knowledge_mutation)
             step = {
                 'step_id': step_id,
                 'family': fam,
@@ -658,6 +668,7 @@ class NexusCognitiveRuntime:
         return {
             'doc.studio': 'DocumentStudioService.verify_document',
             'data.reconcile': 'DataIntelligenceService.reconcile_csv_and_expenses',
+            'knowledge.fabric': 'CommandService/ActionExecutor shared entity readback when entity_id is supplied',
             'time_machine.snapshot': 'TimeMachineService.sha256_verify',
             'spatial.scene3d': 'SceneDocumentStore.revision_readback',
             'spatial.simulate': 'scientific_solvers.validate_simulation_output',
@@ -952,13 +963,20 @@ class NexusCognitiveRuntime:
 
         approved = set(approved_steps or [])
         live_capabilities = self.discover_capabilities()['families']
-        pending_approval = [
-            s['step_id'] for s in plan_obj['steps']
-            if (s['requires_approval'] or live_capabilities.get(s['family'], {}).get('requires_approval', True))
-            and not (s['family'] == 'data.reconcile' and s.get('bindings', {}).get('quotes')
-                     and not s.get('bindings', {}).get('csv_path'))
-            and not s.get('already_verified') and not confirm_sensitive and s['step_id'] not in approved
-        ]
+        pending_approval = []
+        for step in plan_obj['steps']:
+            bindings = step.get('bindings', {})
+            knowledge_write = step['family'] == 'knowledge.fabric' and (
+                bool(bindings.get('entity_id'))
+                or (bool(bindings.get('doc_id')) and bindings.get('content') is not None))
+            needs_approval = (step['requires_approval']
+                or live_capabilities.get(step['family'], {}).get('requires_approval', True)
+                or knowledge_write)
+            quote_only = (step['family'] == 'data.reconcile' and bindings.get('quotes')
+                          and not bindings.get('csv_path'))
+            if (needs_approval and not quote_only and not step.get('already_verified')
+                    and not confirm_sensitive and step['step_id'] not in approved):
+                pending_approval.append(step['step_id'])
         if pending_approval:
             self._update_plan_status(plan_id, 'waiting_approval', revision=int(plan_obj.get('revision', 1)))
             return {
@@ -1236,13 +1254,32 @@ class NexusCognitiveRuntime:
             return {'family': family, 'dispatched': False, 'verified': True, 'data': res}
 
         if family == 'knowledge.fabric':
+            mutation = None
             if bindings.get('entity_id'):
-                self.competitive.upsert_entity(
-                    entity_id=bindings['entity_id'],
-                    kind=bindings.get('kind', 'project'),
-                    canonical_name=bindings.get('canonical_name', bindings['entity_id']),
-                    source_ref=bindings.get('source_ref', f'nexus:{plan_id}'),
-                )
+                entity_inputs = {
+                    'entity_id': bindings['entity_id'],
+                    'kind': bindings.get('kind', 'project'),
+                    'canonical_name': bindings.get('canonical_name', bindings['entity_id']),
+                    'source_ref': bindings.get('source_ref', f'nexus:{plan_id}'),
+                }
+                for field in ('aliases', 'scope', 'attributes', 'confidence'):
+                    if field in bindings:
+                        entity_inputs[field] = bindings[field]
+                mutation = self._dispatch_family_step(
+                    plan_id=plan_id, step_id=step_id, family='command:axx.knowledge.entity.upsert',
+                    instruction=instruction, conversation_id=conversation_id,
+                    bindings={'inputs': entity_inputs}, prior_results=prior_results,
+                    allowed_roots=allowed_roots, refs=refs, trace_id=trace_id,
+                    plan_revision=plan_revision, plan_sha256=plan_sha256, context_binding=context_binding)
+                if not mutation['verified']:
+                    return {'family': family, 'state': mutation.get('state'), 'dispatched': mutation['dispatched'],
+                            'verified': False, 'data': {'entity_operation_id': mutation.get('operation_id'),
+                            'entity_state': mutation.get('state')}}
+                if mutation['data'].get('replayed'):
+                    reconciled = self.rt.command_service.reconcile(mutation['operation_id'])
+                    if reconciled.get('state') != 'succeeded' or reconciled.get('postconditions_passed') is not True:
+                        return {'family': family, 'state': 'unknown', 'dispatched': False, 'verified': False,
+                                'data': {'entity_operation_id': mutation.get('operation_id')}}
             query_text = str(bindings.get('query') or instruction)
             res = self.competitive.query_fabric(query_text)
             kf = getattr(self.rt, 'knowledge_fabric', None)
@@ -1271,7 +1308,11 @@ class NexusCognitiveRuntime:
                         project_id=proj_id,
                         allowed_scopes=allowed_scopes,
                     )
-            return {'family': family, 'dispatched': False, 'verified': True, 'data': res}
+            return {'family': family, 'dispatched': bool(mutation and mutation['dispatched']),
+                    'state': mutation.get('state') if mutation else None,
+                    'verified': bool(mutation is None or mutation['verified']),
+                    'data': ({**res, 'entity_operation_id': mutation.get('operation_id'),
+                              'entity_state': mutation.get('state')} if mutation else res)}
 
         if family == 'meeting.intel':
             if bindings.get('transcript_text') is not None:
