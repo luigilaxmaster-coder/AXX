@@ -65,6 +65,44 @@ class Connectors54AndSdkTests(unittest.TestCase):
                     self.rt.connectors.execute_operation(connector_id=connector, operation=operation,
                                                          params={}, approved=False)
 
+    def test_pdf_reader_local_scope_extraction_and_audit(self):
+        from pypdf import PdfWriter
+        source = self.work / 'reader-fixture.pdf'
+        writer = PdfWriter()
+        writer.add_blank_page(width=612, height=792)
+        with source.open('wb') as stream:
+            writer.write(stream)
+        catalog = self.rt.connectors.list_connectors()['connect.pdf_reader']
+        self.assertEqual(catalog['availability'], 'operational')
+        self.assertFalse(catalog['requires_oauth'])
+        self.assertIn('workspace_read', catalog['scopes'])
+        self.assertNotIn('workspace_write', catalog['scopes'])
+        self.assertEqual(set(catalog['operations']), {'read_pdf', 'extract_pages'})
+
+        read = self.rt.connectors.execute_operation(connector_id='connect.pdf_reader', operation='read_pdf',
+            params={'path': str(source)}, approved=False)
+        pages = self.rt.connectors.execute_operation(connector_id='connect.pdf_reader', operation='extract_pages',
+            params={'path': str(source)}, approved=False)
+        self.assertTrue(read['verified'], read)
+        self.assertEqual(read['output']['pages'], 1)
+        self.assertTrue(pages['verified'], pages)
+        self.assertEqual(pages['output']['page_texts'], [''])
+        audited = self.rt.connectors._db.execute(
+            "SELECT COUNT(*) FROM nexus_connector_audit WHERE connector_id='connect.pdf_reader' AND status='succeeded'").fetchone()[0]
+        self.assertEqual(audited, 2)
+        with self.assertRaisesRegex(ValueError, 'not declared'):
+            self.rt.connectors.execute_operation(connector_id='connect.pdf_reader', operation='create_pdf',
+                params={}, approved=True)
+
+        outside = self.work.parent / (self.work.name + '-outside.pdf')
+        try:
+            outside.write_bytes(source.read_bytes())
+            with self.assertRaises(PermissionError):
+                self.rt.connectors.execute_operation(connector_id='connect.pdf_reader', operation='read_pdf',
+                    params={'path': str(outside)}, approved=False)
+        finally:
+            outside.unlink(missing_ok=True)
+
     def test_local_adapters_obsidian_and_pdf_reader_and_ssrf_block(self) -> None:
         vault = self.work / 'obsidian_vault'
         vault.mkdir()
