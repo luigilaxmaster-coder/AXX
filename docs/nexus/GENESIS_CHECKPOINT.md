@@ -371,3 +371,9 @@
 - La evidencia `genesis-i022-document-authority-gap.json` era un recibo histórico de la brecha en `48a5741`; la fuente actual ya lleva Nexus `doc.studio` por `CommandService.prepare/execute` y el journal de ActionExecutor. Ejecutadas las pruebas contra HEAD `f9e53cc73ab7da7479a1912f5a603a01fa3883a6`: **9/9 PASS** (`5.585s`), incluido `UNKNOWN` ante verificación fallida sin repetir escritura.
 - Log `build/nexus-gpt62/i022-document-authority-final.log`, SHA-256 `394446ea8af1a42f244a0c3b8c59c3a214e2da82f7dc36970c064c08129adcbb`; recibo [genesis-i022-document-command-consumer.json](../nexus-audit/evidence/genesis-i022-document-command-consumer.json). Se sincronizó el gap report y se archivó la evidencia vieja como histórica. I-022 se mantiene `PARTIAL`: faltan auditar otros dispatchers con efectos.
 - La revisión de 88 referencias avanza a **65 adjudicadas / 23 pendientes**. Balance total de requisitos continúa **87/166/3**; sin promociones. No se ejecutó build completo.
+
+## Referencia F-010 conciliada con evidencia vigente — 12 de diciembre de 2026
+
+- La evidencia local `genesis-eml-review-workflow.json` está en la historia de HEAD (`6f5784b` es ancestro de `5a4f56b`) y acredita la adquisición EML aprobada, agrupación por cuenta/hilo, UI editable, guardado/readback por escritor protegido y olvido por chat. No repetí las pruebas ni capturas del recibo.
+- La referencia baseline `G0-MATRIX-SURVEY-20261208` se reemplazó en la auditoría por esa evidencia individual. **F-010 sigue PARTIAL**: síntesis semántica fundada y borradores generados por modelo aún sin aceptación; proveedores/cuentas siguen opcionales.
+- Auditoría de referencias: **66/88 adjudicadas, 22 pendientes**. Balance de requisitos sin cambios (**87/166/3**). Guidance visual nativo y I-022 general permanecen abiertos.
