@@ -113,6 +113,56 @@ class LegacyTaskMemoryTests(unittest.TestCase):
             {'path': 'recipes/known-b.md', 'text': 'B'}]}):
             self.assertEqual(adapter.query_recipes('B', memory_scope=self.b), [{'path': 'recipes/known-b.md', 'text': 'B'}])
 
+    def test_scoped_note_create_update_search_and_exact_readback(self):
+        self.recipe('memory-note', self.b)
+        adapter = AiMemoryAdapter(data_dir=Path(self.temp.name) / 'ai-pages')
+        adapter.bind_task_memory(self.path)
+        pages = {}
+
+        def memory_tool(name, params):
+            path = params['path'] if 'path' in params else 'recipes/memory-note.md'
+            if name == 'memory_write_page':
+                pages[path] = params['body']
+                return {'path': path, 'page_id': 'page-1'}
+            if name == 'memory_read_page':
+                return {'path': path, 'body': pages[path]}
+            if name == 'memory_query':
+                return {'hits': [{'path': path, 'text': pages[path]}]}
+            raise AssertionError(f'unexpected memory tool: {name}')
+
+        with patch.object(adapter, '_tool', side_effect=memory_tool):
+            self.assertTrue(adapter.write_recipe_page('memory-note', 'Note v1', memory_scope=self.b))
+            self.assertTrue(adapter.last_sync['verified_readback'])
+            self.assertEqual(adapter.read_recipe_page('memory-note', memory_scope=self.b)['body'], 'Note v1')
+            self.assertEqual(adapter.query_recipes('memory-note', memory_scope=self.b),
+                             [{'path': 'recipes/memory-note.md', 'text': 'Note v1'}])
+
+            self.assertTrue(adapter.write_recipe_page('memory-note', 'Note v2', memory_scope=self.b))
+            self.assertEqual(adapter.read_recipe_page('memory-note', memory_scope=self.b)['body'], 'Note v2')
+            self.assertEqual(adapter.query_recipes('memory-note', memory_scope=self.a), [])
+
+    def test_scoped_note_write_is_quarantined_after_revocation(self):
+        self.recipe('memory-note', self.a)
+        adapter = AiMemoryAdapter(data_dir=Path(self.temp.name) / 'ai-pages')
+        adapter.bind_task_memory(self.path)
+        pages = {}
+
+        def write_then_forget(name, params):
+            pages[params['path']] = params['body']
+            self.finish(self.pending())
+            return {'path': params['path'], 'page_id': 'page-1'}
+
+        def read_or_search(name, params):
+            if name == 'memory_read_page':
+                return {'path': params['path'], 'body': pages[params['path']]}
+            return {'hits': [{'path': 'recipes/memory-note.md', 'text': 'revoked'}]}
+
+        with patch.object(adapter, '_tool', side_effect=write_then_forget):
+            self.assertFalse(adapter.write_recipe_page('memory-note', 'revoked note', memory_scope=self.a))
+        with patch.object(adapter, '_tool', side_effect=read_or_search):
+            self.assertIsNone(adapter.read_recipe_page('memory-note', memory_scope=self.a))
+            self.assertEqual(adapter.query_recipes('memory-note', memory_scope=self.a), [])
+
     def test_context_rotation_with_same_generation_blocks_cached_b_and_late_adapter_read(self):
         with self.db:
             self.db.execute('CREATE TABLE chat_conversations(id TEXT PRIMARY KEY,connect_id TEXT,memory_context_required INTEGER)')

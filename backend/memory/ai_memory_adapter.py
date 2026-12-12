@@ -165,7 +165,8 @@ class AiMemoryAdapter:
     def _admitted(self, recipe_id=None, memory_scope=None, memory_context_id=None, *, _expected=None):
         if self.memory_db_path is None: return True
         with closing(sqlite3.connect(str(self.memory_db_path), timeout=10)) as db:
-            if memory_scope is not None: task_memory.assert_context(db, memory_scope, memory_context_id)
+            requested_scope = (task_memory.assert_context(db, memory_scope, memory_context_id)
+                               if memory_scope is not None else None)
             if recipe_id is None:
                 return memory_scope is not None or not db.execute('SELECT 1 FROM memory_task_scopes WHERE generation>0 OR forgetting=1 LIMIT 1').fetchone()
             row = db.execute('''SELECT s.memory_scope_json,s.memory_context_id,s.memory_dependencies_json,
@@ -179,8 +180,11 @@ class AiMemoryAdapter:
             task_memory.assert_dependencies(db, json.loads(row[2]) if row[2] is not None else [])
             if row[0]:
                 origin = json.loads(row[0])
-                task_memory.assert_current(db, origin)
-                if memory_scope is None: task_memory.assert_context(db, origin, row[1])
+                current_origin = task_memory.assert_current(db, origin)
+                if requested_scope is None:
+                    task_memory.assert_context(db, origin, row[1])
+                elif requested_scope != current_origin:
+                    return False
                 return row
             return row if not db.execute('SELECT 1 FROM memory_task_scopes WHERE generation>0 OR forgetting=1 LIMIT 1').fetchone() else False
 
