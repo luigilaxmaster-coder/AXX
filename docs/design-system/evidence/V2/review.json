@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "lot": "V2",
+  "status": "IMPLEMENTED_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE",
+  "source_commits": ["1eec8e7", "73bc794"],
+  "reviewer": "Codex self-review; no independent visual reviewer",
+  "comparison": {
+    "radial": {
+      "baseline": "docs/design-system/evidence/V2/before/radial/avatar-radial-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/radial/avatar-radial-1440x900.png",
+      "viewport": "1440x900",
+      "result": "The same avatar canvas (x=580,y=310,280x280) and eight 76px controls retain the same positions and hit areas. The candidate removes the glossy ring, uses the existing action tint on a tonal circle, and morphs only the selected/hovered control."
+    },
+    "notch": {
+      "baseline": "docs/design-system/evidence/V2/before/notch/appearance-1536x816.png",
+      "candidate": "docs/design-system/evidence/V2/after/notch/appearance-1536x816.png",
+      "viewport": "1536x816",
+      "result": "The original Notch shell, appearance settings, palette, materials and actions remain. Surface grouping now relies on tonal fills; repeated inner borders and pseudo-glow are reduced. The detached media surface is bounded by the resident panel owner layer and scrolls when content exceeds its compact height.",
+      "detached_media_capture": "docs/design-system/evidence/V2/after/notch/floating-media-1300x1000.png"
+    },
+    "full_surface_sweep": {
+      "baseline_manifest": "docs/design-system/evidence/V2/before/surfaces/manifest.json",
+      "candidate_manifest": "docs/design-system/evidence/V2/after/surfaces/manifest.json",
+      "viewport": "1440x900",
+      "result": "32 registered real views captured. The candidate sweep reported zero page errors and zero external requests. Magic Pen remains an inert preview host, as in the capture contract."
+    }
+  },
+  "regressions": [
+    {"command": "node 1.AXX/scripts/notch/test-notch-ui.cjs", "status": "PASS", "scope": "dock/undock, hit map, approval, portal, privacy, identity restoration"},
+    {"command": "node 1.AXX/scripts/notch/test-notch-core.cjs", "status": "PASS", "scope": "state interruptions, layout bounds, identity matrix, projections"},
+    {"command": "node 1.AXX/scripts/notch/test-notch-phase2.cjs", "status": "PASS", "scope": "11 captures, 500 cycles, customization, reduced motion, overflow"},
+    {"command": "node 1.AXX/scripts/notch/test-notch-agent-widgets.cjs", "status": "PASS", "scope": "existing agent/widget appearance preferences"},
+    {"command": "node 1.AXX/scripts/notch/test-notch-lyrics.cjs", "status": "PASS", "scope": "metadata, privacy, time, opt-out, truthful failure"},
+    {"command": "node 1.AXX/scripts/notch/test-notch-obsidian.cjs", "status": "PASS", "scope": "identity, focus, sessions, draft, privacy and 14 layout checks"},
+    {"command": "$env:AXX_TEST_CHROMIUM='C:\\Users\\luigi\\AppData\\Local\\ms-playwright\\chromium_headless_shell-1248\\chrome-headless-shell-win64\\chrome-headless-shell.exe'; node 1.AXX/scripts/test-system-music.cjs", "status": "PASS", "scope": "three Notch sizes, playback, routing, movable bounded player, content scroll, draft retention"},
+    {"command": "node 1.AXX/scripts/test-graphics-perf.cjs", "status": "PASS", "scope": "4/4 graphics/performance lifecycle checks"},
+    {"command": "git diff --check", "status": "PASS", "scope": "whitespace and patch integrity"}
+  ],
+  "implementation_notes": [
+    "The existing browser harnesses served Axx.html in response to production /styles/*.css URLs, so several tests were not exercising production CSS. Their local asset handlers now serve contained, real CSS paths.",
+    "After loading production CSS, test-notch-ui exposed that important rules in axx.base kept the avatar stage visible while Notch was docked. A narrowly scoped base-layer rule now hides it only in the existing docked state.",
+    "The system music test exposed the detached player inheriting the main panel's 450x650 geometry. The real panel now bounds that existing media surface to 356px width and 320px max height; scrolling and drag behavior pass.",
+    "The expanded Notch geometry is 440x490 in the tested 1536x816 fixture, consistent with the current production layout. The previous <=310px test assertion was stale and now reflects the current bounded 440x490 geometry."
+  ],
+  "limitations": [
+    "Chromium harness only; native WebView2, installed-app, physical DPI/monitor, and transparency acceptance remain NOT_RUN.",
+    "Companion D-1 hash for 1.AXX/scripts/chat-workspace.css is still BLOCKED; mobile/design-baseline.json was not changed.",
+    "No Android device is attached; no APK, installation, version change, push, or publication was performed."
+  ]
+}

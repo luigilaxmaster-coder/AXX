@@ -1,6 +1,6 @@
 # AXX Fluid Expressive — revisión de implementación
 
-**Commit candidato actual:** `320b167`. **Resultado general: BLOCKED para aceptación nativa/Companion, rúbrica completa y rebaseline.** Los checkpoints V1 y V5 están registrados abajo; el estado no equivale a una entrega instalada ni publicada.
+**Commit candidato actual:** `73bc794`. **Resultado general: BLOCKED para aceptación nativa/Companion, rúbrica completa y rebaseline.** Los checkpoints V1, V2 y V5 están registrados abajo; el estado no equivale a una entrega instalada ni publicada.
 
 ## Superficies y evidencia visual
 
@@ -49,5 +49,6 @@ Los candidatos de `chat-workspace.css` e `interface-theme.css` están documentad
 ## Checkpoints de Fluid Expressive
 
 - **V1 — DONE_BROWSER_VERIFIED**, commit `5e63ffc`: tokens de forma, jerarquía de controles y materiales semánticos; 32 capturas antes/después, 42 pruebas frontend, 9 de chat, 4/4 de gráficos, 90 assets y tres viewports de layout. Ver [V1 review](evidence/V1/review.json).
+- **V2 — IMPLEMENTED_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE**, commits `1eec8e7` (radial) y `73bc794` (Notch): radial conserva avatar/órbita/hit targets mientras reemplaza el acabado brillante por estados tonales; Notch usa agrupación tonal y el reproductor separado queda acotado a 356×320 como máximo, con scroll y movimiento probados. Las 32 vistas `Axx.FEATURES` se recapturaron en el mismo viewport y su comparación dio delta RGB medio 0. Ver [V2 review](evidence/V2/review.json), [comparación de superficies](evidence/V2/after/before-after-contact-sheet.png), [radial](evidence/V2/after/radial/avatar-radial-1440x900.png) y [Notch](evidence/V2/after/notch/appearance-1536x816.png).
 - **V5 — IMPLEMENTED_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE**, commit `320b167`: preview real limitado al canvas, inspector compacto sin solapamiento a 820×620 y 390×844, etiquetas legibles y controles conservados. Ver [V5 review](evidence/V5/review.json).
 - **Pendiente de entrega:** native WebView2/DPI, rúbrica visual por superficie, D-1 con gates completos, Companion físico, build/instalación, push y release.

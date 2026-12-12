@@ -9,233 +9,260 @@
       "id": "layout11",
       "view": "layout11",
       "title": "Ajustar espacio",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/layout11-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/layout11-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "screen",
       "view": "screen",
       "title": "Grabar pantalla",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/screen-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/screen-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "music",
       "view": "music",
       "title": "Música",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/music-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/music-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "organic",
       "view": "organic",
       "title": "Espacio orgánico",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/organic-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/organic-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "dictation",
       "view": "dictation",
       "title": "Dictar donde escribes",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/dictation-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/dictation-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "reader",
       "view": "reader",
       "title": "Lector en voz alta",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/reader-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/reader-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "voices",
       "view": "voices",
       "title": "Voces de Axx",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/voices-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/voices-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "translation",
       "view": "translation",
       "title": "Traducir texto",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/translation-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/translation-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "transcript",
       "view": "transcript",
       "title": "Conversación y subtítulos",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/transcript-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/transcript-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "morphui",
       "view": "morphui",
       "title": "Presencia y materiales",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/morphui-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/morphui-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "roadmap",
       "view": "roadmap",
       "title": "Qué funciona y qué falta",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/roadmap-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/roadmap-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "magicpen",
       "view": "magicpen",
       "title": "Magic Pen",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/magicpen-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/magicpen-1440x900.png",
       "review_status": "PREVIEW_HOST_ONLY"
     },
     {
       "id": "converter",
       "view": "converter",
       "title": "Convertidor y PDF",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/converter-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/converter-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "experience",
       "view": "experience",
       "title": "Probar Axx",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/experience-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/experience-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "stopwatch",
       "view": "stopwatch",
       "title": "Cronómetro con vueltas",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/stopwatch-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/stopwatch-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "textstudio",
       "view": "textstudio",
       "title": "Taller de texto",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/textstudio-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/textstudio-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "images",
       "view": "images",
       "title": "Preparar imágenes",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/images-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/images-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "chat",
       "view": "chat",
       "title": "Conversación",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/chat-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/chat-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "timer",
       "view": "timer",
       "title": "Temporizador",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/timer-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/timer-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "notes",
       "view": "notes",
       "title": "Notas",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/notes-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/notes-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "todos",
       "view": "todos",
       "title": "Lista de tareas",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/todos-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/todos-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "calculator",
       "view": "calculator",
       "title": "Calculadora y unidades",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/calculator-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/calculator-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "files",
       "view": "files",
       "title": "Biblioteca y archivos",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/files-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/files-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "appearance",
       "view": "appearance",
       "title": "Formas y superficie",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/appearance-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/appearance-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "lab",
       "view": "lab",
       "title": "Laboratorio visual",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/lab-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/lab-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "audio",
       "view": "audio",
       "title": "Audio reactivo",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/audio-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/audio-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "sound",
       "view": "sound",
       "title": "Sonido y silencio",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/sound-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/sound-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "ai",
       "view": "ai",
       "title": "Conectar IA",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/ai-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/ai-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "settings",
       "view": "settings",
       "title": "Sistema y datos",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/settings-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/settings-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "inbox",
       "view": "inbox",
       "title": "Actividad",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/inbox-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/inbox-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "help",
       "view": "help",
       "title": "Controles y alcance",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/help-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/help-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     },
     {
       "id": "transfer",
       "view": "transfer",
       "title": "Archivos",
-      "capture": "docs/design-system/evidence/F15/after/surfaces-live/transfer-1440x900.png",
+      "capture": "docs/design-system/evidence/V2/after/surfaces/transfer-1440x900.png",
       "review_status": "BROWSER_CAPTURED"
     }
   ],
   "notes": [
-    "Magic Pen route remains inert in the Lab because opening its actual overlay begins native capture/session behavior. Its operational overlay was not opened for this visual pass."
+    "Magic Pen route remains inert in the Lab because opening its actual overlay begins native capture/session behavior. Its operational overlay was not opened for this visual pass.",
+    "Radial and Notch are supplemental overlays on existing product routes, documented here for visual coverage without adding runtime surface or feature registries."
   ],
-  "baseline_commit": "5f16d8885b2bde058bb532b25d0059152b9232fc",
-  "candidate_source_revision": "f8a43a945e5611044b1a8de8f65017ed6ba47eeb",
-  "before_manifest": "docs/design-system/evidence/F15/before/surfaces/manifest.json",
-  "after_manifest": "docs/design-system/evidence/F15/after/surfaces-live/manifest.json",
-  "comparison_contact_sheet": "docs/design-system/evidence/F15/after/before-after-contact-sheet.png"
+  "baseline_commit": "a3a545c",
+  "candidate_source_revision": "73bc794",
+  "before_manifest": "docs/design-system/evidence/V2/before/surfaces/manifest.json",
+  "after_manifest": "docs/design-system/evidence/V2/after/surfaces/manifest.json",
+  "comparison_contact_sheet": "docs/design-system/evidence/V2/after/before-after-contact-sheet.png",
+  "complementary_surfaces": [
+    {
+      "id": "radial-menu",
+      "owner": "existing resident orbit",
+      "selectors": [
+        "#stage",
+        "#flow-fan"
+      ],
+      "route_registry": "Axx.FEATURES (existing tools; no new route)",
+      "baseline_capture": "docs/design-system/evidence/V2/before/radial/avatar-radial-1440x900.png",
+      "candidate_capture": "docs/design-system/evidence/V2/after/radial/avatar-radial-1440x900.png"
+    },
+    {
+      "id": "notch",
+      "owner": "Axx.notchUI",
+      "selectors": [
+        "#axx-notch-root",
+        "#axx-notch-shell",
+        ".notch-appearance-sheet",
+        "#panel[data-notch-media=\"true\"]"
+      ],
+      "route_registry": "Existing Notch overlay and media surface",
+      "baseline_capture": "docs/design-system/evidence/V2/before/notch/appearance-1536x816.png",
+      "candidate_capture": "docs/design-system/evidence/V2/after/notch/appearance-1536x816.png"
+    }
+  ]
 }
