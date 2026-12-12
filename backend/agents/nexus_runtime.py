@@ -1106,13 +1106,16 @@ class NexusCognitiveRuntime:
                         status = 'revoked'
                     return {'plan_id': plan_id, 'trace_id': trace_id, 'status': status,
                             'dispatched_operations': dispatched, 'step_results': step_results, 'causal_edges': causal_edges}
-                if (fam in ('doc.studio', 'data.reconcile') or fam.startswith('command:')) and not outcome.get('verified'):
-                    status = 'unknown' if outcome.get('state') == 'unknown' else ('revoked' if self._is_revoked(plan_id) else 'failed')
+                if fam == 'mobile.deliver' and not outcome.get('verified'):
+                    status = 'waiting_recipient' if outcome.get('state') == 'waiting_recipient' else 'unknown'
                     self._update_plan_status(plan_id, status, revision=revision)
                     return {'plan_id': plan_id, 'trace_id': trace_id, 'status': status,
                             'dispatched_operations': dispatched, 'step_results': step_results, 'causal_edges': causal_edges}
-                if fam == 'mobile.deliver' and not outcome.get('verified'):
-                    status = 'waiting_recipient' if outcome.get('state') == 'waiting_recipient' else 'unknown'
+                must_resolve_effect = (fam.startswith('command:') or step.get('requires_approval')
+                    or fam in ('doc.studio', 'data.reconcile', 'connect.action', 'creative.studio',
+                               'automation.schedule', 'knowledge.fabric', 'time_machine.snapshot'))
+                if not outcome.get('verified') and must_resolve_effect:
+                    status = 'unknown' if outcome.get('state') == 'unknown' else ('revoked' if self._is_revoked(plan_id) else 'failed')
                     self._update_plan_status(plan_id, status, revision=revision)
                     return {'plan_id': plan_id, 'trace_id': trace_id, 'status': status,
                             'dispatched_operations': dispatched, 'step_results': step_results, 'causal_edges': causal_edges}

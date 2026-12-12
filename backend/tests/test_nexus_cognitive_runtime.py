@@ -225,6 +225,27 @@ class NexusCognitiveRuntimeTests(unittest.TestCase):
         self.assertEqual(self.executor.get_operation(command['action_operation_id'])['state'], 'unknown')
         self.assertEqual(len(calls), 1, 'uncertain connector effects must not be redispatched')
 
+        revoked_calls = []
+        def revoke_during_call(op, params):
+            revoked_calls.append(op)
+            self.rt.connectors.revoke_connector('sdk.revoked.midflight', reason='race-test')
+            return {'accepted': True}
+        self.rt.connectors.register_sdk_connector({
+            'id': 'sdk.revoked.midflight', 'title': 'Midflight revoke test', 'version': '1.0.0',
+            'family': 'custom', 'operations': ['send_once'], 'provenance': 'local-test',
+            'requires_approval': True,
+        }, handler=revoke_during_call)
+        second = self.rt.nexus.plan(instruction='Ejecuta una vez el conector revocable',
+            conversation_id='connector-revoke-chat', mode='command',
+            hints={'required_families': ['connect.action']},
+            context_refs={'connect.action': {'connector_id': 'sdk.revoked.midflight',
+                'operation': 'send_once', 'params': {}}})
+        uncertain = self.rt.nexus.execute(plan_id=second['plan_id'], confirm_sensitive=True)
+        self.assertEqual(uncertain['status'], 'unknown', uncertain)
+        self.assertEqual(len(revoked_calls), 1)
+        action_states = [r['state'] for r in self.executor.list_operations() if r['tool_name'] == 'connector_execute']
+        self.assertIn('unknown', action_states)
+
     def test_dictation_never_dispatches_effects(self) -> None:
         res = self.rt.nexus.execute(
             instruction='Genera informe docx y envialo al telefono ahora mismo',
