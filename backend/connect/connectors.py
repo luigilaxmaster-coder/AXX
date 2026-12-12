@@ -37,6 +37,26 @@ from backend.agents.platform_governance import CircuitOpenError, SecretRedaction
 CONNECTOR_IDS_RE = re.compile(r'^[A-Za-z0-9_.:-]{2,80}$')
 LOCAL_AUTOMATION_GROUP_ID = 'local_automation_n8n_ha'
 LOCAL_SERVICE_CONNECTOR_IDS = frozenset({'connect.n8n', 'connect.home_assistant'})
+
+
+def _verify_home_assistant_service_effect(operation: str, params: dict[str, Any], output: dict[str, Any]) -> tuple[bool, str]:
+    """Verify only simple binary entity transitions from an independent HA state readback."""
+    if operation != 'call_service':
+        return False, 'operation_not_mutating'
+    service_data = params.get('service_data')
+    entity_id = service_data.get('entity_id') if isinstance(service_data, dict) else None
+    domain = str(params.get('domain') or '').strip()
+    service = str(params.get('service') or '').strip()
+    expected_state = {'turn_on': 'on', 'turn_off': 'off'}.get(service)
+    if (domain not in {'light', 'switch', 'input_boolean', 'fan'}
+            or expected_state is None or not isinstance(entity_id, str) or not entity_id):
+        return False, 'unsupported_effect_for_state_verification'
+    readback = output.get('readback')
+    if not isinstance(readback, dict) or readback.get('entity_id') != entity_id:
+        return False, 'remote_readback_missing_or_mismatched'
+    if readback.get('state') != expected_state:
+        return False, 'remote_state_does_not_match_expected'
+    return True, 'remote_entity_state_matches_expected'
 FORBIDDEN_HOSTS = frozenset({'169.254.169.254', 'metadata.google.internal', 'metadata.azure.internal'})
 FORBIDDEN_SDK_SCOPES = frozenset({'security_authority', 'bypass_guardian', 'shell_unrestricted', 'system_admin', 'grant_self'})
 MECHANISM_CATEGORIES = frozenset({
@@ -1485,10 +1505,14 @@ class ConnectorCatalogAndSDK:
         if connector_id in LOCAL_SERVICE_CONNECTOR_IDS and self._http_transport is None:
             out = self._exec_api_local(connector_id, operation, params)
             verified = out['status'] in ('running', 'triggered', 'called')
+            verification_scope = 'service_acknowledgement_only'
+            if connector_id == 'connect.n8n' and operation == 'trigger_webhook':
+                verification_scope = 'http_dispatch_acknowledgement'
+                out['verification_scope'] = verification_scope
             if operation == 'call_service':
-                readback = out.get('readback')
-                entity_id = (params.get('service_data') or {}).get('entity_id')
-                verified = verified and bool(entity_id and isinstance(readback, dict) and readback.get('entity_id') == entity_id)
+                verified, verification_scope = _verify_home_assistant_service_effect(operation, params, out)
+                verified = out['status'] == 'called' and verified
+                out['verification_scope'] = verification_scope
             self._audit(connector_id, operation, 'succeeded' if verified else 'unverified', out)
             return _finish({'connector_id': connector_id, 'operation': operation, 'verified': verified, 'output': out}, health_ok=verified)
 

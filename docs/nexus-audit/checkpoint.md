@@ -215,3 +215,9 @@ El usuario pidió continuar integración; este checkpoint es auditoría bloquead
 - La prueba de consumidor `connect.action` recorre aprobación Nexus → `axx.connector.execute` → CommandService → ActionExecutor → conector local; el scope de Act queda vinculado a la ruta canónica. `backend/tests/test_file_workflows.py` más el flujo Nexus: `19` ejecutadas, `18` PASS y `1` omitida por prerrequisito del sistema; recibo con hashes en [genesis-c013-reference-review.json](evidence/genesis-c013-reference-review.json).
 - Revisión individual de C-013: la referencia `NEXUS-CONNECTORS-54-20261208` no prueba su criterio completo. `connect.local_files.search` solo compara nombres; no hay búsqueda de contenido, clasificación ni edición local acotada. `FileBundleTool` copia de forma verificada, no edita. Se corrigió VERIFIED→PARTIAL y se actualizó la matriz/handoff sin promover comportamiento inexistente.
 - Conteo vivo tras la corrección: `85 VERIFIED_INTEGRATION / 168 PARTIAL / 3 UNSUPPORTED`; referencias `69/88`, `19` pendientes. HEAD `f9a093f6cebbb5f2dfcb471bfd084b83216c7591`; los commits siguientes documentan el recibo y conteos. Próximo: cerrar capacidades funcionales empezando por el alcance de I-022/F-010; mantener Guidance nativo como pendiente de evidencia de ventana coincidente.
+
+
+## Local automation readback verification (2026-12-12)
+
+- Home Assistant `call_service` now requires exact entity identity and expected remote state for `light|switch|input_boolean|fan` `turn_on/off`; unsupported operations and mismatches remain unverified. n8n webhook receipts are explicitly scoped to HTTP dispatch acknowledgement.
+- Focused loopback integration: 1 test passed; log and source hashes are pinned in [genesis-local-automation-readback.json](evidence/genesis-local-automation-readback.json). No retry or status promotion. I-022 remains partial.

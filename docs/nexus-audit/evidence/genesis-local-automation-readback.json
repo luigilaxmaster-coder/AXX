@@ -1,0 +1,24 @@
+{
+  "scope": "Home Assistant local service readback verification and n8n acknowledgement scope",
+  "base_commit": "3d946c0e6c8de92c8f67a715fdb7b0b1755d7b58",
+  "result": "PASS_FOCUSED_LOCAL_AUTOMATION_READBACK",
+  "command": "python -m unittest backend.tests.test_activation_center_and_local_apis.ActivationCenterAndLocalApiTests.test_n8n_and_home_assistant_loopback_config_probe_execute_readback_and_revoke",
+  "tests_run": 1,
+  "log": "build/nexus-gpt62/genesis-ha-state-readback.log",
+  "log_sha256": "eaae909b78315e5b7ad6bd164ae9a0936d35017c11541648acfc3139bc941624",
+  "components": {
+    "backend/connect/connectors.py": "31c998864e147c38e032f992c99649955da9e13e94a350681ce5867287a037da",
+    "backend/tests/test_activation_center_and_local_apis.py": "91394ba4148636ce1edbce2e35fc46f71167c2d14c2e2c065afdcb0f5712178d"
+  },
+  "verified": [
+    "Home Assistant light.turn_on returns verified only when the independently read entity id and state match the expected effect.",
+    "A successful turn_off HTTP response with a stale remote state is returned unverified with remote_state_does_not_match_expected; no retry occurs.",
+    "Unsupported toggle readback is not promoted to state verification.",
+    "n8n trigger_webhook labels its scope as HTTP dispatch acknowledgement, not workflow completion."
+  ],
+  "limits": [
+    "This is loopback service verification, not a device or cloud acceptance.",
+    "I-022 remains PARTIAL for other connector mutations and remote-state readbacks.",
+    "No requirement promotion or native/physical acceptance."
+  ]
+}

@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from backend.agents.activation_center import ACTIVATION_STATES
-from backend.connect.connectors import LOCAL_AUTOMATION_GROUP_ID
+from backend.connect.connectors import LOCAL_AUTOMATION_GROUP_ID, _verify_home_assistant_service_effect
 from backend.speech import dictation_models
 from backend.tests.test_evolution3_full_functional_audit import (
     _HttpTestClient,
@@ -27,6 +27,7 @@ class _LoopbackMockServices(BaseHTTPRequestHandler):
     n8n_key: str = 'n8n-secret-local-key-999'
     ha_token: str = 'ha-secret-token-777'
     light_state: str = 'off'
+    ignore_ha_state_change: bool = False
     webhook_hits: list[dict] = []
     request_paths: list[str] = []
     workflow_error: int | None = None
@@ -114,12 +115,14 @@ class _LoopbackMockServices(BaseHTTPRequestHandler):
             self.__class__.webhook_hits.append(body)
             self._send(200, {'triggered': True, 'payload': body})
             return
-        if self.path == '/api/services/light/turn_on':
+        if self.path in ('/api/services/light/turn_on', '/api/services/light/turn_off'):
             if self.headers.get('Authorization') != f'Bearer {self.ha_token}':
                 self._send(401, {'message': 'Unauthorized'})
                 return
-            self.__class__.light_state = 'on'
-            self._send(200, [{'entity_id': 'light.office', 'state': 'on'}])
+            requested_state = 'on' if self.path.endswith('/turn_on') else 'off'
+            if not self.__class__.ignore_ha_state_change:
+                self.__class__.light_state = requested_state
+            self._send(200, [{'entity_id': 'light.office', 'state': requested_state}])
             return
         self._send(404, {'error': f'unknown POST {self.path}'})
 
@@ -129,6 +132,7 @@ class ActivationCenterAndLocalApiTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         _LoopbackMockServices.webhook_hits = []
         _LoopbackMockServices.light_state = 'off'
+        _LoopbackMockServices.ignore_ha_state_change = False
         cls.mock_httpd = ThreadingHTTPServer(('127.0.0.1', 0), _LoopbackMockServices)
         cls.mock_port = cls.mock_httpd.server_address[1]
         cls.mock_thread = threading.Thread(target=cls.mock_httpd.serve_forever, daemon=True)
@@ -155,6 +159,7 @@ class ActivationCenterAndLocalApiTests(unittest.TestCase):
         _LoopbackMockServices.workflow_key_present.clear()
         self.addCleanup(setattr, _LoopbackMockServices, 'workflow_error', None)
         self.addCleanup(setattr, _LoopbackMockServices, 'workflow_redirect', None)
+        self.addCleanup(setattr, _LoopbackMockServices, 'ignore_ha_state_change', False)
 
     def test_overview_consolidates_79_external_reqs_and_preserves_progressive_degradation(self) -> None:
         status, overview = self.api.request('GET', '/axx-api/agents/v1/nexus/activation/overview')
@@ -234,6 +239,7 @@ class ActivationCenterAndLocalApiTests(unittest.TestCase):
             approved=True,
         )
         self.assertTrue(trig['verified'])
+        self.assertEqual(trig['output']['verification_scope'], 'http_dispatch_acknowledgement')
         self.assertTrue(trig['output']['readback']['triggered'])
         self.assertEqual(_LoopbackMockServices.webhook_hits[-1], {'env': 'stage'})
 
@@ -264,6 +270,26 @@ class ActivationCenterAndLocalApiTests(unittest.TestCase):
         )
         self.assertTrue(call_res['verified'])
         self.assertEqual(call_res['output']['readback']['state'], 'on')
+        self.assertEqual(call_res['output']['verification_scope'], 'remote_entity_state_matches_expected')
+
+        # A successful service HTTP response is insufficient when independent state readback disagrees.
+        _LoopbackMockServices.ignore_ha_state_change = True
+        mismatched = self.rt.connectors.execute_operation(
+            connector_id='connect.home_assistant',
+            operation='call_service',
+            params={'domain': 'light', 'service': 'turn_off', 'service_data': {'entity_id': 'light.office'}},
+            approved=True,
+        )
+        self.assertFalse(mismatched['verified'])
+        self.assertEqual(mismatched['output']['verification_scope'], 'remote_state_does_not_match_expected')
+        self.assertEqual(mismatched['output']['readback']['state'], 'on')
+
+        unsupported = _verify_home_assistant_service_effect(
+            'call_service',
+            {'domain': 'light', 'service': 'toggle', 'service_data': {'entity_id': 'light.office'}},
+            {'readback': {'entity_id': 'light.office', 'state': 'on'}},
+        )
+        self.assertEqual(unsupported, (False, 'unsupported_effect_for_state_verification'))
 
         # Overview now reports local_automation_n8n_ha AVAILABLE
         st_ov, ov = self.api.request('GET', '/axx-api/agents/v1/nexus/activation/overview')
