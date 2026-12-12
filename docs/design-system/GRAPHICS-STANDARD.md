@@ -1,52 +1,76 @@
-# AXX GRAPHICS STANDARD 1.0
-## 1. Identidad y fuentes
-Dirección: Spatial Industrial Luxury. Cristal ahumado, metal líquido, precisión industrial, controles físicos, composición espacial y claridad. Evitar neón excesivo, glassmorphism genérico, tarjetas repetitivas y decoraciones sin función. Preservar renderer, formas, paletas, materiales y preferencias del avatar. El verde lima es una variante, no una imposición.
+# AXX Graphics Standard 2.0 — Fluid Expressive
 
-Referencias visuales originales: `references/01.png` a `04.png` (en orden de entrega). Estudiar materialidad, proporciones, jerarquía, reflexión y continuidad; no copiar marcas ni interfaces. Referencias funcionales y técnicas:
-- Jarvis: https://www.getjarvis.eu/ — asistencia contextual.
-- Apple Design Resources: https://github.com/fvanlookeren-bit/apple-design-resources — leer SKILL.md y tokens.
-- Apple HIG: https://developer.apple.com/design/human-interface-guidelines/ — materiales, movimiento, tipografía, accesibilidad.
-- QuickLiquid: https://github.com/amarnath3003/quickLiquid — leer skills/quick-liquid/SKILL.md y referencias de integración, óptica, movimiento y diagnóstico; validar API publicada.
-- Raycast: https://www.raycast.com/ — comandos, compactación y personalización.
-- Nothing: https://nothing.tech/ y Teenage Engineering: https://teenage.engineering/ — instrumentación.
-- Linear: https://linear.app/ — organización y densidad.
-- Shapr3D: https://www.shapr3d.com/; Plasticity: https://www.plasticity.xyz/; Spline: https://spline.design/ — workspaces profesionales.
-- NotchNook: https://getnotchnook.com/; Boring Notch: https://github.com/TheBoredTeam/boring.notch — transformaciones espaciales.
-- Apple Music: https://music.apple.com/; Endel: https://endel.io/ — continuidad audiovisual.
-- Arc: https://arc.net/; Ableton: https://www.ableton.com/; Rainmeter: https://www.rainmeter.net/; Widgy: https://widgy.app/; FancyZones: https://learn.microsoft.com/en-us/windows/powertoys/fancyzones — organización, paneles y personalización.
+This is the permanent visual contract for every AXX desktop, Companion, and embedded surface. It governs appearance and interaction styling only; it does not authorize new product capabilities or changes to action behavior.
 
-## 2. Fundamentos (valores iniciales, sujetos a validación)
-Usar tokens semánticos compartidos. Espaciado 2/4/6/8/12/16/20/24/32/40/48/64 CSS px. Radios de referencia 6/10/14/18/24/28/36/pill; coordinar curvas anidadas. Texto 14 px base, etiquetas 12–13, títulos 22–32; escala de usuario. Números tabulares en métricas; código monoespaciado. system-ui en Windows no garantiza SF; tracking de Apple solo para la fuente correspondiente. No redistribuir fuentes sin licencia. Paleta inicial oscura: canvas #080C12, surface #111821, raised #1A2430, text #F1F4F8, muted #AAB7C7. Clara: canvas #E9EEF3, surface #F6F8FA, text #18212C, muted #526173. Validar contraste efectivo sobre fondos representativos.
+## 1. Art direction
 
-## 3. Componentes y materialidad
-| Material | Uso | Implementación |
-|---|---|---|
-| Solid | Código, datos y textos extensos | CSS estable |
-| Frosted | Configuración e inspectores | CSS o QuickLiquid regular |
-| Smoked | Widgets | Tintado, reflexión, profundidad |
-| Optical | Radial, notch, comandos | QuickLiquid thin/clear según API |
-| Adaptive | Superficies flotantes | Selección por contexto y presupuesto |
+AXX Fluid Expressive combines Material 3 Expressive's tonal hierarchy and stateful geometry with AXX's existing spatial character. ii-p3drovfx is the leading visual reference for its expressive surface logic, calm density, and coherent motion. QuickLiquid is a selective material renderer for surfaces that benefit from real optical depth. It is never a default decoration.
 
-Separar capas de posición, interacción, óptica y contenido. Los efectos decorativos no capturan puntero. Mantener texto nítido. Una instancia óptica por host; montar, actualizar y destruir conforme a la API real. Empaquetar localmente con esbuild; no introducir React por necesidad del efecto. Probar SVG/refacción en WebView2. No asumir que el escritorio externo es un backdrop disponible; usar fallback local sin capturas continuas decorativas. Integrar con Axx.graphics y Axx.performance existentes si siguen presentes en la rama.
+Translate the references into AXX's established dark graphite and existing user-selected palette. Prefer mineral neutrals, quiet accents, clear semantic roles, and a small number of purposeful shapes. Preserve the original avatar, renderer, camera, scale, palette preferences, and spatial behavior. Do not replace the avatar with a placeholder or change its identity.
 
-Cada botón, toggle, slider, input, menú, tab y control de ventana debe implementar estados aplicables: reposo, hover, presión inmediata, foco, selección, carga, error, disabled. Controles semánticos, navegación por teclado, nombres accesibles y contraste. No bloquear acciones por animaciones.
+Use the upstream references for design principles only:
 
-## 4. Ventanas, scroll y layout
-Distinguir host espacial del avatar, ventanas nativas, paneles DOM, popovers y overlays. No activar resize global indiscriminadamente en el host transparente. Para superficies móviles usar mecanismo nativo existente o Pointer Events + capture en panel DOM; nunca dos autoridades simultáneas. Arrastre 1:1, ocho regiones de resize, cursores direccionales, cancelación, foco, posiciones persistentes, recuperación de ventanas fuera de pantalla, DPI y multi-monitor. Excluir botones, inputs, scroll y canvas de las regiones de arrastre.
-Scroll nativo por defecto: auditar overflow, min-block-size/min-inline-size, clipping y wheel; no interceptar globalmente. Scrollbar compacto, estándar y accesible; no ocultar acceso. Chat mantiene anclaje del usuario durante streaming. Grid/Flex/Container Queries; adaptar estructura a anchura, no escalar toda la interfaz. Paneles plegables y separadores ajustables; nunca ocultar funciones sin alternativa accesible. Validar ventanas pequeñas y texto largo.
+- ii-p3drovfx repository: https://github.com/P3DROVFX/ii-p3drovfx
+- Material 3 Expressive notes: https://github.com/P3DROVFX/ii-p3drovfx/blob/dev/dots/.config/quickshell/ii/docs/design/material3-expressive.md
+- Expressive settings patterns: https://github.com/P3DROVFX/ii-p3drovfx/blob/dev/dots/.config/quickshell/ii/docs/design/settings-expressive.md
+- QuickLiquid: https://github.com/amarnath3003/quickLiquid
+- Material 3 design guidance: https://m3.material.io/
 
-## 5. Movimiento y personalización
-Movimiento orgánico, interrumpible, reversible, amortiguado. Separar transforms de posición, press y entrada. Arrastre sin easing que retrase el cursor; snap opcional. Valores iniciales: press 60–110 ms, popover 220–320 ms, notch 280–450 ms; ajustar según evidencia. No rAF perpetuo sin actividad. Respetar movimiento reducido y transparencia reducida mediante opciones compatibles.
-Personalización: tema claro/oscuro/auto, color, densidad, tipografía, escala, opacidad, material, luz, reflejos, movimiento, posición, tamaño, orientación y widgets. Resolución: defaults → tema → perfil → global → superficie → restricciones de accesibilidad. Previsualizar, cancelar, guardar, restaurar, importar y exportar sin secretos. Validar esquema y límites. Preservar preferencias existentes y autoridad de personaje/tema local en Companion.
+The ii-p3drovfx repository is GPL-3.0. Do not copy or port its code, QML, artwork, or bundled resources into AXX. Reimplement compatible visual principles using AXX's own MIT-compatible components and assets.
 
-## 6. Cobertura del producto
-Inventariar todas las superficies reales. Avatar/radial/notch: continuidad espacial con renderer real. Chat: compacto y expandido con misma conversación. Magic Pen: canvas dominante, inspectores y timeline ajustables, conservar geometría y calidad. Acts: estado real, misiones, dependencias, evidencia. Code Studio: Monaco, terminal, Git y paneles ajustables, sin distorsión. Multimedia: composición por widget, carátula y letras reales. OMNIS: señalamiento preciso y privacidad. Voz/dictado: controles y estados reales. Ajustes/proveedores/memoria/Connect/Flow Library: jerarquía, búsqueda, formularios legibles. Companion: adaptar al tacto, orientación y teclado, mantener /v1. Incluir menús, errores, vacíos, carga, onboarding, notificaciones y demás superficies descubiertas. Ninguna función puede desaparecer por el rediseño.
+## 2. Visual language
 
-## 7. GUI de referencia — contrato de implementación
-Crear un Design Lab de desarrollo local que importe los mismos tokens, componentes, materiales, adaptadores y controladores del producto. No duplicar HTML/CSS ni crear un renderer de muestra como sustituto. Registrar cada componente y estado, con referencia visual, tema, densidad, escala, material y viewport. Montar en fixtures aisladas sin efectos externos, credenciales ni acciones reales no autorizadas. Proveer vistas de componentes, ventanas, scroll, split panes, avatar/notch real, widgets y workspaces; controles de tema, tamaño, movimiento, material y contraste; casos de texto largo, error y carga. Permitir capturas reproducibles con IDs estables y comparación antes/después. Mantener la GUI accesible únicamente en desarrollo o diagnóstico autorizado. Si existe un catálogo equivalente, ampliarlo.
+- Build hierarchy with tonal surface roles, spacing, typography, and shape. Use fills before outlines; reserve a visible line for grouping, focus, or a meaningful boundary.
+- Keep one primary accent family coherent across selected, active, focus, and expressive states. Preserve the user's existing color and theme preferences.
+- Use professional system typography, readable body size, tabular figures for real measurements, and monospace only for code or identifiers. Scale structure with window width; do not scale an entire interface as a workaround.
+- Use geometry to communicate role and state. Keep component footprint stable when a selected shape changes. Rounded rectangles, circles, capsules, and organic forms must follow the existing AXX shape API.
+- Use solid tonal surfaces for dense controls and long-form content. Use frosted or smoked surfaces sparingly. Use optical QuickLiquid only where real depth improves spatial understanding and the active performance profile permits it.
+- Keep text crisp and surfaces calm. Remove redundant cards, nested borders, speculative dashboards, decorative metrics, badges that claim unverified state, gratuitous gradients, glow, blur, rotation, and motion.
+- Movement is short, causal, physical, interruptible, and reversible. Respect Axx.motion, Axx.performance, and reduced-motion preferences. Never delay pointer tracking or block an action while an animation runs.
 
-## 8. Secuencia y calidad
-F0 baseline/diagnóstico; F1 ventanas/input/scroll/layout; F2 tokens/componentes; F3 óptica/movimiento; F4 personalización; F5 todas las superficies; F6 Companion; F7 pruebas visuales/funcionales/rendimiento; F8 build/release autorizado. F1 bloquea la expansión de efectos ópticos. Consultar acceptance.json para gates. Ejecutar validación Companion y protocolos AGENTS.md/release de la rama. No modificar hashes protegidos sin revisión y autorización. Capturar comparativas con contenido, tamaño, tema, dispositivo y estado equivalentes. Revisar con humanos cuando sea viable: puntuación visual no sustituye aprobación ni pruebas reales. No publicar si faltan gates críticos.
+## 3. Canonical authorities
 
-## 9. Evidencia independiente del modelo
-Guardar por cambio: surface_id, archivo, referencia aplicada, hash/commit, captura anterior/posterior, pruebas con comandos y exit codes, entorno, métricas, revisión y limitaciones. Estados PASS/FAIL/BLOCKED/NOT_RUN. Un resultado no ejecutado nunca es PASS. No autoaprobar baselines generados por el candidato. El modelo puede proponer mejoras, pero los componentes reales, las referencias aprobadas, las pruebas y la revisión determinan la aceptación.
+Extend these existing authorities. Do not add a parallel preference store, token system, renderer, settings page, or action executor.
+
+| Concern | Authority | Required use |
+| --- | --- | --- |
+| Persisted visual preferences and history | `Axx.prefs` | Reuse `axx.prefs.v1`; validate values and preserve unknown domains/data. |
+| Theme, accent, density, and appearance preview | `Axx.appearance` and existing `Axx.interfaceTheme` | Preview, commit, or cancel through their current interfaces. Keep interface-theme font and widget settings in their existing authority. |
+| Component and surface tokens | `Axx.graphics` and the existing CSS layer stack | Apply bounded semantic values and retain reversible ownership. |
+| Material and optical lifecycle | `Axx.materials` | One managed handle per real host; update and dispose through the manager. |
+| Icon identity and safe SVG | `Axx.icons` | Keep `iconId` separate from `actionId`; sanitize imports and preserve action bindings. |
+| Physical motion | `Axx.motion` / `Axx.motionStudio` | Keep transitions interruptible and honor performance/reduced-motion state. |
+| Profile and inheritance | `Axx.contextualProfiles` | Resolve defaults → active profile → global settings → surface → component → accessibility/runtime constraints. |
+| Resource budgets | `Axx.performance` | Honor the active quality profile; avoid idle render loops and unbounded handles. |
+
+Use the existing `surfaces` branch of `Axx.prefs` for per-surface and component overrides. Component identifiers must be stable within their owning surface. Missing values inherit. A reset clears only the selected visual scope and does not alter unrelated settings, data, permissions, avatar configuration, or Companion pairing.
+
+## 4. Product surfaces and interactions
+
+Use the live feature registry (`Axx.FEATURES`) and its real `#view-*` elements as the surface inventory. A catalog entry may point to an existing view, but it must not manufacture a sample surface to make the catalog appear complete. When several feature IDs share a view, expose one surface entry and retain every existing route and action.
+
+The existing Design Lab must render the real AXX surface in its canvas, select actual DOM components directly, and expose the selected component's resolved properties. During editing, canvas interactions must be intercepted before product handlers so the preview cannot send messages, start tools, request permissions, change data, or execute actions. Surface navigation may call the existing navigation authority; it must not invoke a sample executor. Route wrappers must honor the transient `Axx.designLabPreview` flag to skip nonvisual loads, marking items read, live playback/docking, and opening operational overlays while preserving the real view. Restore the user's previous route, visibility, and panel ownership when the Lab closes.
+
+Allow the supported visual settings at their appropriate scopes: icon, color, geometry, material, size, position, typography, illumination, and motion. Global settings use their current authorities; surface and component values inherit from those settings and persist in `Axx.prefs`. Keep icon identity distinct from the route/action it decorates.
+
+Preserve all current features, action IDs, data, settings, API routes and payload meanings, avatar behavior, and Companion compatibility. `/v1` remains backward compatible. Do not disguise unavailable, sample, or estimated data as live product state.
+
+## 5. Materials, layout, and accessibility
+
+- Separate layout, input, optics, and content. Optical layers are decorative and never intercept input.
+- Keep text and content controls on stable solid layers when blur or transparency would reduce legibility.
+- Use the existing CSS cascade layers and canonical components. Do not add a broad unscoped skin that flattens feature-specific layouts.
+- Keep the existing `interface-theme.css` token skin after `legacy-base.css` in `axx.base`; shared panel defaults must consume semantic roles so the active AXX theme reaches real surfaces. Feature-specific layouts stay in their owning CSS modules.
+- Use native scrolling, keyboard operation, visible focus, accessible names, and minimum hit targets. Keep every existing feature reachable at narrow widths and with text scaling.
+- Validate light and dark themes, reduced motion, long content, empty/error/loading states, nested scrolling, compact windows, and resize/DPI behavior where applicable.
+- Fall back to tonal CSS when QuickLiquid is unavailable, constrained by Axx.performance, or cannot render a stable backdrop. Report optical status only from an actual handle/status value.
+
+## 6. Evidence and acceptance
+
+Before changing a surface, inspect its real code path and capture the current state. Use the same content, viewport, theme, and UI state for reference and result captures. Compare the result visually, correct defects, and capture again. A generated mock, fixture, or screenshot of the reference HTML is not a production screenshot.
+
+Run existing regression checks for every touched authority and surface. Do not add unrelated tests. For a task that requests validation, record command, exit code, environment, commit, evidence path, and limitations. Mark each gate `PASS`, `FAIL`, `BLOCKED`, or `NOT_RUN`; missing evidence is never a pass. Never change protected baseline hashes to hide a difference. Complete the file-specific D-1 review only after functional and visual review.
+
+GUI checks must verify that the canvas uses the production component, direct selection maps to a stable identifier, actions are inert in the preview, overrides persist at the requested scope, reset and undo work, icon import remains sanitized, and resource handles are disposed. A passing script does not establish visual quality by itself.
+
+Native Windows/WebView2, DPI, transparency, Companion APK, installation, and physical acceptance require their own evidence. Browser-only evidence must not be described as native or physical acceptance. Do not build, install, publish, or push unless the current user request authorizes that delivery step.

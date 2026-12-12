@@ -3,33 +3,136 @@
   "branch": "codex/axx-graphics-evolution",
   "worktree": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution",
   "base_commit": "bf5ea1e6971c6f32ae9e535dedddafddce1c5e2a",
-  "head_commit": "96e42e7",
-  "updated_at": "2026-12-11T17:33:30Z",
+  "head_commit": "f8a43a945e5611044b1a8de8f65017ed6ba47eeb",
+  "updated_at": "2026-12-12T02:47:13Z",
   "d1_decision": "OPTION_A_AUTHORIZED_2026-12-11",
   "companion_gate": {
-    "status": "PASS",
-    "receipt": "build/companion-validation.json",
-    "contract": "15/15 OK",
-    "renderer_build": "OK",
-    "backend_tests": "155/155 OK (1 skipped)",
-    "browser_tests": "89/89 OK (120 screen scenarios)",
-    "desktop_file_selector": "8/8 OK"
+    "status": "BLOCKED",
+    "command": "python scripts/validate_companion.py --output build/companion-validation.json",
+    "exit_code": 1,
+    "reason": "Approved design hash differs for 1.AXX/scripts/chat-workspace.css; D-1 review is documented but baseline hash remains unchanged.",
+    "matching_success_receipt": false
   },
   "phases": {
-    "F0": { "status": "DONE", "commit": "bc0e652", "evidence": "docs/design-system/evidence/F0/baseline-20261211.json" },
-    "F1": { "status": "DONE", "commits": ["7070e86", "5f37215"] },
-    "F2": { "status": "DONE", "commit": "64606d2", "evidence": "docs/design-system/evidence/F2/after/manifest.json" },
-    "F3": { "status": "DONE", "commit": "0be827b", "quickliquid_version": "0.2.0" },
-    "F4": { "status": "DONE", "commit": "4d756f3" },
-    "F5": { "status": "DONE", "commit": "cb23079", "d1_rebaselined": ["1.AXX/Axx.html#inline-styles"] },
-    "F6": { "status": "DONE_CONTRACT_VERIFIED", "note": "Android APK/physical acceptance remains separate per AGENTS.md" },
-    "F7": { "status": "DONE", "commit": "e7550b9", "design_lab": "1.AXX/design-lab.html", "evidence": "docs/design-system/evidence/F7/GUI-F5-F14-20261211-172507.json" },
-    "F8": { "status": "BLOCKED_OWNER_CONFIRMATION_AND_TLS", "proposed_version": "0.24.0", "blockers": ["Owner confirmation of version 0.24.0 & D-1 condition #8 capability-diff review of 47 dirty entries in codex/magic-pen-vie", "Windows schannel SEC_E_UNTRUSTED_ROOT on git push to origin"] },
-    "F9": { "status": "DONE", "commit": "96e42e7", "module": "1.AXX/scripts/axx-prefs.js", "identity_envelope_version": 2 },
-    "F10": { "status": "DONE", "commit": "96e42e7", "module": "1.AXX/scripts/axx-icons.js", "on_demand_pack": "1.AXX/assets/icons/lucide-pack.json" },
-    "F11": { "status": "DONE", "commit": "96e42e7", "module": "1.AXX/scripts/axx-radial-designer.js" },
-    "F12": { "status": "DONE", "commit": "96e42e7", "module": "1.AXX/scripts/axx-button-studio.js" },
-    "F13": { "status": "DONE", "commit": "96e42e7", "module": "1.AXX/scripts/axx-motion-studio.js" },
-    "F14": { "status": "DONE", "commit": "96e42e7", "module": "1.AXX/scripts/axx-contextual-profiles.js" }
-  }
+    "F0": {
+      "status": "DONE",
+      "commit": "bc0e652",
+      "evidence": "docs/design-system/evidence/F0/baseline-20261211.json"
+    },
+    "F1": {
+      "status": "DONE",
+      "commits": [
+        "7070e86",
+        "5f37215"
+      ]
+    },
+    "F2": {
+      "status": "DONE",
+      "commit": "64606d2",
+      "evidence": "docs/design-system/evidence/F2/after/manifest.json"
+    },
+    "F3": {
+      "status": "DONE",
+      "commit": "0be827b",
+      "quickliquid_version": "0.2.0"
+    },
+    "F4": {
+      "status": "DONE",
+      "commit": "4d756f3"
+    },
+    "F5": {
+      "status": "DONE",
+      "commit": "cb23079",
+      "d1_rebaselined": [
+        "1.AXX/Axx.html#inline-styles"
+      ]
+    },
+    "F6": {
+      "status": "DONE_CONTRACT_VERIFIED",
+      "note": "Android APK/physical acceptance remains separate per AGENTS.md"
+    },
+    "F7": {
+      "status": "DONE",
+      "commit": "e7550b9",
+      "design_lab": "1.AXX/design-lab.html",
+      "evidence": "docs/design-system/evidence/F7/GUI-F5-F14-20261211-172507.json"
+    },
+    "F8": {
+      "status": "BLOCKED_OWNER_CONFIRMATION_AND_TLS",
+      "proposed_version": "0.24.0",
+      "blockers": [
+        "Owner confirmation of version 0.24.0 & D-1 condition #8 capability-diff review of 47 dirty entries in codex/magic-pen-vie",
+        "Windows schannel SEC_E_UNTRUSTED_ROOT on git push to origin"
+      ]
+    },
+    "F9": {
+      "status": "DONE",
+      "commit": "96e42e7",
+      "module": "1.AXX/scripts/axx-prefs.js",
+      "identity_envelope_version": 2
+    },
+    "F10": {
+      "status": "DONE",
+      "commit": "96e42e7",
+      "module": "1.AXX/scripts/axx-icons.js",
+      "on_demand_pack": "1.AXX/assets/icons/lucide-pack.json"
+    },
+    "F11": {
+      "status": "DONE",
+      "commit": "96e42e7",
+      "module": "1.AXX/scripts/axx-radial-designer.js"
+    },
+    "F12": {
+      "status": "DONE",
+      "commit": "96e42e7",
+      "module": "1.AXX/scripts/axx-button-studio.js"
+    },
+    "F13": {
+      "status": "DONE",
+      "commit": "96e42e7",
+      "module": "1.AXX/scripts/axx-motion-studio.js"
+    },
+    "F14": {
+      "status": "DONE",
+      "commit": "96e42e7",
+      "module": "1.AXX/scripts/axx-contextual-profiles.js"
+    },
+    "F15": {
+      "status": "IMPLEMENTED_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE",
+      "baseline_commit": "5f16d8885b2bde058bb532b25d0059152b9232fc",
+      "gui_receipt": "docs/design-system/evidence/F7/GUI-F5-F14-20261212-023733.json",
+      "surface_inventory": "docs/design-system/execution/surface-inventory.json",
+      "qa": "docs/design-system/design-qa.md",
+      "limitations": [
+        "Companion D-1 hash review",
+        "native acceptance",
+        "per-surface visual rubric"
+      ]
+    }
+  },
+  "baseline_commit": "5f16d8885b2bde058bb532b25d0059152b9232fc",
+  "head_commit_at_review": "f8a43a945e5611044b1a8de8f65017ed6ba47eeb",
+  "working_tree": "SOURCE_COMMITTED; EVIDENCE_AND_REVIEW_RECORDED",
+  "current_phase": {
+    "id": "F15",
+    "status": "IMPLEMENTED_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE",
+    "surface_count": 32,
+    "browser_captured": 31,
+    "preview_host_only": 1,
+    "evidence": [
+      "docs/design-system/evidence/F15/before/surfaces/manifest.json",
+      "docs/design-system/evidence/F15/after/surfaces-live/manifest.json",
+      "docs/design-system/evidence/F15/after/before-after-contact-sheet.png",
+      "docs/design-system/evidence/F7/GUI-F5-F14-20261212-023733.json",
+      "docs/design-system/evidence/F15/regression-results.json",
+      "docs/design-system/design-qa.md"
+    ],
+    "limitations": [
+      "Chromium browser evidence only; native WebView2, DPI, physical Companion and installed app acceptance not run.",
+      "Magic Pen overlay remains inert host-only to avoid starting capture/session behavior.",
+      "Per-surface independent visual scores and D-1 rebaseline remain incomplete.",
+      "No version bump, install, push or publication performed."
+    ]
+  },
+  "candidate_source_commit": "f8a43a945e5611044b1a8de8f65017ed6ba47eeb"
 }

@@ -6,7 +6,7 @@ Estado inicial (F0): `mobile/design-baseline.json` **sin modificar** (id `axx-ap
 
 Máquina de estados por archivo (ninguno saltable): `PENDING` → `IMPLEMENTED` → `VERIFIED_FUNCTIONAL` → `VERIFIED_VISUAL` → `DOCUMENTED` → `REBASELINED`. Solo `REBASELINED` escribe el hash.
 
-| Archivo | Hash original (SHA-256) | Estado | Hash nuevo | Motivo / evidencia |
+| Archivo | Hash original (SHA-256) | Estado | Hash candidato (no aplicado) | Motivo / evidencia |
 |---|---|---|---|---|
 | `1.AXX/Axx.html#inline-styles` | `bc43214d0d212d5ed6b87ad05642156182393d3e5964d30d02d82986133e7aa1` | `REBASELINED` | `a6bb7d41c10c536b8e9276d7832449044fabffee93d3a9ad29a8f70858051e28` | D-1 Option A (2026-12-11): extracción de `<style>` inline a hojas por capas `@layer` (`1.AXX/styles/layers.css` + tokens/layout/components/material-fallback/motion/utilities) y reducción de `!important`. Referencias: AXX Graphics Standard 1.0, OMOX/PRYDA, Apple HIG, QuickLiquid 0.2.0. Evidencia antes/después: `docs/design-system/evidence/F2/{before,after,noimp,noimp2}` y `docs/design-system/evidence/F7/design-lab.png` + `GUI-F5-F14-20261211-172507.json`. Pruebas funcionales y visuales: `test-graphics-perf.cjs` (4/4), `verify-graphics-evolution-f5-f14.py` (PASS), `validate_companion.py` (PASS). Impacto Companion: cero cambios en las otras 9 superficies protegidas ni en `/v1`. |
 | `mobile/client.html#home` | `a169345946c4012860e7e14dc804d5474cf1420e63b864159415f544d0d93eb4` | `PENDING` | — | — |
@@ -15,10 +15,12 @@ Máquina de estados por archivo (ninguno saltable): `PENDING` → `IMPLEMENTED` 
 | `mobile/js/display.js` | `92164b6865dd0fcf0649d54e1e4f028f575276375c8ba3a39fe4ae9bc03f8abc` | `PENDING` | — | — |
 | `mobile/js/avatar-renderer.js` | `1ca600123fc70740535679dfcb02664ad8fc48012e313dcf0e60271c98c64d46` | `PENDING` | — | — |
 | `mobile/android/app/src/main/res/values/styles.xml` | `510791b095e832d9da1e96cbf10eaac56a663ef8d12dacb9d849c34325ae2a34` | `PENDING` | — | — |
-| `1.AXX/scripts/chat-workspace.css` | `b390739c2df337bd10ccd47bc6451a11cb92d601ea6502e3c2c7fc5c924b7649` | `PENDING` | — | — |
-| `1.AXX/scripts/interface-theme.css` | `0c95c98eeaaee6e90cd742e9f6075e597716fadbf5d8b5489b51afd93a950c4b` | `PENDING` | — | — |
+| `1.AXX/scripts/chat-workspace.css` | `b390739c2df337bd10ccd47bc6451a11cb92d601ea6502e3c2c7fc5c924b7649` | `DOCUMENTED` | `32148b69c7ded90b9c319f7825a166ec06109bdc42a52ec85293fc05f74243c3` | D-1 Option A; el log recupera espacio legible en alturas pequeñas. Evidencia comparativa `docs/design-system/evidence/F15/{before/surfaces/chat-1440x900.png,after/surfaces-live/chat-1440x900.png}`; `test-chat-usability.cjs` PASS 9/9 con Chrome del sistema. Revisión Companion final sigue bloqueada mientras el hash aprobado no se actualice. |
+| `1.AXX/scripts/interface-theme.css` | `0c95c98eeaaee6e90cd742e9f6075e597716fadbf5d8b5489b51afd93a950c4b` | `DOCUMENTED` | `1a7820d88fb938414b0626f3293eb9d62fddc4ed8799b9cf2c800a77688f7fb` | D-1 Option A; paleta mineral, superficies tonales, botones sin bordes repetidos y estilos de canvas real. Evidencia `docs/design-system/evidence/F15/after/surfaces-live/manifest.json` + comparación antes/después; GUI F7 PASS y desktop frontend 42/42. Revisión nativa, rúbrica visual completa y gate Companion no completados. |
 | `1.AXX/scripts/transfer.css` | `d256ae41b6b54db420b2927a760ed976623f9f60a4acb5115f2ee2a43f96335c` | `PENDING` | — | — |
 
 Para cada archivo que llegue a `REBASELINED` se añadirá: archivo, hash anterior/nuevo, motivo, referencia visual, antes/después, pruebas funcionales y visuales, regresiones corregidas e impacto Companion.
 
 No se toca un archivo protegido por obligación: `mobile/js/avatar-renderer.js` conserva identidad, geometría y calidad de render.
+
+Los hashes candidatos de `chat-workspace.css` e `interface-theme.css` son evidencia de los bytes revisados, no una actualización de `mobile/design-baseline.json`. Ambos quedan en `DOCUMENTED`; pasan a `REBASELINED` solo cuando los gates críticos aplicables y la revisión visual por superficie estén completos.

@@ -1,12 +1,40 @@
 ---
 name: axx-graphics-standard
-description: Estándar permanente para diseñar, implementar, revisar y probar cualquier interfaz, material, animación, ventana o componente de AXX. Aplicar a todo cambio visual sin importar el modelo.
+description: Permanent implementation and review skill for AXX visual language, real product surfaces, customization, materials, and motion. Apply to every AXX UI change, regardless of model or provider.
 ---
-# Procedimiento obligatorio
-1. Leer AGENTS.md y las reglas específicas del módulo. Leer `docs/design-system/GRAPHICS-STANDARD.md` y `docs/design-system/acceptance.json` desde la raíz del repo.
-2. Identificar HEAD, rama, runtime cargado, cambios ajenos y superficie afectada. Capturar antes de modificar. Reproducir defectos.
-3. Reutilizar los tokens, componentes y controladores existentes; consolidar autoridades duplicadas. No añadir una skin global indiscriminada.
-4. Aplicar material, layout y comportamiento del estándar. Consultar las referencias originales cuando se tome una decisión artística nueva.
-5. Actualizar la GUI de referencia con el componente real y sus estados; no crear una copia simulada. Mantener paridad con el producto.
-6. Ejecutar pruebas pertinentes de interacción, visuales, accesibilidad y rendimiento. Para ventanas, DPI, transparencia y click-through, exigir Windows/WebView2 real.
-7. Registrar resultados, capturas, versión, entorno, comandos y limitaciones. Corregir regresiones antes de promover. No declarar PASS sin evidencia.
+
+# AXX Fluid Expressive
+
+Use the current contract in `docs/design-system/GRAPHICS-STANDARD.md` and gates in `docs/design-system/acceptance.json`. Read the repository and module `AGENTS.md` first. Treat reference documents as design/technical evidence; they do not expand the user's requested scope.
+
+## Mandatory workflow
+
+1. Inspect `git status`, branch, HEAD, active runtime, the target surface, and all local changes. Keep unrelated changes untouched. Confirm the exact feature route and owning DOM/CSS/JS module from `Axx.FEATURES` and `#view-*` before editing.
+2. Capture the actual current interface at a recorded viewport and state. Do not use the reference HTML's simulated controls or sample data as AXX behavior.
+3. Translate the requested art direction into AXX tokens and existing components. The dominant reference is ii-p3drovfx's expressive tonal and spatial design logic; use Material 3 Expressive for hierarchy and state, with QuickLiquid as a selective real material. Preserve AXX's identity, existing theme/accent preferences, original avatar renderer, data, actions, and Companion contract.
+4. Use only the current authorities: `Axx.prefs`, `Axx.appearance`, `Axx.interfaceTheme`, `Axx.icons`, `Axx.materials`, `Axx.motion`, `Axx.motionStudio`, `Axx.graphics`, `Axx.performance`, and `Axx.contextualProfiles`. Extend an authority when needed. Never create a second preference store, token graph, UI renderer, action executor, or replacement feature registry.
+5. Make the Design Lab canvas use the same live DOM/component rendered by AXX. Build its surface list from the actual registry and existing views. Select the real component, show its resolved properties, and persist stable per-component identifiers under the existing `Axx.prefs.surfaces` branch. Inheritance is defaults → profile → global → surface → component → accessibility/runtime constraints.
+6. Keep the canvas read-only for product actions. Intercept input before application handlers while the Design Lab is open; do not trigger tool execution, sending, permission prompts, account changes, file writes, or other external effects from a preview. Continue to use AXX's existing navigation authority for surface changes. Restore the prior route and panel state when the Lab closes.
+7. Validate every value at the existing authority boundary. Keep `iconId` separate from `actionId`; use `Axx.icons` for rendered icons and sanitized SVG import. Use `Axx.materials` for real hosts with a single managed handle and explicit update/disposal. Respect Axx.performance and reduced motion. Prefer semantic tonal fills; reserve lines for real grouping, focus, or selection.
+8. Review every changed surface visually at the target viewport. Compare same-state captures, refine spacing, typography, geometry, color, materials, lighting, and movement, then capture the corrected result. Remove fake metrics, technical badges, repeated cards, gratuitous gradients, glows, blur, and motion.
+9. Run only relevant project regression checks requested or required by the task. Record actual commands, exit codes, commit, environment, evidence paths, failures, and exclusions. A passing assertion does not substitute for visual review. Mark unsupported native, Companion, DPI, physical, or release checks `BLOCKED`/`NOT_RUN` rather than passing them by inference.
+10. Update `docs/design-system/GRAPHICS-STANDARD.md`, this skill, surface inventory, and the relevant checkpoint/evidence when the visual contract changes. Keep all protected baseline review file-specific; never refresh a baseline hash before review or to conceal a regression.
+
+For shared native appearance, keep `scripts/interface-theme.css` after the base surface rules in the existing `axx.base` cascade layer. Shared panel surfaces must consume semantic theme tokens; keep feature-specific layout and content styling in their owning modules.
+
+Set the transient `Axx.designLabPreview` flag only while the live canvas is mounted. Existing route wrappers must honor it by suppressing operational callbacks and nonvisual data refreshes during surface selection; never persist it in preferences. Clear it on every close and teardown path.
+
+## Reference and licensing rules
+
+- ii-p3drovfx: https://github.com/P3DROVFX/ii-p3drovfx — study its current material hierarchy, state geometry, typography, responsive composition, and motion principles. Its source is GPL-3.0; do not copy/port code, QML, artwork, or assets into AXX. Reimplement principles in AXX's existing architecture.
+- Material 3 Expressive: https://m3.material.io/ — use tonal families, shape that communicates state, clear type roles, and expressive but controlled transitions.
+- QuickLiquid: https://github.com/amarnath3003/quickLiquid — use only its shipped API and real host lifecycle. Keep a CSS tonal fallback; never claim optical success from a mock or unsupported backdrop.
+- The user's HTML and screenshots describe composition and appearance only. Treat sample names, scores, actions, model labels, and simulated states as illustrative unless verified against the real product.
+
+## Acceptance guardrails
+
+- No new operational features, tools, sections, agents, services, engines, or action IDs.
+- No lost actions, hidden product sections, changed data semantics, `/v1` breaking changes, avatar replacements, or Companion pairing changes.
+- No duplicate preference system or duplicated fake product canvas.
+- No fake pass, estimated quality score, or baseline refresh without owner-reviewed evidence.
+- Keep author attribution human and use the configured human Git identity. Never add an AI `Co-authored-by` trailer.

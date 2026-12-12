@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "timestamp_utc": "2026-12-12T02:47:13Z",
+  "baseline_commit": "5f16d8885b2bde058bb532b25d0059152b9232fc",
+  "candidate_source_revision": "f8a43a945e5611044b1a8de8f65017ed6ba47eeb",
+  "environment": "Windows local; Chromium/Chrome browser harness; native WebView2 not exercised",
+  "checks": [
+    {
+      "id": "GUI-F5-F14",
+      "command": "python scripts/verify-graphics-evolution-f5-f14.py",
+      "exit_code": 0,
+      "status": "PASS",
+      "evidence": "docs/design-system/evidence/F7/GUI-F5-F14-20261212-023733.json"
+    },
+    {
+      "id": "WIN-SCR-LAY",
+      "command": "node 1.AXX/scripts/test-window-scroll-layout.cjs",
+      "exit_code": 0,
+      "status": "PASS",
+      "summary": "1920x1080, 1280x800, 800x560; harness drag, resize, wheel scroll, clipping bounds."
+    },
+    {
+      "id": "STATIC-ASSETS",
+      "command": "node 1.AXX/scripts/test-static-assets.cjs",
+      "exit_code": 0,
+      "status": "PASS",
+      "summary": "90 nested/legacy URLs and traversal checks."
+    },
+    {
+      "id": "GRAPHICS-PERF",
+      "command": "node 1.AXX/scripts/test-graphics-perf.cjs",
+      "exit_code": 0,
+      "status": "PASS",
+      "summary": "4/4 resource lifecycle and performance state checks; not native CPU/GPU/RAM or frame p95."
+    },
+    {
+      "id": "DESKTOP-FRONTEND",
+      "command": "node 1.AXX/scripts/test-desktop-frontend.cjs",
+      "exit_code": 0,
+      "status": "PASS",
+      "summary": "42 assertions; no uncaught errors."
+    },
+    {
+      "id": "CHAT-USABILITY",
+      "command": "$env:AXX_TEST_CHROMIUM='C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'; node 1.AXX/scripts/test-chat-usability.cjs",
+      "exit_code": 0,
+      "status": "PASS",
+      "summary": "9/9 assertions; Chrome executable supplied explicitly."
+    },
+    {
+      "id": "CODE-STUDIO-UI",
+      "command": "node 1.AXX/scripts/test-code-studio-ui-e2e.cjs",
+      "exit_code": 0,
+      "status": "PASS",
+      "summary": "UI interactions, rollback, overflow and page errors."
+    },
+    {
+      "id": "SYNTAX-WHITESPACE",
+      "command": "node --check (changed JS); python -m py_compile (capture and verifier); git diff --check",
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    {
+      "id": "COMPANION",
+      "command": "python scripts/validate_companion.py --output build/companion-validation.json",
+      "exit_code": 1,
+      "status": "BLOCKED",
+      "summary": "check_contract rejected approved hash for 1.AXX/scripts/chat-workspace.css; mobile/design-baseline.json was not edited."
+    }
+  ],
+  "not_run": [
+    "native WebView2 visual acceptance",
+    "DPI and monitor recovery",
+    "physical Android acceptance",
+    "release/install/publish",
+    "independent per-surface visual rubric"
+  ]
+}
