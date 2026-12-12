@@ -141,12 +141,27 @@ def analyze(messages, *, reply_brief=None):
         if inbound:
             # The address is only a review suggestion. It is never a recipient
             # authorization and is never passed to any sending tool.
-            draft = {'state':'review_required' if brief and not brief_injection else 'needs_reply_brief',
+            has_brief = bool(brief and not brief_injection)
+            if has_brief:
+                draft_body = f'Hola{(" " + display) if display else ""},\n\n{brief}\n'
+                composition_kind = 'provided_reply_brief_with_source_context'
+                brief_verification = 'unverified_proposal'
+            else:
+                # Produce a useful review artifact without inventing an answer or
+                # sending private correspondence to an unapproved model route.
+                question = last['questions'][0] if last['questions'] else None
+                response_slot = (f'[Escribe aquí tu respuesta a: {question}]' if question
+                                 else '[Escribe aquí una respuesta después de revisar el mensaje.]')
+                draft_body = (f'Hola{(" " + display) if display else ""},\n\n'
+                              f'Gracias por tu mensaje.\n\n{response_slot}\n')
+                composition_kind = 'source_grounded_review_placeholder'
+                brief_verification = 'not_provided' if not brief else 'rejected_untrusted_brief'
+            draft = {'state':'review_required',
                      'subject':last['subject'] if re.match(r'(?i)^re:',last['subject']) else 'Re: ' + last['subject'],
-                     'body':f'Hola{(" " + display) if display else ""},\n\n{brief}\n' if brief and not brief_injection else '',
+                     'body':draft_body,
                      'reply_to_message_id':last['message_id'], 'citations':citations,
-                     'composition_kind':'provided_reply_brief_with_source_context', 'requires_review':True,
-                     'brief_verification':'unverified_proposal',
+                     'composition_kind':composition_kind, 'requires_review':True,
+                     'brief_verification':brief_verification,
                      'requires_approval_to_send':True, 'send_attempted':False}
         threads.append({'thread_id':tid, 'account_id':group[0], 'message_ids':[m['message_id'] for m in items],
                         'subject':last['subject'], 'incoming_count':len(inbound),
@@ -158,5 +173,5 @@ def analyze(messages, *, reply_brief=None):
                         'draft':draft, 'ordering':'supplied_order_dates_not_inferred'})
     return {'total':len(rows),'urgent_count':sum(m['urgent'] for m in rows), 'messages':rows, 'threads':threads,
             'input_scope':'provided_messages_only','mailbox_accessed':False,'send_attempted':False,
-            'limitations':['Extractive summaries and heuristic urgency are not model-generated analysis.',
-                           'Draft briefs are proposals requiring review; supplied addresses grant no sending authority.']}
+            'limitations':['Summaries and urgency/category labels are extractive or heuristic, not model-generated analysis.',
+                           'Drafts with no approved brief use a source-grounded placeholder, not an answer; all drafts require review and addresses grant no sending authority.']}
