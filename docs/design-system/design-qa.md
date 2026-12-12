@@ -1,6 +1,40 @@
 # AXX Fluid Expressive — revisión de implementación
 
-**Commit candidato actual:** `73bc794`. **Resultado general: BLOCKED para aceptación nativa/Companion, rúbrica completa y rebaseline.** Los checkpoints V1, V2 y V5 están registrados abajo; el estado no equivale a una entrega instalada ni publicada.
+**Último commit de implementación:** `a9a7ada`. **Resultado general: BLOCKED para aceptación nativa/Companion, entrega instalada y publicación.** Los checkpoints V1, V2, V3 y V5 quedan registrados; el resultado browser no equivale a una entrega instalada ni publicada.
+
+## V3 — captura final y regresión integrada
+
+- La revisión V2 anterior queda como historia. El candidato V3 actual está en `a9a7ada`; las evidencias/documentación de aceptación se registran en el siguiente commit.
+- Captura final Chromium, 1440×900, DPR 1, tema aplicado antes de abrir cada vista: [contact sheet oscuro](evidence/V3/dark-contact-sheet.jpg), [claro](evidence/V3/light-contact-sheet.jpg), [manifiesto oscuro](evidence/V3/after/final-dark-surfaces/manifest.json) y [claro](evidence/V3/after/final-light-surfaces/manifest.json). Cada manifiesto registra 35 vistas capturadas y Magic Pen `PREVIEW_HOST_ONLY`, 0 errores de página y 0 solicitudes externas. El [índice de evidencias V3](evidence/V3/README.md) distingue capturas finales y artefactos de iteración. No es WebView2 nativo.
+- Las 32 superficies registradas desde `Axx.FEATURES` ahora enlazan capturas claras y oscuras en [surface-inventory.json](execution/surface-inventory.json); las 36 capturas del harness incluyen rutas registradas por el puente Tauri. No se equiparan ambos inventarios.
+- El avatar original sigue presente en la superficie de escritorio y las pruebas de borde verifican inclinación hacia el interior en cuatro lados, con movimiento reducido sin inclinación. El harness mide el estado del renderer, no certifica físicamente una transición en los bordes.
+- Design Lab: `verify-graphics-evolution-f5-f14.py` PASS; panel/canvas de producción, 32 superficies, selección DOM real, inspector, restaurar/cancelar/aplicar y acciones de vista previa aisladas. Evidencia final: [recibo GUI](evidence/F7/GUI-F5-F14-20261212-075802.json).
+- La auditoría visual independiente de las capturas finales confirma tema, contraste, paletas, avatar original, Design Lab y scroll completo de Voces/Computer Use. La aceptación de WebView2/DPI/hardware sigue pendiente.
+
+### Regresiones V3 ejecutadas
+
+| Verificación | Resultado | Alcance / límite |
+|---|---|---|
+| `node 1.AXX/scripts/phase7-ui-harness.cjs test` (`P7_TIMEOUT_MS=15000`, Chromium secuencial) | PASS | Grupos de Ajustes, handlers, pestañas de IA y personalización, persistencia, teclado, tamaños, ventanas, chat, forma/materiales, dictado, presets ópticos, activación y errores JS. Comprueba el scroll inferior de Voces y Computer Use en ambos temas; guarda capturas y `scroll-review.json`. El servidor del harness carga hojas y recursos reales del renderer. |
+| `node 1.AXX/scripts/test-interface-theme.cjs` (Chrome instalado) | PASS | 11 paletas, claro/oscuro, personalización, contraste, persistencia, preview/cancelación/aplicación y respuesta en los cuatro bordes. Capturas en `1.AXX/evidence/interface-theme/`; puente Tauri controlado. |
+| `node 1.AXX/scripts/test-chat-usability.cjs` | PASS 9/9 | Lectura, compositor, borrador, flujo local, controles y anchura reducida. |
+| `node 1.AXX/scripts/test-desktop-frontend.cjs` | PASS 42/42 | Contratos frontend controlados, avatar y permisos; no certifica operación física. |
+| `node 1.AXX/scripts/test-code-studio-ui-e2e.cjs` | PASS | Aprobación explícita, rollback CAS y overflow horizontal cero en claro/oscuro. |
+| `node 1.AXX/scripts/test-graphics-perf.cjs` | PASS 4/4 | Inicialización, montaje/desmontaje, visibilidad e idle del renderer. No mide GPU, RAM ni p95 del instalador. |
+| `node 1.AXX/scripts/test-window-scroll-layout.cjs` | PASS | 1920×1080, 1280×800 y 800×560; wheel, resize y límites en harness. No cubre trackpad ni DPI nativo. |
+| `node 1.AXX/scripts/test-static-assets.cjs` | PASS 90 URLs | Recursos legacy/nested y rechazo de traversal. |
+| `node 1.AXX/scripts/test-voice-surprise.cjs` | PASS | Reproducción local, estados ocupado/oculto y ruta de voz existentes. |
+| `node scripts/test-computer-use.cjs` | PASS | Ruta real de Computer Use: readiness, consentimiento opt-in, sesión, quick actions y cierre; no concede permisos reales. |
+| `python scripts/verify-graphics-evolution-f5-f14.py` | PASS | 32 superficies e inspector del Design Lab productivo; evidencia GUI listada arriba. |
+| `node --check` en JavaScript modificado, `python -m py_compile` en capturador/verificador, `git diff --check` | PASS | Sintaxis y whitespace. |
+
+### Bloqueos de aceptación y entrega
+
+- La interfaz clara/oscura y las nuevas huellas de `chat-workspace.css` e `interface-theme.css` todavía no han pasado a `REBASELINED` en D-1. `mobile/design-baseline.json` conserva los hashes aprobados; no se alteró para ocultar el gate Companion.
+- `python scripts/validate_companion.py --output build/companion-validation.json` se repitió sobre esta fuente y salió con código 1 antes de emitir recibo: el contrato rechazó el hash de `chat-workspace.css`. El baseline protegido sigue intacto.
+- La auditoría D-1 de la fuente original confirmó que el commit `91208d0` está en la historia candidata, pero 46 de sus 47 cambios locales no están representados exactamente. Incluyen Notch/medios, backend, medios nativos y herramientas/evidencia de Magic Pen VIE. El checkout original se mantuvo intacto; instalar esta candidata podría omitir ese trabajo, así que la instalación queda bloqueada hasta integrarlo y repetir las regresiones pertinentes. Registros: [inventario](evidence/F0/dirty-inventory.json), [revisión de capacidad](evidence/F0/dirty-worktree-audit-20261212.json) y [checkpoint](execution/CHECKPOINT.json).
+- Pendientes: WebView2/Windows instalado, DPI, foco y resize nativos; integración y regresión de los 47 cambios locales; gate Companion final; versión/notas/build/install; commit/push y release conforme a `docs/RELEASING.md`. Computer Use no pudo activar la ventana transparente de AXX; no se marca aceptación nativa como PASS.
+- Estado de entrega: **no sincronizada de versión, compilada, instalada ni publicada** en este checkpoint. Las capturas de Chromium y los tests de navegador no sustituyen esas comprobaciones.
 
 ## Superficies y evidencia visual
 
@@ -30,17 +64,17 @@
 
 | Gate | Estado | Motivo |
 |---|---|---|
-| WIN | BLOCKED | Sin WebView2 instalado, DPI físico, múltiples monitores ni aceptación Windows. |
-| SCR | BLOCKED | Harness cubre wheel y scroll; trackpad, operación nativa y revisión completa de scroll anidado no se ejecutaron. |
-| LAY | BLOCKED | Tres viewports del harness y captura compacta del Lab; faltan matriz completa, escala de texto y paridad de cada acción. |
-| MAT | BLOCKED | Fallback y recursos se ejercitaron en harness; refracción QuickLiquid en host nativo no está verificada aquí. |
-| MOT | BLOCKED | El perfil de movimiento reducido está en capturas; falta aceptación de interrupción/reversión en WebView2 y medición idle nativa. |
-| PER | BLOCKED | Comparar, cancelación, restauración y persistencia del override pasaron; revisión independiente y todos los casos de import/export de secretos no se certifican aquí. |
-| ACC | BLOCKED | Hay foco visible y controles semánticos; falta auditoría de teclado, contraste WCAG AA y escalado en todos los estados. |
-| GUI | BLOCKED | Las verificaciones de canvas real, selección y acciones inertes pasaron en harness; falta completar la aceptación del catálogo de estados y la revisión visual por superficie. |
-| FUN | BLOCKED | El test frontend cubre funciones existentes seleccionadas; validación Companion rechazada por hash protegido y no hubo comparación nativa instalada. |
-| PERF | BLOCKED | `test-graphics-perf` 4/4; faltan CPU/GPU/RAM y p95 comparables en host/instalación real. |
-| VIS | BLOCKED | Contact sheet y capturas revisadas; rúbrica independiente ≥90/100 por superficie aún pendiente. |
+| WIN | BLOCKED | No se pudo completar la observación interactiva de WebView2; tampoco hay recepción nativa de DPI/múltiples monitores. |
+| SCR | PARTIAL | Scroll inferior de Voces y Computer Use pasó en dos temas; trackpad y scroll anidado en WebView2 quedan pendientes. |
+| LAY | PARTIAL | Harness probado en 1920×1080, 1280×800 y 800×560, más Design Lab compacto; falta matriz nativa, escala de texto y revisión de todas las acciones. |
+| MAT | PARTIAL | Materiales y fallback probados en Chromium; apariencia QuickLiquid en host nativo pendiente. |
+| MOT | PARTIAL | Movimiento de borde, reducción de movimiento y renderer idle probados en harness; interrupción/reversión y medición nativas pendientes. |
+| PER | PARTIAL | Preview, cancelar, restaurar, aplicar y persistencia probados; import/export y flujos de secreto no se certifican en esta pasada. |
+| ACC | PARTIAL | Las 11 paletas, contraste de texto/controles y teclado cubiertos por pruebas; auditoría exhaustiva por estado, escalado y lector de pantalla pendiente. |
+| GUI | PASS_BROWSER / BLOCKED_NATIVE | Canvas productivo, selección DOM, inspector y acciones inertes pasan en recibo GUI; falta aceptación instalada. |
+| FUN | BLOCKED | Los handlers principales probados pasan; no se verificaron todos los apartados/estados/dependencias/resultados reales ni Companion. |
+| PERF | PARTIAL | `test-graphics-perf` 4/4; faltan CPU/GPU/RAM y p95 comparables en host/instalación real. |
+| VIS | PARTIAL | 36 estados por tema capturados y revisados; la rúbrica independiente ≥90/100 por cada superficie aún no está registrada. |
 
 ## Baseline D-1 y entrega
 
@@ -51,4 +85,4 @@ Los candidatos de `chat-workspace.css` e `interface-theme.css` están documentad
 - **V1 — DONE_BROWSER_VERIFIED**, commit `5e63ffc`: tokens de forma, jerarquía de controles y materiales semánticos; 32 capturas antes/después, 42 pruebas frontend, 9 de chat, 4/4 de gráficos, 90 assets y tres viewports de layout. Ver [V1 review](evidence/V1/review.json).
 - **V2 — IMPLEMENTED_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE**, commits `1eec8e7` (radial) y `73bc794` (Notch): radial conserva avatar/órbita/hit targets mientras reemplaza el acabado brillante por estados tonales; Notch usa agrupación tonal y el reproductor separado queda acotado a 356×320 como máximo, con scroll y movimiento probados. Las 32 vistas `Axx.FEATURES` se recapturaron en el mismo viewport y su comparación dio delta RGB medio 0. Ver [V2 review](evidence/V2/review.json), [comparación de superficies](evidence/V2/after/before-after-contact-sheet.png), [radial](evidence/V2/after/radial/avatar-radial-1440x900.png) y [Notch](evidence/V2/after/notch/appearance-1536x816.png).
 - **V5 — IMPLEMENTED_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE**, commit `320b167`: preview real limitado al canvas, inspector compacto sin solapamiento a 820×620 y 390×844, etiquetas legibles y controles conservados. Ver [V5 review](evidence/V5/review.json).
-- **Pendiente de entrega:** native WebView2/DPI, rúbrica visual por superficie, D-1 con gates completos, Companion físico, build/instalación, push y release.
+- **Pendiente de entrega:** integrar y verificar los 47 cambios locales preservados, aceptación WebView2/DPI, rúbrica visual por superficie, D-1 con gates completos, Companion físico, versionado/build/instalación, push y release.

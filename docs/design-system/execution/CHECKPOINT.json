@@ -3,14 +3,14 @@
   "branch": "codex/axx-graphics-evolution",
   "worktree": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution",
   "base_commit": "bf5ea1e6971c6f32ae9e535dedddafddce1c5e2a",
-  "head_commit": "73bc794",
-  "updated_at": "2026-12-12T04:39:21Z",
+  "head_commit": "a9a7ada",
+  "updated_at": "2026-12-12T08:01:47Z",
   "d1_decision": "OPTION_A_AUTHORIZED_2026-12-11",
   "companion_gate": {
     "status": "BLOCKED",
     "command": "python scripts/validate_companion.py --output build/companion-validation.json",
     "exit_code": 1,
-    "reason": "Approved design hash differs for 1.AXX/scripts/chat-workspace.css; D-1 review is documented but baseline hash remains unchanged.",
+    "reason": "Final rerun stopped at the approved hash check for 1.AXX/scripts/chat-workspace.css; protected mobile/design-baseline.json remains unchanged.",
     "matching_success_receipt": false
   },
   "phases": {
@@ -112,32 +112,30 @@
   },
   "baseline_commit": "5f16d8885b2bde058bb532b25d0059152b9232fc",
   "head_commit_at_review": "e584f1f86c3a42f88bee0d7d15165bc442020fc4",
-  "working_tree": "V2_SOURCE_AND_EVIDENCE_RECORDED; V3_NOT_STARTED",
+  "working_tree": "V3_IMPLEMENTED_AND_BROWSER_VERIFIED; NATIVE_ACCEPTANCE_AND_COMPANION_BLOCKED",
   "current_phase": {
-    "id": "V2",
+    "id": "V3",
     "status": "IMPLEMENTED_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE",
-    "baseline_commit": "a3a545c",
-    "candidate_source_revision": "73bc794",
-    "surface_count": 34,
+    "baseline_commit": "2f2c6d9",
+    "candidate_source_revision": "a9a7ada",
+    "surface_count": 36,
     "registered_view_count": 32,
-    "captured_state_count": 39,
+    "captured_state_count": 72,
     "preview_host_only": 1,
     "evidence": [
-      "docs/design-system/evidence/V2/review.json",
-      "docs/design-system/evidence/V2/comparison.json",
-      "docs/design-system/evidence/V2/after/before-after-contact-sheet.png",
-      "docs/design-system/evidence/V2/after/surfaces/manifest.json",
-      "docs/design-system/evidence/V2/after/radial/manifest.json",
-      "docs/design-system/evidence/V2/after/notch/manifest.json",
-      "docs/design-system/evidence/V2/after/notch/floating-media-1300x1000.png"
+      "docs/design-system/evidence/V3/after/final-dark-surfaces/manifest.json",
+      "docs/design-system/evidence/V3/after/final-light-surfaces/manifest.json",
+      "docs/design-system/evidence/V3/after/scroll-final/scroll-review.json",
+      "docs/design-system/evidence/F7/GUI-F5-F14-20261212-075802.json"
     ],
     "limitations": [
       "Chromium harness only; native WebView2, installed-app, DPI, monitor, transparency and physical Companion acceptance remain not run.",
-      "Companion D-1 hash review for 1.AXX/scripts/chat-workspace.css remains blocked; approved baseline unchanged.",
-      "No version bump, build, install, push, Android release or publication performed."
+      "Companion validation rerun exited 1 before issuing a receipt because the approved hash for 1.AXX/scripts/chat-workspace.css differs; the protected baseline remains unchanged.",
+      "The original worktree has 47 local edits; 46 differ from the candidate tree by hash or presence. The original tree remains untouched, and candidate installation is deferred to avoid omitting those edits.",
+      "No version bump, Windows build/install, Android release, push, merge or publication performed."
     ]
   },
-  "candidate_source_commit": "73bc794",
+  "candidate_source_commit": "a9a7ada",
   "recovery": {
     "status": "V0_RECOVERED",
     "verified_at_utc": "2026-12-12T02:59:31Z",
@@ -160,6 +158,16 @@
     "android_device_attached": false,
     "delivery": "NOT_STARTED"
   },
+  "d1_dirty_worktree_review": {
+    "status": "REVIEWED_DELIVERY_BLOCKED",
+    "original_head": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
+    "candidate_contains_original_head": true,
+    "original_local_entries": 47,
+    "exact_matches_in_candidate": 1,
+    "not_exact_or_absent": 46,
+    "review": "Specialist audit confirms committed history is present, but local Notch/media/backend/native and Magic Pen VIE edits are not represented byte-for-byte in the candidate. Preserve the original tree; do not install or publish the candidate until integration is reviewed.",
+    "evidence": "docs/design-system/evidence/F0/dirty-worktree-audit-20261212.json"
+  },
   "v_lots": {
     "V0": {
       "status": "DONE_EVIDENCED",
@@ -179,7 +187,9 @@
       "evidence": "docs/design-system/evidence/V2/review.json"
     },
     "V3": {
-      "status": "PENDING"
+      "status": "DONE_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE",
+      "candidate_commit": "a9a7ada",
+      "evidence": "docs/design-system/evidence/V3/after/final-dark-surfaces/manifest.json"
     },
     "V4": {
       "status": "PENDING"

@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "source": "Axx.FEATURES and existing #view-* elements",
   "viewport": "1440x900",
   "browser_receipt": "docs/design-system/evidence/F7/GUI-F5-F14-20261212-023733.json",
@@ -9,225 +9,481 @@
       "id": "layout11",
       "view": "layout11",
       "title": "Ajustar espacio",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/layout11-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/layout11-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/layout11-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/layout11-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "screen",
       "view": "screen",
       "title": "Grabar pantalla",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/screen-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/screen-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/screen-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/screen-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "music",
       "view": "music",
       "title": "Música",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/music-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/music-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/music-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/music-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "organic",
       "view": "organic",
       "title": "Espacio orgánico",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/organic-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/organic-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/organic-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/organic-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "dictation",
       "view": "dictation",
       "title": "Dictar donde escribes",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/dictation-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/dictation-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/dictation-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/dictation-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "reader",
       "view": "reader",
       "title": "Lector en voz alta",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/reader-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/reader-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/reader-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/reader-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "voices",
       "view": "voices",
       "title": "Voces de Axx",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/voices-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/voices-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/voices-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/voices-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "translation",
       "view": "translation",
       "title": "Traducir texto",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/translation-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/translation-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/translation-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/translation-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "transcript",
       "view": "transcript",
       "title": "Conversación y subtítulos",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/transcript-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/transcript-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/transcript-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/transcript-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "morphui",
       "view": "morphui",
       "title": "Presencia y materiales",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/morphui-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/morphui-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/morphui-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/morphui-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "roadmap",
       "view": "roadmap",
       "title": "Qué funciona y qué falta",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/roadmap-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/roadmap-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/roadmap-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/roadmap-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "magicpen",
       "view": "magicpen",
       "title": "Magic Pen",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/magicpen-1440x900.png",
-      "review_status": "PREVIEW_HOST_ONLY"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/magicpen-1440x900.png",
+      "review_status": "PREVIEW_HOST_ONLY",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/magicpen-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/magicpen-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "PREVIEW_HOST_ONLY",
+        "light": "PREVIEW_HOST_ONLY"
+      }
     },
     {
       "id": "converter",
       "view": "converter",
       "title": "Convertidor y PDF",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/converter-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/converter-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/converter-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/converter-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "experience",
       "view": "experience",
       "title": "Probar Axx",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/experience-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/experience-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/experience-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/experience-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "stopwatch",
       "view": "stopwatch",
       "title": "Cronómetro con vueltas",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/stopwatch-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/stopwatch-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/stopwatch-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/stopwatch-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "textstudio",
       "view": "textstudio",
       "title": "Taller de texto",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/textstudio-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/textstudio-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/textstudio-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/textstudio-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "images",
       "view": "images",
       "title": "Preparar imágenes",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/images-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/images-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/images-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/images-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "chat",
       "view": "chat",
       "title": "Conversación",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/chat-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/chat-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/chat-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/chat-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "timer",
       "view": "timer",
       "title": "Temporizador",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/timer-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/timer-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/timer-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/timer-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "notes",
       "view": "notes",
       "title": "Notas",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/notes-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/notes-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/notes-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/notes-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "todos",
       "view": "todos",
       "title": "Lista de tareas",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/todos-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/todos-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/todos-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/todos-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "calculator",
       "view": "calculator",
       "title": "Calculadora y unidades",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/calculator-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/calculator-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/calculator-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/calculator-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "files",
       "view": "files",
       "title": "Biblioteca y archivos",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/files-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/files-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/files-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/files-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "appearance",
       "view": "appearance",
       "title": "Formas y superficie",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/appearance-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/appearance-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/appearance-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/appearance-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "lab",
       "view": "lab",
       "title": "Laboratorio visual",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/lab-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/lab-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/lab-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/lab-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "audio",
       "view": "audio",
       "title": "Audio reactivo",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/audio-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/audio-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/audio-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/audio-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "sound",
       "view": "sound",
       "title": "Sonido y silencio",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/sound-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/sound-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/sound-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/sound-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "ai",
       "view": "ai",
       "title": "Conectar IA",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/ai-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/ai-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/ai-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/ai-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "settings",
       "view": "settings",
       "title": "Sistema y datos",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/settings-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/settings-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/settings-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/settings-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "inbox",
       "view": "inbox",
       "title": "Actividad",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/inbox-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/inbox-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/inbox-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/inbox-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "help",
       "view": "help",
       "title": "Controles y alcance",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/help-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/help-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/help-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/help-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     },
     {
       "id": "transfer",
       "view": "transfer",
       "title": "Archivos",
-      "capture": "docs/design-system/evidence/V2/after/surfaces/transfer-1440x900.png",
-      "review_status": "BROWSER_CAPTURED"
+      "capture": "docs/design-system/evidence/V3/after/final-dark-surfaces/transfer-1440x900.png",
+      "review_status": "BROWSER_CAPTURED",
+      "captures_by_theme": {
+        "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/transfer-1440x900.png",
+        "light": "docs/design-system/evidence/V3/after/final-light-surfaces/transfer-1440x900.png"
+      },
+      "capture_review_status_by_theme": {
+        "dark": "BROWSER_CAPTURED",
+        "light": "BROWSER_CAPTURED"
+      }
     }
   ],
   "notes": [
@@ -264,5 +520,12 @@
       "baseline_capture": "docs/design-system/evidence/V2/before/notch/appearance-1536x816.png",
       "candidate_capture": "docs/design-system/evidence/V2/after/notch/appearance-1536x816.png"
     }
-  ]
+  ],
+  "browser_receipts": {
+    "dark": "docs/design-system/evidence/V3/after/final-dark-surfaces/manifest.json",
+    "light": "docs/design-system/evidence/V3/after/final-light-surfaces/manifest.json"
+  },
+  "capture_environment": "Chromium headless; local HTTP; DPR 1; reduced motion; mocked Tauri bridge exercises native code path; actions guarded by Axx.designLabPreview",
+  "native_webview2_acceptance": false,
+  "physical_acceptance": false
 }

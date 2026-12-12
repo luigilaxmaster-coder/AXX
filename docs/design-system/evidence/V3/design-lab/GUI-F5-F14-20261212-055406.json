@@ -1,0 +1,299 @@
+{
+  "surface_id": "axx-desktop+design-lab",
+  "timestamp": "20261212-055406",
+  "status": "PASS",
+  "pageErrors": [],
+  "externalRequests": [],
+  "axx_report": {
+    "F9_prefs": true,
+    "F10_icons": true,
+    "F11_radial": true,
+    "F12_buttonStudio": true,
+    "F13_motionStudio": true,
+    "F14_profiles": true,
+    "hysteresisSwitches": 2
+  },
+  "design_lab_report": {
+    "realPanel": true,
+    "realSurface": true,
+    "noIframe": true,
+    "surfaces": 32,
+    "surfaceInventory": [
+      {
+        "id": "layout11",
+        "view": "layout11",
+        "title": "Ajustar espacio"
+      },
+      {
+        "id": "screen",
+        "view": "screen",
+        "title": "Grabar pantalla"
+      },
+      {
+        "id": "music",
+        "view": "music",
+        "title": "M\u00fasica"
+      },
+      {
+        "id": "organic",
+        "view": "organic",
+        "title": "Espacio org\u00e1nico"
+      },
+      {
+        "id": "dictation",
+        "view": "dictation",
+        "title": "Dictar donde escribes"
+      },
+      {
+        "id": "reader",
+        "view": "reader",
+        "title": "Lector en voz alta"
+      },
+      {
+        "id": "voices",
+        "view": "voices",
+        "title": "Voces de Axx"
+      },
+      {
+        "id": "translation",
+        "view": "translation",
+        "title": "Traducir texto"
+      },
+      {
+        "id": "transcript",
+        "view": "transcript",
+        "title": "Conversaci\u00f3n y subt\u00edtulos"
+      },
+      {
+        "id": "morphui",
+        "view": "morphui",
+        "title": "Presencia y materiales"
+      },
+      {
+        "id": "roadmap",
+        "view": "roadmap",
+        "title": "Qu\u00e9 funciona y qu\u00e9 falta"
+      },
+      {
+        "id": "magicpen",
+        "view": "magicpen",
+        "title": "Magic Pen"
+      },
+      {
+        "id": "converter",
+        "view": "converter",
+        "title": "Convertidor y PDF"
+      },
+      {
+        "id": "experience",
+        "view": "experience",
+        "title": "Probar Axx"
+      },
+      {
+        "id": "stopwatch",
+        "view": "stopwatch",
+        "title": "Cron\u00f3metro con vueltas"
+      },
+      {
+        "id": "textstudio",
+        "view": "textstudio",
+        "title": "Taller de texto"
+      },
+      {
+        "id": "images",
+        "view": "images",
+        "title": "Preparar im\u00e1genes"
+      },
+      {
+        "id": "chat",
+        "view": "chat",
+        "title": "Conversaci\u00f3n"
+      },
+      {
+        "id": "timer",
+        "view": "timer",
+        "title": "Temporizador"
+      },
+      {
+        "id": "notes",
+        "view": "notes",
+        "title": "Notas"
+      },
+      {
+        "id": "todos",
+        "view": "todos",
+        "title": "Lista de tareas"
+      },
+      {
+        "id": "calculator",
+        "view": "calculator",
+        "title": "Calculadora y unidades"
+      },
+      {
+        "id": "files",
+        "view": "files",
+        "title": "Biblioteca y archivos"
+      },
+      {
+        "id": "appearance",
+        "view": "appearance",
+        "title": "Formas y superficie"
+      },
+      {
+        "id": "lab",
+        "view": "lab",
+        "title": "Laboratorio visual"
+      },
+      {
+        "id": "audio",
+        "view": "audio",
+        "title": "Audio reactivo"
+      },
+      {
+        "id": "sound",
+        "view": "sound",
+        "title": "Sonido y silencio"
+      },
+      {
+        "id": "ai",
+        "view": "ai",
+        "title": "Conectar IA"
+      },
+      {
+        "id": "settings",
+        "view": "settings",
+        "title": "Sistema y datos"
+      },
+      {
+        "id": "inbox",
+        "view": "inbox",
+        "title": "Actividad"
+      },
+      {
+        "id": "help",
+        "view": "help",
+        "title": "Controles y alcance"
+      },
+      {
+        "id": "transfer",
+        "view": "transfer",
+        "title": "Archivos"
+      }
+    ],
+    "surfaceRegistryBound": true,
+    "optics": true,
+    "module": true,
+    "previewModeActive": true,
+    "themeSurface": "#21232e",
+    "themeMatchesCanvas": true,
+    "panelBackground": "rgb(33, 35, 46)",
+    "panelBackgroundImage": "none",
+    "panelMaterial": "smoked-glass",
+    "sampleCardBackground": "rgb(41, 43, 54)",
+    "sampleCardBackgroundImage": "none",
+    "sampleButtonBackground": "rgb(46, 48, 59)",
+    "materialPreviewNeutral": true,
+    "compact390": {
+      "noOverlap": true,
+      "canvasContainsPanel": true,
+      "panelPosition": "absolute",
+      "registeredSurfaces": 32,
+      "recipeLibraryReachable": true,
+      "comparisonReachable": true,
+      "applyReachable": true
+    },
+    "compact390InspectorScroll": {
+      "scrollTop": 716,
+      "scrollMax": 716,
+      "actionsInside": true,
+      "lastControlReachable": true,
+      "lastControl": "Movimientosnappyspringgentlereduced"
+    },
+    "selectedDirectly": true,
+    "componentStyleSaved": {
+      "draft": true,
+      "persistedUnchanged": true,
+      "transactionActive": true
+    },
+    "surfaceSwitchUpdatesInspector": true,
+    "actionsInert": true,
+    "compactLayout": true,
+    "stateRestored": true,
+    "compareBaseline": true,
+    "compareDraftRestored": true,
+    "cancelRestoresPreferences": true,
+    "applyPersistsComponentOverride": true,
+    "surfaceRoutesOpened": true,
+    "surfaceStyleDiagnostics": {
+      "music": {
+        "found": true,
+        "bodyClass": "companion-mode native axx-resident motion-reduced morph-ui organic-ui flow-ui action11-ui orbit12-ui orbit17-ui music15-ui media16-ui studio20 surface-open organic-has-surfaces",
+        "theme": "dark",
+        "panelView": "music",
+        "expectedBackground": "rgb(41, 43, 54)",
+        "background": "rgb(41, 43, 54)",
+        "image": "none",
+        "border": "rgb(239, 240, 248)",
+        "borderWidth": "0px",
+        "color": "rgb(239, 240, 248)",
+        "tokenMatch": true
+      },
+      "voices": {
+        "found": true,
+        "bodyClass": "companion-mode native axx-resident motion-reduced morph-ui organic-ui flow-ui action11-ui orbit12-ui orbit17-ui music15-ui media16-ui studio20 surface-open organic-has-surfaces",
+        "theme": "dark",
+        "panelView": "voices",
+        "expectedBackground": "rgb(50, 52, 65)",
+        "background": "rgb(50, 52, 65)",
+        "image": "none",
+        "border": "rgb(239, 240, 248)",
+        "borderWidth": "0px",
+        "color": "rgb(239, 240, 248)",
+        "tokenMatch": true
+      }
+    },
+    "visualTokensConsistent": true,
+    "surfaceScreenshots": [
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\layout11-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\screen-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\music-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\organic-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\dictation-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\reader-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\voices-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\translation-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\transcript-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\morphui-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\roadmap-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\magicpen-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\converter-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\experience-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\stopwatch-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\textstudio-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\images-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\chat-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\timer-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\notes-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\todos-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\calculator-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\files-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\appearance-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\lab-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\audio-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\sound-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\ai-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\settings-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\inbox-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\help-1440x900.png",
+      "docs\\design-system\\evidence\\V3\\design-lab\\after\\surfaces\\transfer-1440x900.png"
+    ]
+  },
+  "artifacts": {
+    "design_lab_png": "docs\\design-system\\evidence\\V3\\design-lab\\after\\design-lab-1440x900.png",
+    "design_lab_overview_png": "docs\\design-system\\evidence\\V3\\design-lab\\after\\design-lab-overview-1440x900.png",
+    "design_lab_compact_png": "docs\\design-system\\evidence\\V3\\design-lab\\after\\design-lab-820x620.png",
+    "design_lab_png_sha256": "9cf5bd942732b6626e1f00ab675e9ba994ca1b872c512c52099954062b79a82c",
+    "design_lab_overview_sha256": "7d2aee7685bd3157f4981bf2efcdd33978cd18aaac951e4b9864685ba347059d",
+    "surface_screenshot_count": 32
+  }
+}

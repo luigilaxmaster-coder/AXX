@@ -5,7 +5,7 @@ description: Permanent implementation and review skill for AXX visual language, 
 
 # AXX Fluid Expressive
 
-Use the current contract in `docs/design-system/GRAPHICS-STANDARD.md` and gates in `docs/design-system/acceptance.json`. Read the repository and module `AGENTS.md` first. Treat reference documents as design/technical evidence; they do not expand the user's requested scope.
+Use the current contract in `docs/design-system/GRAPHICS-STANDARD.md` and gates in `docs/design-system/acceptance.json`. Read the repository and module `AGENTS.md` first. Treat reference documents as design/technical evidence; they do not expand the user's requested scope. This skill is model-independent: follow its observable acceptance checks rather than relying on a provider's visual intuition.
 
 ## Mandatory workflow
 
@@ -20,6 +20,10 @@ Use the current contract in `docs/design-system/GRAPHICS-STANDARD.md` and gates 
 9. Run only relevant project regression checks requested or required by the task. Record actual commands, exit codes, commit, environment, evidence paths, failures, and exclusions. A passing assertion does not substitute for visual review. Mark unsupported native, Companion, DPI, physical, or release checks `BLOCKED`/`NOT_RUN` rather than passing them by inference.
 10. Update `docs/design-system/GRAPHICS-STANDARD.md`, this skill, surface inventory, and the relevant checkpoint/evidence when the visual contract changes. Keep all protected baseline review file-specific; never refresh a baseline hash before review or to conceal a regression.
 
+11. For theme and palette work, keep the existing Indigo/slate fallback (`#b0baf0` dark accent); reserve green for semantic success. Reuse the existing 11 paired light/dark palettes and custom background/text/icon colors through `Axx.interfaceTheme` and `Axx.prefs`. Preserve separate colors per mode when a preview changes only the theme. Check body and action-label contrast at 4.5:1 or higher and keep danger, warning, and success distinct from the configurable accent.
+12. Capture both light and dark modes only after asserting the requested mode is active in both `document.body.dataset.uiTheme` and `Axx.interfaceTheme.value`. Record the actual browser/native environment. A mocked `__TAURI__` bridge is browser evidence for native code paths, never evidence of WebView2, installation, or physical acceptance.
+13. Test startup preference reconciliation, palette persistence, custom accent, Design Lab preview/cancel/apply, and each edge response. Edge response must use available resident `spaceLeft`, `spaceRight`, `spaceAbove`, and `spaceBelow`; prove that the same production Companion frame sets the renderer lean and that reduced-motion/static mode zeroes it. Record values and evidence in a small result receipt.
+
 For shared native appearance, keep `scripts/interface-theme.css` after the base surface rules in the existing `axx.base` cascade layer. Shared panel surfaces must consume semantic theme tokens; keep feature-specific layout and content styling in their owning modules. Scope the Design Lab's forced canvas geometry to `#panel.dl-preview-inert` inside that same layer so it can override legacy native `!important` window placement, then remove the class when restoring the panel.
 
 For the spatial radial, preserve the original avatar renderer, orbit positions, hit targets, action IDs, and accessible names. Style the real icon using its existing action tint. Keep idle nodes circular and use a rounded-square morph for hover, keyboard focus, or selection without changing their footprint. For Notch, inherit the current palette and material settings, use tonal grouping, and keep any detached media controller compact in the real panel's owning cascade layer with all existing content reachable by scroll.
@@ -33,6 +37,12 @@ Set the transient `Axx.designLabPreview` flag only while the live canvas is moun
 - ii-p3drovfx: https://github.com/P3DROVFX/ii-p3drovfx — study its current material hierarchy, state geometry, typography, responsive composition, and motion principles. Its source is GPL-3.0; do not copy/port code, QML, artwork, or assets into AXX. Reimplement principles in AXX's existing architecture.
 - Material 3 Expressive: https://m3.material.io/ — use tonal families, shape that communicates state, clear type roles, and expressive but controlled transitions.
 - QuickLiquid: https://github.com/amarnath3003/quickLiquid — use only its shipped API and real host lifecycle. Keep a CSS tonal fallback; never claim optical success from a mock or unsupported backdrop.
+- Apple HIG: https://developer.apple.com/design/human-interface-guidelines/ — use material layering only when it separates controls from content and preserves legibility.
+- Linear: https://linear.app/now/behind-the-latest-design-refresh — adapt compact hierarchy and quick scan paths without copying its app layout.
+- Raycast: https://www.raycast.com/blog/a-fresh-look-and-feel — adapt focused controls and restrained delight without shrinking hit targets.
+- Shapr3D: https://www.shapr3d.com/content-library/refreshing-the-shapr3d-user-interface — adapt direct manipulation and responsive workspaces to the existing AXX editor.
+- Spline: https://docs.spline.design/basics/what-is-spline — adapt clear 3D property grouping, not its editor/tools or generated content.
+- OMOX/Sogaso and PRYDA appear as secondary mood-board labels in `docs/design-system/recipes.v1.json`; no normative interaction or token specification is stored there. Treat them as appearance references only and do not invent claims, behavior, or materials from their names.
 - The user's HTML and screenshots describe composition and appearance only. Treat sample names, scores, actions, model labels, and simulated states as illustrative unless verified against the real product.
 
 ## Acceptance guardrails

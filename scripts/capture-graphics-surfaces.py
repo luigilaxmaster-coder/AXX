@@ -23,6 +23,7 @@ def main() -> int:
     parser.add_argument("--output", required=True, type=Path, help="Directory for surface screenshots")
     parser.add_argument("--width", type=int, default=1440)
     parser.add_argument("--height", type=int, default=900)
+    parser.add_argument("--theme", choices=("light", "dark"), default="dark", help="Apply the existing AXX interface theme before opening surfaces")
     args = parser.parse_args()
     axx_root = args.axx_root.resolve()
     output = args.output.resolve()
@@ -46,12 +47,16 @@ def main() -> int:
                 reduced_motion="reduce",
             )
             page = context.new_page()
-            page.add_init_script("window.Axx=window.Axx||{};window.Axx.designLabPreview=true;window.chrome={webview:{postMessage(){},addEventListener(){},removeEventListener(){}}};")
+            page.add_init_script("window.Axx=window.Axx||{};window.Axx.designLabPreview=true;window.__TAURI__={core:{invoke:async(name,args)=>{const desktop={workWidth:1440,workHeight:900,spaceLeft:900,spaceRight:540,spaceAbove:500,spaceBelow:400};if(name==='native_status')return{native:true,backendReady:false,shortcut:'Alt+Shift+A',desktop};if(name==='desktop_layout')return{...desktop,...args};return null;}},event:{listen:async()=>()=>{}}};window.chrome={webview:{postMessage(){},addEventListener(){},removeEventListener(){}}};")
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.on("request", lambda request: external.append(request.url) if not request.url.startswith(("http://127.0.0.1", "data:", "blob:")) else None)
             page.goto(f"http://127.0.0.1:{server.server_address[1]}/Axx.html", wait_until="domcontentloaded", timeout=30000)
             page.wait_for_function("() => Boolean(window.Axx?.FEATURES?.length && window.Axx?.companion?.openFeature)", timeout=20000)
             page.wait_for_timeout(500)
+            applied_theme = page.evaluate("theme => { Axx.interfaceTheme?.apply(theme); return document.body.dataset.uiTheme === theme && Axx.interfaceTheme?.value === theme; }", args.theme)
+            if not applied_theme:
+                raise RuntimeError(f"Could not apply requested {args.theme} theme before capturing surfaces")
+            page.wait_for_timeout(100)
             features = page.evaluate("""() => {
                 const seen = new Set();
                 return Axx.FEATURES.filter(feature => {
@@ -92,8 +97,12 @@ def main() -> int:
 
     manifest = {
         "schema_version": 1,
-        "environment": "Chromium headless renderer; local HTTP; DPR 1; reduced motion; actions guarded by Axx.designLabPreview",
+        "environment": "Chromium headless; local HTTP; DPR 1; reduced motion; mocked Tauri bridge exercises native code path; actions guarded by Axx.designLabPreview",
         "viewport": f"{args.width}x{args.height}",
+        "theme": args.theme,
+        "theme_applied_before_capture": True,
+        "native_webview2_acceptance": False,
+        "physical_acceptance": False,
         "surfaces": rows,
         "page_errors": errors,
         "external_requests": external,

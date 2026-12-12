@@ -1,10 +1,10 @@
-# AXX Graphics Standard 2.0 — Fluid Expressive
+# AXX Graphics Standard 2.1 — Fluid Expressive
 
 This is the permanent visual contract for every AXX desktop, Companion, and embedded surface. It governs appearance and interaction styling only; it does not authorize new product capabilities or changes to action behavior.
 
 ## 1. Art direction
 
-AXX Fluid Expressive combines Material 3 Expressive's tonal hierarchy and stateful geometry with AXX's existing spatial character. ii-p3drovfx is the leading visual reference for its expressive surface logic, calm density, and coherent motion. QuickLiquid is a selective material renderer for surfaces that benefit from real optical depth. It is never a default decoration.
+AXX Fluid Expressive combines Material 3 Expressive's tonal hierarchy and stateful geometry with AXX's existing spatial character. ii-p3drovfx is the leading visual reference for its expressive surface logic, calm density, and coherent motion. Material 3 Expressive is the foundation; QuickLiquid is a selective material renderer for surfaces that benefit from real optical depth. It is never a default decoration.
 
 Translate the references into AXX's established dark graphite and existing user-selected palette. Prefer mineral neutrals, quiet accents, clear semantic roles, and a small number of purposeful shapes. Preserve the original avatar, renderer, camera, scale, palette preferences, and spatial behavior. Do not replace the avatar with a placeholder or change its identity.
 
@@ -15,6 +15,13 @@ Use the upstream references for design principles only:
 - Expressive settings patterns: https://github.com/P3DROVFX/ii-p3drovfx/blob/dev/dots/.config/quickshell/ii/docs/design/settings-expressive.md
 - QuickLiquid: https://github.com/amarnath3003/quickLiquid
 - Material 3 design guidance: https://m3.material.io/
+- Apple Human Interface Guidelines: https://developer.apple.com/design/human-interface-guidelines/
+- Linear interface refresh: https://linear.app/now/behind-the-latest-design-refresh
+- Raycast product principles: https://www.raycast.com/blog/a-fresh-look-and-feel
+- Shapr3D adaptive workspace: https://www.shapr3d.com/content-library/refreshing-the-shapr3d-user-interface
+- Spline editor model: https://docs.spline.design/basics/what-is-spline
+
+Apply references selectively: Apple informs control/content separation, legibility, and accessibility-aware materials; Linear and Raycast inform compact scan paths and restrained controls; Shapr3D informs direct manipulation and responsive workspace use; Spline informs clear property grouping for the real 3D preview. These are principles, not copied layouts or extra capabilities. OMOX/Sogaso and PRYDA remain secondary mood-board labels in `docs/design-system/recipes.v1.json`; that file does not define normative behavior, so do not infer product rules or unsupported materials from those names.
 
 The ii-p3drovfx repository is GPL-3.0. Do not copy or port its code, QML, artwork, or bundled resources into AXX. Reimplement compatible visual principles using AXX's own MIT-compatible components and assets.
 
@@ -22,6 +29,8 @@ The ii-p3drovfx repository is GPL-3.0. Do not copy or port its code, QML, artwor
 
 - Build hierarchy with tonal surface roles, spacing, typography, and shape. Use fills before outlines; reserve a visible line for grouping, focus, or a meaningful boundary.
 - Keep one primary accent family coherent across selected, active, focus, and expressive states. Preserve the user's existing color and theme preferences.
+- Use Indigo/slate as the interface-theme fallback (`#b0baf0` dark accent); green is reserved for semantic success/status roles, never imposed as the global brand accent. Keep the existing 11 paired light/dark palettes and custom background, text, and icon colors. Changing one theme's accent must preserve the other theme's saved colors.
+- Preserve semantic distinctions: accent is user-configurable; danger, warning, and success remain independent status roles. Custom colors must maintain at least 4.5:1 body and button-text contrast; do not recolor danger or success to match the accent.
 - Use professional system typography, readable body size, tabular figures for real measurements, and monospace only for code or identifiers. Scale structure with window width; do not scale an entire interface as a workaround.
 - Use geometry to communicate role and state. Keep component footprint stable when a selected shape changes. Rounded rectangles, circles, capsules, and organic forms must follow the existing AXX shape API.
 - On the spatial radial, preserve the avatar renderer, orbit coordinates, stable action IDs, and hit targets. Idle tools use quiet tinted circles; hover, keyboard focus, and selection morph that same footprint toward a rounded square. Tint the real icon from the existing action tint, retain its accessible label, and remove the legacy glass ring.
@@ -29,6 +38,7 @@ The ii-p3drovfx repository is GPL-3.0. Do not copy or port its code, QML, artwor
 - Use solid tonal surfaces for dense controls and long-form content. Use frosted or smoked surfaces sparingly. Use optical QuickLiquid only where real depth improves spatial understanding and the active performance profile permits it.
 - Keep text crisp and surfaces calm. Remove redundant cards, nested borders, speculative dashboards, decorative metrics, badges that claim unverified state, gratuitous gradients, glow, blur, rotation, and motion.
 - Movement is short, causal, physical, interruptible, and reversible. Respect Axx.motion, Axx.performance, and reduced-motion preferences. Never delay pointer tracking or block an action while an animation runs.
+- Companion edge response uses the existing native resident geometry (`spaceLeft`, `spaceRight`, `spaceAbove`, `spaceBelow`) and renderer/motion authority. It is zero when reduced motion or static mode is active. Do not substitute browser viewport geometry when the native authority is available.
 
 ## 3. Canonical authorities
 
@@ -46,6 +56,8 @@ Extend these existing authorities. Do not add a parallel preference store, token
 | Resource budgets | `Axx.performance` | Honor the active quality profile; avoid idle render loops and unbounded handles. |
 
 Use the existing `surfaces` branch of `Axx.prefs` for per-surface and component overrides. Component identifiers must be stable within their owning surface. Missing values inherit. A reset clears only the selected visual scope and does not alter unrelated settings, data, permissions, avatar configuration, or Companion pairing.
+
+Keep the existing `axx.interface.theme` and `Axx.prefs.appearance.theme` aligned on startup and committed changes. Preview and cancel are transient; a theme-only preview must preserve each theme's own saved accent. Do not create a new appearance preference store to repair stale values.
 
 Constrain the Design Lab's real preview panel with the existing `dl-preview-inert` class inside the `axx.base` layer so native fixed-window rules cannot escape the canvas. Remove that class on teardown and restore the panel's original parent, visibility, and geometry.
 
@@ -79,4 +91,6 @@ Run existing regression checks for every touched authority and surface. Do not a
 
 GUI checks must verify that the canvas uses the production component, direct selection maps to a stable identifier, actions are inert in the preview, overrides persist at the requested scope, reset and undo work, icon import remains sanitized, and resource handles are disposed. A passing script does not establish visual quality by itself.
 
-Native Windows/WebView2, DPI, transparency, Companion APK, installation, and physical acceptance require their own evidence. Browser-only evidence must not be described as native or physical acceptance. Do not build, install, publish, or push unless the current user request authorizes that delivery step.
+Theme checks assert that the requested theme applied before capture, exercise both themes and all existing palettes, verify text/button contrast, per-theme accent preservation, startup reconciliation, preview/cancel/apply, and reduced-motion edge response. A passing script does not establish visual quality by itself.
+
+Native Windows/WebView2, DPI, transparency, Companion APK, installation, and physical acceptance require their own evidence. Chromium with a mocked Tauri bridge is browser evidence for the native code path, not native WebView2 evidence. Record its environment accurately and assert the active theme before capture. Browser-only evidence must not be described as native or physical acceptance. Do not build, install, publish, or push unless the current user request authorizes that delivery step.

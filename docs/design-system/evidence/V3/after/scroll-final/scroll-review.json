@@ -1,0 +1,69 @@
+{
+  "environment": "Chromium headless; real CSS/assets; mocked Tauri bridge; actions not activated",
+  "captures": [
+    {
+      "theme": "light",
+      "view": "voices",
+      "id": "voice-audio-reset",
+      "scrollTop": 1795,
+      "scrollHeight": 2283,
+      "clientHeight": 488,
+      "targetTop": 728,
+      "targetBottom": 768,
+      "viewTop": 465,
+      "viewBottom": 953,
+      "panelTop": 348,
+      "panelBottom": 968,
+      "visible": true,
+      "disabled": true
+    },
+    {
+      "theme": "light",
+      "view": "computeruse",
+      "id": "cu-start",
+      "scrollTop": 238,
+      "scrollHeight": 826,
+      "clientHeight": 588,
+      "targetTop": 688,
+      "targetBottom": 732,
+      "viewTop": 365,
+      "viewBottom": 953,
+      "panelTop": 248,
+      "panelBottom": 968,
+      "visible": true,
+      "disabled": true
+    },
+    {
+      "theme": "dark",
+      "view": "voices",
+      "id": "voice-audio-reset",
+      "scrollTop": 1795,
+      "scrollHeight": 2283,
+      "clientHeight": 488,
+      "targetTop": 728,
+      "targetBottom": 768,
+      "viewTop": 465,
+      "viewBottom": 953,
+      "panelTop": 348,
+      "panelBottom": 968,
+      "visible": true,
+      "disabled": true
+    },
+    {
+      "theme": "dark",
+      "view": "computeruse",
+      "id": "cu-start",
+      "scrollTop": 238,
+      "scrollHeight": 826,
+      "clientHeight": 588,
+      "targetTop": 688,
+      "targetBottom": 732,
+      "viewTop": 365,
+      "viewBottom": 953,
+      "panelTop": 248,
+      "panelBottom": 968,
+      "visible": true,
+      "disabled": true
+    }
+  ]
+}
