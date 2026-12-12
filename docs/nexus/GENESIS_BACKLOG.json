@@ -4,7 +4,7 @@
   "requirements": "docs/nexus-audit/handoff.json",
   "checkpoint": {
     "path": "docs/nexus/GENESIS_CHECKPOINT.md",
-    "head": "bf4dafaede465362fc5a683c4a3947fd74817ce9",
+    "head": "9c268a0533f0a9df48d2d9f3253ef5fe889bc315",
     "goal_state": "ACTIVE",
     "requirements_counts": {
       "VERIFIED_INTEGRATION": 87,
@@ -1271,6 +1271,17 @@
       "evidence": "docs/nexus-audit/evidence/genesis-mobile-command-authority.json",
       "tests": 33,
       "next": "Continue remaining I-022 dispatchers, the 22 evidence-reference rows, F-010 and native Guidance acceptance."
+    },
+    {
+      "id": "G1-ROUTINE-SERVICE-FAIL-CLOSED",
+      "state": "DONE_SCOPED",
+      "commit": "9c268a0533f0a9df48d2d9f3253ef5fe889bc315",
+      "requirements": [
+        "I-022"
+      ],
+      "evidence": "docs/nexus-audit/evidence/genesis-routine-unavailable.json",
+      "tests": 2,
+      "next": "Continue remaining I-022 effect routes, unresolved reference reviews, F-010 and native Guidance acceptance."
     }
   ],
   "final_closure_summary": {

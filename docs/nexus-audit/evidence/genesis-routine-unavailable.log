@@ -1,0 +1,6 @@
+Command: python -m unittest backend.tests.test_nexus_cognitive_runtime.NexusCognitiveRuntimeTests.test_routine_registration_uses_common_approval_and_retains_per_run_approval backend.tests.test_nexus_cognitive_runtime.NexusCognitiveRuntimeTests.test_routine_registration_never_reports_ready_without_a_routine_service -v
+Working directory: C:\Users\luigi\Desktop\axx2-nexus-convergence
+Source commit: 9c268a0533f0a9df48d2d9f3253ef5fe889bc315
+Result: Ran 2 tests in 2.779s; OK; failures=0; errors=0.
+Coverage: persistent routine registration still completes through the normal path; a missing routine service returns BLOCKED, is not verified, and creates no axx.routine.register operation.
+Limitations: source-level fixture only; no packaged desktop/native runtime check. No Genesis requirement status or reference-review count changed.

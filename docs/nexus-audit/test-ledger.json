@@ -2812,6 +2812,26 @@
         "Two test-runner warnings were preserved in the log; test process exited successfully.",
         "I-022 remains PARTIAL; no requirements or reference-review counts promoted."
       ]
+    },
+    {
+      "id": "GENESIS-ROUTINE-UNAVAILABLE-FAIL-CLOSED",
+      "command": "python -m unittest backend.tests.test_nexus_cognitive_runtime.NexusCognitiveRuntimeTests.test_routine_registration_uses_common_approval_and_retains_per_run_approval backend.tests.test_nexus_cognitive_runtime.NexusCognitiveRuntimeTests.test_routine_registration_never_reports_ready_without_a_routine_service -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "9c268a0533f0a9df48d2d9f3253ef5fe889bc315",
+      "level": "SOURCE_FOCUSED",
+      "status": "PASS",
+      "counts": {
+        "ran": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "log": "docs/nexus-audit/evidence/genesis-routine-unavailable.log",
+      "log_sha256": "609f867696a9d82cbd85689acdb2bb67fb3baf0e369794030b7a33e4f3a5a5e8",
+      "limitations": [
+        "No native or external provider acceptance.",
+        "I-022 remains PARTIAL; no requirement/reference count promotion."
+      ]
     }
   ]
 }

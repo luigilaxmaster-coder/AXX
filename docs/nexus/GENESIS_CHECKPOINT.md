@@ -436,3 +436,14 @@
 - Commit `bf4dafaede465362fc5a683c4a3947fd74817ce9`; recibo [genesis-mobile-command-authority.json](../nexus-audit/evidence/genesis-mobile-command-authority.json). `mobile.deliver` now uses `axx.mobile.transfer.queue` → CommandService → ActionExecutor → Mobile Gateway; workspace confinement, device grant/root checks and durable transfer identity are enforced. Independent ActionExecutor readback confirms the persisted queue; Nexus remains `waiting_recipient` until the phone's SHA-256 receipt is observed.
 - **33/33 PASS**, log `build/nexus-gpt62/mobile-command-authority.log`, SHA-256 `b2e94c0cb82aa8cb13569970cca7c87e3ba35ffc77c99a551614fb89ece397bc`. Test confirms common journals and no duplicate dispatch after recipient acknowledgement. The run logged two warnings, preserved in the receipt; it exited successfully.
 - I-022 remains `PARTIAL`: other effectful routes, remote-state readback and native/physical acceptance remain open. Genesis stays `87/166/3`; evidence references stay `66/88`, 22 pending. Goal ACTIVE.
+
+## Rutinas: servicio ausente falla cerrado — 12 de diciembre de 2026
+
+- Commit `9c268a0533f0a9df48d2d9f3253ef5fe889bc315`; recibo [genesis-routine-unavailable.json](../nexus-audit/evidence/genesis-routine-unavailable.json). `automation.schedule` ya no devuelve `verified=true` / `scheduler=ready` cuando falta el servicio. La solicitud queda bloqueada y no crea operación de registro.
+- **2/2 PASS**: ruta normal común continúa aprobándose y el scheduler ausente falla cerrado. Log y SHA-256 están en el recibo.
+- I-022 `PARTIAL`; balance `87/166/3`; referencias `66/88`, 22 pendientes. Sin promociones.
+
+## Guidance: aceptación visual nativa no verificable en esta sesión
+
+- CUA enumeró una ventana `Axx` (HWND reportado `67922`) y su árbol AX identificó `Axx 20 · Identidad`, pero la captura asociada mostró interfaz de Codex. La identidad de superficie no coincide; no se realizó interacción ni se atribuye aceptación visual a esa captura.
+- Guidance nativo y K-020 siguen pendientes. Requiere una captura nativa cuya imagen y árbol pertenezcan inequívocamente a la ventana Axx/GUIDANCE.

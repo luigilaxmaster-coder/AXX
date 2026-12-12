@@ -5671,7 +5671,7 @@
         "backend/agents/nexus_runtime.py#creative.studio"
       ],
       "existing_integration": "Nexus CSV/approved artifact reads, Time Machine, document creation, Creative Studio, Knowledge Fabric entity/document mutations, autonomous routine registration and connect.action connector calls route effectful dispatch through CommandService/ActionExecutor; connector catalog retains its own idempotency receipts.",
-      "demonstrated_behavior": "Documentos, Creative Studio, Knowledge Fabric, rutinas, conectores y mobile.deliver tienen rutas comunes verificadas individualmente; la cola móvil no equivale a recepción.",
+      "demonstrated_behavior": "Documentos, Creative Studio, Knowledge Fabric, rutinas, conectores y mobile.deliver tienen rutas comunes verificadas individualmente; la cola móvil no equivale a recepción. Routine registration fails closed when the scheduler service is unavailable.",
       "functional_gap": "Otras familias Nexus con efectos directos y verificación externa incompleta aún requieren convergencia; el recibo móvil espera confirmación real del teléfono.",
       "pending_test": "Integrar y verificar dispatchers restantes; comprobar reconciliación UNKNOWN sin repetir efectos y recibir aceptación nativa/companion donde corresponda.",
       "concrete_external_dependency": "None",
@@ -5707,7 +5707,8 @@
         "docs/nexus-audit/evidence/genesis-knowledge-fabric-authority.json",
         "docs/nexus-audit/evidence/genesis-routine-authority.json",
         "docs/nexus-audit/evidence/genesis-connector-authority.json",
-        "docs/nexus-audit/evidence/genesis-mobile-command-authority.json"
+        "docs/nexus-audit/evidence/genesis-mobile-command-authority.json",
+        "docs/nexus-audit/evidence/genesis-routine-unavailable.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",

@@ -4,7 +4,7 @@
   "audited_at": "2026-12-10T14:33:52+00:00",
   "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 87, 'PARTIAL': 166, 'UNSUPPORTED': 3}. Referencias 66/88; 22 pendientes. No finalizado.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Continuar 22 referencias individualmente, brechas I-022 y F-010, aceptación nativa Guidance y capacidades Genesis. No declarar cierre.",
+  "next_action": "Continuar 22 referencias individualmente, brechas I-022 y F-010, aceptación nativa Guidance y capacidades Genesis. La captura nativa de Guidance está bloqueada por discordancia AX/imagen; no declarar cierre.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -5557,7 +5557,8 @@
         "backend/connect/chat_tools.py#axx_nexus_plan_and_run",
         "backend/actions/mobile_delivery.py#MobileDeliveryTool",
         "backend/commands.py#axx.mobile.transfer.queue",
-        "backend/agents/nexus_runtime.py#mobile.deliver"
+        "backend/agents/nexus_runtime.py#mobile.deliver",
+        "backend/agents/nexus_runtime.py#automation.schedule"
       ],
       "test_refs": [
         "backend/tests/test_unified_execution.py",
@@ -5569,7 +5570,8 @@
         "backend/tests/test_document_command_authority.py",
         "backend/tests/test_nexus_cognitive_runtime.py#test_model_cannot_approve_its_own_nexus_document_steps",
         "backend/tests/test_nexus_document_admission.py",
-        "backend/tests/test_nexus_data_consumer.py#test_mobile_delivery_waits_for_real_scoped_transfer_receipt"
+        "backend/tests/test_nexus_data_consumer.py#test_mobile_delivery_waits_for_real_scoped_transfer_receipt",
+        "backend/tests/test_nexus_cognitive_runtime.py#test_routine_registration_never_reports_ready_without_a_routine_service"
       ],
       "evidence_refs": [
         "G01-CORE",
@@ -5588,10 +5590,11 @@
         "GENESIS-DOCUMENT-UNIFIED-REGRESSION",
         "GENESIS-NEXUS-CAUSAL-CONSUMERS",
         "GENESIS-LOCAL-REMINDER-CAPABILITY",
-        "docs/nexus-audit/evidence/genesis-mobile-command-authority.json"
+        "docs/nexus-audit/evidence/genesis-mobile-command-authority.json",
+        "docs/nexus-audit/evidence/genesis-routine-unavailable.json"
       ],
       "dependencies": [],
-      "finding": "Documentos, Creative Studio, Knowledge Fabric, rutinas, conectores y mobile.deliver tienen rutas individuales hacia CommandService/ActionExecutor con admisión de contexto y recibos; la autoridad global no se declara mientras otras familias de efectos y verificadores remotos sigan pendientes.",
+      "finding": "Documentos, Creative Studio, Knowledge Fabric, rutinas, conectores y mobile.deliver tienen rutas individuales hacia CommandService/ActionExecutor con admisión de contexto y recibos; el registro de rutinas falla cerrado si falta el servicio; la autoridad global no se declara mientras otras familias de efectos y verificadores remotos sigan pendientes.",
       "permission_boundary": "El adaptador opera tras admisión y las postcondiciones se comprueban por separado.",
       "gap": "Persisten otros dispatchers Nexus con efectos directos o verificación incompleta. Para mobile.deliver, el recibo común demuestra solo cola duradera; la entrega requiere la confirmación SHA-256 real del dispositivo.",
       "next_step": "Converger y probar cada dispatcher con efecto restante, reconciliación sin redispatch y verificación externa cuando aplique.",
