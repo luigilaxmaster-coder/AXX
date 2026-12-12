@@ -4,7 +4,7 @@
   "requirements": "docs/nexus-audit/handoff.json",
   "checkpoint": {
     "path": "docs/nexus/GENESIS_CHECKPOINT.md",
-    "head": "880c7440bd20cba0507b8f228613c743fdde5402",
+    "head": "8abbc91b02109b4c594780193f4c8b19d8833da1",
     "goal_state": "ACTIVE",
     "requirements_counts": {
       "VERIFIED_INTEGRATION": 87,
@@ -1244,6 +1244,14 @@
       "evidence": "docs/nexus-audit/evidence/genesis-knowledge-fabric-authority.json",
       "tests": 48,
       "next": "Converge connector effects and the remaining direct Nexus dispatchers."
+    },
+    {
+      "id": "G1-ROUTINE-REGISTRATION-AUTHORITY",
+      "state": "DONE",
+      "commit": "8abbc91b02109b4c594780193f4c8b19d8833da1",
+      "evidence": "docs/nexus-audit/evidence/genesis-routine-authority.json",
+      "focused_tests": 28,
+      "next": "Recover isolated HTTP regression; continue remaining effectful connector/direct dispatchers."
     }
   ],
   "final_closure_summary": {

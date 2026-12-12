@@ -1,0 +1,42 @@
+{
+  "source_commit": "8abbc91b02109b4c594780193f4c8b19d8833da1",
+  "result": "PASS_ROUTINE_REGISTRATION_COMMON_AUTHORITY; BROAD_HTTP_BATCH_BLOCKED_BY_TIMEOUT",
+  "focused_tests": {
+    "count": 28,
+    "status": "PASS",
+    "command": "python -m unittest backend.tests.test_nexus_cognitive_runtime backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards backend.tests.test_creative_studio_command_authority -v",
+    "log": "build/nexus-gpt62/routine-authority-focused.log",
+    "log_sha256": "8bb52dbfe0ff3bcd47235fe2b861de9e648c06c8bb4edd4043423cf1ca9eea23"
+  },
+  "broad_tests": {
+    "count": 49,
+    "status": "FAIL",
+    "failed": 0,
+    "errors": 4,
+    "command": "python -m unittest backend.tests.test_nexus_cognitive_runtime backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards backend.tests.test_creative_studio_command_authority backend.tests.test_commands_http -v",
+    "log": "build/nexus-gpt62/routine-authority-final.log",
+    "log_sha256": "abc2db4c5851bcbbe9a8aaf028819e3bf31a9b387ee29f6f1845a201cb487468",
+    "observed": "Two HTTP tests timed out; delayed server handlers then encountered closed-database/temporary cleanup errors. Do not treat broad HTTP result as pass."
+  },
+  "components": {
+    "backend/actions/routine_register.py": "9f62e5d852665a6ac3f7798721066793696555ec8189891706b0751b0886683f",
+    "backend/actions/executor.py": "d07e70816aa50261e79f36ba8a9e06d31ad2750efd8f41226d723960f423e7f7",
+    "backend/actions/tools.py": "6f6a11a4fe403fa1cda3890ea8bbd15ad79ed10a2861167ddc62d47e36d8a390",
+    "backend/agents/http_api.py": "cc6d818d7c53467ba91903b38a8c32ce8f4473aa5b9662c8f418b0911dbba2f5",
+    "backend/agents/nexus_runtime.py": "09e17333240c5b0bc5576de110d23836ec0cf6949545db9c3f1cd923c8d3574d",
+    "backend/commands.py": "cca823916e71f2981b673502bded87faf4f7e7a531b8895d42e5344296ed9ec7",
+    "backend/tests/test_nexus_cognitive_runtime.py": "89e703addb0930a74c14cbaa4d42d4c6ef3e20d892e7a36836acd9547d023e4a"
+  },
+  "verified": [
+    "automation.schedule routine creation now passes through explicit Nexus plan approval and axx.routine.register via shared CommandService/ActionExecutor database.",
+    "Routine registration is insert-only for identifiers: preexisting routine IDs fail closed rather than being overwritten.",
+    "Each created routine forces per-run approval, validates durable prompt, schedule, capabilities, retry bound and budget <= USD 0.50.",
+    "Independent shared-database readback mismatch transitions command and action journals to UNKNOWN; no automatic re-registration.",
+    "28 focused tests passed."
+  ],
+  "limits": [
+    "I-022 remains PARTIAL for remaining connectors and direct dispatchers.",
+    "No reference rows, requirement statuses, F-010 or Guidance evidence were changed by this unit.",
+    "A separate broad HTTP regression batch had timeout and cleanup errors and is preserved as failed evidence."
+  ]
+}

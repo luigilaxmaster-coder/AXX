@@ -2714,6 +2714,44 @@
         "No promotion of F-010, Guidance native visual acceptance, or remaining evidence-reference rows.",
         "Counts remain 87 VERIFIED_INTEGRATION / 166 PARTIAL / 3 UNSUPPORTED; evidence references 66/88 adjudicated, 22 pending."
       ]
+    },
+    {
+      "id": "GENESIS-ROUTINE-AUTHORITY-FOCUSED",
+      "command": "python -m unittest backend.tests.test_nexus_cognitive_runtime backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards backend.tests.test_creative_studio_command_authority -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "8abbc91b02109b4c594780193f4c8b19d8833da1",
+      "level": "SOURCE_FOCUSED_REGRESSION",
+      "status": "PASS",
+      "counts": {
+        "ran": 28,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "log": "build/nexus-gpt62/routine-authority-focused.log",
+      "log_sha256": "8bb52dbfe0ff3bcd47235fe2b861de9e648c06c8bb4edd4043423cf1ca9eea23",
+      "limitations": [
+        "I-022 remains PARTIAL for remaining connectors and direct dispatchers.",
+        "No reference rows, requirement statuses, F-010 or Guidance evidence were changed by this unit.",
+        "A separate broad HTTP regression batch had timeout and cleanup errors and is preserved as failed evidence."
+      ]
+    },
+    {
+      "id": "GENESIS-ROUTINE-AUTHORITY-BROAD",
+      "command": "python -m unittest backend.tests.test_nexus_cognitive_runtime backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards backend.tests.test_creative_studio_command_authority backend.tests.test_commands_http -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "8abbc91b02109b4c594780193f4c8b19d8833da1",
+      "level": "BROADER_HTTP_REGRESSION",
+      "status": "FAIL",
+      "counts": {
+        "ran": 49,
+        "failed": 0,
+        "errors": 4,
+        "skipped": 0
+      },
+      "log": "build/nexus-gpt62/routine-authority-final.log",
+      "log_sha256": "abc2db4c5851bcbbe9a8aaf028819e3bf31a9b387ee29f6f1845a201cb487468",
+      "limitations": "Two HTTP tests timed out; delayed server handlers then encountered closed-database/temporary cleanup errors. Do not treat broad HTTP result as pass."
     }
   ]
 }
