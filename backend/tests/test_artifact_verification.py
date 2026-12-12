@@ -1,3 +1,4 @@
+import hashlib
 import tempfile
 import threading
 import unittest
@@ -5,6 +6,7 @@ from pathlib import Path
 
 from backend.actions.artifact_verification import ArtifactInspectTool, inspect_pdf, run_inspector
 from backend.actions.executor import ActionExecutor
+from backend.commands import ApprovalRequired, CommandService
 
 
 class ArtifactVerificationTests(unittest.TestCase):
@@ -56,10 +58,37 @@ class ArtifactVerificationTests(unittest.TestCase):
     def test_changed_file_invalidates_postcondition(self):
         path = self.pdf()
         tool = ArtifactInspectTool('pdf')
-        result = tool.execute({'path': str(path)})
+        result = tool.execute_cancellable({'path': str(path)}, self.root, threading.Event())
         self.assertTrue(result.success)
         path.write_bytes(b'changed')
         self.assertFalse(tool.verify_postconditions({'path': str(path)}, result)[0])
+
+    def test_command_service_approval_exact_path_binding_and_executor_receipt(self):
+        workspace = self.root / 'artifacts'
+        workspace.mkdir()
+        selected = workspace / 'approved.pdf'
+        self.pdf().replace(selected)
+        with ActionExecutor(self.root / 'state.db', workspace) as executor:
+            commands = CommandService(executor)
+            self.addCleanup(commands.close)
+            prepared = commands.prepare('axx.artifact.pdf', {'path': str(selected)}, operation_id='artifact-read')
+            self.assertTrue(prepared['requires_approval'])
+            with self.assertRaises(ApprovalRequired):
+                commands.execute('artifact-read')
+            result = commands.execute('artifact-read', approved=True)
+            self.assertEqual(result['state'], 'succeeded', result)
+            self.assertTrue(result['postconditions_passed'])
+            self.assertEqual(result['command_id'], 'axx.artifact.pdf')
+            action = executor.get_operation('cmd-' + hashlib.sha256(b'artifact-read').hexdigest())
+            self.assertEqual(action['state'], 'succeeded')
+            self.assertEqual(action['evidence']['verification'], 'pdf_structure_and_content')
+            self.assertEqual(action['output']['sha256'], result['output']['sha256'])
+            outside = self.root / 'outside.pdf'
+            self.pdf('outside-source.pdf').replace(outside)
+            outside_read = commands.prepare('axx.artifact.pdf', {'path': str(outside)}, operation_id='outside-read')
+            self.assertTrue(outside_read['requires_approval'])
+            with self.assertRaises(ApprovalRequired):
+                commands.execute('outside-read')
 
 
 if __name__ == '__main__':

@@ -152,7 +152,17 @@ class ArtifactInspectTool:
             valid, reason = self.verify_preconditions(inputs)
             if not valid:
                 raise ValueError(reason)
+            from .tools import artifact_path_error
+            selected = Path(inputs['path'])
+            if (not selected.is_absolute() or artifact_path_error(str(selected))
+                    or selected.resolve(strict=True) != selected.absolute()):
+                raise PermissionError('El artefacto debe ser el archivo exacto seleccionado, sin enlaces ni rutas indirectas')
             output = run_inspector(self.kind, inputs['path'], cancelled)
+            # Independently bind the worker receipt to a fresh stable read at the
+            # executor boundary; a successful worker response alone is not proof.
+            current = hash_file(inputs['path'], cancelled)
+            if current['sha256'] != output.get('sha256') or current['bytes'] != output.get('bytes'):
+                raise ValueError('El artefacto cambió después de la inspección')
             return ToolResult(True, output=output, evidence={'verification': output['verification']})
         except Exception as exc:
             return ToolResult(False, error=str(exc)[:600], evidence={'cancelled': cancelled.is_set()})

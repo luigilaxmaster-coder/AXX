@@ -239,6 +239,17 @@ ADAPTERS['axx.data.reconcile'] = {
         'currency': {'type': 'string', 'required': False, 'maxLength': 3},
     },
 }
+for _kind, _description in (
+    ('pdf', 'Inspecciona estructura y texto acotado de un PDF local aprobado.'),
+    ('media', 'Inspecciona metadatos multimedia locales con ffprobe; no afirma decodificación completa.'),
+    ('ocr', 'Inspecciona una imagen local mediante OCR con modelos ya disponibles.'),
+):
+    ADAPTERS['axx.artifact.' + _kind] = {
+        'title': 'Inspeccionar artefacto ' + _kind.upper(), 'tool': 'artifact_' + _kind,
+        'risk': 'local_file_read', 'requires_approval': True, 'aliases': [],
+        'description': _description + ' Sólo lee el archivo exacto aprobado; conserva un recibo y verifica su hash.',
+        'parameters': {'path': {'type': 'string', 'required': True, 'maxLength': 240}},
+    }
 ADAPTERS['axx.time_machine.snapshot'] = {
     'title':'Guardar snapshot verificado en Time Machine','tool':'time_machine_snapshot',
     'risk':'workspace_write','requires_approval':True,'aliases':[],
@@ -658,6 +669,26 @@ class CommandService:
                     from .actions.tools import artifact_path_error
                     if not Path(value).is_absolute() or artifact_path_error(value):
                         raise ValueError('Indica la ruta absoluta de un archivo local.')
+        if command_id in ('axx.artifact.pdf', 'axx.artifact.media', 'axx.artifact.ocr'):
+            from .actions.file_inspection import validate_path
+            path = Path(inputs.get('path', ''))
+            if check_files:
+                validate_path(str(path))
+                try:
+                    resolved = path.resolve(strict=True)
+                    if resolved != path.absolute():
+                        raise ValueError('Selecciona el archivo exacto, sin enlaces ni rutas indirectas.')
+                except (OSError, RuntimeError) as exc:
+                    raise ValueError('El artefacto seleccionado no está disponible como archivo local estable.') from exc
+            elif not path.is_absolute():
+                raise ValueError('Indica la ruta absoluta del artefacto seleccionado.')
+            allowed = {
+                'axx.artifact.pdf': {'.pdf'},
+                'axx.artifact.media': {'.mp4', '.mkv', '.mov', '.avi', '.mp3', '.wav', '.flac', '.ogg', '.m4a'},
+                'axx.artifact.ocr': {'.png', '.jpg', '.jpeg'},
+            }[command_id]
+            if path.suffix.casefold() not in allowed:
+                raise ValueError('La extensión no coincide con el lector seleccionado.')
         if command_id in ('axx.artifact.write', 'axx.document.create'):
             if command_id == 'axx.document.create':
                 from .actions.document_spec import validate_document_spec
