@@ -80,6 +80,28 @@ class NexusCognitiveRuntimeTests(unittest.TestCase):
         self.assertEqual(res['step_results'], {})
         self.assertEqual(res['causal_edges'], [])
 
+    def test_scientific_simulation_flows_through_normal_nexus_consumer_with_honest_level(self):
+        bindings = {
+            'discipline': 'educational_approximation',
+            'concept': 'reynolds_estimate',
+            'inputs': {'density_kg_m3': 1.2, 'velocity_ms': 0.5,
+                       'characteristic_length_m': 0.1, 'dynamic_viscosity_pa_s': 1.8e-5},
+        }
+        plan = self.rt.nexus.plan(
+            instruction='Calcula una estimación educativa de Reynolds con estos supuestos',
+            conversation_id='simulation-honesty', mode='command',
+            hints={'required_families': ['spatial.simulate']},
+            context_refs={'spatial.simulate': bindings},
+        )
+        result = self.rt.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True)
+        self.assertEqual(result['status'], 'completed', result)
+        outcome = result['step_results']['step-1']
+        self.assertTrue(outcome['verified'])
+        self.assertEqual(outcome['data']['discipline'], 'educational_approximation')
+        self.assertEqual(outcome['data']['verification_level'], 'educational_approximation_only')
+        self.assertFalse(outcome['data']['is_engineering_verified'])
+        self.assertTrue(outcome['data']['contract_validation']['valid'])
+
     def test_conservative_entity_resolution_blocks_ambiguous_write(self) -> None:
         comp = self.rt.nexus.competitive
         comp.upsert_entity(entity_id='doc-a', kind='document', canonical_name='Presupuesto Q4', source_ref='a.md')
