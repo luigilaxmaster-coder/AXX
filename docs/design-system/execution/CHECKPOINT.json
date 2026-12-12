@@ -3,8 +3,8 @@
   "branch": "codex/axx-graphics-evolution",
   "worktree": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution",
   "base_commit": "bf5ea1e6971c6f32ae9e535dedddafddce1c5e2a",
-  "head_commit": "a4e42b57b36b3e10cb648ff907ce4a7799d686f2",
-  "updated_at": "2026-12-12T08:25:37Z",
+  "head_commit": "121f27d",
+  "updated_at": "2026-12-12T08:27:47Z",
   "d1_decision": "OPTION_A_AUTHORIZED_2026-12-11",
   "companion_gate": {
     "status": "BLOCKED",
@@ -132,7 +132,7 @@
       "Chromium harness only; native WebView2, installed-app, DPI, monitor, transparency and physical Companion acceptance remain not run.",
       "Companion validation rerun exited 1 before issuing a receipt because the approved hash for 1.AXX/scripts/chat-workspace.css differs; the protected baseline remains unchanged.",
       "The original worktree has 47 local edits; 46 differ from the candidate tree by hash or presence. The original tree remains untouched, and candidate installation is deferred to avoid omitting those edits.",
-      "Desktop 0.24.2 synchronized; Windows build passed at a4e42b5 and all artifact hashes matched the local build receipt. Installation was not run: 46 original local entries are not represented exactly, and installed Axx 0.24.1 remains open. No Android release, push, merge or publication performed."
+      "Desktop 0.24.2 synchronized; Windows build passed at a4e42b5 and all artifact hashes matched the local build receipt. Branch codex/axx-graphics-evolution was pushed through 121f27d. Installation was not run: 46 original local entries are not represented exactly, and installed Axx 0.24.1 remains open. No Android release, main merge or publication performed."
     ]
   },
   "candidate_source_commit": "a4e42b57b36b3e10cb648ff907ce4a7799d686f2",

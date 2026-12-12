@@ -1,6 +1,6 @@
 # AXX Fluid Expressive — revisión de implementación
 
-**Último commit de implementación:** `a9a7ada`; **versión sincronizada/build:** `0.24.2` en `a4e42b5`. **Resultado general: BLOCKED para aceptación nativa/Companion, instalación y publicación.** Los checkpoints V1, V2, V3 y V5 quedan registrados; el resultado browser no equivale a una entrega instalada ni publicada.
+**Último commit de implementación:** `a9a7ada`; **versión sincronizada/build:** `0.24.2` en `a4e42b5`; rama subida hasta `121f27d`. **Resultado general: BLOCKED para aceptación nativa/Companion, instalación y publicación.** Los checkpoints V1, V2, V3 y V5 quedan registrados; el resultado browser no equivale a una entrega instalada ni publicada.
 
 ## V3 — captura final y regresión integrada
 
@@ -35,7 +35,7 @@
 - La interfaz clara/oscura y las nuevas huellas de `chat-workspace.css` e `interface-theme.css` todavía no han pasado a `REBASELINED` en D-1. `mobile/design-baseline.json` conserva los hashes aprobados; no se alteró para ocultar el gate Companion.
 - `python scripts/validate_companion.py --output build/companion-validation.json` se repitió sobre esta fuente y salió con código 1 antes de emitir recibo: el contrato rechazó el hash de `chat-workspace.css`. El baseline protegido sigue intacto.
 - La auditoría D-1 de la fuente original confirmó que el commit `91208d0` está en la historia candidata, pero 46 de sus 47 cambios locales no están representados exactamente. Incluyen Notch/medios, backend, medios nativos y herramientas/evidencia de Magic Pen VIE. El checkout original se mantuvo intacto; instalar esta candidata podría omitir ese trabajo, así que la instalación queda bloqueada hasta integrarlo y repetir las regresiones pertinentes. Registros: [inventario](evidence/F0/dirty-inventory.json), [revisión de capacidad](evidence/F0/dirty-worktree-audit-20261212.json) y [checkpoint](execution/CHECKPOINT.json).
-- Pendientes: WebView2/Windows instalado, DPI, foco y resize nativos; integrar y regresar los 47 cambios locales; resolver D-1/Companion; actualizar instalación; push y release conforme a `docs/RELEASING.md`. La instalación activa sigue en 0.24.1 y su proceso está abierto; el instalador oficial rechaza una instancia activa. No cerré la aplicación del usuario. Computer Use tampoco pudo activar su ventana transparente, así que no se marca aceptación nativa como PASS.
+- Pendientes: WebView2/Windows instalado, DPI, foco y resize nativos; integrar y regresar los 47 cambios locales; resolver D-1/Companion; actualizar instalación y merge/publicación conforme a `docs/RELEASING.md`. La rama `codex/axx-graphics-evolution` se subió a origin; `main` no se actualizó. La instalación activa sigue en 0.24.1 y su proceso está abierto; el instalador oficial rechaza una instancia activa. No cerré la aplicación del usuario. Computer Use tampoco pudo activar su ventana transparente, así que no se marca aceptación nativa como PASS.
 - Estado de entrega: **versión 0.24.2 sincronizada y build PASS; instalación y publicación bloqueadas**. No se sustituyó el AXX 0.24.1 activo. Las capturas de Chromium y los tests de navegador no sustituyen la aceptación nativa.
 
 ## Superficies y evidencia visual
