@@ -1,0 +1,37 @@
+{
+  "source_commit": "65b93f681718677ded174748569eaa3f9da78d06",
+  "requirement": "F-046",
+  "status": "VERIFIED_INTEGRATION",
+  "result": "PASS_VISIBLE_FACT_BASIS_AND_CONCEPTUAL_FIDELITY",
+  "test": {
+    "command": "python -m unittest backend.tests.test_guidance_ui.GuidanceUiTests.test_3d_steps_are_anchored_animated_and_resumable -v",
+    "tests_run": 1,
+    "passed": 1,
+    "failed": 0,
+    "log": "build/nexus-gpt62/f046-visible-fidelity-basis.log",
+    "log_sha256": "d5cc02e6dce601a2ea5822ddf0216751a0acd48d6d76d045ad79039b36349f42"
+  },
+  "components": {
+    "backend/presentation_plan.py": "5342cbe9d33b3a8a883c55042ec5cacd98f85587fbaf9e97d8a41feb330c1946",
+    "backend/guidance.py": "c7e6265ff4c4e41b033cd6facb567963b5afd75d204c12e45dceb457aa132826",
+    "backend/magic_pen.py": "daf45d700887bfe4078a36e2bad466956f0cc2c5864b6f55ce443e1dbcb6f57c",
+    "1.AXX/scripts/magic-pen.js": "054a1ff826cbb036dd08e1373a5d809cdbfa3214346a41261331fc41aef7935f",
+    "backend/tests/test_guidance_ui.py": "ef3be166eff32a3fc86b94307e3f383d3f5605e7ba36b541dd82061045105f4e"
+  },
+  "verified": [
+    "The actual Axx.html browser consumer labels explanation steps Observado/Inferido according to basis in the supplied presentation contract.",
+    "The rendered 3D scene visibly states Escena conceptual; no es una simulación ni geometría exacta.",
+    "The real backend Magic Pen/GuideSession path persists geometry=conceptual and measurements_verified=false.",
+    "The same consumer test verifies anchored component guidance, active diagram nodes/flow, camera re-anchoring, persistence, and resume."
+  ],
+  "limits": [
+    "Test uses a synthetic presentation plan and Chromium/SwiftShader; it does not test provider factual quality on unseen inputs.",
+    "This is not installed WebView2/native visual acceptance or Android acceptance.",
+    "Node smoke test was unavailable because playwright is not installed in the candidate; no dependency was installed."
+  ],
+  "reference_repair": {
+    "retired": "G0-MATRIX-SURVEY-20261208",
+    "replacement": "docs/nexus-audit/evidence/genesis-f046-concept-fidelity.json",
+    "status_promoted": false
+  }
+}

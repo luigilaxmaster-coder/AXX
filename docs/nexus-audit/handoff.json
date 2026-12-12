@@ -2,9 +2,9 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-10T14:33:52+00:00",
-  "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 87, 'PARTIAL': 166, 'UNSUPPORTED': 3}. Referencias 66/88; 22 pendientes. No finalizado.",
+  "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 87, 'PARTIAL': 166, 'UNSUPPORTED': 3}. De 88 referencias originales, 64 resueltas y 24 pendientes de reparación/adjudicación (23 revisiones pendientes y el puntero obsoleto de K-016). No finalizado.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Continuar 22 referencias individualmente, brechas I-022 y F-010, aceptación nativa Guidance y capacidades Genesis. La captura nativa de Guidance está bloqueada por discordancia AX/imagen; no declarar cierre.",
+  "next_action": "Reparar el puntero obsoleto de K-016 usando el recibo existente tras verificarlo; luego cerrar las 23 referencias INDIVIDUAL_REVIEW_PENDING con evidencia individual. Continuar I-022, F-010 y aceptación nativa Guidance; su captura sigue bloqueada por discordancia AX/imagen. No reiniciar auditoría general.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -1259,15 +1259,15 @@
         "backend/tests/test_magic_pen_advanced_quality.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
         "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-MATURITY-COMPANION-20261208"
+        "NEXUS-MATURITY-COMPANION-20261208",
+        "docs/nexus-audit/evidence/genesis-f046-concept-fidelity.json"
       ],
       "dependencies": [],
-      "finding": "F-046 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
+      "finding": "El contrato de presentación marca cada paso como observed/documented/inferred/assumed; Magic Pen renderiza esas etiquetas y advierte que la escena conceptual no es simulación ni geometría exacta. Guidance preserva geometry=conceptual y measurements_verified=false. Prueba browser/UI actual 1/1 PASS con escena y diagrama anclados y reanudables; recibo genesis-f046-concept-fidelity.json.",
       "permission_boundary": "Explica concepto con diagrama o modelo si útil; distingue idealización y hechos.",
-      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
-      "next_step": "Preserve integration checks during packaged binary qualification.",
+      "gap": "La prueba usa Axx.html en Chromium/SwiftShader con plan sintético; no acredita aceptación de la instalación nativa ni calidad factual de un proveedor IA ante entradas no vistas.",
+      "next_step": "Mantener visibles fidelity y basis en cambios posteriores; completar la aceptación de WebView2 instalado en su gate nativo sin confundirla con este recibo.",
       "title": "Explicar conceptos",
       "group": "conocimiento_creacion"
     },

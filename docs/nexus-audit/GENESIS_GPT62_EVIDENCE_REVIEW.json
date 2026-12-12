@@ -12,7 +12,7 @@
       "PARTIAL": 166,
       "UNSUPPORTED": 3
     },
-    "individually_reviewed": 20,
+    "individually_reviewed": 21,
     "all_requirements_structurally_reviewed": 256,
     "verified_rows_with_unresolved_refs": 88,
     "verified_rows_without_resolvable_ref": [
@@ -33,14 +33,14 @@
       "NEXUS-CONNECTORS-54-20261208"
     ],
     "reference_review_complete": false,
-    "latest_code_checkpoint": "47a8f446b0ff07fe6742002580f1de00638b78a6",
+    "latest_code_checkpoint": "65b93f681718677ded174748569eaa3f9da78d06",
     "reference_review_progress": {
       "original_reference_rows": 88,
-      "adjudicated": 66,
-      "pending": 22
+      "adjudicated": 64,
+      "pending": 24
     },
     "reviewed_reference_repair": {
-      "adjudicated_rows": 47,
+      "adjudicated_rows": 64,
       "retired_broken_ref_occurrences": 67,
       "history_preserved": true,
       "static_gap_ref_is_not_functional_acceptance": true
@@ -1669,7 +1669,7 @@
       "original_acceptance": "Explica concepto con diagrama o modelo si útil; distingue idealización y hechos.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDIVIDUAL_BROWSER_UI_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-MATURITY-COMPANION-20261208"
@@ -1690,10 +1690,29 @@
         "backend/tests/test_cross_domain_workflows_ag.py",
         "backend/tests/test_magic_pen_advanced_quality.py"
       ],
-      "new_evidence": [],
+      "new_evidence": [
+        "docs/nexus-audit/evidence/genesis-f046-concept-fidelity.json"
+      ],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "INDIVIDUAL_REVIEW_COMPLETED",
+        "criterion": "Explica concepto con diagrama o modelo si útil; distingue idealización y hechos.",
+        "existing_code": [
+          "backend/presentation_plan.py",
+          "backend/guidance.py",
+          "1.AXX/scripts/magic-pen.js"
+        ],
+        "real_integration": "La presentación valida basis observado/documentado/inferido/supuesto, Magic Pen los muestra junto a cada paso y añade una advertencia visible de escena conceptual no exacta/no simulada; la guía declara geometría conceptual y medidas no verificadas. La ruta browser del Axx.html integra escena, diagrama, guía persistente y reanudación.",
+        "defective_reference": "G0-MATRIX-SURVEY-20261208 fue retirado y sustituido por recibo ligado a código y prueba consumer vigente.",
+        "available_evidence": [
+          "docs/nexus-audit/evidence/genesis-f046-concept-fidelity.json"
+        ],
+        "tests": [
+          "backend/tests/test_guidance.GuideSessionTests.test_system_chooses_camera_motion_and_explode_from_the_plan",
+          "backend/tests/test_guidance_ui.GuidanceUiTests.test_3d_steps_are_anchored_animated_and_resumable"
+        ],
+        "correct_status": "VERIFIED_INTEGRATION",
+        "status_reason": "El criterio de distinción factual/idealizada está aplicado al contrato y visible en la superficie del consumidor; la prueba browser no sustituye aceptación nativa instalada ni valida calidad generalizada del proveedor IA.",
+        "review_commit": "65b93f681718677ded174748569eaa3f9da78d06"
       }
     },
     {
