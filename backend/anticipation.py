@@ -48,6 +48,7 @@ MISSION_COMMANDS = {
     'axx.artifact.pdf': ('artifact_pdf', 'file_read', ('path',), ()),
     'axx.artifact.media': ('artifact_media', 'file_read', ('path',), ()),
     'axx.artifact.ocr': ('artifact_ocr', 'file_read', ('path',), ()),
+    'axx.artifact.xlsx': ('artifact_xlsx', 'file_read', ('path',), ()),
     'axx.artifact.write': ('file_artifact_writer', 'new_artifact', (), ('path',)),
     'axx.file.bundle': ('file_bundle', 'new_artifact', ('paths',), ('destination',)),
     'axx.office.excel.csv': ('office_excel_csv', 'private_office_copy', ('source',), ('destination',)),
@@ -588,8 +589,9 @@ class AnticipationService:
             reason += ' El contenido UTF-8 debe caber en max_file_bytes del perfil.'
         elif command_id == 'axx.file.bundle':
             reason += ' Con cuota de almacenamiento finita se exige max_output_bytes explícito y se reserva ese máximo lógico ejecutable.'
-        if command_id in ('axx.artifact.pdf', 'axx.artifact.media', 'axx.artifact.ocr'):
-            suffix = {'axx.artifact.pdf': '.pdf', 'axx.artifact.media': '.mp4', 'axx.artifact.ocr': '.png'}[command_id]
+        if command_id in ('axx.artifact.pdf', 'axx.artifact.media', 'axx.artifact.ocr', 'axx.artifact.xlsx'):
+            suffix = {'axx.artifact.pdf': '.pdf', 'axx.artifact.media': '.mp4', 'axx.artifact.ocr': '.png',
+                      'axx.artifact.xlsx': '.xlsx'}[command_id]
             verifier = self._verifier('artifact' + suffix)
             available, reason = available and verifier['available'], verifier['reason']
         elif category == 'private_office_copy':
@@ -1114,14 +1116,16 @@ class AnticipationService:
 
     def _verifier(self, path):
         suffix = Path(path).suffix.casefold()
-        kind = ('pdf' if suffix == '.pdf' else 'media' if suffix in ('.mp4', '.mkv', '.mov', '.avi', '.mp3', '.wav', '.flac', '.ogg', '.m4a')
+        kind = ('pdf' if suffix == '.pdf' else 'xlsx' if suffix == '.xlsx'
+                else 'media' if suffix in ('.mp4', '.mkv', '.mov', '.avi', '.mp3', '.wav', '.flac', '.ogg', '.m4a')
                 else 'ocr' if suffix in ('.png', '.jpg', '.jpeg') else 'hash')
         command_id = 'axx.file.sha256' if kind == 'hash' else 'axx.artifact.' + kind
         expected_tool = 'file_inspection' if kind == 'hash' else 'artifact_' + kind
         command, adapter = self.commands.commands.get(command_id) or {}, self.commands.adapters.get(command_id) or {}
         available = command.get('execution_enabled') is True and adapter.get('tool') == expected_tool and get_tool(expected_tool) is not None
         reason = 'Lectura local registrada; precondiciones y resultado se comprueban al ejecutar.'
-        scope = {'hash': 'integrity_only', 'pdf': 'pdf_structure_and_text_readability', 'media': 'media_metadata', 'ocr': 'image_ocr'}[kind]
+        scope = {'hash': 'integrity_only', 'pdf': 'pdf_structure_and_text_readability', 'media': 'media_metadata',
+                 'ocr': 'image_ocr', 'xlsx': 'ooxml_workbook_cells_formulas_and_number_formats'}[kind]
         if kind != 'hash' and not callable(getattr(self.commands.executor, 'result_filter', None)):
             available, reason = False, 'Falta el filtro de privacidad del journal; no se conservará texto por una ruta alternativa.'
         if kind == 'pdf':
@@ -1147,7 +1151,7 @@ class AnticipationService:
                 self.verifier_cache['ocr'] = cached
             if not cached[1]:
                 available, reason = False, 'Faltan el lector OCR o sus modelos locales verificados; no se instalarán automáticamente.'
-        if suffix in ('.docx', '.xlsx', '.pptx'):
+        if suffix in ('.docx', '.pptx'):
             reason = 'No hay inspector de formato de solo lectura registrado; esta comprobación acredita únicamente integridad.'
         return {'command_id': command_id, 'available': available, 'verification_scope': scope,
                 'version': str(getattr(get_tool(expected_tool), 'version', 'unknown')),
@@ -1171,7 +1175,8 @@ class AnticipationService:
             if not row:
                 return output, evidence, error
             scope = row[0]
-        content_keys = {'text', 'text_excerpt', 'content', 'transcript', 'lines', 'full_text', 'page_text', 'ocr_text'}
+        content_keys = {'text', 'text_excerpt', 'content', 'transcript', 'lines', 'full_text', 'page_text',
+                        'ocr_text', 'value', 'formula'}
         def metadata(value):
             if isinstance(value, dict):
                 result = {key: metadata(child) for key, child in value.items() if key.casefold() not in content_keys}

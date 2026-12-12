@@ -2,9 +2,10 @@ import hashlib
 import tempfile
 import threading
 import unittest
+import zipfile
 from pathlib import Path
 
-from backend.actions.artifact_verification import ArtifactInspectTool, inspect_pdf, run_inspector
+from backend.actions.artifact_verification import ArtifactInspectTool, inspect_pdf, inspect_xlsx, run_inspector
 from backend.actions.executor import ActionExecutor
 from backend.commands import ApprovalRequired, CommandService
 
@@ -24,6 +25,31 @@ class ArtifactVerificationTests(unittest.TestCase):
         target = self.root / name
         with target.open('wb') as stream:
             writer.write(stream)
+        return target
+
+    def xlsx(self, name='workbook.xlsx'):
+        target = self.root / name
+        parts = {
+            '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+            'xl/workbook.xml': ('<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+                '<sheet name="Costs" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+            'xl/_rels/workbook.xml.rels': ('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                '<Relationship Id="rId1" Target="worksheets/sheet1.xml" '
+                'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"/></Relationships>'),
+            'xl/styles.xml': ('<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                '<numFmts count="1"><numFmt numFmtId="164" formatCode="0.00 &quot;kg&quot;"/></numFmts>'
+                '<cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="164"/></cellXfs></styleSheet>'),
+            'xl/worksheets/sheet1.xml': ('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                '<dimension ref="A1:B2"/><sheetData><row r="1">'
+                '<c r="A1" t="inlineStr"><is><t>Weight</t></is></c>'
+                '<c r="B1" t="inlineStr"><is><t>Total</t></is></c></row><row r="2">'
+                '<c r="A2" s="1"><v>2.5</v></c><c r="B2"><f>SUM(A2:A2)</f><v>2.5</v></c>'
+                '</row></sheetData></worksheet>'),
+        }
+        with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as package:
+            for path, content in parts.items():
+                package.writestr(path, content)
         return target
 
     def test_pdf_dimensions_hash_and_worker(self):
@@ -89,6 +115,45 @@ class ArtifactVerificationTests(unittest.TestCase):
             self.assertTrue(outside_read['requires_approval'])
             with self.assertRaises(ApprovalRequired):
                 commands.execute('outside-read')
+
+    def test_xlsx_worker_preserves_cells_formulas_units_and_command_receipt(self):
+        workspace = self.root / 'artifacts'
+        workspace.mkdir()
+        selected = self.xlsx().replace(workspace / 'approved.xlsx')
+        with ActionExecutor(self.root / 'xlsx-state.db', workspace) as executor:
+            commands = CommandService(executor)
+            self.addCleanup(commands.close)
+            prepared = commands.prepare('axx.artifact.xlsx', {'path': str(selected)}, operation_id='xlsx-read')
+            self.assertTrue(prepared['requires_approval'])
+            with self.assertRaises(ApprovalRequired):
+                commands.execute('xlsx-read')
+            result = commands.execute('xlsx-read', approved=True)
+            self.assertEqual(result['state'], 'succeeded', result)
+            self.assertTrue(result['postconditions_passed'])
+            self.assertEqual(result['output']['sheet_count'], 1)
+            self.assertEqual(result['output']['formula_count'], 1)
+            cells = result['output']['sheets'][0]['cells']
+            weight = next(cell for cell in cells if cell['cell'] == 'A2')
+            total = next(cell for cell in cells if cell['cell'] == 'B2')
+            self.assertEqual(weight['number_format'], '0.00 "kg"')
+            self.assertEqual(total['formula'], 'SUM(A2:A2)')
+            self.assertEqual(total['value'], '2.5')
+            self.assertFalse(result['output']['formulas_evaluated'])
+            self.assertEqual(result['evidence']['verification'], 'ooxml_structure_cells_formulas_and_number_formats')
+            self.assertEqual(result['output']['sha256'], executor.get_operation(
+                'cmd-' + hashlib.sha256(b'xlsx-read').hexdigest())['output']['sha256'])
+
+    def test_xlsx_rejects_relationship_path_traversal(self):
+        source = self.xlsx()
+        target = self.root / 'traversal.xlsx'
+        with zipfile.ZipFile(source) as original, zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as forged:
+            for item in original.infolist():
+                content = original.read(item.filename)
+                if item.filename == 'xl/_rels/workbook.xml.rels':
+                    content = content.replace(b'worksheets/sheet1.xml', b'worksheets/../worksheets/sheet1.xml')
+                forged.writestr(item.filename, content)
+        with self.assertRaisesRegex(ValueError, 'relación no permitida'):
+            inspect_xlsx(str(target))
 
 
 if __name__ == '__main__':

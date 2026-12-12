@@ -6,16 +6,28 @@ import io
 import json
 import math
 import os
+import posixpath
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import threading
 import time
+import xml.etree.ElementTree as ET
+import zipfile
 
 from .file_inspection import hash_file, validate_path
 
 MAX_PDF_BYTES = 40 * 1024 * 1024
+MAX_XLSX_BYTES = 40 * 1024 * 1024
+MAX_XLSX_UNCOMPRESSED = 32 * 1024 * 1024
+MAX_XLSX_PREVIEW_CELLS = 160
+BUILTIN_XLSX_FORMATS = {0: 'General', 1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00',
+                        9: '0%', 10: '0.00%', 14: 'mm-dd-yy', 20: 'h:mm',
+                        21: 'h:mm:ss', 22: 'm/d/yy h:mm'}
+XLSX_NS = {'s': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main',
+           'r': 'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+           'p': 'http://schemas.openxmlformats.org/package/2006/relationships'}
 
 
 def inspect_pdf(raw):
@@ -77,9 +89,124 @@ def inspect_media(raw):
             'full_decode_verified': False}
 
 
+def _xlsx_xml(package, name, *, limit=8 * 1024 * 1024):
+    data = package.read(name)
+    upper = data.upper()
+    if len(data) > limit or b'<!DOCTYPE' in upper or b'<!ENTITY' in upper:
+        raise ValueError('XML XLSX excede el límite o contiene declaraciones no admitidas')
+    return ET.fromstring(data)
+
+
+def inspect_xlsx(raw):
+    """Read bounded OOXML structure; preserve formulas and formats without evaluating formulas."""
+    path = validate_path(raw)
+    if path.suffix.casefold() != '.xlsx' or path.stat().st_size > MAX_XLSX_BYTES:
+        raise ValueError('Selecciona un XLSX local de hasta 40 MiB')
+    before = hash_file(str(path), threading.Event())
+    sheets, total_cells, total_formulas = [], 0, 0
+    with zipfile.ZipFile(path) as package:
+        infos = package.infolist()
+        names = [row.filename for row in infos]
+        active_parts = ('xl/vbaProject.bin', 'xl/embeddings/', 'xl/activeX/', 'xl/externalLinks/')
+        if (len(infos) > 1000 or len(set(names)) != len(names)
+                or sum(row.file_size for row in infos) > MAX_XLSX_UNCOMPRESSED
+                or any(name.startswith(active_parts) for name in names)
+                or any(name.startswith(('/', '\\')) or '\\' in name
+                       or any(part in ('.', '..') for part in name.split('/')) for name in names)):
+            raise ValueError('Paquete XLSX excede límites o contiene rutas no válidas')
+        if not {'xl/workbook.xml', 'xl/_rels/workbook.xml.rels'}.issubset(set(names)):
+            raise ValueError('Falta estructura XLSX requerida')
+        workbook = _xlsx_xml(package, 'xl/workbook.xml')
+        relationships = _xlsx_xml(package, 'xl/_rels/workbook.xml.rels')
+        if any(row.attrib.get('TargetMode') == 'External'
+               for row in relationships.findall('p:Relationship', XLSX_NS)):
+            raise ValueError('Relaciones externas de XLSX no admitidas')
+        targets = {row.attrib.get('Id'): row.attrib.get('Target', '')
+                   for row in relationships.findall('p:Relationship', XLSX_NS)}
+        strings = []
+        if 'xl/sharedStrings.xml' in names:
+            shared = _xlsx_xml(package, 'xl/sharedStrings.xml', limit=MAX_XLSX_UNCOMPRESSED)
+            strings = [''.join(item.itertext()) for item in shared.findall('s:si', XLSX_NS)]
+            if len(strings) > 20000 or any(len(value) > 8192 for value in strings):
+                raise ValueError('Tabla XLSX de texto compartido excede límites')
+        formats, style_indexes = {}, []
+        if 'xl/styles.xml' in names:
+            style = _xlsx_xml(package, 'xl/styles.xml')
+            formats = {int(row.attrib['numFmtId']): row.attrib.get('formatCode', '')
+                       for row in style.findall('s:numFmts/s:numFmt', XLSX_NS)}
+            if any(len(value) > 256 for value in formats.values()):
+                raise ValueError('Formato de celda XLSX demasiado extenso')
+            xfs = style.findall('s:cellXfs/s:xf', XLSX_NS)
+            if len(xfs) > 4096:
+                raise ValueError('Demasiados formatos XLSX')
+            style_indexes = [int(row.attrib.get('numFmtId', '0')) for row in xfs]
+        declared = workbook.findall('s:sheets/s:sheet', XLSX_NS)
+        if not 1 <= len(declared) <= 50:
+            raise ValueError('El libro debe contener de 1 a 50 hojas')
+        for sheet in declared:
+            name = sheet.attrib.get('name', '')
+            rel_id = sheet.attrib.get('{' + XLSX_NS['r'] + '}id')
+            target = targets.get(rel_id, '')
+            if '\\' in target or any(part == '..' for part in target.split('/')):
+                raise ValueError('La hoja XLSX contiene una ruta de relación no permitida')
+            target = posixpath.normpath(target.lstrip('/') if target.startswith('/') else posixpath.join('xl', target))
+            if (not name or len(name) > 128 or not target.startswith('xl/worksheets/') or target not in names):
+                raise ValueError('Referencia de hoja XLSX ausente o fuera de worksheets')
+            root = _xlsx_xml(package, target)
+            dimension = root.find('s:dimension', XLSX_NS)
+            cells = root.findall('s:sheetData/s:row/s:c', XLSX_NS)
+            total_cells += len(cells)
+            if total_cells > 20000:
+                raise ValueError('El libro supera 20000 celdas')
+            preview, formulas = [], 0
+            for cell in cells:
+                value = cell.findtext('s:v', '', XLSX_NS)
+                kind = cell.attrib.get('t', 'n')
+                if kind == 's':
+                    index = int(value)
+                    if not 0 <= index < len(strings):
+                        raise ValueError('Índice XLSX de texto compartido inválido')
+                    value = strings[index]
+                elif kind == 'inlineStr':
+                    inline = cell.find('s:is', XLSX_NS)
+                    value = ''.join(inline.itertext()) if inline is not None else ''
+                elif kind == 'b':
+                    value = value == '1'
+                elif kind not in ('n', 'str', 'e'):
+                    raise ValueError('Tipo de celda XLSX no admitido')
+                formula = cell.findtext('s:f', None, XLSX_NS)
+                if formula is not None:
+                    if len(formula) > 512:
+                        raise ValueError('Fórmula XLSX supera el límite de inspección')
+                    formulas += 1
+                style_id = int(cell.attrib.get('s', '0'))
+                if style_id >= len(style_indexes) and style_id != 0:
+                    raise ValueError('Índice XLSX de formato inválido')
+                num_fmt = style_indexes[style_id] if style_indexes else 0
+                record = {'cell': cell.attrib.get('r', ''), 'type': kind, 'value': value,
+                          'formula': formula, 'number_format_id': num_fmt,
+                          'number_format': formats.get(num_fmt, BUILTIN_XLSX_FORMATS.get(num_fmt))}
+                if not record['cell'] or len(record['cell']) > 32 or len(str(value)) > 256:
+                    raise ValueError('Celda XLSX inválida o demasiado grande')
+                if len(preview) < min(20, MAX_XLSX_PREVIEW_CELLS - sum(len(item['cells']) for item in sheets)):
+                    preview.append(record)
+            total_formulas += formulas
+            sheets.append({'name': name, 'state': sheet.attrib.get('state', 'visible'),
+                'range': dimension.attrib.get('ref') if dimension is not None else None,
+                'cell_count': len(cells), 'formula_count': formulas, 'cells': preview,
+                'preview_truncated': len(cells) > len(preview)})
+    after = hash_file(str(path), threading.Event())
+    if after != before:
+        raise ValueError('El XLSX cambió durante la inspección')
+    return {**after, 'sheet_count': len(sheets), 'cell_count': total_cells,
+        'formula_count': total_formulas, 'sheets': sheets,
+        'verification': 'ooxml_structure_cells_formulas_and_number_formats',
+        'formulas_evaluated': False, 'semantic_accuracy_verified': False}
+
+
 def run_inspector(kind, path, cancelled=None):
     from backend.inference.process_manager import spawn_managed_process, terminate_process_tree
-    if kind not in ('pdf', 'media', 'ifc', 'ocr'):
+    if kind not in ('pdf', 'media', 'ifc', 'ocr', 'xlsx'):
         raise ValueError('Inspección no registrada')
     cancelled = cancelled or threading.Event()
     validate_path(path)
@@ -127,7 +254,7 @@ class ArtifactInspectTool:
     version = '1.0.0'
 
     def __init__(self, kind):
-        if kind not in ('pdf', 'media', 'ocr'):
+        if kind not in ('pdf', 'media', 'ocr', 'xlsx'):
             raise ValueError('Inspección no registrada')
         self.kind, self.name = kind, 'artifact_' + kind
         self.description = 'Inspect a selected local ' + kind + ' and return bounded evidence'
@@ -178,11 +305,12 @@ class ArtifactInspectTool:
 def worker_main():
     try:
         request = json.loads(sys.stdin.buffer.read(4097))
-        if set(request) != {'kind', 'path'} or request['kind'] not in ('pdf', 'media', 'ifc', 'ocr'):
+        if set(request) != {'kind', 'path'} or request['kind'] not in ('pdf', 'media', 'ifc', 'ocr', 'xlsx'):
             raise ValueError('Solicitud de inspector inválida')
         from .ifc_inventory import inspect_ifc
         from .local_ocr import inspect_ocr
-        output = {'pdf': inspect_pdf, 'media': inspect_media, 'ifc': inspect_ifc, 'ocr': inspect_ocr}[request['kind']](request['path'])
+        output = {'pdf': inspect_pdf, 'media': inspect_media, 'ifc': inspect_ifc, 'ocr': inspect_ocr,
+                  'xlsx': inspect_xlsx}[request['kind']](request['path'])
         result = {'success': True, 'output': output}
     except Exception as exc:
         result = {'success': False, 'error': str(exc)[:600]}

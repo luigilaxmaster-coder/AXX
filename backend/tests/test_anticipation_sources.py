@@ -299,16 +299,40 @@ class AnticipationSourceTests(unittest.TestCase):
         self.assertEqual(self.executor.list_operations(), [])
 
     def test_format_verifiers_are_available_only_with_existing_engines_and_retention_hook(self):
-        for extension in ('docx', 'xlsx', 'pptx', 'unknown'):
+        for extension in ('docx', 'pptx', 'unknown'):
             descriptor = self.service._verifier('file.' + extension)
             self.assertEqual(descriptor['command_id'], 'axx.file.sha256')
             self.assertEqual(descriptor['verification_scope'], 'integrity_only')
             self.assertFalse(descriptor['semantic_verified'])
+        workbook = self.service._verifier('file.xlsx')
+        self.assertEqual(workbook['command_id'], 'axx.artifact.xlsx')
+        self.assertEqual(workbook['verification_scope'], 'ooxml_workbook_cells_formulas_and_number_formats')
+        self.assertTrue(workbook['available'])
         with patch('backend.anticipation.shutil.which', return_value=None):
             self.assertFalse(self.service._verifier('file.mp4')['available'])
         self.executor.result_filter = None
         self.assertFalse(self.service._verifier('file.pdf')['available'])
         self.assertFalse(self.service._verifier('file.png')['available'])
+        self.assertFalse(self.service._verifier('file.xlsx')['available'])
+
+    def test_xlsx_values_and_formulas_are_removed_from_retained_operation_output(self):
+        action_id = 'xlsx-private-retention'
+        with self.service.db:
+            self.service.db.execute('INSERT INTO anticipation_privacy VALUES(?,?,?)',
+                (action_id, 'ooxml_workbook_cells_formulas_and_number_formats', time.time()))
+        output = {'sheets': [{'name': 'Accounts', 'cells': [
+            {'cell': 'A1', 'value': 'PRIVATE_PAYROLL', 'formula': None, 'number_format': None},
+            {'cell': 'B1', 'value': '45000', 'formula': 'SUM(A2:A9)', 'number_format': '$#,##0'},
+        ]}]}
+        filtered, evidence, error = self.service.filter_result(action_id, output, {})
+        serialized = json.dumps({'output': filtered, 'evidence': evidence}, ensure_ascii=False)
+        self.assertNotIn('PRIVATE_PAYROLL', serialized)
+        self.assertNotIn('45000', serialized)
+        self.assertNotIn('SUM(A2:A9)', serialized)
+        self.assertEqual(filtered['sheets'][0]['cells'][0]['cell'], 'A1')
+        self.assertFalse(filtered['raw_content_retained'])
+        self.assertFalse(filtered['provider_sent'])
+        self.assertIsNone(error)
 
     def pdf(self, path):
         try:

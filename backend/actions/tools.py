@@ -650,7 +650,7 @@ TOOL_REGISTRY: dict[str, BaseTool] = {
     WindowObservationTool.name: WindowObservationTool(),
     ExcelCsvTool.name: ExcelCsvTool(),
     **{('browser_' + kind): BrowserBridgeTool(kind) for kind in ('tabs', 'inspect', 'navigate')},
-    **{('artifact_' + kind): ArtifactInspectTool(kind) for kind in ('pdf', 'media', 'ocr')},
+    **{('artifact_' + kind): ArtifactInspectTool(kind) for kind in ('pdf', 'media', 'ocr', 'xlsx')},
     **{('obs_' + kind): ObsTool(kind) for kind in ('observe', 'control')},
     FileBundleTool.name: FileBundleTool(),
     FindFilesTool.name: FindFilesTool(),

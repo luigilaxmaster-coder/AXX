@@ -80,10 +80,11 @@ ADAPTERS['axx.ifc.inventory.csv'] = adapter('Inventariar IFC a CSV', 'ifc_invent
     {'source': {'type': 'string', 'required': True, 'maxLength': 240},
      'destination': {'type': 'string', 'required': True, 'maxLength': 180}},
     'IFC local de hasta 40 MiB/500 elementos. Conserva GUID y unidad declarada; CSV nuevo con Count para Excel. No calcula cantidades geométricas ni valida un modelo CAD anfitrión.')
-for kind in ('pdf', 'media', 'ocr'):
+for kind in ('pdf', 'media', 'ocr', 'xlsx'):
     ADAPTERS['axx.artifact.' + kind] = adapter('Comprobar archivo ' + kind, 'artifact_' + kind, 'local_file_read',
         {'path': {'type': 'string', 'required': True, 'maxLength': 240}},
-        'Inspección local acotada con hash. PDF: páginas, dimensiones y texto; multimedia: duración y pistas ffprobe. No acredita render visual ni decodificación completa.')
+        ('Inspección local acotada con hash. XLSX: hojas, celdas, fórmulas y formatos numéricos; no ejecuta ni recalcula fórmulas. '
+         'PDF: páginas, dimensiones y texto; multimedia: duración y pistas ffprobe. No acredita render visual ni decodificación completa.'))
 ADAPTERS['axx.process.run'] = adapter('Ejecutar proceso explícito', 'process_run', 'system_command',
     {name: dict(schema, required=name in PROCESS_PARAMETERS['required']) for name, schema in PROCESS_PARAMETERS['properties'].items()},
     'Sólo para una petición explícita de terminal: ejecutable .exe y argumentos literales revisados. Controla su árbol propio y verifica salida y artefacto nuevo opcional; código cero no demuestra el efecto.')
