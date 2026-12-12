@@ -1,0 +1,7 @@
+Command: python -m unittest backend.tests.test_nexus_data_consumer backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards -q
+Working directory: C:\Users\luigi\Desktop\axx2-nexus-convergence
+Source commit: bf4dafaede465362fc5a683c4a3947fd74817ce9
+Result: Ran 33 tests in 37.290s; OK; failures=0; errors=0.
+Captured tool output also reported: "Due observer deferred (RuntimeError)" and "Result retention filter failed (ValueError); raw output was discarded". Test runner still exited successfully; retain these warnings for follow-up if the expected observer/runtime warnings recur.
+Scope: Nexus mobile.deliver through CommandService and ActionExecutor, durable gateway receipt readback, recipient receipt completion, and no redispatch after the recipient receipt.
+Limitations: synthetic paired-device fixture only; no native or physical companion acceptance. Receipt verifies durable queue state, while family remains waiting_recipient until Mobile Gateway receives the phone's SHA-256 receipt.

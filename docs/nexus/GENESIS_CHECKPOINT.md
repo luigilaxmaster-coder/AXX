@@ -430,3 +430,9 @@
 - Commits `b414098` / `75f762a`; recibo [genesis-connector-authority.json](../nexus-audit/evidence/genesis-connector-authority.json). `connect.action` usa `axx.connector.execute` → CommandService → ActionExecutor y el ID de operación como clave idempotente del registro existente de 54 conectores.
 - **36/36 PASS**, log `build/nexus-gpt62/connector-authority-final.log` SHA-256 `9ca2d1e17f749e62aa4156634f4ba75aa955c14f460d3448148b3e39b5332aa1`. Prueba determinista revoca durante el handler: resultado `UNKNOWN` en journals y plan; una sola invocación. Divergencia del recibo tampoco redispatcha.
 - Alcance verificado: readback del recibo idempotente del catálogo y flag `verified` devuelto por conector; no es readback nuevo del estado remoto. I-022 sigue `PARTIAL`; balance 87/166/3, referencias 66 adjudicadas y 22 pendientes. Goal ACTIVE.
+
+## Mobile Gateway delivery through common command authority — 12 de diciembre de 2026
+
+- Commit `bf4dafaede465362fc5a683c4a3947fd74817ce9`; recibo [genesis-mobile-command-authority.json](../nexus-audit/evidence/genesis-mobile-command-authority.json). `mobile.deliver` now uses `axx.mobile.transfer.queue` → CommandService → ActionExecutor → Mobile Gateway; workspace confinement, device grant/root checks and durable transfer identity are enforced. Independent ActionExecutor readback confirms the persisted queue; Nexus remains `waiting_recipient` until the phone's SHA-256 receipt is observed.
+- **33/33 PASS**, log `build/nexus-gpt62/mobile-command-authority.log`, SHA-256 `b2e94c0cb82aa8cb13569970cca7c87e3ba35ffc77c99a551614fb89ece397bc`. Test confirms common journals and no duplicate dispatch after recipient acknowledgement. The run logged two warnings, preserved in the receipt; it exited successfully.
+- I-022 remains `PARTIAL`: other effectful routes, remote-state readback and native/physical acceptance remain open. Genesis stays `87/166/3`; evidence references stay `66/88`, 22 pending. Goal ACTIVE.

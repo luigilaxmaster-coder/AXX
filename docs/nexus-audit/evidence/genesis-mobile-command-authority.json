@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "unit": "GENESIS-MOBILE-COMMAND-AUTHORITY",
+  "source_commit": "bf4dafaede465362fc5a683c4a3947fd74817ce9",
+  "requirements": ["I-022"],
+  "result": "PASS_SCOPED",
+  "implementation": {
+    "plan_family": "mobile.deliver",
+    "command": "axx.mobile.transfer.queue",
+    "authority_path": ["NexusCognitiveRuntime", "CommandService", "ActionExecutor", "MobileDeliveryTool", "Mobile Gateway FileTransfer"],
+    "approval": "Nexus sensitive-step approval and context-bound CommandService admission",
+    "artifact_scope": "strictly resolved regular file inside ActionExecutor.workspace_root; Mobile Gateway independently enforces device files.read grant, configured root, and source fingerprint",
+    "verification": "ActionExecutor independently reads the encrypted persisted transfer record and matches device, direction, source, and size; Gateway produces SHA-256 during staging; Nexus reports completed only after the paired phone receipt is persisted",
+    "replay": "deterministic transfer ID and common operation journal; completed plan replay reads the existing transfer and does not queue a second transfer",
+    "uncertainty": "Executor interruption remains UNKNOWN; do not dispatch a second transfer. Reconcile the existing transfer record and recipient receipt."
+  },
+  "tests": {
+    "command": "python -m unittest backend.tests.test_nexus_data_consumer backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards -q",
+    "passed": 33,
+    "failed": 0,
+    "errors": 0,
+    "log": "docs/nexus-audit/evidence/genesis-mobile-command-authority.log",
+    "log_sha256": "b2e94c0cb82aa8cb13569970cca7c87e3ba35ffc77c99a551614fb89ece397bc",
+    "assertions": ["transfer waits for an actual scoped recipient receipt", "common command and action journals both record verified queue admission", "a second plan execution after receipt does not invoke the queue tool again"]
+  },
+  "limitations": [
+    "A paired-device fixture exercised the real local transfer store and receipt path; no physical Android companion or native UI acceptance was performed.",
+    "Queue persistence is not equivalent to device delivery. Mobile delivery stays PARTIAL until the recipient receipt is observed.",
+    "I-022 remains PARTIAL because other Nexus effects and external-state verifiers remain open. No requirement or reference-review count was promoted."
+  ],
+  "baseline": {
+    "verified_integration": 87,
+    "partial": 166,
+    "unsupported": 3,
+    "evidence_references_reviewed": 66,
+    "evidence_references_pending": 22
+  }
+}

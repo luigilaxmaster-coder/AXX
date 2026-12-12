@@ -2,9 +2,9 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-10T14:33:52+00:00",
-  "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 87, 'PARTIAL': 166, 'UNSUPPORTED': 3}. Referencias 63/88; 25 pendientes. No finalizado.",
+  "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 87, 'PARTIAL': 166, 'UNSUPPORTED': 3}. Referencias 66/88; 22 pendientes. No finalizado.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Continuar 25 referencias individualmente, demás brechas I-022, F-010, aceptación nativa Guidance y capacidades Genesis. No declarar cierre.",
+  "next_action": "Continuar 22 referencias individualmente, brechas I-022 y F-010, aceptación nativa Guidance y capacidades Genesis. No declarar cierre.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -5554,7 +5554,10 @@
         "backend/actions/document_spec.py",
         "backend/actions/tools.py#FileArtifactTool",
         "backend/commands.py#axx.document.create",
-        "backend/connect/chat_tools.py#axx_nexus_plan_and_run"
+        "backend/connect/chat_tools.py#axx_nexus_plan_and_run",
+        "backend/actions/mobile_delivery.py#MobileDeliveryTool",
+        "backend/commands.py#axx.mobile.transfer.queue",
+        "backend/agents/nexus_runtime.py#mobile.deliver"
       ],
       "test_refs": [
         "backend/tests/test_unified_execution.py",
@@ -5565,7 +5568,8 @@
         "backend/tests/test_internal_closure_step5.py#test_i022_single_authority_action_execution_and_no_bypass",
         "backend/tests/test_document_command_authority.py",
         "backend/tests/test_nexus_cognitive_runtime.py#test_model_cannot_approve_its_own_nexus_document_steps",
-        "backend/tests/test_nexus_document_admission.py"
+        "backend/tests/test_nexus_document_admission.py",
+        "backend/tests/test_nexus_data_consumer.py#test_mobile_delivery_waits_for_real_scoped_transfer_receipt"
       ],
       "evidence_refs": [
         "G01-CORE",
@@ -5583,13 +5587,14 @@
         "GENESIS-NEXUS-DOCUMENT-ADMISSION",
         "GENESIS-DOCUMENT-UNIFIED-REGRESSION",
         "GENESIS-NEXUS-CAUSAL-CONSUMERS",
-        "GENESIS-LOCAL-REMINDER-CAPABILITY"
+        "GENESIS-LOCAL-REMINDER-CAPABILITY",
+        "docs/nexus-audit/evidence/genesis-mobile-command-authority.json"
       ],
       "dependencies": [],
-      "finding": "Documentos y todos los command:* de Nexus validan propietario/revisión/contexto en admisión SQL común; recordatorios usan el mismo CommandService/ActionExecutor y EventHub. No se declara autoridad total: conectores, Creative Studio y otros caminos directos siguen pendientes de convergencia.",
+      "finding": "Documentos, Creative Studio, Knowledge Fabric, rutinas, conectores y mobile.deliver tienen rutas individuales hacia CommandService/ActionExecutor con admisión de contexto y recibos; la autoridad global no se declara mientras otras familias de efectos y verificadores remotos sigan pendientes.",
       "permission_boundary": "El adaptador opera tras admisión y las postcondiciones se comprueban por separado.",
-      "gap": "Admisión de Acts y executor común conservan pruebas previas. Nexus doc.studio crea un archivo con CommandService presente sin llamar prepare ni execute. Sus efectos directos no están en el mismo journal/fencing y postcondiciones independientes.",
-      "next_step": "Adaptar los efectos de documentos al CommandService/ActionExecutor existente, enlazando contexto, cancelación, postcondición y UNKNOWN. Auditar las demás familias con escrituras directas.",
+      "gap": "Persisten otros dispatchers Nexus con efectos directos o verificación incompleta. Para mobile.deliver, el recibo común demuestra solo cola duradera; la entrega requiere la confirmación SHA-256 real del dispositivo.",
+      "next_step": "Converger y probar cada dispatcher con efecto restante, reconciliación sin redispatch y verificación externa cuando aplique.",
       "title": "ActionExecutor / Verification",
       "group": "infraestructura"
     },

@@ -5671,9 +5671,9 @@
         "backend/agents/nexus_runtime.py#creative.studio"
       ],
       "existing_integration": "Nexus CSV/approved artifact reads, Time Machine, document creation, Creative Studio, Knowledge Fabric entity/document mutations, autonomous routine registration and connect.action connector calls route effectful dispatch through CommandService/ActionExecutor; connector catalog retains its own idempotency receipts.",
-      "demonstrated_behavior": "Connector operations require Nexus approval, use the ActionExecutor operation id as registry idempotency key, and read back the persisted registry receipt. Mid-flight revocation yields UNKNOWN in action/command/plan journals without redispatch; outer plan summary now propagates UNKNOWN rather than reporting completed.",
-      "functional_gap": "A connector registry receipt is not a fresh remote-state readback. Remaining connector workflows and other effectful families still need individual verification, cancellation/revocation tests and UNKNOWN reconciliation.",
-      "pending_test": "Add remote-state readback where a connector contract supports it; continue individual audits of remaining direct Nexus effectful dispatchers.",
+      "demonstrated_behavior": "Documentos, Creative Studio, Knowledge Fabric, rutinas, conectores y mobile.deliver tienen rutas comunes verificadas individualmente; la cola móvil no equivale a recepción.",
+      "functional_gap": "Otras familias Nexus con efectos directos y verificación externa incompleta aún requieren convergencia; el recibo móvil espera confirmación real del teléfono.",
+      "pending_test": "Integrar y verificar dispatchers restantes; comprobar reconciliación UNKNOWN sin repetir efectos y recibir aceptación nativa/companion donde corresponda.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
@@ -5706,7 +5706,8 @@
         "docs/nexus-audit/evidence/genesis-knowledge-entity-authority.json",
         "docs/nexus-audit/evidence/genesis-knowledge-fabric-authority.json",
         "docs/nexus-audit/evidence/genesis-routine-authority.json",
-        "docs/nexus-audit/evidence/genesis-connector-authority.json"
+        "docs/nexus-audit/evidence/genesis-connector-authority.json",
+        "docs/nexus-audit/evidence/genesis-mobile-command-authority.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",

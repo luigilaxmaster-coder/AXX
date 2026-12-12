@@ -4,7 +4,7 @@
   "requirements": "docs/nexus-audit/handoff.json",
   "checkpoint": {
     "path": "docs/nexus/GENESIS_CHECKPOINT.md",
-    "head": "75f762ae75e13c8d3b380aa2eec917315f430374",
+    "head": "bf4dafaede465362fc5a683c4a3947fd74817ce9",
     "goal_state": "ACTIVE",
     "requirements_counts": {
       "VERIFIED_INTEGRATION": 87,
@@ -1260,6 +1260,17 @@
       "evidence": "docs/nexus-audit/evidence/genesis-connector-authority.json",
       "tests": 36,
       "next": "Add supported remote state readback where contracts allow; continue remaining I-022 direct-effect audit."
+    },
+    {
+      "id": "G1-MOBILE-DELIVERY-COMMON-AUTHORITY",
+      "state": "DONE_SCOPED",
+      "commit": "bf4dafaede465362fc5a683c4a3947fd74817ce9",
+      "requirements": [
+        "I-022"
+      ],
+      "evidence": "docs/nexus-audit/evidence/genesis-mobile-command-authority.json",
+      "tests": 33,
+      "next": "Continue remaining I-022 dispatchers, the 22 evidence-reference rows, F-010 and native Guidance acceptance."
     }
   ],
   "final_closure_summary": {

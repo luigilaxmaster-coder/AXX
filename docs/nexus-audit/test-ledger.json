@@ -2790,6 +2790,28 @@
         "A connector idempotency receipt does not independently prove the final state of a remote service.",
         "No promotions to requirement counts or evidence-reference review; no native or physical acceptance."
       ]
+    },
+    {
+      "id": "GENESIS-MOBILE-COMMAND-AUTHORITY",
+      "command": "python -m unittest backend.tests.test_nexus_data_consumer backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards -q",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "bf4dafaede465362fc5a683c4a3947fd74817ce9",
+      "level": "SOURCE_AND_SYNTHETIC_PAIRED_DEVICE",
+      "status": "PASS",
+      "counts": {
+        "ran": 33,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "log": "docs/nexus-audit/evidence/genesis-mobile-command-authority.log",
+      "log_sha256": "b2e94c0cb82aa8cb13569970cca7c87e3ba35ffc77c99a551614fb89ece397bc",
+      "limitations": [
+        "Synthetic paired-device fixture only; no native or physical companion acceptance.",
+        "Transfer journal verifies durable queue, not recipient delivery. Nexus remains waiting_recipient until receipt is read back.",
+        "Two test-runner warnings were preserved in the log; test process exited successfully.",
+        "I-022 remains PARTIAL; no requirements or reference-review counts promoted."
+      ]
     }
   ]
 }
