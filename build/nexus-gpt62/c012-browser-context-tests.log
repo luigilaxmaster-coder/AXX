@@ -1,0 +1,21 @@
+test_cancel_before_observation_does_not_contact_browser (backend.tests.test_browser_bridge.BrowserBridgeContracts.test_cancel_before_observation_does_not_contact_browser) ... ok
+test_inventory_rejects_advertised_remote_or_different_target_socket (backend.tests.test_browser_bridge.BrowserBridgeContracts.test_inventory_rejects_advertised_remote_or_different_target_socket) ... ok
+test_model_cannot_supply_endpoint_or_executable_page_url (backend.tests.test_browser_bridge.BrowserBridgeContracts.test_model_cannot_supply_endpoint_or_executable_page_url) ... ok
+test_session_tab_and_url_changes_prevent_socket_connection (backend.tests.test_browser_bridge.BrowserBridgeContracts.test_session_tab_and_url_changes_prevent_socket_connection) ... ok
+test_stale_document_never_dispatches_navigation (backend.tests.test_browser_bridge.BrowserBridgeContracts.test_stale_document_never_dispatches_navigation) ... ok
+test_timeout_after_navigation_stays_uncertain (backend.tests.test_browser_bridge.BrowserBridgeContracts.test_timeout_after_navigation_stays_uncertain) ... ok
+test_unconfigured_and_remote_endpoints_are_not_connected (backend.tests.test_browser_bridge.BrowserBridgeContracts.test_unconfigured_and_remote_endpoints_are_not_connected) ... ok
+test_real_isolated_browser_observation_navigation_and_redirect (backend.tests.test_browser_bridge.PreparedBrowserNativeTests.test_real_isolated_browser_observation_navigation_and_redirect) ... skipped 'Opt-in isolated real browser fixture'
+test_chrome_context_preserves_the_browser_and_literal_query (backend.tests.test_browser_tasks.BrowserTaskTests.test_chrome_context_preserves_the_browser_and_literal_query) ... ok
+test_hover_reobserves_and_rejects_incomplete_or_duplicate_labels (backend.tests.test_browser_tasks.BrowserTaskTests.test_hover_reobserves_and_rejects_incomplete_or_duplicate_labels) ... ok
+test_no_playback_receipt_from_handoff_or_paused_player (backend.tests.test_browser_tasks.BrowserTaskTests.test_no_playback_receipt_from_handoff_or_paused_player) ... ok
+test_player_requires_progress_control_and_pause_state (backend.tests.test_browser_tasks.BrowserTaskTests.test_player_requires_progress_control_and_pause_state) ... ok
+test_renew_never_revives_a_cancelled_lease (backend.tests.test_browser_tasks.BrowserTaskTests.test_renew_never_revives_a_cancelled_lease) ... ok
+test_reported_dialogue_and_object_routing (backend.tests.test_browser_tasks.BrowserTaskTests.test_reported_dialogue_and_object_routing) ... ok
+test_video_identity_and_ambiguity (backend.tests.test_browser_tasks.BrowserTaskTests.test_video_identity_and_ambiguity) ... ok
+test_youtube_workflow_requires_two_advancing_samples_and_current_title (backend.tests.test_browser_tasks.BrowserTaskTests.test_youtube_workflow_requires_two_advancing_samples_and_current_title) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 0.079s
+
+OK (skipped=1)

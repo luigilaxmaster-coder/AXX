@@ -12,7 +12,7 @@
       "PARTIAL": 167,
       "UNSUPPORTED": 3
     },
-    "individually_reviewed": 23,
+    "individually_reviewed": 24,
     "all_requirements_structurally_reviewed": 256,
     "verified_rows_with_unresolved_refs": 88,
     "verified_rows_without_resolvable_ref": [
@@ -33,14 +33,14 @@
       "NEXUS-CONNECTORS-54-20261208"
     ],
     "reference_review_complete": false,
-    "latest_code_checkpoint": "08d72c4d6ebefa77cdd78c0a29944bb2b22c494c",
+    "latest_code_checkpoint": "bc8a2989aa00ecb4c3c65040ed5b580231def06d",
     "reference_review_progress": {
       "original_reference_rows": 88,
-      "adjudicated": 67,
-      "pending": 21
+      "adjudicated": 68,
+      "pending": 20
     },
     "reviewed_reference_repair": {
-      "adjudicated_rows": 67,
+      "adjudicated_rows": 68,
       "retired_broken_ref_occurrences": 67,
       "history_preserved": true,
       "static_gap_ref_is_not_functional_acceptance": true
@@ -2695,7 +2695,7 @@
       "original_acceptance": "Comprensión y ejecución contextual en navegadores. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDIVIDUAL_BROWSER_EXTENSION_AND_SCOPE_REVIEW",
       "baseline_resolvable_evidence": [
         "GENESIS-G0-ADAPTERS",
         "NEXUS-MATURITY-SUITE-20261208",
@@ -2722,10 +2722,36 @@
         "backend/tests/test_internal_closure_step5.py",
         "backend/tests/test_deep_capability_proofs.py"
       ],
-      "new_evidence": [],
+      "new_evidence": [
+        "docs/nexus-audit/evidence/genesis-c012-browser-context.json"
+      ],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "INDIVIDUAL_REVIEW_COMPLETED",
+        "criterion": "Comprensión y ejecución contextual en navegadores. Auditoría por operación y cuenta: documentación oficial vigente, scopes, disponibilidad, health, error de auth, revocación; efecto real de ensayo con recibo/readback si soportado. Separar lectura/búsqueda/escritura/ejecución/sync; justificar no compatible.",
+        "existing_code": [
+          "backend/actions/browser_bridge.py",
+          "backend/actions/browser_tasks.py",
+          "backend/connect/connectors.py",
+          "extensions/axx-browser-companion/manifest.json",
+          "extensions/axx-browser-companion/native_messaging_host.py"
+        ],
+        "real_integration": "Manifest, native host framing/origin isolation, Playwright content-script/sidepanel flow, typed extension payload to the actual extractor, prompt-injection quarantine and stale-document/navigation gates pass focused tests.",
+        "defective_reference": "NEXUS-CONNECTORS-54-20261208 retired as a suite label; replaced by operation-scoped test receipt.",
+        "available_evidence": [
+          "docs/nexus-audit/evidence/genesis-c012-browser-context.json"
+        ],
+        "tests": [
+          "backend/tests/test_browser_bridge.py",
+          "backend/tests/test_browser_tasks.py",
+          "backend/tests/test_browser_ext_and_clipboard.py#test_mv3_manifest_minimal_permissions_and_native_manifest",
+          "backend/tests/test_browser_ext_and_clipboard.py#test_native_messaging_host_framing_sanitization_and_origin_isolation",
+          "backend/tests/test_browser_ext_and_clipboard.py#test_playwright_content_script_sidepanel_and_origin_isolation",
+          "backend/tests/test_internal_closure_step5.py#test_f004_web_article_extraction_and_injection_quarantine",
+          "backend/tests/test_internal_closure_step5.py#test_browser_extension_typed_payload_reaches_real_extractor"
+        ],
+        "correct_status": "VERIFIED_INTEGRATION",
+        "status_reason": "Local browser integration and operation-specific isolation/revocation contracts are exercised. No external account auth applies. Packaged browser extension/native host acceptance remains separate and is explicitly unclaimed.",
+        "review_commit": "bc8a2989aa00ecb4c3c65040ed5b580231def06d"
       }
     },
     {

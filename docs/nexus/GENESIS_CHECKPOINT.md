@@ -500,3 +500,9 @@
 - Commit funcional  8d72c4d6ebefa77cdd78c0a29944bb2b22c494c. La prueba directa **1/1 PASS** cubre read_pdf/extract_pages sobre un PDF real, audit rows, workspace_read, rechazo fuera de roots y que create_pdf no esté anunciado sin handler. Recibo genesis-c011-pdf-reader-local.json.
 - No se aplica OAuth, health ni error de autenticación de cuenta: es un adaptador local. La explicación visual/semántica no queda acreditada; create_pdf se separó del reader y queda en DocumentStudio aprobado. C-011 se reclasifica PARTIAL, sin promoción.
 - Conteos corregidos: 86 VERIFIED_INTEGRATION / 167 PARTIAL / 3 UNSUPPORTED; referencias 67/88, 21 pendientes. I-022 permanece parcial; Guidance visual nativo bloqueado por imagen Codex asociada a AX Axx. Goal ACTIVE.
+
+## C-012: Browser Context por extensión y host local — 12 de diciembre de 2026
+
+- Recibos genesis-c012-browser-context.json; **15 PASS + 1 opt-in omitida** en bridge/tareas; **5/5 PASS** en manifest MV3, framing/origin, Playwright sidepanel, extracción tipada e inyección en cuarentena.
+- Revisión reemplaza la referencia de suite por evidencia por operación. OAuth/health de cuenta no aplica al bridge local. Cambio de tab/URL invalida contexto; documento obsoleto no despacha navegación.
+- C-012 conserva VERIFIED_INTEGRATION; no se declara companion instalado ni aceptación física del host Chrome en Windows. Conteos siguen 86/167/3; referencias 68/88, 20 pendientes. Goal ACTIVE.

@@ -2,9 +2,9 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-10T14:33:52+00:00",
-  "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 86, 'PARTIAL': 167, 'UNSUPPORTED': 3}. De 88 referencias originales, 67 adjudicadas y 21 pendientes. No finalizado.",
+  "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 86, 'PARTIAL': 167, 'UNSUPPORTED': 3}. De 88 referencias originales, 68 adjudicadas y 20 pendientes. No finalizado.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Continuar las 21 filas pendientes individualmente; resolver I-022 y F-010 y la aceptación visual nativa de Guidance cuando la captura AX/imagen sea fiable. No reiniciar auditoría general.",
+  "next_action": "Continuar las 20 filas pendientes individualmente; resolver I-022/F-010 y aceptación visual nativa de Guidance al restaurar captura Axx fiable. No reiniciar auditoría general.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -2040,25 +2040,23 @@
       "test_refs": [
         "backend/tests/test_browser_bridge.py",
         "backend/tests/test_browser_tasks.py",
-        "backend/tests/test_connectors_54_sdk.py",
-        "backend/tests/test_browser_ext_and_clipboard.py",
-        "backend/tests/test_internal_closure_step5.py",
-        "backend/tests/test_deep_capability_proofs.py"
+        "backend/tests/test_browser_ext_and_clipboard.py#test_mv3_manifest_minimal_permissions_and_native_manifest",
+        "backend/tests/test_browser_ext_and_clipboard.py#test_native_messaging_host_framing_sanitization_and_origin_isolation",
+        "backend/tests/test_browser_ext_and_clipboard.py#test_playwright_content_script_sidepanel_and_origin_isolation",
+        "backend/tests/test_internal_closure_step5.py#test_f004_web_article_extraction_and_injection_quarantine",
+        "backend/tests/test_internal_closure_step5.py#test_browser_extension_typed_payload_reaches_real_extractor"
       ],
       "evidence_refs": [
-        "GENESIS-G0-ADAPTERS",
-        "NEXUS-CONNECTORS-54-20261208",
-        "NEXUS-MATURITY-SUITE-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/evidence/genesis-c012-browser-context.json"
       ],
       "dependencies": [
         "I-006",
         "I-022"
       ],
-      "finding": "Extension MV3 (`extensions/axx-browser-companion/`) + Native Messaging host subprocess (`<I` framing + loopback proxy bypass) + Playwright Chromium + authenticated HTTP `/extract-article` bridge & prompt-injection quarantine verified without OAuth.",
-      "permission_boundary": "Perfil CDP configurado y documento observado. Navegación requiere admisión separada.",
-      "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
-      "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
+      "finding": "Browser Context integra extensión MV3, host Native Messaging, perfil aislado y extractor HTTP autenticado. Se verifican el transporte tipado, aislamiento de origen, cuarentena de inyección, read-only contextual y rechazo de navegación con documento obsoleto.",
+      "permission_boundary": "Sesión local y origen/documento observados; no OAuth. La navegación requiere admisión distinta y cambios de tab/URL invalidan el contexto anterior.",
+      "gap": "El test opt-in de navegador aislado se omitió; no se acredita instalación del companion ni aceptación física del host Windows con Chrome del usuario.",
+      "next_step": "Conservar los fences de sesión/URL y verificar el gate de instalación del companion en la aceptación nativa Windows; no confundir el fixture local con control físico instalado.",
       "title": "Browser Context",
       "group": "integraciones"
     },

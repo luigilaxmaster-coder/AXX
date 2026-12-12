@@ -1,0 +1,10 @@
+test_mv3_manifest_minimal_permissions_and_native_manifest (backend.tests.test_browser_ext_and_clipboard.BrowserExtensionAndClipboardTests.test_mv3_manifest_minimal_permissions_and_native_manifest) ... ok
+test_native_messaging_host_framing_sanitization_and_origin_isolation (backend.tests.test_browser_ext_and_clipboard.BrowserExtensionAndClipboardTests.test_native_messaging_host_framing_sanitization_and_origin_isolation) ... ok
+test_playwright_content_script_sidepanel_and_origin_isolation (backend.tests.test_browser_ext_and_clipboard.BrowserExtensionAndClipboardTests.test_playwright_content_script_sidepanel_and_origin_isolation) ... ok
+test_f004_web_article_extraction_and_injection_quarantine (backend.tests.test_internal_closure_step5.InternalClosureStep5Tests.test_f004_web_article_extraction_and_injection_quarantine) ... ok
+test_browser_extension_typed_payload_reaches_real_extractor (backend.tests.test_internal_closure_step5.InternalClosureStep5Tests.test_browser_extension_typed_payload_reaches_real_extractor) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 3.481s
+
+OK

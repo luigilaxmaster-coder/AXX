@@ -1,0 +1,49 @@
+{
+  "source_commit": "bc8a2989aa00ecb4c3c65040ed5b580231def06d",
+  "requirement": "C-012",
+  "status": "VERIFIED_INTEGRATION",
+  "result": "PASS_LOCAL_BROWSER_CONTEXT_EXTENSION_AND_INJECTION_QUARANTINE",
+  "test_runs": [
+    {
+      "command": "python -m unittest backend.tests.test_browser_bridge backend.tests.test_browser_tasks -v",
+      "tests_run": 16,
+      "passed": 15,
+      "failed": 0,
+      "skipped": [
+        "PreparedBrowserNativeTests.test_real_isolated_browser_observation_navigation_and_redirect (opt-in)"
+      ],
+      "log": "build/nexus-gpt62/c012-browser-context-tests.log",
+      "log_sha256": "17186806669f5bd9c5e052aa3a919b01dfcbf534407ae8117ff3659c94197485"
+    },
+    {
+      "command": "python -m unittest backend.tests.test_browser_ext_and_clipboard.BrowserExtensionAndClipboardTests.test_mv3_manifest_minimal_permissions_and_native_manifest backend.tests.test_browser_ext_and_clipboard.BrowserExtensionAndClipboardTests.test_native_messaging_host_framing_sanitization_and_origin_isolation backend.tests.test_browser_ext_and_clipboard.BrowserExtensionAndClipboardTests.test_playwright_content_script_sidepanel_and_origin_isolation backend.tests.test_internal_closure_step5.InternalClosureStep5Tests.test_f004_web_article_extraction_and_injection_quarantine backend.tests.test_internal_closure_step5.InternalClosureStep5Tests.test_browser_extension_typed_payload_reaches_real_extractor -v",
+      "tests_run": 5,
+      "passed": 5,
+      "failed": 0,
+      "log": "build/nexus-gpt62/c012-browser-extension-bridge-tests.log",
+      "log_sha256": "4041cd16fc061850ccacf69b9b61341acdd6235f7b7c9f6c71dda79bde0e07de"
+    }
+  ],
+  "components": {
+    "backend/actions/browser_bridge.py": "f4d171dc05fa013c1f5359f021649f93aaf45777331ac49aff66c0d1214d74ec",
+    "backend/actions/browser_tasks.py": "8143854d20e09d378da7d33c1909bb63a233bae714b650f54777e5caa956bc49",
+    "backend/connect/connectors.py": "5cc1930157a02b4fbb4c4f7d552d25b8ea8760636a17acf050bb7f1a11ac8c6e",
+    "extensions/axx-browser-companion/manifest.json": "3994f6384898c3d9aac4813f420a0bad797bc860b37ff0d2ffa42ce88b78226b",
+    "extensions/axx-browser-companion/native_messaging_host.py": "edce482cbf85b3abcc400a7aaeb079136b411a9332fbeb55d71145d38e3ca63f",
+    "backend/tests/test_browser_bridge.py": "1610fb617472aec82d13dcfd4bc7bb21f4e00cc7569740c9b580455dd8fd7557",
+    "backend/tests/test_browser_tasks.py": "ae434a4b77306894c2b9898f11c80c5d99f43231b3d50b725aa088502fbe0a92",
+    "backend/tests/test_browser_ext_and_clipboard.py": "5d42e9f91cf36671da48df99d8590e7223d1f64e642a980335cfd33a24668c59",
+    "backend/tests/test_internal_closure_step5.py": "7b6a001b58b44c4e17849684ed55521f5e2c784a7642780c32e216473e0c2638"
+  },
+  "verified": [
+    "Connector is a local isolated browser extension/native-messaging bridge with no OAuth account; extension manifest permissions and native host origin/framing checks pass.",
+    "Scoped browser-session extraction crosses the typed extension payload into the real article extractor; prompt-injection content is quarantined.",
+    "Browser tasks revalidate tab/session/URL, require observed current content, and reject stale-document navigation or uncertain replay.",
+    "Profile health/configuration failure remains disconnected rather than adopting arbitrary remote endpoints."
+  ],
+  "limits": [
+    "The optional isolated real-browser fixture was skipped; no packaged Chrome extension installation or native Windows host user-session acceptance is claimed.",
+    "Account OAuth/auth-health checks do not apply to this local extension integration; browser permission/session scope and revocation are distinct.",
+    "Status remains VERIFIED_INTEGRATION; no requirement promotion."
+  ]
+}
