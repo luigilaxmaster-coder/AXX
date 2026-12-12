@@ -739,7 +739,8 @@ class CommandService:
                     from .actions.tools import artifact_path_error
                     if not Path(value).is_absolute() or artifact_path_error(value):
                         raise ValueError('Indica la ruta absoluta de un archivo local.')
-        if command_id in ('axx.artifact.pdf', 'axx.artifact.media', 'axx.artifact.ocr', 'axx.artifact.xlsx'):
+        if command_id in ('axx.artifact.pdf', 'axx.artifact.media', 'axx.artifact.ocr', 'axx.artifact.xlsx',
+                          'axx.data.reconcile'):
             from .actions.file_inspection import validate_path
             path = Path(inputs.get('path', ''))
             if check_files:
@@ -757,6 +758,7 @@ class CommandService:
                 'axx.artifact.media': {'.mp4', '.mkv', '.mov', '.avi', '.mp3', '.wav', '.flac', '.ogg', '.m4a'},
                 'axx.artifact.ocr': {'.png', '.jpg', '.jpeg'},
                 'axx.artifact.xlsx': {'.xlsx'},
+                'axx.data.reconcile': {'.csv'},
             }[command_id]
             if path.suffix.casefold() not in allowed:
                 raise ValueError('La extensión no coincide con el lector seleccionado.')
@@ -858,7 +860,7 @@ class CommandService:
 
             if resolved_id in ('axx.file.find', 'axx.file.sha256', 'axx.file.compare',
                                'axx.artifact.pdf', 'axx.artifact.media', 'axx.artifact.ocr',
-                               'axx.file.bundle', 'axx.office.excel.csv', 'axx.office.word.pdf',
+                               'axx.data.reconcile', 'axx.file.bundle', 'axx.office.excel.csv', 'axx.office.word.pdf',
                                'axx.office.powerpoint.pdf', 'axx.blender.scene.render',
                                'axx.ifc.inventory.csv', 'axx.artifact.quarantine', 'axx.artifact.restore'):
                 family = 'files'

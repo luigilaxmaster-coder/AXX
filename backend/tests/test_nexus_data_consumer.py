@@ -36,6 +36,11 @@ class NexusDataConsumerTests(unittest.TestCase):
     def test_normal_workspace_approval_exact_decimal_trace_and_real_report(self):
         roots = list(self.rt.nexus.competitive.allowed_roots)
         plan = self.plan(report=True)
+        contract = self.commands.review_task_action('data_reconcile',
+            {'path': str(self.source), 'expected_total': 0.30, 'currency': 'USD'})
+        self.assertEqual(contract['family'], 'files')
+        self.assertEqual(contract['file_targets'], [str(self.source.resolve())])
+        self.assertEqual(contract['scope_target'], str(self.source.resolve()))
         with patch('backend.actions.data_reconcile.read_workspace_snapshot', side_effect=AssertionError('Approval required before read')):
             self.assertEqual(self.run_plan(plan)[1]['status'], 'waiting_approval')
         self.assertEqual(self.commands.operations(), [])
@@ -51,12 +56,22 @@ class NexusDataConsumerTests(unittest.TestCase):
         operation = self.executor.get_operation(data['data']['action_operation_id'])
         self.assertEqual(operation['tool_name'], 'data_reconcile')
         self.assertEqual(operation['state'], 'succeeded')
+        self.assertTrue(operation['postconditions_passed'])
+        self.assertEqual(operation['evidence']['verification'],
+            'opened_handle_identity_stable_csv_sha256_and_decimal_reconciliation')
         report = next(x for x in outcomes if x['family']=='doc.studio')
         self.assertIn('0.3', Path(report['data']['path']).read_text(encoding='utf-8'))
         self.assertEqual(roots, self.rt.nexus.competitive.allowed_roots)
         code, replay = self._req('GET', '/axx-api/agents/v1/events/sse?conversation_id='+self.cid)
         self.assertEqual(code, 200)
         self.assertEqual(len([e for e in replay['events'] if e['type']=='nexus.plan.completed']), 1)
+
+    def test_csv_command_contract_rejects_non_csv_artifact(self):
+        self.source = self.executor.workspace_root / 'ledger.txt'
+        self.source.parent.mkdir(parents=True, exist_ok=True)
+        self.source.write_text('not a csv')
+        with self.assertRaises(ValueError):
+            self.commands.review_task_action('data_reconcile', {'path': str(self.source)})
 
     def test_model_roots_cannot_grant_access_and_changed_source_cannot_replace_approval(self):
         plan = self.plan()
