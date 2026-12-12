@@ -446,6 +446,7 @@
 ## Guidance: aceptación visual nativa no verificable en esta sesión
 
 - CUA enumeró una ventana `Axx` (HWND reportado `67922`) y su árbol AX identificó `Axx 20 · Identidad`, pero la captura asociada mostró interfaz de Codex. La identidad de superficie no coincide; no se realizó interacción ni se atribuye aceptación visual a esa captura.
+- Recaptura de esta continuación confirmó el mismo desacuerdo después de elevar la ventana Axx por su acción AX `Raise`: AX mantiene `Axx 20 · Identidad`, la imagen asociada sigue mostrando Codex. No se tocó estado de Axx ni se atribuyó evidencia visual válida; el gate nativo permanece bloqueado por la asociación captura/ventana de CUA.
 - Guidance nativo y K-020 siguen pendientes. Requiere una captura nativa cuya imagen y árbol pertenezcan inequívocamente a la ventana Axx/GUIDANCE.
 
 ## Mobile delivery ligada al destino aprobado — 12 de diciembre de 2026
