@@ -210,6 +210,24 @@ const inventory = () => {
     const ev = (fn, arg) => page.evaluate(fn, arg);
     await check('settings: four core groups first, in order, then connections', async () => { await open('settings');
       assert.deepEqual(await ev(() => [...document.querySelectorAll('#view-settings>.p7-group')].map(g => g.id)), ['p7-windows', 'p7-data', 'p7-backup', 'p7-performance', 'p7-connections', 'p7-personal']); });
+    await check('settings: section links preserve heading visibility and active location', async () => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const nav = '#view-settings .p7-nav';
+      assert.equal(await page.locator(nav + ' button[aria-controls]').count(), 6);
+      for (const id of ['p7-performance', 'p7-data', 'p7-windows']) {
+        await page.locator(nav + ' [aria-controls="' + id + '"]').click();
+        await page.waitForFunction(id => {
+          const group = document.getElementById(id);
+          const nav = document.querySelector('#view-settings .p7-nav');
+          const active = nav.querySelectorAll('[aria-current=location]');
+          const y = group.getBoundingClientRect().top;
+          return nav.getBoundingClientRect().top >= group.parentElement.getBoundingClientRect().top - 1 &&
+            active.length === 1 && active[0].getAttribute('aria-controls') === id &&
+            y >= nav.getBoundingClientRect().bottom - 1 && y < group.parentElement.getBoundingClientRect().bottom;
+        }, id);
+      }
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+    });
     await check('settings: destructive and restore controls are unambiguous', async () => {
       assert.equal(await ev(() => !!document.getElementById('clear-data').closest('.p7-row.p7-danger')), true);
       assert.equal(await ev(() => !!document.getElementById('import-all').closest('.p7-row.p7-caution')), true);

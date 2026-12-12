@@ -5,7 +5,7 @@
 body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-nav{position:sticky;top:-20px;z-index:3;display:flex;gap:6px;flex-wrap:wrap;margin:-8px 0 16px;padding:10px 0;background:var(--surface)}
 body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-nav button:not([data-palette]){padding:6px 12px!important;border-radius:999px!important;font-size:12px!important;min-height:32px;color:var(--secondary)!important;background:var(--surface-subtle)!important}
 body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-nav button:hover{color:var(--ink)!important}
-body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-group{margin:0 0 18px;padding:18px 18px 8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;scroll-margin-top:56px}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-group{margin:0 0 18px;padding:18px 18px 8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;scroll-margin-top:var(--p7-nav-offset,56px)}
 body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-group>header{margin-bottom:6px}
 body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-group>header h3{margin:0;font-size:15px;font-weight:600;letter-spacing:-.2px;color:var(--ink)!important}
 body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-group>header p{margin:3px 0 0;font-size:12.5px!important;line-height:1.5!important;color:var(--secondary)!important}
@@ -230,3 +230,172 @@ body.native.axx-resident[data-ui-theme] #panel .nx-local-grid{display:grid;gap:6
 body.native.axx-resident[data-ui-theme] #panel .nx-local-grid :is(select,input){width:100%;min-width:0;box-sizing:border-box;background:var(--surface);color:var(--ink);border:1px solid var(--p7-field-line);border-radius:8px;padding:6px 8px}
 body.native.axx-resident[data-ui-theme] #panel #nx-activation-center button,
 body.native.axx-resident[data-ui-theme] #panel #nx-model-manager button{background:var(--button);color:var(--ink);border:1px solid var(--p7-button-line);border-radius:8px;padding:5px 9px;font-size:12px}
+
+/* V4 · Settings and AI: stable tonal groups, compact rows, and section navigation. */
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-settings .p7-nav {
+  top:0;
+  margin-top:0;
+  gap:4px;
+  padding:4px;
+  border:0;
+  border-radius:12px;
+  background:var(--surface-subtle);
+  backdrop-filter:none;
+  box-shadow:none;
+  overflow-x:auto;
+  overflow-y:hidden;
+  scrollbar-width:thin;
+  scrollbar-color:var(--quiet) transparent;
+  overscroll-behavior-inline:contain;
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-settings .p7-nav button:not([data-palette]) {
+  flex:0 0 auto;
+  min-height:36px;
+  padding:7px 10px!important;
+  border:0!important;
+  border-radius:9px!important;
+  background:transparent!important;
+  color:var(--secondary)!important;
+  font-size:12px!important;
+  font-weight:550!important;
+  transition:background-color .16s ease,color .16s ease;
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-settings .p7-nav button[aria-current=location]:not([data-palette]) {
+  background:var(--accent-soft)!important;
+  color:var(--ink)!important;
+  position:relative;
+  font-weight:650!important;
+}
+#view-settings .p7-nav button[aria-current=location]::after {
+  content:"";
+  position:absolute;
+  inset:auto 12px 1px;
+  height:3px;
+  border-radius:3px;
+  background:var(--accent,currentColor);
+  pointer-events:none;
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-settings .p7-group {
+  margin-bottom:14px;
+  padding:16px 18px 10px;
+  background:var(--surface-subtle);
+  border:0;
+  border-radius:16px;
+  box-shadow:none;
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-settings .p7-group>header { margin-bottom:8px; }
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-settings .p7-row {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  justify-content:initial;
+  gap:12px;
+  padding:12px 0;
+  border:0;
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-settings .p7-copy {
+  flex:none;
+  align-content:start;
+  gap:3px;
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-settings .p7-row.p7-stack {
+  grid-template-columns:minmax(0,1fr);
+  justify-content:start;
+  gap:8px;
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-settings .p7-row.p7-stack .p7-copy {
+  flex:none;
+  align-content:start;
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-settings .p7-actions {
+  max-width:none;
+  flex:0 1 auto;
+}
+
+/* The AI overview is the single raised surface; its provider section stays open and calm. */
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai .p7-group {
+  padding:14px 0;
+  margin:0 0 14px;
+  background:transparent;
+  border:0;
+  border-radius:0;
+  box-shadow:none;
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai #p7-ai-now {
+  padding:16px;
+  background:var(--surface-subtle);
+  border-radius:16px;
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai .p7-group>header { margin-bottom:8px; }
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai .p7-facts {
+  gap:8px;
+  padding-top:4px;
+  border:0;
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai .p7-facts>div {
+  grid-template-columns:92px minmax(0,1fr);
+  gap:10px;
+  padding:3px 0;
+  border:0;
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai .p7-facts dd { overflow-wrap:anywhere; }
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai #p7-ai-state {
+  padding:6px 10px;
+  border:1px solid var(--line);
+  background:var(--surface);
+  box-shadow:none;
+  backdrop-filter:none;
+  white-space:normal;
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai #p7-ai-state::before {
+  flex:none;
+  box-shadow:none;
+  animation:none;
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai #p7-ai-state[data-state=ok] {
+  color:var(--success);
+  border-color:color-mix(in srgb,var(--success) 42%,transparent);
+  background:color-mix(in srgb,var(--success) 10%,var(--surface));
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai #p7-ai-state[data-state=pending] {
+  color:var(--warning);
+  border-color:color-mix(in srgb,var(--warning) 48%,transparent);
+  background:color-mix(in srgb,var(--warning) 9%,var(--surface));
+}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai #p7-ai-state[data-state=pending]::before { background:var(--warning); }
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai .ai-subpanel {
+  margin-top:10px;
+  padding:14px!important;
+  background:var(--surface-subtle)!important;
+  border:0!important;
+  border-radius:14px!important;
+}
+
+@container axx-surface (max-width:560px) {
+  body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-settings .p7-nav {
+    flex-wrap:wrap;
+    overflow-x:visible;
+    overflow-y:visible;
+    margin-inline:-2px;
+  }
+  body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-settings .p7-row {
+    grid-template-columns:minmax(0,1fr);
+    align-items:start;
+    gap:8px;
+  }
+  body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-settings .p7-actions { justify-content:flex-start; }
+  body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-settings .p7-row.p7-stack .p7-actions {
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr));
+  }
+  body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai .p7-ai-head { flex-wrap:wrap; }
+  body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai .p7-facts>div {
+    grid-template-columns:minmax(72px,88px) minmax(0,1fr);
+    gap:8px;
+  }
+  body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #view-ai .ai-subpanel { padding:12px!important; }
+}

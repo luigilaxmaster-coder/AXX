@@ -24,14 +24,57 @@
   function fold(target, card, fallback) {
     if (!card || card.closest('.p7-fold')) return;
     if (card.querySelectorAll('button,input,select,textarea').length < 2) return void target.append(card); // a one-button shortcut is already minimal
-    const d = make('details', 'p7-fold'), title = card.querySelector(':scope>strong,:scope>h3,:scope>legend,:scope>div>strong')?.textContent || card.textContent.trim() || fallback;
-    d.append(make('summary', '', title.trim().slice(0, 60))); d.ontoggle = relayout; target.append(d); d.append(card);
+    const d = make('details', 'p7-fold');
+    const heading = card.querySelector(':scope > summary, :scope h1, :scope h2, :scope h3, :scope h4, :scope legend, :scope > strong');
+    const title = (heading?.textContent || card.getAttribute('aria-label') || fallback || 'Integración').trim().replace(/\s+/g, ' ').slice(0, 60);
+    d.append(make('summary', '', title)); d.ontoggle = relayout; target.append(d); d.append(card);
     card.scrollIntoView = function (options) { d.open = true; const g = d.closest('details.p7-more'); if (g) g.open = true; return Element.prototype.scrollIntoView.call(this, options); };
   }
   const main = (...ids) => ids.forEach(id => $(id)?.classList.add('p7-main'));
-  const nav = (view, groups) => { const n = make('nav', 'p7-nav'); n.setAttribute('aria-label', 'Secciones');
-    for (const g of groups) { const b = make('button', '', g.dataset.short || g.querySelector('h3').textContent); b.type = 'button'; b.onclick = () => g.scrollIntoView({ block: 'start', behavior: 'smooth' }); n.append(b); }
-    view.prepend(n); };
+  const nav = (view, groups) => {
+    const n = make('nav', 'p7-nav'); n.setAttribute('aria-label', 'Secciones');
+    const entries = groups.map(g => {
+      const b = make('button', '', g.dataset.short || g.querySelector('h3').textContent);
+      b.type = 'button';
+      b.setAttribute('aria-controls', g.id);
+      b.addEventListener('click', () => {
+        setCurrent(g);
+        g.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      });
+      n.append(b); return [g, b];
+    });
+    const setCurrent = current => {
+      for (const [g, b] of entries) {
+        if (g === current) {
+          if (!b.hasAttribute('aria-current')) b.setAttribute('aria-current', 'location');
+        }
+        else b.removeAttribute('aria-current');
+      }
+    };
+    view.prepend(n);
+    // Wrapped navigation changes height with label length, zoom and user text size.
+    let frame = 0;
+    const updateCurrent = () => {
+      frame = 0;
+      const bounds = n.getBoundingClientRect();
+      if (!bounds.height) return;
+      const line = Math.max(bounds.bottom, view.getBoundingClientRect().top + n.offsetHeight) + 12;
+      let current = groups[0];
+      for (const group of groups) {
+        if (group.getBoundingClientRect().top > line) break;
+        current = group;
+      }
+      if (view.scrollTop > 0 && view.scrollHeight - view.scrollTop <= view.clientHeight + 1) current = groups.at(-1);
+      setCurrent(current);
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(updateCurrent); };
+    view.addEventListener('scroll', schedule, { passive: true });
+    new ResizeObserver(() => {
+      if (n.offsetHeight) view.style.setProperty('--p7-nav-offset', (n.offsetHeight + 8) + 'px');
+      schedule();
+    }).observe(n);
+    setCurrent(groups[0]);
+  };
 
   /* ── Sistema y datos ─────────────────────────────────────────────────────────────── */
   const S = $('view-settings'); let settingsGroups = null;
