@@ -488,3 +488,9 @@
 - Test focal **4/4 PASS**: create/update, búsqueda, readback exacto, aislamiento, revocación, rotación de contexto y ruta HTTP contra resultados tardíos. Recibo genesis-f047-scoped-memory.json contiene hash de log y componentes.
 - La suite de 15 tests obtuvo **14 PASS / 1 timeout**: test de churn concurrente agotó su join de 10 s. El test aislado pasó una vez y volvió a agotar tiempo bajo carga; no se acredita suite completa. El adaptador empaquetado de ai-memory no se ejecutó.
 - F-047 mantiene VERIFIED_INTEGRATION; no se promovió. Auditoría de referencias: **66/88, 22 pendientes**. Balance Genesis **87/166/3**; I-022 y F-010 parciales. Goal ACTIVE.
+
+## I-022: Skill Forge al journal común — 12 de diciembre de 2026
+
+- Commit funcional d5975aa690e32f9a13562fed11dc789125684052. La creación persistente de skills candidata ahora requiere aprobación Nexus, CommandService y ActionExecutor; usa la tabla Nexus existente, acredita origen del plan, readback SQLite independiente y nunca auto-promueve.
+- Test focal **1/1 PASS**: ausencia de escritura antes de aprobación, operación xx.skill.forge, readback y tampering posterior → UNKNOWN sin redispatch. Recibo genesis-i022-skill-forge-authority.json ligado a hashes actuales.
+- I-022 conserva PARTIAL: otras familias con efectos y readbacks remotos siguen pendientes. No promoción de requisitos. Balance 87/166/3, referencias 66/88 con 22 pendientes. Goal ACTIVE.

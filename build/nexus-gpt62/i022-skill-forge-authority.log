@@ -1,0 +1,6 @@
+test_skill_forge_candidate_uses_shared_approval_journal_and_independent_readback (backend.tests.test_nexus_cognitive_runtime.NexusCognitiveRuntimeTests.test_skill_forge_candidate_uses_shared_approval_journal_and_independent_readback) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 1.746s
+
+OK

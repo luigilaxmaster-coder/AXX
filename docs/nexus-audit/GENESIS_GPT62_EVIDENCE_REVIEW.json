@@ -33,7 +33,7 @@
       "NEXUS-CONNECTORS-54-20261208"
     ],
     "reference_review_complete": false,
-    "latest_code_checkpoint": "1d0cac53628d35976d26e651433c925fa6f0fc66",
+    "latest_code_checkpoint": "d5975aa690e32f9a13562fed11dc789125684052",
     "reference_review_progress": {
       "original_reference_rows": 88,
       "adjudicated": 66,
@@ -6870,7 +6870,8 @@
         "docs/nexus-audit/evidence/genesis-knowledge-entity-authority.json",
         "docs/nexus-audit/evidence/genesis-knowledge-fabric-authority.json",
         "docs/nexus-audit/evidence/genesis-routine-authority.json",
-        "docs/nexus-audit/evidence/genesis-connector-authority.json"
+        "docs/nexus-audit/evidence/genesis-connector-authority.json",
+        "docs/nexus-audit/evidence/genesis-i022-skill-forge-authority.json"
       ],
       "reference_adjudication": {
         "state": "INDIVIDUAL_REVIEW_COMPLETED",
@@ -6903,7 +6904,7 @@
         ],
         "correct_status": "PARTIAL",
         "status_reason": "Documentos, Creative Studio, entidades/documentos Knowledge Fabric, rutinas, conectores y mobile.deliver now use common command admission/journal for the individually integrated paths; other effectful Nexus families and remote-state verification remain open.",
-        "review_commit": "f9e53cc73ab7da7479a1912f5a603a01fa3883a6",
+        "review_commit": "d5975aa690e32f9a13562fed11dc789125684052",
         "supplementary_evidence": {
           "receipt": "docs/nexus-audit/evidence/genesis-creative-command-authority.json",
           "source_commit": "b1e0c5f9df71285559628b75daf60e412cd2fe74",
@@ -6944,6 +6945,11 @@
         "receipt": "docs/nexus-audit/evidence/genesis-mobile-approval-binding.json",
         "source_commit": "47a8f446b0ff07fe6742002580f1de00638b78a6",
         "effect": "MOBILE_DESTINATION_AND_ARTIFACT_PARAMETERS_ARE_BOUND_TO_REVIEWED_PLAN; changed values are rejected before mobile dispatch; prior approved document steps remain preserved."
+      },
+      "supplementary_skill_forge_authority": {
+        "receipt": "docs/nexus-audit/evidence/genesis-i022-skill-forge-authority.json",
+        "source_commit": "d5975aa690e32f9a13562fed11dc789125684052",
+        "effect": "SKILL_FORGE_CANDIDATE_CONVERGED; I-022 remains PARTIAL for other effectful families and external-state readback."
       }
     },
     {

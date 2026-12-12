@@ -5561,7 +5561,10 @@
         "backend/commands.py#axx.mobile.transfer.queue",
         "backend/agents/nexus_runtime.py#mobile.deliver",
         "backend/agents/nexus_runtime.py#automation.schedule",
-        "backend/agents/nexus_runtime.py#NexusCognitiveRuntime.execute"
+        "backend/agents/nexus_runtime.py#NexusCognitiveRuntime.execute",
+        "backend/actions/skill_forge.py#SkillForgeCandidateTool",
+        "backend/commands.py#axx.skill.forge",
+        "backend/agents/nexus_runtime.py#skill.forge"
       ],
       "test_refs": [
         "backend/tests/test_unified_execution.py",
@@ -5575,7 +5578,8 @@
         "backend/tests/test_nexus_document_admission.py",
         "backend/tests/test_nexus_data_consumer.py#test_mobile_delivery_waits_for_real_scoped_transfer_receipt",
         "backend/tests/test_nexus_cognitive_runtime.py#test_routine_registration_never_reports_ready_without_a_routine_service",
-        "backend/tests/test_nexus_data_consumer.py#test_mobile_destination_change_after_plan_requires_replan_before_dispatch"
+        "backend/tests/test_nexus_data_consumer.py#test_mobile_destination_change_after_plan_requires_replan_before_dispatch",
+        "backend/tests/test_nexus_cognitive_runtime.py#test_skill_forge_candidate_uses_shared_approval_journal_and_independent_readback"
       ],
       "evidence_refs": [
         "G01-CORE",
@@ -5596,13 +5600,14 @@
         "GENESIS-LOCAL-REMINDER-CAPABILITY",
         "docs/nexus-audit/evidence/genesis-mobile-command-authority.json",
         "docs/nexus-audit/evidence/genesis-routine-unavailable.json",
-        "docs/nexus-audit/evidence/genesis-mobile-approval-binding.json"
+        "docs/nexus-audit/evidence/genesis-mobile-approval-binding.json",
+        "docs/nexus-audit/evidence/genesis-i022-skill-forge-authority.json"
       ],
       "dependencies": [],
-      "finding": "Documentos, Creative Studio, Knowledge Fabric, rutinas, conectores y mobile.deliver tienen rutas individuales hacia CommandService/ActionExecutor con admisión de contexto y recibos; el registro de rutinas falla cerrado si falta el servicio; la autoridad global no se declara mientras otras familias de efectos y verificadores remotos sigan pendientes.",
+      "finding": "Las familias Document, Creative Studio, Knowledge Fabric, rutinas, conectores, mobile.deliver y ahora skill.forge usan rutas puntuales por CommandService/ActionExecutor con admisión o readback independiente según el efecto. Skill Forge crea un candidato no promovido y reconcilia cambios a UNKNOWN sin repetir.",
       "permission_boundary": "El adaptador opera tras admisión y las postcondiciones se comprueban por separado.",
-      "gap": "La entrega móvil ahora vincula sus parámetros al plan revisado y falla antes del despacho si cambia el destino. Persisten otros dispatchers Nexus con efectos directos o verificación incompleta. Para mobile.deliver, el recibo común demuestra solo cola duradera; la entrega requiere la confirmación SHA-256 real del dispositivo.",
-      "next_step": "Converger y probar cada dispatcher con efecto restante, reconciliación sin redispatch y verificación externa cuando aplique.",
+      "gap": "I-022 sigue PARTIAL: otras familias Nexus con efectos directos y algunos readbacks de estado remoto todavía requieren convergencia individual. La cola móvil sólo confirma transferencia cuando llega recibo real del dispositivo.",
+      "next_step": "Converger por familia restante con approval gate, journal común, fencing de replay y readback independiente; conservar UNKNOWN ante estado incierto.",
       "title": "ActionExecutor / Verification",
       "group": "infraestructura"
     },

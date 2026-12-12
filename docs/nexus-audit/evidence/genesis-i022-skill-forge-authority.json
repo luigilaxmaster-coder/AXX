@@ -1,0 +1,35 @@
+{
+  "source_commit": "d5975aa690e32f9a13562fed11dc789125684052",
+  "requirement": "I-022",
+  "status": "PARTIAL",
+  "result": "SKILL_FORGE_MUTATION_CONVERGED_TO_SHARED_AUTHORITY",
+  "test": {
+    "command": "python -m unittest backend.tests.test_nexus_cognitive_runtime.NexusCognitiveRuntimeTests.test_skill_forge_candidate_uses_shared_approval_journal_and_independent_readback -v",
+    "tests_run": 1,
+    "passed": 1,
+    "failed": 0,
+    "log": "build/nexus-gpt62/i022-skill-forge-authority.log",
+    "log_sha256": "76c94fd633233afc6854a881245e5db275be571f835fee970187eef071b47241"
+  },
+  "components": {
+    "backend/actions/skill_forge.py": "de4737f01748a0d998141ac57cfaf20c60b0d247c48003fd4dc1f7551a5d7729",
+    "backend/actions/tools.py": "dee3c0243fbf73a9d68a01491445e9b2237f5fd0d37653b991709e59e6e33563",
+    "backend/actions/executor.py": "f438d292f8d23f2ce68e10183fc95616615358b43d29e0ef58c5c5a1e96c88e5",
+    "backend/commands.py": "b87a75c29a81771c66eb80e11e47c6ddd23fd54479939acf48f0d37a10e0a245",
+    "backend/agents/nexus_runtime.py": "a10faab7f0688411013445472a71c396867acc96e5b5cfacc9c727fc3b74a0e1",
+    "backend/agents/competitive_systems.py": "b206db598b357a5bd4c5e11b2d00da28ef664937973ad9813276eb5767ade5fd",
+    "backend/tests/test_nexus_cognitive_runtime.py": "c609b1bd7c50cf86106a9d8de3ae06fc09f333ab741d752f9c8e63fa335293e4"
+  },
+  "verified": [
+    "Normal Nexus skill.forge plans requiring persistence wait for explicit approval before creating a candidate.",
+    "Mutation now uses CommandService and ActionExecutor shared journal with exact plan context and source provenance.",
+    "The existing CompetitiveSystems manager writes the single shared nexus_skill_forge row; the ActionExecutor tool independently reads back all authoritative fields.",
+    "Candidate remains stage=candidate and auto_promoted=false.",
+    "Tampering after success reconciles to UNKNOWN without repeating the mutation."
+  ],
+  "limits": [
+    "This receipt converges only skill.forge candidate persistence; other effectful families and external-state verification remain open, so I-022 stays PARTIAL.",
+    "The notes_text study-package path is read-only and remains local.",
+    "No full Nexus suite, native acceptance, global I-022 completion, or requirement promotion is claimed."
+  ]
+}
