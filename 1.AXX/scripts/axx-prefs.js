@@ -17,7 +17,7 @@
 
   const DEFAULTS = Object.freeze({
     schemaVersion: SCHEMA_VERSION,
-    appearance: { theme: 'dark', accent: '#b9d1c0', density: 'comfortable', radius: 'md', materialLevel: 'auto', motionLevel: 'full' },
+    appearance: { theme: 'dark', accent: '#b0baf0', density: 'comfortable', radius: 'md', materialLevel: 'auto', motionLevel: 'full' },
     icons: { pack: 'axx', bindings: {}, custom: {} },
     radial: { radius: 96, startAngle: -90, spacing: 1.0, order: [], minHitPx: 44 },
     materials: { buttonMaterial: 'optical-glass', buttonShape: 'squircle', surfaceMaterial: 'smoked-glass' },
@@ -39,6 +39,16 @@
   const redoStack = [];
   let transaction = null;
   let store = load();
+  // Reconcile the established interface-theme setting into the versioned
+  // preference authority. Older installs can have a newer theme in the legacy
+  // key while axx.prefs.v1 still contains its original default.
+  const activeTheme = root.Axx?.interfaceTheme?.value;
+  if (activeTheme === 'light' || activeTheme === 'dark') {
+    if (store.appearance.theme !== activeTheme) {
+      store.appearance.theme = activeTheme;
+      save();
+    }
+  }
 
   function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
   function activeStore() { return transaction ? transaction.draft : store; }

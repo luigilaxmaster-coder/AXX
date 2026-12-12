@@ -8,7 +8,7 @@
   if (Axx.liveUiBridge) return;
 
   const RECIPES = [
-    { id: 'obsidian-liquid', label: 'Grafito', theme: 'dark', surface: 'smoked-glass', button: 'optical-glass', shape: 'squircle', accent: '#b9d1c0', motion: 'spring' },
+    { id: 'obsidian-liquid', label: 'Grafito', theme: 'dark', surface: 'smoked-glass', button: 'optical-glass', shape: 'squircle', accent: '#b0baf0', motion: 'spring' },
     { id: 'visionos-crystal', label: 'Mineral', theme: 'dark', surface: 'crystal', button: 'crystal', shape: 'circle', accent: '#c7d7cc', motion: 'gentle' },
     { id: 'omox-industrial', label: 'Taller', theme: 'dark', surface: 'obsidian', button: 'titanium', shape: 'hexagon', accent: '#d0c8a5', motion: 'snappy' },
     { id: 'apple-minimal', label: 'Cerámica', theme: 'light', surface: 'frosted', button: 'frosted', shape: 'capsule', accent: '#557a63', motion: 'spring' },

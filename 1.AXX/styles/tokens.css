@@ -7,15 +7,15 @@
     color-scheme: dark;
 
     /* M3 Expressive tonal roles tuned to AXX's mineral graphite and original accent. */
-    --axx-primary: #b9d1c0;
-    --axx-on-primary: #1b261e;
-    --axx-primary-container: #34473a;
-    --axx-on-primary-container: #d7e8db;
-    --axx-secondary: #b8cbbd;
-    --axx-tertiary: #d7c3a6;
+    --axx-primary: #b0baf0;
+    --axx-on-primary: #1a1d2e;
+    --axx-primary-container: #373b5b;
+    --axx-on-primary-container: #e1e4ff;
+    --axx-secondary: #bec4dd;
+    --axx-tertiary: #c6bddc;
     --axx-ink: #edf1ee;
-    --axx-ink-soft: #bac4bd;
-    --axx-ink-quiet: #84918a;
+    --axx-ink-soft: #bdc3d6;
+    --axx-ink-quiet: #898fa4;
     --axx-ink-inverse: #141a17;
     --axx-void: #0d1212;
     --axx-deep: #121818;
@@ -130,5 +130,51 @@
   :root[data-axx-motion="reduced"] {
     --axx-dur-instant: 0ms; --axx-dur-fast: 0ms; --axx-dur-base: 0ms; --axx-dur-slow: 0ms;
     --axx-ease-spring: linear;
+  }
+
+  /* Bind material tokens to AXX's live theme so optical surfaces do not keep
+     dark graphite fills behind light-theme text. The material identity stays
+     intact; only its tonal values follow the current palette. */
+  body.native.axx-resident[data-ui-theme] {
+    --axx-primary: var(--accent, #b0baf0);
+    --axx-on-primary: var(--surface, #141a17);
+    --axx-primary-container: color-mix(in srgb, var(--accent) 18%, var(--surface));
+    --axx-on-primary-container: var(--ink, #edf1ee);
+    --axx-secondary: var(--secondary, #bec4dd);
+    --axx-tertiary: var(--secondary, #c6bddc);
+    --axx-ink: var(--ink, #edf1ee);
+    --axx-ink-soft: var(--secondary, #bdc3d6);
+    --axx-ink-quiet: var(--quiet, #898fa4);
+    --axx-ink-inverse: var(--surface, #141a17);
+    --axx-void: var(--surface, #0d1212);
+    --axx-deep: var(--surface-raised, #121818);
+    --axx-surface: var(--surface, #181f1e);
+    --axx-surface-raised: var(--surface-raised, #222a28);
+    --axx-surface-sunken: var(--surface-subtle, #111716);
+    --axx-surface-container: var(--surface-subtle, #1d2523);
+    --axx-surface-high: var(--surface-raised, #29312f);
+    --axx-line: var(--line, #d5e5d91a);
+    --axx-line-strong: color-mix(in srgb, var(--ink) 32%, transparent);
+    --axx-accent: var(--accent, #b0baf0);
+    --axx-accent-deep: var(--accent-fill, #6d9279);
+    --axx-mint: var(--success, #9fc7ad);
+    --axx-danger: var(--danger, #efb4ab);
+    --axx-focus: var(--accent, #c3cbff);
+    --axx-selection: color-mix(in srgb, var(--accent) 18%, transparent);
+    --axx-specular: 0 1px 0 color-mix(in srgb, var(--ink) 8%, transparent) inset;
+    --axx-shadow-ambient: var(--shadow, 0 18px 48px #0000004d);
+    --axx-shadow-contact: var(--shadow, 0 2px 8px #00000066);
+    --axx-depth-1: 0 1px 2px color-mix(in srgb, var(--ink) 14%, transparent), 0 6px 18px color-mix(in srgb, var(--ink) 8%, transparent);
+    --axx-depth-2: 0 2px 6px color-mix(in srgb, var(--ink) 20%, transparent), 0 18px 48px color-mix(in srgb, var(--ink) 14%, transparent);
+    --axx-depth-3: 0 4px 12px color-mix(in srgb, var(--ink) 24%, transparent), 0 30px 80px color-mix(in srgb, var(--ink) 18%, transparent);
+    --axx-depth-focus: 0 0 0 1px var(--axx-line-strong), 0 0 0 4px var(--axx-selection);
+  }
+  body.native.axx-resident[data-ui-theme="light"] {
+    --axx-deep: color-mix(in srgb, var(--surface) 88%, var(--ink));
+    --axx-surface-sunken: color-mix(in srgb, var(--surface) 94%, var(--ink));
+  }
+  body.native.axx-resident[data-ui-theme="dark"] {
+    --axx-deep: color-mix(in srgb, var(--surface) 88%, black);
+    --axx-surface-sunken: color-mix(in srgb, var(--surface) 86%, black);
   }
 }

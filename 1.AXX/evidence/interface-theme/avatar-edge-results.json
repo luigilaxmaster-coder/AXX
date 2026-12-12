@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "environment": "Chromium headless with controlled Tauri geometry bridge; production AXX renderer and Companion frame loop",
+  "viewport": "1440x900",
+  "edgeTargets": {
+    "left": {
+      "stretch": [
+        0.14,
+        0
+      ],
+      "geometry": {
+        "workWidth": 1440,
+        "workHeight": 900,
+        "spaceLeft": 0,
+        "spaceRight": 1440,
+        "spaceAbove": 450,
+        "spaceBelow": 450
+      },
+      "mode": "companion",
+      "reduced": false,
+      "follower": {
+        "x": 720,
+        "y": 450
+      }
+    },
+    "right": {
+      "stretch": [
+        -0.14,
+        0
+      ],
+      "geometry": {
+        "workWidth": 1440,
+        "workHeight": 900,
+        "spaceLeft": 1440,
+        "spaceRight": 0,
+        "spaceAbove": 450,
+        "spaceBelow": 450
+      },
+      "mode": "companion",
+      "reduced": false,
+      "follower": {
+        "x": 720,
+        "y": 450
+      }
+    },
+    "top": {
+      "stretch": [
+        0,
+        0.14
+      ],
+      "geometry": {
+        "workWidth": 1440,
+        "workHeight": 900,
+        "spaceLeft": 720,
+        "spaceRight": 720,
+        "spaceAbove": 0,
+        "spaceBelow": 900
+      },
+      "mode": "companion",
+      "reduced": false,
+      "follower": {
+        "x": 720,
+        "y": 450
+      }
+    },
+    "bottom": {
+      "stretch": [
+        0,
+        -0.14
+      ],
+      "geometry": {
+        "workWidth": 1440,
+        "workHeight": 900,
+        "spaceLeft": 720,
+        "spaceRight": 720,
+        "spaceAbove": 900,
+        "spaceBelow": 0
+      },
+      "mode": "companion",
+      "reduced": false,
+      "follower": {
+        "x": 720,
+        "y": 450
+      }
+    }
+  },
+  "reducedMotion": {
+    "reduced": true,
+    "stretch": [
+      0,
+      0
+    ]
+  }
+}

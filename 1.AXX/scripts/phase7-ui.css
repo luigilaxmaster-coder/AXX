@@ -19,7 +19,10 @@ body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-group b
 /* Destructive and replacing actions must not look like their neighbours. */
 body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-row.p7-danger{margin:6px -10px;padding:12px 10px;border:1px solid color-mix(in srgb,var(--danger) 35%,transparent);border-radius:10px;background:color-mix(in srgb,var(--danger) 6%,var(--surface))}
 body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-row.p7-danger button{color:var(--danger)!important;border-color:color-mix(in srgb,var(--danger) 60%,transparent)!important;font-weight:600!important}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-row.p7-danger button:not([data-palette]):not(.axx-palette-preset):not(.axx-chip):not(.axx-icon-button){background:color-mix(in srgb,var(--danger) 8%,var(--surface))!important;color:var(--danger)!important;border:1px solid color-mix(in srgb,var(--danger) 42%,transparent)!important;border-radius:12px!important}
 body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-row.p7-danger button:hover:not(:disabled){background:var(--danger)!important;color:var(--surface)!important}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-row.p7-caution button:not(:disabled){color:var(--warning)!important;border-color:color-mix(in srgb,var(--warning) 48%,transparent)!important;background:color-mix(in srgb,var(--warning) 7%,var(--surface))!important;font-weight:600!important}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-row.p7-caution button:hover:not(:disabled){color:var(--surface)!important;background:var(--warning)!important;border-color:var(--warning)!important}
 body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-row.p7-caution .p7-copy strong::after{content:' · reemplaza datos';font-weight:500;color:var(--danger)}
 body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) :is(.p7-more,.p7-fold){margin:10px 0!important}
 body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) :is(.p7-more,.p7-fold)>summary{font-size:13px;font-weight:500;color:var(--ink)!important;justify-content:space-between}
@@ -90,6 +93,10 @@ body.native.axx-resident[data-ui-theme] #panel #view-voices :is(.voice-studio-in
 body.native.axx-resident[data-ui-theme] #panel #view-voices :is(.voice-studio-intro,.voice-studio-now,.voice-studio-choice,.voice-studio-controls,.chat20-voice-card,#voice-audio-controls) :is(h3,h4,strong,b){color:var(--ink)!important}
 body.native.axx-resident[data-ui-theme] #panel #view-voices :is(.voice-studio-intro,.voice-studio-now,.voice-studio-choice,.voice-studio-controls,.chat20-voice-card,#voice-audio-controls) :is(p,small,span,label){color:var(--secondary)!important}
 body.native.axx-resident[data-ui-theme] #panel #view-voices .voice-studio-now-mark{background:var(--accent-soft)!important;color:var(--accent-fill)!important}
+body.native.axx-resident[data-ui-theme] #panel #view-voices :is(.voice-studio-controls,#voice-audio-controls) :is(select,input:not([type=range])){background:var(--field)!important;color:var(--ink)!important;border-color:var(--line)!important;color-scheme:var(--scheme)}
+body.native.axx-resident[data-ui-theme] #panel #view-voices :is(.voice-studio-controls,#voice-audio-controls) input[type=range],#panel #view-voices .voice-phrases-toggle input{accent-color:var(--accent-fill)!important}
+body.native.axx-resident[data-ui-theme] #panel #view-voices :is(.voice-studio-controls,#voice-audio-controls) output{color:var(--accent)!important}
+body.native.axx-resident[data-ui-theme] #panel #view-voices #voice-audio-controls abbr:is(:hover,:focus-visible)::after{background:var(--surface-raised)!important;color:var(--ink)!important;border-color:var(--line)!important}
 body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #p7-shape-material :is(.mode-cards>button,.finish-cards>button){border-color:var(--p7-field-line)!important}
 body.native.axx-resident[data-ui-theme] #panel .notch-settings-preview{background:var(--surface-subtle)!important;border:1px solid var(--line)!important}
 body.native.axx-resident[data-ui-theme] #panel .notch-settings-preview span{color:var(--ink)!important}
@@ -110,6 +117,8 @@ body.native.axx-resident[data-ui-theme] #panel #p7-dictation input[type=file]::f
 /* Light chat: the same controls, now with a visible edge. Outline, not border, so the approved geometry does not move. */
 body.native.axx-resident[data-ui-theme=light] #panel[data-view=chat] :is(#cu-launch,#tf-launch,#cw-rename-save,#cw-restart,#cw-archive,#cw-export,#cw-continue,#cw-create-group,#cu-open,#chat-live-toggle):not(:focus-visible){outline:1px solid color-mix(in srgb,var(--ink) 32%,var(--surface));outline-offset:-1px}
 body.native.axx-resident[data-ui-theme=light] #panel[data-view=chat] :is(#cu-launch,#tf-launch,#cw-rename-save,#cw-restart,#cw-archive,#cw-export,#cw-continue,#cw-create-group,#cu-open,#chat-live-toggle):hover:not(:disabled):not(:focus-visible){outline-color:var(--p7-field-line)}
+body.native.axx-resident #panel[data-view=chat] .chat20-head-actions{flex:0 0 auto;gap:4px;white-space:nowrap}
+body.native.axx-resident #panel[data-view=chat] :is(#cu-launch,#tf-launch,.axx-theme-toggle,.chat20-pill-btn){flex:0 0 auto;white-space:nowrap}
 body.native.axx-resident[data-ui-theme] #panel[data-view=chat] :is(#cw-search,#cw-rename,#cw-group,#cw-group-name,#cw-default,#cw-mode):not(:focus-visible){outline:1px solid var(--p7-field-line);outline-offset:-1px}
 body.native.axx-resident[data-ui-theme] #panel[data-view=chat] :is(button,input,select):disabled{outline-color:var(--p7-button-line)}
 /* Forma y materiales */

@@ -13,7 +13,7 @@
   const Axx = root.Axx || (root.Axx = {});
   const KEY = 'axx.appearance.v1';
   const DEFAULTS = Object.freeze({
-    theme: 'dark', accent: '#b9d1c0', density: 'comfortable', radius: 'md',
+    theme: Axx.interfaceTheme?.value || 'dark', accent: Axx.interfaceTheme?.accent || '#b0baf0', density: 'comfortable', radius: 'md',
     materialLevel: 'auto', motionLevel: 'full', avatarPreset: 'default',
   });
   const ENUMS = {
@@ -27,6 +27,7 @@
   let committed = load();
   let working = { ...committed };
   let previewing = false;
+  let previewAccentActive = false;
 
   function load() {
     try {
@@ -51,18 +52,21 @@
     r.dataset.axxDensity = values.density;
     r.dataset.axxRadius = values.radius;
     r.dataset.axxMotion = values.motionLevel === 'reduced' ? 'reduced' : 'full';
-    b.dataset.uiTheme = values.theme;
-    if (HEX.test(values.accent)) {
-      r.style.setProperty('--axx-accent', values.accent);
-      r.style.setProperty('--accent', values.accent);
+    if (!Axx.interfaceTheme) {
+      b.dataset.uiTheme = values.theme;
+      if (HEX.test(values.accent)) r.style.setProperty('--accent', values.accent);
+    } else if (previewing) {
+      Axx.interfaceTheme.previewAppearance?.(values.theme, previewAccentActive ? values.accent : null);
     }
-    if (values.theme !== (Axx.interfaceTheme?.value || values.theme)) Axx.interfaceTheme?.apply?.(values.theme);
+    if (HEX.test(values.accent)) r.style.setProperty('--axx-accent', values.accent);
     Axx.materials?.setLevel?.(values.materialLevel);
     Axx.motion?.setReducedMotion?.(values.motionLevel === 'reduced');
   }
 
   function preview(patch) {
     if (!patch || typeof patch !== 'object') return get();
+    if (!previewing) working = validate(get());
+    if (Object.prototype.hasOwnProperty.call(patch, 'accent')) previewAccentActive = true;
     working = validate({ ...working, ...patch });
     previewing = true;
     paint(working);
@@ -70,8 +74,10 @@
     return get();
   }
   function cancel() {
-    working = { ...committed };
+    Axx.interfaceTheme?.cancelAppearancePreview?.();
     previewing = false;
+    previewAccentActive = false;
+    working = validate(get());
     paint(working);
     emit();
     return get();
@@ -81,13 +87,22 @@
     working = { ...committed };
     previewing = false;
     try { localStorage.setItem(KEY, JSON.stringify(committed)); } catch (e) { /* storage can be read-only */ }
+    // Theme changes resolve their own per-theme palette. Only write an accent
+    // back to that palette when the user explicitly changed it in this draft.
+    const syncAccent = previewAccentActive;
+    if (Axx.interfaceTheme) Axx.interfaceTheme.commitAppearance?.(committed.theme, syncAccent ? committed.accent : null);
+    previewAccentActive = false;
     paint(committed);
     emit();
     return get();
   }
-  function set(patch) { working = validate({ ...working, ...patch }); return commit(); }
+  function set(patch) { working = validate({ ...get(), ...patch }); return commit(); }
   function reset() { working = { ...DEFAULTS }; return commit(); }
-  function get() { return { ...(previewing ? working : committed) }; }
+  function get() {
+    const values = { ...(previewing ? working : committed) };
+    if (!previewing && Axx.interfaceTheme) { values.theme = Axx.interfaceTheme.value; values.accent = Axx.interfaceTheme.accent; }
+    return values;
+  }
   function exportConfig() {
     return {
       schema: 'axx.appearance.v1',

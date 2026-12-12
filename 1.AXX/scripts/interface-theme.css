@@ -1,6 +1,6 @@
 /* Axx Surface: shared tokens and control hierarchy, independent of the 3D materials. */
-body.native.axx-resident[data-ui-theme]{--surface:#f4f6f1;--surface-subtle:#edf1eb;--surface-raised:#e5ebe4;--field:#f8f9f6;--line:#25352c16;--ink:#202722;--secondary:#59655d;--quiet:#747f77;--accent:#496f55;--accent-fill:#426c4c;--accent-soft:#55795d12;--button:#e9eee7;--button-hover:#dfe7df;--danger:#a5443e;--success:#376b49;--shadow:0 18px 46px #17271d18;--scheme:light}
-body.native.axx-resident[data-ui-theme=dark]{--surface:#1d2421;--surface-subtle:#252d29;--surface-raised:#2d3631;--field:#202824;--line:#d7e5d91a;--ink:#edf1ee;--secondary:#b5c1b9;--quiet:#89968e;--accent:#a6c9b1;--accent-fill:#5b8064;--accent-soft:#a6c9b119;--button:#2d3631;--button-hover:#38433c;--danger:#efb4ab;--success:#9fc7ad;--shadow:0 20px 48px #00000050;--scheme:dark}
+body.native.axx-resident[data-ui-theme]{--surface:#f2f3f9;--surface-subtle:#e9eaf2;--surface-raised:#e1e3ed;--field:#f8f8fb;--line:#24263818;--ink:#242638;--secondary:#596075;--quiet:#737990;--accent-fill:color-mix(in srgb,var(--accent) 88%,var(--ink) 12%);--accent-soft:color-mix(in srgb,var(--accent) 10%,transparent);--button:#ebebf1;--button-hover:#e6e7ef;--danger:#a5443e;--warning:#805700;--success:#376b49;--shadow:0 18px 46px #20254118;--scheme:light}
+body.native.axx-resident[data-ui-theme=dark]{--surface:#21232e;--surface-subtle:#292b36;--surface-raised:#323441;--field:#252733;--line:#eff0f820;--ink:#eff0f8;--secondary:#b6b9cf;--quiet:#8d92ab;--accent-fill:color-mix(in srgb,var(--accent) 50%,var(--surface));--accent-soft:color-mix(in srgb,var(--accent) 12%,transparent);--button:#2e303b;--button-hover:#363844;--danger:#efb4ab;--warning:#f2c968;--success:#9fc7ad;--shadow:0 20px 48px #00000050;--scheme:dark}
 body.native.axx-resident[data-ui-theme] :is(#panel,#flow-library,#v13-dock,#v13-settings,#v13-pad,.organic-satellite,#reach-tray,#ink-review,#reader-mini,#context-menu){--ui-surface:var(--surface);--ui-raised:var(--surface-raised);--ui-border:var(--line);--ui-text:var(--ink);--ui-muted:var(--secondary);--ui-accent:var(--accent);--text:var(--ink);--muted:var(--secondary);--border:var(--line);color:var(--ink)!important;color-scheme:var(--scheme);background-image:none!important;border-radius:var(--axx-radius-lg,24px)!important;font-family:var(--axx-font,"Segoe UI Variable","Segoe UI",sans-serif)}
 body.native.axx-resident[data-ui-theme] :is(#panel,#flow-library,#v13-dock,#v13-settings,#v13-pad,.organic-satellite,#reach-tray,#ink-review,#reader-mini,#context-menu):not([data-material]){background:var(--surface)!important;border:1px solid var(--line)!important;box-shadow:var(--shadow)!important}
 body.native.axx-resident[data-ui-theme][data-flow-step="2"] #flow-sheet{background:transparent!important;border:0!important;box-shadow:none!important}
@@ -12,9 +12,9 @@ body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) :is(.panel-
 body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) #panel-title{font-size:22px!important;line-height:1.25;font-weight:600!important;letter-spacing:-.6px!important}
 body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .panel-view{padding:20px 2px 12px!important;scrollbar-color:var(--line) transparent;scrollbar-width:thin;line-height:1.65}
 body.native.axx-resident[data-ui-theme] :is(#panel:not([data-view=chat]),#v13-settings,#v13-pad,.organic-satellite) :is(.section-title,.micro-label,.field-label,.m15-eyebrow,.id20-kicker,.a11-tool-kicker,.t19-kicker,.m16-kicker){color:var(--secondary)!important;font-size:11px!important;font-weight:600;letter-spacing:.45px}
-body.native.axx-resident[data-ui-theme] :is(#panel:not([data-view=chat]),#flow-library,#v13-dock,#v13-settings,#v13-pad,.organic-satellite,#reach-tray,#ink-review,#reader-mini,#context-menu) button:not([data-palette]):not(.axx-chip):not(.axx-icon-button){color:var(--ink)!important;background:var(--button)!important;background-image:none!important;border:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:var(--axx-shape-control,16px)!important;min-height:40px;font:13px/1.4 var(--axx-font,"Segoe UI Variable","Segoe UI",sans-serif);letter-spacing:0!important;padding:9px 15px;transition:background-color var(--axx-dur-fast,150ms) var(--axx-ease-out,ease-out),color var(--axx-dur-fast,150ms) var(--axx-ease-out,ease-out),translate var(--axx-dur-fast,150ms) var(--axx-ease-spring,ease-out)!important}
-body.native.axx-resident[data-ui-theme] :is(#panel:not([data-view=chat]),#flow-library,#v13-dock,#v13-settings,#v13-pad,.organic-satellite,#reach-tray,#ink-review,#reader-mini,#context-menu) button:not(:disabled):active:not(.axx-chip):not(.axx-icon-button){translate:0 1px}
-body.native.axx-resident[data-ui-theme] :is(#panel:not([data-view=chat]),#flow-library,#v13-settings,.organic-satellite,#reach-tray) button:hover:not(:disabled){background:var(--button-hover)!important}
+body.native.axx-resident[data-ui-theme] :is(#panel:not([data-view=chat]),#flow-library,#v13-dock,#v13-settings,#v13-pad,.organic-satellite,#reach-tray,#ink-review,#reader-mini,#context-menu) button:not([data-palette]):not(.axx-palette-preset):not(.axx-chip):not(.axx-icon-button){color:var(--ink)!important;background:var(--button)!important;background-image:none!important;border:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:var(--axx-shape-control,16px)!important;min-height:40px;font:13px/1.4 var(--axx-font,"Segoe UI Variable","Segoe UI",sans-serif);letter-spacing:0!important;padding:9px 15px;transition:background-color var(--axx-dur-fast,150ms) var(--axx-ease-out,ease-out),color var(--axx-dur-fast,150ms) var(--axx-ease-out,ease-out),translate var(--axx-dur-fast,150ms) var(--axx-ease-spring,ease-out)!important}
+body.native.axx-resident[data-ui-theme] :is(#panel:not([data-view=chat]),#flow-library,#v13-dock,#v13-settings,#v13-pad,.organic-satellite,#reach-tray,#ink-review,#reader-mini,#context-menu) button:not(:disabled):active:not(.axx-palette-preset):not(.axx-chip):not(.axx-icon-button){translate:0 1px}
+body.native.axx-resident[data-ui-theme] :is(#panel:not([data-view=chat]),#flow-library,#v13-settings,.organic-satellite,#reach-tray) button:hover:not(:disabled):not(.axx-palette-preset){background:var(--button-hover)!important}
 body.native.axx-resident[data-ui-theme] #panel .panel-head button{width:40px!important;min-width:40px!important;height:40px;min-height:40px!important;padding:0!important;border-radius:50%!important;display:inline-grid;place-items:center}
 body.native.axx-resident[data-ui-theme] #panel :is(button.axx-chip,.axx-chip button){border-radius:var(--axx-shape-chip,999px)!important}
 body.native.axx-resident[data-ui-theme] #panel :is(.composer-icon,.m15-icon,.m15-play,.m15-bare,.send-button,.axx-icon-button,.icon-button){border-radius:50%!important}
@@ -184,9 +184,13 @@ body.axx-resident #a11-activities{bottom:auto!important}body.axx-resident[data-f
 .axx-theme-editor label{display:flex;flex-direction:column;gap:8px;margin:0;line-height:1.5;min-width:0}
 .axx-theme-editor input[type=color]{width:100%;height:44px;border:1px solid var(--line);border-radius:8px;padding:4px;background:var(--field);cursor:pointer}
 .axx-theme-editor :is(select,button){min-width:0;max-width:100%}
-.axx-color-presets{grid-column:1/-1;display:flex;gap:7px;flex-wrap:wrap}
-body.native.axx-resident[data-ui-theme] #panel .axx-color-presets button{width:40px;height:40px;padding:8px!important;display:grid;place-items:center}
-.axx-color-presets button:before{content:'';display:block;width:22px;height:22px;border-radius:50%;background:var(--swatch)}
+.axx-palette-label{grid-column:1/-1;margin:0;color:var(--secondary);font-size:12px;font-weight:600}
+.axx-color-presets{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+body.native.axx-resident[data-ui-theme] #panel .axx-color-presets button{width:76px!important;min-width:76px!important;height:58px!important;padding:6px!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:5px;border-radius:12px!important;background:transparent!important;color:var(--secondary)!important;font-size:11px!important;line-height:1.2}
+body.native.axx-resident[data-ui-theme] #panel .axx-color-presets button:hover:not(:disabled){background:var(--button-hover)!important;color:var(--ink)!important}
+body.native.axx-resident[data-ui-theme] #panel .axx-color-presets button[aria-pressed=true]{background:var(--surface-raised)!important;color:var(--ink)!important}
+.axx-palette-swatch{display:flex;width:54px;height:18px;overflow:hidden;border:1px solid var(--line);border-radius:7px}
+.axx-palette-swatch i{flex:1}.axx-palette-swatch i:nth-child(1){background:var(--palette-bg)}.axx-palette-swatch i:nth-child(2){background:var(--palette-text)}.axx-palette-swatch i:nth-child(3){background:var(--palette-accent)}
 #axx-theme-contrast{grid-column:1/-1;font-size:12px;margin:0}
 body.native.axx-resident[data-ui-theme] #panel #view-agent .chat20-voice-card{background:var(--surface-subtle)!important;border-color:var(--line)!important;padding:16px;margin:20px 0}
 body.native.axx-resident[data-ui-theme] #panel #view-agent textarea{width:100%;min-height:100px;resize:vertical}
@@ -234,7 +238,7 @@ body.axx-resident #flow-fan button.orbit-tool .orbit-label {
 body.axx-resident #flow-fan button.orbit-tool .flow-orb,
 body.axx-resident #flow-fan button.orbit-tool:hover .flow-orb,
 body.axx-resident #flow-fan button.orbit-tool:focus-visible .flow-orb {
-  background: color-mix(in srgb, var(--node-tint, var(--accent, var(--axx-accent, #b9d1c0))) 16%, var(--surface-raised, var(--axx-surface-raised, #222a28)));
+  background: color-mix(in srgb, var(--node-tint, var(--accent, var(--axx-accent, #b0baf0))) 16%, var(--surface-raised, var(--axx-surface-raised, #222a28)));
   border: 0;
   border-radius: 50%;
   box-shadow: 0 4px 12px #0006, inset 0 1px 0 color-mix(in srgb, var(--ink, #edf1ee) 9%, transparent) !important;
@@ -244,13 +248,13 @@ body.axx-resident #flow-fan button.orbit-tool:focus-visible .flow-orb {
 }
 body.axx-resident #flow-fan button.orbit-tool .flow-orb::before { display: none; }
 body.axx-resident #flow-fan button.orbit-tool .flow-orb svg {
-  color: var(--node-tint, var(--accent, var(--axx-accent, #b9d1c0)));
+  color: var(--node-tint, var(--accent, var(--axx-accent, #b0baf0)));
   filter: none !important;
 }
 body.axx-resident #flow-fan button.orbit-tool:is(:hover, :focus-visible) .flow-orb,
 body.axx-resident #flow-fan button.orbit-tool.orbit-selected .flow-orb {
   border-radius: var(--axx-radius-lg, 24px);
-  background: color-mix(in srgb, var(--node-tint, var(--accent, var(--axx-accent, #b9d1c0))) 24%, var(--surface-high, var(--axx-surface-high, #29312f)));
+  background: color-mix(in srgb, var(--node-tint, var(--accent, var(--axx-accent, #b0baf0))) 24%, var(--surface-high, var(--axx-surface-high, #29312f)));
   box-shadow: 0 7px 16px #0007, inset 0 1px 0 color-mix(in srgb, var(--ink, #edf1ee) 14%, transparent) !important;
 }
 body.axx-resident #flow-fan button.orbit-tool:is(:hover, :focus-visible) .flow-orb,
@@ -293,3 +297,10 @@ body.native.axx-resident[data-ui-theme] #axx-design-lab-modal .dl-preview-slot #
 body.native.axx-resident[data-ui-theme] #axx-design-lab-modal .dl-preview-slot #panel.dl-preview-inert button:not(.primary):not([data-palette]):not(.axx-chip):not([data-axx-customized="true"]){background:var(--button)!important;background-image:none!important;color:var(--ink)!important;border:0!important;box-shadow:none!important}
 body.native.axx-resident[data-ui-theme] #axx-design-lab-modal .dl-preview-slot #panel.dl-preview-inert button.primary:not([data-axx-customized="true"]){background:var(--accent-fill)!important;background-image:none!important;color:#fff!important;border:0!important;box-shadow:none!important}
 body.native.axx-resident[data-ui-theme] #axx-design-lab-modal .dl-preview-slot #panel.dl-preview-inert :is(.panel-head,.panel-view){background-image:none!important}
+
+/* Semantic actions must retain their danger/warning identity after the shared
+   panel button reset above. These live in the same cascade layer as that reset. */
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-group .p7-row.p7-danger button:not(:disabled){color:var(--danger)!important;background:color-mix(in srgb,var(--danger) 8%,var(--surface))!important;border:1px solid color-mix(in srgb,var(--danger) 42%,transparent)!important}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-group .p7-row.p7-danger button:hover:not(:disabled){color:var(--surface)!important;background:var(--danger)!important;border-color:var(--danger)!important}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-group .p7-row.p7-caution button:not(:disabled){color:var(--warning)!important;background:color-mix(in srgb,var(--warning) 7%,var(--surface))!important;border:1px solid color-mix(in srgb,var(--warning) 48%,transparent)!important;font-weight:600!important}
+body.native.axx-resident[data-ui-theme] #panel:not([data-view=chat]) .p7-group .p7-row.p7-caution button:hover:not(:disabled){color:var(--surface)!important;background:var(--warning)!important;border-color:var(--warning)!important}

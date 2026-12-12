@@ -208,7 +208,8 @@
     $('view-' + view).prepend(tabs);
     for (const b of tabs.children) { const on = b.dataset.p7Tab === key; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
     for (const s of P.querySelectorAll(':scope>[data-p7-section]')) s.hidden = s.dataset.p7Section !== key;
-    if ($('panel-title')) $('panel-title').textContent = 'Personalizar AXX';
+    const activeView = $('panel')?.dataset.view === view && $('view-' + view) && !$('view-' + view).hidden;
+    if (activeView && $('panel-title')) $('panel-title').textContent = 'Personalizar AXX';
   }
   if (!Axx.FEATURES.some(f => f.id === 'personalize')) Axx.FEATURES.push({ id: 'personalize', family: 'settings', title: 'Personalizar AXX', description: 'Forma, interfaz, movimiento, sonidos y personalidad del agente.', view: 'personalize', availability: 'DISPONIBLE · LOCAL' });
 
