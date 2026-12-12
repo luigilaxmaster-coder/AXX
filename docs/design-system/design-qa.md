@@ -1,10 +1,10 @@
 # AXX Fluid Expressive — revisión de implementación
 
-**Último commit de implementación:** `a9a7ada`. **Resultado general: BLOCKED para aceptación nativa/Companion, entrega instalada y publicación.** Los checkpoints V1, V2, V3 y V5 quedan registrados; el resultado browser no equivale a una entrega instalada ni publicada.
+**Último commit de implementación:** `a9a7ada`; **versión sincronizada/build:** `0.24.2` en `a4e42b5`. **Resultado general: BLOCKED para aceptación nativa/Companion, instalación y publicación.** Los checkpoints V1, V2, V3 y V5 quedan registrados; el resultado browser no equivale a una entrega instalada ni publicada.
 
 ## V3 — captura final y regresión integrada
 
-- La revisión V2 anterior queda como historia. El candidato V3 actual está en `a9a7ada`; las evidencias/documentación de aceptación se registran en el siguiente commit.
+- La revisión V2 anterior queda como historia. El candidato V3 está en `a9a7ada`; la sincronización de versión está en `a4e42b5`.
 - Captura final Chromium, 1440×900, DPR 1, tema aplicado antes de abrir cada vista: [contact sheet oscuro](evidence/V3/dark-contact-sheet.jpg), [claro](evidence/V3/light-contact-sheet.jpg), [manifiesto oscuro](evidence/V3/after/final-dark-surfaces/manifest.json) y [claro](evidence/V3/after/final-light-surfaces/manifest.json). Cada manifiesto registra 35 vistas capturadas y Magic Pen `PREVIEW_HOST_ONLY`, 0 errores de página y 0 solicitudes externas. El [índice de evidencias V3](evidence/V3/README.md) distingue capturas finales y artefactos de iteración. No es WebView2 nativo.
 - Las 32 superficies registradas desde `Axx.FEATURES` ahora enlazan capturas claras y oscuras en [surface-inventory.json](execution/surface-inventory.json); las 36 capturas del harness incluyen rutas registradas por el puente Tauri. No se equiparan ambos inventarios.
 - El avatar original sigue presente en la superficie de escritorio y las pruebas de borde verifican inclinación hacia el interior en cuatro lados, con movimiento reducido sin inclinación. El harness mide el estado del renderer, no certifica físicamente una transición en los bordes.
@@ -26,6 +26,8 @@
 | `node 1.AXX/scripts/test-voice-surprise.cjs` | PASS | Reproducción local, estados ocupado/oculto y ruta de voz existentes. |
 | `node scripts/test-computer-use.cjs` | PASS | Ruta real de Computer Use: readiness, consentimiento opt-in, sesión, quick actions y cierre; no concede permisos reales. |
 | `python scripts/verify-graphics-evolution-f5-f14.py` | PASS | 32 superficies e inspector del Design Lab productivo; evidencia GUI listada arriba. |
+| `python scripts/validate_companion.py --output build/companion-validation-0.24.2.json` | BLOCKED, exit 1 | Gate final sobre v0.24.2 rechazó el hash aprobado de `chat-workspace.css` antes de emitir recibo; no se modificó `mobile/design-baseline.json`. |
+| `scripts/build-windows.ps1 -EvidenceDirectory build/release-0.24.2 -CargoTargetDirectory build/tauri-0.24.2` | PASS | Source commit `a4e42b5`, árbol limpio; instalador NSIS x64 de 576046971 bytes, SHA-256 `77C1D4DAF7DE43B7E32B10AABE03DD9A2DE17F4654A2ECFD1B57C00AE41F5B12`. Los cuatro artefactos coinciden con `build/release-0.24.2/build-result.json`. |
 | `node --check` en JavaScript modificado, `python -m py_compile` en capturador/verificador, `git diff --check` | PASS | Sintaxis y whitespace. |
 
 ### Bloqueos de aceptación y entrega
@@ -33,8 +35,8 @@
 - La interfaz clara/oscura y las nuevas huellas de `chat-workspace.css` e `interface-theme.css` todavía no han pasado a `REBASELINED` en D-1. `mobile/design-baseline.json` conserva los hashes aprobados; no se alteró para ocultar el gate Companion.
 - `python scripts/validate_companion.py --output build/companion-validation.json` se repitió sobre esta fuente y salió con código 1 antes de emitir recibo: el contrato rechazó el hash de `chat-workspace.css`. El baseline protegido sigue intacto.
 - La auditoría D-1 de la fuente original confirmó que el commit `91208d0` está en la historia candidata, pero 46 de sus 47 cambios locales no están representados exactamente. Incluyen Notch/medios, backend, medios nativos y herramientas/evidencia de Magic Pen VIE. El checkout original se mantuvo intacto; instalar esta candidata podría omitir ese trabajo, así que la instalación queda bloqueada hasta integrarlo y repetir las regresiones pertinentes. Registros: [inventario](evidence/F0/dirty-inventory.json), [revisión de capacidad](evidence/F0/dirty-worktree-audit-20261212.json) y [checkpoint](execution/CHECKPOINT.json).
-- Pendientes: WebView2/Windows instalado, DPI, foco y resize nativos; integración y regresión de los 47 cambios locales; gate Companion final; versión/notas/build/install; commit/push y release conforme a `docs/RELEASING.md`. Computer Use no pudo activar la ventana transparente de AXX; no se marca aceptación nativa como PASS.
-- Estado de entrega: **no sincronizada de versión, compilada, instalada ni publicada** en este checkpoint. Las capturas de Chromium y los tests de navegador no sustituyen esas comprobaciones.
+- Pendientes: WebView2/Windows instalado, DPI, foco y resize nativos; integrar y regresar los 47 cambios locales; resolver D-1/Companion; actualizar instalación; push y release conforme a `docs/RELEASING.md`. La instalación activa sigue en 0.24.1 y su proceso está abierto; el instalador oficial rechaza una instancia activa. No cerré la aplicación del usuario. Computer Use tampoco pudo activar su ventana transparente, así que no se marca aceptación nativa como PASS.
+- Estado de entrega: **versión 0.24.2 sincronizada y build PASS; instalación y publicación bloqueadas**. No se sustituyó el AXX 0.24.1 activo. Las capturas de Chromium y los tests de navegador no sustituyen la aceptación nativa.
 
 ## Superficies y evidencia visual
 

@@ -3,14 +3,14 @@
   "branch": "codex/axx-graphics-evolution",
   "worktree": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution",
   "base_commit": "bf5ea1e6971c6f32ae9e535dedddafddce1c5e2a",
-  "head_commit": "a9a7ada",
-  "updated_at": "2026-12-12T08:01:47Z",
+  "head_commit": "a4e42b57b36b3e10cb648ff907ce4a7799d686f2",
+  "updated_at": "2026-12-12T08:25:37Z",
   "d1_decision": "OPTION_A_AUTHORIZED_2026-12-11",
   "companion_gate": {
     "status": "BLOCKED",
     "command": "python scripts/validate_companion.py --output build/companion-validation.json",
     "exit_code": 1,
-    "reason": "Final rerun stopped at the approved hash check for 1.AXX/scripts/chat-workspace.css; protected mobile/design-baseline.json remains unchanged.",
+    "reason": "Final rerun on v0.24.2 exited 1 at the approved hash check for 1.AXX/scripts/chat-workspace.css before issuing a receipt; protected mobile/design-baseline.json remains unchanged.",
     "matching_success_receipt": false
   },
   "phases": {
@@ -112,12 +112,12 @@
   },
   "baseline_commit": "5f16d8885b2bde058bb532b25d0059152b9232fc",
   "head_commit_at_review": "e584f1f86c3a42f88bee0d7d15165bc442020fc4",
-  "working_tree": "V3_IMPLEMENTED_AND_BROWSER_VERIFIED; NATIVE_ACCEPTANCE_AND_COMPANION_BLOCKED",
+  "working_tree": "V3_BROWSER_VERIFIED; WINDOWS_BUILD_PASS; INSTALLATION_AND_COMPANION_BLOCKED",
   "current_phase": {
     "id": "V3",
     "status": "IMPLEMENTED_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE",
     "baseline_commit": "2f2c6d9",
-    "candidate_source_revision": "a9a7ada",
+    "candidate_source_revision": "a4e42b57b36b3e10cb648ff907ce4a7799d686f2",
     "surface_count": 36,
     "registered_view_count": 32,
     "captured_state_count": 72,
@@ -132,10 +132,24 @@
       "Chromium harness only; native WebView2, installed-app, DPI, monitor, transparency and physical Companion acceptance remain not run.",
       "Companion validation rerun exited 1 before issuing a receipt because the approved hash for 1.AXX/scripts/chat-workspace.css differs; the protected baseline remains unchanged.",
       "The original worktree has 47 local edits; 46 differ from the candidate tree by hash or presence. The original tree remains untouched, and candidate installation is deferred to avoid omitting those edits.",
-      "No version bump, Windows build/install, Android release, push, merge or publication performed."
+      "Desktop 0.24.2 synchronized; Windows build passed at a4e42b5 and all artifact hashes matched the local build receipt. Installation was not run: 46 original local entries are not represented exactly, and installed Axx 0.24.1 remains open. No Android release, push, merge or publication performed."
     ]
   },
-  "candidate_source_commit": "a9a7ada",
+  "candidate_source_commit": "a4e42b57b36b3e10cb648ff907ce4a7799d686f2",
+  "windows_build": {
+    "status": "PASS_NOT_INSTALLED",
+    "version": "0.24.2",
+    "source_commit": "a4e42b57b36b3e10cb648ff907ce4a7799d686f2",
+    "source_tree_clean": true,
+    "receipt": "build/release-0.24.2/build-result.json",
+    "installer_bytes": 576046971,
+    "installer_sha256": "77C1D4DAF7DE43B7E32B10AABE03DD9A2DE17F4654A2ECFD1B57C00AE41F5B12",
+    "installed": false,
+    "blockers": [
+      "46 of 47 original local entries are not represented exactly in the candidate",
+      "Installed Axx 0.24.1 remains running; the user process was not closed"
+    ]
+  },
   "recovery": {
     "status": "V0_RECOVERED",
     "verified_at_utc": "2026-12-12T02:59:31Z",
