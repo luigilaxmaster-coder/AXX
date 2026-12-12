@@ -1,0 +1,30 @@
+{
+  "source_commit": "304fc080fefc4852d70b22124bba2c4587f68c39",
+  "result": "PASS_CSV_FILE_RESOURCE_AUTHORIZATION_AND_ARTIFACT_RECEIPTS",
+  "requirements_status_changed": false,
+  "focused_suite": {
+    "tests_run": 13,
+    "result": "PASS",
+    "log": "build/nexus-gpt62/genesis-csv-artifact-command-scope.log",
+    "log_sha256": "1507e37cf3e08156fd1aaa2e9792b4255be4b12ca71b66a0f33ee2a58473d543"
+  },
+  "components": {
+    "backend/commands.py": "46f2c95613b76813ce6a34365ac9b48d7393da0dcf4c9ad81a14129b7e5285d5",
+    "backend/tests/test_nexus_data_consumer.py": "46594e145e50509253e3eb54153e0b354e5b131d8ccd90fafcc27ac73d331420",
+    "backend/tests/test_nexus_artifact_consumer.py": "c96d4e5c23366543ed732c877c9c6e7e1efb3bbbc57b756779a409326ed4c5c9",
+    "backend/actions/data_reconcile.py": "edb5a0500f7cd14515655334240d75dcd2c78c888d4c449b018fb5873cede65d",
+    "backend/actions/executor.py": "f438d292f8d23f2ce68e10183fc95616615358b43d29e0ef58c5c5a1e96c88e5"
+  },
+  "verified": [
+    "CommandService classifies data.reconcile as files and binds the approval/Act scope to the canonical selected CSV path.",
+    "CSV command input requires a stable absolute local file with a .csv extension; the ActionExecutor workspace remains the payload confinement boundary.",
+    "Nexus CSV read still waits for approval, records CommandService and ActionExecutor receipts, performs independent opened-handle/hash readback, and does not redispatch on changed-source replay.",
+    "Nexus artifact inspection still enforces configured roots, approval, independent SHA-256 readback, and idempotent replay.",
+    "Non-CSV paths are rejected by the CommandService action contract."
+  ],
+  "limits": [
+    "13 focused Nexus data/artifact consumer tests only; no full suite or Windows candidate build.",
+    "No requirement was promoted: current ledger and handoff remain 86 VERIFIED_INTEGRATION / 167 PARTIAL / 3 UNSUPPORTED; references 68/88, 20 pending.",
+    "Physical device, installed-app and native Guidance visual acceptance remain separate."
+  ]
+}
