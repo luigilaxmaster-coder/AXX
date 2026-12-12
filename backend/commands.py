@@ -305,6 +305,16 @@ ADAPTERS['axx.connector.execute'] = {
         'params': {'type': 'object', 'required': False},
     },
 }
+ADAPTERS['axx.mobile.transfer.queue'] = {
+    'title': 'Preparar transferencia segura al móvil', 'tool': 'mobile_transfer_queue',
+    'risk': 'external_write', 'requires_approval': True, 'aliases': [],
+    'description': 'Encola un artefacto del workspace en el Mobile Gateway para un dispositivo autorizado; el recibo del journal confirma solo la cola, no la recepción del teléfono.',
+    'parameters': {
+        'transfer_id': {'type': 'string', 'required': True, 'maxLength': 36},
+        'device_id': {'type': 'string', 'required': True, 'maxLength': 160},
+        'artifact_path': {'type': 'string', 'required': True, 'maxLength': 240},
+    },
+}
 PROCEDURE_BINDINGS = {'AXX-02-0147': 'axx.file.sha256', 'AXX-02-0148': 'axx.file.compare'}
 PARALLEL_READ_COMMANDS = frozenset({'axx.file.sha256', 'axx.file.compare', 'axx.system.telemetry',
                                    'axx.process.inspect', 'axx.desktop.list_apps', 'axx.desktop.list_windows', 'axx.desktop.cli_anything.scan', 'axx.architecture.status'})

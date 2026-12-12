@@ -710,6 +710,8 @@ TOOL_REGISTRY[CreativeStudioActionTool.name] = CreativeStudioActionTool()
 for _reminder_action in ('create', 'cancel'):
     _reminder_tool = LocalReminderTool(_reminder_action)
     TOOL_REGISTRY[_reminder_tool.name] = _reminder_tool
+from .mobile_delivery import TOOL as MOBILE_DELIVERY_TOOL
+TOOL_REGISTRY[MOBILE_DELIVERY_TOOL.name] = MOBILE_DELIVERY_TOOL
 
 def list_tools() -> list[dict]:
     return [

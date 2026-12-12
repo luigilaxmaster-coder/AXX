@@ -202,6 +202,14 @@ class NexusDataConsumerTests(unittest.TestCase):
             self.assertEqual(code,200,waiting);self.assertEqual(waiting['status'],'waiting_recipient',waiting)
             step=next(x for x in waiting['step_results'].values() if x['family']=='mobile.deliver')
             transfer_id=step['data']['transfer_id']
+            self.assertEqual(step['state'], 'waiting_recipient')
+            command = next(x for x in self.commands.operations() if x['command_id'] == 'axx.mobile.transfer.queue')
+            self.assertEqual(command['state'], 'succeeded')
+            self.assertTrue(command['postconditions_passed'])
+            action = self.executor.get_operation(command['action_operation_id'])
+            self.assertEqual(action['tool_name'], 'mobile_transfer_queue')
+            self.assertEqual(action['state'], 'succeeded')
+            self.assertTrue(action['postconditions_passed'])
             deadline=__import__('time').monotonic()+5
             while __import__('time').monotonic()<deadline:
                 item=gateway.transfers._load(transfer_id,device['device_id'])
@@ -217,11 +225,14 @@ class NexusDataConsumerTests(unittest.TestCase):
             receipt=gateway.transfers.action('receipt',device['device_id'],
                 {'transfer_id':transfer_id,'size':len(received),'sha256':hashlib.sha256(received).hexdigest()})
             self.assertEqual(receipt['state'],'completed')
-            code,done=self.run_plan(plan,confirm_sensitive=True)
+            with patch('backend.actions.mobile_delivery.MobileDeliveryTool.execute_with_runtime',
+                       side_effect=AssertionError('A queued transfer must not be dispatched again')):
+                code,done=self.run_plan(plan,confirm_sensitive=True)
             self.assertEqual(code,200,done);self.assertEqual(done['status'],'completed',done)
             delivered=next(x for x in done['step_results'].values() if x['family']=='mobile.deliver')
             self.assertTrue(delivered['verified']);self.assertEqual(delivered['data']['status'],'completed')
             self.assertEqual(delivered['sha256'],receipt['sha256'])
+            self.assertEqual(sum(x['command_id']=='axx.mobile.transfer.queue' for x in self.commands.operations()), 1)
         finally:
             gateway.close()
             self.rt.mobile_gateway=None

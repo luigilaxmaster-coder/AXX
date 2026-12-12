@@ -174,6 +174,10 @@ class NexusCognitiveRuntime:
         )
         self.maturity = FunctionalMaturityManager(self.db_path)
         self.connector_registry = None
+        command_service = getattr(runtime, 'command_service', None)
+        if command_service is not None:
+            command_service.executor.runtime_services['mobile_gateway_provider'] = (
+                lambda runtime=runtime: getattr(runtime, 'mobile_gateway', None))
         self.planner_callback = planner_callback
         self._lock = threading.RLock()
         self._idle = threading.Condition(self._lock)
@@ -1561,32 +1565,42 @@ class NexusCognitiveRuntime:
             commands=getattr(self.rt,'command_service',None)
             if commands is None or not target.is_relative_to(commands.executor.workspace_root.resolve()):
                 raise PermissionError('MOBILE_DELIVERY_REQUIRES_EXECUTOR_WORKSPACE_ARTIFACT')
-            gateway=getattr(self.rt,'mobile_gateway',None)
             device_id=bindings.get('device_id')
+            gateway=getattr(self.rt,'mobile_gateway',None)
             if gateway is None or not isinstance(device_id,str):
                 return {'family':family,'dispatched':False,'verified':False,'state':'unknown','sha256':hashlib.sha256(target.read_bytes()).hexdigest(),
                     'data':{'status':'device_or_gateway_not_configured','queued_for_mobile_gateway':False,'artifact_path':str(target)}}
             transfer_id=str(uuid.uuid5(uuid.NAMESPACE_URL,f'axx-nexus-mobile:{plan_id}:{plan_revision}:{step_id}'))
+            common = self._dispatch_family_step(
+                plan_id=plan_id, step_id=step_id, family='command:axx.mobile.transfer.queue',
+                instruction=instruction, conversation_id=conversation_id,
+                bindings={'inputs': {'transfer_id': transfer_id, 'device_id': device_id,
+                                     'artifact_path': str(target)}}, prior_results=prior_results,
+                allowed_roots=allowed_roots, refs=refs, trace_id=trace_id,
+                plan_revision=plan_revision, plan_sha256=plan_sha256, context_binding=context_binding)
+            command = common['data']
+            if command.get('state') != 'succeeded' or not common.get('verified'):
+                return {'family': family, 'dispatched': common.get('dispatched', False),
+                        'verified': False, 'state': command.get('state', 'unknown'),
+                        'data': {'transfer_id': transfer_id, 'status': command.get('state', 'unknown'),
+                                 'queued_for_mobile_gateway': False, 'operation_id': common.get('operation_id'),
+                                 'action_operation_id': command.get('action_operation_id')}}
             try:
-                item=gateway.transfers._load(transfer_id,device_id)
-            except ValueError:
-                matches=[]
-                for candidate in gateway.transfers.search(device_id,{'query':target.name,'kind':'all'})['files']:
-                    try:
-                        source=gateway.transfers._reference(device_id,candidate['file_ref'])
-                        if Path(source['source']).resolve()==target:matches.append(candidate['file_ref'])
-                    except (OSError,ValueError,KeyError):continue
-                if len(matches)!=1:
-                    return {'family':family,'dispatched':False,'verified':False,'state':'unknown',
-                        'data':{'status':'source_not_unique_in_device_authorized_roots','matches':len(matches)}}
-                item=gateway.transfers.create(device_id,{'transfer_id':transfer_id,'direction':'to_phone','file_ref':matches[0]})
-            if item.get('state')!='completed':
+                item = gateway.transfers._load(transfer_id, device_id)
+            except (OSError, ValueError, KeyError):
+                return {'family': family, 'dispatched': common.get('dispatched', False),
+                        'verified': False, 'state': 'unknown',
+                        'data': {'transfer_id': transfer_id, 'status': 'transfer_readback_unavailable',
+                                 'operation_id': common.get('operation_id')}}
+            if item.get('state') != 'completed':
                 return {'family':family,'dispatched':True,'verified':False,'state':'waiting_recipient',
                     'data':{'transfer_id':transfer_id,'status':item.get('state'),'queued_for_mobile_gateway':True,
-                            'artifact_path':str(target),'sha256':item.get('sha256')}}
+                            'artifact_path':str(target),'sha256':item.get('sha256'),
+                            'operation_id':common.get('operation_id'),'action_operation_id':command.get('action_operation_id')}}
             return {'family':family,'dispatched':True,'verified':True,'state':'completed','sha256':item['sha256'],
                 'data':{'transfer_id':transfer_id,'status':'completed','queued_for_mobile_gateway':True,
-                        'artifact_path':str(target),'sha256':item['sha256'],'confirmed_bytes':item.get('confirmed_bytes')}}
+                        'artifact_path':str(target),'sha256':item['sha256'],'confirmed_bytes':item.get('confirmed_bytes'),
+                        'operation_id':common.get('operation_id'),'action_operation_id':command.get('action_operation_id')}}
 
         if family == 'connect.action':
             commands = getattr(self.rt, 'command_service', None)
