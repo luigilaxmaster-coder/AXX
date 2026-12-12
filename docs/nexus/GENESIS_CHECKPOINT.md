@@ -422,3 +422,5 @@
 - Suite focal **28/28 PASS**, log `build/nexus-gpt62/routine-authority-focused.log` SHA-256 `8bb52dbfe0ff3bcd47235fe2b861de9e648c06c8bb4edd4043423cf1ca9eea23`. Desviación persistida lleva ambos journals a `UNKNOWN` y no repite el alta.
 - Lote amplio **49 ejecutadas / 4 errores** (no PASS), log `build/nexus-gpt62/routine-authority-final.log` SHA-256 `abc2db4c5851bcbbe9a8aaf028819e3bf31a9b387ee29f6f1845a201cb487468`: dos pruebas HTTP agotaron timeout y sus handlers tardíos encontraron bases ya cerradas durante cleanup. Se debe recuperar esa regresión aislada.
 - I-022 sigue `PARTIAL`; 87/166/3 y 66/88 referencias adjudicadas, 22 pendientes. Goal ACTIVE.
+
+- Recuperación HTTP focal posterior: los dos casos que vencieron por timeout en el lote amplio pasaron aislados **2/2** (`routine-http-recovery.log`). Esto no cambia el estado `FAIL` del lote de 49 pruebas ni elimina el error de limpieza observado.

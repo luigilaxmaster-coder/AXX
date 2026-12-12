@@ -2752,6 +2752,23 @@
       "log": "build/nexus-gpt62/routine-authority-final.log",
       "log_sha256": "abc2db4c5851bcbbe9a8aaf028819e3bf31a9b387ee29f6f1845a201cb487468",
       "limitations": "Two HTTP tests timed out; delayed server handlers then encountered closed-database/temporary cleanup errors. Do not treat broad HTTP result as pass."
+    },
+    {
+      "id": "GENESIS-ROUTINE-HTTP-RECOVERY",
+      "command": "python -m unittest backend.tests.test_commands_http.CommandsHttpTests.test_paraphrase_reports_interpretation_without_executing backend.tests.test_commands_http.CommandsHttpTests.test_prompt_composition_requires_host_and_cannot_accept_privileged_text -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "8abbc91b02109b4c594780193f4c8b19d8833da1",
+      "level": "SOURCE_FOCUSED_HTTP_RECOVERY",
+      "status": "PASS",
+      "counts": {
+        "ran": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "log": "build/nexus-gpt62/routine-http-recovery.log",
+      "log_sha256": "34ec389a77c281fc90e674f6ca563c36d8c348f2b0f8b3883d42a38c4c4b6184",
+      "limitations": "Only the two timed-out HTTP cases rerun; the earlier broad 49-test batch remains failed."
     }
   ]
 }

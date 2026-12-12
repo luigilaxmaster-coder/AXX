@@ -38,5 +38,13 @@
     "I-022 remains PARTIAL for remaining connectors and direct dispatchers.",
     "No reference rows, requirement statuses, F-010 or Guidance evidence were changed by this unit.",
     "A separate broad HTTP regression batch had timeout and cleanup errors and is preserved as failed evidence."
-  ]
+  ],
+  "http_recovery": {
+    "count": 2,
+    "status": "PASS",
+    "command": "python -m unittest backend.tests.test_commands_http.CommandsHttpTests.test_paraphrase_reports_interpretation_without_executing backend.tests.test_commands_http.CommandsHttpTests.test_prompt_composition_requires_host_and_cannot_accept_privileged_text -v",
+    "log": "build/nexus-gpt62/routine-http-recovery.log",
+    "log_sha256": "34ec389a77c281fc90e674f6ca563c36d8c348f2b0f8b3883d42a38c4c4b6184",
+    "scope": "The two HTTP cases that timed out in the broad run pass when isolated; the 49-test broad run remains FAIL."
+  }
 }
