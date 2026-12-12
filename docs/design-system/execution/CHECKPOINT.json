@@ -3,8 +3,8 @@
   "branch": "codex/axx-graphics-evolution",
   "worktree": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution",
   "base_commit": "bf5ea1e6971c6f32ae9e535dedddafddce1c5e2a",
-  "head_commit": "f8a43a945e5611044b1a8de8f65017ed6ba47eeb",
-  "updated_at": "2026-12-12T02:47:13Z",
+  "head_commit": "e584f1f86c3a42f88bee0d7d15165bc442020fc4",
+  "updated_at": "2026-12-12T02:59:31Z",
   "d1_decision": "OPTION_A_AUTHORIZED_2026-12-11",
   "companion_gate": {
     "status": "BLOCKED",
@@ -111,7 +111,7 @@
     }
   },
   "baseline_commit": "5f16d8885b2bde058bb532b25d0059152b9232fc",
-  "head_commit_at_review": "f8a43a945e5611044b1a8de8f65017ed6ba47eeb",
+  "head_commit_at_review": "e584f1f86c3a42f88bee0d7d15165bc442020fc4",
   "working_tree": "SOURCE_COMMITTED; EVIDENCE_AND_REVIEW_RECORDED",
   "current_phase": {
     "id": "F15",
@@ -132,7 +132,59 @@
       "Magic Pen overlay remains inert host-only to avoid starting capture/session behavior.",
       "Per-surface independent visual scores and D-1 rebaseline remain incomplete.",
       "No version bump, install, push or publication performed."
-    ]
+    ],
+    "candidate_source_revision": "e584f1f86c3a42f88bee0d7d15165bc442020fc4"
   },
-  "candidate_source_commit": "f8a43a945e5611044b1a8de8f65017ed6ba47eeb"
+  "candidate_source_commit": "e584f1f86c3a42f88bee0d7d15165bc442020fc4",
+  "recovery": {
+    "status": "V0_RECOVERED",
+    "verified_at_utc": "2026-12-12T02:59:31Z",
+    "candidate_branch": "codex/axx-graphics-evolution",
+    "candidate_commit": "e584f1f86c3a42f88bee0d7d15165bc442020fc4",
+    "candidate_worktree": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution",
+    "candidate_clean": true,
+    "root_branch": "codex/magic-pen-vie",
+    "root_commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
+    "root_dirty_entries": 47,
+    "protected_inventory_count": 47,
+    "protected_hash_mismatches": 0,
+    "protected_inventory": "docs/design-system/evidence/F0/dirty-inventory.json",
+    "installed_version": "0.24.1",
+    "installed_executable": "C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\Axx.exe",
+    "installed_executable_sha256": "CD1FD057260A81C82A00E137AD8616C5D72D3A58BD8ECFB336A61B833BC8D6FF",
+    "github_latest_release": "0.23.19",
+    "origin_main": "bf5ea1e6971c6f32ae9e535dedddafddce1c5e2a",
+    "candidate_branch_on_origin": false,
+    "android_device_attached": false,
+    "delivery": "NOT_STARTED"
+  },
+  "v_lots": {
+    "V0": {
+      "status": "DONE_EVIDENCED",
+      "evidence": "docs/design-system/evidence/F0/recovery-20261212.json"
+    },
+    "V1": {
+      "status": "PENDING"
+    },
+    "V2": {
+      "status": "PENDING"
+    },
+    "V3": {
+      "status": "PENDING"
+    },
+    "V4": {
+      "status": "PENDING"
+    },
+    "V5": {
+      "status": "IN_PROGRESS_REVIEW",
+      "existing_phase": "F15",
+      "acceptance": "BLOCKED"
+    },
+    "V6": {
+      "status": "PENDING"
+    },
+    "V7": {
+      "status": "PENDING"
+    }
+  }
 }
