@@ -310,6 +310,42 @@ class NexusCognitiveRuntimeTests(unittest.TestCase):
         action_states = [r['state'] for r in self.executor.list_operations() if r['tool_name'] == 'connector_execute']
         self.assertIn('unknown', action_states)
 
+    def test_local_files_connector_reads_through_approved_command_and_executor(self):
+        # This temporary workspace is an explicit fixture grant, not a Nexus model hint.
+        self.rt.connectors.allowed_roots = [self.work]
+        source = self.work / 'scoped-source.txt'
+        source.write_bytes(b'local-files-common-authority')
+        task_contract = self.commands.review_task_action('connector_execute', {
+            'connector_id': 'connect.local_files', 'operation': 'sha256',
+            'params': {'path': str(source)}})
+        self.assertEqual(task_contract['family'], 'files')
+        self.assertEqual(task_contract['file_targets'], [str(source.resolve())])
+        plan = self.rt.nexus.plan(instruction='Calcula el hash del archivo seleccionado con el conector local_files',
+            conversation_id='local-files-common-authority', mode='command',
+            hints={'required_families': ['connect.action']},
+            context_refs={'allowed_roots': [str(self.work)], 'connect.action': {
+                'connector_id': 'connect.local_files', 'operation': 'sha256',
+                'params': {'path': str(source)}}})
+        waiting = self.rt.nexus.execute(plan_id=plan['plan_id'])
+        self.assertEqual(waiting['status'], 'waiting_approval', waiting)
+        self.assertEqual(self.commands.operations(), [])
+        result = self.rt.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True)
+        self.assertEqual(result['status'], 'completed', result)
+        step = result['step_results']['step-1']
+        self.assertTrue(step['verified'], step)
+        operation = self.commands.get(step['data']['operation_id'])
+        self.assertEqual(operation['command_id'], 'axx.connector.execute')
+        self.assertEqual(operation['state'], 'succeeded')
+        self.assertTrue(operation['postconditions_passed'])
+        action = self.executor.get_operation(operation['action_operation_id'])
+        self.assertEqual(action['tool_name'], 'connector_execute')
+        self.assertEqual(action['state'], 'succeeded')
+        self.assertEqual(step['data']['output']['sha256'],
+            __import__('hashlib').sha256(source.read_bytes()).hexdigest())
+        replay = self.rt.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True)
+        self.assertEqual(replay['status'], 'completed', replay)
+        self.assertEqual(sum(row['command_id'] == 'axx.connector.execute' for row in self.commands.operations()), 1)
+
     def test_dictation_never_dispatches_effects(self) -> None:
         res = self.rt.nexus.execute(
             instruction='Genera informe docx y envialo al telefono ahora mismo',

@@ -878,6 +878,17 @@ class CommandService:
                     file_targets.append(str(Path(source['path']).resolve()))
                     file_targets.append(str(Path(source['quarantine_path']).resolve()))
                 scope_target = file_targets[0] if file_targets else resolved_id
+            elif (resolved_id == 'axx.connector.execute'
+                    and normalized_inputs.get('connector_id') == 'connect.local_files'):
+                params = normalized_inputs.get('params') or {}
+                operation = normalized_inputs.get('operation')
+                keys = {'read': ('path',), 'sha256': ('path',), 'compare': ('left_path', 'right_path'),
+                        'search': ('root',)}.get(operation)
+                if keys is None or any(not isinstance(params.get(key), str) for key in keys):
+                    raise PermissionError('La operación Local Files requiere recursos explícitos por ruta.')
+                family = 'files'
+                file_targets.extend(self._task_source_target(params[key]) for key in keys)
+                scope_target = file_targets[0]
             elif resolved_id.startswith('axx.browser.'):
                 family = 'browser'
                 scope_target = normalized_inputs.get('browser_session') or '*'
