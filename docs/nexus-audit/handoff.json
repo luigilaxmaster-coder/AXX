@@ -5558,7 +5558,8 @@
         "backend/actions/mobile_delivery.py#MobileDeliveryTool",
         "backend/commands.py#axx.mobile.transfer.queue",
         "backend/agents/nexus_runtime.py#mobile.deliver",
-        "backend/agents/nexus_runtime.py#automation.schedule"
+        "backend/agents/nexus_runtime.py#automation.schedule",
+        "backend/agents/nexus_runtime.py#NexusCognitiveRuntime.execute"
       ],
       "test_refs": [
         "backend/tests/test_unified_execution.py",
@@ -5571,7 +5572,8 @@
         "backend/tests/test_nexus_cognitive_runtime.py#test_model_cannot_approve_its_own_nexus_document_steps",
         "backend/tests/test_nexus_document_admission.py",
         "backend/tests/test_nexus_data_consumer.py#test_mobile_delivery_waits_for_real_scoped_transfer_receipt",
-        "backend/tests/test_nexus_cognitive_runtime.py#test_routine_registration_never_reports_ready_without_a_routine_service"
+        "backend/tests/test_nexus_cognitive_runtime.py#test_routine_registration_never_reports_ready_without_a_routine_service",
+        "backend/tests/test_nexus_data_consumer.py#test_mobile_destination_change_after_plan_requires_replan_before_dispatch"
       ],
       "evidence_refs": [
         "G01-CORE",
@@ -5591,12 +5593,13 @@
         "GENESIS-NEXUS-CAUSAL-CONSUMERS",
         "GENESIS-LOCAL-REMINDER-CAPABILITY",
         "docs/nexus-audit/evidence/genesis-mobile-command-authority.json",
-        "docs/nexus-audit/evidence/genesis-routine-unavailable.json"
+        "docs/nexus-audit/evidence/genesis-routine-unavailable.json",
+        "docs/nexus-audit/evidence/genesis-mobile-approval-binding.json"
       ],
       "dependencies": [],
       "finding": "Documentos, Creative Studio, Knowledge Fabric, rutinas, conectores y mobile.deliver tienen rutas individuales hacia CommandService/ActionExecutor con admisión de contexto y recibos; el registro de rutinas falla cerrado si falta el servicio; la autoridad global no se declara mientras otras familias de efectos y verificadores remotos sigan pendientes.",
       "permission_boundary": "El adaptador opera tras admisión y las postcondiciones se comprueban por separado.",
-      "gap": "Persisten otros dispatchers Nexus con efectos directos o verificación incompleta. Para mobile.deliver, el recibo común demuestra solo cola duradera; la entrega requiere la confirmación SHA-256 real del dispositivo.",
+      "gap": "La entrega móvil ahora vincula sus parámetros al plan revisado y falla antes del despacho si cambia el destino. Persisten otros dispatchers Nexus con efectos directos o verificación incompleta. Para mobile.deliver, el recibo común demuestra solo cola duradera; la entrega requiere la confirmación SHA-256 real del dispositivo.",
       "next_step": "Converger y probar cada dispatcher con efecto restante, reconciliación sin redispatch y verificación externa cuando aplique.",
       "title": "ActionExecutor / Verification",
       "group": "infraestructura"

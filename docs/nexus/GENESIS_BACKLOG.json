@@ -4,7 +4,7 @@
   "requirements": "docs/nexus-audit/handoff.json",
   "checkpoint": {
     "path": "docs/nexus/GENESIS_CHECKPOINT.md",
-    "head": "9c268a0533f0a9df48d2d9f3253ef5fe889bc315",
+    "head": "47a8f446b0ff07fe6742002580f1de00638b78a6",
     "goal_state": "ACTIVE",
     "requirements_counts": {
       "VERIFIED_INTEGRATION": 87,
@@ -1282,6 +1282,17 @@
       "evidence": "docs/nexus-audit/evidence/genesis-routine-unavailable.json",
       "tests": 2,
       "next": "Continue remaining I-022 effect routes, unresolved reference reviews, F-010 and native Guidance acceptance."
+    },
+    {
+      "id": "G1-MOBILE-APPROVAL-BINDING",
+      "state": "DONE_SCOPED",
+      "commit": "47a8f446b0ff07fe6742002580f1de00638b78a6",
+      "requirements": [
+        "I-022"
+      ],
+      "evidence": "docs/nexus-audit/evidence/genesis-mobile-approval-binding.json",
+      "tests": 2,
+      "next": "Converge remaining effect dispatchers; continue F-010 and the 22 unresolved evidence references."
     }
   ],
   "final_closure_summary": {

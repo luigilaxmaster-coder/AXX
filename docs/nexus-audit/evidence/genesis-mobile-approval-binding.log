@@ -1,0 +1,6 @@
+Command: python -m unittest backend.tests.test_nexus_data_consumer.NexusDataConsumerTests.test_mobile_destination_change_after_plan_requires_replan_before_dispatch backend.tests.test_nexus_data_consumer.NexusDataConsumerTests.test_mobile_delivery_waits_for_real_scoped_transfer_receipt -v
+Working directory: C:\Users\luigi\Desktop\axx2-nexus-convergence
+Source commit: 47a8f446b0ff07fe6742002580f1de00638b78a6
+Result: Ran 2 tests in 3.517s; OK; failures=0; errors=0.
+Coverage: exact destination binding rejects a changed device before mobile transfer creation; a previously approved document step may remain completed. Normal paired-device flow still waits for and reconciles the phone receipt without redispatch.
+Limitations: synthetic paired-device fixture; no physical/native companion acceptance. No requirement or reference-review status promoted.

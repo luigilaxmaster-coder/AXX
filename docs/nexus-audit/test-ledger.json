@@ -2832,6 +2832,27 @@
         "No native or external provider acceptance.",
         "I-022 remains PARTIAL; no requirement/reference count promotion."
       ]
+    },
+    {
+      "id": "GENESIS-MOBILE-APPROVAL-BINDING",
+      "command": "python -m unittest backend.tests.test_nexus_data_consumer.NexusDataConsumerTests.test_mobile_destination_change_after_plan_requires_replan_before_dispatch backend.tests.test_nexus_data_consumer.NexusDataConsumerTests.test_mobile_delivery_waits_for_real_scoped_transfer_receipt -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "47a8f446b0ff07fe6742002580f1de00638b78a6",
+      "level": "SOURCE_AND_SYNTHETIC_PAIRED_DEVICE",
+      "status": "PASS",
+      "counts": {
+        "ran": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "log": "docs/nexus-audit/evidence/genesis-mobile-approval-binding.log",
+      "log_sha256": "a682155fe5e10950881c7ed26543c597404afbf9b68b3b3f6e75bc7be5779360",
+      "limitations": [
+        "A previously approved document may persist when a later mobile step binding is rejected.",
+        "No physical/native companion acceptance.",
+        "I-022 remains PARTIAL; no requirement/reference count promotion."
+      ]
     }
   ]
 }

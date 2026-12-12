@@ -33,7 +33,7 @@
       "NEXUS-CONNECTORS-54-20261208"
     ],
     "reference_review_complete": false,
-    "latest_code_checkpoint": "9c268a0533f0a9df48d2d9f3253ef5fe889bc315",
+    "latest_code_checkpoint": "47a8f446b0ff07fe6742002580f1de00638b78a6",
     "reference_review_progress": {
       "original_reference_rows": 88,
       "adjudicated": 66,
@@ -6841,21 +6841,24 @@
           "backend/actions/mobile_delivery.py#MobileDeliveryTool",
           "backend/commands.py#axx.mobile.transfer.queue",
           "backend/agents/nexus_runtime.py#mobile.deliver",
-          "backend/agents/nexus_runtime.py#automation.schedule"
+          "backend/agents/nexus_runtime.py#automation.schedule",
+          "backend/agents/nexus_runtime.py#NexusCognitiveRuntime.execute"
         ],
         "real_integration": "Normal Nexus doc.studio calls CommandService.prepare/execute on the shared journal, binds admission to plan revision/context, requires approval, and returns the executor receipt. Focused tests cover formats, traversal, cancellation, UNKNOWN, and no duplicate mutation.",
         "defective_reference": "GENESIS-FINAL-INTERNAL-CLOSURE-20261208 and GENESIS-SCOPE-AMENDMENT-01-20261208 retired as acceptance evidence; current source-bound command/journal tests replace the stale gap description.",
         "available_evidence": [
           "docs/nexus-audit/evidence/genesis-i022-document-command-consumer.json",
           "docs/nexus-audit/evidence/genesis-mobile-command-authority.json",
-          "docs/nexus-audit/evidence/genesis-routine-unavailable.json"
+          "docs/nexus-audit/evidence/genesis-routine-unavailable.json",
+          "docs/nexus-audit/evidence/genesis-mobile-approval-binding.json"
         ],
         "tests": [
           "backend/tests/test_nexus_cognitive_runtime.py#test_model_cannot_approve_its_own_nexus_document_steps",
           "backend/tests/test_document_command_authority.py#test_all_formats_use_common_approval_and_journal_without_duplicate_writes",
           "backend/tests/test_document_command_authority.py#test_failed_independent_verification_is_unknown_and_never_repeats_the_mutation",
           "backend/tests/test_nexus_data_consumer.py#test_mobile_delivery_waits_for_real_scoped_transfer_receipt",
-          "backend/tests/test_nexus_cognitive_runtime.py#test_routine_registration_never_reports_ready_without_a_routine_service"
+          "backend/tests/test_nexus_cognitive_runtime.py#test_routine_registration_never_reports_ready_without_a_routine_service",
+          "backend/tests/test_nexus_data_consumer.py#test_mobile_destination_change_after_plan_requires_replan_before_dispatch"
         ],
         "correct_status": "PARTIAL",
         "status_reason": "Documentos, Creative Studio, entidades/documentos Knowledge Fabric, rutinas, conectores y mobile.deliver now use common command admission/journal for the individually integrated paths; other effectful Nexus families and remote-state verification remain open.",
@@ -6895,6 +6898,11 @@
         "receipt": "docs/nexus-audit/evidence/genesis-routine-unavailable.json",
         "source_commit": "9c268a0533f0a9df48d2d9f3253ef5fe889bc315",
         "effect": "UNAVAILABLE_ROUTINE_SERVICE_NO_LONGER_REPORTS_READY; normal common-authority path regression passes; I-022 remains PARTIAL."
+      },
+      "supplementary_mobile_approval_binding": {
+        "receipt": "docs/nexus-audit/evidence/genesis-mobile-approval-binding.json",
+        "source_commit": "47a8f446b0ff07fe6742002580f1de00638b78a6",
+        "effect": "MOBILE_DESTINATION_AND_ARTIFACT_PARAMETERS_ARE_BOUND_TO_REVIEWED_PLAN; changed values are rejected before mobile dispatch; prior approved document steps remain preserved."
       }
     },
     {

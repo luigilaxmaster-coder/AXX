@@ -447,3 +447,9 @@
 
 - CUA enumeró una ventana `Axx` (HWND reportado `67922`) y su árbol AX identificó `Axx 20 · Identidad`, pero la captura asociada mostró interfaz de Codex. La identidad de superficie no coincide; no se realizó interacción ni se atribuye aceptación visual a esa captura.
 - Guidance nativo y K-020 siguen pendientes. Requiere una captura nativa cuya imagen y árbol pertenezcan inequívocamente a la ventana Axx/GUIDANCE.
+
+## Mobile delivery ligada al destino aprobado — 12 de diciembre de 2026
+
+- Commit `47a8f446b0ff07fe6742002580f1de00638b78a6`; recibo [genesis-mobile-approval-binding.json](../nexus-audit/evidence/genesis-mobile-approval-binding.json). El contexto de ejecución se compara con las bindings revisadas; cambios en device/artifact obligan a replan antes del despacho móvil.
+- **2/2 PASS**: cambia el dispositivo aprobado y se rechaza `mobile.deliver` antes de crear su comando/transferencia; el envío normal todavía espera el recibo real. Un paso documental previo aprobado puede conservar su artefacto, sin transferencia móvil.
+- I-022 sigue `PARTIAL`; no se promovieron requisitos ni referencias. No hubo build ni aceptación física.

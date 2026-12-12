@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "unit": "GENESIS-MOBILE-APPROVAL-BINDING",
+  "source_commit": "47a8f446b0ff07fe6742002580f1de00638b78a6",
+  "requirements": ["I-022"],
+  "result": "PASS_SCOPED",
+  "finding": "The mobile.deliver plan step did not compare execution context_refs with the immutable planned bindings, allowing a destination change after plan creation.",
+  "change": "mobile.deliver is included in the planned-step binding check. A changed device or artifact is rejected with APPROVED_STEP_PARAMETERS_CHANGED_REPLAN_REQUIRED before the mobile queue command is prepared.",
+  "tests": {
+    "command": "python -m unittest backend.tests.test_nexus_data_consumer.NexusDataConsumerTests.test_mobile_destination_change_after_plan_requires_replan_before_dispatch backend.tests.test_nexus_data_consumer.NexusDataConsumerTests.test_mobile_delivery_waits_for_real_scoped_transfer_receipt -v",
+    "passed": 2,
+    "failed": 0,
+    "errors": 0,
+    "log": "docs/nexus-audit/evidence/genesis-mobile-approval-binding.log",
+    "log_sha256": "a682155fe5e10950881c7ed26543c597404afbf9b68b3b3f6e75bc7be5779360"
+  },
+  "observed_boundary": "The preceding document step in the reviewed plan may already have succeeded before a later mobile step detects changed destination parameters. The rejected mobile step performs no transfer operation; an already approved document artifact is preserved.",
+  "limitations": [
+    "Synthetic paired-device fixture only; no physical Android companion or native UI acceptance.",
+    "I-022 remains PARTIAL because other effectful routes and external-state verifiers remain open.",
+    "No requirement or reference-review count was promoted."
+  ],
+  "baseline": {
+    "verified_integration": 87,
+    "partial": 166,
+    "unsupported": 3,
+    "evidence_references_reviewed": 66,
+    "evidence_references_pending": 22
+  }
+}
