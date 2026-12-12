@@ -1,0 +1,31 @@
+{
+  "source_commit": "880c7440bd20cba0507b8f228613c743fdde5402",
+  "result": "PASS_KNOWLEDGE_FABRIC_ENTITY_AND_DOCUMENT_COMMON_AUTHORITY",
+  "tests_run": 48,
+  "command": "python -m unittest backend.tests.test_nexus_cognitive_runtime backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards backend.tests.test_creative_studio_command_authority backend.tests.test_commands_http -v",
+  "log": "build/nexus-gpt62/knowledge-fabric-authority-final.log",
+  "log_sha256": "6ab2114b5217a9f990c97e112114e8c0e3635382e617d9cb33a642a219888f99",
+  "components": {
+    "backend/actions/knowledge_document.py": "f1c9bc8ab0f58712e9d281ff975ed29840a143053011cbdc365081a90ea361ad",
+    "backend/actions/knowledge_entity.py": "b1b9ca2a9140be58f461516b38a1190c85431ed2a80b3e599a9f4388ebb3716e",
+    "backend/actions/executor.py": "c07d1fe06afd77ab7aa40b2e47c3a0a517a6fe112c000c43e65e209cf25bf750",
+    "backend/actions/tools.py": "080355a80f3859b183133f67999cc4ebb3644f1fb399dce634e33848e76976d7",
+    "backend/agents/http_api.py": "c8d1f6d0c4bfd49bba8715953f7cd35fc0079788a82aee4a4272c9b9e30d725b",
+    "backend/agents/nexus_runtime.py": "f634f1e05dce795e48221f081207e16889f45680d9c4358406984321f48fd9b5",
+    "backend/commands.py": "3f55d1af6025f9421e806e5e184ad88df9d760f5a0bff95a5f85e2d0c447cbcb",
+    "backend/tests/test_nexus_cognitive_runtime.py": "3570b297725bf11c95f9196756d27b8c02346442914ed9c1a5f0084760555c61"
+  },
+  "verified": [
+    "CSV reads and artifacts remain routed by prior committed approved ActionExecutor consumers; no repeat performed in this unit.",
+    "Knowledge Fabric entity upserts require explicit approval and share the Nexus ActionExecutor database.",
+    "Knowledge Fabric document indexing requires explicit approval and uses the configured store, a 1 MiB content limit, approved source-kind allowlist, and independent SQLite readback.",
+    "Both entity and document divergence tests transition command and action journals to UNKNOWN without repeating mutations.",
+    "Optional mobile gateway absence is represented as UNKNOWN; it does not report successful delivery.",
+    "48 focused Nexus, ActionExecutor, guard, Creative Studio, and command HTTP regression tests passed."
+  ],
+  "limits": [
+    "I-022 remains PARTIAL: connector effects and other direct dispatchers still require individual convergence.",
+    "No promotion of F-010, Guidance native visual acceptance, or remaining evidence-reference rows.",
+    "Counts remain 87 VERIFIED_INTEGRATION / 166 PARTIAL / 3 UNSUPPORTED; evidence references 66/88 adjudicated, 22 pending."
+  ]
+}

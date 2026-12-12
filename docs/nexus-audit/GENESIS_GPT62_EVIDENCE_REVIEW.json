@@ -6826,7 +6826,8 @@
       "new_evidence": [
         "docs/nexus-audit/evidence/genesis-i022-document-command-consumer.json",
         "docs/nexus-audit/evidence/genesis-creative-command-authority.json",
-        "docs/nexus-audit/evidence/genesis-knowledge-entity-authority.json"
+        "docs/nexus-audit/evidence/genesis-knowledge-entity-authority.json",
+        "docs/nexus-audit/evidence/genesis-knowledge-fabric-authority.json"
       ],
       "reference_adjudication": {
         "state": "INDIVIDUAL_REVIEW_COMPLETED",
@@ -6858,6 +6859,11 @@
           "receipt": "docs/nexus-audit/evidence/genesis-knowledge-entity-authority.json",
           "source_commit": "eaebb078a9e4a138f2c1e6939b245d99d86fb9d1",
           "effect": "ENTITY_UPSERT_CONVERGED; I-022 remains PARTIAL for indexing and remaining dispatchers."
+        },
+        "supplementary_knowledge_document_evidence": {
+          "receipt": "docs/nexus-audit/evidence/genesis-knowledge-fabric-authority.json",
+          "source_commit": "880c7440bd20cba0507b8f228613c743fdde5402",
+          "effect": "ENTITY_AND_DOCUMENT_MUTATIONS_CONVERGED; I-022 remains PARTIAL for connectors and other direct dispatchers."
         }
       }
     },

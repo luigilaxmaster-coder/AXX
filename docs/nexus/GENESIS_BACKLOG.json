@@ -4,7 +4,7 @@
   "requirements": "docs/nexus-audit/handoff.json",
   "checkpoint": {
     "path": "docs/nexus/GENESIS_CHECKPOINT.md",
-    "head": "eaebb078a9e4a138f2c1e6939b245d99d86fb9d1",
+    "head": "880c7440bd20cba0507b8f228613c743fdde5402",
     "goal_state": "ACTIVE",
     "requirements_counts": {
       "VERIFIED_INTEGRATION": 87,
@@ -1236,6 +1236,14 @@
       "evidence": "docs/nexus-audit/evidence/genesis-knowledge-entity-authority.json",
       "tests": 26,
       "next": "Route Knowledge Fabric document indexing through common authority; continue remaining I-022 dispatchers."
+    },
+    {
+      "id": "G1-KNOWLEDGE-FABRIC-MUTATIONS",
+      "state": "DONE",
+      "commit": "880c7440bd20cba0507b8f228613c743fdde5402",
+      "evidence": "docs/nexus-audit/evidence/genesis-knowledge-fabric-authority.json",
+      "tests": 48,
+      "next": "Converge connector effects and the remaining direct Nexus dispatchers."
     }
   ],
   "final_closure_summary": {

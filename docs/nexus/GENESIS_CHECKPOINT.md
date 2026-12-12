@@ -409,3 +409,9 @@
 - Commit `eaebb078a9e4a138f2c1e6939b245d99d86fb9d1`; recibo [genesis-knowledge-entity-authority.json](../nexus-audit/evidence/genesis-knowledge-entity-authority.json). El `entity_id` mutador ahora requiere aprobación explícita y atraviesa `axx.knowledge.entity.upsert` → CommandService → ActionExecutor sobre el journal Nexus compartido.
 - Suite focalizada **26/26 PASS**; log `build/nexus-gpt62/knowledge-entity-authority-final.log` SHA-256 `dc40baf4c886a7554bf44cd96105e54f0c609f9197ff76756164499fd7fff2b5`. Readback de fila exacta y prueba de divergencia: ambos journals pasan a `UNKNOWN` y no repiten la mutación.
 - `knowledge.fabric` sigue `PARTIAL`: indexación documental, conectores y otros dispatchers aún requieren convergencia individual. Sin cambios a F-010, Guidance, promoción de requisitos ni ledger de referencias: 87/166/3 y 66/88, 22 pendientes. Goal ACTIVE.
+
+## Knowledge Fabric entity y document index bajo autoridad común — 12 de diciembre de 2026
+
+- Commit `880c7440bd20cba0507b8f228613c743fdde5402`; recibo [genesis-knowledge-fabric-authority.json](../nexus-audit/evidence/genesis-knowledge-fabric-authority.json). Entidad y documentos pasan por aprobación Nexus y `CommandService` → `ActionExecutor`; el indexador usa el almacén configurado y readback SQLite independiente.
+- Suite agrupada **48/48 PASS**; log `build/nexus-gpt62/knowledge-fabric-authority-final.log` SHA-256 `6ab2114b5217a9f990c97e112114e8c0e3635382e617d9cb33a642a219888f99`. Las pruebas alteran la fila persistida y confirman `UNKNOWN` en ambos journals sin reejecutar la mutación.
+- I-022 sigue `PARTIAL`: conectores y otros dispatchers continúan pendientes. No se repitió CSV, no se promovieron F-010 ni Guidance, no hubo cambio de requisitos ni ledger: 87/166/3 y 66/88, 22 pendientes. Goal ACTIVE.

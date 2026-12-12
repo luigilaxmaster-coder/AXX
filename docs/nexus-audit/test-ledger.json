@@ -2693,6 +2693,27 @@
         "No acceptance or promotion of F-010, Guidance native visuals or reference-ledger entries from this unit.",
         "Mobile device-less workflow test now correctly expects UNKNOWN when its optional gateway is absent."
       ]
+    },
+    {
+      "id": "GENESIS-KNOWLEDGE-FABRIC-AUTHORITY",
+      "command": "python -m unittest backend.tests.test_nexus_cognitive_runtime backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards backend.tests.test_creative_studio_command_authority backend.tests.test_commands_http -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "880c7440bd20cba0507b8f228613c743fdde5402",
+      "level": "SOURCE_FOCUSED_REGRESSION",
+      "status": "PASS",
+      "counts": {
+        "ran": 48,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "log": "build/nexus-gpt62/knowledge-fabric-authority-final.log",
+      "log_sha256": "6ab2114b5217a9f990c97e112114e8c0e3635382e617d9cb33a642a219888f99",
+      "limitations": [
+        "I-022 remains PARTIAL: connector effects and other direct dispatchers still require individual convergence.",
+        "No promotion of F-010, Guidance native visual acceptance, or remaining evidence-reference rows.",
+        "Counts remain 87 VERIFIED_INTEGRATION / 166 PARTIAL / 3 UNSUPPORTED; evidence references 66/88 adjudicated, 22 pending."
+      ]
     }
   ]
 }
