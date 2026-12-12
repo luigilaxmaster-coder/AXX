@@ -97,16 +97,21 @@ const inventory = () => {
 
 (async () => {
   const html = fs.readFileSync(path.join(root, 'Axx.html'), 'utf8');
+  const assets = require('./test-static-assets.cjs');
+  const types = { '.css':'text/css; charset=utf-8', '.js':'application/javascript; charset=utf-8', '.mjs':'application/javascript; charset=utf-8', '.json':'application/json; charset=utf-8', '.svg':'image/svg+xml', '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.webp':'image/webp', '.woff2':'font/woff2', '.wasm':'application/wasm' };
   const server = http.createServer((req, res) => {
-    const file = req.url.startsWith('/scripts/') ? require('./test-static-assets.cjs').scriptPath(req.url) : '';
-    if (req.url.startsWith('/scripts/') && fs.existsSync(file)) { res.writeHead(200, { 'Content-Type': req.url.includes('.css') ? 'text/css' : 'application/javascript' }); return res.end(fs.readFileSync(file)); }
-    res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(html);
+    if (new URL(req.url, 'http://127.0.0.1').pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(html); }
+    let file;
+    try { file = assets.rendererPath(req.url); } catch { res.writeHead(400); return res.end('Invalid renderer path'); }
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end('Renderer asset not found'); }
+    res.writeHead(200, { 'Content-Type': types[path.extname(file).toLowerCase()] || 'application/octet-stream' });
+    res.end(fs.readFileSync(file));
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const browser = await chromium.launch({ headless: true, executablePath: process.env.AXX_TEST_CHROMIUM || path.join(process.env.LOCALAPPDATA, 'ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-win64/chrome-headless-shell.exe') });
   let failed = 0;
   try {
-    const page = await browser.newPage({ viewport: { width: 1920, height: 1040 } }); page.setDefaultTimeout(15000);
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1040 } }); page.setDefaultTimeout(Number(process.env.P7_TIMEOUT_MS) || 15000);
     const errors = []; page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(fakeNative);
     await page.goto(`http://127.0.0.1:${server.address().port}`);
@@ -171,7 +176,17 @@ const inventory = () => {
       console.log('shots ->', outDir, errors.length ? 'pageerrors: ' + errors.join(' | ') : ''); return;
     }
 
-    const check = async (name, fn) => { try { await fn(); console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + ' :: ' + String(e.message).split('\n')[0]); } };
+    const check = async (name, fn) => { try { await fn(); console.log('ok   ' + name); } catch (e) {
+      failed++; let extra = '';
+      const selector = String(e.message).match(/locator\('([^']+)'\)/)?.[1];
+      if (selector) try { extra = ' :: state=' + JSON.stringify(await page.locator(selector).first().evaluate(el => {
+        const r = el.getBoundingClientRect(), s = getComputedStyle(el), hit = document.elementFromPoint(Math.max(0, Math.min(innerWidth - 1, r.left + r.width / 2)), Math.max(0, Math.min(innerHeight - 1, r.top + r.height / 2)));
+        const ancestors = []; for (let p = el.parentElement; p && ancestors.length < 5; p = p.parentElement) ancestors.push({ tag:p.tagName, id:p.id, hidden:p.hidden, display:getComputedStyle(p).display, overflow:getComputedStyle(p).overflowY, scroll:[p.scrollTop,p.clientHeight,p.scrollHeight] });
+        const hs=hit?getComputedStyle(hit):null,hr=hit?.getBoundingClientRect();
+        return { visible:!!el.getClientRects().length, rect:[r.x,r.y,r.width,r.height].map(Math.round), display:s.display, visibility:s.visibility, pointerEvents:s.pointerEvents, hit:hit?.id || hit?.tagName, hitClass:typeof hit?.className==='string'?hit.className.slice(0,80):'', hitStyle:hs&&{pointerEvents:hs.pointerEvents,zIndex:hs.zIndex,position:hs.position,rect:[hr.x,hr.y,hr.width,hr.height].map(Math.round)}, ancestors };
+      })); } catch {}
+      console.log('FAIL ' + name + ' :: ' + String(e.message).split('\n').slice(0, 8).join(' | ') + extra);
+    } };
     const baseline = JSON.parse(fs.readFileSync(path.join(__dirname, 'phase7-control-baseline.json'), 'utf8'));
     const now = await page.evaluate(inventory);
     await check('no page errors at startup', async () => assert.deepEqual(errors, []));
@@ -199,7 +214,8 @@ const inventory = () => {
       assert.equal(await ev(() => !!document.getElementById('clear-data').closest('.p7-row.p7-danger')), true);
       assert.equal(await ev(() => !!document.getElementById('import-all').closest('.p7-row.p7-caution')), true);
       assert.equal(await ev(() => document.getElementById('backup-all').closest('.p7-group').id), 'p7-backup');
-      assert.notEqual(await ev(() => getComputedStyle(document.getElementById('clear-data')).color), await ev(() => getComputedStyle(document.getElementById('import-all')).color)); });
+      const colors = await ev(() => [getComputedStyle(document.getElementById('clear-data')).color,getComputedStyle(document.getElementById('import-all')).color]);
+      assert.notEqual(colors[0], colors[1], 'destructive/caution colors should be distinct: ' + colors.join(' / ')); });
     await check('settings: a module that scrolls to its card opens the fold that holds it', async () => {
       assert.equal(await ev(() => document.getElementById('mcp-connections').closest('details').open), false);
       await ev(() => document.getElementById('mcp-connections').scrollIntoView({ block: 'start' }));
@@ -260,8 +276,8 @@ const inventory = () => {
     await check('layout: no view scrolls sideways at the default and at a narrow panel width', async () => { for (const width of [null, 380]) for (const v of ['settings', 'ai', 'personalize', 'agent', 'sound', 'appearance']) {
       await open(v);
       const wide = await ev(([v, width]) => { const p = document.getElementById('panel'), el = document.getElementById('view-' + v), old = p.style.cssText; if (width) p.style.setProperty('width', width + 'px', 'important');
-        const r = el.scrollWidth - el.clientWidth; p.style.cssText = old; return r; }, [v, width]);
-      assert.ok(wide <= 1, v + ' overflows by ' + wide + 'px at ' + (width || 'default')); } });
+        const r = el.scrollWidth - el.clientWidth, offenders=[...el.querySelectorAll('*')].map(n=>{const b=n.getBoundingClientRect();return {id:n.id,tag:n.tagName,cls:typeof n.className==='string'?n.className.slice(0,60):'',right:Math.round(b.right),width:Math.round(b.width),scroll:n.scrollWidth,client:n.clientWidth}}).filter(n=>n.right>el.getBoundingClientRect().right+1||n.scroll>n.client+1).slice(0,8); p.style.cssText = old; return {r,offenders}; }, [v, width]);
+      assert.ok(wide.r <= 1, v + ' overflows by ' + wide.r + 'px at ' + (width || 'default') + ': ' + JSON.stringify(wide.offenders)); } });
     await check('personalize: the panel keeps its size and place across tabs and saved positions are not rewritten', async () => {
       await open('settings'); await open('sound'); await page.waitForTimeout(500);
       const box = () => ev(() => { const r = document.getElementById('panel').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(','); });
@@ -376,6 +392,23 @@ const inventory = () => {
       await ev(() => { const d = document.getElementById('nx-model-fold'); if (d) d.open = true; });
       await page.waitForSelector('#nx-model-list .nx-item');
       assert.ok((await page.locator('#nx-model-list .nx-item').count()) >= 2);
+    });
+    await check('scroll: bottom controls in Voices and Computer Use are reachable in both themes', async () => {
+      const captures = [];
+      for (const t of ['light','dark']) { await theme(t);
+        for (const [view,id] of [['voices','voice-audio-reset'],['computeruse','cu-start']]) {
+          await open(view);
+          await ev(([view,id]) => { const el=document.getElementById('view-'+view); el.scrollTo({top:el.scrollHeight,behavior:'instant'}); }, [view,id]);
+          await page.waitForTimeout(200);
+          const result=await ev(([view,id]) => { const el=document.getElementById('view-'+view),n=document.getElementById(id),r=n.getBoundingClientRect(),v=el.getBoundingClientRect(),p=document.getElementById('panel').getBoundingClientRect();
+            return {view,id,scrollTop:el.scrollTop,scrollHeight:el.scrollHeight,clientHeight:el.clientHeight,targetTop:Math.round(r.top),targetBottom:Math.round(r.bottom),viewTop:Math.round(v.top),viewBottom:Math.round(v.bottom),panelTop:Math.round(p.top),panelBottom:Math.round(p.bottom),visible:!!n.getClientRects().length,disabled:n.disabled}; }, [view,id]);
+          assert.ok(result.visible && result.scrollHeight>result.clientHeight && result.scrollTop>0 && result.targetTop>=result.viewTop && result.targetBottom<=result.viewBottom && result.targetBottom<=result.panelBottom, JSON.stringify(result));
+          captures.push({theme:t,...result});
+          if (process.env.P7_EVIDENCE_DIR) { fs.mkdirSync(process.env.P7_EVIDENCE_DIR,{recursive:true}); await page.locator('#panel').screenshot({path:path.join(process.env.P7_EVIDENCE_DIR,`${view}-${t}-bottom.png`)}); }
+        }
+      }
+      if (process.env.P7_EVIDENCE_DIR) fs.writeFileSync(path.join(process.env.P7_EVIDENCE_DIR,'scroll-review.json'),JSON.stringify({environment:'Chromium headless; real CSS/assets; mocked Tauri bridge; actions not activated',captures},null,2)+'\n');
+      await theme('light');
     });
     await check('no page errors after interaction', async () => assert.deepEqual(errors, []));
   } finally { await browser.close(); server.close(); }

@@ -8,7 +8,8 @@
  view.innerHTML=`<style>
  #computer-use{color:var(--ink);font-family:var(--interface-font,"Segoe UI",sans-serif)}#computer-use [hidden]{display:none!important}
  #computer-use p{color:var(--secondary);line-height:1.5;font-size:12px}#computer-use .cu-intro{margin:0 0 10px}
- #computer-use .cu-status{position:sticky;top:0;z-index:1;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-raised,var(--surface));margin:14px 0;display:flex;align-items:center;justify-content:space-between;gap:12px}
+ #computer-use .cu-status{position:sticky;top:0;z-index:1;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-raised,var(--surface));margin:0 0 14px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+ #computer-use .cu-status::before{content:"";position:absolute;left:0;right:0;top:-5px;height:5px;background:var(--surface);pointer-events:none}
  #computer-use .cu-status p{margin:4px 0 0;overflow-wrap:anywhere}#computer-use .cu-status>div:first-child{min-width:0;flex:1}#computer-use .cu-status>.cu-row{flex-shrink:0}#computer-use .cu-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--secondary);margin-right:8px}
  #computer-use[data-active=true] .cu-dot{background:var(--success,#35a678)}#computer-use[data-working=true] .cu-dot{animation:cu-breathe 1.2s ease-in-out infinite}
  #computer-use .cu-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#computer-use button{min-height:40px;border-radius:10px;background:var(--surface-subtle);color:var(--ink);border:1px solid var(--line)}
@@ -22,7 +23,7 @@
  #computer-use select{width:100%;margin:8px 0}#computer-use #cu-start{width:100%;min-height:44px;margin-top:4px;background:var(--ink);color:var(--surface-raised,var(--bg));border-color:var(--ink)}#computer-use #cu-start:disabled{background:var(--surface-subtle);color:var(--secondary);border-color:var(--line);opacity:.7}#computer-use #cu-stop{flex:none;color:var(--danger,#cf6666)}#cu-error,#cu-diagnostic{color:var(--danger,#cf6666)!important}
  #cu-next{min-height:18px;margin:7px 0 0}#cu-window-controls{margin-top:10px}#cu-window-controls label{font-size:12px}
  .cu-chat-entry{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;padding:6px 10px;border:1px solid var(--line);border-radius:10px;color:var(--secondary);font-size:11px}.cu-chat-entry button{min-height:40px}
- .cu-launch{display:inline-flex;align-items:center;gap:6px;min-height:40px;border-radius:9px;background:var(--button);color:var(--ink);border:1px solid var(--line);padding:6px 10px}.cu-launch svg{width:20px;height:20px;flex:none}#panel:has(#view-chat.cw-narrow) .cu-launch span{display:none}
+ .cu-launch{display:inline-flex;align-items:center;justify-content:center;width:40px;min-width:40px;min-height:40px;border-radius:12px;background:var(--button);color:var(--ink);border:0;padding:6px}.cu-launch svg{width:20px;height:20px;flex:none}.cu-launch span{display:none}
  @keyframes cu-breathe{50%{opacity:.35;transform:scale(.8)}}@media(prefers-reduced-motion:reduce){#computer-use *{animation:none!important;transition:none!important}}
  @media(max-width:440px){#computer-use fieldset{grid-template-columns:1fr}#computer-use .cu-status{flex-wrap:wrap}}
  </style><div id="computer-use">
