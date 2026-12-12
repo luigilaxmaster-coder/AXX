@@ -1093,6 +1093,11 @@ class NexusCognitiveRuntime:
                     self._update_plan_status(plan_id, status, revision=revision)
                     return {'plan_id': plan_id, 'trace_id': trace_id, 'status': status,
                             'dispatched_operations': dispatched, 'step_results': step_results, 'causal_edges': causal_edges}
+                if fam == 'mobile.deliver' and not outcome.get('verified'):
+                    status = 'waiting_recipient' if outcome.get('state') == 'waiting_recipient' else 'unknown'
+                    self._update_plan_status(plan_id, status, revision=revision)
+                    return {'plan_id': plan_id, 'trace_id': trace_id, 'status': status,
+                            'dispatched_operations': dispatched, 'step_results': step_results, 'causal_edges': causal_edges}
 
             completed = self._complete_plan(plan_id, revision=revision, conversation_id=conversation_id,
                 context_binding=plan_obj.get('context_binding'), trace_id=trace_id,
@@ -1483,14 +1488,36 @@ class NexusCognitiveRuntime:
                         artifact_path = p_res['data']['path']
             if not artifact_path:
                 raise ValueError('mobile.deliver requires artifact_path or upstream doc.studio artifact')
-            sha = hashlib.sha256(Path(artifact_path).read_bytes()).hexdigest()
-            return {
-                'family': family,
-                'dispatched': True,
-                'verified': True,
-                'sha256': sha,
-                'data': {'queued_for_mobile_gateway': True, 'artifact_path': str(artifact_path), 'sha256': sha},
-            }
+            target=Path(artifact_path).resolve(strict=True)
+            commands=getattr(self.rt,'command_service',None)
+            if commands is None or not target.is_relative_to(commands.executor.workspace_root.resolve()):
+                raise PermissionError('MOBILE_DELIVERY_REQUIRES_EXECUTOR_WORKSPACE_ARTIFACT')
+            gateway=getattr(self.rt,'mobile_gateway',None)
+            device_id=bindings.get('device_id')
+            if gateway is None or not isinstance(device_id,str):
+                return {'family':family,'dispatched':False,'verified':False,'state':'unknown','sha256':hashlib.sha256(target.read_bytes()).hexdigest(),
+                    'data':{'status':'device_or_gateway_not_configured','queued_for_mobile_gateway':False,'artifact_path':str(target)}}
+            transfer_id=str(uuid.uuid5(uuid.NAMESPACE_URL,f'axx-nexus-mobile:{plan_id}:{plan_revision}:{step_id}'))
+            try:
+                item=gateway.transfers._load(transfer_id,device_id)
+            except ValueError:
+                matches=[]
+                for candidate in gateway.transfers.search(device_id,{'query':target.name,'kind':'all'})['files']:
+                    try:
+                        source=gateway.transfers._reference(device_id,candidate['file_ref'])
+                        if Path(source['source']).resolve()==target:matches.append(candidate['file_ref'])
+                    except (OSError,ValueError,KeyError):continue
+                if len(matches)!=1:
+                    return {'family':family,'dispatched':False,'verified':False,'state':'unknown',
+                        'data':{'status':'source_not_unique_in_device_authorized_roots','matches':len(matches)}}
+                item=gateway.transfers.create(device_id,{'transfer_id':transfer_id,'direction':'to_phone','file_ref':matches[0]})
+            if item.get('state')!='completed':
+                return {'family':family,'dispatched':True,'verified':False,'state':'waiting_recipient',
+                    'data':{'transfer_id':transfer_id,'status':item.get('state'),'queued_for_mobile_gateway':True,
+                            'artifact_path':str(target),'sha256':item.get('sha256')}}
+            return {'family':family,'dispatched':True,'verified':True,'state':'completed','sha256':item['sha256'],
+                'data':{'transfer_id':transfer_id,'status':'completed','queued_for_mobile_gateway':True,
+                        'artifact_path':str(target),'sha256':item['sha256'],'confirmed_bytes':item.get('confirmed_bytes')}}
 
         if family == 'connect.action':
             if self.connector_registry is not None and bindings.get('connector_id'):

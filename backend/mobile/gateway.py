@@ -872,6 +872,8 @@ class MobileGateway:
         gateway.desktop_call = lambda method, path, body: call(method, path, body, desktop=True)
         evo = getattr(server, 'evolution_runtime', None)
         gateway.event_hub = getattr(evo, 'event_hub', None)
+        if evo is not None:
+            evo.mobile_gateway = gateway
         return gateway
 
     def status(self):

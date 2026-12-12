@@ -251,14 +251,13 @@ class CrossDomainWorkflowsAGTests(unittest.TestCase):
 
     def test_workflow_e_meeting_goals_and_mobile_delivery(self) -> None:
         self.comp.upsert_goal(goal_id='goal-rel', title='Release Verification', conversation_id='wf-e', priority=95)
-        doc_path = self.work / 'meeting_minutes.docx'
+        doc_path = self.executor.workspace_root / 'meeting_minutes.docx'
         res = self.rt.nexus.execute(
             instruction='Procesa reunion, genera acta docx y enviala al telefono',
             conversation_id='wf-e',
             mode='mission',
             confirm_sensitive=True,
             context_refs={
-                'allowed_roots': [str(self.work)],
                 'meeting.intel': {
                     'meeting_id': 'standup-77',
                     'consent_recorded': True,
@@ -268,10 +267,11 @@ class CrossDomainWorkflowsAGTests(unittest.TestCase):
                 'doc.studio': {'output_path': str(doc_path), 'kind': 'docx', 'title': 'Standup 77'},
             },
         )
-        self.assertEqual(res['status'], 'completed')
+        self.assertEqual(res['status'], 'unknown')
         steps = {v['family']: v for v in res['step_results'].values()}
         self.assertEqual(steps['meeting.intel']['data']['decisions'][0]['speaker'], 'Marco')
-        self.assertTrue(steps['mobile.deliver']['data']['queued_for_mobile_gateway'])
+        self.assertFalse(steps['mobile.deliver']['data']['queued_for_mobile_gateway'])
+        self.assertEqual(steps['mobile.deliver']['data']['status'], 'device_or_gateway_not_configured')
         self.assertEqual(steps['mobile.deliver']['sha256'], steps['doc.studio']['sha256'])
 
     def test_workflow_f_unseen_3d_assembly_patch_glb_and_diorama_qa(self) -> None:

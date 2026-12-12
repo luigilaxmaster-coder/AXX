@@ -1,0 +1,24 @@
+{
+  "source_commit": "38a21e9cc9deda37e6fa2cb86daf4c996d7216c7",
+  "result": "PASS_NO_FALSE_MOBILE_DELIVERY_WHEN_GATEWAY_ABSENT",
+  "tests": 1,
+  "log": "build\\nexus-gpt62\\mobile-delivery-final2.log",
+  "log_sha256": "175a489916e99b8b0d9ddf3be305c276b1bba2b0b819a29097e79be07b6d9df3",
+  "sources": {
+    "backend/agents/nexus_runtime.py": "f50433d1dabfc2b847b89ea9c205169fe4ff6336c0469dbef38ccd8fba17e0d5",
+    "backend/mobile/gateway.py": "e99ccc70f6726e2eeb8352047ead065f063aef8850d185b153de9dcadc9779e2",
+    "backend/tests/test_cross_domain_workflows_ag.py": "e72ab3d8a537fd43b080dda5f93b5b45bc92a5529afbc86a7c59c6fe7622ab7b"
+  },
+  "verified": [
+    "configured artifact must be inside executor workspace",
+    "no configured gateway/device returns unverified UNKNOWN, not completed/queued",
+    "existing Mobile FileTransfer requires device files.read grant and approved root",
+    "stable transfer UUID binds plan revision and step",
+    "existing encrypted transfer must reach recipient receipt state completed before success"
+  ],
+  "limitations": [
+    "No live paired device physical receipt acceptance in this test",
+    "No change to device scopes or configured roots",
+    "mobile.deliver requirement remains partial until actual authorized gateway/device flow is exercised"
+  ]
+}

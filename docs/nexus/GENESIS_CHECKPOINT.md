@@ -1,3 +1,10 @@
+## Mobile delivery con recibo del destinatario · 12 de diciembre de 2026
+
+- Código pendiente sobre38a21e9: `mobile.deliver` ya no afirma éxito por calcular SHA256. Sin Mobile Gateway/dispositivo configurado retorna UNKNOWN y la misión no se completa. Con gateway requiere `device_id`, artefacto del workspace del executor y grant `files.read`; busca una coincidencia exacta dentro de roots autorizados y crea transferencia cifrada del servicio Mobile existente con ID estable por plan/revisión/step. Hasta recibo móvil permanece `waiting_recipient`; solo `completed` con hash/bytes del gateway se reconoce verificado.
+- Prueba `mobile-delivery-final2.log` 1 PASS: workflow normal sin dispositivo no anuncia entrega ni cola y conserva el hash solo como identidad del artefacto. Evidencia genesis-mobile-delivery-consumer.json.
+- Aceptación física/paired-device sigue faltante. No se crearon cuentas, grants, roots o dispositivos. Mobile continúa PARTIAL.
+- Próximo: revisar lifecycle de gateway y ejercer el consumidor local de transferencia cifrada con dispositivo fixture; pasar a otras rutas I-022 y las26 referencias. No build para HEAD posterior al candidato archivado0dd4df4. Goal ACTIVE.
+
 ## Time Machine replay y cancelación · 12 de diciembre de 2026
 
 - Sobre0ff69d7, dos pruebas adicionales PASS (5.428s): Nexus replay conserva exactamente una operación y un row en `nexus_time_machine`; cancelación durante lectura produce cero rows. Evidencia actualizada en genesis-nexus-time-machine-action-consumer.json. No se disparó build. Próxima unidad: rutas restantes I-022; luego referencia y capacidades Genesis.
