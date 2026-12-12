@@ -385,3 +385,9 @@
 - Límites OOXML y archivo comprimido, rutas/relaciones externas y contenido activo fallan en cerrado; fórmula y valor cacheado se muestran como texto/dato cacheado, nunca se recalculan. Anticipation elimina `value` y `formula` de resultados persistidos.
 - F-037 permanece **PARTIAL**: falta explicación semántica con citas de celdas y validación independiente de fórmulas/unidades/totales. F-037 ya estaba adjudicado individualmente en el ledger; esta evidencia amplía su expediente, pero no cambia el conteo global: **66/88 adjudicadas, 22 pendientes**. Balance 256: **87 VERIFIED_INTEGRATION / 166 PARTIAL / 3 UNSUPPORTED**, sin promociones.
 - No se ejecutó build completo ni aceptación visual nativa; Guidance visual, I-022 general, F-010 semántico y capacidades Genesis mayores siguen abiertos. Goal ACTIVE.
+
+## Comprobación nativa de Guidance — límite de aceptación visual — 12 de diciembre de 2026
+
+- Inspeccioné en modo lectura la ventana AXX instalada (`Axx.exe`, ventana “Axx”). El árbol de accesibilidad expone escenario 3D/avatar y borde del Notch; la captura nativa no muestra el overlay Guidance: AXX aparece reducido/oculto y la ventana foreground cubre la pantalla.
+- Resultado **NO VERIFICADO / BLOQUEADO POR VISIBILIDAD DE SUPERFICIE**; no abrí, moví ni alteré la instalación ni inferí aceptación estética desde pruebas de código. Se conserva pendiente la captura agrupada del overlay nativo y verificación de interacción.
+- El ledger F-037 recibió evidencia suplementaria XLSX; sigue `PARTIAL`. El conteo de referencias permanece **66/88 adjudicadas, 22 pendientes**.

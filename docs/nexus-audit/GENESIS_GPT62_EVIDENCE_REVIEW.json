@@ -1295,14 +1295,24 @@
       "baseline_commit_label_present": true,
       "source_refs": [
         "backend/actions/office_workflows.py",
-        "backend/actions/file_inspection.py"
+        "backend/actions/file_inspection.py",
+        "backend/actions/artifact_verification.py",
+        "backend/actions/computer_tools.py",
+        "backend/commands.py",
+        "backend/actions/tools.py",
+        "backend/actions/execution_contract.py",
+        "backend/anticipation.py"
       ],
       "test_refs": [
         "backend/tests/test_office_workflows.py",
         "backend/tests/test_competitive_capabilities.py",
-        "backend/tests/test_nexus_holdout_generalization.py"
+        "backend/tests/test_nexus_holdout_generalization.py",
+        "backend/tests/test_artifact_verification.py",
+        "backend/tests/test_anticipation_sources.py"
       ],
-      "new_evidence": [],
+      "new_evidence": [
+        "docs/nexus-audit/evidence/genesis-xlsx-artifact-consumer.json"
+      ],
       "reference_adjudication": {
         "state": "BEHAVIOR_GAP_FOUND",
         "criterion": "Explica hoja de cálculo con celdas, fórmulas, unidades y totales comprobados.",
@@ -1326,7 +1336,13 @@
         "native_evidence_id": "GENESIS-NATIVE-OFFICE-REFERENCE",
         "retired_unresolved_refs": [
           "G0-MATRIX-SURVEY-20261208"
-        ]
+        ],
+        "supplementary_evidence": {
+          "receipt": "docs/nexus-audit/evidence/genesis-xlsx-artifact-consumer.json",
+          "source_commit": "30bf44469f1a21aa2872466da27a21a6860afa3b",
+          "result": "PASS_STRUCTURAL_INSPECTION_ONLY",
+          "effect_on_status": "NONE_F037_REMAINS_PARTIAL"
+        }
       }
     },
     {
