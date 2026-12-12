@@ -2,9 +2,9 @@
   "schema_version": "1.0",
   "decision": "BLOCKED",
   "audited_at": "2026-12-10T14:33:52+00:00",
-  "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 87, 'PARTIAL': 166, 'UNSUPPORTED': 3}. De 88 referencias originales, 64 resueltas y 24 pendientes de reparación/adjudicación (23 revisiones pendientes y el puntero obsoleto de K-016). No finalizado.",
+  "summary": "Genesis activo: {'VERIFIED_INTEGRATION': 87, 'PARTIAL': 166, 'UNSUPPORTED': 3}. De 88 referencias originales, 66 adjudicadas y 22 pendientes. No finalizado.",
   "ownership": "Owner humano luigilaxmaster-coder; rama aislada codex/nexus-audit-etapa-a. No cambiar identidad Git.",
-  "next_action": "Reparar el puntero obsoleto de K-016 usando el recibo existente tras verificarlo; luego cerrar las 23 referencias INDIVIDUAL_REVIEW_PENDING con evidencia individual. Continuar I-022, F-010 y aceptación nativa Guidance; su captura sigue bloqueada por discordancia AX/imagen. No reiniciar auditoría general.",
+  "next_action": "Continuar las 22 filas pendientes individualmente; resolver I-022 y F-010, y obtener aceptación visual nativa de Guidance cuando la captura AX/imagen sea fiable. No reiniciar auditoría general.",
   "baseline": {
     "repository": "C:\\Users\\luigi\\Desktop\\axx2; docs C:\\Users\\luigi\\Desktop\\axx2-nexus-audit",
     "commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
@@ -1275,27 +1275,26 @@
       "id": "F-047",
       "status": "VERIFIED_INTEGRATION",
       "code_refs": [
-        "1.AXX/Axx.html",
-        "1.AXX/scripts/chat-workspace.js",
+        "backend/memory/procedural_memory.py",
+        "backend/memory/task_memory.py",
         "backend/memory/ai_memory_adapter.py",
-        "backend/session_memory.py"
+        "backend/session_memory.py",
+        "1.AXX/scripts/chat-workspace.js"
       ],
       "test_refs": [
-        "backend/tests/test_session_memory.py",
-        "backend/tests/test_chat_forgetting.py",
-        "backend/tests/test_g4_memory_and_perception.py",
-        "backend/tests/test_competitive_capabilities.py"
+        "backend/tests/test_legacy_task_memory.py#test_scoped_note_create_update_search_and_exact_readback",
+        "backend/tests/test_legacy_task_memory.py#test_scoped_note_write_is_quarantined_after_revocation",
+        "backend/tests/test_legacy_task_memory.py#test_context_rotation_with_same_generation_blocks_cached_b_and_late_adapter_read",
+        "backend/tests/test_memory_http.py#test_legacy_memory_routes_forward_only_captured_pair_and_drop_late_page"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-MATURITY-SUITE-20261208",
-        "NEXUS-MATURITY-COMPANION-20261208"
+        "docs/nexus-audit/evidence/genesis-f047-scoped-memory.json"
       ],
       "dependencies": [],
-      "finding": "F-047 integrated across core/Nexus/competitive/storage authorities and verified end-to-end across M1-M6 regression & companion checks on commit e08cc3f.",
+      "finding": "La memoria procedural persiste notas versionadas en SQLite y sincroniza páginas mediante AiMemoryAdapter con scope de tarea, búsqueda y readback exacto. La revisión encontró y corrigió admisión cruzada entre scopes; revocación y rutas HTTP rechazan páginas tardías.",
       "permission_boundary": "Crea/busca/actualiza notas con scope y readback; revocación comprobada.",
-      "gap": "Packaged desktop/Android hardware walkthroughs remain tracked as release gates.",
-      "next_step": "Preserve integration checks during packaged binary qualification.",
+      "gap": "El binario opcional ai-memory no se ejercitó en esta aceptación. La regresión general legacy tuvo un timeout de 10 s en un test de churn concurrente, aunque los cuatro tests focales aprobaron.",
+      "next_step": "Mantener la comparación del propietario del scope y verificar el adaptador con el binario empaquetado cuando se ejecute su gate de distribución; estabilizar el límite temporal de la prueba de churn sin ocultar bloqueos reales.",
       "title": "Organizar notas y memoria",
       "group": "conocimiento_creacion"
     },

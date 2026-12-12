@@ -1,0 +1,31 @@
+test_all_shared_connection_access_is_locked_during_two_thread_trace_churn (backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_all_shared_connection_access_is_locked_during_two_thread_trace_churn) ... FAIL
+test_cached_unknown_and_old_a_cannot_execute_after_barrier (backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_cached_unknown_and_old_a_cannot_execute_after_barrier) ... ok
+test_command_dependency_survives_promotion_restart_and_forget_without_chat_link (backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_command_dependency_survives_promotion_restart_and_forget_without_chat_link) ... ok
+test_context_rotation_with_same_generation_blocks_cached_b_and_late_adapter_read (backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_context_rotation_with_same_generation_blocks_cached_b_and_late_adapter_read) ... ok
+test_dependency_snapshot_is_fixed_strict_and_checked_on_cached_recipe (backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_dependency_snapshot_is_fixed_strict_and_checked_on_cached_recipe) ... ok
+test_forget_between_steps_stops_next_effect_and_preserves_attempt_receipt (backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_forget_between_steps_stops_next_effect_and_preserves_attempt_receipt) ... ok
+test_forget_during_final_effect_keeps_receipt_but_does_not_publish_old_result (backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_forget_during_final_effect_keeps_receipt_but_does_not_publish_old_result) ... ok
+test_forgotten_page_identity_is_not_rebased_when_recipe_id_is_registered_again (backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_forgotten_page_identity_is_not_rebased_when_recipe_id_is_registered_again) ... ok
+test_owned_adapter_filters_unknown_and_forgotten_pages_without_external_deletion_claim (backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_owned_adapter_filters_unknown_and_forgotten_pages_without_external_deletion_claim) ... Procedure remains in SQLite; ai-memory page was not confirmed: La memoria de la tarea cambi�; descarta el resultado anterior
+ok
+test_query_rechecks_prior_hit_when_another_hit_is_checked_after_forget (backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_query_rechecks_prior_hit_when_another_hit_is_checked_after_forget) ... ok
+test_retained_page_read_cannot_follow_a_new_recipe_version (backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_retained_page_read_cannot_follow_a_new_recipe_version) ... ok
+test_scoped_note_create_update_search_and_exact_readback (backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_scoped_note_create_update_search_and_exact_readback) ... ok
+test_scoped_note_write_is_quarantined_after_revocation (backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_scoped_note_write_is_quarantined_after_revocation) ... Procedure remains in SQLite; ai-memory page was not confirmed: Memory write failed exact readback verification
+ok
+test_transitive_adapter_result_is_not_published_after_source_forget (backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_transitive_adapter_result_is_not_published_after_source_forget) ... Procedure remains in SQLite; ai-memory page was not confirmed: Memory write failed exact readback verification
+ok
+test_unknown_bytes_preserved_quarantined_and_known_b_survives_reopen (backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_unknown_bytes_preserved_quarantined_and_known_b_survives_reopen) ... ok
+
+======================================================================
+FAIL: test_all_shared_connection_access_is_locked_during_two_thread_trace_churn (backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_all_shared_connection_access_is_locked_during_two_thread_trace_churn)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\luigi\Desktop\axx2-nexus-convergence\backend\tests\test_legacy_task_memory.py", line 377, in test_all_shared_connection_access_is_locked_during_two_thread_trace_churn
+    self.assertFalse(any(worker.is_alive() for worker in workers), 'Repository workers did not finish')
+AssertionError: True is not false : Repository workers did not finish
+
+----------------------------------------------------------------------
+Ran 15 tests in 39.792s
+
+FAILED (failures=1)

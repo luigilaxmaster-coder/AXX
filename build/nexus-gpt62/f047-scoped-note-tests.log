@@ -1,0 +1,10 @@
+test_scoped_note_create_update_search_and_exact_readback (backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_scoped_note_create_update_search_and_exact_readback) ... ok
+test_scoped_note_write_is_quarantined_after_revocation (backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_scoped_note_write_is_quarantined_after_revocation) ... Procedure remains in SQLite; ai-memory page was not confirmed: Memory write failed exact readback verification
+ok
+test_context_rotation_with_same_generation_blocks_cached_b_and_late_adapter_read (backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_context_rotation_with_same_generation_blocks_cached_b_and_late_adapter_read) ... ok
+test_legacy_memory_routes_forward_only_captured_pair_and_drop_late_page (backend.tests.test_memory_http.MemoryHttpTests.test_legacy_memory_routes_forward_only_captured_pair_and_drop_late_page) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 2.396s
+
+OK

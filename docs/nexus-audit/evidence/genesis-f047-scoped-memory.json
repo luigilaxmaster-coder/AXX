@@ -1,0 +1,49 @@
+{
+  "source_commit": "1d0cac53628d35976d26e651433c925fa6f0fc66",
+  "requirement": "F-047",
+  "status": "VERIFIED_INTEGRATION",
+  "result": "PASS_SCOPED_MEMORY_CRUD_READBACK_AND_REVOCATION",
+  "focused_tests": {
+    "command": "python -m unittest backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_scoped_note_create_update_search_and_exact_readback backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_scoped_note_write_is_quarantined_after_revocation backend.tests.test_legacy_task_memory.LegacyTaskMemoryTests.test_context_rotation_with_same_generation_blocks_cached_b_and_late_adapter_read backend.tests.test_memory_http.MemoryHttpTests.test_legacy_memory_routes_forward_only_captured_pair_and_drop_late_page -v",
+    "tests_run": 4,
+    "passed": 4,
+    "failed": 0,
+    "log": "build/nexus-gpt62/f047-scoped-note-tests.log",
+    "log_sha256": "8c9de8b1f633c5d45c432d995e53406d4c70f4be3dc664f773911b291a32ec55"
+  },
+  "broader_regression": {
+    "command": "python -m unittest backend.tests.test_legacy_task_memory -v",
+    "tests_run": 15,
+    "passed": 14,
+    "failed": 1,
+    "failure": "test_all_shared_connection_access_is_locked_during_two_thread_trace_churn timed out its 10-second worker join; it passed in one isolated run and timed out in a later isolated run under current host load.",
+    "log": "build/nexus-gpt62/f047-legacy-task-memory-regression.log",
+    "log_sha256": "2875470447f2b1230424e938f5a52d6bb5e59cff5c8448b754bcfec3be100d4e",
+    "counts_as_pass": false
+  },
+  "components": {
+    "backend/memory/ai_memory_adapter.py": "3ec392ab0c64aafbb5fc3233fffcc85728f885d8dd46760b3ccea875ef748753",
+    "backend/memory/procedural_memory.py": "0b8f5cd0f11ef7bd652b42fe978e31652e74414a30c0bae34f838266524e469c",
+    "backend/memory/task_memory.py": "54f747a5e6c27050c4edcc1f44f21f453205d8f402bca209c9d8615adfde7ef0",
+    "backend/session_memory.py": "648c81fc415135966253852a4f0501f2cd60b67081f38ca3008d2d9378548a85",
+    "1.AXX/scripts/chat-workspace.js": "f60dce626da00a946aad84db82990bc2ac78c857824204fa10332391f0f72607",
+    "backend/tests/test_legacy_task_memory.py": "fce9e61da5a2361482cdc70f34d90de2b8d4d2025105a3dff6466c7a66b6e94d",
+    "backend/tests/test_memory_http.py": "0bb8f24156f12b335508298349fac5af8d6eadeaf64ce9c3d306e7abef9cf1e4"
+  },
+  "verified": [
+    "SQLite procedural memory persists recipe-backed notes with versions and scope metadata.",
+    "AiMemoryAdapter creates and updates a scoped page and confirms exact body readback before reporting synchronization.",
+    "Search and read results are filtered to the same owning task/generation; the prior implementation admitted another task's page when the caller supplied a different valid scope.",
+    "Revoked-scope results are not returned by read or query, and HTTP memory routes bind caller scope and discard a late page after forgetting."
+  ],
+  "limits": [
+    "The adapter transport is deterministic and mocked in the focused test; the optional bundled ai-memory executable and packaged desktop/Android provider were not exercised.",
+    "The broader concurrency test has a host-load-sensitive 10-second join and did not pass consistently; the failure is retained, not relabeled as PASS.",
+    "Requirement status remains VERIFIED_INTEGRATION; no promotion."
+  ],
+  "reference_repair": {
+    "retired": "G0-MATRIX-SURVEY-20261208",
+    "replacement": "docs/nexus-audit/evidence/genesis-f047-scoped-memory.json",
+    "status_promoted": false
+  }
+}

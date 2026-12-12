@@ -12,7 +12,7 @@
       "PARTIAL": 166,
       "UNSUPPORTED": 3
     },
-    "individually_reviewed": 21,
+    "individually_reviewed": 22,
     "all_requirements_structurally_reviewed": 256,
     "verified_rows_with_unresolved_refs": 88,
     "verified_rows_without_resolvable_ref": [
@@ -33,14 +33,14 @@
       "NEXUS-CONNECTORS-54-20261208"
     ],
     "reference_review_complete": false,
-    "latest_code_checkpoint": "669043daa800427d106392e5449d6d550bc873a6",
+    "latest_code_checkpoint": "1d0cac53628d35976d26e651433c925fa6f0fc66",
     "reference_review_progress": {
       "original_reference_rows": 88,
-      "adjudicated": 65,
-      "pending": 23
+      "adjudicated": 66,
+      "pending": 22
     },
     "reviewed_reference_repair": {
-      "adjudicated_rows": 65,
+      "adjudicated_rows": 66,
       "retired_broken_ref_occurrences": 67,
       "history_preserved": true,
       "static_gap_ref_is_not_functional_acceptance": true
@@ -1720,7 +1720,7 @@
       "original_acceptance": "Crea/busca/actualiza notas con scope y readback; revocación comprobada.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDIVIDUAL_CONSUMER_SCOPE_AND_REVOCATION_REVIEW",
       "baseline_resolvable_evidence": [
         "NEXUS-MATURITY-SUITE-20261208",
         "NEXUS-MATURITY-COMPANION-20261208"
@@ -1741,10 +1741,32 @@
         "backend/tests/test_g4_memory_and_perception.py",
         "backend/tests/test_competitive_capabilities.py"
       ],
-      "new_evidence": [],
+      "new_evidence": [
+        "docs/nexus-audit/evidence/genesis-f047-scoped-memory.json"
+      ],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "INDIVIDUAL_REVIEW_COMPLETED",
+        "criterion": "Crea/busca/actualiza notas con scope y readback; revocación comprobada.",
+        "existing_code": [
+          "backend/memory/procedural_memory.py",
+          "backend/memory/task_memory.py",
+          "backend/memory/ai_memory_adapter.py",
+          "backend/session_memory.py"
+        ],
+        "real_integration": "SQLite procedural memory and optional AiMemoryAdapter use task scope, versioned recipe identity, exact page readback, search filtering, and forget fences; the HTTP routes pass the captured scope and reject late results.",
+        "defective_reference": "G0-MATRIX-SURVEY-20261208 retired; direct consumer receipt replaces it.",
+        "available_evidence": [
+          "docs/nexus-audit/evidence/genesis-f047-scoped-memory.json"
+        ],
+        "tests": [
+          "backend/tests/test_legacy_task_memory.py#test_scoped_note_create_update_search_and_exact_readback",
+          "backend/tests/test_legacy_task_memory.py#test_scoped_note_write_is_quarantined_after_revocation",
+          "backend/tests/test_legacy_task_memory.py#test_context_rotation_with_same_generation_blocks_cached_b_and_late_adapter_read",
+          "backend/tests/test_memory_http.py#test_legacy_memory_routes_forward_only_captured_pair_and_drop_late_page"
+        ],
+        "correct_status": "VERIFIED_INTEGRATION",
+        "status_reason": "Four focused tests pass for create/update/search/readback, scope isolation, context rotation, and revocation. Full bundled-provider acceptance remains optional and is stated as a limitation; a broader host-load-sensitive churn test timed out and is not counted as passing.",
+        "review_commit": "1d0cac53628d35976d26e651433c925fa6f0fc66"
       }
     },
     {

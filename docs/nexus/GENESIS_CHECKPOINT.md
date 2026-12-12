@@ -481,3 +481,10 @@
 - Ejecución focal actual **4/4 PASS**; recibo genesis-k016-simulation-consumer-revalidated.json liga el log y cuatro archivos al HEAD 669043daa800427d106392e5449d6d550bc873a6. Solver educativo mantiene is_engineering_verified=false; FEM/CFD pasan sus pruebas numéricas ideales.
 - Se sustituyó el puntero G0 y la evidencia de K-016 por el recibo verificable. El estado permanece VERIFIED_INTEGRATION; no se promovió.
 - Auditoría original: **65/88 adjudicadas, 23 pendientes** (23 filas aún en INDIVIDUAL_REVIEW_PENDING, sin puntero especial pendiente para K-016). Balance **87/166/3**; I-022 y F-010 siguen parciales. Goal ACTIVE.
+
+## F-047: memoria con scope, readback y revocación — 12 de diciembre de 2026
+
+- Commit funcional 1d0cac53628d35976d26e651433c925fa6f0fc66. La auditoría detectó que AiMemoryAdapter._admitted validaba el scope del solicitante y la vigencia del dueño de la nota, pero no comparaba ambos scopes; una tarea podía consultar una nota atribuida a otra. Ahora la lectura, búsqueda y escritura requieren coincidencia de task_id/generation, manteniendo rotación de contexto dentro de la misma tarea.
+- Test focal **4/4 PASS**: create/update, búsqueda, readback exacto, aislamiento, revocación, rotación de contexto y ruta HTTP contra resultados tardíos. Recibo genesis-f047-scoped-memory.json contiene hash de log y componentes.
+- La suite de 15 tests obtuvo **14 PASS / 1 timeout**: test de churn concurrente agotó su join de 10 s. El test aislado pasó una vez y volvió a agotar tiempo bajo carga; no se acredita suite completa. El adaptador empaquetado de ai-memory no se ejecutó.
+- F-047 mantiene VERIFIED_INTEGRATION; no se promovió. Auditoría de referencias: **66/88, 22 pendientes**. Balance Genesis **87/166/3**; I-022 y F-010 parciales. Goal ACTIVE.
