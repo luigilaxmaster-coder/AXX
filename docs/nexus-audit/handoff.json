@@ -3614,15 +3614,13 @@
         "backend/tests/test_final_wired_integration.py"
       ],
       "evidence_refs": [
-        "G0-MATRIX-SURVEY-20261208",
-        "NEXUS-FULLSCOPE-SUITE-20261208",
-        "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
+        "docs/nexus-audit/evidence/genesis-k016-simulation-consumer-revalidated.json"
       ],
       "dependencies": [],
-      "finding": "Scientific solver contract enforces explicit discipline separation (`fem_static_linear`, `cfd_incompressible_2d`, `kinematic_ideal`, `educational_approximation`) and rejects invalid claims (`SimulationContractError`).",
+      "finding": "El workflow Nexus ejecuta spatial.simulate con separación explícita entre FEM/CFD y aproximaciones educativas/cinemáticas. Recibo actual 4/4 PASS, hashes ligados al HEAD y solver numérico verificado.",
       "permission_boundary": "Escenarios con supuestos y modelos válidos; no promete resultado real.",
-      "gap": "Internal implementation, runtime wiring, and local/endurance verification complete; optional third-party/owner extensions remain strictly separate.",
-      "next_step": "Preserved as VERIFIED_INTEGRATION in final delivery bundle.",
+      "gap": "Los modelos 2D ideales no acreditan seguridad de diseño real ni validación física.",
+      "next_step": "Mantener los límites del modelo visibles y conservar la prueba focal del consumidor al modificar esta ruta.",
       "title": "Simulation Engine / Counterfactual",
       "group": "cognicion"
     },

@@ -1,0 +1,33 @@
+{
+  "source_commit": "669043daa800427d106392e5449d6d550bc873a6",
+  "requirement": "K-016",
+  "status": "VERIFIED_INTEGRATION",
+  "result": "PASS_HONEST_NEXUS_SIMULATION_CONSUMER_REVALIDATED",
+  "tests_run": 4,
+  "command": "python -m unittest backend.tests.test_nexus_cognitive_runtime.NexusCognitiveRuntimeTests.test_scientific_simulation_flows_through_normal_nexus_consumer_with_honest_level backend.tests.test_creative_and_scientific_solvers.TestScientificSolvers.test_kinematics_and_educational_never_masquerade_as_fem_or_cfd backend.tests.test_creative_and_scientific_solvers.TestScientificSolvers.test_fem_truss_2d_equilibrium_residual_and_safety_factor backend.tests.test_creative_and_scientific_solvers.TestScientificSolvers.test_cfd_channel_2d_reynolds_and_convergence -v",
+  "log": "build/nexus-gpt62/k016-simulation-consumer-revalidated.log",
+  "log_sha256": "c346a0f223973e297822e6766fae54ab3bc5418362b541940ddb7296fc97756e",
+  "components": {
+    "backend/agents/nexus_runtime.py": "86e4b815d41b6c4cfd159a28f75061c0782cbfc5334f64eb3d91d7f25abd6f9c",
+    "backend/spatial/scientific_solvers.py": "d46484fe6d69768978a7891a1b679177a7140ee06ca5c06e9d3435a7199f70b7",
+    "backend/tests/test_nexus_cognitive_runtime.py": "db55280cae9bfc93dfad032618761c3c772fc5a151a9ba91f82300c3d44d94ed",
+    "backend/tests/test_creative_and_scientific_solvers.py": "06a76459041795350b7cab34ed718b661c3e296ea8316917c4fe53385832387b"
+  },
+  "verified": [
+    "Nexus consumer dispatches the persisted spatial.simulate plan through the registered solver.",
+    "Educational Reynolds result preserves assumptions and remains is_engineering_verified=false.",
+    "Educational and kinematic output cannot masquerade as FEM/CFD.",
+    "FEM and CFD focused numerical solver tests pass."
+  ],
+  "limits": [
+    "Idealized 2D models do not establish real-world engineering safety.",
+    "This receipt does not establish native visual acceptance or unseen-provider quality.",
+    "No requirement state was promoted."
+  ],
+  "reference_repair": {
+    "supersedes_receipt": "docs/nexus-audit/evidence/genesis-k016-simulation-consumer.json",
+    "reason": "The previous receipt declared a 66-character SHA-256 for an untracked log; that digest cannot authenticate the file. This fresh focused run is bound to current HEAD and component hashes.",
+    "broken_reference_retired": "G0-MATRIX-SURVEY-20261208",
+    "status_promoted": false
+  }
+}

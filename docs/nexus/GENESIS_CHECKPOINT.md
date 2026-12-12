@@ -474,3 +474,10 @@
 - Reconciliación: el total histórico de 88 es el conjunto seleccionado en la auditoría original, no el recuento actual de filas cuyo campo `baseline_unresolved_evidence` no está vacío. El ledger contiene 85 filas con ese campo y 7 marcadas sin referencia resoluble; estos selectores se superponen y no deben sumarse. Al cierre de este checkpoint quedan **23** en `INDIVIDUAL_REVIEW_PENDING` y **K-016** con adjudicación ya completada pero puntero obsoleto en handoff: **64/88 referencias resueltas, 24 reparaciones/adjudicaciones pendientes**. No usar el recuento de 24 filas pendientes del ledger como si fueran 24 referencias adicionales.
 - Balance Genesis sin cambio: `87 VERIFIED_INTEGRATION / 166 PARTIAL / 3 UNSUPPORTED`. Guidance nativo sigue bloqueado por discordancia AX/captura. I-022 y F-010 continúan `PARTIAL`.
 - Siguiente unidad: reparar el puntero de K-016 usando el recibo existente y verificar hash/consumidor antes de cerrar; luego continuar únicamente con las 23 filas aún pendientes. No reiniciar auditoría general. Goal ACTIVE.
+
+## K-016: recibo y referencia reparados — 12 de diciembre de 2026
+
+- Se detectó que el recibo histórico declaraba un SHA-256 de 66 caracteres para un log no versionado; no se consideró autenticado ni se reutilizó.
+- Ejecución focal actual **4/4 PASS**; recibo genesis-k016-simulation-consumer-revalidated.json liga el log y cuatro archivos al HEAD 669043daa800427d106392e5449d6d550bc873a6. Solver educativo mantiene is_engineering_verified=false; FEM/CFD pasan sus pruebas numéricas ideales.
+- Se sustituyó el puntero G0 y la evidencia de K-016 por el recibo verificable. El estado permanece VERIFIED_INTEGRATION; no se promovió.
+- Auditoría original: **65/88 adjudicadas, 23 pendientes** (23 filas aún en INDIVIDUAL_REVIEW_PENDING, sin puntero especial pendiente para K-016). Balance **87/166/3**; I-022 y F-010 siguen parciales. Goal ACTIVE.

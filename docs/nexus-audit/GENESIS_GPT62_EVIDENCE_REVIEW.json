@@ -33,14 +33,14 @@
       "NEXUS-CONNECTORS-54-20261208"
     ],
     "reference_review_complete": false,
-    "latest_code_checkpoint": "65b93f681718677ded174748569eaa3f9da78d06",
+    "latest_code_checkpoint": "669043daa800427d106392e5449d6d550bc873a6",
     "reference_review_progress": {
       "original_reference_rows": 88,
-      "adjudicated": 64,
-      "pending": 24
+      "adjudicated": 65,
+      "pending": 23
     },
     "reviewed_reference_repair": {
-      "adjudicated_rows": 64,
+      "adjudicated_rows": 65,
       "retired_broken_ref_occurrences": 67,
       "history_preserved": true,
       "static_gap_ref_is_not_functional_acceptance": true
@@ -4546,7 +4546,7 @@
         "backend/tests/test_creative_and_scientific_solvers.py#test_cfd_channel_2d_reynolds_and_convergence"
       ],
       "new_evidence": [
-        "docs/nexus-audit/evidence/genesis-k016-simulation-consumer.json"
+        "docs/nexus-audit/evidence/genesis-k016-simulation-consumer-revalidated.json"
       ],
       "reference_adjudication": {
         "state": "INDIVIDUAL_REVIEW_COMPLETED",
@@ -4556,9 +4556,9 @@
           "backend/agents/nexus_runtime.py"
         ],
         "real_integration": "Normal persisted Nexus spatial.simulate plan uses the registered solver and returns validate_simulation_output contract. Educational result retains assumptions/disclaimer and cannot claim engineering verification; independent solver tests verify idealized FEM/CFD numerical behavior.",
-        "defective_reference": "G0-MATRIX-SURVEY-20261208 retired; equivalent source-bound Nexus consumer and numerical solver evidence recovered.",
+        "defective_reference": "G0-MATRIX-SURVEY-20261208 retirado; el recibo previo tenía un SHA-256 de 66 caracteres y fue sustituido por una ejecución focal nueva con hashes actuales.",
         "available_evidence": [
-          "docs/nexus-audit/evidence/genesis-k016-simulation-consumer.json"
+          "docs/nexus-audit/evidence/genesis-k016-simulation-consumer-revalidated.json"
         ],
         "tests": [
           "backend/tests/test_nexus_cognitive_runtime.py#test_scientific_simulation_flows_through_normal_nexus_consumer_with_honest_level",
@@ -4567,7 +4567,7 @@
           "backend/tests/test_creative_and_scientific_solvers.py#test_cfd_channel_2d_reynolds_and_convergence"
         ],
         "correct_status": "VERIFIED_INTEGRATION",
-        "review_commit": "87f9d212eacfeb9e0772b24900a05f77e00e6f9a"
+        "review_commit": "669043daa800427d106392e5449d6d550bc873a6"
       }
     },
     {
