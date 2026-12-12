@@ -6825,7 +6825,8 @@
       ],
       "new_evidence": [
         "docs/nexus-audit/evidence/genesis-i022-document-command-consumer.json",
-        "docs/nexus-audit/evidence/genesis-creative-command-authority.json"
+        "docs/nexus-audit/evidence/genesis-creative-command-authority.json",
+        "docs/nexus-audit/evidence/genesis-knowledge-entity-authority.json"
       ],
       "reference_adjudication": {
         "state": "INDIVIDUAL_REVIEW_COMPLETED",
@@ -6852,6 +6853,11 @@
           "receipt": "docs/nexus-audit/evidence/genesis-creative-command-authority.json",
           "source_commit": "b1e0c5f9df71285559628b75daf60e412cd2fe74",
           "effect": "CREATIVE_STUDIO_PATH_CONVERGED; I-022 remains PARTIAL because other side-effecting families remain open."
+        },
+        "supplementary_knowledge_entity_evidence": {
+          "receipt": "docs/nexus-audit/evidence/genesis-knowledge-entity-authority.json",
+          "source_commit": "eaebb078a9e4a138f2c1e6939b245d99d86fb9d1",
+          "effect": "ENTITY_UPSERT_CONVERGED; I-022 remains PARTIAL for indexing and remaining dispatchers."
         }
       }
     },

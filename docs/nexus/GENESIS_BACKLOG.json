@@ -2,7 +2,18 @@
   "schema_version": 1,
   "objective": "docs/nexus/GENESIS_OBJECTIVE.md",
   "requirements": "docs/nexus-audit/handoff.json",
-  "checkpoint": "docs/nexus/GENESIS_CHECKPOINT.md",
+  "checkpoint": {
+    "path": "docs/nexus/GENESIS_CHECKPOINT.md",
+    "head": "eaebb078a9e4a138f2c1e6939b245d99d86fb9d1",
+    "goal_state": "ACTIVE",
+    "requirements_counts": {
+      "VERIFIED_INTEGRATION": 87,
+      "PARTIAL": 166,
+      "UNSUPPORTED": 3
+    },
+    "evidence_references_reviewed": 66,
+    "evidence_references_pending": 22
+  },
   "gates": [
     {
       "id": "G0",
@@ -1217,6 +1228,14 @@
       "evidence": [
         "docs/nexus-audit/evidence/genesis-creative-command-authority.json"
       ]
+    },
+    {
+      "id": "G1-KNOWLEDGE-ENTITY-AUTHORITY",
+      "state": "DONE",
+      "commit": "eaebb078a9e4a138f2c1e6939b245d99d86fb9d1",
+      "evidence": "docs/nexus-audit/evidence/genesis-knowledge-entity-authority.json",
+      "tests": 26,
+      "next": "Route Knowledge Fabric document indexing through common authority; continue remaining I-022 dispatchers."
     }
   ],
   "final_closure_summary": {

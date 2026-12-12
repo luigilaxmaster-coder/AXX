@@ -5670,19 +5670,19 @@
         "backend/agents/http_api.py#/nexus/creative/execute",
         "backend/agents/nexus_runtime.py#creative.studio"
       ],
-      "existing_integration": "Nexus doc.studio, Creative Studio local artifact workflows, and the authenticated Creative Studio execute endpoint use the shared CommandService/ActionExecutor journal with operation-bound approval and artifact readback.",
-      "demonstrated_behavior": "Creative texture-map workflow was exercised through normal Nexus and HTTP consumers; approval omission produced no artifacts, approved work generated and independently hash-verified registered outputs, and replay after tampering transitioned both journals to UNKNOWN without redispatch.",
-      "functional_gap": "Other effectful Nexus families, including connectors and additional direct mutation routes, still need individually proven shared admission, ownership, revocation/cancellation, independent readback, and UNKNOWN reconciliation.",
-      "pending_test": "Continue one-family-at-a-time authority convergence with common journal admission and deterministic race/replay/readback tests; do not infer global authority from the Creative Studio path.",
+      "existing_integration": "Nexus doc.studio, CSV reconciliation, Time Machine, Creative Studio local artifacts, and Knowledge Fabric entity upsert use CommandService/ActionExecutor on the shared Nexus journal with admission and independent readback.",
+      "demonstrated_behavior": "Knowledge Fabric entity mutation requires explicit plan approval; it dispatches through axx.knowledge.entity.upsert and verifies the shared database row. Tampering is reconciled to UNKNOWN in both journals without repeating the write.",
+      "functional_gap": "Knowledge Fabric document indexing, connectors, and other effectful families still need individually proven shared admission, ownership, revocation/cancellation, independent readback, and UNKNOWN reconciliation.",
+      "pending_test": "Continue one effectful family at a time; separately route Knowledge Fabric document indexing and audit connector/direct mutation paths.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Autoridad única de efectos, postcondiciones independientes y UNKNOWN.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": "b1e0c5f9df71285559628b75daf60e412cd2fe74",
+      "verification_commit": "eaebb078a9e4a138f2c1e6939b245d99d86fb9d1",
       "test_commands": [
-        "python -m unittest backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards backend.tests.test_creative_studio_command_authority backend.tests.test_final_wired_integration.FinalWiredIntegrationTests.test_http_routes_for_knowledge_creative_solvers_clipboard_and_maturity backend.tests.test_final_wired_integration.FinalWiredIntegrationTests.test_nexus_and_chat_tools_unified_dispatch -v"
+        "python -m unittest backend.tests.test_nexus_cognitive_runtime backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards backend.tests.test_creative_studio_command_authority -v"
       ],
       "evidence_refs": [
         "G01-CORE",
@@ -5702,7 +5702,8 @@
         "GENESIS-NEXUS-CAUSAL-CONSUMERS",
         "GENESIS-LOCAL-REMINDER-CAPABILITY",
         "docs/nexus-audit/evidence/genesis-i022-document-command-consumer.json",
-        "GENESIS-CREATIVE-COMMAND-AUTHORITY"
+        "GENESIS-CREATIVE-COMMAND-AUTHORITY",
+        "docs/nexus-audit/evidence/genesis-knowledge-entity-authority.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
@@ -16336,19 +16337,19 @@
         "backend/agents/http_api.py#/nexus/creative/execute",
         "backend/agents/nexus_runtime.py#creative.studio"
       ],
-      "existing_integration": "Nexus doc.studio, Creative Studio local artifact workflows, and the authenticated Creative Studio execute endpoint use the shared CommandService/ActionExecutor journal with operation-bound approval and artifact readback.",
-      "demonstrated_behavior": "Creative texture-map workflow was exercised through normal Nexus and HTTP consumers; approval omission produced no artifacts, approved work generated and independently hash-verified registered outputs, and replay after tampering transitioned both journals to UNKNOWN without redispatch.",
-      "functional_gap": "Other effectful Nexus families, including connectors and additional direct mutation routes, still need individually proven shared admission, ownership, revocation/cancellation, independent readback, and UNKNOWN reconciliation.",
-      "pending_test": "Continue one-family-at-a-time authority convergence with common journal admission and deterministic race/replay/readback tests; do not infer global authority from the Creative Studio path.",
+      "existing_integration": "Nexus doc.studio, CSV reconciliation, Time Machine, Creative Studio local artifacts, and Knowledge Fabric entity upsert use CommandService/ActionExecutor on the shared Nexus journal with admission and independent readback.",
+      "demonstrated_behavior": "Knowledge Fabric entity mutation requires explicit plan approval; it dispatches through axx.knowledge.entity.upsert and verifies the shared database row. Tampering is reconciled to UNKNOWN in both journals without repeating the write.",
+      "functional_gap": "Knowledge Fabric document indexing, connectors, and other effectful families still need individually proven shared admission, ownership, revocation/cancellation, independent readback, and UNKNOWN reconciliation.",
+      "pending_test": "Continue one effectful family at a time; separately route Knowledge Fabric document indexing and audit connector/direct mutation paths.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Autoridad única de efectos, postcondiciones independientes y UNKNOWN.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": "b1e0c5f9df71285559628b75daf60e412cd2fe74",
+      "verification_commit": "eaebb078a9e4a138f2c1e6939b245d99d86fb9d1",
       "test_commands": [
-        "python -m unittest backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards backend.tests.test_creative_studio_command_authority backend.tests.test_final_wired_integration.FinalWiredIntegrationTests.test_http_routes_for_knowledge_creative_solvers_clipboard_and_maturity backend.tests.test_final_wired_integration.FinalWiredIntegrationTests.test_nexus_and_chat_tools_unified_dispatch -v"
+        "python -m unittest backend.tests.test_nexus_cognitive_runtime backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards backend.tests.test_creative_studio_command_authority -v"
       ],
       "evidence_refs": [
         "G01-CORE",
@@ -16368,7 +16369,8 @@
         "GENESIS-NEXUS-CAUSAL-CONSUMERS",
         "GENESIS-LOCAL-REMINDER-CAPABILITY",
         "docs/nexus-audit/evidence/genesis-i022-document-command-consumer.json",
-        "GENESIS-CREATIVE-COMMAND-AUTHORITY"
+        "GENESIS-CREATIVE-COMMAND-AUTHORITY",
+        "docs/nexus-audit/evidence/genesis-knowledge-entity-authority.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",

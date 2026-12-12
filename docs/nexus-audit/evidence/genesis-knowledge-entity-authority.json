@@ -1,0 +1,28 @@
+{
+  "source_commit": "eaebb078a9e4a138f2c1e6939b245d99d86fb9d1",
+  "result": "PASS_KNOWLEDGE_ENTITY_COMMON_AUTHORITY_AND_UNKNOWN_RECONCILIATION",
+  "tests_run": 26,
+  "command": "python -m unittest backend.tests.test_nexus_cognitive_runtime backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards backend.tests.test_creative_studio_command_authority -v",
+  "log": "build/nexus-gpt62/knowledge-entity-authority-final.log",
+  "log_sha256": "dc40baf4c886a7554bf44cd96105e54f0c609f9197ff76756164499fd7fff2b5",
+  "components": {
+    "backend/actions/knowledge_entity.py": "b1b9ca2a9140be58f461516b38a1190c85431ed2a80b3e599a9f4388ebb3716e",
+    "backend/actions/executor.py": "1c8262e4abc96714378a7583a6932eaadf931de65b1426ea45d92c3afda3418d",
+    "backend/actions/tools.py": "ac143582ba9d1187124092ccef4359317bd2b437818a56bce57c1885027d0037",
+    "backend/agents/nexus_runtime.py": "49a1fca5c3bf21c81a80c81abea871d967b82e731ff5e06688f0c1544a8e9650",
+    "backend/commands.py": "7ca2d51e3d4a33220c0d13dbd25e8449b66ff769dfb7ded5b3fa85cd663fc378",
+    "backend/tests/test_nexus_cognitive_runtime.py": "05addfecf9a56923ed77a5c0f0f1dfa75097c4ed893786b9183d233f93acbdfc"
+  },
+  "verified": [
+    "Knowledge Fabric entity_id writes require plan approval before dispatch.",
+    "The normal Nexus knowledge.fabric consumer routes entity upsert through axx.knowledge.entity.upsert, CommandService and ActionExecutor sharing the Nexus SQLite journal.",
+    "Entity values are bounded and schema-validated; successful dispatch records provenance and exact row readback.",
+    "Tampered entity readback changes both action and command journals to UNKNOWN; reconciliation does not repeat the upsert.",
+    "26 focused Nexus, ActionExecutor, executor-guard and Creative Studio regression tests passed."
+  ],
+  "limits": [
+    "I-022 remains PARTIAL: Knowledge Fabric document indexing, connector effects and other direct dispatchers still require their own common-authority integration and evidence.",
+    "No acceptance or promotion of F-010, Guidance native visuals or reference-ledger entries from this unit.",
+    "Mobile device-less workflow test now correctly expects UNKNOWN when its optional gateway is absent."
+  ]
+}

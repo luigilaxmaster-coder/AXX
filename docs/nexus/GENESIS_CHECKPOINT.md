@@ -403,3 +403,9 @@
 - Commit `b1e0c5f9df71285559628b75daf60e412cd2fe74`; **21/21 PASS** en ActionExecutor, aprobación/rutas Creative Studio, readback HTTP y consumidor Nexus normal. Log `build/nexus-gpt62/creative-command-authority-final.log`; recibo [genesis-creative-command-authority.json](../nexus-audit/evidence/genesis-creative-command-authority.json).
 - Las rutas Nexus `creative.studio` y `/nexus/creative/execute` ahora usan `axx.creative.execute` → CommandService → ActionExecutor sobre el journal compartido. Artefactos con stem ligado a operación, hash/bytes releídos, entradas confinadas a workspaces existentes. Paid image generation/cloud video bloqueados.
 - Reproducción de replay tras alterar un output: ambos journals pasan a `UNKNOWN`; no se vuelve a generar el artefacto. I-022 sigue **PARTIAL** por conectores y otros dispatchers con efectos. Conteos sin cambio: **87/166/3**, **66/88 referencias adjudicadas, 22 pendientes**. No build ni aceptación nativa.
+
+## Knowledge Fabric entity writes under common Nexus authority — 12 de diciembre de 2026
+
+- Commit `eaebb078a9e4a138f2c1e6939b245d99d86fb9d1`; recibo [genesis-knowledge-entity-authority.json](../nexus-audit/evidence/genesis-knowledge-entity-authority.json). El `entity_id` mutador ahora requiere aprobación explícita y atraviesa `axx.knowledge.entity.upsert` → CommandService → ActionExecutor sobre el journal Nexus compartido.
+- Suite focalizada **26/26 PASS**; log `build/nexus-gpt62/knowledge-entity-authority-final.log` SHA-256 `dc40baf4c886a7554bf44cd96105e54f0c609f9197ff76756164499fd7fff2b5`. Readback de fila exacta y prueba de divergencia: ambos journals pasan a `UNKNOWN` y no repiten la mutación.
+- `knowledge.fabric` sigue `PARTIAL`: indexación documental, conectores y otros dispatchers aún requieren convergencia individual. Sin cambios a F-010, Guidance, promoción de requisitos ni ledger de referencias: 87/166/3 y 66/88, 22 pendientes. Goal ACTIVE.
