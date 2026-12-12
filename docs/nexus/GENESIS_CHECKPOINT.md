@@ -424,3 +424,9 @@
 - I-022 sigue `PARTIAL`; 87/166/3 y 66/88 referencias adjudicadas, 22 pendientes. Goal ACTIVE.
 
 - Recuperación HTTP focal posterior: los dos casos que vencieron por timeout en el lote amplio pasaron aislados **2/2** (`routine-http-recovery.log`). Esto no cambia el estado `FAIL` del lote de 49 pruebas ni elimina el error de limpieza observado.
+
+## Conectores por autoridad Nexus común — 12 de diciembre de 2026
+
+- Commits `b414098` / `75f762a`; recibo [genesis-connector-authority.json](../nexus-audit/evidence/genesis-connector-authority.json). `connect.action` usa `axx.connector.execute` → CommandService → ActionExecutor y el ID de operación como clave idempotente del registro existente de 54 conectores.
+- **36/36 PASS**, log `build/nexus-gpt62/connector-authority-final.log` SHA-256 `9ca2d1e17f749e62aa4156634f4ba75aa955c14f460d3448148b3e39b5332aa1`. Prueba determinista revoca durante el handler: resultado `UNKNOWN` en journals y plan; una sola invocación. Divergencia del recibo tampoco redispatcha.
+- Alcance verificado: readback del recibo idempotente del catálogo y flag `verified` devuelto por conector; no es readback nuevo del estado remoto. I-022 sigue `PARTIAL`; balance 87/166/3, referencias 66 adjudicadas y 22 pendientes. Goal ACTIVE.

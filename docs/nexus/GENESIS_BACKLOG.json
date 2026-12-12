@@ -4,7 +4,7 @@
   "requirements": "docs/nexus-audit/handoff.json",
   "checkpoint": {
     "path": "docs/nexus/GENESIS_CHECKPOINT.md",
-    "head": "8abbc91b02109b4c594780193f4c8b19d8833da1",
+    "head": "75f762ae75e13c8d3b380aa2eec917315f430374",
     "goal_state": "ACTIVE",
     "requirements_counts": {
       "VERIFIED_INTEGRATION": 87,
@@ -1252,6 +1252,14 @@
       "evidence": "docs/nexus-audit/evidence/genesis-routine-authority.json",
       "focused_tests": 28,
       "next": "Recover isolated HTTP regression; continue remaining effectful connector/direct dispatchers."
+    },
+    {
+      "id": "G1-CONNECTOR-AUTHORITY",
+      "state": "DONE_WITH_SCOPE_LIMITS",
+      "commit": "75f762ae75e13c8d3b380aa2eec917315f430374",
+      "evidence": "docs/nexus-audit/evidence/genesis-connector-authority.json",
+      "tests": 36,
+      "next": "Add supported remote state readback where contracts allow; continue remaining I-022 direct-effect audit."
     }
   ],
   "final_closure_summary": {

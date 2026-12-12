@@ -1,0 +1,34 @@
+{
+  "source_commit": "75f762ae75e13c8d3b380aa2eec917315f430374",
+  "feature_commit": "b414098cfdb5c4dd8455f128fbbd4169dde5de3f",
+  "result_commit": "75f762ae75e13c8d3b380aa2eec917315f430374",
+  "result": "PASS_CONNECTOR_COMMON_AUTHORITY_AND_UNKNOWN_PROPAGATION",
+  "tests_run": 36,
+  "command": "python -m unittest backend.tests.test_connectors_54_sdk backend.tests.test_nexus_cognitive_runtime backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards -v",
+  "log": "build/nexus-gpt62/connector-authority-final.log",
+  "log_sha256": "9ca2d1e17f749e62aa4156634f4ba75aa955c14f460d3448148b3e39b5332aa1",
+  "components": {
+    "backend/actions/connector_execution.py": "40feeddb9d01e9552cb6f11d6670f11151ee1075964a704c7749ee478ffb135b",
+    "backend/actions/executor.py": "46f716ca4622b131bf1aa76f07a7388c867fd357223a7087ea6e6d9a71faaea9",
+    "backend/actions/tools.py": "db08a8f0f5b29343b82b34bf414bafe066b0dc95a8b92420dc92a58cd4595e40",
+    "backend/agents/http_api.py": "4e97977d7d608f192a5a0e646393e7e8c606dbb98bd054e2809a22ba46ba6149",
+    "backend/agents/nexus_runtime.py": "7905d28e0c6eee1d7d70e6bddd651bc10f03abf1936f322b0a49257e0002f67b",
+    "backend/commands.py": "bb4d11dad0905e40069b25f13aa77895d94c646541cefcbb6c7a76f97930539b",
+    "backend/tests/test_nexus_cognitive_runtime.py": "5f84e464caa238fc6aaa7597c011baec52d143e7471fa02f593803c65123e117",
+    "backend/tests/test_connectors_54_sdk.py": "16d92d8732d73b29f30361644419841601f740720562df9c8dc419101a48d4ca"
+  },
+  "verified": [
+    "connect.action now requires Nexus approval and dispatches axx.connector.execute through CommandService and ActionExecutor.",
+    "The existing 54-connector registry remains the sole connector catalog and executes with a stable ActionExecutor operation id as its idempotency key.",
+    "The tool verifies the registry idempotency row independently; its verification scope is the persisted connector receipt and connector-reported verified flag, not a fresh external-service state query.",
+    "Credential-like parameters are rejected; credentials remain in the configured connector vault.",
+    "Deterministic revocation inside the SDK handler returns UNKNOWN at both journals and in the Nexus plan; there is one handler invocation and no automatic redispatch.",
+    "A registry receipt mismatch after dispatch reconciles to UNKNOWN without repeating the operation.",
+    "All 36 connector catalog, Nexus, ActionExecutor and guard regressions passed."
+  ],
+  "limits": [
+    "I-022 remains PARTIAL: not every effectful connector workflow has external-state readback, and remaining direct Nexus dispatchers require individual integration.",
+    "A connector idempotency receipt does not independently prove the final state of a remote service.",
+    "No promotions to requirement counts or evidence-reference review; no native or physical acceptance."
+  ]
+}

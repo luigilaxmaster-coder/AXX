@@ -5670,19 +5670,19 @@
         "backend/agents/http_api.py#/nexus/creative/execute",
         "backend/agents/nexus_runtime.py#creative.studio"
       ],
-      "existing_integration": "Nexus CSV reconciliation, documents, Time Machine, Creative Studio local artifacts, Knowledge Fabric entity/document mutations and autonomous routine registration use CommandService/ActionExecutor with shared admission and readback.",
-      "demonstrated_behavior": "Knowledge mutations require plan approval and independent persistent readback. Routine registration is insert-only, requires durable objective, bounded budget/capabilities, and retains per-run approval. Mismatched persistent state reconciles to UNKNOWN in both journals without redispatch.",
-      "functional_gap": "Connectors and remaining effectful families still require individually proven common admission, ownership, revocation/cancellation, independent readback and UNKNOWN reconciliation. Broad HTTP regression also needs recovery after observed timeout.",
-      "pending_test": "Recover isolated HTTP regression run; continue remaining I-022 connector and direct mutation paths.",
+      "existing_integration": "Nexus CSV/approved artifact reads, Time Machine, document creation, Creative Studio, Knowledge Fabric entity/document mutations, autonomous routine registration and connect.action connector calls route effectful dispatch through CommandService/ActionExecutor; connector catalog retains its own idempotency receipts.",
+      "demonstrated_behavior": "Connector operations require Nexus approval, use the ActionExecutor operation id as registry idempotency key, and read back the persisted registry receipt. Mid-flight revocation yields UNKNOWN in action/command/plan journals without redispatch; outer plan summary now propagates UNKNOWN rather than reporting completed.",
+      "functional_gap": "A connector registry receipt is not a fresh remote-state readback. Remaining connector workflows and other effectful families still need individual verification, cancellation/revocation tests and UNKNOWN reconciliation.",
+      "pending_test": "Add remote-state readback where a connector contract supports it; continue individual audits of remaining direct Nexus effectful dispatchers.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Autoridad única de efectos, postcondiciones independientes y UNKNOWN.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": "8abbc91b02109b4c594780193f4c8b19d8833da1",
+      "verification_commit": "75f762ae75e13c8d3b380aa2eec917315f430374",
       "test_commands": [
-        "python -m unittest backend.tests.test_nexus_cognitive_runtime backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards backend.tests.test_creative_studio_command_authority -v"
+        "python -m unittest backend.tests.test_connectors_54_sdk backend.tests.test_nexus_cognitive_runtime backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards -v"
       ],
       "evidence_refs": [
         "G01-CORE",
@@ -5705,7 +5705,8 @@
         "GENESIS-CREATIVE-COMMAND-AUTHORITY",
         "docs/nexus-audit/evidence/genesis-knowledge-entity-authority.json",
         "docs/nexus-audit/evidence/genesis-knowledge-fabric-authority.json",
-        "docs/nexus-audit/evidence/genesis-routine-authority.json"
+        "docs/nexus-audit/evidence/genesis-routine-authority.json",
+        "docs/nexus-audit/evidence/genesis-connector-authority.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
@@ -16339,19 +16340,19 @@
         "backend/agents/http_api.py#/nexus/creative/execute",
         "backend/agents/nexus_runtime.py#creative.studio"
       ],
-      "existing_integration": "Nexus CSV reconciliation, documents, Time Machine, Creative Studio local artifacts, Knowledge Fabric entity/document mutations and autonomous routine registration use CommandService/ActionExecutor with shared admission and readback.",
-      "demonstrated_behavior": "Knowledge mutations require plan approval and independent persistent readback. Routine registration is insert-only, requires durable objective, bounded budget/capabilities, and retains per-run approval. Mismatched persistent state reconciles to UNKNOWN in both journals without redispatch.",
-      "functional_gap": "Connectors and remaining effectful families still require individually proven common admission, ownership, revocation/cancellation, independent readback and UNKNOWN reconciliation. Broad HTTP regression also needs recovery after observed timeout.",
-      "pending_test": "Recover isolated HTTP regression run; continue remaining I-022 connector and direct mutation paths.",
+      "existing_integration": "Nexus CSV/approved artifact reads, Time Machine, document creation, Creative Studio, Knowledge Fabric entity/document mutations, autonomous routine registration and connect.action connector calls route effectful dispatch through CommandService/ActionExecutor; connector catalog retains its own idempotency receipts.",
+      "demonstrated_behavior": "Connector operations require Nexus approval, use the ActionExecutor operation id as registry idempotency key, and read back the persisted registry receipt. Mid-flight revocation yields UNKNOWN in action/command/plan journals without redispatch; outer plan summary now propagates UNKNOWN rather than reporting completed.",
+      "functional_gap": "A connector registry receipt is not a fresh remote-state readback. Remaining connector workflows and other effectful families still need individual verification, cancellation/revocation tests and UNKNOWN reconciliation.",
+      "pending_test": "Add remote-state readback where a connector contract supports it; continue individual audits of remaining direct Nexus effectful dispatchers.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Autoridad única de efectos, postcondiciones independientes y UNKNOWN.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": "8abbc91b02109b4c594780193f4c8b19d8833da1",
+      "verification_commit": "75f762ae75e13c8d3b380aa2eec917315f430374",
       "test_commands": [
-        "python -m unittest backend.tests.test_nexus_cognitive_runtime backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards backend.tests.test_creative_studio_command_authority -v"
+        "python -m unittest backend.tests.test_connectors_54_sdk backend.tests.test_nexus_cognitive_runtime backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards -v"
       ],
       "evidence_refs": [
         "G01-CORE",
@@ -16374,7 +16375,8 @@
         "GENESIS-CREATIVE-COMMAND-AUTHORITY",
         "docs/nexus-audit/evidence/genesis-knowledge-entity-authority.json",
         "docs/nexus-audit/evidence/genesis-knowledge-fabric-authority.json",
-        "docs/nexus-audit/evidence/genesis-routine-authority.json"
+        "docs/nexus-audit/evidence/genesis-routine-authority.json",
+        "docs/nexus-audit/evidence/genesis-connector-authority.json"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",

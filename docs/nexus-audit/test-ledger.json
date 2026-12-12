@@ -2769,6 +2769,27 @@
       "log": "build/nexus-gpt62/routine-http-recovery.log",
       "log_sha256": "34ec389a77c281fc90e674f6ca563c36d8c348f2b0f8b3883d42a38c4c4b6184",
       "limitations": "Only the two timed-out HTTP cases rerun; the earlier broad 49-test batch remains failed."
+    },
+    {
+      "id": "GENESIS-CONNECTOR-COMMON-AUTHORITY",
+      "command": "python -m unittest backend.tests.test_connectors_54_sdk backend.tests.test_nexus_cognitive_runtime backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards -v",
+      "cwd": "C:\\Users\\luigi\\Desktop\\axx2-nexus-convergence",
+      "commit": "75f762ae75e13c8d3b380aa2eec917315f430374",
+      "level": "SOURCE_AND_CONNECTOR_FIXTURE",
+      "status": "PASS",
+      "counts": {
+        "ran": 36,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "log": "build/nexus-gpt62/connector-authority-final.log",
+      "log_sha256": "9ca2d1e17f749e62aa4156634f4ba75aa955c14f460d3448148b3e39b5332aa1",
+      "limitations": [
+        "I-022 remains PARTIAL: not every effectful connector workflow has external-state readback, and remaining direct Nexus dispatchers require individual integration.",
+        "A connector idempotency receipt does not independently prove the final state of a remote service.",
+        "No promotions to requirement counts or evidence-reference review; no native or physical acceptance."
+      ]
     }
   ]
 }
