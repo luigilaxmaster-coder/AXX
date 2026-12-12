@@ -453,3 +453,10 @@
 - Commit `47a8f446b0ff07fe6742002580f1de00638b78a6`; recibo [genesis-mobile-approval-binding.json](../nexus-audit/evidence/genesis-mobile-approval-binding.json). El contexto de ejecución se compara con las bindings revisadas; cambios en device/artifact obligan a replan antes del despacho móvil.
 - **2/2 PASS**: cambia el dispositivo aprobado y se rechaza `mobile.deliver` antes de crear su comando/transferencia; el envío normal todavía espera el recibo real. Un paso documental previo aprobado puede conservar su artefacto, sin transferencia móvil.
 - I-022 sigue `PARTIAL`; no se promovieron requisitos ni referencias. No hubo build ni aceptación física.
+
+## CSV y artefactos dentro de workflows Nexus — 12 de diciembre de 2026
+
+- Commit `4c92f3340d4f06de230004e400f2919d6734c015`; recibo [genesis-csv-artifact-nexus-consumers.json](../nexus-audit/evidence/genesis-csv-artifact-nexus-consumers.json). CSV conserva el flujo acreditado Nexus→aprobación→CommandService/ActionExecutor, lectura confinada al workspace, Decimal/procedencia y readback independiente.
+- Nueva familia `artifact.inspect` usa exclusivamente adaptadores existentes `axx.artifact.{pdf,media,ocr,xlsx}` y el mismo journal/autoridad. Requiere aprobación, enlaza el path exacto y limita workflows Nexus a raíces configuradas; verificación compara el hash actual con el recibo del worker y los journals.
+- Suite focal **22/22 PASS**, y rerun final del consumidor nuevo **2/2 PASS**; logs y SHA-256 en el recibo. Cubre aprobación previa, PDF real de fixture, receipts de CommandService/ActionExecutor, hash, replay sin redispatch y rechazo fuera de raíz antes de crear operación.
+- CSV y artefactos no alteran requisitos ni referencias. Mantener `87 VERIFIED_INTEGRATION / 166 PARTIAL / 3 UNSUPPORTED`, `66/88` referencias adjudicadas; I-022 y F-010 continúan pendientes. Media/OCR dependen de motores locales opcionales; no hubo build, aceptación visual nativa, instalación ni validación móvil física. Goal ACTIVE.

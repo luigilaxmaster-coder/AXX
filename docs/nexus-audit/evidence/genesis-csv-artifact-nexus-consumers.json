@@ -1,0 +1,43 @@
+{
+  "source_commit": "4c92f3340d4f06de230004e400f2919d6734c015",
+  "result": "PASS_CSV_AND_APPROVAL_BOUND_ARTIFACT_NEXUS_CONSUMERS",
+  "requirements_status_changed": false,
+  "csv_and_artifact_suite": {
+    "tests_run": 22,
+    "result": "PASS",
+    "log": "build/nexus-gpt62/genesis-csv-artifact-integration-final.log",
+    "log_sha256": "81c83ec5d963b727db4f69fc84a140adb5a7f9049c3b8f42be6f523d95a54b92"
+  },
+  "final_nexus_artifact_replay_rerun": {
+    "tests_run": 2,
+    "result": "PASS",
+    "log": "build/nexus-gpt62/genesis-artifact-nexus-final-rerun.log",
+    "log_sha256": "7231044c4ed7d943fa4f589de359b9ee2ca3053ca919ec21785e463a7d05dd96"
+  },
+  "components": {
+    "backend/agents/nexus_runtime.py": "86e4b815d41b6c4cfd159a28f75061c0782cbfc5334f64eb3d91d7f25abd6f9c",
+    "backend/actions/data_reconcile.py": "edb5a0500f7cd14515655334240d75dcd2c78c888d4c449b018fb5873cede65d",
+    "backend/actions/file_inspection.py": "1351581037e26529d1c445c714027723ae63f7529961a766c5d81db44261f12d",
+    "backend/actions/artifact_verification.py": "de48a7e94d84779aa17c0b8adae7c37436c139d1f31e67b56055f033dd236345",
+    "backend/actions/executor.py": "5298670be2ee0b9743b7f61bea6dba559330c88563aa635a3f82bc4b1d492faa",
+    "backend/commands.py": "7b265dba76005c634928131e21000097690f7c948266b6a9aaf8c4a8d57ebf5d",
+    "backend/tests/test_nexus_data_consumer.py": "4261992cf04c5945068848557b6cc08992a0d6109ffc5eecb1e924b48e979cfa",
+    "backend/tests/test_artifact_verification.py": "d916a8aaa7d5392d07112717e36899c4640cc7b7da14b34282a6ffc09dfcfc39",
+    "backend/tests/test_nexus_artifact_consumer.py": "c96d4e5c23366543ed732c877c9c6e7e1efb3bbbc57b756779a409326ed4c5c9"
+  },
+  "verified": [
+    "CSV runs through Nexus plan and operation-specific approval before opening the selected file.",
+    "CSV is confined to the ActionExecutor workspace and checked through an opened Windows handle with stable identity and size bounds.",
+    "CSV Decimal reconciliation preserves provenance; independent snapshot readback is required; changed-source replay becomes UNKNOWN without redispatch.",
+    "Artifact inspection is a Nexus family dispatched only through axx.artifact.{pdf,media,ocr,xlsx} CommandService adapters and ActionExecutor.",
+    "Artifact approval binds the exact selected path; Nexus confines it to configured approved roots and rejects reparse/indirect paths.",
+    "Bounded worker output is independently hash/byte verified; plan preservation rechecks the exact succeeded command receipt and source hash.",
+    "Normal Nexus PDF inspection waits for approval, persists command and ActionExecutor receipts, verifies matching SHA-256, and replay does not dispatch again.",
+    "An artifact outside configured roots is rejected before a command operation is created."
+  ],
+  "limits": [
+    "The new configured-root boundary is enforced on the Nexus consumer; direct CommandService calls continue to use exact-path operation approval.",
+    "Nexus end-to-end fixture covers PDF; XLSX has focal structural/formula tests. Media/OCR depend on optional local engines and are not claimed as end-to-end acceptance.",
+    "No installed-app or native visual acceptance; F-010, I-022, and requirement counts remain unchanged."
+  ]
+}
