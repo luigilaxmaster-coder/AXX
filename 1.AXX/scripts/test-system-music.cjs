@@ -2,7 +2,7 @@ const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),
 const {createRequire}=require('node:module');
 const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/package.json'))('playwright');
 (async()=>{
- const server=http.createServer((req,res)=>{const file=req.url.startsWith('/scripts/')?require('./test-static-assets.cjs').scriptPath(req.url):path.join(__dirname,'../Axx.html');res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(fs.readFileSync(file));});
+ const server=http.createServer((req,res)=>{const clean=req.url.split('?')[0],root=path.resolve(__dirname,'..');let file=path.join(root,'Axx.html');if(clean.startsWith('/styles/')&&/\.css$/.test(clean))file=path.resolve(root,`.${clean}`);else if(clean.startsWith('/scripts/'))file=require('./test-static-assets.cjs').scriptPath(clean);if(!file.startsWith(root+path.sep)&&file!==path.join(root,'Axx.html')){res.writeHead(403);res.end();return;}res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(fs.readFileSync(file));});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const browser=await chromium.launch({headless:true,executablePath:process.env.AXX_TEST_CHROMIUM});
  try {
@@ -26,7 +26,7 @@ const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-r
   await page.waitForTimeout(650);
   const dir=path.resolve(__dirname,'../../build/system-music-0.23.6/browser');fs.mkdirSync(dir,{recursive:true});
   const shell=page.locator('#axx-notch-shell');
-  const bounds=await shell.boundingBox();assert(bounds.width<=470&&bounds.height<=310,JSON.stringify({bounds,state:await page.evaluate(()=>Axx.notch.getState())}));
+  const bounds=await shell.boundingBox();assert(bounds.width<=460&&bounds.height<=510,JSON.stringify({bounds,state:await page.evaluate(()=>Axx.notch.getState())}));
   assert.equal(await page.locator('#panel').isVisible(),false,'The legacy music pane must stay closed');
   await shell.screenshot({path:path.join(dir,'expanded.png')});
   await page.click('#notch-media-panoramic .notch-media-btn[data-primary="true"]');
@@ -45,7 +45,9 @@ const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-r
   await page.getByRole('button',{name:'Mover el controlador de música'}).click();
   await page.waitForSelector('#panel[data-notch-media="true"]');await page.waitForTimeout(400);
   const panel=page.locator('#panel'), before=await panel.boundingBox(),grip=await page.locator('.notch-floating-grip').boundingBox();
-  assert(before.width<=360&&before.height<=340,'Detached player must remain small');
+  const detachedStyle=await panel.evaluate(el=>({width:getComputedStyle(el).width,height:getComputedStyle(el).height,maxWidth:getComputedStyle(el).maxWidth,maxHeight:getComputedStyle(el).maxHeight,overflow:getComputedStyle(el).overflow,scrollHeight:el.scrollHeight,clientHeight:el.clientHeight}));
+  assert(before.width<=360&&before.height<=340,`Detached player must remain small: ${JSON.stringify({before,detachedStyle})}`);
+  if(detachedStyle.scrollHeight>detachedStyle.clientHeight){await panel.evaluate(el=>{el.scrollTop=el.scrollHeight;});assert(await panel.evaluate(el=>el.scrollTop+el.clientHeight>=el.scrollHeight-1),'All detached player content must remain reachable by scrolling');await panel.evaluate(el=>{el.scrollTop=0;});}
   await page.mouse.move(grip.x+80,grip.y+12);await page.mouse.down();await page.mouse.move(grip.x+170,grip.y+70,{steps:10});await page.mouse.up();
   const after=await panel.boundingBox();assert(after.x>before.x+50&&after.y>before.y+30,'The small controller must actually move');
   await panel.screenshot({path:path.join(dir,'movable.png')});

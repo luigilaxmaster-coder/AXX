@@ -18,6 +18,11 @@ fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
 function resolveAsset(reqUrl) {
   const cleanUrl = reqUrl.split('?')[0];
+  if (cleanUrl.startsWith('/styles/') && /\.css$/.test(cleanUrl)) {
+    const root = path.resolve(__dirname, '../..');
+    const file = path.resolve(root, `.${cleanUrl}`);
+    if (file.startsWith(root + path.sep) && fs.existsSync(file)) return file;
+  }
   if (cleanUrl.startsWith('/scripts/') && /\.(js|css)$/.test(cleanUrl)) {
     const file = require('../test-static-assets.cjs').scriptPath(cleanUrl);
     if (fs.existsSync(file)) return file;

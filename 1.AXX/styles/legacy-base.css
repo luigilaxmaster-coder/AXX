@@ -1573,6 +1573,20 @@ body.native.axx-resident[data-ui-theme] #panel[data-material="transparent"]:not(
     box-shadow: none !important;
 }
 
+/* The detached system-media controller is a compact surface inside the real
+   panel. Keep its inherited chat-window geometry from expanding the float. */
+body.native.axx-resident #panel[data-notch-media="true"] {
+    width: min(356px, calc(100vw - 24px)) !important;
+    min-width: 0 !important;
+    max-width: min(356px, calc(100vw - 24px)) !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: min(320px, calc(100dvh - 72px)) !important;
+    box-sizing: border-box !important;
+    overflow: auto !important;
+    padding: 12px !important;
+}
+
 /* The live canvas must contain the real panel even when feature skins request
    a fixed native window. Keep the preview host inside the Lab's scroll region. */
 body.native.axx-resident #axx-design-lab-modal .dl-preview-slot #panel.dl-preview-inert {
@@ -1590,6 +1604,14 @@ body.native.axx-resident #axx-design-lab-modal .dl-preview-slot #panel.dl-previe
     clip-path: inset(0 round var(--axx-personal-radius, 24px)) !important;
     overflow: hidden !important;
     z-index: 1 !important;
+}
+
+/* The resident stage's important opacity must yield to the existing dock state. */
+body.axx-resident.axx-notch-docked #stage,
+body.native.axx-resident.axx-notch-docked #stage {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
 }
 
 }

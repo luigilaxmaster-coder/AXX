@@ -1760,3 +1760,171 @@ body.axx-notch-docked :is(#flow-pill,#flow-fan,#flow-all,#flow-sheet,#a11-action
     transition: none !important;
   }
 }
+
+/* Fluid Expressive: tonal structure is shared; user-selected theme/material remains authoritative. */
+#axx-notch-root {
+  --notch-bg: var(--notch-bg-top);
+  --notch-bg-panel: color-mix(in srgb, var(--notch-bg-flat) 92%, var(--notch-accent) 8%);
+  --notch-bg-well: color-mix(in srgb, var(--notch-bg-flat) 96%, var(--notch-text) 4%);
+  --notch-bg-hover: color-mix(in srgb, var(--notch-accent) 14%, transparent);
+  --notch-border: color-mix(in srgb, var(--notch-text) 8%, transparent);
+  --notch-divider: color-mix(in srgb, var(--notch-text) 9%, transparent);
+  --notch-spring: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+#axx-notch-shell {
+  background: var(--notch-bg-top);
+  box-shadow: 0 22px 54px -28px rgba(0, 0, 0, 0.82),
+    0 0 18px color-mix(in srgb, var(--notch-accent) calc(var(--notch-glow-alpha, 0) * 22%), transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+#axx-notch-root[data-border-style="subtle"] #axx-notch-shell {
+  border-color: var(--notch-border);
+}
+#axx-notch-root[data-border-style="subtle"] #axx-notch-shell::before,
+#axx-notch-root[data-border-style="subtle"] #axx-notch-shell[data-size="expanded"] .notch-header {
+  border-bottom: 0;
+  background: none;
+}
+#axx-notch-root[data-border-style="subtle"] #axx-notch-shell::before {
+  display: none;
+}
+#axx-notch-root[data-follow-identity="true"] #axx-notch-shell::after {
+  opacity: 0;
+}
+#axx-notch-root[data-follow-identity="true"][data-identity-finish="smoke"] #axx-notch-shell::after {
+  opacity: 0;
+}
+#axx-notch-root[data-follow-identity="true"][data-identity-finish="opticalglass"] #axx-notch-shell::after {
+  opacity: 0;
+}
+
+#axx-notch-root .notch-surface-block,
+#axx-notch-root .notch-provider-card,
+#axx-notch-root .notch-usage-card,
+#axx-notch-root .notch-chat-context-widget,
+#axx-notch-root .notch-more-menu {
+  border-color: transparent;
+  border-top-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+#axx-notch-root .notch-surface-block {
+  background: var(--notch-bg-panel);
+}
+#axx-notch-root .notch-surface-block[data-tone="approval"] {
+  background: color-mix(in srgb, var(--notch-warning) 12%, var(--notch-bg-flat));
+}
+#axx-notch-root .notch-surface-block[data-tone="error"] {
+  background: color-mix(in srgb, var(--notch-danger) 12%, var(--notch-bg-flat));
+}
+#axx-notch-root .notch-quick-action {
+  border: 0;
+  border-radius: 18px;
+  background: var(--notch-bg-panel);
+  transition: background-color 160ms var(--notch-spring), border-radius 180ms var(--notch-spring), color 160ms var(--notch-spring);
+}
+#axx-notch-root .notch-quick-action:hover {
+  border-color: transparent;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--notch-bg-panel) 84%, var(--notch-text) 16%);
+  transform: none;
+}
+#axx-notch-root .notch-quick-primary,
+#axx-notch-root .notch-quick-primary:hover {
+  border: 0;
+  background: color-mix(in srgb, var(--notch-accent) 13%, var(--notch-bg-panel));
+  box-shadow: none;
+}
+#axx-notch-root .notch-quick-primary:hover {
+  background: color-mix(in srgb, var(--notch-accent) 19%, var(--notch-bg-panel));
+}
+#axx-notch-root :is(.notch-mode-link, .notch-icon-btn, .notch-quick-chat-btn, .notch-pill-btn, .notch-media-session-chip) {
+  border-color: transparent;
+  box-shadow: none;
+  transition: background-color 150ms var(--notch-spring), color 150ms var(--notch-spring), border-radius 180ms var(--notch-spring);
+}
+#axx-notch-root :is(.notch-mode-link, .notch-icon-btn, .notch-quick-chat-btn, .notch-pill-btn, .notch-media-session-chip):is(:hover, [aria-pressed="true"], [aria-selected="true"], [data-active="true"]) {
+  background: var(--notch-bg-hover);
+  border-radius: 999px;
+}
+#axx-notch-root .notch-media-art {
+  border-color: transparent;
+  box-shadow: none;
+}
+#axx-notch-root .notch-progress-track {
+  height: 3px;
+  border-radius: 999px;
+}
+#axx-notch-root .notch-progress-fill,
+#axx-notch-root .notch-activity-progress span {
+  background: var(--notch-accent);
+}
+
+#axx-notch-root[data-border-style="subtle"] #axx-notch-shell[data-attention="completed"] {
+  border-bottom-color: color-mix(in srgb, var(--notch-success) 42%, transparent);
+  box-shadow: 0 22px 54px -28px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+#axx-notch-root[data-border-style="subtle"] #axx-notch-shell[data-attention="approval"] {
+  border-bottom-color: color-mix(in srgb, var(--notch-warning) 48%, transparent);
+  box-shadow: 0 22px 54px -28px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+#axx-notch-root[data-border-style="subtle"] #axx-notch-shell[data-attention="error"] {
+  border-bottom-color: color-mix(in srgb, var(--notch-danger) 52%, transparent);
+  box-shadow: 0 22px 54px -28px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* The existing Notch customizer uses spacing and tonal fills for grouping. */
+#axx-notch-root .notch-live-stage {
+  border-color: transparent;
+  background: var(--notch-bg-panel);
+  box-shadow: none;
+}
+#axx-notch-root .notch-studio-strip,
+#axx-notch-root .notch-appearance-grid,
+#axx-notch-root .notch-sheet-footer {
+  border-top: 0;
+}
+#axx-notch-root .notch-studio-strip {
+  padding-top: 4px;
+}
+#axx-notch-root .notch-profile-option,
+#axx-notch-root .notch-theme-chip {
+  border-color: transparent;
+  background: var(--notch-bg-panel);
+  transition: background-color 150ms var(--notch-spring), border-radius 180ms var(--notch-spring), color 150ms var(--notch-spring);
+}
+#axx-notch-root .notch-profile-option:hover,
+#axx-notch-root .notch-theme-chip:hover {
+  border-radius: 16px;
+  background: var(--notch-bg-hover);
+}
+#axx-notch-root .notch-profile-option[aria-pressed="true"],
+#axx-notch-root .notch-theme-chip[aria-pressed="true"] {
+  border-color: transparent;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--notch-accent) 17%, var(--notch-bg-panel));
+  color: var(--notch-text);
+}
+#axx-notch-root .notch-sheet-tabs {
+  border: 0;
+  border-radius: 999px;
+  background: var(--notch-bg-well);
+  gap: 4px;
+  padding: 4px;
+}
+#axx-notch-root .notch-sheet-tab {
+  min-height: 30px;
+  border-radius: 999px;
+  transition: background-color 150ms var(--notch-spring), color 150ms var(--notch-spring);
+}
+#axx-notch-root .notch-sheet-tab[aria-selected="true"] {
+  background: color-mix(in srgb, var(--notch-accent) 13%, var(--notch-bg-panel));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #axx-notch-root .notch-quick-action,
+  #axx-notch-root :is(.notch-mode-link, .notch-icon-btn, .notch-quick-chat-btn, .notch-pill-btn, .notch-media-session-chip) {
+    transition: none;
+  }
+}

@@ -11,6 +11,11 @@ const KEY = 'axx.notch.agent-widgets.v1';
 const CANON = { codex: '#10a37f', claude: '#d97757', antigravity: '#4285f4' };
 const resolveAsset = reqUrl => {
   const clean = reqUrl.split('?')[0];
+  if (clean.startsWith('/styles/') && /\.css$/.test(clean)) {
+    const root = path.resolve(__dirname, '../..');
+    const file = path.resolve(root, `.${clean}`);
+    if (file.startsWith(root + path.sep) && fs.existsSync(file)) return file;
+  }
   if (!clean.startsWith('/scripts/') || !/\.(js|css)$/.test(clean)) return null;
   const file = require('../test-static-assets.cjs').scriptPath(clean);
   return fs.existsSync(file) ? file : null;
