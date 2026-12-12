@@ -1521,4 +1521,56 @@ body.axx-resident :is(.panel-head,.flow-library-head,.organic-satellite-head,.v1
     touch-action: none;
 }
 
+/* Material fallback for the native AXX panel. This sits after the legacy panel
+   skins so a saved Axx.materials choice can replace their old gradient/blur. */
+body.native.axx-resident[data-ui-theme] #panel[data-material]:not([data-optics="verified"]) {
+    background-image: none !important;
+    border: 1px solid var(--line) !important;
+    border-radius: var(--axx-radius-lg, 24px) !important;
+    box-shadow: var(--axx-specular), var(--axx-shadow-ambient) !important;
+}
+body.native.axx-resident[data-ui-theme] #panel[data-material="smoked-glass"]:not([data-optics="verified"]) {
+    background: color-mix(in srgb, var(--axx-surface-sunken, var(--surface)) 82%, transparent) !important;
+    backdrop-filter: blur(8px) saturate(116%) !important;
+    -webkit-backdrop-filter: blur(8px) saturate(116%) !important;
+}
+body.native.axx-resident[data-ui-theme] #panel[data-material="optical-glass"]:not([data-optics="verified"]) {
+    background: color-mix(in srgb, var(--surface-raised) 78%, transparent) !important;
+    backdrop-filter: blur(18px) saturate(128%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(128%) !important;
+}
+body.native.axx-resident[data-ui-theme] #panel[data-material="frosted"]:not([data-optics="verified"]) {
+    background: color-mix(in srgb, var(--surface-raised) 88%, transparent) !important;
+    backdrop-filter: blur(14px) saturate(118%) !important;
+    -webkit-backdrop-filter: blur(14px) saturate(118%) !important;
+}
+body.native.axx-resident[data-ui-theme] #panel[data-material="crystal"]:not([data-optics="verified"]) {
+    background: color-mix(in srgb, var(--surface-raised) 70%, transparent) !important;
+    backdrop-filter: blur(12px) saturate(124%) !important;
+    -webkit-backdrop-filter: blur(12px) saturate(124%) !important;
+}
+body.native.axx-resident[data-ui-theme] #panel[data-material="obsidian"]:not([data-optics="verified"]) {
+    background: var(--axx-deep, var(--surface-sunken)) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+body.native.axx-resident[data-ui-theme] #panel:is([data-material="matte"], [data-material="titanium"], [data-material="metallic"]):not([data-optics="verified"]) {
+    background: var(--surface-raised) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+body.native.axx-resident[data-ui-theme] #panel[data-material="outline"]:not([data-optics="verified"]) {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+}
+body.native.axx-resident[data-ui-theme] #panel[data-material="transparent"]:not([data-optics="verified"]) {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+}
+
 }

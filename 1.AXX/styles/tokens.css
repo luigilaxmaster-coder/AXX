@@ -62,6 +62,14 @@
     --axx-radius-xl: 32px;
     --axx-radius-pill: 999px;
 
+    /* Shape roles keep AXX expressive without turning every control into a pill. */
+    --axx-shape-control: var(--axx-radius-md);
+    --axx-shape-primary: var(--axx-radius-md);
+    --axx-shape-card: var(--axx-radius-lg);
+    --axx-shape-icon: var(--axx-radius-md);
+    --axx-shape-chip: var(--axx-radius-pill);
+    --axx-shape-field: var(--axx-radius-sm);
+
     /* Space — 4px base rhythm */
     --axx-space-1: 4px;
     --axx-space-2: 8px;
