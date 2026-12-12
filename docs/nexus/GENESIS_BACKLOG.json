@@ -1196,6 +1196,27 @@
       "evidence": [
         "docs/nexus-audit/evidence/genesis-xlsx-sum-verification.json"
       ]
+    },
+    {
+      "id": "GENESIS-CREATIVE-COMMAND-AUTHORITY",
+      "state": "DONE_SCOPED",
+      "requirements": [
+        "I-022"
+      ],
+      "files": [
+        "backend/actions/creative_studio_tool.py",
+        "backend/actions/executor.py",
+        "backend/actions/tools.py",
+        "backend/agents/http_api.py",
+        "backend/agents/nexus_runtime.py",
+        "backend/commands.py",
+        "backend/tests/test_creative_studio_command_authority.py",
+        "backend/tests/test_final_wired_integration.py"
+      ],
+      "effect": "Creative Studio local artifact workflows now use shared CommandService/ActionExecutor admission, explicit approval, exact input roots, independent hash readback, and UNKNOWN replay reconciliation. Other I-022 dispatchers remain open.",
+      "evidence": [
+        "docs/nexus-audit/evidence/genesis-creative-command-authority.json"
+      ]
     }
   ],
   "final_closure_summary": {

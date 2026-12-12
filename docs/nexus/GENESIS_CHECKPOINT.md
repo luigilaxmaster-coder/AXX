@@ -397,3 +397,9 @@
 - Commit `3e2d240c885738a5c7b06babf221a9e8374d2d1a`; **29/29 PASS** en consumidor XLSX más regresiones de privacidad/lifecycle; log `build/nexus-gpt62/xlsx-sum-verification-final.log` y recibo [genesis-xlsx-sum-verification.json](../nexus-audit/evidence/genesis-xlsx-sum-verification.json).
 - Fórmulas aceptadas sólo si son `SUM` simple de una columna en la misma hoja; calcula con Decimal y compara el caché. No ejecuta Excel ni fórmulas. UNKNOWN fuera del subconjunto, con celdas no numéricas/formuladas dentro del rango o límites excedidos. Unidad verificada sólo si los formatos numéricos declaran la misma unidad en entradas y resultado.
 - F-037 sigue **PARTIAL**: interpretación con modelo/citas de celda, unidades derivadas de encabezados y fórmulas generales aún pendientes. Conteo de auditoría permanece **66/88 adjudicadas, 22 pendientes**; balance 256 sin cambio **87/166/3**. No build completo.
+
+## Creative Studio bajo autoridad Nexus común — 12 de diciembre de 2026
+
+- Commit `b1e0c5f9df71285559628b75daf60e412cd2fe74`; **21/21 PASS** en ActionExecutor, aprobación/rutas Creative Studio, readback HTTP y consumidor Nexus normal. Log `build/nexus-gpt62/creative-command-authority-final.log`; recibo [genesis-creative-command-authority.json](../nexus-audit/evidence/genesis-creative-command-authority.json).
+- Las rutas Nexus `creative.studio` y `/nexus/creative/execute` ahora usan `axx.creative.execute` → CommandService → ActionExecutor sobre el journal compartido. Artefactos con stem ligado a operación, hash/bytes releídos, entradas confinadas a workspaces existentes. Paid image generation/cloud video bloqueados.
+- Reproducción de replay tras alterar un output: ambos journals pasan a `UNKNOWN`; no se vuelve a generar el artefacto. I-022 sigue **PARTIAL** por conectores y otros dispatchers con efectos. Conteos sin cambio: **87/166/3**, **66/88 referencias adjudicadas, 22 pendientes**. No build ni aceptación nativa.

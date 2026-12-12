@@ -5664,20 +5664,26 @@
         "backend/agents/act_inference.py#task_action_authority",
         "backend/commands.py",
         "backend/agents/nexus_runtime.py",
-        "backend/server.py"
+        "backend/server.py",
+        "backend/actions/creative_studio_tool.py",
+        "backend/actions/executor.py#ActionExecutor.invoke_primitive",
+        "backend/agents/http_api.py#/nexus/creative/execute",
+        "backend/agents/nexus_runtime.py#creative.studio"
       ],
-      "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "Documentos y todos los command:* de Nexus validan propietario/revisión/contexto en admisión SQL común; recordatorios usan el mismo CommandService/ActionExecutor y EventHub. No se declara autoridad total: conectores, Creative Studio y otros caminos directos siguen pendientes de convergencia.",
-      "functional_gap": "Nexus doc.studio now uses CommandService/ActionExecutor with approval, shared receipt, independent postconditions, and UNKNOWN recovery. Other side-effecting family dispatchers (including Creative Studio) still require individual authority review; I-022 remains PARTIAL.",
-      "pending_test": "Audit remaining side-effecting families for common-journal admission, authorization, cancellation, independent readback, and UNKNOWN behavior.",
+      "existing_integration": "Nexus doc.studio, Creative Studio local artifact workflows, and the authenticated Creative Studio execute endpoint use the shared CommandService/ActionExecutor journal with operation-bound approval and artifact readback.",
+      "demonstrated_behavior": "Creative texture-map workflow was exercised through normal Nexus and HTTP consumers; approval omission produced no artifacts, approved work generated and independently hash-verified registered outputs, and replay after tampering transitioned both journals to UNKNOWN without redispatch.",
+      "functional_gap": "Other effectful Nexus families, including connectors and additional direct mutation routes, still need individually proven shared admission, ownership, revocation/cancellation, independent readback, and UNKNOWN reconciliation.",
+      "pending_test": "Continue one-family-at-a-time authority convergence with common journal admission and deterministic race/replay/readback tests; do not infer global authority from the Creative Studio path.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Autoridad única de efectos, postcondiciones independientes y UNKNOWN.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": null,
-      "test_commands": [],
+      "verification_commit": "b1e0c5f9df71285559628b75daf60e412cd2fe74",
+      "test_commands": [
+        "python -m unittest backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards backend.tests.test_creative_studio_command_authority backend.tests.test_final_wired_integration.FinalWiredIntegrationTests.test_http_routes_for_knowledge_creative_solvers_clipboard_and_maturity backend.tests.test_final_wired_integration.FinalWiredIntegrationTests.test_nexus_and_chat_tools_unified_dispatch -v"
+      ],
       "evidence_refs": [
         "G01-CORE",
         "GENESIS-G1-HTTP",
@@ -5695,7 +5701,8 @@
         "GENESIS-DOCUMENT-UNIFIED-REGRESSION",
         "GENESIS-NEXUS-CAUSAL-CONSUMERS",
         "GENESIS-LOCAL-REMINDER-CAPABILITY",
-        "docs/nexus-audit/evidence/genesis-i022-document-command-consumer.json"
+        "docs/nexus-audit/evidence/genesis-i022-document-command-consumer.json",
+        "GENESIS-CREATIVE-COMMAND-AUTHORITY"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
@@ -16323,20 +16330,26 @@
         "backend/agents/act_inference.py#task_action_authority",
         "backend/commands.py",
         "backend/agents/nexus_runtime.py",
-        "backend/server.py"
+        "backend/server.py",
+        "backend/actions/creative_studio_tool.py",
+        "backend/actions/executor.py#ActionExecutor.invoke_primitive",
+        "backend/agents/http_api.py#/nexus/creative/execute",
+        "backend/agents/nexus_runtime.py#creative.studio"
       ],
-      "existing_integration": "Integrated under EvolutionHttpRuntime / NexusCognitiveRuntime",
-      "demonstrated_behavior": "Documentos y todos los command:* de Nexus validan propietario/revisión/contexto en admisión SQL común; recordatorios usan el mismo CommandService/ActionExecutor y EventHub. No se declara autoridad total: conectores, Creative Studio y otros caminos directos siguen pendientes de convergencia.",
-      "functional_gap": "Nexus doc.studio now uses CommandService/ActionExecutor with approval, shared receipt, independent postconditions, and UNKNOWN recovery. Other side-effecting family dispatchers (including Creative Studio) still require individual authority review; I-022 remains PARTIAL.",
-      "pending_test": "Audit remaining side-effecting families for common-journal admission, authorization, cancellation, independent readback, and UNKNOWN behavior.",
+      "existing_integration": "Nexus doc.studio, Creative Studio local artifact workflows, and the authenticated Creative Studio execute endpoint use the shared CommandService/ActionExecutor journal with operation-bound approval and artifact readback.",
+      "demonstrated_behavior": "Creative texture-map workflow was exercised through normal Nexus and HTTP consumers; approval omission produced no artifacts, approved work generated and independently hash-verified registered outputs, and replay after tampering transitioned both journals to UNKNOWN without redispatch.",
+      "functional_gap": "Other effectful Nexus families, including connectors and additional direct mutation routes, still need individually proven shared admission, ownership, revocation/cancellation, independent readback, and UNKNOWN reconciliation.",
+      "pending_test": "Continue one-family-at-a-time authority convergence with common journal admission and deterministic race/replay/readback tests; do not infer global authority from the Creative Studio path.",
       "concrete_external_dependency": "None",
       "automatable_alternative": "N/A",
       "blocker_evidence": "Verified on host.",
       "owner_accepted_scope_limitation": "Owner-accepted scope limitation (GENESIS_OBJECTIVE_AMENDMENT_01 / ADR-019): 2h/8h prolonged soaks, dual-PC checks (Intel Iris Xe + RTX 4060 Ti), and extra PCs removed as mandatory gates; substituted with 337.44s (517-cycle) automated soak + 5-cycle reopen handle-leak test (delta=0), Chromium/WebGL/WCAG checks, real Ollama CPU tests, and isolated Windows UIA verification.",
       "original_acceptance_criteria": "Autoridad única de efectos, postcondiciones independientes y UNKNOWN.",
       "audit_level": "INDIVIDUAL_REVIEW",
-      "verification_commit": null,
-      "test_commands": [],
+      "verification_commit": "b1e0c5f9df71285559628b75daf60e412cd2fe74",
+      "test_commands": [
+        "python -m unittest backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards backend.tests.test_creative_studio_command_authority backend.tests.test_final_wired_integration.FinalWiredIntegrationTests.test_http_routes_for_knowledge_creative_solvers_clipboard_and_maturity backend.tests.test_final_wired_integration.FinalWiredIntegrationTests.test_nexus_and_chat_tools_unified_dispatch -v"
+      ],
       "evidence_refs": [
         "G01-CORE",
         "GENESIS-G1-HTTP",
@@ -16354,7 +16367,8 @@
         "GENESIS-DOCUMENT-UNIFIED-REGRESSION",
         "GENESIS-NEXUS-CAUSAL-CONSUMERS",
         "GENESIS-LOCAL-REMINDER-CAPABILITY",
-        "docs/nexus-audit/evidence/genesis-i022-document-command-consumer.json"
+        "docs/nexus-audit/evidence/genesis-i022-document-command-consumer.json",
+        "GENESIS-CREATIVE-COMMAND-AUTHORITY"
       ],
       "unsupported_evidence_refs_at_baseline": [
         "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",

@@ -1,0 +1,36 @@
+{
+  "source_commit": "b1e0c5f9df71285559628b75daf60e412cd2fe74",
+  "result": "PASS_CREATIVE_STUDIO_COMMON_AUTHORITY_AND_READBACK",
+  "tests_run": 21,
+  "action_executor_regressions": 16,
+  "creative_command_tests": 3,
+  "real_nexus_and_http_integration_tests": 2,
+  "command": "python -m unittest backend.actions.tests.test_action_executor backend.actions.tests.test_executor_guards backend.tests.test_creative_studio_command_authority backend.tests.test_final_wired_integration.FinalWiredIntegrationTests.test_http_routes_for_knowledge_creative_solvers_clipboard_and_maturity backend.tests.test_final_wired_integration.FinalWiredIntegrationTests.test_nexus_and_chat_tools_unified_dispatch -v",
+  "log": "build/nexus-gpt62/creative-command-authority-final.log",
+  "log_sha256": "31bba65e8ab7ce0beaa76742bf2a8bc13424ac207b12ca0b42f02774433f8d71",
+  "components": {
+    "backend/actions/creative_studio_tool.py": "6797f81efeae6f0dddc5c8d93662ff4ea83269f57997b9bb454c5879617410e9",
+    "backend/actions/executor.py": "f28d7840d7fc69ceb29f5a7872ce3225f8740964bab069550233c57ea50c26ad",
+    "backend/actions/tools.py": "086c03c0e4e68a01badf3e668826bed85ed65d2e7c42bb2d812f691d46f973cf",
+    "backend/agents/http_api.py": "e71cfe5b26845915d71ba9079e7c724f9ebe67fcd40d2794c17083e43d95b0b9",
+    "backend/agents/nexus_runtime.py": "597b6fd0ca1077e317750a123b98c87620be2b9cf4ddf7db933d70d594861866",
+    "backend/commands.py": "c5a34c6971b6973a962e38efa0c451ae75499fd7e38cf1ad2ca29466a0d8ac14",
+    "backend/tests/test_creative_studio_command_authority.py": "534234ced2a835d9dd4bbc41918c5fc5626ada3c38c4b30edc7c2314f2e2f7f3",
+    "backend/tests/test_final_wired_integration.py": "929956194f82da769f34cb7979255ed975988631343cad7195b0fce98ba1ba2d"
+  },
+  "verified": [
+    "Nexus creative.studio plan steps now prepare and execute axx.creative.execute through the same CommandService and ActionExecutor journal used by the document workflow.",
+    "The authenticated /nexus/creative/execute endpoint uses the same adapter, requires explicit approval, and verifies the executor database is the runtime shared journal.",
+    "Local texture-map, image-edit, storyboard and video actions are bounded by strict action/parameter allowlists; caller output stems are replaced by an operation-bound unique stem.",
+    "Input images and keyframes must resolve to exact regular files within the existing executor or Creative Studio artifact workspace roots; external paid generation is disabled and denied before provider dispatch.",
+    "ArtifactStore metadata and independent streaming SHA-256/byte-count reads are checked before executor success; the common operation receipt contains the verified artifact IDs and hashes.",
+    "Creative replay performs fresh readback; a changed artifact becomes UNKNOWN in both journals and is not regenerated. Focused tests exercise tampered output and no duplicate artifacts.",
+    "Command approval omission creates no Creative Studio artifacts; source outside authorized roots fails before dispatch."
+  ],
+  "limits": [
+    "Image generation has no free provider and fails closed; paid providers remain disabled by project policy.",
+    "I-022 remains PARTIAL: connectors and other mutating Nexus families still require individual common-authority review.",
+    "This receipt is backend and HTTP integration evidence; it does not establish native visual, packaged Windows/Android, or full Genesis acceptance.",
+    "No requirement status promoted; no build, installation, publication, signature, payment, or push performed."
+  ]
+}

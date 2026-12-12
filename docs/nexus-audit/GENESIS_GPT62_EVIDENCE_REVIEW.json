@@ -6803,7 +6803,10 @@
         "backend/actions/document_spec.py",
         "backend/actions/tools.py#FileArtifactTool",
         "backend/commands.py#axx.document.create",
-        "backend/connect/chat_tools.py#axx_nexus_plan_and_run"
+        "backend/connect/chat_tools.py#axx_nexus_plan_and_run",
+        "backend/actions/creative_studio_tool.py",
+        "backend/agents/http_api.py#/nexus/creative/execute",
+        "backend/agents/nexus_runtime.py#creative.studio"
       ],
       "test_refs": [
         "backend/tests/test_unified_execution.py",
@@ -6815,10 +6818,14 @@
         "backend/tests/test_document_command_authority.py",
         "backend/tests/test_nexus_cognitive_runtime.py#test_model_cannot_approve_its_own_nexus_document_steps",
         "backend/tests/test_document_command_authority.py#test_all_formats_use_common_approval_and_journal_without_duplicate_writes",
-        "backend/tests/test_document_command_authority.py#test_failed_independent_verification_is_unknown_and_never_repeats_the_mutation"
+        "backend/tests/test_document_command_authority.py#test_failed_independent_verification_is_unknown_and_never_repeats_the_mutation",
+        "backend/tests/test_creative_studio_command_authority.py",
+        "backend/tests/test_final_wired_integration.py#test_http_routes_for_knowledge_creative_solvers_clipboard_and_maturity",
+        "backend/tests/test_final_wired_integration.py#test_nexus_and_chat_tools_unified_dispatch"
       ],
       "new_evidence": [
-        "docs/nexus-audit/evidence/genesis-i022-document-command-consumer.json"
+        "docs/nexus-audit/evidence/genesis-i022-document-command-consumer.json",
+        "docs/nexus-audit/evidence/genesis-creative-command-authority.json"
       ],
       "reference_adjudication": {
         "state": "INDIVIDUAL_REVIEW_COMPLETED",
@@ -6840,7 +6847,12 @@
         ],
         "correct_status": "PARTIAL",
         "status_reason": "The doc.studio route now uses common authority; other side-effecting Nexus families still require individual authority review.",
-        "review_commit": "f9e53cc73ab7da7479a1912f5a603a01fa3883a6"
+        "review_commit": "f9e53cc73ab7da7479a1912f5a603a01fa3883a6",
+        "supplementary_evidence": {
+          "receipt": "docs/nexus-audit/evidence/genesis-creative-command-authority.json",
+          "source_commit": "b1e0c5f9df71285559628b75daf60e412cd2fe74",
+          "effect": "CREATIVE_STUDIO_PATH_CONVERGED; I-022 remains PARTIAL because other side-effecting families remain open."
+        }
       }
     },
     {

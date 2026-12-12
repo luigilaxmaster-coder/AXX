@@ -2651,6 +2651,27 @@
         "This is not a model-grounded explanation of arbitrary workbooks and does not establish full F-037 acceptance; F-037 remains PARTIAL.",
         "No requirement status promoted; no desktop/Android build or native spreadsheet UI acceptance performed."
       ]
+    },
+    {
+      "id": "GENESIS-CREATIVE-COMMAND-AUTHORITY",
+      "commit": "b1e0c5f9df71285559628b75daf60e412cd2fe74",
+      "status": "PASS",
+      "level": "NEXUS_AND_AUTHENTICATED_HTTP_COMMANDSERVICE_ACTIONEXECUTOR_ARTIFACT_READBACK",
+      "counts": {
+        "tests": 21,
+        "action_executor_regressions": 16,
+        "creative_authority": 3,
+        "nexus_http_integration": 2
+      },
+      "log_ref": "build/nexus-gpt62/creative-command-authority-final.log",
+      "log_sha256": "31bba65e8ab7ce0beaa76742bf2a8bc13424ac207b12ca0b42f02774433f8d71",
+      "evidence_ref": "docs/nexus-audit/evidence/genesis-creative-command-authority.json",
+      "limitations": [
+        "Image generation has no free provider and fails closed; paid providers remain disabled by project policy.",
+        "I-022 remains PARTIAL: connectors and other mutating Nexus families still require individual common-authority review.",
+        "This receipt is backend and HTTP integration evidence; it does not establish native visual, packaged Windows/Android, or full Genesis acceptance.",
+        "No requirement status promoted; no build, installation, publication, signature, payment, or push performed."
+      ]
     }
   ]
 }
