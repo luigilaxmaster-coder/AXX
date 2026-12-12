@@ -1254,7 +1254,7 @@ class NexusCognitiveRuntime:
             return {'family': family, 'dispatched': False, 'verified': True, 'data': res}
 
         if family == 'knowledge.fabric':
-            mutation = None
+            mutations = []
             if bindings.get('entity_id'):
                 entity_inputs = {
                     'entity_id': bindings['entity_id'],
@@ -1265,35 +1265,46 @@ class NexusCognitiveRuntime:
                 for field in ('aliases', 'scope', 'attributes', 'confidence'):
                     if field in bindings:
                         entity_inputs[field] = bindings[field]
+                mutations.append(('entity', 'axx.knowledge.entity.upsert', entity_inputs))
+            if bindings.get('doc_id') and bindings.get('content') is not None:
+                document_inputs = {
+                    'doc_id': str(bindings['doc_id']),
+                    'source_kind': str(bindings.get('source_kind') or 'document'),
+                    'source_ref': str(bindings.get('source_ref') or f'nexus:{plan_id}'),
+                    'content': bindings['content'],
+                    'project_id': str(bindings.get('project_id') or 'default'),
+                    'scope': str(bindings.get('scope') or 'default'),
+                    'title': str(bindings.get('title') or ''),
+                }
+                mutations.append(('document', 'axx.knowledge.document.index', document_inputs))
+            mutation_receipts = []
+            for mutation_index, (kind, command_id, mutation_inputs) in enumerate(mutations, start=1):
                 mutation = self._dispatch_family_step(
-                    plan_id=plan_id, step_id=step_id, family='command:axx.knowledge.entity.upsert',
-                    instruction=instruction, conversation_id=conversation_id,
-                    bindings={'inputs': entity_inputs}, prior_results=prior_results,
-                    allowed_roots=allowed_roots, refs=refs, trace_id=trace_id,
-                    plan_revision=plan_revision, plan_sha256=plan_sha256, context_binding=context_binding)
+                    plan_id=plan_id, step_id=f'{step_id}-mutation-{mutation_index}',
+                    family='command:' + command_id, instruction=instruction,
+                    conversation_id=conversation_id, bindings={'inputs': mutation_inputs},
+                    prior_results=prior_results, allowed_roots=allowed_roots, refs=refs,
+                    trace_id=trace_id, plan_revision=plan_revision, plan_sha256=plan_sha256,
+                    context_binding=context_binding)
                 if not mutation['verified']:
                     return {'family': family, 'state': mutation.get('state'), 'dispatched': mutation['dispatched'],
-                            'verified': False, 'data': {'entity_operation_id': mutation.get('operation_id'),
-                            'entity_state': mutation.get('state')}}
+                            'verified': False, 'data': {'mutation_receipts': mutation_receipts,
+                            'failed_mutation': kind, 'operation_id': mutation.get('operation_id'),
+                            'state': mutation.get('state')}}
                 if mutation['data'].get('replayed'):
                     reconciled = self.rt.command_service.reconcile(mutation['operation_id'])
                     if reconciled.get('state') != 'succeeded' or reconciled.get('postconditions_passed') is not True:
                         return {'family': family, 'state': 'unknown', 'dispatched': False, 'verified': False,
-                                'data': {'entity_operation_id': mutation.get('operation_id')}}
+                                'data': {'mutation_receipts': mutation_receipts,
+                                         'failed_mutation': kind, 'operation_id': mutation.get('operation_id')}}
+                mutation_receipts.append({'kind': kind, 'operation_id': mutation['operation_id'],
+                    'state': mutation['state'], 'dispatched': mutation['dispatched'], 'verified': mutation['verified']})
             query_text = str(bindings.get('query') or instruction)
             res = self.competitive.query_fabric(query_text)
             kf = getattr(self.rt, 'knowledge_fabric', None)
             if kf is not None:
-                if bindings.get('doc_id') and bindings.get('content') is not None:
-                    res['indexed_document'] = kf.index_document(
-                        doc_id=str(bindings['doc_id']),
-                        source_kind=str(bindings.get('source_kind') or 'document'),
-                        source_ref=str(bindings.get('source_ref') or f'nexus:{plan_id}'),
-                        content=str(bindings['content']),
-                        project_id=str(bindings.get('project_id') or 'default'),
-                        scope=str(bindings.get('scope') or 'default'),
-                        title=str(bindings.get('title') or ''),
-                    )
+                if mutation_receipts:
+                    res['mutation_receipts'] = mutation_receipts
                 if query_text.strip():
                     proj_id = str(bindings.get('project_id') or 'default')
                     allowed_scopes = bindings.get('allowed_scopes')
@@ -1308,11 +1319,9 @@ class NexusCognitiveRuntime:
                         project_id=proj_id,
                         allowed_scopes=allowed_scopes,
                     )
-            return {'family': family, 'dispatched': bool(mutation and mutation['dispatched']),
-                    'state': mutation.get('state') if mutation else None,
-                    'verified': bool(mutation is None or mutation['verified']),
-                    'data': ({**res, 'entity_operation_id': mutation.get('operation_id'),
-                              'entity_state': mutation.get('state')} if mutation else res)}
+            return {'family': family, 'dispatched': any(m['dispatched'] for m in mutation_receipts),
+                    'state': mutation_receipts[-1]['state'] if mutation_receipts else None,
+                    'verified': all(m['verified'] for m in mutation_receipts), 'data': res}
 
         if family == 'meeting.intel':
             if bindings.get('transcript_text') is not None:

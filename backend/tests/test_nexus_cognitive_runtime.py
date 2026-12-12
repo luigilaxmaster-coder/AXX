@@ -87,9 +87,11 @@ class NexusCognitiveRuntimeTests(unittest.TestCase):
         result = self.rt.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True)
         self.assertEqual(result['status'], 'completed', result)
         step = result['step_results']['step-1']
-        self.assertTrue(step['dispatched'], {**step, 'command': self.commands.get(step['data']['entity_operation_id'])})
+        receipt = step['data']['mutation_receipts'][0]
+        self.assertTrue(step['dispatched'], {**step, 'command': self.commands.get(receipt['operation_id'])})
         self.assertTrue(step['verified'])
-        operation_id = step['data']['entity_operation_id']
+        self.assertEqual(receipt['kind'], 'entity')
+        operation_id = receipt['operation_id']
         command = self.commands.get(operation_id)
         self.assertEqual(command['command_id'], 'axx.knowledge.entity.upsert')
         self.assertEqual(command['state'], 'succeeded')
@@ -112,6 +114,42 @@ class NexusCognitiveRuntimeTests(unittest.TestCase):
             'SELECT canonical_name FROM nexus_knowledge_entities WHERE entity_id=?',
             ('project-atlas-command-test',)).fetchone()
         self.assertEqual(row[0], 'tampered', 'reconciliation must not repeat the entity mutation')
+
+    def test_knowledge_document_index_uses_common_approval_and_independent_store_readback(self):
+        content = 'Approved project notes: the local gateway handles bounded artifact indexing.'
+        plan = self.rt.nexus.plan(
+            instruction='Indexa estas notas en Knowledge Fabric con procedencia',
+            conversation_id='knowledge-document-command', mode='command',
+            hints={'required_families': ['knowledge.fabric']},
+            context_refs={'knowledge.fabric': {
+                'doc_id': 'approved-notes-command-test', 'source_kind': 'document',
+                'source_ref': 'local:test/approved-notes.md', 'content': content,
+                'project_id': 'project-test', 'scope': 'workspace-test', 'title': 'Approved notes',
+                'query': 'local gateway artifact indexing',
+            }})
+        awaiting = self.rt.nexus.execute(plan_id=plan['plan_id'])
+        self.assertEqual(awaiting['status'], 'waiting_approval', awaiting)
+        with self.rt.knowledge_fabric.lock:
+            absent = self.rt.knowledge_fabric.db.execute(
+                'SELECT 1 FROM kf_documents WHERE doc_id=?', ('approved-notes-command-test',)).fetchone()
+        self.assertIsNone(absent)
+        result = self.rt.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True)
+        self.assertEqual(result['status'], 'completed', result)
+        step = result['step_results']['step-1']
+        self.assertTrue(step['dispatched'])
+        self.assertTrue(step['verified'])
+        receipt = step['data']['mutation_receipts'][0]
+        self.assertEqual(receipt['kind'], 'document')
+        command = self.commands.get(receipt['operation_id'])
+        self.assertEqual(command['command_id'], 'axx.knowledge.document.index')
+        self.assertTrue(command['postconditions_passed'])
+        self.rt.knowledge_fabric.db.execute(
+            'UPDATE kf_documents SET doc_sha256=? WHERE doc_id=?',
+            ('0' * 64, 'approved-notes-command-test'))
+        self.rt.knowledge_fabric.db.commit()
+        reconciled = self.commands.reconcile(receipt['operation_id'])
+        self.assertEqual(reconciled['state'], 'unknown', reconciled)
+        self.assertEqual(self.executor.get_operation(command['action_operation_id'])['state'], 'unknown')
 
     def test_dictation_never_dispatches_effects(self) -> None:
         res = self.rt.nexus.execute(

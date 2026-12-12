@@ -263,6 +263,20 @@ ADAPTERS['axx.knowledge.entity.upsert'] = {
         'confidence': {'type': 'number', 'required': False, 'minimum': 0, 'maximum': 1},
     },
 }
+ADAPTERS['axx.knowledge.document.index'] = {
+    'title': 'Indexar documento en Knowledge Fabric', 'tool': 'knowledge_document_index',
+    'risk': 'local_state', 'requires_approval': True, 'aliases': [],
+    'description': 'Indexa contenido local aprobado en el almacén Knowledge Fabric configurado y verifica hash/metadata con una conexión SQLite independiente.',
+    'parameters': {
+        'doc_id': {'type': 'string', 'required': True, 'maxLength': 200},
+        'source_kind': {'type': 'string', 'required': True, 'enum': ['neural_memory', 'code_studio', 'document', 'obsidian_note', 'conversation', 'connector_item']},
+        'source_ref': {'type': 'string', 'required': True, 'maxLength': 1024},
+        'content': {'type': 'string', 'required': True, 'maxBytes': 1048576},
+        'project_id': {'type': 'string', 'required': False, 'maxLength': 160},
+        'scope': {'type': 'string', 'required': False, 'maxLength': 160},
+        'title': {'type': 'string', 'required': False, 'maxLength': 512},
+    },
+}
 PROCEDURE_BINDINGS = {'AXX-02-0147': 'axx.file.sha256', 'AXX-02-0148': 'axx.file.compare'}
 PARALLEL_READ_COMMANDS = frozenset({'axx.file.sha256', 'axx.file.compare', 'axx.system.telemetry',
                                    'axx.process.inspect', 'axx.desktop.list_apps', 'axx.desktop.list_windows', 'axx.desktop.cli_anything.scan', 'axx.architecture.status'})
@@ -1372,7 +1386,8 @@ class CommandService:
             with self.executor.lock, self.lock:
                 result = self.get(operation_id)
                 if not result or (result['state'] != 'unknown'
-                                  and not (result.get('command_id') in ('axx.creative.execute', 'axx.knowledge.entity.upsert')
+                                  and not (result.get('command_id') in ('axx.creative.execute', 'axx.knowledge.entity.upsert',
+                                                                        'axx.knowledge.document.index')
                                            and result['state'] == 'succeeded')):
                     raise ValueError('La operación no está pendiente de reconciliación.')
                 if result.get('command_id') == 'axx.creative.execute':
@@ -1413,7 +1428,7 @@ class CommandService:
                         self.db.execute('UPDATE command_runs SET state=?,result_json=? WHERE operation_id=?',
                             (result['state'], json.dumps(result, ensure_ascii=False), operation_id))
                     return result
-                if result.get('command_id') == 'axx.knowledge.entity.upsert':
+                if result.get('command_id') in ('axx.knowledge.entity.upsert', 'axx.knowledge.document.index'):
                     action_id = result.get('action_operation_id')
                     action = self.executor.get_operation(action_id) if action_id else None
                     adapter = self.adapters.get(result['command_id']) or {}
