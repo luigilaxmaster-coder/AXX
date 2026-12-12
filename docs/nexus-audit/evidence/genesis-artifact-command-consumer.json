@@ -1,0 +1,30 @@
+{
+  "source_commit": "8674fb735e928f6e48a09903f3fb1d50748ff726",
+  "result": "PASS_APPROVAL_BOUND_ARTIFACT_READ",
+  "tests_run": 24,
+  "focused_artifact_tests": 6,
+  "anticipation_privacy_and_lifecycle_regressions": 18,
+  "command": "python -m unittest backend.tests.test_artifact_verification backend.tests.test_anticipation_sources -v",
+  "log": "build/nexus-gpt62/artifact-command-consumer.log",
+  "log_sha256": "2740ccb55c7adbdd1a1d518acd6674c7d27709f28fe344ee94c8c66072debdc5",
+  "components": {
+    "backend/commands.py": "111155fa563596e2ab67a55920429d83ca9215e23597ac5644c8c4b2b2bba1e4",
+    "backend/actions/artifact_verification.py": "6c21d76c351478c515d1b89f7737167afa51fe465d3a1c9ddf07ce5e0331d67d",
+    "backend/tests/test_artifact_verification.py": "7a87c3feff024547c408ef4b83f5e7a027a5251eb85925bc61bf869b4e2ef194"
+  },
+  "verified": [
+    "PDF, media, and OCR readers are registered as typed CommandService adapters",
+    "all three artifact read commands require operation-specific approval",
+    "the operation binds to one explicitly selected absolute file and rejects linked or indirect paths",
+    "ActionExecutor invokes the bounded disposable format worker and persists its operation receipt",
+    "a second stable hash read must match the worker hash and byte count before success",
+    "approval omission blocks dispatch; readback receipt contains the same source hash",
+    "existing Anticipation selected-file authorization, raw-content privacy filtering, forget, cancellation, and close behavior remain passing"
+  ],
+  "limits": [
+    "selection is confined to the exact user-approved file; it is not restricted to the internal artifact directory",
+    "OCR and media inspection depend on already installed local engines/models",
+    "this does not add semantic spreadsheet interpretation or establish full F-021 acceptance",
+    "no requirement status was promoted from this unit"
+  ]
+}
