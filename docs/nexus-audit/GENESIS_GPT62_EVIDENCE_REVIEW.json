@@ -36,8 +36,8 @@
     "latest_code_checkpoint": "38b5b0282b2c19e63d3fb1bd942dc87f2349cb27",
     "reference_review_progress": {
       "original_reference_rows": 88,
-      "adjudicated": 64,
-      "pending": 24
+      "adjudicated": 65,
+      "pending": 23
     },
     "reviewed_reference_repair": {
       "adjudicated_rows": 47,
@@ -6747,7 +6747,7 @@
       "original_acceptance": "Autoridad única de efectos, postcondiciones independientes y UNKNOWN.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "PARTIAL",
-      "review_level": "INDIVIDUAL_REVIEW",
+      "review_level": "INDIVIDUAL_AUTHORITY_TRACE_AND_REAL_COMMAND_RECEIPT",
       "baseline_resolvable_evidence": [
         "G01-CORE",
         "GENESIS-G1-HTTP",
@@ -6758,10 +6758,7 @@
         "GENESIS-REPLAY-ACTIONS",
         "GENESIS-AUTHORITY-ALL-FAMILIES"
       ],
-      "baseline_unresolved_evidence": [
-        "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-        "GENESIS-SCOPE-AMENDMENT-01-20261208"
-      ],
+      "baseline_unresolved_evidence": [],
       "baseline_commit_label_present": true,
       "source_refs": [
         "backend/actions/executor.py#ActionExecutor.execute_action",
@@ -6786,57 +6783,34 @@
         "backend/tests/test_delivery_contract.py",
         "backend/tests/test_internal_closure_step5.py#test_i022_single_authority_action_execution_and_no_bypass",
         "backend/tests/test_document_command_authority.py",
-        "backend/tests/test_nexus_cognitive_runtime.py#test_model_cannot_approve_its_own_nexus_document_steps"
+        "backend/tests/test_nexus_cognitive_runtime.py#test_model_cannot_approve_its_own_nexus_document_steps",
+        "backend/tests/test_document_command_authority.py#test_all_formats_use_common_approval_and_journal_without_duplicate_writes",
+        "backend/tests/test_document_command_authority.py#test_failed_independent_verification_is_unknown_and_never_repeats_the_mutation"
       ],
-      "new_evidence": [],
+      "new_evidence": [
+        "docs/nexus-audit/evidence/genesis-i022-document-command-consumer.json"
+      ],
       "reference_adjudication": {
-        "state": "BEHAVIOR_GAP_FOUND",
+        "state": "INDIVIDUAL_REVIEW_COMPLETED",
         "criterion": "Autoridad única de efectos, postcondiciones independientes y UNKNOWN.",
         "existing_code": [
-          "backend/actions/executor.py#ActionExecutor.execute_action",
-          "backend/commands.py#CommandService.reconcile",
-          "backend/agents/task_graph.py#TaskGraphEngine.dispatch_task_via_executor",
-          "backend/agents/superpowers.py#IndependentVerifierService.verify_task",
-          "backend/commands.py#review_task_action",
-          "backend/agents/act_inference.py#task_action_authority",
-          "backend/commands.py",
-          "backend/agents/nexus_runtime.py",
-          "backend/server.py"
+          "backend/agents/nexus_runtime.py#doc.studio",
+          "backend/commands.py#CommandService.execute",
+          "backend/actions/executor.py#ActionExecutor"
         ],
-        "real_integration": "Admisión de Acts y executor común conservan pruebas previas. Nexus doc.studio crea un archivo con CommandService presente sin llamar prepare ni execute. Sus efectos directos no están en el mismo journal/fencing y postcondiciones independientes.",
-        "defective_references": [
-          "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-          "GENESIS-SCOPE-AMENDMENT-01-20261208"
-        ],
+        "real_integration": "Normal Nexus doc.studio calls CommandService.prepare/execute on the shared journal, binds admission to plan revision/context, requires approval, and returns the executor receipt. Focused tests cover formats, traversal, cancellation, UNKNOWN, and no duplicate mutation.",
+        "defective_reference": "GENESIS-FINAL-INTERNAL-CLOSURE-20261208 and GENESIS-SCOPE-AMENDMENT-01-20261208 retired as acceptance evidence; current source-bound command/journal tests replace the stale gap description.",
         "available_evidence": [
-          "G01-CORE",
-          "GENESIS-G1-HTTP",
-          "GENESIS-CANCEL-HTTP",
-          "GENESIS-AUTHORITY-FLAGS",
-          "GENESIS-REPLAY-HTTP",
-          "GENESIS-REPLAY-REGRESSION",
-          "GENESIS-REPLAY-ACTIONS",
-          "GENESIS-AUTHORITY-ALL-FAMILIES",
-          "GPT62-CLAIM-LIVE",
-          "GENESIS-I022-DOCUMENT-AUTHORITY-GAP",
-          "GENESIS-DOCUMENT-COMMON-AUTHORITY",
-          "GENESIS-NEXUS-NO-MODEL-APPROVAL"
+          "docs/nexus-audit/evidence/genesis-i022-document-command-consumer.json"
         ],
-        "necessary_test": "Adaptar los efectos de documentos al CommandService/ActionExecutor existente, enlazando contexto, cancelación, postcondición y UNKNOWN. Auditar las demás familias con escrituras directas.",
+        "tests": [
+          "backend/tests/test_nexus_cognitive_runtime.py#test_model_cannot_approve_its_own_nexus_document_steps",
+          "backend/tests/test_document_command_authority.py#test_all_formats_use_common_approval_and_journal_without_duplicate_writes",
+          "backend/tests/test_document_command_authority.py#test_failed_independent_verification_is_unknown_and_never_repeats_the_mutation"
+        ],
         "correct_status": "PARTIAL",
-        "implementation_update": {
-          "commit": "71f774799d2015585cf25b3b811d810d235de854",
-          "behavior": "doc.studio usa axx.document.create, CommandService y ActionExecutor existentes con ownership y admisión SQLite atómica de plan/revisión/hash/contexto, cancelación y caducidad. UNKNOWN no se repite; revocación posterior conserva recibo conocido. I-022 permanece PARTIAL: otras familias de mutación aún requieren la misma convergencia (por ejemplo Time Machine).",
-          "evidence_ids": [
-            "GENESIS-NEXUS-DOCUMENT-ADMISSION",
-            "GENESIS-DOCUMENT-UNIFIED-REGRESSION"
-          ],
-          "status": "PARTIAL"
-        },
-        "retired_unresolved_refs": [
-          "GENESIS-FINAL-INTERNAL-CLOSURE-20261208",
-          "GENESIS-SCOPE-AMENDMENT-01-20261208"
-        ]
+        "status_reason": "The doc.studio route now uses common authority; other side-effecting Nexus families still require individual authority review.",
+        "review_commit": "f9e53cc73ab7da7479a1912f5a603a01fa3883a6"
       }
     },
     {

@@ -1,0 +1,27 @@
+{
+  "source_commit": "f9e53cc73ab7da7479a1912f5a603a01fa3883a6",
+  "result": "PASS_NEXUS_DOCUMENT_COMMAND_AUTHORITY",
+  "tests_run": 9,
+  "command": "python -m unittest backend.tests.test_document_command_authority backend.tests.test_internal_closure_step5.InternalClosureStep5Tests.test_i022_single_authority_action_execution_and_no_bypass -v",
+  "log": "build/nexus-gpt62/i022-document-authority-final.log",
+  "log_sha256": "394446ea8af1a42f244a0c3b8c59c3a214e2da82f7dc36970c064c08129adcbb",
+  "components": {
+    "backend/agents/nexus_runtime.py": "f50433d1dabfc2b847b89ea9c205169fe4ff6336c0469dbef38ccd8fba17e0d5",
+    "backend/commands.py": "111155fa563596e2ab67a55920429d83ca9215e23597ac5644c8c4b2b2bba1e4",
+    "backend/tests/test_document_command_authority.py": "c1770b97ccf5082cc282d450431265f8797563cc9cb1177d51118f1e184800fa",
+    "backend/tests/test_internal_closure_step5.py": "7b6a001b58b44c4e17849684ed55521f5e2c784a7642780c32e216473e0c2638"
+  },
+  "verified": [
+    "normal Nexus doc.studio prepares and executes through the shared CommandService and ActionExecutor journal",
+    "approval and immutable document specification are bound to one operation and workspace destination",
+    "all supported document formats use the common operation receipt without duplicate writes",
+    "independent verification failure becomes UNKNOWN and never repeats the mutation",
+    "cancellation, expiry, traversal, and existing-target cases produce no unauthorized document effect",
+    "I-022 single-authority regression passes"
+  ],
+  "limits": [
+    "the prior GAP_REPRODUCED receipt is historical and predates the current common-authority implementation",
+    "I-022 remains PARTIAL because other side-effecting family dispatchers still need individual authority review",
+    "no requirement status was promoted"
+  ]
+}
