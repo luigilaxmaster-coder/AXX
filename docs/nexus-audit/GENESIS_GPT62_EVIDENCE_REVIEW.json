@@ -36,8 +36,8 @@
     "latest_code_checkpoint": "38b5b0282b2c19e63d3fb1bd942dc87f2349cb27",
     "reference_review_progress": {
       "original_reference_rows": 88,
-      "adjudicated": 63,
-      "pending": 25
+      "adjudicated": 64,
+      "pending": 24
     },
     "reviewed_reference_repair": {
       "adjudicated_rows": 47,
@@ -4467,14 +4467,12 @@
       "original_acceptance": "Escenarios con supuestos y modelos válidos; no promete resultado real.",
       "inherited_status": "VERIFIED_INTEGRATION",
       "assessed_status": "VERIFIED_INTEGRATION",
-      "review_level": "STRUCTURAL_REVIEW",
+      "review_level": "INDIVIDUAL_REAL_NEXUS_CONSUMER_AND_SOLVER_CONTRACT",
       "baseline_resolvable_evidence": [
         "NEXUS-FULLSCOPE-SUITE-20261208",
         "docs/nexus-audit/GENESIS_FINAL_GAP_REPORT.json"
       ],
-      "baseline_unresolved_evidence": [
-        "G0-MATRIX-SURVEY-20261208"
-      ],
+      "baseline_unresolved_evidence": [],
       "baseline_commit_label_present": true,
       "source_refs": [
         "backend/spatial/render_jobs.py",
@@ -4492,12 +4490,35 @@
         "backend/tests/test_nexus_cognitive_runtime.py",
         "backend/tests/test_cross_domain_workflows_ag.py",
         "backend/tests/test_creative_and_scientific_solvers.py",
-        "backend/tests/test_final_wired_integration.py"
+        "backend/tests/test_final_wired_integration.py",
+        "backend/tests/test_nexus_cognitive_runtime.py#test_scientific_simulation_flows_through_normal_nexus_consumer_with_honest_level",
+        "backend/tests/test_creative_and_scientific_solvers.py#test_kinematics_and_educational_never_masquerade_as_fem_or_cfd",
+        "backend/tests/test_creative_and_scientific_solvers.py#test_fem_truss_2d_equilibrium_residual_and_safety_factor",
+        "backend/tests/test_creative_and_scientific_solvers.py#test_cfd_channel_2d_reynolds_and_convergence"
       ],
-      "new_evidence": [],
+      "new_evidence": [
+        "docs/nexus-audit/evidence/genesis-k016-simulation-consumer.json"
+      ],
       "reference_adjudication": {
-        "state": "INDIVIDUAL_REVIEW_PENDING",
-        "remaining_action": "Check the original criterion against real consumer and scoped test evidence."
+        "state": "INDIVIDUAL_REVIEW_COMPLETED",
+        "criterion": "Escenarios con supuestos y modelos válidos; no promete resultado real.",
+        "existing_code": [
+          "backend/spatial/scientific_solvers.py",
+          "backend/agents/nexus_runtime.py"
+        ],
+        "real_integration": "Normal persisted Nexus spatial.simulate plan uses the registered solver and returns validate_simulation_output contract. Educational result retains assumptions/disclaimer and cannot claim engineering verification; independent solver tests verify idealized FEM/CFD numerical behavior.",
+        "defective_reference": "G0-MATRIX-SURVEY-20261208 retired; equivalent source-bound Nexus consumer and numerical solver evidence recovered.",
+        "available_evidence": [
+          "docs/nexus-audit/evidence/genesis-k016-simulation-consumer.json"
+        ],
+        "tests": [
+          "backend/tests/test_nexus_cognitive_runtime.py#test_scientific_simulation_flows_through_normal_nexus_consumer_with_honest_level",
+          "backend/tests/test_creative_and_scientific_solvers.py#test_kinematics_and_educational_never_masquerade_as_fem_or_cfd",
+          "backend/tests/test_creative_and_scientific_solvers.py#test_fem_truss_2d_equilibrium_residual_and_safety_factor",
+          "backend/tests/test_creative_and_scientific_solvers.py#test_cfd_channel_2d_reynolds_and_convergence"
+        ],
+        "correct_status": "VERIFIED_INTEGRATION",
+        "review_commit": "87f9d212eacfeb9e0772b24900a05f77e00e6f9a"
       }
     },
     {

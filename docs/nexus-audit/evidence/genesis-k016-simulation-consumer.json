@@ -1,0 +1,27 @@
+{
+  "source_commit": "87f9d212eacfeb9e0772b24900a05f77e00e6f9a",
+  "result": "PASS_HONEST_NEXUS_SIMULATION_CONSUMER",
+  "tests_run": 4,
+  "command": "python -m unittest backend.tests.test_nexus_cognitive_runtime.NexusCognitiveRuntimeTests.test_scientific_simulation_flows_through_normal_nexus_consumer_with_honest_level backend.tests.test_creative_and_scientific_solvers.TestScientificSolvers.test_kinematics_and_educational_never_masquerade_as_fem_or_cfd backend.tests.test_creative_and_scientific_solvers.TestScientificSolvers.test_fem_truss_2d_equilibrium_residual_and_safety_factor backend.tests.test_creative_and_scientific_solvers.TestScientificSolvers.test_cfd_channel_2d_reynolds_and_convergence -v",
+  "log": "build/nexus-gpt62/k016-simulation-consumer.log",
+  "log_sha256": "9535c905e32c0178251fcb860de4d20ea29fe8feeaea3ebc04de2b12c5eb7828e9",
+  "components": {
+    "backend/agents/nexus_runtime.py": "f50433d1dabfc2b847b89ea9c205169fe4ff6336c0469dbef38ccd8fba17e0d5",
+    "backend/spatial/scientific_solvers.py": "d46484fe6d69768978a7891a1b679177a7140ee06ca5c06e9d3435a7199f70b7",
+    "backend/tests/test_nexus_cognitive_runtime.py": "065df3df1f0866fbc4da79d0e8e1f40958ff715027b6d7f23b6f0517d2fc542c",
+    "backend/tests/test_creative_and_scientific_solvers.py": "06a76459041795350b7cab34ed718b661c3e296ea8316917c4fe53385832387b"
+  },
+  "verified": [
+    "a normal persisted Nexus plan selects and executes spatial.simulate",
+    "the selected educational Reynolds calculation carries its input assumptions and validation contract",
+    "the Nexus result remains educational_approximation_only and is_engineering_verified=false",
+    "kinematic and educational outputs cannot be represented as FEM or claim engineering verification",
+    "the 2D FEM truss solver passes equilibrium, residual, stress, and safety-factor checks",
+    "the 2D CFD channel solver passes Reynolds, convergence, and pressure-drop checks"
+  ],
+  "limits": [
+    "numerical solvers have the documented idealized 2D assumptions and do not establish safety of a real-world design",
+    "the Nexus consumer test exercises an educational approximation; FEM and CFD numerical acceptance is verified at solver level",
+    "no requirement status was promoted"
+  ]
+}
