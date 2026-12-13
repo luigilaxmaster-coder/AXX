@@ -188,6 +188,16 @@ class AutomaticSelectionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             adapter.record_outcome(dict(route, profile_id='forged'), 'plan', 'succeeded')
 
+    def test_outcome_requires_the_original_stage_telemetry(self):
+        adapter = self.adapter()
+        route = self.request(adapter, task='plan')['route']
+        tampered = copy.deepcopy(route)
+        tampered['stage_telemetry']['inference_ms'] += 1
+        with self.assertRaisesRegex(ValueError, 'does not match its route receipt'):
+            adapter.record_outcome(tampered, 'plan', 'succeeded')
+        self.assertEqual(adapter.router.db.execute('SELECT COUNT(*) FROM task_outcomes').fetchone()[0], 0)
+        self.assertEqual(adapter.record_outcome(route, 'plan', 'succeeded')['succeeded'], 1)
+
     def test_sensitive_unknown_reported_names_are_not_retained_in_manual_or_automatic_routes(self):
         canaries = ('PRIVATE_MODEL_ROUTE_CANARY', 'PRIVATE_PROVIDER_ROUTE_CANARY')
         self.responses['a'] = {'model': canaries[0], 'provider': canaries[1],
