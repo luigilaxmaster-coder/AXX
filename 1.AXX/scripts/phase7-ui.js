@@ -251,7 +251,7 @@
       layout.body.append(...[dock, help].filter(Boolean));
       row(layout.body, 'Recuperar posiciones', 'Devuelve el dock, las ventanas y las medidas de los paneles a su sitio.', [$('dock-position-reset'), $('reset-desktop-layout'), $('reset-layout')]);
       const move = make('div'); move.dataset.p7Section = 'motion';
-      const motion = group(move, 'motion', 'Movimiento', 'Carácter y expresividad del cuerpo. No cambia la forma.');
+      const motion = group(move, 'motion', 'Expresión del avatar', 'Ajusta la intensidad y prueba las reacciones.');
       if ($('id20-motion')) motion.body.append($('id20-motion'));
       const calm = group(move, 'calm', 'Menos movimiento', 'Para concentrarte o aligerar el equipo.');
       const presence = group(move, 'presence', 'Presencia', 'Cómo y cuándo se hace notar AXX.');

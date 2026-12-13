@@ -151,7 +151,7 @@
     scrollbar-color: var(--quiet) transparent !important;
     scroll-padding-block: 68px 36px;
     overflow-anchor: none;
-    padding-block: 2px 22px !important;
+    padding-block: 0 22px !important;
   }
   #panel :is(#view-personalize,#view-appearance,#view-sound,#view-agent)[data-p7-page] > .p7-tabs {
     position: sticky !important;
@@ -159,7 +159,7 @@
     margin-top: 0 !important;
     background: color-mix(in srgb, var(--ink) 5%, var(--surface)) !important;
     border: 0 !important;
-    box-shadow: none !important;
+    box-shadow: 0 -6px var(--surface) !important;
     backdrop-filter: none !important;
     gap: 2px !important;
   }
@@ -176,6 +176,28 @@
     box-shadow: 0 1px 3px rgb(0 0 0 / 12%) !important;
     color: var(--ink) !important;
     font-weight: 650 !important;
+  }
+  /* The shared 200px flex basis is horizontal. In a stack it becomes
+     vertical empty space, so size the caption to its own content. */
+  #panel #view-personalize .p7-row.p7-stack > .p7-copy {
+    flex: none !important;
+    align-content: start;
+    gap: 4px;
+  }
+  #panel #view-personalize .p7-row.p7-stack > .p7-actions {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    max-width: none !important;
+  }
+  #panel #view-personalize .p7-row.p7-stack > .p7-actions > button {
+    margin: 0 !important;
+    width: 100% !important;
+    justify-content: flex-start !important;
+    text-align: start !important;
+    padding-inline: 12px !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
   }
   #panel #view-personalize .p7-group > header { margin-bottom: 12px; }
   #panel #view-personalize .p7-group {

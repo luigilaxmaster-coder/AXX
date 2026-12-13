@@ -83,6 +83,12 @@ def exercise(page, port):
                 w,sw,h,sh,y=view.evaluate(metrics)
                 assert sh-h-y<3,(key,width,h,sh,y)
                 if key=='interface':
+                    gap = view.locator('.p7-stack:has(#reset-layout) .p7-copy').evaluate(
+                        'e=>e.offsetHeight - Array.from(e.children).reduce((n,c)=>n+c.offsetHeight,0)')
+                    assert gap < 12, (width,'recovery caption gap',gap)
+                    actions = view.locator('.p7-stack:has(#reset-layout) button:visible')
+                    widths = actions.evaluate_all('buttons=>buttons.map(b=>b.offsetWidth)')
+                    assert len(widths)==3 and max(widths)-min(widths)<=1, (width,widths)
                     panel.screenshot(path=OUT / ('bottom-'+str(width)+'.png'))
                 page.keyboard.press("Home")
                 if key=='interface':
