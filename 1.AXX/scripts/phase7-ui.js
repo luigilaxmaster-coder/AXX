@@ -215,10 +215,30 @@
   if (R?.panelPositionKey) { const keyOf = R.panelPositionKey.bind(R);
     R.panelPositionKey = id => id === 'panel' && entry && inTabs(Axx.companion.dock.selected) ? 'panel:' + entry : keyOf(id); }
   const go = key => { const t = TABS.find(t => t[0] === key); if (t[3] === 'personalize') tab = key;
-    Axx.companion.openFeature(t[3]); tabs.querySelector('[aria-selected=true]')?.focus(); };
+    Axx.companion.openFeature(t[3]);
+    // Interface and Motion share the same view. Never inherit a bottom offset
+    // from a longer tab or let focusing the sticky tab scroll the panel back.
+    const view = $('view-' + t[3]);
+    view.scrollTop = 0;
+    const content = view.querySelector(':scope > [data-p7-section]:not([hidden]), :scope > .p7-group:not([hidden])');
+    if (content && !Axx.designLabPreview && !Axx.motion?.getReducedMotion?.() && !document.body.classList.contains('motion-reduced')) {
+      Axx.motionStudio?.playInterruptible?.(content, 'enter');
+    }
+    tabs.querySelector('[aria-selected=true]')?.focus({preventScroll: true});
+  };
   for (const [key, label, full] of TABS) { const b = make('button', '', label); b.type = 'button'; b.setAttribute('role', 'tab'); b.title = full; b.setAttribute('aria-label', full); b.dataset.p7Tab = key; b.onclick = () => go(key); tabs.append(b); }
   tabs.onkeydown = event => { const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]; if (!step) return; event.preventDefault();
     const i = TABS.findIndex(t => t[0] === tabs.querySelector('[aria-selected=true]')?.dataset.p7Tab); go(TABS[(i + step + TABS.length) % TABS.length][0]); };
+  tabs.addEventListener('keydown', event => {
+    const page = tabs.parentElement;
+    if (!page || event.altKey || event.ctrlKey || event.metaKey) return;
+    const step = Math.max(60, page.clientHeight - tabs.offsetHeight - 20);
+    const positions = { PageDown: page.scrollTop + step, PageUp: page.scrollTop - step,
+      Home: 0, End: page.scrollHeight };
+    if (!Object.hasOwn(positions, event.key)) return;
+    event.preventDefault();
+    page.scrollTop = positions[event.key];
+  });
   const link = (label, run) => { const b = make('button', '', label); b.type = 'button'; b.onclick = run; return b; };
   /** A control shown in two entries lives in whichever one is open; a placeholder keeps its place at home. */
   const lend = (node, slot) => { if (!node) return; const home = document.createComment('p7-home'); node.before(home); loans.push({ node, home, slot }); };
@@ -248,7 +268,12 @@
     for (const { node, home, slot } of loans) if (view === 'personalize') slot.append(node); else if (home.parentNode && node.previousSibling !== home) home.after(node);
     if (!here) return;
     const key = view === 'personalize' ? tab : TABS.find(t => t[3] === view)[0];
-    $('view-' + view).prepend(tabs);
+    const page = $('view-' + view);
+    if (page.firstElementChild !== tabs) page.prepend(tabs);
+    if (!page.hasAttribute('tabindex')) page.tabIndex = 0;
+    page.dataset.p7Page = key;
+    const recipes = P.querySelector(':scope > .axx-live-studio-card');
+    if (recipes) P.querySelector('[data-p7-section="interface"]')?.prepend(recipes);
     for (const b of tabs.children) { const on = b.dataset.p7Tab === key; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
     for (const s of P.querySelectorAll(':scope>[data-p7-section]')) s.hidden = s.dataset.p7Section !== key;
     const activeView = $('panel')?.dataset.view === view && $('view-' + view) && !$('view-' + view).hidden;

@@ -78,27 +78,27 @@
 /* Keep system settings in the same cascade as the native theme. Personal
    overrides retain priority, including when the panel is mounted in the Lab. */
 @layer axx.base {
-  #panel #view-settings .p7-nav {
+  :is(#panel,#axx-design-lab-modal #panel) #view-settings .p7-nav {
     background: color-mix(in srgb, var(--ink) 5%, var(--surface)) !important;
     gap: 2px !important;
   }
-  #panel #view-settings .p7-nav button:not([data-palette]) {
+  :is(#panel,#axx-design-lab-modal #panel) #view-settings .p7-nav button:not([data-palette]) {
     background: transparent !important;
     color: var(--secondary) !important;
     box-shadow: none !important;
     font-weight: 500 !important;
   }
-  #panel #view-settings .p7-nav button:not([aria-current]):hover {
+  :is(#panel,#axx-design-lab-modal #panel) #view-settings .p7-nav button:not([aria-current]):hover {
     background: color-mix(in srgb, var(--ink) 6%, transparent) !important;
     color: var(--ink) !important;
   }
-  #panel #view-settings .p7-nav button[aria-current="location"] {
+  :is(#panel,#axx-design-lab-modal #panel) #view-settings .p7-nav button[aria-current="location"] {
     background: color-mix(in srgb, white 12%, var(--surface-raised)) !important;
     box-shadow: 0 1px 3px rgb(0 0 0 / 12%) !important;
     color: var(--ink) !important;
     font-weight: 650 !important;
   }
-  #panel #view-settings .p7-nav button[aria-current="location"]::after {
+  :is(#panel,#axx-design-lab-modal #panel) #view-settings .p7-nav button[aria-current="location"]::after {
     inset-inline: 38% !important;
     height: 2px !important;
   }
@@ -135,5 +135,125 @@
         transition: transform var(--axx-dur-base) var(--axx-ease-spring);
       }
     }
+  }
+}
+
+@layer axx.base {
+  /* Give the real view one scrollport. Leave the panel's drag and resize
+     zones outside it, including when the same view is in the editor. */
+  #panel :is(#view-personalize,#view-appearance,#view-sound,#view-agent)[data-p7-page]:not(.axx-acts-active,.axx-code-active) {
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin !important;
+    scrollbar-color: var(--quiet) transparent !important;
+    scroll-padding-block: 68px 36px;
+    overflow-anchor: none;
+    padding-block: 2px 22px !important;
+  }
+  #panel :is(#view-personalize,#view-appearance,#view-sound,#view-agent)[data-p7-page] > .p7-tabs {
+    position: sticky !important;
+    top: 0 !important;
+    margin-top: 0 !important;
+    background: color-mix(in srgb, var(--ink) 5%, var(--surface)) !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    gap: 2px !important;
+  }
+  :is(#panel,#axx-design-lab-modal #panel) :is(#view-appearance,#view-personalize,#view-agent,#view-sound) .p7-tabs button[role=tab] {
+    background: transparent !important;
+    font-weight: 500 !important;
+    color: var(--secondary) !important;
+    padding: 7px 4px !important;
+    font-size: calc(12px * var(--interface-scale,1)) !important;
+    border-radius: 9px !important;
+  }
+  :is(#panel,#axx-design-lab-modal #panel) :is(#view-appearance,#view-personalize,#view-agent,#view-sound) .p7-tabs button[role=tab][aria-selected=true] {
+    background: color-mix(in srgb, white 12%, var(--surface-raised)) !important;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 12%) !important;
+    color: var(--ink) !important;
+    font-weight: 650 !important;
+  }
+  #panel #view-personalize .p7-group > header { margin-bottom: 12px; }
+  #panel #view-personalize .p7-group {
+    padding: 16px !important;
+    border: 0 !important;
+    background: var(--surface-subtle) !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+  #panel #view-personalize #axx-interface-theme {
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  #panel #view-personalize #axx-interface-theme input[type=color] {
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 11px !important;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  #axx-interface-theme input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+  #axx-interface-theme input[type=color]::-webkit-color-swatch { border: 0; }
+  #panel .axx-live-studio-card .axx-live-lab-cta {
+    background: var(--accent-fill) !important;
+    color: white !important;
+    padding: 9px 14px !important;
+    font-weight: 600 !important;
+  }
+  #panel :is(#view-personalize,#view-settings) .axx-live-recipe-row .axx-chip[data-live-recipe] {
+    display: grid !important;
+    grid-template-columns: auto minmax(0,1fr);
+    gap: 2px 9px;
+    align-items: center;
+    justify-items: start;
+    text-align: start;
+    padding: calc(10px * var(--axx-density, 1)) 9px !important;
+    color: var(--ink) !important;
+    background: color-mix(in srgb, var(--surface-raised) 65%, var(--button)) !important;
+    border: 0 !important;
+    border-radius: min(22px, var(--axx-radius-md)) !important;
+    line-height: 1.2;
+    min-width: 0;
+    white-space: normal;
+  }
+  #panel [data-live-recipe] span { align-self: end; font-weight: 620; }
+  #panel [data-live-recipe] small { align-self: start; color: var(--secondary) !important; font-size: 11px !important; }
+  #panel :is(#view-personalize,#view-settings) .axx-live-recipe-row .axx-chip[data-live-recipe]:hover { background: var(--button-hover) !important; }
+  #panel :is(#view-personalize,#view-settings) .axx-live-recipe-row .axx-chip[data-live-recipe][aria-pressed=true] {
+    background: var(--accent-soft) !important;
+    box-shadow: inset 0 0 0 1.5px var(--accent) !important;
+  }
+  @container axx-surface (max-width: 470px) {
+    #panel :is(#view-personalize,#view-appearance,#view-sound,#view-agent)[data-p7-page] > .p7-tabs {
+      grid-auto-flow: row !important;
+      grid-template-columns: repeat(6, minmax(0,1fr)) !important;
+    }
+    #panel .p7-tabs button[role=tab] { grid-column: span 2; }
+    #panel .p7-tabs button[role=tab]:nth-child(n+4) { grid-column: span 3; }
+    #panel .panel-view[data-p7-page] { scroll-padding-top: 104px !important; }
+  }
+
+  @container axx-surface (max-width: 320px) {
+    #panel .p7-tabs button[role=tab]:nth-child(n) { grid-column: span 3; }
+    #panel .p7-tabs button[role=tab]:last-child { grid-column: span 6; }
+    #panel .panel-view[data-p7-page] { scroll-padding-top: 144px !important; }
+    #panel #view-appearance :is(.finish-cards,.hero-actions) {
+      grid-template-columns: minmax(0, 1fr) !important;
+      flex-wrap: wrap !important;
+    }
+    #panel #view-appearance .finish-cards > button { width: 100% !important; min-width: 0 !important; }
+    #panel #view-appearance .id20-switch {
+      display: grid !important;
+      grid-template-columns: minmax(0,1fr) 40px !important;
+      gap: 6px !important;
+    }
+    #panel #view-appearance .id20-switch input[type=checkbox] { width: 38px !important; }
+    #panel #view-appearance .hero-actions > button { min-width: 0 !important; white-space: normal !important; }
   }
 }
