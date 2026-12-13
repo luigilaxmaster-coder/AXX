@@ -53,15 +53,13 @@ class SourceDestinationSettingsTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.path = Path(temporary.name) / 'providers.json'
-        # These functions are unnecessary for listing or saving an unkeyed
-        # fixture. A regression must fail instead of touching network/native APIs.
-        for attribute in ('_dpapi_encrypt', '_dpapi_decrypt'):
-            blocker = patch.object(settings, attribute, side_effect=AssertionError('Native credential call'))
-            blocker.start()
-            self.addCleanup(blocker.stop)
-        network = patch.object(settings.urllib.request, 'build_opener', side_effect=AssertionError('Network call'))
-        network.start()
-        self.addCleanup(network.stop)
+        # Unkeyed settings must never open a credential store or contact a provider.
+        # Guard the imported vault boundary before any disk or native API access.
+        for target, attribute in ((settings, 'CredentialVault'), (settings.urllib.request, 'build_opener')):
+            guard = patch.object(target, attribute, side_effect=AssertionError(f'Unexpected {attribute} call'))
+            blocked = guard.start()
+            self.addCleanup(guard.stop)
+            self.addCleanup(blocked.assert_not_called)
 
     def save(self, adapter, **changes):
         current = adapter.config['providers'][0]
