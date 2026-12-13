@@ -7,19 +7,33 @@
   const Axx = root.Axx || (root.Axx = {});
   if (Axx.liveUiBridge) return;
 
+  // Palette values stay with interfaceTheme. These are combinations of
+  // existing material, geometry, type and timing settings, never avatar data.
+  function recipe(id, label, finish, theme, palette, surface, button, shape, fontFamily, radius, density, illumination, motion) {
+    return {id, label, finish, theme, palette, surface, button, shape, fontFamily, radius, density, illumination, motion};
+  }
   const RECIPES = [
-    { id: 'obsidian-liquid', label: 'Grafito', theme: 'dark', surface: 'smoked-glass', button: 'optical-glass', shape: 'squircle', accent: '#b0baf0', motion: 'spring' },
-    { id: 'visionos-crystal', label: 'Mineral', theme: 'dark', surface: 'crystal', button: 'crystal', shape: 'circle', accent: '#9bcaeb', motion: 'gentle' },
-    { id: 'omox-industrial', label: 'Taller', theme: 'dark', surface: 'obsidian', button: 'titanium', shape: 'hexagon', accent: '#d0c8a5', motion: 'snappy' },
-    { id: 'apple-minimal', label: 'Cerámica', theme: 'light', surface: 'frosted', button: 'frosted', shape: 'capsule', accent: '#505da3', motion: 'spring' },
-    { id: 'amethyst-prism', label: 'Ciruela', theme: 'dark', surface: 'smoked-glass', button: 'optical-glass', shape: 'organic', accent: '#c8b3c5', motion: 'spring' },
-    { id: 'performance-focus', label: 'Enfoque', theme: 'dark', surface: 'matte', button: 'outline', shape: 'squircle', accent: '#b7c3d3', motion: 'reduced' },
+    recipe('obsidian-liquid','Grafito','Vidrio humo','dark','indigo','smoked-glass','optical-glass','squircle','system','lg','comfortable',62,'spring'),
+    recipe('apple-minimal','Cerámica','Blanco satén','light','graphite','frosted','frosted','capsule','system','xl','comfortable',72,'spring'),
+    recipe('visionos-crystal','Mineral','Cristal azul','dark','blue','crystal','crystal','circle','rounded','lg','spacious',84,'gentle'),
+    recipe('linen','Lino','Papel cálido','light','sand','matte','outline','squircle','serif','sm','spacious',18,'gentle'),
+    recipe('omox-industrial','Taller','Titanio y oro','dark','amber','obsidian','titanium','hexagon','system','xs','compact',48,'snappy'),
+    recipe('camellia','Camelia','Porcelana rosa','light','rose','frosted','solid','organic','rounded','xl','spacious',58,'spring'),
+    recipe('amethyst-prism','Ciruela','Vidrio violeta','dark','plum','smoked-glass','optical-glass','organic','serif','xl','comfortable',66,'gentle'),
+    recipe('glacier','Glaciar','Hielo óptico','light','blue','crystal','optical-glass','circle','system','md','compact',88,'snappy'),
+    recipe('abyss','Abisal','Tinta marina','dark','ocean','optical-glass','crystal','capsule','system','md','comfortable',50,'gentle'),
+    recipe('clay','Arcilla','Terracota mate','light','coral','matte','solid','hexagon','serif','sm','comfortable',28,'snappy'),
+    recipe('performance-focus','Enfoque','Sin animación','dark','graphite','matte','outline','squircle','system','sm','compact',12,'reduced'),
+    recipe('lilac','Nube','Lavanda suave','light','lavender','frosted','crystal','capsule','rounded','lg','spacious',74,'gentle'),
   ];
+  function resolveRecipe(r) {
+    const colors = Axx.interfaceTheme?.presets?.find(p => p.id === r.palette)?.[r.theme];
+    return { ...r, accent: colors?.icons, background: colors?.background, ink: colors?.text };
+  }
 
   let labOverlay = null;
   let labPromise = null;
   let labPanelState = null;
-  let activeRecipeId = 'obsidian-liquid';
   let activeVisualView = '';
   const activeVisualTargets = new Map();
 
@@ -140,23 +154,80 @@
     return true;
   }
 
-  function applyRecipe(recipeId) {
-    const r = RECIPES.find((x) => x.id === recipeId) || RECIPES[0];
-    if (Axx.designLabPreview && Axx.prefs?.hasTransaction) {
-      // One history entry for the entire recipe. No legacy key changes before Apply.
-      Axx.prefs.set('materials', { ...Axx.prefs.get('materials'), surfaceMaterial: r.surface, buttonMaterial: r.button, buttonShape: r.shape });
-      Axx.prefs.set('appearance', { ...Axx.prefs.get('appearance'), theme: r.theme, accent: r.accent }, { recordHistory: false });
-      Axx.prefs.set('motion.preset', r.motion, { recordHistory: false });
-      return;
-    }
-    activeRecipeId = r.id;
-    Axx.prefs?.set?.('materials', { surfaceMaterial: r.surface, buttonMaterial: r.button, buttonShape: r.shape });
-    Axx.appearance?.set?.({ theme: r.theme, accent: r.accent });
-    Axx.motionStudio?.applyPreset?.(r.motion);
-    applyLiveSurfaceMaterial(r.surface, r.shape, r.accent);
-    document.querySelectorAll('[data-live-recipe]').forEach((b) => {
-      b.setAttribute('aria-pressed', String(b.dataset.liveRecipe === r.id));
+  function syncRecipes() {
+    const theme = Axx.interfaceTheme;
+    if (!theme || !Axx.prefs) return;
+    const mat = Axx.prefs.get('materials');
+    const bg = document.body.style.getPropertyValue('--surface');
+    const font = document.getElementById('axx-interface-font')?.value;
+    const active = RECIPES.find(r => {
+      const c = resolveRecipe(r);
+      return r.theme === theme.value && c.accent === theme.accent && c.background === bg &&
+        r.shape === mat.buttonShape && r.surface === mat.surfaceMaterial && r.button === mat.buttonMaterial &&
+        r.motion === Axx.prefs.get('motion.preset') && (Axx.designLabPreview || !font || r.fontFamily === font) &&
+        r.radius === document.documentElement.dataset.axxRadius && r.density === document.documentElement.dataset.axxDensity;
     });
+    for (const b of document.querySelectorAll('[data-live-recipe]')) {
+      const pressed = String(b.dataset.liveRecipe === active?.id);
+      if (b.getAttribute('aria-pressed') !== pressed) b.setAttribute('aria-pressed', pressed);
+    }
+  }
+
+  function recipeButton(r, compact = false) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = compact ? 'dl-recipe-item' : 'axx-chip';
+    b.dataset.liveRecipe = r.id;
+    b.dataset.sampleShape = r.shape;
+    b.setAttribute('aria-pressed', 'false');
+    b.title = r.label + ' · ' + r.finish + (r.theme === 'dark' ? ' · Oscuro' : ' · Claro');
+    b.setAttribute('aria-label', b.title);
+    for (const key of ['accent','background','ink']) b.style.setProperty('--recipe-' + key, r[key]);
+    const tile = document.createElement('i');
+    tile.className = 'axx-recipe-sample';
+    tile.setAttribute('aria-hidden', 'true');
+    const name = document.createElement('span');
+    name.textContent = r.label;
+    b.append(tile, name);
+    if (!compact) {
+      const finish = document.createElement('small');
+      finish.textContent = r.finish;
+      b.append(finish);
+    }
+    return b;
+  }
+
+  function applyRecipe(recipeId) {
+    const source = RECIPES.find(x => x.id === recipeId);
+    if (!source) return false;
+    const r = resolveRecipe(source);
+    if (!r.accent || !Axx.prefs) return false;
+    const preview = Axx.designLabPreview && Axx.prefs.hasTransaction;
+    const appearance = { theme: r.theme, accent: r.accent, density: r.density, radius: r.radius };
+    if (!preview && Axx.prefs.hasTransaction) return false;
+    const tx = preview ? null : Axx.prefs.beginTransaction();
+    try {
+      Axx.prefs.set('materials', { ...Axx.prefs.get('materials'), surfaceMaterial: r.surface, buttonMaterial: r.button, buttonShape: r.shape });
+      Axx.prefs.set('appearance', { ...Axx.prefs.get('appearance'), ...appearance, palette: r.palette, fontFamily: r.fontFamily, illumination: r.illumination }, { recordHistory: false });
+      Axx.prefs.set('motion.preset', r.motion, { recordHistory: false });
+      if (preview) return true;
+      Axx.prefs.commitTransaction(tx);
+    } catch (error) {
+      if (tx) Axx.prefs.cancelTransaction(tx);
+      Axx.companion?.toast?.('No se pudo guardar el estilo.');
+      return false;
+    }
+    Axx.interfaceTheme.commitPalette(r.palette, r.theme);
+    Axx.appearance.set(appearance);
+    const font = document.getElementById('axx-interface-font');
+    if (font) {
+      font.value = r.fontFamily;
+      font.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    Axx.motionStudio?.applyPreset?.(r.motion, { persist: false });
+    applyLiveSurfaceMaterial(r.surface, r.shape, r.accent);
+    syncRecipes();
+    return true;
   }
 
   function capturePanelState(panel) {
@@ -281,26 +352,26 @@
       const card = document.createElement('section');
       card.className = 'axx-live-studio-card';
       card.setAttribute('aria-label', 'Personalización visual');
-      const recipeBtns = RECIPES.map((r) =>
-        `<button type="button" class="axx-chip" data-live-recipe="${r.id}" aria-pressed="${r.id === activeRecipeId}">${r.label}</button>`
-      ).join('');
       card.innerHTML =
         '<div class="axx-live-studio-head">' +
           '<div>' +
-            '<h3>Design Lab</h3>' +
-            '<p>Elige una combinación o edita cada elemento.</p>' +
+            '<h3>Estilos de AXX</h3>' +
+            '<p>Elige un acabado o ajusta cada detalle en el editor.</p>' +
           '</div>' +
           '<button type="button" class="axx-chip axx-live-lab-cta">Abrir Design Lab</button>' +
         '</div>' +
-        `<div class="axx-live-recipe-row">${recipeBtns}</div>`;
+        '<div class="axx-live-recipe-row"></div>';
 
-      host.prepend(card);
+      const section = host.querySelector('[data-p7-section="interface"]');
+      (section || host).prepend(card);
       card.querySelector('.axx-live-lab-cta')?.addEventListener('click', openDesignLab);
-      card.querySelectorAll('[data-live-recipe]').forEach((b) => {
-        const recipe = RECIPES.find(item => item.id === b.dataset.liveRecipe);
-        b.style.setProperty('--recipe-accent', recipe.accent);
-        b.addEventListener('click', () => applyRecipe(b.dataset.liveRecipe));
-      });
+      const row = card.querySelector('.axx-live-recipe-row');
+      for (const source of RECIPES) {
+        const b = recipeButton(resolveRecipe(source));
+        b.addEventListener('click', () => applyRecipe(source.id));
+        row.append(b);
+      }
+      syncRecipes();
     }
   }
 
@@ -388,6 +459,8 @@
     injectPanelHeaderControls();
     injectEightWayResize();
     applyLiveSurfaceMaterial();
+    Axx.motionStudio?.applyPreset?.(Axx.prefs?.get('motion.preset') || 'spring', { persist: false });
+    syncRecipes();
     const companion = Axx.companion;
     if (companion && typeof companion.openFeature === 'function' && !companion.__axxVisualOpenHook) {
       const openFeature = companion.openFeature.bind(companion);
@@ -434,7 +507,7 @@
     }
   }
 
-  Axx.liveUiBridge = { openDesignLab, applyRecipe, applyLiveSurfaceMaterial, applySavedSurfaceStyles, getRecipes: () => RECIPES.map((recipe) => ({ ...recipe })) };
+  Axx.liveUiBridge = { openDesignLab, applyRecipe, applyLiveSurfaceMaterial, applySavedSurfaceStyles, recipeButton, syncRecipes, getRecipes: () => RECIPES.map(resolveRecipe) };
 
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

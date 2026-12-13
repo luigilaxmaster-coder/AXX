@@ -166,7 +166,7 @@
     record(data);
     const result = {};
     const domains = {
-      appearance: { theme: choice('light','dark'), accent: hex, density: choice('compact','comfortable','spacious'),
+      appearance: { theme: choice('light','dark'), palette: v => typeof v === 'string' && /^[a-z-]{1,32}$/.test(v), accent: hex, density: choice('compact','comfortable','spacious'),
         radius: choice('xs','sm','md','lg','xl','pill'), fontFamily, textScale: choice('normal','large'),
         illumination: range(0,100), opacity: range(40,100), motionLevel: choice('full','reduced'),
         materialLevel: choice('auto','off','flat','tint','glass','liquid') },

@@ -23,10 +23,22 @@
  const mix=(a,b,t)=>'#'+rgb(a).map((v,i)=>Math.round(v*(1-t)+rgb(b)[i]*t).toString(16).padStart(2,'0')).join('');
  const luminance=c=>rgb(c).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
  const bounded=(key,fallback,min,max)=>Number.isFinite(preferences[key])?Math.max(min,Math.min(max,preferences[key])):fallback;
- let materialRefreshQueued=false,previewAccent=null,previewThemeSnapshot=null;
+ let materialRefreshQueued=false,previewAccent=null,previewThemeSnapshot=null,previewColors=null;
+ function previewPalette(id,theme) {
+  const palette=PALETTES.find(p=>p.id===id);
+  previewColors=palette && valid.has(theme) ? {theme,colors:palette[theme]} : null;
+  customize();
+ }
+ function commitPalette(id,theme) {
+  const palette=PALETTES.find(p=>p.id===id);
+  if(!palette || !valid.has(theme))return;
+  preferences[theme]={...preferences[theme],...palette[theme]};
+  savePreferences();
+  refreshMaterials();
+ }
  function refreshMaterials(){if(materialRefreshQueued)return;materialRefreshQueued=true;const enqueue=window.requestAnimationFrame?window.requestAnimationFrame.bind(window):(fn)=>window.setTimeout(fn,0);enqueue(()=>{materialRefreshQueued=false;const manager=Axx.materials;if(manager)manager.setLevel(manager.globalLevel);});}
  function customize(){
-  const dark=current==='dark',p=preferences[current]||{},defaults=dark?PALETTES[0].dark:PALETTES[0].light;
+  const dark=current==='dark',p=previewColors?.theme===current?previewColors.colors:preferences[current]||{},defaults=dark?PALETTES[0].dark:PALETTES[0].light;
   const colors=Object.fromEntries(Object.entries(defaults).map(([k,v])=>[k,hex.test(p[k])?p[k]:v]));
   const body=document.body.style,accent=hex.test(previewAccent)?previewAccent:colors.icons,root=document.documentElement.style;
   for(const token of ['surface','surface-subtle','surface-raised','field','line','ink','secondary','quiet','accent','accent-fill','accent-soft','button','button-hover','danger','warning','success','shadow','scheme'])body.removeProperty('--'+token);
@@ -44,7 +56,11 @@
   const activePreset=PALETTES.find(p=>['background','text','icons'].every(k=>colors[k].toLowerCase()===p[current][k].toLowerCase()));
   document.querySelectorAll('.axx-color-presets [data-preset]').forEach(b=>{const preset=PALETTES.find(p=>p.id===b.dataset.preset);if(preset){b.style.setProperty('--palette-bg',preset[current].background);b.style.setProperty('--palette-text',preset[current].text);b.style.setProperty('--palette-accent',preset[current].icons);}b.setAttribute('aria-pressed',String(b.dataset.preset===activePreset?.id));});
   if(notice)notice.textContent=contrast<4.5?'Contraste bajo ('+contrast.toFixed(1)+':1). Cambia el color de texto o fondo para leer mejor.':iconContrast<3?'Los iconos tienen poco contraste ('+iconContrast.toFixed(1)+':1). Elige un color más visible sobre este fondo.':'Paleta guardada para el tema '+(dark?'oscuro':'claro')+'. El acento de los botones conserva texto legible.';
+  Axx.liveUiBridge?.syncRecipes?.();
   Axx.resident?.schedule();
+ }
+ function clearPaletteSelection(){
+  if(Axx.prefs?.get('appearance.palette'))Axx.prefs.set('appearance.palette','custom',{recordHistory:false});
  }
  function savePreferences(){try{localStorage.setItem(prefsKey,JSON.stringify(preferences));}catch{}customize();}
  function apply(theme,options={}){if(!valid.has(theme))return;current=theme;document.body.dataset.uiTheme=theme;
@@ -55,8 +71,12 @@
   document.querySelectorAll('.axx-theme-toggle').forEach(b=>{b.setAttribute('aria-label',theme==='light'?'Activar modo oscuro':'Activar modo claro');b.title=b.getAttribute('aria-label');b.setAttribute('aria-pressed',String(theme==='dark'));});
  }
  function previewAppearance(theme,accent){if(!previewThemeSnapshot)previewThemeSnapshot={theme:current};if(valid.has(theme))apply(theme,{persist:false});previewAccent=hex.test(accent||'')?accent:null;customize();}
- function cancelAppearancePreview(){if(!previewThemeSnapshot)return;const theme=previewThemeSnapshot.theme;previewAccent=null;previewThemeSnapshot=null;apply(theme,{persist:false});}
- function commitAppearance(theme,accent){if(valid.has(theme))apply(theme);if(hex.test(accent||'')){preferences[current]={...(preferences[current]||{}),icons:accent};}previewAccent=null;previewThemeSnapshot=null;if(hex.test(accent||''))savePreferences();else customize();}
+ function cancelAppearancePreview(){if(!previewThemeSnapshot)return;const theme=previewThemeSnapshot.theme;previewColors=null;previewAccent=null;previewThemeSnapshot=null;apply(theme,{persist:false});}
+ function commitAppearance(theme,accent){
+  if(previewColors?.theme===theme)preferences[theme]={...preferences[theme],...previewColors.colors};
+  const saveColors=Boolean(previewColors);
+  previewColors=null;
+  if(valid.has(theme))apply(theme);if(hex.test(accent||'')){preferences[current]={...(preferences[current]||{}),icons:accent};}previewAccent=null;previewThemeSnapshot=null;if(saveColors||hex.test(accent||''))savePreferences();else customize();}
  const icon='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg>';
  function toggle(){const b=document.createElement('button');b.type='button';b.className='axx-theme-toggle';b.innerHTML=icon;b.onclick=()=>apply(current==='light'?'dark':'light');return b;}
  const chat=document.querySelector('.chat20-head-actions');chat?.prepend(toggle());
@@ -67,11 +87,11 @@
  const widgets=document.createElement('fieldset');widgets.className='axx-widget-editor';widgets.innerHTML='<legend>Widgets y acciones rápidas</legend><p>Comparten los colores y la tipografía de esta interfaz.</p><label>Opacidad <output id="axx-widget-opacity-value"></output><input id="axx-widget-opacity" type="range" min="40" max="100" step="1"></label><label>Tamaño de respuesta <output id="axx-widget-size-value"></output><input id="axx-widget-size" type="range" min="75" max="125" step="5"></label><label>Duración de transición <output id="axx-widget-motion-value"></output><input id="axx-widget-motion" type="range" min="200" max="800" step="20"></label><button id="axx-widgets-reset" type="button">Restablecer widgets</button>';editor.append(widgets);
  for(const [id,k] of [['axx-widget-opacity','opacity'],['axx-widget-size','widgetSize'],['axx-widget-motion','motion']])document.getElementById(id).oninput=e=>{preferences[k]=Number(e.target.value);savePreferences();};
  document.getElementById('axx-widgets-reset').onclick=()=>{for(const k of ['opacity','widgetSize','motion'])delete preferences[k];savePreferences();};
- for(const k of ['background','text','icons'])document.getElementById('axx-color-'+k).oninput=e=>{preferences[current]={...preferences[current],[k]:e.target.value};savePreferences();refreshMaterials();};
+ for(const k of ['background','text','icons'])document.getElementById('axx-color-'+k).oninput=e=>{clearPaletteSelection();preferences[current]={...preferences[current],[k]:e.target.value};savePreferences();refreshMaterials();};
  for(const [id,k] of [['axx-interface-font','font'],['axx-interface-size','size']])document.getElementById(id).onchange=e=>{preferences[k]=e.target.value;savePreferences();};
- for(const palette of PALETTES){const b=document.createElement('button');b.type='button';b.className='axx-palette-preset';b.dataset.preset=palette.id;b.setAttribute('aria-label','Usar paleta '+palette.label+' en temas claro y oscuro');b.title=palette.label;b.innerHTML='<span class="axx-palette-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span class="axx-palette-name"></span>';b.querySelector('.axx-palette-name').textContent=palette.label;b.style.setProperty('--palette-bg',palette.light.background);b.style.setProperty('--palette-text',palette.light.text);b.style.setProperty('--palette-accent',palette.light.icons);b.onclick=()=>{preferences.light={...(preferences.light||{}),...palette.light};preferences.dark={...(preferences.dark||{}),...palette.dark};savePreferences();refreshMaterials();};editor.querySelector('.axx-color-presets').append(b);}
- document.getElementById('axx-theme-reset').onclick=()=>{delete preferences[current];delete preferences.font;delete preferences.size;savePreferences();};
+ for(const palette of PALETTES){const b=document.createElement('button');b.type='button';b.className='axx-palette-preset';b.dataset.preset=palette.id;b.setAttribute('aria-label','Usar paleta '+palette.label+' en temas claro y oscuro');b.title=palette.label;b.innerHTML='<span class="axx-palette-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span class="axx-palette-name"></span>';b.querySelector('.axx-palette-name').textContent=palette.label;b.style.setProperty('--palette-bg',palette.light.background);b.style.setProperty('--palette-text',palette.light.text);b.style.setProperty('--palette-accent',palette.light.icons);b.onclick=()=>{clearPaletteSelection();preferences.light={...(preferences.light||{}),...palette.light};preferences.dark={...(preferences.dark||{}),...palette.dark};savePreferences();refreshMaterials();};editor.querySelector('.axx-color-presets').append(b);}
+ document.getElementById('axx-theme-reset').onclick=()=>{clearPaletteSelection();delete preferences[current];delete preferences.font;delete preferences.size;savePreferences();};
  window.addEventListener('storage',e=>{if(e.key===key&&valid.has(e.newValue))apply(e.newValue);});
- Axx.interfaceTheme={apply,presets:PALETTES,previewAppearance,cancelAppearancePreview,commitAppearance,get value(){return current;},get accent(){return previewAccent||preferences[current]?.icons||PALETTES[0][current].icons;},get widgetScale(){return bounded('widgetSize',100,75,125)/100;},get motionDuration(){return bounded('motion',520,200,800);}};apply(current);
+ Axx.interfaceTheme={apply,previewPalette,commitPalette,presets:PALETTES,previewAppearance,cancelAppearancePreview,commitAppearance,get value(){return current;},get accent(){return previewAccent||preferences[current]?.icons||PALETTES[0][current].icons;},get widgetScale(){return bounded('widgetSize',100,75,125)/100;},get motionDuration(){return bounded('motion',520,200,800);}};apply(current);
  const help=document.querySelector('#view-help .help-copy');if(help){for(const p of help.children)if(p.textContent.startsWith('Datos:'))p.innerHTML='<strong>Datos:</strong> los chats, borradores y contexto de grupo se guardan localmente hasta 90 días. Las notas y demás herramientas conservan su almacenamiento habitual. Exporta las conversaciones que quieras guardar fuera de Axx.';}
 })(window.Axx);

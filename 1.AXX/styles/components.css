@@ -106,12 +106,50 @@
   }
   .axx-live-studio-head h3 { margin: 6px 0 2px; font-size: 16px; font-weight: 600; color: var(--axx-ink); }
   .axx-live-studio-head p { margin: 0; font-size: 12px; color: var(--axx-ink-soft); }
-  .axx-live-recipe-row .axx-chip::before {
-    content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--recipe-accent);
+  .axx-live-studio-card { min-width: 0; container-type: inline-size; }
+  .axx-live-studio-head { align-items: center; }
+  .axx-live-studio-head > div { flex: 1 1 180px; }
+  .axx-live-recipe-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 134px), 1fr));
+    gap: 7px;
   }
-  .axx-live-recipe-row .axx-chip[aria-pressed="true"] { background: var(--accent-soft); font-weight: 650; }
-  .axx-live-recipe-row { display: flex; flex-wrap: wrap; gap: 6px; }
-  .axx-live-recipe-row .axx-chip { min-height: 32px; padding: 4px 11px; font-size: 11.5px; }
+  .axx-recipe-sample {
+    --sample-radius: 30%;
+    position: relative;
+    display: block;
+    grid-row: 1 / span 2;
+    width: 34px;
+    aspect-ratio: 1;
+    border-radius: 11px;
+    color: var(--recipe-ink);
+    background: var(--recipe-background);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--recipe-ink) 10%, transparent);
+  }
+  .axx-recipe-sample::before, .axx-recipe-sample::after {
+    content: "";
+    position: absolute;
+    width: 50%;
+    height: 50%;
+    border-radius: var(--sample-radius);
+    background: currentColor;
+    inset: 15% auto auto 15%;
+    opacity: .72;
+  }
+  .axx-recipe-sample::after { inset: auto 15% 15% auto; opacity: 1; background: var(--recipe-accent); }
+  [data-sample-shape=circle] .axx-recipe-sample { --sample-radius: 50%; }
+  [data-sample-shape=capsule] .axx-recipe-sample { --sample-radius: 50px; }
+  [data-sample-shape=capsule] .axx-recipe-sample::before,
+  [data-sample-shape=capsule] .axx-recipe-sample::after { width: 60%; height: 33%; }
+  [data-sample-shape=organic] .axx-recipe-sample { --sample-radius: 60% 30% 60% 30%; }
+  [data-sample-shape=hexagon] .axx-recipe-sample::before,
+  [data-sample-shape=hexagon] .axx-recipe-sample::after { clip-path: polygon(50% 0, 94% 25%, 94% 75%, 50% 100%, 6% 75%, 6% 25%); }
+  @media (prefers-reduced-motion: no-preference) {
+    html:not([data-axx-motion=reduced]) body:not(.motion-reduced) .axx-recipe-sample::after {
+      transition: transform var(--axx-dur-base) var(--axx-ease-spring);
+    }
+    [data-live-recipe]:is(:hover,:focus-visible) .axx-recipe-sample::after { transform: translate(5%, 5%) scale(1.12); }
+  }
   .axx-panel-lab-btn, .axx-panel-max-btn { min-height: 30px; padding: 3px 10px; font-size: 11px; flex-shrink: 0; }
   #panel.axx-panel-maximized {
     left: 14px !important; top: 14px !important; width: calc(100vw - 28px) !important;

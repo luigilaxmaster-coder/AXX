@@ -127,7 +127,8 @@
 
     function previewAppearance(sourcePrefs = Axx.prefs.get(), appearanceValues = sourcePrefs.appearance || {}) {
       const values = { ...(sourcePrefs.appearance || {}), ...(appearanceValues || {}) };
-      const explicitAccent = values.accent !== basePrefs.appearance.accent && !compare;
+      const palette = !compare && values.palette !== basePrefs.appearance.palette ? values.palette : null;
+      const explicitAccent = !compare && (palette || values.accent !== basePrefs.appearance.accent);
       if (!baseAppearancePreviewing) Axx.appearance?.cancel?.();
       for (const [key, value] of rootStyleSnapshot) {
         if (value) root.document.documentElement.style.setProperty(key, value);
@@ -139,6 +140,7 @@
         density: values.density || baseAppearance.density || 'comfortable',
         radius: values.radius || baseAppearance.radius || 'md',
       });
+      if (palette) Axx.interfaceTheme?.previewPalette?.(palette, values.theme);
       const font = values.fontFamily;
       const fontMap = { system: '"Segoe UI Variable", "Segoe UI", system-ui, sans-serif', rounded: '"Trebuchet MS", "Segoe UI", sans-serif', serif: 'Georgia, serif' };
       if (fontMap[font]) root.document.documentElement.style.setProperty('--interface-font', fontMap[font]);
@@ -684,11 +686,7 @@
       const host = byId('dl-recipe-list'); host.replaceChildren();
       const recipes = Axx.liveUiBridge?.getRecipes?.() || [];
       for (const recipe of recipes) {
-        const button = root.document.createElement('button'); button.type = 'button'; button.className = 'dl-recipe-item';
-        const dot = root.document.createElement('i'); dot.className = 'dl-recipe-dot';
-        const text = root.document.createElement('span'); text.textContent = recipe.label;
-        dot.style.background = recipe.accent;
-        button.append(dot, text);
+        const button = Axx.liveUiBridge.recipeButton(recipe, true);
         button.addEventListener('click', () => {
           Axx.liveUiBridge.applyRecipe(recipe.id);
           redraw();
@@ -696,6 +694,7 @@
         });
         host.append(button);
       }
+      Axx.liveUiBridge?.syncRecipes?.();
     }
 
     function onPointerMove(event) {
@@ -764,6 +763,7 @@
       applySurface();
       applySavedComponents();
       renderInspector();
+      Axx.liveUiBridge?.syncRecipes?.();
     }
 
     function rollback() {
@@ -790,7 +790,7 @@
         const appearanceChanged = JSON.stringify(Axx.appearance?.get?.() || {}) !== JSON.stringify(baseAppearance);
         const committed = Axx.prefs.commitTransaction?.(transactionId);
         if (!committed) throw new Error('No se pudo confirmar la transacción de preferencias visuales.');
-        if (appearanceChanged) Axx.appearance?.commit?.();
+        if (appearanceChanged || draft.appearance?.palette !== basePrefs.appearance.palette) Axx.appearance?.commit?.();
         else if (baseAppearancePreviewing) Axx.appearance?.preview?.(baseAppearance);
         else Axx.appearance?.cancel?.();
         if (draft.appearance?.fontFamily) setExistingControl('axx-interface-font', draft.appearance.fontFamily, 'change');
@@ -799,6 +799,7 @@
         void Axx.icons?.setPack?.(draft.icons?.pack || 'axx', { persist: false }).catch?.(() => {});
         Axx.motionStudio?.applyPreset?.(draft.motion?.preset || 'spring', { persist: false });
         Axx.liveUiBridge?.applyLiveSurfaceMaterial?.(draft.materials?.surfaceMaterial, draft.materials?.buttonShape, Axx.interfaceTheme?.accent);
+        Axx.liveUiBridge?.syncRecipes?.();
         status('Cambios visuales guardados.');
         options.onClose?.({ applied: true });
         return true;
