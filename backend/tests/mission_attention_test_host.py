@@ -1,4 +1,5 @@
 """Private stdio-controlled loopback fixture; never starts the installed server."""
+import gc
 import hashlib
 import json
 import os
@@ -92,14 +93,21 @@ def main():
                 if len(line) > 4096:
                     incoming.put({'action': 'invalid'})
                     break
-                incoming.put(json.loads(line))
+                command = json.loads(line)
+                incoming.put(command)
+                if command.get('action') == 'stop':
+                    return
             incoming.put({'action': 'stop'})
-        threading.Thread(target=read_commands, daemon=True).start()
+        reader = threading.Thread(target=read_commands, daemon=True)
+        reader.start()
         deadline = time.monotonic() + 150
         while time.monotonic() < deadline:
             command = incoming.get(timeout=max(.1, deadline - time.monotonic()))
             action = command.get('action')
             if action == 'stop':
+                reader.join(2)
+                if reader.is_alive():
+                    raise RuntimeError('Control reader did not stop')
                 break
             if action == 'restart':
                 fixture.service.close()
@@ -116,6 +124,9 @@ def main():
             thread.join(3)
         if chats:
             chats.close()
+        # Release any short-lived SQLite cursor cycles before Windows removes
+        # the temporary profile. Explicit service closes still run in tearDown.
+        gc.collect()
         fixture.tearDown()
 
 
