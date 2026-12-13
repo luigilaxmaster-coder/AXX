@@ -3,15 +3,15 @@
   "branch": "codex/axx-graphics-evolution",
   "worktree": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution",
   "base_commit": "bf5ea1e6971c6f32ae9e535dedddafddce1c5e2a",
-  "head_commit": "121f27d",
-  "updated_at": "2026-12-12T08:27:47Z",
+  "head_commit": "cacf4c0d63cf05d57a13f688c6a6fb11a43422af",
+  "updated_at": "2026-12-13T02:57:26.003788+00:00",
   "d1_decision": "OPTION_A_AUTHORIZED_2026-12-11",
   "companion_gate": {
-    "status": "BLOCKED",
+    "status": "PASS",
     "command": "python scripts/validate_companion.py --output build/companion-validation.json",
-    "exit_code": 1,
-    "reason": "Final rerun on v0.24.2 exited 1 at the approved hash check for 1.AXX/scripts/chat-workspace.css before issuing a receipt; protected mobile/design-baseline.json remains unchanged.",
-    "matching_success_receipt": false
+    "exit_code": 0,
+    "reason": "Final input hashes verified for desktop 0.24.2 and Companion 0.2.34 / 55.",
+    "matching_success_receipt": true
   },
   "phases": {
     "F0": {
@@ -58,12 +58,10 @@
       "evidence": "docs/design-system/evidence/F7/GUI-F5-F14-20261211-172507.json"
     },
     "F8": {
-      "status": "BLOCKED_OWNER_CONFIRMATION_AND_TLS",
-      "proposed_version": "0.24.0",
-      "blockers": [
-        "Owner confirmation of version 0.24.0 & D-1 condition #8 capability-diff review of 47 dirty entries in codex/magic-pen-vie",
-        "Windows schannel SEC_E_UNTRUSTED_ROOT on git push to origin"
-      ]
+      "status": "SOURCE_REVIEWED",
+      "version": "0.24.2",
+      "review": "docs/design-system/evidence/F0/capability-review.md",
+      "push_verified": "cacf4c0"
     },
     "F9": {
       "status": "DONE",
@@ -104,51 +102,32 @@
       "surface_inventory": "docs/design-system/execution/surface-inventory.json",
       "qa": "docs/design-system/design-qa.md",
       "limitations": [
-        "Companion D-1 hash review",
-        "native acceptance",
-        "per-surface visual rubric"
+        "Historical Chromium run, superseded for edited surfaces by V4 through V7."
       ]
     }
   },
   "baseline_commit": "5f16d8885b2bde058bb532b25d0059152b9232fc",
-  "head_commit_at_review": "e584f1f86c3a42f88bee0d7d15165bc442020fc4",
-  "working_tree": "V3_BROWSER_VERIFIED; WINDOWS_BUILD_PASS; INSTALLATION_AND_COMPANION_BLOCKED",
+  "head_commit_at_review": "cacf4c0d63cf05d57a13f688c6a6fb11a43422af",
+  "working_tree": "V7_RECEIPTS",
   "current_phase": {
-    "id": "V3",
-    "status": "IMPLEMENTED_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE",
-    "baseline_commit": "2f2c6d9",
-    "candidate_source_revision": "a4e42b57b36b3e10cb648ff907ce4a7799d686f2",
-    "surface_count": 36,
-    "registered_view_count": 32,
-    "captured_state_count": 72,
-    "preview_host_only": 1,
-    "evidence": [
-      "docs/design-system/evidence/V3/after/final-dark-surfaces/manifest.json",
-      "docs/design-system/evidence/V3/after/final-light-surfaces/manifest.json",
-      "docs/design-system/evidence/V3/after/scroll-final/scroll-review.json",
-      "docs/design-system/evidence/F7/GUI-F5-F14-20261212-075802.json"
-    ],
-    "limitations": [
-      "Chromium harness only; native WebView2, installed-app, DPI, monitor, transparency and physical Companion acceptance remain not run.",
-      "Companion validation rerun exited 1 before issuing a receipt because the approved hash for 1.AXX/scripts/chat-workspace.css differs; the protected baseline remains unchanged.",
-      "The original worktree has 47 local edits; 46 differ from the candidate tree by hash or presence. The original tree remains untouched, and candidate installation is deferred to avoid omitting those edits.",
-      "Desktop 0.24.2 synchronized; Windows build passed at a4e42b5 and all artifact hashes matched the local build receipt. Branch codex/axx-graphics-evolution was pushed through 121f27d. Installation was not run: 46 original local entries are not represented exactly, and installed Axx 0.24.1 remains open. No Android release, main merge or publication performed."
-    ]
+    "id": "V7",
+    "status": "INSTALLED_VERIFIED",
+    "build": "cacf4c0d63cf05d57a13f688c6a6fb11a43422af",
+    "installed": true,
+    "pr": "https://github.com/luigilaxmaster-coder/AXX/pull/10",
+    "evidence": "docs/design-system/evidence/V7/native.json"
   },
-  "candidate_source_commit": "a4e42b57b36b3e10cb648ff907ce4a7799d686f2",
+  "candidate_source_commit": "cacf4c0d63cf05d57a13f688c6a6fb11a43422af",
   "windows_build": {
-    "status": "PASS_NOT_INSTALLED",
+    "status": "PASS",
     "version": "0.24.2",
-    "source_commit": "a4e42b57b36b3e10cb648ff907ce4a7799d686f2",
+    "source_commit": "cacf4c0d63cf05d57a13f688c6a6fb11a43422af",
     "source_tree_clean": true,
-    "receipt": "build/release-0.24.2/build-result.json",
-    "installer_bytes": 576046971,
-    "installer_sha256": "77C1D4DAF7DE43B7E32B10AABE03DD9A2DE17F4654A2ECFD1B57C00AE41F5B12",
-    "installed": false,
-    "blockers": [
-      "46 of 47 original local entries are not represented exactly in the candidate",
-      "Installed Axx 0.24.1 remains running; the user process was not closed"
-    ]
+    "receipt": "build/release-0.24.2-polish/build-result.json",
+    "installer_bytes": 576082679,
+    "installer_sha256": "A44202B4EA8FB638E2AEFEABE154652CAEE83959D9E5F542C0147B18DA817914",
+    "executable_sha256": "BC0C68A7126CA8D74522020C1F9A2502EEF61072F023F8439E4D59D1E5E79A42",
+    "installed": true
   },
   "recovery": {
     "status": "V0_RECOVERED",
@@ -173,14 +152,14 @@
     "delivery": "NOT_STARTED"
   },
   "d1_dirty_worktree_review": {
-    "status": "REVIEWED_DELIVERY_BLOCKED",
+    "status": "SOURCE_REVIEWED",
     "original_head": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
     "candidate_contains_original_head": true,
     "original_local_entries": 47,
     "exact_matches_in_candidate": 1,
     "not_exact_or_absent": 46,
-    "review": "Specialist audit confirms committed history is present, but local Notch/media/backend/native and Magic Pen VIE edits are not represented byte-for-byte in the candidate. Preserve the original tree; do not install or publish the candidate until integration is reviewed.",
-    "evidence": "docs/design-system/evidence/F0/dirty-worktree-audit-20261212.json"
+    "review": "The 47 original entries are protected. Hunk review found no unique production capability missing. The backend and v1 contract are unchanged relative to origin/main at bf5ea1e.",
+    "evidence": "docs/design-system/evidence/F0/capability-review.md"
   },
   "v_lots": {
     "V0": {
@@ -206,19 +185,46 @@
       "evidence": "docs/design-system/evidence/V3/after/final-dark-surfaces/manifest.json"
     },
     "V4": {
-      "status": "PENDING"
+      "status": "BROWSER_VERIFIED",
+      "commits": [
+        "0a216f5",
+        "59151af",
+        "d23207a"
+      ],
+      "evidence": [
+        "V4/settings",
+        "V4/studios",
+        "V5/verification/pen-toolbar.png"
+      ]
     },
     "V5": {
       "status": "IMPLEMENTED_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE",
-      "commit": "320b167",
-      "evidence": "docs/design-system/evidence/V5/review.json",
-      "existing_phase": "F15"
+      "commit": "d23207a",
+      "evidence": "docs/design-system/evidence/V5/verification",
+      "existing_phase": "F15",
+      "commits": [
+        "6de411a",
+        "39e47a8",
+        "d23207a"
+      ]
     },
     "V6": {
-      "status": "PENDING"
+      "status": "APK_VERIFIED",
+      "commits": [
+        "8c203bb",
+        "669e0e6"
+      ],
+      "evidence": "docs/design-system/evidence/V6/review.json",
+      "apk_sha256": "7D2A6235E5EBB28491CB9BE91B4130BE8685F26A08E7B213B47A997CFDA5B900",
+      "signer_sha256": "d1ae05895e7e8f43e8e7007028b3a27f84e802c309be13a4be04563e7c5361a8",
+      "hardware": "BLOCKED"
     },
     "V7": {
-      "status": "PENDING"
+      "status": "INSTALLED_VERIFIED",
+      "build": "cacf4c0d63cf05d57a13f688c6a6fb11a43422af",
+      "installed": true,
+      "pr": "https://github.com/luigilaxmaster-coder/AXX/pull/10",
+      "evidence": "docs/design-system/evidence/V7/native.json"
     }
   }
 }

@@ -162,6 +162,18 @@ Previous, next and seeking follow the selected session's capabilities. A Core Au
 
 ## Make it yours
 
+### Design Lab
+
+Open **Sistema y datos → Abrir Design Lab** or press `Ctrl + Alt + D`. Pick a surface on the left, then select a control in the center. The inspector shows whether you are editing **Global**, **Superficie** or **Elemento**. The preview uses the actual interface with its actions paused, so selecting the pen leaves desktop capture off.
+
+![AXX Design Lab with the surface library, live settings panel and appearance inspector](docs/design-system/evidence/V7/design-lab-dark.png)
+
+- To change the overall color, choose **Global → Color de acento**. Pick one of eleven swatches or enter a hex color. **Comparar** shows the saved design.
+- To change one control, select it and adjust the properties shown for that item. Restore an individual value to inherit the surface setting again.
+- Choose **Aplicar cambios** to keep the result or **Descartar** to return to the saved settings.
+
+### Character and Notch
+
 <p align="center"><img src="docs/images/showcase/v0.23.9/05-personalization.png" alt="Axx size presets, scale controls, compact dimensions and display selection" width="100%" /></p>
 
 | Setting | Controls |
@@ -208,13 +220,23 @@ Desktop-control access is scoped to the chosen chat and destination, with the do
 
 ## Android companion
 
-Current Android source: **0.2.15-companion, versionCode 36**. Android keeps its own version, signing identity, build, installation and physical acceptance. A Windows update does not imply a new Android installation or public APK release.
+Current Android source: **0.2.34-companion, versionCode 55**. Android keeps its own version, signing identity, build, installation and physical acceptance. A Windows update does not imply a new Android installation or public APK release.
 
 Pairing and each remote surface have separate authorization. Historical Samsung A21s checks do not certify every phone, screen size or later APK.
 
 [Pairing and build guide](docs/mobile/README.md) · [Compatibility protocol](docs/mobile/COMPATIBILITY-PROTOCOL.md) · [Physical acceptance records](docs/mobile/TRACKPAD-20261029.md)
 
-## What's new in 0.23.19
+## What's new in 0.24.2
+
+- [Design Lab](#design-lab) includes six starting styles, eleven accent palettes, light and dark themes and a searchable list of surfaces. Acts and Code Studio have distinct previews.
+- Settings keeps the current group visible while you scroll. Windows controls have keyboard focus indicators, and the panel can be resized from all four sides and corners.
+- The original avatar leans inward at the edges of the display and honors reduced motion. You can set an individual Notch color for each agent and restore its original color.
+
+<p align="center"><img src="docs/design-system/evidence/V7/settings-light.png" width="46%" alt="Windows settings in the light theme" /> <img src="docs/design-system/evidence/V7/magic-pen-dark.png" width="50%" alt="Magic Pen toolbar in the dark Design Lab preview" /></p>
+
+[Release notes](docs/releases/0.24.2.md) · [Windows verification](docs/design-system/design-qa.md) · [Capture hashes](docs/design-system/evidence/V7/native.json)
+
+### Earlier release 0.23.19
 
 **AXX Core** is now delivered and verified locally with no cloud accounts or extra hardware. Optional capabilities are grouped as **AXX Connect** (accounts and optional apps) and **AXX Devices** (phone, camera, microphone, models); a missing optional item never blocks the core.
 
@@ -240,7 +262,9 @@ Regression checks cover concurrent task/generation reads through the real servic
 
 ### About the images
 
-The gallery uses the original Axx character and current application components in isolated browser presentation scenes. UI labels are translated for this English documentation; project names, drafts and media metadata are examples. These images are not personal-session recordings or independent evidence of native execution.
+The 0.24.2 images above were captured from the installed Windows app in WebView2 at 125% scaling with an isolated profile. The other gallery images show earlier versions.
+
+The historical gallery uses the original Axx character and current application components in isolated browser presentation scenes. UI labels are translated for this English documentation; project names, drafts and media metadata are examples. These images are not personal-session recordings or independent evidence of native execution.
 
 [Image sources, reproduction and hashes](docs/images/showcase/v0.23.9/README.md) · [Historical media](docs/images/showcase/README.md)
 

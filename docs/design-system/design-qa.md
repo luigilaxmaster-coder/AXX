@@ -1,5 +1,29 @@
 # AXX Fluid Expressive — revisión de implementación
 
+## V7 · Windows 0.24.2
+
+El ejecutable instalado difiere solo en los tres bytes del marcador NSIS de Tauri respecto a la compilación de `cacf4c0`. El [registro de WebView2](evidence/V7/native.json) incluye las huellas de las capturas y del instalador. Los perfiles de prueba se mantuvieron fuera del repositorio.
+
+| Superficie | Comprobación |
+| --- | --- |
+| [Design Lab](evidence/V7/design-lab-dark.png) | 38 entradas en cada tema. Se verificaron el montaje de las vistas, la selección directa y la salida del editor. |
+| [Sistema y datos](evidence/V7/settings-light.png) | Navegación, color del estado activo, interruptores, desplazamiento, arrastre y ocho tiradores de tamaño. |
+| [Magic Pen](evidence/V7/magic-pen-dark.png) | La herramienta se seleccionó en el inspector sin iniciar una captura. La prueba de navegador comprueba contraste AA y transición de 0 s con movimiento reducido. |
+| Conversación y conexión de IA | Se abrieron en ambos temas en WebView2. La revisión visual no certifica cuentas externas. |
+| Menú radial y Notch | Se abrió el editor con Ctrl + Alt + D, se seleccionó Magic Pen y se comprobó que el chat del Notch conservaba un borrador al salir y volver. |
+| Avatar y Companion | El perfil de apariencia permaneció idéntico tras cerrar el editor. Se validó el contrato para Android 0.2.34, código 55. La actualización física sigue pendiente. |
+
+La prueba instalada generó 88 capturas en un monitor al 125 %. Los demás tamaños del navegador son escenarios de adaptación. En Ajustes se midieron 300 intervalos consecutivos por versión, tras tres series cortas de 99 intervalos con resultados variables. El registro recoge todas las muestras.
+
+| Versión | Mediana | p95 | Más de 25 ms | CPU en reposo | Memoria de procesos (MiB) | GPU 3D puntual |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.24.1 | 16.7 ms | 33.4 ms | 71/300 | 12.08 % | [1052.6, 901] | 7 |
+| 0.24.2 | 16.7 ms | 49.9 ms | 73/300 | 12.97 % | [1037.5, 896.9] | 4 |
+
+Las mediciones de reposo cubren unos diez segundos después del arranque. La CPU se normaliza por procesadores lógicos. La suma de memoria residente inicial y final por proceso puede contar páginas compartidas varias veces. La GPU representa una muestra de los motores 3D en porcentaje. Las cifras dependen de la carga local y no permiten garantizar una tasa sostenida.
+
+## Historial de revisiones anteriores
+
 **Último commit de implementación:** `a9a7ada`; **versión sincronizada/build:** `0.24.2` en `a4e42b5`; rama subida hasta `121f27d`. **Resultado general: BLOCKED para aceptación nativa/Companion, instalación y publicación.** Los checkpoints V1, V2, V3 y V5 quedan registrados; el resultado browser no equivale a una entrega instalada ni publicada.
 
 ## V3 — captura final y regresión integrada
