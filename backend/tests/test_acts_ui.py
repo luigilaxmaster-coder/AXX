@@ -24,8 +24,13 @@ FAKE_TAURI = """window.__TAURI__={core:{invoke:async(name,args)=>{
 }},event:{listen:async()=>()=>{}}};"""
 
 
+class RendererServer(http.server.ThreadingHTTPServer):
+    # Startup requests the renderer, styles and scripts in a single burst.
+    request_queue_size = 128
+
+
 def serve(handler):
-    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
+    server = RendererServer(('127.0.0.1', 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
@@ -41,7 +46,7 @@ def open_axx(browser, srv, web):
     page.expose_function('testBackend', request)
     page.add_init_script(FAKE_TAURI)
     page.goto(f'http://127.0.0.1:{web.server_port}/Axx.html')
-    page.wait_for_function('window.Axx?.acts && window.Axx?.codeStudio')
+    page.wait_for_function('window.Axx?.acts && window.Axx?.codeStudio', polling=100)
     return page
 
 
