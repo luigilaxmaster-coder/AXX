@@ -74,3 +74,66 @@
     z-index: 1 !important;
   }
 }
+
+/* Keep system settings in the same cascade as the native theme. Personal
+   overrides retain priority, including when the panel is mounted in the Lab. */
+@layer axx.base {
+  #panel #view-settings .p7-nav {
+    background: color-mix(in srgb, var(--ink) 5%, var(--surface)) !important;
+    gap: 2px !important;
+  }
+  #panel #view-settings .p7-nav button:not([data-palette]) {
+    background: transparent !important;
+    color: var(--secondary) !important;
+    box-shadow: none !important;
+    font-weight: 500 !important;
+  }
+  #panel #view-settings .p7-nav button:not([aria-current]):hover {
+    background: color-mix(in srgb, var(--ink) 6%, transparent) !important;
+    color: var(--ink) !important;
+  }
+  #panel #view-settings .p7-nav button[aria-current="location"] {
+    background: color-mix(in srgb, white 12%, var(--surface-raised)) !important;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 12%) !important;
+    color: var(--ink) !important;
+    font-weight: 650 !important;
+  }
+  #panel #view-settings .p7-nav button[aria-current="location"]::after {
+    inset-inline: 38% !important;
+    height: 2px !important;
+  }
+  @media (forced-colors: none) {
+    #panel #view-settings :is(#always-top, #autostart)[type="checkbox"] {
+      appearance: none !important;
+      display: grid;
+      align-items: center;
+      box-sizing: border-box;
+      width: 40px !important;
+      height: 24px !important;
+      padding: 3px !important;
+      border: none !important;
+      border-radius: var(--axx-radius-pill, 999px) !important;
+      background: color-mix(in srgb, var(--ink) 32%, var(--surface)) !important;
+      cursor: pointer;
+    }
+    #panel #view-settings :is(#always-top, #autostart):checked {
+      background: var(--accent-fill) !important;
+    }
+    #panel #view-settings :is(#always-top, #autostart)::before {
+      content: "";
+      width: 18px;
+      height: 18px;
+      background: white;
+      border-radius: 50%;
+      box-shadow: 0 1px 3px rgb(0 0 0 / 22%);
+    }
+    #panel #view-settings :is(#always-top, #autostart):checked::before { transform: translateX(16px); }
+    #panel #view-settings :is(#always-top, #autostart):focus-visible { outline: 2px solid var(--accent) !important; outline-offset: 3px; }
+    #panel #view-settings :is(#always-top, #autostart):disabled { opacity: .56; cursor: default; }
+    @media (prefers-reduced-motion: no-preference) {
+      #panel #view-settings :is(#always-top, #autostart)::before {
+        transition: transform var(--axx-dur-base) var(--axx-ease-spring);
+      }
+    }
+  }
+}
