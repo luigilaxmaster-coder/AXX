@@ -16,6 +16,9 @@
 
   /** Bundled default AXX Signature minimal set (zero CDN, zero full catalog at startup) */
   const BUNDLED = {
+    'axx:undo':      '<path d="m9 5-6 6 6 6M3 11h11a6 6 0 0 1 6 6v2"/>',
+    'axx:redo':      '<path d="m15 5 6 6-6 6M21 11H10a6 6 0 0 0-6 6v2"/>',
+    'axx:close':     '<path d="m6 6 12 12M18 6 6 18"/>',
     'axx:chat':      '<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H5l-2 2v-7.5a8.5 8.5 0 1 1 18-3Z"/>',
     'axx:magicpen':  '<path d="m12 3 2.5 5.5L20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5Z"/>',
     'axx:code':      '<path d="m8 9-4 3 4 3m8-6 4 3-4 3m-3-9-2 12"/>',

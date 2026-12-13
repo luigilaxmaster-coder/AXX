@@ -382,7 +382,22 @@
           surfaces.append(button);
         }
       }
-      if (!query) surfaces.querySelector('[aria-current="page"]')?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+      if (!query) {
+        const current = surfaces.querySelector('[aria-current="page"]');
+        current?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+        // Land on a complete row when opening a section deep in the library.
+        if (current && surfaces.scrollTop > 0) {
+          const top = surfaces.getBoundingClientRect().top;
+          for (const row of surfaces.children) {
+            const rect = row.getBoundingClientRect();
+            if (rect.bottom <= top) continue;
+            if (rect.top < top && row !== current) {
+              surfaces.scrollTop += rect.bottom - top;
+            }
+            break;
+          }
+        }
+      }
       if (!groups.size) surfaces.textContent = 'Sin coincidencias';
     }
 
@@ -817,6 +832,9 @@
         applySurface(); applySavedComponents();
         byId('dl-selection-hint').textContent = compare ? 'Comparación · valores guardados' : 'Vista real · acciones pausadas mientras editas';
       });
+      for (const action of ['undo', 'redo', 'close']) {
+        byId('dl-' + action).innerHTML = Axx.icons.renderSvg('axx:' + action, 18);
+      }
       byId('dl-undo').addEventListener('click', () => { Axx.prefs.undo(); redraw(); status('Se deshizo el último cambio visual.'); });
       byId('dl-redo').addEventListener('click', () => { Axx.prefs.redo(); redraw(); status('Se rehizo el cambio visual.'); });
       byId('dl-filter').addEventListener('input', renderSurfaces);

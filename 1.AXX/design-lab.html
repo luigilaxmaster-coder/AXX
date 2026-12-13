@@ -18,7 +18,7 @@
       position: fixed; inset: 0; z-index: 2147480000;
       display: grid; place-items: center; padding: 20px;
       color: var(--dl-ink); font: 13px/1.45 var(--axx-font, "Segoe UI", system-ui, sans-serif);
-      background: rgb(8 12 12 / .56); backdrop-filter: blur(12px) saturate(108%);
+      background: color-mix(in srgb, var(--dl-surface) 34%, rgb(0 0 0 / .52)); backdrop-filter: blur(12px) saturate(108%);
     }
     #axx-design-lab-modal[hidden] { display: none !important; }
     #axx-design-lab-modal *, #axx-design-lab-modal *::before, #axx-design-lab-modal *::after { box-sizing: border-box; }
@@ -27,7 +27,7 @@
     .dl-shell { width: min(1500px, 100%); height: min(940px, 100%); min-height: 0; display: grid; grid-template-rows: 58px minmax(0,1fr); overflow: hidden; border: 1px solid var(--dl-line); border-radius: 26px; background: var(--dl-surface); box-shadow: var(--shadow, var(--axx-shadow-ambient, 0 24px 72px #0008)); }
     .dl-topbar { display: flex; align-items: center; gap: 14px; padding: 0 20px; background: var(--dl-surface); border-bottom: 1px solid var(--dl-line); }
     .dl-brand { display: grid; gap: 1px; min-width: 170px; }
-    .dl-brand strong { font-size: 13px; font-weight: 620; letter-spacing: -.015em; }
+    .dl-brand strong { font-size: 14px; font-weight: 620; letter-spacing: -.015em; }
     .dl-brand small, .dl-status { color: var(--dl-muted); font-size: 11px; }
     .dl-top-spacer { flex: 1; }
     .dl-toolbar { display: flex; align-items: center; gap: 5px; }
@@ -35,7 +35,10 @@
     .dl-icon-button:hover, .dl-tool-button:hover { background: color-mix(in srgb, var(--dl-ink) 7%, transparent); color: var(--dl-ink); }
     .dl-icon-button:active, .dl-tool-button:active { transform: scale(.96); }
     .dl-icon-button:focus-visible, .dl-tool-button:focus-visible, #axx-design-lab-modal :is(input,select,textarea):focus-visible { outline: 2px solid var(--dl-accent); outline-offset: 2px; }
-    .dl-icon-button svg { width: 17px; height: 17px; display: block; }
+    #axx-design-lab-modal .dl-icon-button { display: grid; place-items: center; padding: 0; border-radius: 50%; }
+    .dl-icon-button svg { width: 18px; height: 18px; pointer-events: none; }
+    #axx-design-lab-modal #dl-close { margin-inline-start: 6px; background: var(--dl-canvas); }
+    #axx-design-lab-modal #dl-close:hover { background: var(--button); }
     .dl-workbench { display: grid; grid-template-columns: 228px minmax(320px,1fr) 310px; min-height: 0; }
     .dl-rail, .dl-inspector { min-width: 0; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--dl-line) transparent; background: var(--dl-surface); }
     .dl-rail { padding: 19px 13px; border-right: 1px solid var(--dl-line); }
@@ -66,8 +69,9 @@
     .dl-inspector-title { margin: 1px 0 4px; font-size: 17px; font-weight: 580; letter-spacing: -.025em; }
     .dl-inspector-subtitle { margin: 0 0 17px; color: var(--dl-muted); font-size: 11px; }
     .dl-scope-tabs { display: grid; grid-template-columns: repeat(3,1fr); padding: 3px; margin-bottom: 18px; border-radius: 12px; background: var(--dl-canvas); }
-    .dl-scope-tabs button { min-height: 32px; border: 0; border-radius: 9px; background: transparent; color: var(--dl-muted); font-size: 11px; cursor: pointer; }
-    .dl-scope-tabs button[aria-pressed="true"] { background: var(--dl-raised); color: var(--dl-ink); box-shadow: 0 1px 2px #0002; }
+    #axx-design-lab-modal .dl-scope-tabs button { min-width: 0; min-height: 34px; padding: 4px; border: 0; border-radius: 9px; background: transparent; color: var(--dl-muted); font-size: 12px; cursor: pointer; }
+    #axx-design-lab-modal .dl-scope-tabs button:hover { color: var(--dl-ink); }
+    #axx-design-lab-modal .dl-scope-tabs button[aria-pressed="true"] { font-weight: 620; background: color-mix(in srgb, white 12%, var(--dl-raised)); color: var(--dl-ink); box-shadow: 0 1px 2px #0002; }
     .dl-controls { display: grid; gap: 14px; padding-bottom: 88px; }
     .dl-control { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 7px 12px; color: var(--dl-muted); font-size: 11px; }
     .dl-control > :is(select,input[type="range"],input[type="color"]) { grid-column: 1 / -1; width: 100%; }
@@ -78,10 +82,12 @@
     #axx-design-lab-modal .dl-color input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
     #axx-design-lab-modal .dl-color input[type="color"]::-webkit-color-swatch { border: none; border-radius: 9px; }
     #axx-design-lab-modal .dl-color input[type="text"] { grid-column: 2 / -1; grid-row: 2; width: 94px; height: 34px; border-radius: 9px; border: 0; color: var(--dl-ink); background: var(--button); padding-inline: 10px; font-variant-numeric: tabular-nums; }
-    .dl-colors { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; }
+    .dl-colors { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(11, minmax(24px, 1fr)); }
     .dl-inspector { container-type: inline-size; }
     @container (max-width: 263px) {
-      .dl-colors { display: grid; grid-template-columns: repeat(6, minmax(24px,1fr)); }
+      .dl-colors { grid-template-columns: repeat(12, minmax(0,1fr)); row-gap: 3px; }
+      .dl-colors button { grid-column: span 2; }
+      .dl-colors button:nth-child(7):nth-last-child(5) { grid-column: 2 / span 2; }
     }
     #axx-design-lab-modal .dl-colors button { display: grid; place-items: center; padding: 0; min-width: 24px; min-height: 28px; border: 0; background: transparent; cursor: pointer; }
     .dl-colors button::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--swatch); }
@@ -113,7 +119,7 @@
     #axx-design-lab-modal .dl-control .dl-reset:disabled { opacity: 1; }
     #axx-design-lab-modal .dl-section-heading { margin: 4px 0; }
     #axx-design-lab-modal .dl-log { font-size: 12px; }
-    #axx-design-lab-modal .dl-surface-list { margin-top: 8px; max-height: min(46vh, 480px); overflow-y: auto; scrollbar-width: thin; }
+    #axx-design-lab-modal .dl-surface-list { margin-top: 13px; scroll-padding-block: 6px; max-height: min(46vh, 480px); overflow-y: auto; scrollbar-width: thin; }
     #axx-design-lab-modal .dl-rail .dl-section { min-width: 0; }
     #axx-design-lab-modal .dl-library-tools textarea { min-width: 0; width: 100%; border: 0; border-radius: 10px; color: var(--dl-ink); background: var(--field); padding: 8px; }
     @media (min-width: 821px) {
