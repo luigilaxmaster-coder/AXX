@@ -2,10 +2,19 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict'),{createRequire}=require('node:module');
 const {chromium}=(()=>{try{return require('playwright');}catch(error){if(error.code!=='MODULE_NOT_FOUND')throw error;return createRequire(path.join(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/package.json'))('playwright');}})();
 const root=path.resolve(__dirname,'..'),out=path.join(root,'build/notch-docking-0.23.9');fs.mkdirSync(out,{recursive:true});
-const server=http.createServer((req,res)=>{const url=req.url.split('?')[0],file=url.startsWith('/scripts/')?require('../1.AXX/scripts/test-static-assets.cjs').scriptPath(url):path.join(root,'1.AXX/Axx.html');if(!fs.existsSync(file)){res.writeHead(404).end();return;}res.setHeader('Content-Type',/\.m?js$/.test(file)?'application/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(fs.readFileSync(file));});
+const { rendererPath } = require('../1.AXX/scripts/test-static-assets.cjs');
+const server = http.createServer((req, res) => {
+  let file;
+  try { file = rendererPath(req.url === '/' ? '/Axx.html' : req.url); }
+  catch { res.writeHead(400).end(); return; }
+  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404).end(); return; }
+  const mime = { '.js': 'application/javascript', '.mjs': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+  res.setHeader('Content-Type', mime[path.extname(file)] || 'application/octet-stream');
+  res.end(fs.readFileSync(file));
+});
 const receipt={result:'FAIL',checks:[]};let browser;
 (async()=>{try{
- await new Promise(r=>server.listen(0,'127.0.0.1',r));browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:1200,height:800}});page.setDefaultTimeout(10000);
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));browser=await chromium.launch({headless:true,executablePath:process.env.AXX_TEST_CHROMIUM||undefined});const page=await browser.newPage({viewport:{width:1200,height:800}});page.setDefaultTimeout(10000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>r.request().url().startsWith(`http://127.0.0.1:${server.address().port}`)?r.continue():r.abort());
  async function prepare(){await page.goto(`http://127.0.0.1:${server.address().port}`);await page.waitForFunction(()=>Axx.notch&&Axx.app?.renderer);await page.evaluate(()=>{
   window.calls=[];Axx.nativeInvoke=async(cmd,args)=>cmd==='desktop_layout'?{...args,displayId:'fixture'}:null;
