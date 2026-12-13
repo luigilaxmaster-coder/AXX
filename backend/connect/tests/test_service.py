@@ -441,6 +441,14 @@ class ConnectServiceTests(unittest.TestCase):
         self.service.ui_claim(['axx.ui.local'])
         for n in range(3):
             self.service.execute(self.body(op=f'history-{n}'))
+        # A worker may still read its own task while retrying admission. Finish
+        # the history fixture before measuring reads from a single UI poll.
+        for n in range(3):
+            operation_id = f'history-{n}'
+            worker = self.service.workers[operation_id]
+            worker.join(timeout=10)
+            self.assertFalse(worker.is_alive(), operation_id)
+            self.assertEqual(self.service.get_task(operation_id)['state'], 'succeeded')
         done = self.service.execute(self.body('axx.ui.local', {'action': 'time'}, 'ui-done'))
         task = self.service.ui_claim()['tasks'][0]
         self.service.ui_complete({'operation_id': 'ui-done', 'claim_id': task['claim_id'], 'state': 'succeeded',
