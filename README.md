@@ -164,6 +164,10 @@ Previous, next and seeking follow the selected session's capabilities. A Core Au
 
 ### Design Lab
 
+Go to **Personalizar AXX → Interfaz** for twelve one-click styles. Each combines a palette, surface treatment, button shape, typeface, spacing, lighting and motion. **Lino** uses warm paper and serif type, **Abisal** uses deep blue glass, and **Enfoque** removes animation. Your character keeps its own settings. To preview a style before applying it, use Design Lab.
+
+With a tab focused, use **Page Up** and **Page Down** to scroll. **Home** and **End** reach the first and last controls.
+
 Open **Sistema y datos → Abrir Design Lab** or press `Ctrl + Alt + D`. Pick a surface on the left, then select a control in the center. The inspector shows whether you are editing **Global**, **Superficie** or **Elemento**. The preview uses the actual interface with its actions paused, so selecting the pen leaves desktop capture off.
 
 ![AXX Design Lab with the surface library, live settings panel and appearance inspector](docs/design-system/evidence/V7/design-lab-dark.png)
@@ -228,7 +232,7 @@ Pairing and each remote surface have separate authorization. Historical Samsung 
 
 ## What's new in 0.24.3
 
-- [Design Lab](#design-lab) includes six starting styles, eleven accent palettes, light and dark themes and a searchable list of surfaces. Acts and Code Studio have distinct previews.
+- [Design Lab](#design-lab) includes twelve starting styles, eleven accent palettes, light and dark themes and a searchable list of surfaces. Acts and Code Studio have distinct previews.
 - Settings keeps the current group visible while you scroll. Windows controls have keyboard focus indicators, and the panel can be resized from all four sides and corners.
 - The original avatar leans inward at the edges of the display and honors reduced motion. You can set an individual Notch color for each agent and restore its original color.
 

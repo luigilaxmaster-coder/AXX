@@ -71,3 +71,7 @@ python scripts/validate_companion.py --output build/companion-validation.json
 ```
 
 Use `AXX_GRAPHICS_EVIDENCE` to isolate new captures. Keep private profiles and upgrade backups outside version control. Report missing device or native evidence explicitly.
+
+### Personalization regression
+
+Use Axx.liveUiBridge.getRecipes and recipeButton for the twelve shared styles. Do not duplicate the catalog in the inspector. Preserve each existing recipe ID and derive the selection indicator from the applied values. Check the opposite theme and the original avatar after saving. Run python scripts/verify-personalization.py and python scripts/verify-design-lab-editing.py. On Windows switch between Interfaz and Movimiento after scrolling to the bottom and verify that the newly selected tab begins at the top.
