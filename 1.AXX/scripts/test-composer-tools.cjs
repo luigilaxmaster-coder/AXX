@@ -20,7 +20,14 @@ const PROMPT = 'AXX, muéstrame el estado actual de CPU y memoria RAM.';
       const call = (name, args) => ({ role: 'assistant', content: '', tool_calls: [{ id: 'call_1', type: 'function', function: { name, arguments: typeof args === 'string' ? args : JSON.stringify(args) } }] });
       let message = { role: 'assistant', content: 'Respuesta sin herramienta.' };
       if (/ESPERA/.test(user)) await new Promise(r => setTimeout(r, 4000));
-      if (body.tools?.length) {
+      // A provider receives the receipt after its first call. End that turn
+      // without requesting the same operation again or inventing a CPU value.
+      if (body.messages?.at(-1)?.role === 'tool') {
+        const receipt = JSON.parse(body.messages.at(-1).content);
+        message.content = receipt.state === 'succeeded' && receipt.postconditions_passed === true
+          ? 'Consulta completada. Referencia ' + receipt.operation_id
+          : 'Consulta sin confirmar.';
+      } else if (body.tools?.length) {
         if (/ESQUEMA/.test(user)) message = call('axx_system_telemetry', { type: 'object', properties: {} });
         else if (/INVALIDO/.test(user)) message = call('axx_artifact_write', { path: 'sin-contenido.txt' });
         else if (/DESCONOCIDA/.test(user)) message = call('axx_shell_powershell', { script: 'Get-Date' });
@@ -41,14 +48,18 @@ const PROMPT = 'AXX, muéstrame el estado actual de CPU y memoria RAM.';
     providers: real ? [provider('ollama-local', model, ['text', 'tools'])] : [provider('mock-tools', model, ['text', 'tools']), provider('mock-notools', 'mock-notools-model', ['text'])] }));
   const ready = path.join(tmp, 'ready.json');
   const backend = spawn('python', ['-B', '-m', 'backend.server', '--port', '0', '--config', path.join(tmp, 'providers.json'), '--state', path.join(tmp, 'state.db'), '--data-dir', tmp, '--ready-file', ready],
-    { cwd: root, windowsHide: true, env: { ...process.env, AXX_HOST_TOKEN: TOKEN, AXX_HOST_INSTANCE: 'composer-test', PYTHONDONTWRITEBYTECODE: '1', no_proxy: '127.0.0.1', NO_PROXY: '127.0.0.1' }, stdio: ['ignore', 'ignore', 'pipe'] });
+    { cwd: root, windowsHide: true, env: { ...process.env, LOCALAPPDATA: tmp, APPDATA: tmp, AXX_HOST_TOKEN: TOKEN, AXX_HOST_INSTANCE: 'composer-test', PYTHONDONTWRITEBYTECODE: '1', no_proxy: '127.0.0.1', NO_PROXY: '127.0.0.1' }, stdio: ['ignore', 'ignore', 'pipe'] });
   let stderr = ''; backend.stderr.on('data', d => stderr += d);
   let port; for (let i = 0; i < 160 && !port; i++) { try { port = JSON.parse(fs.readFileSync(ready, 'utf8')).port; } catch { await new Promise(r => setTimeout(r, 250)); } }
   assert(port, 'backend did not start: ' + stderr.slice(-600));
   const web = http.createServer((req, res) => {
-    const url = req.url.split('?')[0], file = url.startsWith('/scripts/') ? require('./test-static-assets.cjs').scriptPath(url) : path.join(__dirname, '../Axx.html');
-    if (!fs.existsSync(file)) { res.statusCode = 404; return res.end(); }
-    res.setHeader('Content-Type', file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'); res.end(fs.readFileSync(file));
+    let file;
+    try { file = require('./test-static-assets.cjs').rendererPath(req.url === '/' ? '/Axx.html' : req.url); }
+    catch { res.writeHead(400); return res.end(); }
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end(); }
+    const mime = { '.js': 'application/javascript', '.mjs': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+    res.setHeader('Content-Type', mime[path.extname(file)] || 'application/octet-stream');
+    res.end(fs.readFileSync(file));
   });
   await new Promise(r => web.listen(0, '127.0.0.1', r));
   const browser = await chromium.launch({ headless: true, executablePath: process.env.AXX_TEST_CHROMIUM || undefined });
@@ -98,19 +109,26 @@ const PROMPT = 'AXX, muéstrame el estado actual de CPU y memoria RAM.';
     assert.equal(a.op?.command_id, 'axx.system.telemetry', 'telemetry capability invoked: ' + JSON.stringify(a));
     assert.equal(a.op.state, 'succeeded'); assert.equal(a.op.postconditions_passed, true);
     assert.equal(a.op.origin ?? 'axx-provider', 'axx-provider');
-    assert.match(a.text, /Acción verificada en Axx/); assert.doesNotMatch(a.text, /CPU:|RAM:|memory_/, 'tool output is not copied into the chat history sent to providers: ' + a.text);
+    if (real) assert.match(a.text, /Acción verificada en Axx/);
+    else {
+      assert.equal(a.text, 'Consulta completada. Referencia ' + a.op.operation_id);
+      assert.equal(seen.length, 2, 'one tool request followed by one receipt');
+      assert.equal((await operationsOnDisk()).length, 1, 'the continuation cannot execute the same request twice');
+    }
+    assert.doesNotMatch(a.text, /CPU:|RAM:|memory_/, 'tool output is not copied into the chat history sent to providers: ' + a.text);
     const card = await page.locator('#cw-operation').innerText();
     assert.match(card, /CPU: (\d+(?:\.\d+)? %|no disponible)/, 'the receipt card shows the real data: ' + card); assert.match(card, /RAM: [\d.]+ GB en uso de [\d.]+ GB/);
     const stored = (await operationsOnDisk()).find(o => o.operation_id === a.op.operation_id);
     assert.equal(stored?.state, 'succeeded', 'receipt persisted in the journal'); assert.equal(stored.postconditions_passed, true);
     assert.equal(typeof stored.output.memory_used_mb, 'number'); assert(stored.output.memory_total_mb >= stored.output.memory_used_mb);
-    if (!real) { assert(seen.at(-1).tools.includes('axx_system_telemetry') && !seen.at(-1).tools.includes('axx_shell_powershell')); assert(seen.at(-1).system.some(s => /axx_system_telemetry/.test(s)), 'guidance sent'); }
+    if (!real) { assert(seen[0].tools.includes('axx_system_telemetry') && !seen[0].tools.includes('axx_shell_powershell')); assert(seen[0].system.some(s => /axx_system_telemetry/.test(s)), 'guidance sent'); }
     assert.deepEqual(planner(), [], 'the planner was not involved');
     ok('composer natural request -> telemetry receipt', { operation_id: a.op.operation_id, chat_text: a.text, card });
 
     if (!real) {
       // B. action-like wording (verbs the local grammar claims) must reach the chat tools, not the planner.
-      const b = await send('Usa la función axx_system_telemetry sin parámetros. Llama exactamente una vez con {}.'); // the phase-5 prompt the planner used to swallow assert.equal(b.op?.command_id, 'axx.system.telemetry'); assert.equal(b.op.postconditions_passed, true);
+      const b = await send('Usa la función axx_system_telemetry sin parámetros. Llama exactamente una vez con {}.'); // the phase-5 prompt the planner used to swallow
+      assert.equal(b.op?.command_id, 'axx.system.telemetry'); assert.equal(b.op.postconditions_passed, true);
       assert.doesNotMatch(b.planner, /waiting_capacity|learned/); ok('action-like verbs reach chat tools');
       // C. schema echoed as arguments of a parameterless tool is executed with {}; broken JSON is rejected.
       const c1 = await send('ESQUEMA CPU'); assert.equal(c1.op?.command_id, 'axx.system.telemetry', JSON.stringify(c1)); assert.deepEqual(c1.op.inputs, {}); ok('schema-echo arguments ignored for parameterless tool');
@@ -144,6 +162,6 @@ const PROMPT = 'AXX, muéstrame el estado actual de CPU y memoria RAM.';
     assert.deepEqual(pageErrors, []);
     console.log(JSON.stringify({ result: 'PASS', mode: real ? 'real-ollama:' + model : 'scripted-provider', checks: checks.length, detail: checks }, null, 1));
   } catch (e) {
-    console.error(e && e.stack || e); console.error(JSON.stringify({ checks, backendErrors, seen: seen.slice(-3), stderr: stderr.slice(-800) }, null, 1)); process.exitCode = 1;
+    console.error(e && e.stack || e); console.error(JSON.stringify({ checks, backendErrors, seen: seen.slice(-3).map(({tools}) => ({tools})), stderr: stderr.slice(-800) }, null, 1)); process.exitCode = 1;
   } finally { await browser.close(); web.close(); mock.close(); backend.kill(); }
 })();

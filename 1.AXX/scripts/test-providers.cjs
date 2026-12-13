@@ -3,8 +3,13 @@ const {requirePlaywright}=require('./test-browser-runtime.cjs');
 const {chromium}=requirePlaywright();
 (async()=>{
   const server=http.createServer((req,res)=>{
-    const file=req.url.startsWith('/scripts/')?require('./test-static-assets.cjs').scriptPath(req.url):path.join(__dirname,'../Axx.html');
-    res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':'text/html');res.end(fs.readFileSync(file));
+    let file;
+    try { file = require('./test-static-assets.cjs').rendererPath(req.url === '/' ? '/Axx.html' : req.url); }
+    catch { res.writeHead(400); return res.end(); }
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end(); }
+    const mime = { '.js': 'application/javascript', '.mjs': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+    res.setHeader('Content-Type', mime[path.extname(file)] || 'application/octet-stream');
+    res.end(fs.readFileSync(file));
   });
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   const browser=await chromium.launch({headless:true,executablePath:process.env.AXX_TEST_CHROMIUM});
