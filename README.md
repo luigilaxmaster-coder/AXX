@@ -4,17 +4,17 @@
 <p align="center"><img src="docs/images/showcase/v0.23.9/01-hero.png" alt="The original Axx character and current notch, presented on a dark editorial canvas" width="100%" /></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Source%20Version-v0.24.2-informational?style=flat-square" alt="Source version 0.24.2" />
+  <img src="https://img.shields.io/badge/Source%20Version-v0.24.3-informational?style=flat-square" alt="Source version 0.24.3" />
   <img src="https://img.shields.io/badge/Windows-x64-242b38?style=flat-square" alt="Windows x64" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-36b8a5?style=flat-square" alt="MIT license for original Axx source" /></a><br />
-  <a href="docs/releases/0.24.2.md">Release notes</a> · <a href="https://github.com/luigilaxmaster-coder/AXX/actions/workflows/version-consistency.yml">Build checks</a> · <a href="docs/COMMAND-TRAINING.md">Hands-on scenarios</a>
+  <a href="docs/releases/0.24.3.md">Release notes</a> · <a href="https://github.com/luigilaxmaster-coder/AXX/actions/workflows/version-consistency.yml">Build checks</a> · <a href="docs/COMMAND-TRAINING.md">Hands-on scenarios</a>
 </p>
 
 <p align="center"><a href="#download-axx-for-windows">Download</a> · <a href="#get-started">Get started</a> · <a href="#one-companion-two-presentations">The notch</a> · <a href="#continue-your-coding-conversations">Coding agents</a> · <a href="#the-complete-feature-map">All features</a> · <a href="#make-it-yours">Personalization</a> · <a href="#android-companion">Android</a> · <a href="#development">Development</a></p>
 
 Talk, write, capture context and review actions through a 3D character or a compact notch. Axx brings together conversations, desktop tools, system media and coding projects while keeping the selected provider and execution permissions explicit.
 
-> **Axx is under active development.** Source is **v0.24.2**; the published Windows installer is **v0.23.19**. Delivery of the newer source is pending publication. Validation is recorded per feature; a working UI or build does not by itself certify every hardware-dependent behavior.
+> **Axx is under active development.** Source is **v0.24.3**; the published Windows installer is **v0.23.19**. Delivery of the newer source is pending publication. Validation is recorded per feature; a working UI or build does not by itself certify every hardware-dependent behavior.
 
 ## Download Axx for Windows
 
@@ -25,7 +25,7 @@ Run the installer and open Axx. Python and Node are not required. Choose an AI c
 
 Backend dependencies are installed with the app and do not require extraction on every launch. Windows may still scan them during startup. The native host allows up to 90 seconds for backend readiness and reports a startup error if that limit is exceeded.
 
-Source is **v0.24.2**; the published Windows installer is **v0.23.19**. Delivery of the newer source is pending publication. Android APKs remain local test artifacts until separately published. See [mobile setup and validation](docs/mobile/README.md) and the [version and release procedure](docs/RELEASING.md).
+Source is **v0.24.3**; the published Windows installer is **v0.23.19**. Delivery of the newer source is pending publication. Android APKs remain local test artifacts until separately published. See [mobile setup and validation](docs/mobile/README.md) and the [version and release procedure](docs/RELEASING.md).
 <!-- release:download:end -->
 
 ---
@@ -226,7 +226,7 @@ Pairing and each remote surface have separate authorization. Historical Samsung 
 
 [Pairing and build guide](docs/mobile/README.md) · [Compatibility protocol](docs/mobile/COMPATIBILITY-PROTOCOL.md) · [Physical acceptance records](docs/mobile/TRACKPAD-20261029.md)
 
-## What's new in 0.24.2
+## What's new in 0.24.3
 
 - [Design Lab](#design-lab) includes six starting styles, eleven accent palettes, light and dark themes and a searchable list of surfaces. Acts and Code Studio have distinct previews.
 - Settings keeps the current group visible while you scroll. Windows controls have keyboard focus indicators, and the panel can be resized from all four sides and corners.
@@ -234,7 +234,9 @@ Pairing and each remote surface have separate authorization. Historical Samsung 
 
 <p align="center"><img src="docs/design-system/evidence/V7/settings-light.png" width="46%" alt="Windows settings in the light theme" /> <img src="docs/design-system/evidence/V7/magic-pen-dark.png" width="50%" alt="Magic Pen toolbar in the dark Design Lab preview" /></p>
 
-[Release notes](docs/releases/0.24.2.md) · [Windows verification](docs/design-system/design-qa.md) · [Capture hashes](docs/design-system/evidence/V7/native.json)
+- AXX now saves inference timing information with the original receipt so verified results can be recorded without a mismatch.
+
+[Release notes](docs/releases/0.24.3.md) · [Windows verification](docs/design-system/design-qa.md) · [Capture hashes](docs/design-system/evidence/V7/native.json)
 
 ### Earlier release 0.23.19
 
@@ -320,14 +322,14 @@ The download changes after GitHub confirms the verified installer's hash. A sour
 <!-- release:history:start -->
 | Version | Delivery status | Changes and validation |
 | --- | --- | --- |
-| **0.24.2** | Source candidate | [Release details](docs/releases/0.24.2.md) |
+| **0.24.3** | Source candidate | [Release details](docs/releases/0.24.3.md) |
+| **0.24.2** | Archived notes | [Release details](docs/releases/0.24.2.md) |
 | **0.24.1** | Archived notes | [Release details](docs/releases/0.24.1.md) |
 | **0.24.0** | Archived notes | [Release details](docs/releases/0.24.0.md) |
 | **0.23.19** | Published · Windows x64 | [Release details](docs/releases/0.23.19.md) |
 | **0.23.15** | Archived notes | [Release details](docs/releases/0.23.15.md) |
 | **0.23.14** | Archived notes | [Release details](docs/releases/0.23.14.md) |
 | **0.23.13** | Archived notes | [Release details](docs/releases/0.23.13.md) |
-| **0.23.12** | Archived notes | [Release details](docs/releases/0.23.12.md) |
 <!-- release:history:end -->
 
 [Full changelog](CHANGELOG.md) · [All release notes](docs/releases/)
