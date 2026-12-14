@@ -244,6 +244,7 @@ class CodexProvider:
                     request_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL,
                     conversation_id TEXT NOT NULL, body_json TEXT NOT NULL,
                     created_at REAL NOT NULL, updated_at REAL NOT NULL);
+                CREATE INDEX IF NOT EXISTS connect_runs_expiry ON connect_runs(created_at, request_id);
                 CREATE TABLE IF NOT EXISTS connect_events (
                     request_id TEXT NOT NULL, seq INTEGER NOT NULL, event_json TEXT NOT NULL,
                     PRIMARY KEY(request_id,seq));

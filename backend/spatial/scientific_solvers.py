@@ -13,9 +13,6 @@ from __future__ import annotations
 import math
 from typing import Any, Sequence
 
-import numpy as np
-from scipy import linalg as scipy_linalg
-from scipy import ndimage as scipy_ndimage
 
 SIMULATION_DISCIPLINES: dict[str, dict[str, Any]] = {
     'kinematic_ideal': {
@@ -181,6 +178,9 @@ def solve_fem_truss_2d(
         raise ScientificSolverError('elements must contain at least 1 bar member')
     if default_yield_strength_pa <= 0 or not math.isfinite(default_yield_strength_pa):
         raise ScientificSolverError('default_yield_strength_pa must be positive and finite')
+
+    import numpy as np
+    from scipy import linalg as scipy_linalg
 
     coords = np.asarray(nodes, dtype=np.float64)
     if coords.ndim != 2 or coords.shape[1] != 2 or not np.all(np.isfinite(coords)):
@@ -413,6 +413,9 @@ def solve_cfd_channel_2d(
     dt_conv = 0.35 * min(dx, dy) / max(u0, 1e-12)
     dt_visc = 0.20 * (min(dx, dy) ** 2) / nu
     dt = min(dt_conv, dt_visc)
+
+    import numpy as np
+    from scipy import ndimage as scipy_ndimage
 
     u = np.zeros((ny_i, nx_i), dtype=np.float64)
     v = np.zeros((ny_i, nx_i), dtype=np.float64)

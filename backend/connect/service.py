@@ -47,6 +47,10 @@ class ConnectService:
                 origin TEXT NOT NULL, parent_execution_id TEXT, delegation_depth INTEGER NOT NULL,
                 result_json TEXT NOT NULL, created_at REAL NOT NULL, updated_at REAL NOT NULL)''')
             self.db.execute('CREATE TABLE IF NOT EXISTS connect_cancellations (operation_id TEXT PRIMARY KEY, created_at REAL NOT NULL)')
+            # A 300 ms UI poll only needs live rows. Keep result payloads of
+            # terminal operations out of its read path without caching claims.
+            self.db.execute('''CREATE INDEX IF NOT EXISTS connect_live_tasks ON connect_tasks(created_at)
+                               WHERE json_extract(result_json,'$.state') IN ('queued','claimed')''')
             for row in self.db.execute('SELECT * FROM connect_tasks').fetchall():
                 result = json.loads(row['result_json'])
                 if result['state'] in ('running', 'claimed'):

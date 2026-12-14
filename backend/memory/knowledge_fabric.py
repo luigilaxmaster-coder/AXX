@@ -22,12 +22,13 @@ from pathlib import Path
 import re
 import sqlite3
 import threading
-from typing import Any, Iterable, Sequence
+from typing import TYPE_CHECKING, Any, Iterable, Sequence
 import unicodedata
 
-import numpy as np
-
 from . import task_memory
+
+if TYPE_CHECKING:
+    import numpy as np
 
 AUTHORIZED_SOURCE_KINDS = frozenset({
     'neural_memory',
@@ -117,6 +118,8 @@ def compute_semantic_embedding(text: str, dim: int = DEFAULT_VECTOR_DIM) -> np.n
     """
     if dim <= 0:
         raise ValueError('Vector dimension must be positive')
+    import numpy as np
+
     vec = np.zeros(dim, dtype=np.float32)
     if not text or not text.strip():
         return vec
@@ -562,6 +565,8 @@ class KnowledgeFabricIndex:
         force: bool = False,
     ) -> dict[str, Any]:
         """Index or incrementally update a document across chunks, vectors, FTS5, and entities."""
+        import numpy as np
+
         doc_id_val = _validate_identifier(doc_id, 'doc_id')
         if source_kind not in AUTHORIZED_SOURCE_KINDS:
             raise ValueError(f'Unsupported source_kind: {source_kind}')
@@ -962,6 +967,8 @@ class KnowledgeFabricIndex:
             return []
 
         # Vector cosine similarities (NumPy matrix dot product)
+        import numpy as np
+
         q_vec = compute_semantic_embedding(query, dim=self.vector_dim)
         matrix = np.vstack([
             np.frombuffer(row['vector_blob'], dtype=np.float32, count=row['dim'])

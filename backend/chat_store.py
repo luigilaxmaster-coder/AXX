@@ -88,6 +88,9 @@ class ChatStore:
                 for column, definition in columns.items():
                     if column not in existing:
                         db.execute('ALTER TABLE ' + table + ' ADD COLUMN ' + column + ' ' + definition)
+            db.execute('''CREATE INDEX IF NOT EXISTS chat_message_dependencies
+                          ON chat_messages(conversation_id,memory_generation)
+                          WHERE invalidated=0 AND requires_review=0 AND memory_dependencies<>'[]' ''')
             if 'draft_at' not in {r[1] for r in db.execute('PRAGMA table_info(chat_conversations)')}:
                 db.execute('ALTER TABLE chat_conversations ADD COLUMN draft_at REAL NOT NULL DEFAULT 0')
                 db.execute('UPDATE chat_conversations SET draft_at=updated')

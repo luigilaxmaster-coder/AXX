@@ -31,13 +31,7 @@ import urllib.request
 import uuid
 from typing import Any, Callable
 
-import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
-
-try:
-    import cv2  # type: ignore
-except Exception:  # pragma: no cover - optional fallback to ffmpeg
-    cv2 = None
 
 from backend.actions.cli_blender import find_blender
 from backend.agents.competitive_systems import (
@@ -597,10 +591,20 @@ def _verify_png_readback(path: Path, expected_size: tuple[int, int] | None = Non
         return {'format': img.format, 'mode': img.mode, 'width': img.size[0], 'height': img.size[1]}
 
 
+def _video_codec():
+    # Loading OpenCV also loads the numerical runtime. Only video jobs need it.
+    try:
+        import cv2
+    except Exception:  # Optional codec. Keep the existing ffmpeg fallback.
+        return None
+    return cv2
+
+
 def _verify_video_readback(path: Path) -> dict[str, Any]:
     if not path.is_file() or path.stat().st_size < 64:
         raise CreativeStudioError(f'Video file missing or too small: {path}', code='READBACK_FAILED')
     info: dict[str, Any] = {'verified': False}
+    cv2 = _video_codec()
     if cv2 is not None:
         cap = cv2.VideoCapture(str(path))
         try:
@@ -737,6 +741,8 @@ class CreativeStudioService:
         route = select_modality_route(self.providers, 'texture_map', budget_usd=budget_usd, allow_paid=allow_paid)
         stem = _validate_stem(output_stem)
         dim = max(32, min(2048, int(size)))
+        import numpy as np
+
         rng = np.random.default_rng(int(seed))
 
         yy, xx = np.mgrid[0:dim, 0:dim].astype(np.float32)
@@ -880,6 +886,8 @@ class CreativeStudioService:
             elif kind == 'flip_horizontal':
                 img = ImageOps.mirror(img)
             elif kind == 'tint':
+                import numpy as np
+
                 rgb = tuple(max(0, min(255, int(c))) for c in op.get('rgb', (255, 180, 90)))
                 strength = max(0.0, min(1.0, float(op.get('strength', 0.25))))
                 arr = np.array(img, dtype=np.float32)
@@ -1261,6 +1269,8 @@ class CreativeStudioService:
                         draw.text((12, 12), f'Keyframe {idx + 1}', fill=(240, 245, 255))
                         source_images.append(img)
 
+                import numpy as np
+
                 hold = max(1, int(frame_duration_frames))
                 expanded: list[Image.Image] = []
                 for idx, img in enumerate(source_images):
@@ -1309,6 +1319,7 @@ class CreativeStudioService:
                 if req_backend != 'blender':
                     encoder_used = 'ffmpeg:libx264'
             else:
+                cv2 = _video_codec()
                 if cv2 is None:
                     raise CreativeStudioError('Neither ffmpeg nor cv2 is available for video encoding', code='ENCODER_MISSING')
                 tmp_mp4 = tmp_dir / 'out.mp4'
