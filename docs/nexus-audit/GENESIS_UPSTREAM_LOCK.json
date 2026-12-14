@@ -1,70 +1,152 @@
 {
-  "schema_version": 1,
-  "observed_at": "2026-12-10",
-  "role": "Revisiones observadas para evaluación",
+  "schema_version": 2,
+  "observed_at": "2026-12-14",
+  "role": "Materialized upstream lock and license/decision ledger for AXX Nexus Genesis Final Convergence",
   "dependencies_added": [],
   "upstreams": [
     {
       "repository": "https://github.com/wrong-nebula/sculta",
       "observed_commit": "00e82449f6bc806a746f0d839e329c84250fed1c",
-      "source": "https://github.com/wrong-nebula/sculta/tree/00e82449f6bc806a746f0d839e329c84250fed1c",
-      "latest_release_tag_observed": "v0.4.6",
+      "latest_observed_upstream": "bdf85539a2b458ba50e2acd92ec8a15d3bbc048b",
       "license": "GPL-3.0-or-later",
-      "decision": "DEFERRED_WITH_EVIDENCE",
-      "selected_product_revision": null
+      "decision": "ADAPT_OPTIONAL_EXTERNAL_PROCESS",
+      "unit": "U01",
+      "axx_paths": ["backend/spatial/sculta_adapter.py"],
+      "runtime_dependency": "optional_external_binary_sha256_pinned",
+      "notes": "No GPL binary vendored; returns DEPENDENCY_REQUIRED or explicit non-silent native fallback."
+    },
+    {
+      "repository": "https://github.com/arjun988/blender-skills",
+      "observed_commit": "7b6c2b12b00c9774d4e504f785db32ce9761f250",
+      "license": "MIT",
+      "decision": "ADAPT_NATIVE_RULES",
+      "unit": "U01",
+      "axx_paths": ["backend/spatial/blender_pbr_director.py", "backend/spatial/geometry_intelligence.py"],
+      "runtime_dependency": "none",
+      "notes": "Domain director PBR materiality and camera framing profiles adapted natively."
+    },
+    {
+      "repository": "https://github.com/EL4CTEO/blender-skills",
+      "observed_commit": "ab56338e2c785a959d99fbaf31424e3dbae301fd",
+      "license": "MIT",
+      "decision": "ADAPT_NATIVE_RULES",
+      "unit": "U01",
+      "axx_paths": ["backend/spatial/blender_pbr_director.py", "backend/spatial/deterministic_gate.py"],
+      "runtime_dependency": "optional_local_blender_4_5",
+      "notes": "Headless QA and PBR checks adapted natively; probes host Blender 4.5 LTS without imposing 5.2+."
     },
     {
       "repository": "https://github.com/trycua/cua",
-      "observed_commit": "80ad95ff29567a2669006f2e8ac374b70ea2514d",
-      "source": "https://github.com/trycua/cua/tree/80ad95ff29567a2669006f2e8ac374b70ea2514d",
-      "latest_release_tag_observed": "cua-spaces-v0.41.68",
-      "license": "Mixed; MIT root, component-specific FSL/AGPL and benchmark terms",
-      "decision": "REFERENCE_ONLY",
-      "selected_product_revision": null
+      "observed_commit": "bac0d71efae44f92a06211c9e1b9dc19f9d7df6c",
+      "historical_commit": "80ad95ff29567a2669006f2e8ac374b70ea2514d",
+      "license": "MIT root; component-specific licenses vary",
+      "decision": "ADAPT_WINDOWS_SELECTIVE",
+      "unit": "U03",
+      "axx_paths": ["backend/agents/cua_reader.py", "backend/agents/cua_effects.py"],
+      "runtime_dependency": "optional_pinned_cua_driver_windows",
+      "notes": "Explicit Windows capability manifest (OBSERVE/BACKGROUND/FOREGROUND/ISOLATED fail-closed); no macOS Spaces/Lume."
+    },
+    {
+      "repository": "https://github.com/CopilotKit/OpenBot",
+      "observed_commit": "dbc56417e58494d53fc7ab915e08618aef82cbc2",
+      "license": "MIT",
+      "decision": "ADAPT_PATTERNS",
+      "unit": "U04",
+      "axx_paths": ["backend/agents/orchestrator.py", "backend/agents/handoffs.py", "backend/agents/continuity.py"],
+      "runtime_dependency": "none",
+      "notes": "Persistence, handoff, takeover, and approval card patterns adapted inside AXX Nexus; no external containers."
     },
     {
       "repository": "https://github.com/CopilotKit/OpenDots",
       "observed_commit": "238627326b1467e8a052e984628002acbff1029e",
-      "source": "https://github.com/CopilotKit/OpenDots/tree/238627326b1467e8a052e984628002acbff1029e",
-      "latest_release_tag_observed": null,
       "license": "MIT",
       "decision": "REFERENCE_ONLY",
-      "selected_product_revision": null
-    },
-    {
-      "repository": "https://github.com/CopilotKit/OpenBot",
-      "observed_commit": "067c1341c721ecf01f7eabb4bc255a5e37caf24c",
-      "source": "https://github.com/CopilotKit/OpenBot/tree/067c1341c721ecf01f7eabb4bc255a5e37caf24c",
-      "latest_release_tag_observed": "v1.2.14",
-      "license": "MIT root; separate service terms",
-      "decision": "REFERENCE_ONLY",
-      "selected_product_revision": null
+      "unit": "U04",
+      "axx_paths": ["1.AXX/scripts/agents/acts-studio.js"],
+      "runtime_dependency": "none",
+      "notes": "Persistent assistant UX reference (merged upstream into OpenBot)."
     },
     {
       "repository": "https://github.com/hi-harness/hi-harness",
-      "observed_commit": "c8df84003ff9006dc011d5e1c566a3d5d67c8f52",
-      "source": "https://github.com/hi-harness/hi-harness/tree/c8df84003ff9006dc011d5e1c566a3d5d67c8f52",
-      "latest_release_tag_observed": "v1.0.0",
+      "observed_commit": "696414e4fef4220261fac7389e75e7b73f579ba1",
       "license": "Apache-2.0",
-      "decision": "REFERENCE_ONLY",
-      "selected_product_revision": null
+      "decision": "ADAPT_PATTERNS",
+      "unit": "U05",
+      "axx_paths": ["backend/agents/anticipation_m15.py"],
+      "runtime_dependency": "none",
+      "notes": "Signal batching, deduplication, cooldown/quiet-hours gate, persistent goals, and explicit decision enum."
     },
     {
       "repository": "https://github.com/esoteria-hq/atlas",
       "observed_commit": "7beccd929f5d0eec7685d2b420d08ca7dfb30b40",
-      "source": "https://github.com/esoteria-hq/atlas/tree/7beccd929f5d0eec7685d2b420d08ca7dfb30b40",
       "latest_release_tag_observed": "v0.1.13",
       "license": "Apache-2.0",
-      "decision": "REFERENCE_ONLY",
-      "selected_product_revision": null
+      "decision": "ADAPT_PATTERNS",
+      "unit": "U05",
+      "axx_paths": ["backend/agents/anticipation_m15.py", "backend/agents/http_api.py"],
+      "runtime_dependency": "none",
+      "notes": "Resolved from prior local lock; Needs You hash-bound review queue and permission-scoped Rolodex adapted natively."
+    },
+    {
+      "repository": "https://github.com/algorithmicsuperintelligence/openevolve",
+      "observed_commit": "ec2f40ff47d6f463cd0685c8e4484b1baa49010e",
+      "license": "Apache-2.0",
+      "decision": "ADAPT_CLEAN_ROOM",
+      "unit": "X03",
+      "axx_paths": ["backend/agents/genesis_evolution_orchestrator.py", "backend/agents/evolution_engine.py"],
+      "runtime_dependency": "none",
+      "notes": "MAP-Elites quality-diversity archive, checkpoints, and cache adapted cleanly; unsafe raw Python evaluator rejected."
+    },
+    {
+      "repository": "https://github.com/ReflexioAI/reflexio",
+      "observed_commit": "d556acf0645796939c010cf8c8a3fe5e7b4c5b68",
+      "license": "Apache-2.0",
+      "decision": "ADAPT_CLEAN_ROOM",
+      "unit": "X01",
+      "axx_paths": ["backend/memory/evolution_memory.py"],
+      "runtime_dependency": "none",
+      "notes": "Corrective learning capture, typed classes, supersession, anti-injection extractor, and scoped retrieval on AXX SQLite."
+    },
+    {
+      "repository": "https://github.com/EverMind-AI/EverOS",
+      "observed_commit": "6ddd19030e416fd4dcfcd42044163a3d14de038d",
+      "license": "Apache-2.0",
+      "decision": "ADAPT_CLEAN_ROOM",
+      "unit": "X02",
+      "axx_paths": ["backend/memory/evolution_memory.py"],
+      "runtime_dependency": "none",
+      "notes": "Canonical SQLite store, FTS5/wiki derived projections, outbox rebuild, tombstones, and portable export/import; no forced LanceDB."
+    },
+    {
+      "repository": "https://github.com/karpathy/autoresearch",
+      "observed_commit": "228791fb499afffb54b46200aca536f79142f117",
+      "license": "UNCONFIRMED_404_NO_CODE_COPIED",
+      "decision": "METHODOLOGY_ONLY",
+      "unit": "X04",
+      "axx_paths": ["backend/agents/genesis_evolution_orchestrator.py"],
+      "runtime_dependency": "none",
+      "notes": "Zero code copied; adopted fixed-evaluator, immutable-holdout, bounded-budget keep/revert methodology only."
+    },
+    {
+      "repository": "https://github.com/trevin-creator/autoresearch-mlx",
+      "observed_commit": "766a25ff22afa799efd8d0aa450a4348e4749df2",
+      "license": "MIT",
+      "decision": "METHODOLOGY_ONLY_REJECT_MLX",
+      "unit": "X04",
+      "axx_paths": ["backend/agents/evaluation_statistics.py"],
+      "runtime_dependency": "none",
+      "notes": "MLX runtime rejected on Windows; clean-room paired exact sign test and seeded paired bootstrap CI implemented in Python stdlib."
     },
     {
       "repository": "https://www.getjarvis.eu/",
       "source": "https://www.getjarvis.eu/use-cases",
       "observed_commit": null,
-      "license": "Referencia pública de producto",
+      "license": "Public product reference",
       "decision": "REFERENCE_ONLY",
-      "selected_product_revision": null
+      "unit": "U07",
+      "axx_paths": ["docs/nexus-audit/JARVIS_WORKFLOW_MATRIX.json"],
+      "runtime_dependency": "none",
+      "notes": "52 workflow catalog scenarios mapped in JARVIS_WORKFLOW_MATRIX.json."
     }
   ]
 }
