@@ -53,7 +53,7 @@ def exercise(page, port):
         assert page.locator('#dl-surface-list [aria-current=page]').count() == 1
         original = ev('Axx.prefs.get()')
         snap('dark-open')
-        page.locator('.dl-recipe-item', has_text='Cerámica').click()
+        page.locator('.dl-recipe-item', has_text='Titanium Pearl').click()
         assert ev('Axx.interfaceTheme.value') == 'light'
         assert before == ev(storage)
         click('#dl-undo')

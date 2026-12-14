@@ -56,7 +56,8 @@
     let selected = null;
     let selectedSelector = null;
     let selectedLabel = '';
-    let scope = 'global';
+    let scope = 'global', disposeGallery;
+    modal.dataset.axxRevision = String(Axx.prefs.revision);
     let compare = false;
     let observer = null;
 
@@ -69,7 +70,7 @@
     const surfaceKey = () => activeSurface ? 'view-' + routeKey(activeSurface) : '';
     const liveView = () => activeSurface && root.document.getElementById(`view-${activeSurface.view}`);
     const readSurface = () => Axx.contextualProfiles?.resolveSurface?.(surfaceKey()) || {};
-    const readComponent = () => Axx.contextualProfiles?.resolveComponent?.(surfaceKey(), selectedSelector) || {};
+    const readComponent = () => Axx.contextualProfiles?.resolveComponent?.(surfaceKey(), selectedSelector, selected) || {};
 
     function resolveBaseSurface() {
       const key = surfaceKey();
@@ -147,6 +148,7 @@
       if (values.textScale) root.document.documentElement.style.setProperty('--interface-scale', values.textScale === 'large' ? '1.15' : '1');
       if (Number.isFinite(Number(values.opacity))) root.document.documentElement.style.setProperty('--widget-opacity', `${Math.max(40, Math.min(100, Number(values.opacity)))}%`);
       if (Number.isFinite(Number(values.illumination))) root.document.documentElement.style.setProperty('--axx-light-intensity', String(Math.max(0, Math.min(100, Number(values.illumination))) / 100));
+      Axx.liveUiBridge?.paintTokens?.(sourcePrefs);
       const motionPreset = sourcePrefs.motion?.preset || basePrefs.motion?.preset || 'spring';
       Axx.motionStudio?.applyPreset?.(motionPreset, { persist: false });
       const iconPack = sourcePrefs.icons?.pack || basePrefs.icons?.pack || 'axx';
@@ -279,10 +281,19 @@
     function patchComponent(patch) {
       const key = surfaceKey(); if (!key || !selectedSelector) return;
       const current = Axx.prefs.get(`surfaces.${key}`) || {};
-      const components = { ...(current.components || {}), [selectedSelector]: { ...(current.components?.[selectedSelector] || {}), ...patch } };
-      setPrefs(`surfaces.${key}`, { ...current, components });
+      const components = { ...(current.components || {}) };
+      for(const [id,node] of selection) {
+        const next={...components[id]};
+        for(const [key,value] of Object.entries(patch)){
+          if ((key==='shape'||key==='size') && !node.matches('button,[role=button]')) continue;
+          if(key==='iconId'&&!node.querySelector(':scope > svg')) continue;
+          next[key]=value;
+        }
+        components[id]=next;
+      }
+      setPrefs('surfaces.'+key, { ...current, components });
+      for(const [id,node] of selection) applyComponent(node,components[id]);
       if (['material','shape','light','color'].some((name) => name in patch)) applySelectedMaterial();
-      else applyComponent(selected, components[selectedSelector]);
       markOverrides();
     }
 
@@ -318,6 +329,7 @@
       releasePen();
       activeSurface = feature;
       if (scope === 'component') scope = 'surface';
+      selection.clear();
       selected = null; selectedSelector = null; selectedLabel = '';
       try { Axx.companion.openFeature(feature.id); }
       catch (error) { status(`No se pudo abrir ${feature.title}: ${error.message}`); return; }
@@ -481,9 +493,12 @@
     function applySavedComponents() {
       const source = compare ? basePrefs : Axx.prefs.get();
       const surface = source.surfaces?.[surfaceKey()] || {};
+      const edits = new Map();
+      Axx.contextualProfiles?.visitGroups?.(liveView(), surfaceKey(), source, (el,v)=>edits.set(el,v));
       for (const [selector, values] of Object.entries(surface.components || {})) {
-        try { const element = root.document.querySelector(selector); if (element && liveView()?.contains(element)) applyComponent(element, values); } catch (_) { /* stale selector is ignored */ }
+        try { const element = root.document.querySelector(selector); if (element && liveView()?.contains(element)) edits.set(element,{...edits.get(element),...values}); } catch (_) { /* stale selector is ignored */ }
       }
+      for (const [el,v] of edits) applyComponent(el,v);
     }
 
     function applySurface() {
@@ -517,33 +532,50 @@
       handles.clear();
     }
 
-    function selectElement(element) {
+    function selectElement(element, additive = false) {
       if (!panel?.contains(element)) return;
       let target = element;
       if (!target.matches('button,input,select,textarea,a,[role="button"],[data-material],section,article,header,nav,[tabindex]')) target = target.closest('button,input,select,textarea,a,[role="button"],[data-material],section,article,header,nav,[tabindex]') || target;
       if (target === panel || target.matches('#panel .panel-view')) target = target.matches('.panel-view') ? target : target.querySelector('.panel-view:not([hidden])') || target;
       selectedSelector = selectorFor(target);
       if (!selectedSelector) { selected = null; setScope('surface'); return; }
+      if (!additive) selection.clear();
+      selection.set(selectedSelector,target);
       selected = target;
-      selectedLabel = describe(target);
+      selectedLabel = selection.size>1 ? selection.size+' elementos' : describe(target);
       byId('dl-selected-title').textContent = selectedLabel;
       byId('dl-selected-subtitle').textContent = `${describeRole(target)} · Elemento real de AXX`;
       byId('dl-selected-subtitle').title = selectedSelector || '';
       scope = 'component';
+      mode('advanced');
       modal.querySelectorAll('[data-scope]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.scope === scope)));
       updateOutline(target); renderInspector();
     }
 
     function saveGlobal(field, value) {
       if (field === 'theme' || field === 'density' || field === 'radius' || field === 'accent') {
-        setPrefs(`appearance.${field}`, value);
-        Axx.appearance?.preview?.({ [field]: value });
+        const a=Axx.prefs.get('appearance');
+        const patch = { [field]:value };
+        if (field === 'accent') {
+          patch.explicitAccent = a.theme;
+          patch.colors = { ...a.colors, [a.theme]: { ...Axx.interfaceTheme.colorsFor(a.theme), ...a.colors?.[a.theme], icons:value } };
+        }
+        if (field === 'theme') {
+          patch.palette = 'custom';
+          patch.explicitAccent = value;
+          patch.accent = a.colors?.[value]?.icons || Axx.interfaceTheme.colorsFor(value).icons;
+        }
+        setPrefs('appearance',{...a,...patch,manual:true});
+        Axx.appearance?.preview?.(patch);
         if (field === 'theme') renderInspector();
       } else if (field === 'material') {
         setPrefs('materials', { ...Axx.prefs.get('materials'), surfaceMaterial: value, buttonMaterial: value }); Axx.liveUiBridge?.applyLiveSurfaceMaterial?.(value);
         applySurface(); if (selected) applySelectedMaterial();
       } else if (field === 'shape') {
-        setPrefs('materials.buttonShape', value);
+        Axx.prefs.batch(()=>{
+          Axx.prefs.set('materials.buttonShape', value);
+          Axx.prefs.set('appearance.shapeEdited',true);
+        });
         Axx.liveUiBridge?.applyLiveSurfaceMaterial?.(Axx.prefs.get('materials.surfaceMaterial'), value, Axx.appearance?.get?.().accent);
       } else if (field === 'motion') { setPrefs('motion.preset', value); Axx.motionStudio?.applyPreset?.(value, { persist: false }); }
       else if (field === 'radial') Axx.radialDesigner?.saveConfig?.({ radius: value });
@@ -556,17 +588,175 @@
         const font = { system: '"Segoe UI Variable", "Segoe UI", system-ui, sans-serif', rounded: '"Trebuchet MS", "Segoe UI", sans-serif', serif: 'Georgia, serif' }[value];
         if (font) root.document.documentElement.style.setProperty('--interface-font', font);
       } else if (field === 'textScale') {
-        setPrefs('appearance.textScale', value); root.document.documentElement.style.setProperty('--interface-scale', value === 'large' ? '1.15' : '1');
+        setPrefs('appearance', {...Axx.prefs.get('appearance'), textScale:value, fontScale:value === 'large' ? 1.15 : 1});
       } else if (field === 'opacity') {
         setPrefs('appearance.opacity', value); root.document.documentElement.style.setProperty('--widget-opacity', `${value}%`);
       } else if (field === 'iconPack') {
         setPrefs('icons.pack', value);
         void Axx.icons?.setPack?.(value, { persist: false }).then(() => { status(`Biblioteca lista para aplicar: ${value}.`); }).catch((error) => status(error.message));
       }
+      if(['iconScale','iconWeight','spacing','fontScale','shadow','scrollbar'].includes(field))
+        setPrefs('appearance',{...Axx.prefs.get('appearance'),manual:true,[field]:value});
+      Axx.liveUiBridge.paintTokens(Axx.prefs.get());
       syncHistory();
       status('Vista previa actualizada. Pulsa Aplicar cambios para guardar.');
     }
 
+    const registry = Axx.contextualProfiles;
+    const selectedViews = new Set(), selection = new Map();
+    let family = 'buttons', clipboard = null, repaint = 0;
+    const familyPaths = () => selectedViews.size
+      ? [...selectedViews].map(id=>'surfaces.' + id + '.groups.' + family) : ['groups.' + family];
+    const familyData = () => familyPaths().map(path => Axx.prefs.get(path) || {});
+    const familyNames = () => Object.entries(registry.families).map(([value,[label]])=>({value,label}));
+    const optionLabel = name => ({color:'Color',accent:'Acento',shape:'Forma',material:'Material',size:'Tamaño',
+      fontFamily:'Tipografía',fontSize:'Texto',radius:'Radio',light:'Luz',motion:'Duración'})[name] || name;
+    function groupPreview() {
+      if (repaint) return;
+      repaint = requestAnimationFrame(()=>{
+        repaint=0;
+        if (closed || compare) return;
+        applySavedComponents();
+      });
+    }
+    function writeGroup(patch,remove=false) {
+      Axx.prefs.batch(()=>{
+        for(const path of familyPaths()) {
+          const next=Axx.prefs.get(path) || {};
+          for(const [name,value] of Object.entries(patch)) {
+            if (!registry.supports(family,name)) continue;
+            if(remove) delete next[name]; else next[name]=value;
+          }
+          Axx.prefs.set(path,next);
+        }
+      },{recordHistory:!gesture?.recorded});
+      if(gesture)gesture.recorded=true;
+      if (remove) redraw(); else groupPreview();
+      syncHistory();
+      status('Borrador · '+ registry.families[family][0]+' en '+(selectedViews.size ? selectedViews.size+' superficies':'todo AXX'));
+    }
+    function groupInspector(){
+      controls.append(makeSelect('Familia','family',family,familyNames(),v=>{family=v;renderInspector();}));
+      const area=root.document.createElement('details');
+      area.className='dl-bulk';
+      const summary=root.document.createElement('summary');
+      summary.textContent=selectedViews.size ? selectedViews.size+' superficies seleccionadas' : 'Todo AXX · limitar por superficie';
+      area.append(summary);
+      const list=root.document.createElement('div');list.className='dl-target-list';
+      const targets = new Map(safeSurfaces().map(f=>['view-'+routeKey(f),f.title]));
+      targets.set('view-notch','Notch');targets.set('view-radial','Radial');targets.set('view-widgets','Widgets');
+      for(const [id,name] of targets) {
+        const label=root.document.createElement('label'), input=root.document.createElement('input');
+        input.type='checkbox';input.dataset.groupView=id;input.checked=selectedViews.has(id);
+        input.onchange=()=>{
+          const pos=list.scrollTop;
+          if(input.checked) selectedViews.add(id); else selectedViews.delete(id);
+          renderInspector();
+          const details=controls.querySelector('.dl-bulk');details.open=true;
+          details.querySelector('.dl-target-list').scrollTop=pos;
+          controls.querySelector('[data-group-view="'+id+'"]').focus({preventScroll:true});
+        };
+        label.append(input,name);list.append(label);
+      }
+      area.append(list);controls.append(area);
+      const entries=familyData(), global=Axx.prefs.get('groups.'+family)||{};
+      const ranges={size:[44,80,1,' px',44],radius:[4,40,1,' px',16],light:[0,100,1,'%',48],fontSize:[9,28,1,' px',14],motion:[0,800,10,' ms',200]};
+      for(const key of registry.families[family][2].split(' ')){
+        const values=entries.map((e,i)=>e[key] ?? (selectedViews.size ? Axx.prefs.get('surfaces.'+[...selectedViews][i])?.[key] : null) ?? global[key]);
+        const mixed=new Set(values).size>1;
+        const label=optionLabel(key), change=v=>writeGroup({[key]:v});
+        const own=entries.some(e=>Object.hasOwn(e,key));
+        let row;
+        if(key==='color'||key==='accent')row=makeColor(label,key,values[0]||Axx.interfaceTheme.accent,change);
+        else if(key in ranges){
+          const [lo,hi,step,unit,fallback]=ranges[key];
+          row=makeRange(label,key,Number.isFinite(values[0])?values[0]:fallback,lo,hi,step,unit,change);
+        }else {
+          const choices=key==='shape'?shapeOptions():key==='material'?materialOptions():
+            labelled(['system','rounded','serif'],{system:'Sistema',rounded:'Redondeada',serif:'Clásica'});
+          row=makeSelect(label,key,mixed?'':values[0]||'', [{value:'',label:mixed?'Mixto':'Heredado'},...choices],value=>value?change(value):writeGroup({[key]:0},true));
+        }
+        const input=row.querySelector('[data-setting]');
+        input.id='dl-family-'+key;input.setAttribute('aria-label',label);
+        const button=root.document.createElement('button');
+        button.type='button';button.className='dl-reset';button.disabled=!own;
+        button.textContent=mixed?'Mixto':own?'Heredar':'Heredado';
+        if(mixed && row.querySelector('output'))row.querySelector('output').textContent='Mixto';
+        button.onclick=()=>writeGroup({[key]:0},true);
+        row.addEventListener('input',()=>{button.disabled=false;button.textContent='Heredar';});
+        row.addEventListener('change',()=>{button.disabled=false;button.textContent='Heredar';});
+        row.addEventListener('click',e=>{if(e.target.dataset.color){button.disabled=false;button.textContent='Heredar';}});
+        row.insertBefore(button,input);
+        controls.append(row);
+      }
+    }
+    // Return only the lower-level keys addressed by this edit. Stale
+    // component paths are left alone unless their family can be established.
+    function exceptions() {
+      const draft=Axx.prefs.get(), hits=[];
+      const changed=(now={},before={})=>Object.keys(now).filter(k=>now[k]!==before?.[k]);
+      const global=new Set([...changed(draft.appearance,basePrefs.appearance),...changed(draft.materials,basePrefs.materials),...changed(draft.motion,basePrefs.motion)]
+        .map(k=>({buttonShape:'shape',buttonMaterial:'material',surfaceMaterial:'material',illumination:'light',preset:'motion'})[k]||k));
+      const add=(record,keys,location)=>{
+        for (const key of keys) if(record && Object.hasOwn(record,key))hits.push({record,key,location});
+      };
+      const changes={};
+      for(const [id,values] of Object.entries(draft.groups||{})){
+        add(values,global,'Grupo · '+registry.families[id]?.[0]);
+        changes[id]=changed(values,basePrefs.groups?.[id]);
+      }
+      for(const [id,surface] of Object.entries(draft.surfaces||{})){
+        if(!id.startsWith('view-'))continue;
+        const name=id.slice(5), base=basePrefs.surfaces?.[id];
+        add(surface,global,name);
+        const inherited=new Set([...global,...changed(surface,base).filter(k=>!['groups','components'].includes(k))]);
+        const groupKeys={};
+        for(const [type,definition] of Object.entries(registry.families)){
+          const record=surface.groups?.[type];
+          add(record,new Set([...inherited,...(changes[type]||[])]),name+' · '+definition[0]);
+          groupKeys[type]=[...(changes[type]||[]),...changed(record,base?.groups?.[type])];
+        }
+        for(const [key,values] of Object.entries(surface.components||{})){
+          let el;
+          try{el=root.document.querySelector(key);}catch{continue;}
+          const keys=new Set(inherited);
+          for(const type of registry.describeElement(el,id).groups)for(const k of groupKeys[type])keys.add(k);
+          add(values,keys,name+' · '+(el?describe(el):key));
+        }
+      }
+      return {draft,hits};
+    }
+    function reviewOverrides() {
+      const {draft,hits}=exceptions(), box=byId('dl-exceptions');
+      box.replaceChildren();
+      const heading=root.document.createElement('p');
+      heading.textContent=hits.length ? hits.length+' excepciones conservadas. El resto hereda los cambios.' : 'No hay excepciones afectadas.';
+      box.append(heading);
+      const checked = new Set(hits);
+      for (const hit of hits) {
+        const line = root.document.createElement('label');
+        const choice = root.document.createElement('input');
+        choice.type = 'checkbox';
+        choice.checked = true;
+        choice.onchange = () => {
+          if (choice.checked) checked.add(hit); else checked.delete(hit);
+          confirm.disabled = !checked.size;
+        };
+        line.append(choice, ' ' + hit.location + ' · ' + optionLabel(hit.key));
+        box.append(line);
+      }
+      if (!hits.length) return;
+      const confirm=root.document.createElement('button');confirm.type='button';confirm.className='dl-tool-button';
+      confirm.textContent='Unificar estas propiedades';
+      confirm.onclick=()=>{
+        if(JSON.stringify(Axx.prefs.get())!==JSON.stringify(draft)){reviewOverrides();return;}
+        for (const hit of checked) delete hit.record[hit.key];
+        Axx.prefs.batch(()=>{Axx.prefs.set('groups',draft.groups);Axx.prefs.set('surfaces',draft.surfaces);});
+        redraw();reviewOverrides();
+        status('Excepciones retiradas en el borrador. Puedes deshacer antes de aplicar.');
+      };
+      box.append(confirm);
+    }
     function renderInspector() {
       if (!controls) return;
       controls.replaceChildren();
@@ -577,6 +767,9 @@
       const prefs = Axx.prefs.get();
       const fontSelect = root.document.getElementById('axx-interface-font');
       const scaleSelect = root.document.getElementById('axx-interface-size');
+      byId('dl-copy').hidden=scope!=='component' || !selected;
+      byId('dl-paste').hidden=byId('dl-copy').hidden || !clipboard;
+      if(scope==='group'){groupInspector();return;}
       if (scope === 'global') {
         makeSection('Identidad');
         controls.append(
@@ -597,6 +790,15 @@
           makeRange('Opacidad de widgets', 'opacity', Number(prefs.appearance?.opacity ?? root.document.getElementById('axx-widget-opacity')?.value ?? 96), 40, 100, 1, '%', (v) => saveGlobal('opacity', v)),
           makeRange('Radio del menú radial', 'radial', prefs.radial?.radius || 96, 56, 180, 2, ' px', (v) => saveGlobal('radial', v))
         );
+        if(modal.dataset.mode==='advanced'){
+          makeSection('Acabado y escala');
+          for(const [key,label,min,max,step,value] of [['iconScale','Escala de iconos',.7,1.6,.05,1],['iconWeight','Trazo',1,3,.1,1.75],
+            ['spacing','Espaciado',.7,1.5,.05,1],['fontScale','Escala de interfaz',.85,1.4,.05,1],['shadow','Sombra',0,100,1,20]]){
+            controls.append(makeRange(label,key,prefs.appearance[key]??value,min,max,step,'',v=>saveGlobal(key,v)));
+          }
+          controls.append(makeSelect('Barras de desplazamiento','scrollbar',prefs.appearance.scrollbar||'thin',
+            [{value:'thin',label:'Finas'},{value:'auto',label:'Sistema'}],v=>saveGlobal('scrollbar',v)));
+        }
       } else if (scope === 'surface') {
         if (!activeSurface) { controls.textContent = 'Selecciona una superficie de AXX.'; return; }
         makeSection(activeSurface.title);
@@ -650,10 +852,11 @@
       const local = scope === 'component' ? surface.components?.[selectedSelector] || {} : surface;
       for (const input of controls.querySelectorAll('[data-setting]')) {
         const row = input.closest('.dl-control');
-        row.hidden = input.disabled;
-        if (input.disabled) continue;
+        if (input.disabled) {row.title='No compatible con esta selección';continue;}
         const key = input.dataset.setting;
-        const own = Object.hasOwn(local, key);
+        const own = scope === 'component'
+          ? [...selection.keys()].some(id => Object.hasOwn(surface.components?.[id] || {}, key))
+          : Object.hasOwn(local, key);
         let reset = row.querySelector('.dl-reset');
         if (!reset) {
           const title = row.querySelector('span');
@@ -668,33 +871,34 @@
           reset.setAttribute('aria-label', 'Heredar ' + titleLabel.textContent.toLowerCase());
           reset.addEventListener('click', () => {
             const next = Axx.prefs.get('surfaces.' + surfaceKey());
-            const target = scope === 'component' ? next.components[selectedSelector] : next;
-            delete target[key];
-            if (scope === 'component' && !Object.keys(target).length) delete next.components[selectedSelector];
+            if (scope === 'component') {
+              for (const id of selection.keys()) {
+                const target = next.components?.[id];
+                if (!target) continue;
+                delete target[key];
+                if (!Object.keys(target).length) delete next.components[id];
+              }
+            } else delete next[key];
             setPrefs('surfaces.' + surfaceKey(), next);
             redraw();
             byId(id)?.focus({ preventScroll: true });
           });
           row.insertBefore(reset, input);
         }
-        reset.textContent = own ? 'Heredar' : 'Heredado';
+        const mixed=scope==='component' && selection.size>1 && new Set([...selection].map(([id,node])=>
+          registry.resolveComponent(surfaceKey(),id,node)[key])).size>1;
+        reset.textContent = mixed ? 'Mixto' : own ? 'Heredar' : 'Heredado';
         reset.disabled = !own;
       }
     }
 
     function renderRecipes() {
-      const host = byId('dl-recipe-list'); host.replaceChildren();
-      const recipes = Axx.liveUiBridge?.getRecipes?.() || [];
-      for (const recipe of recipes) {
-        const button = Axx.liveUiBridge.recipeButton(recipe, true);
-        button.addEventListener('click', () => {
-          Axx.liveUiBridge.applyRecipe(recipe.id);
-          redraw();
-          status('Receta en vista previa · ' + recipe.label);
-        });
-        host.append(button);
-      }
-      Axx.liveUiBridge?.syncRecipes?.();
+      disposeGallery?.();
+      disposeGallery = Axx.liveUiBridge.mountRecipeGallery(byId('dl-recipe-list'), recipe=>{
+        if (!Axx.liveUiBridge.applyRecipe(recipe.id)) return;
+        redraw();
+        status('Vista previa · ' + recipe.label);
+      }, {compact:true});
     }
 
     function onPointerMove(event) {
@@ -708,7 +912,7 @@
       const rect = element.getBoundingClientRect();
       if (element.scrollHeight > element.clientHeight && event.clientX >= rect.left + element.clientWidth) return;
       event.preventDefault(); event.stopImmediatePropagation();
-      selectElement(element);
+      selectElement(element,event.shiftKey || event.ctrlKey);
     }
     function blockEdit(event) {
       if (panel.contains(event.target)) { event.preventDefault(); event.stopImmediatePropagation(); }
@@ -744,14 +948,21 @@
 
     function setScope(next) {
       scope = next;
+      if(next!=='global') mode('advanced');
       modal.querySelectorAll('[data-scope]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.scope === scope)));
       byId('dl-selected-title').textContent = scope === 'global' ? 'AXX' : scope === 'surface' ? (activeSurface?.title || 'Superficie') : (selectedLabel || 'Elemento');
       byId('dl-selected-subtitle').textContent = scope === 'global' ? 'Preferencias visuales globales' : scope === 'surface' ? `Ajustes de ${activeSurface?.title || 'superficie'}` : (selected ? `${describeRole(selected)} · Elemento real de AXX` : 'Selecciona un elemento real');
+      if(scope==='group'){
+        byId('dl-selected-title').textContent='Familias';
+        byId('dl-selected-subtitle').textContent='Elige una familia y dónde se aplicará.';
+      }
       byId('dl-selected-subtitle').title = scope === 'component' ? (selectedSelector || '') : '';
       renderInspector();
     }
 
     function syncHistory() {
+      byId('dl-dirty').textContent=Axx.prefs.transactionDirty?'Cambios pendientes':'Guardado';
+      if(byId('dl-review').open)byId('dl-review').open=false;
       byId('dl-undo').disabled = compare || !Axx.prefs.canUndo;
       byId('dl-redo').disabled = compare || !Axx.prefs.canRedo;
     }
@@ -767,6 +978,10 @@
     }
 
     function rollback() {
+      if(scope==='group'){
+        Axx.prefs.batch(()=>{for(const path of familyPaths())Axx.prefs.set(path,{});});
+        redraw();return;
+      }
       if (scope === 'global') {
         let first = true;
         for (const key of ['appearance', 'materials', 'motion', 'radial', 'icons']) {
@@ -777,7 +992,9 @@
         const current = Axx.prefs.get(path) || {};
         if (scope === 'surface') {
           for (const key of ['material','accent','light','opacity','width','height','offsetX','offsetY','motion','radius','fontFamily']) delete current[key];
-        } else if (current.components && selectedSelector) delete current.components[selectedSelector];
+        } else if (current.components) {
+          for (const id of selection.keys()) delete current.components[id];
+        }
         setPrefs(path, current);
       }
       redraw();
@@ -787,19 +1004,10 @@
     function applyChanges() {
       try {
         const draft = Axx.prefs.get();
-        const appearanceChanged = JSON.stringify(Axx.appearance?.get?.() || {}) !== JSON.stringify(baseAppearance);
         const committed = Axx.prefs.commitTransaction?.(transactionId);
         if (!committed) throw new Error('No se pudo confirmar la transacción de preferencias visuales.');
-        if (appearanceChanged || draft.appearance?.palette !== basePrefs.appearance.palette) Axx.appearance?.commit?.();
-        else if (baseAppearancePreviewing) Axx.appearance?.preview?.(baseAppearance);
-        else Axx.appearance?.cancel?.();
-        if (draft.appearance?.fontFamily) setExistingControl('axx-interface-font', draft.appearance.fontFamily, 'change');
-        if (draft.appearance?.textScale) setExistingControl('axx-interface-size', draft.appearance.textScale, 'change');
-        if (draft.appearance?.opacity !== undefined) setExistingControl('axx-widget-opacity', draft.appearance.opacity, 'input');
-        void Axx.icons?.setPack?.(draft.icons?.pack || 'axx', { persist: false }).catch?.(() => {});
-        Axx.motionStudio?.applyPreset?.(draft.motion?.preset || 'spring', { persist: false });
-        Axx.liveUiBridge?.applyLiveSurfaceMaterial?.(draft.materials?.surfaceMaterial, draft.materials?.buttonShape, Axx.interfaceTheme?.accent);
-        Axx.liveUiBridge?.syncRecipes?.();
+        Axx.appearance?.cancel?.();
+        modal.dataset.axxRevision=String(Axx.prefs.revision);
         status('Cambios visuales guardados.');
         options.onClose?.({ applied: true });
         return true;
@@ -818,13 +1026,35 @@
       else { renderSurfaces(); if (empty) empty.hidden = false; }
     }
 
+    function mode(value){
+      modal.dataset.mode=value;
+      byId('dl-mode').value=value;
+    }
     function bind() {
+      mode('simple');
+      byId('dl-mode').onchange=e=>{mode(e.target.value);setScope('global');};
+      byId('dl-review').ontoggle=e=>{if(e.target.open)reviewOverrides();};
+      byId('dl-copy').onclick=()=>{
+        const {material,shape,color,light,fontFamily,fontSize,radius,motion}=readComponent();
+        clipboard=Object.fromEntries(Object.entries({material,shape,color,light,fontFamily,fontSize,radius,motion}).filter(([,v])=>v!=null));
+        byId('dl-paste').hidden=false;
+        status('Estilo copiado. Selecciona el destino.');
+      };
+      byId('dl-paste').onclick=()=>{if(clipboard&&selected){patchComponent(clipboard);renderInspector();}};
+      byId('dl-reset-profile').onclick=()=>{
+        Axx.prefs.batch(()=>{
+          for(const key of ['appearance','materials','motion','groups'])Axx.prefs.set(key,Axx.prefs.DEFAULTS[key]);
+          for(const id of Object.keys(Axx.prefs.get('surfaces')))if(id.startsWith('view-'))Axx.prefs.set('surfaces.'+id,{});
+        });
+        redraw();status('Solo se restableció el borrador visual. Puedes deshacer.');
+      };
+
       modal.querySelectorAll('[data-scope]').forEach((button) => button.addEventListener('click', () => setScope(button.dataset.scope)));
       byId('dl-compare').addEventListener('click', (event) => {
         compare = !compare;
         modal.dataset.compare = compare ? 'before' : 'after';
         controls.inert = compare;
-        for (const el of modal.querySelectorAll('.dl-recipe-section,.dl-library-section,#dl-rollback,#dl-apply')) el.inert = compare;
+        for (const el of modal.querySelectorAll('.dl-recipe-section,.dl-library-section,#dl-rollback,#dl-apply,#dl-review,#dl-reset-profile,#dl-paste')) el.inert = compare;
         syncHistory();
         event.currentTarget.setAttribute('aria-pressed', String(compare));
         event.currentTarget.textContent = compare ? 'Volver al borrador' : 'Comparar';
@@ -895,6 +1125,8 @@
 
     function destroy() {
       closed = true;
+      disposeGallery?.();
+      if(repaint)cancelAnimationFrame(repaint);
       releasePen();
       for (const studio of studios) {
         studio.node.hidden = studio.hidden;

@@ -125,7 +125,14 @@
     #axx-design-lab-modal .dl-rail .dl-section { min-width: 0; }
     #axx-design-lab-modal .dl-library-tools textarea { min-width: 0; width: 100%; border: 0; border-radius: 10px; color: var(--dl-ink); background: var(--field); padding: 8px; }
     @media (min-width: 821px) {
-      .dl-recipe-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      #axx-design-lab-modal #dl-recipe-list,
+      #axx-design-lab-modal #dl-recipe-list .axx-recipe-grid { grid-template-columns: minmax(0, 1fr); }
+      #axx-design-lab-modal #dl-recipe-list .axx-recipe-grid { max-height: min(39vh, 352px); overflow-y: auto; scrollbar-width: thin; scroll-padding: 5px; padding: 3px; }
+      #axx-design-lab-modal #dl-recipe-list .axx-recipe-filter { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+      #axx-design-lab-modal #dl-recipe-list [data-recipe-current] { padding-inline: 7px; color: var(--dl-muted); }
+      #axx-design-lab-modal #dl-recipe-list .dl-recipe-item { min-height: 45px; line-height: 1.3; overflow-wrap: normal; text-wrap: balance; }
+      #axx-design-lab-modal #dl-recipe-list .axx-recipe-sample { flex: 0 0 46px; }
+      #axx-design-lab-modal .dl-rail .dl-section { flex: none; }
       #axx-design-lab-modal .dl-recipe-item { padding-inline: 6px; gap: 6px; font-size: 12px; }
       #axx-design-lab-modal .dl-rail .dl-section-heading { margin-bottom: 9px; }
     }
@@ -218,6 +225,27 @@
       .dl-inspector-actions { bottom: 0; margin: 12px -12px 0; padding: 9px 12px 10px; }
     }
     @media (prefers-reduced-motion: reduce) { #axx-design-lab-modal *, #axx-design-lab-modal *::before, #axx-design-lab-modal *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
+    #axx-design-lab-modal .dl-scope-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); gap:2px; }
+    #axx-design-lab-modal #dl-mode { font:inherit; color:var(--dl-ink); background:var(--dl-raised); padding:7px 10px; border:0; border-radius:11px; }
+    #dl-dirty { color:var(--dl-muted); font-size:12px; }
+    #axx-design-lab-modal[data-mode=simple] .dl-rail { display:flex; flex-direction:column; }
+    #axx-design-lab-modal[data-mode=simple] .dl-recipe-section { order:-1; }
+    #axx-design-lab-modal[data-mode=simple] :is(.dl-library-section,#dl-reset-profile) { display:none; }
+    .dl-bulk { margin:12px 0; font-size:13px; line-height:1.55; }
+    .dl-bulk summary { cursor:pointer; padding:9px 0; font-weight:570; }
+    .dl-target-list, #dl-exceptions { max-height:230px; overflow:auto; scrollbar-width:thin; overflow-wrap:anywhere; }
+    :is(.dl-target-list,#dl-exceptions) label { display:flex; align-items:center; gap:9px; min-height:32px; }
+    :is(.dl-target-list,#dl-exceptions) input { flex:none; accent-color:var(--accent-fill); width:16px; height:16px; }
+    @media(max-width:900px) {
+      #dl-dirty,#axx-design-lab-modal .dl-brand small { display:none; }
+    }
+    @media(max-width:820px) {
+      #axx-design-lab-modal[data-mode=simple] .dl-rail { flex-direction:row; }
+      #axx-design-lab-modal #dl-recipe-list { display:flex; align-items:center; }
+    }
+    @media(max-width:620px) {
+      #axx-design-lab-modal .dl-brand, #dl-status {display:none;}
+    }
   </style>
 </head>
 <body>
@@ -225,6 +253,8 @@
     <header class="dl-topbar">
       <div class="dl-brand"><strong>AXX Design Lab</strong><small>Personalización visual</small></div>
       <span class="dl-status" id="dl-status" role="status">Esperando superficie</span>
+      <select aria-label="Modo de edición" id="dl-mode"><option value="simple">Sencillo</option><option value="advanced">Avanzado</option></select>
+      <small id="dl-dirty"></small>
       <div class="dl-top-spacer"></div>
       <div class="dl-toolbar" role="toolbar" aria-label="Historial visual">
         <button type="button" class="dl-tool-button dl-optional" id="dl-compare" aria-pressed="false" title="Comparar aspecto base y personalizado">Comparar</button>
@@ -241,7 +271,7 @@
           <nav class="dl-surface-list" id="dl-surface-list" aria-label="Superficies de AXX"></nav>
         </section>
         <section class="dl-section dl-recipe-section">
-          <h2 class="dl-section-heading">Recetas visuales</h2>
+          <h2 class="dl-section-heading">Estilos de AXX</h2>
           <div class="dl-recipe-list" id="dl-recipe-list"></div>
         </section>
         <section class="dl-section dl-library-section">
@@ -269,11 +299,16 @@
         <p class="dl-inspector-subtitle" id="dl-selected-subtitle">Estilos semánticos sobre la superficie real</p>
         <div class="dl-scope-tabs" role="group" aria-label="Ámbito de personalización">
           <button type="button" data-scope="global" aria-pressed="true">Global</button>
+          <button type="button" data-scope="group" aria-pressed="false">Grupo</button>
           <button type="button" data-scope="surface" aria-pressed="false">Superficie</button>
           <button type="button" data-scope="component" aria-pressed="false">Elemento</button>
         </div>
+        <button class="dl-tool-button" id="dl-copy" type="button" hidden>Copiar estilo</button>
+        <button class="dl-tool-button" id="dl-paste" type="button" hidden>Pegar estilo</button>
         <div id="dl-controls" class="dl-controls"></div>
         <div class="dl-divider"></div>
+        <details id="dl-review" class="dl-bulk"><summary>Excepciones y unificación</summary><div id="dl-exceptions"></div></details>
+        <button class="dl-tool-button" id="dl-reset-profile" type="button">Restablecer perfil visual</button>
         <p class="dl-log" id="dl-output" role="status" aria-live="polite">Los cambios se aplican sobre el elemento seleccionado.</p>
         <div class="dl-inspector-actions">
           <button type="button" class="dl-tool-button" id="dl-rollback">Restaurar selección</button>
