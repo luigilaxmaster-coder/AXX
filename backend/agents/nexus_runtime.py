@@ -183,6 +183,7 @@ class NexusCognitiveRuntime:
         self.connector_registry = None
         command_service = getattr(runtime, 'command_service', None)
         if command_service is not None:
+            command_service.executor.runtime_services['magic_pen_provider'] = lambda runtime=runtime: getattr(runtime, 'magic_pen', None)
             command_service.executor.runtime_services['mobile_gateway_provider'] = (
                 lambda runtime=runtime: getattr(runtime, 'mobile_gateway', None))
             command_service.executor.runtime_services['skill_forge_provider'] = lambda manager=self.competitive: manager

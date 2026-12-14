@@ -706,6 +706,8 @@ from .routine_register import RoutineRegisterTool
 TOOL_REGISTRY[RoutineRegisterTool.name] = RoutineRegisterTool()
 from .connector_execution import ConnectorExecutionTool
 TOOL_REGISTRY[ConnectorExecutionTool.name] = ConnectorExecutionTool()
+from .sculta_component import ScultaComponentTool
+TOOL_REGISTRY[ScultaComponentTool.name] = ScultaComponentTool()
 TOOL_REGISTRY['correspondence_analyze'] = CorrespondenceTool()
 from .creative_studio_tool import CreativeStudioActionTool
 TOOL_REGISTRY[CreativeStudioActionTool.name] = CreativeStudioActionTool()

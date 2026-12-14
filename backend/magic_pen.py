@@ -2117,6 +2117,60 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
             self.scenes_v2.create_document(res['scene_document'], operation_id=f"op-cad-{res['task_id']}")
         return res
 
+    def build_sculta_component_v2(self, *, document_id: str, base_revision: int,
+                                  operation_id: str, object_id: str, name: str, spec: dict,
+                                  cancelled=None) -> dict:
+        """Create a single optional Sculta component in the existing revisioned scene."""
+        self._open()
+        self.evolution_flags.require_enabled_for_new_dispatch('magic_scene_v2')
+        self.evolution_flags.require_enabled_for_new_dispatch('cad_worker_v1')
+        self.evolution_flags.require_enabled_for_new_dispatch('asset_gate_mcp_v1')
+        from backend.spatial.scene_document import _check_id, StaleSceneRevisionError
+        from backend.spatial.sculta_adapter import compile_component, run_component
+        from backend.spatial.patches import apply_scene_patch
+        _check_id(document_id, 'document_id')
+        _check_id(operation_id, 'operation_id')
+        _check_id(object_id, 'object_id')
+        if not isinstance(name, str) or not name.strip() or len(name) > 240:
+            raise ValueError('Nombre de componente inválido.')
+        compile_component(spec)
+        scene = self.scenes_v2.get_document(document_id)
+        if type(base_revision) is not int or scene['revision'] != base_revision:
+            raise StaleSceneRevisionError('La revisión de escena cambió antes de generar el componente.')
+        if scene['units'] not in ('unitless', spec['units']):
+            raise ValueError('Las unidades del componente deben coincidir con las de la escena.')
+        if scene['coordinate_system']['up_axis'] != 'Y' or scene['coordinate_system']['handedness'] != 'right':
+            raise ValueError('Sculta requiere una escena AXX con eje Y vertical y coordenadas diestras.')
+        if any(item['id'] == object_id for item in scene['objects']):
+            raise ValueError('El ID de pieza ya existe en la escena.')
+        built = run_component(spec)
+        if cancelled is not None and cancelled.is_set():
+            raise ValueError('Operación cancelada antes de registrar el componente.')
+        raw = built.pop('bytes')
+        asset = self.asset_registry.register_asset(
+            asset_id='sculta-'+built['sha256'], logical_name='sculta-component.glb', raw_bytes=raw,
+            mime_type='model/gltf-binary', license_id='internal', expected_sha256=built['sha256'],
+            triangle_count=built['inspection']['triangle_count'])
+        # Sculta GLB exports metres; SceneDocument transforms use scene units.
+        units_per_metre = {'m': 1.0, 'cm': 100.0, 'mm': 1000.0, 'in': 39.37007874015748, 'ft': 3.280839895013123}
+        # In a conceptual unitless scene, one scene unit represents one input
+        # unit; this does not turn conceptual dimensions into physical evidence.
+        scale = units_per_metre[spec['units']]
+        part = {'id': object_id, 'name': name.strip(), 'representation': 'mesh', 'fidelity': 'conceptual',
+                'measured_source': 'assumed', 'geometry_asset_id': asset['asset_id'],
+                'transform': {'position': [0, 0, 0], 'rotation': [0, 0, 0], 'scale': [scale, scale, scale]},
+                'properties': {'preview_glb_asset_id': asset['asset_id'], 'normalize_glb': False,
+                               'sculta_spec': copy.deepcopy(spec), 'sculta_engine_sha256': built['engine_sha256'],
+                               'sculta_upstream_reference': built['upstream_reference'],
+                               'visual_quality_verified': False}}
+        if cancelled is not None and cancelled.is_set():
+            raise ValueError('Operación cancelada antes de modificar la escena.')
+        result = apply_scene_patch(self.scenes_v2, {'document_id': document_id, 'base_revision': base_revision,
+            'operation_id': operation_id, 'target_object_ids': [object_id], 'allowed_paths': ['assets', 'properties'],
+            'changes': [{'op': 'asset.register', 'asset': {k: asset[k] for k in ('asset_id', 'sha256', 'mime_type', 'size_bytes', 'license')}},
+                        {'op': 'object.add', 'object': part}]})
+        return {'document': result['document'], 'document_sha256': result['document_sha256'], 'component': built}
+
     def freeze_and_export_motion_v2(
         self,
         document_id: str,

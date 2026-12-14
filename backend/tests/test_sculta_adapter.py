@@ -1,0 +1,95 @@
+import hashlib
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from backend.magic_pen import MagicPenService
+from backend.actions.executor import ActionExecutor
+from backend.commands import CommandService
+from backend.spatial.sculta_adapter import compile_component, run_component, ScultaUnavailable
+from backend.spatial.offline_glb import validate_offline_glb
+from backend.tests.test_offline_glb import triangle
+
+
+def spec():
+    return {'units': 'mm', 'base': {'kind': 'box', 'x': 4, 'y': 3, 'z': 1},
+            'operations': [{'kind': 'difference', 'solid': {'kind': 'cylinder', 'radius': .3, 'height': 2},
+                            'at': [1, 0, 0]}]}
+
+
+class ScultaAdapterTests(unittest.TestCase):
+    def test_component_runs_through_approved_command_and_readback(self):
+        scene, raw = triangle()
+        scene['units'] = 'mm'
+        digest = hashlib.sha256(raw).hexdigest()
+        built = {'bytes': raw, 'sha256': digest, 'inspection': validate_offline_glb(raw),
+                 'engine_sha256': 'a' * 64, 'upstream_reference': 'reference',
+                 'script_sha256': 'b' * 64, 'units': 'mm', 'visual_quality_verified': False}
+        with tempfile.TemporaryDirectory() as root:
+            service = MagicPenService(root)
+            executor = ActionExecutor(db_path=service.root/'actions-test.db', workspace_root=root)
+            commands = CommandService(executor)
+            try:
+                for flag in ('magic_scene_v2', 'cad_worker_v1', 'asset_gate_mcp_v1'):
+                    service.evolution_flags.set_flag(flag, True, actor='test')
+                service.scenes_v2.create_document(scene)
+                executor.runtime_services['magic_pen_provider'] = lambda: service
+                pending = commands.prepare('axx.spatial.sculta_component', {'document_id': 'scene',
+                    'base_revision': 1, 'object_id': 'component', 'name': 'Componente', 'spec': spec()})
+                self.assertEqual(pending['state'], 'awaiting_approval')
+                with patch('backend.spatial.sculta_adapter.run_component', return_value=built):
+                    result = commands.execute(pending['operation_id'], approved=True)
+                self.assertEqual(result['state'], 'succeeded', result)
+                self.assertTrue(result['postconditions_passed'])
+                self.assertEqual(service.scenes_v2.get_document('scene')['revision'], 2)
+                missing = commands.prepare('axx.spatial.sculta_component', {'document_id': 'scene',
+                    'base_revision': 2, 'object_id': 'other', 'name': 'Otro', 'spec': spec()})
+                with patch.dict('os.environ', {'AXX_SCULTA_PATH': '', 'AXX_SCULTA_SHA256': ''}):
+                    blocked = commands.execute(missing['operation_id'], approved=True)
+                self.assertEqual(blocked['state'], 'failed', blocked)
+                self.assertEqual(service.scenes_v2.get_document('scene')['revision'], 2)
+            finally:
+                commands.close()
+                executor.close()
+                service.close()
+
+    def test_closed_translation_and_optional_engine(self):
+        self.assertIn('cut(cyl(0.3,2),at=(1,0,0))', compile_component(spec()))
+        self.assertIn('box(4,1,3)', compile_component(spec()))
+        shifted = spec()
+        shifted['operations'][0]['at'] = [1, 2, 3]
+        self.assertIn('at=(1,-3,2)', compile_component(shifted))
+        shifted['operations'].extend([{'kind': 'bevel', 'width': .1},
+                                      {'kind': 'shell', 'thickness': .2, 'open_top': True}])
+        self.assertIn('bevel(all,0.1,segs=1) | shell(0.2,open_top=true)', compile_component(shifted))
+        bad = spec()
+        bad['base']['x'] = '1);load("secret")'
+        with self.assertRaises(ValueError):
+            compile_component(bad)
+        with patch.dict('os.environ', {'AXX_SCULTA_PATH': '', 'AXX_SCULTA_SHA256': ''}):
+            with self.assertRaises(ScultaUnavailable):
+                run_component(spec())
+
+    def test_component_is_registered_in_revisioned_scene(self):
+        scene, raw = triangle()
+        scene['units'] = 'mm'
+        digest = hashlib.sha256(raw).hexdigest()
+        built = {'bytes': raw, 'sha256': digest, 'inspection': validate_offline_glb(raw),
+                 'engine_sha256': 'a' * 64, 'upstream_reference': 'reference',
+                 'script_sha256': 'b' * 64, 'units': 'mm', 'visual_quality_verified': False}
+        with tempfile.TemporaryDirectory() as root:
+            service = MagicPenService(root)
+            try:
+                for flag in ('magic_scene_v2', 'cad_worker_v1', 'asset_gate_mcp_v1'):
+                    service.evolution_flags.set_flag(flag, True, actor='test')
+                service.scenes_v2.create_document(scene)
+                with patch('backend.spatial.sculta_adapter.run_component', return_value=built):
+                    out = service.build_sculta_component_v2(document_id='scene', base_revision=1,
+                        operation_id='op-sculta', object_id='component', name='Componente', spec=spec())
+                self.assertEqual(out['document']['revision'], 2)
+                part = next(o for o in out['document']['objects'] if o['id'] == 'component')
+                self.assertEqual(part['transform']['scale'], [1000., 1000., 1000.])
+                self.assertEqual(service.asset_registry.get_asset(part['geometry_asset_id'])['sha256'], digest)
+                self.assertFalse(part['properties']['visual_quality_verified'])
+            finally:
+                service.close()

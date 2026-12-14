@@ -270,6 +270,7 @@ class ActionExecutor:
         permitted['skill_forge_candidate'] = {'name', 'parameters_schema', 'steps', 'source_ref', 'holdout_inputs'}
         permitted['routine_register'] = {'routine_id', 'agent_id', 'conversation_id', 'schedule_spec', 'requested_capabilities', 'enabled', 'requires_approval', 'prompt_text', 'max_retries', 'budget_usd', 'team_id'}
         permitted['connector_execute'] = {'connector_id', 'operation', 'params'}
+        permitted['sculta_component'] = {'document_id', 'base_revision', 'object_id', 'name', 'spec'}
         permitted['mobile_transfer_queue'] = {'transfer_id', 'device_id', 'artifact_path'}
         permitted.update({adapter['tool']: set(adapter['parameters']) for adapter in COMPUTER_ADAPTERS.values()})
         from .application_tools import ADAPTERS as APPLICATION_ADAPTERS

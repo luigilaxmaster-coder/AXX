@@ -307,6 +307,18 @@ ADAPTERS['axx.routine.register'] = {
         'team_id': {'type': 'string', 'required': False, 'maxLength': 160},
     },
 }
+ADAPTERS['axx.spatial.sculta_component'] = {
+    'title': 'Construir componente Sculta', 'tool': 'sculta_component',
+    'risk': 'workspace_write', 'requires_approval': True, 'aliases': [],
+    'description': 'Construye un componente declarativo opcional y lo incorpora a una revisión de Magic Pen.',
+    'parameters': {
+        'document_id': {'type': 'string', 'required': True, 'maxLength': 160},
+        'base_revision': {'type': 'integer', 'required': True, 'minimum': 1, 'maximum': 2147483647},
+        'object_id': {'type': 'string', 'required': True, 'maxLength': 160},
+        'name': {'type': 'string', 'required': True, 'maxLength': 240},
+        'spec': {'type': 'object', 'required': True},
+    },
+}
 ADAPTERS['axx.connector.execute'] = {
     'title': 'Ejecutar operación de conector', 'tool': 'connector_execute',
     'risk': 'external_write', 'requires_approval': True, 'aliases': [],
@@ -894,6 +906,9 @@ class CommandService:
                 scope_target = normalized_inputs.get('browser_session') or '*'
                 if resolved_id == 'axx.browser.download_pdf':
                     file_targets.append(self._task_destination_target(normalized_inputs['destination']))
+            elif resolved_id == 'axx.spatial.sculta_component':
+                family = 'commands'
+                scope_target = normalized_inputs['document_id']
             elif resolved_id in ('axx.system.telemetry', 'axx.process.inspect', 'axx.architecture.status',
                                  'axx.desktop.list_apps', 'axx.desktop.list_windows', 'axx.app.catalog'):
                 family = 'commands'
