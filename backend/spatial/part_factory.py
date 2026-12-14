@@ -346,6 +346,34 @@ class PartFactory:
         return ids
 
 
+def collect_retained_patch_features(patch: dict[str, Any], scene: dict[str, Any]) -> list[dict[str, Any]]:
+    """Record only feature edits whose compiled geometry survives in the final scene."""
+    if not isinstance(patch, dict) or not isinstance(scene, dict):
+        return []
+    objects = {o['id']: o for o in scene.get('objects', []) if isinstance(o, dict) and 'id' in o}
+    last = {}
+    for op in patch.get('ops', []):
+        if isinstance(op, dict) and op.get('op') == 'object.update' and isinstance(op.get('feature'), dict):
+            last[op.get('object_id')] = op['feature']
+    calls = []
+    for oid, feature in last.items():
+        obj = objects.get(oid)
+        if obj is None:
+            continue
+        try:
+            generated, record = compile_feature({'id': oid, 'label': obj['label'], 'feature': feature})
+        except (TypeError, ValueError):
+            continue
+        if len(generated) != 1:
+            continue
+        fields = ('shape', 'size', 'geometry', 'param', 'instances')
+        if not all(generated[0].get(k) == obj.get(k) for k in fields):
+            continue
+        calls.append({'skill_id': record['skill_id'], 'params': record['params'],
+                      'source_object_id': oid, 'label': obj['label'], 'material': obj.get('material')})
+    return calls[:64]
+
+
 def collect_feature_calls(raw_plan: dict[str, Any]) -> list[dict[str, Any]]:
     """Extract only explicit model-authored skill invocations, before validation strips them."""
     scene = raw_plan.get('scene') if isinstance(raw_plan, dict) else None

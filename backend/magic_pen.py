@@ -1876,6 +1876,9 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                         if chosen.get('spatial_3d') and changes['presentation'].get('schema_version') == '1.1':
                             from backend.spatial.part_factory import PartFactory
                             from backend.spatial.quality_floor import build_quality_receipt, seal_receipt
+                            if base_plan:
+                                from backend.spatial.part_factory import collect_retained_patch_features
+                                feature_calls = collect_retained_patch_features(parsed, changes['presentation'].get('scene', {}))
                             skill_ids = sorted({c.get('skill_id') for c in feature_calls if isinstance(c.get('skill_id'), str)})
                             recipe_ids = PartFactory.recipe_ids(feature_calls)
                             source_lock = ({'primary_image_sha256': q['source_sha256'], 'source': 'selected_capture'}

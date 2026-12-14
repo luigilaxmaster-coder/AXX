@@ -25,6 +25,7 @@ def scene():
 
 class VisualIntelligenceTests(unittest.TestCase):
     def test_localized_skill_edit_preserves_unaffected_parts_and_rejects_assemblies(self):
+        from backend.spatial.part_factory import collect_retained_patch_features
         original = validate_plan(scene())
         edit = {'schema_version': '1.0', 'kind': 'patch', 'answer': 'Pieza actualizada.', 'ops': [{
             'op': 'object.update', 'object_id': 'o1', 'feature': {'name': 'hollow_conduit', 'params': {
@@ -36,6 +37,11 @@ class VisualIntelligenceTests(unittest.TestCase):
         self.assertEqual(piece['position'], original['scene']['objects'][0]['position'])
         self.assertEqual(piece['material'], original['scene']['objects'][0]['material'])
         self.assertEqual(piece['geometry']['op'], 'mesh')
+        calls = collect_retained_patch_features(edit, result['scene'])
+        self.assertEqual([(c['skill_id'], c['source_object_id']) for c in calls], [('hollow_conduit', 'o1')])
+        replaced = copy.deepcopy(result['scene'])
+        replaced['objects'][0]['geometry'] = original['scene']['objects'][0]['geometry']
+        self.assertEqual(collect_retained_patch_features(edit, replaced), [])
         edit['ops'][0]['feature'] = {'name': 'bearing_assembly', 'params': {}}
         with self.assertRaises(PlanError):
             apply_patch(original, edit)
