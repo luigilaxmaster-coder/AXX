@@ -24,13 +24,24 @@
  const luminance=c=>rgb(c).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
  const bounded=(key,fallback,min,max)=>Number.isFinite(preferences[key])?Math.max(min,Math.min(max,preferences[key])):fallback;
  let materialRefreshQueued=false,previewAccent=null,previewThemeSnapshot=null,previewColors=null;
+ function paletteFor(id,theme){
+  const recipe=Axx.liveUiBridge?.getRecipe?.(id);
+  if(recipe && recipe.theme===theme && recipe.id===recipe.palette)
+   return {[theme]:{text:recipe.ink,background:recipe.background,icons:recipe.accent}};
+  return PALETTES.find(p=>p.id===id);
+ }
+ function colorsFor(theme){
+  if(!valid.has(theme))return {};
+  const saved=preferences[theme]||{};
+  return Object.fromEntries(Object.entries(PALETTES[0][theme]).map(([k,v])=>[k,hex.test(saved[k])?saved[k]:v]));
+ }
  function previewPalette(id,theme) {
-  const palette=PALETTES.find(p=>p.id===id);
+  const palette=paletteFor(id,theme);
   previewColors=palette && valid.has(theme) ? {theme,colors:palette[theme]} : null;
   customize();
  }
  function commitPalette(id,theme) {
-  const palette=PALETTES.find(p=>p.id===id);
+  const palette=paletteFor(id,theme);
   if(!palette || !valid.has(theme))return;
   preferences[theme]={...preferences[theme],...palette[theme]};
   savePreferences();
@@ -59,14 +70,43 @@
   Axx.liveUiBridge?.syncRecipes?.();
   Axx.resident?.schedule();
  }
- function clearPaletteSelection(){
-  if(Axx.prefs?.get('appearance.palette'))Axx.prefs.set('appearance.palette','custom',{recordHistory:false});
+ function hydrate(appearance){
+  const a=appearance, theme=valid.has(a.theme)?a.theme:current;
+  const palette=paletteFor(a.palette,theme);
+  if(a.colors)for(const mode of valid)if(a.colors[mode])preferences[mode]={...a.colors[mode]};
+  if(palette)preferences[theme]={...preferences[theme],...palette[theme]};
+  if((a.explicitAccent===theme || palette) && hex.test(a.accent))preferences[theme]={...preferences[theme],icons:a.accent};
+  if(fonts[a.fontFamily])preferences.font=a.fontFamily;
+  if(a.textScale)preferences.size=a.textScale;
+  if(Number.isFinite(a.opacity))preferences.opacity=a.opacity;
+  previewColors=null;previewAccent=null;previewThemeSnapshot=null;
+  apply(theme,{persist:false});
+  // Compatibility mirrors only. The versioned revision wins at startup.
+  try{localStorage.setItem(key,theme);localStorage.setItem(prefsKey,JSON.stringify(preferences));}catch{}
  }
- function savePreferences(){try{localStorage.setItem(prefsKey,JSON.stringify(preferences));}catch{}customize();}
+ function publish(){
+  const prefs=Axx.prefs;
+  if(!prefs||prefs.hasTransaction)return;
+  const a=prefs.get('appearance');
+  const colors={};
+  for(const mode of valid)colors[mode]={...(preferences[mode]||PALETTES[0][mode])};
+  const next={...a,theme:current,colors,fontFamily:preferences.font||'system',
+   textScale:preferences.size||'normal',opacity:bounded('opacity',96,40,100),
+   accent:colors[current].icons||PALETTES[0][current].icons,explicitAccent:current};
+  if (next.textScale !== (a.textScale || 'normal')) next.fontScale = next.textScale === 'large' ? 1.15 : 1;
+  if(a.theme!==current || a.palette==='custom' || dirtyPalette)next.palette='custom';
+  dirtyPalette=false;
+  try{prefs.set('appearance',next);}catch{hydrate(a);Axx.companion?.toast?.('No se pudo guardar la apariencia.');}
+ }
+ let dirtyPalette=false;
+ function clearPaletteSelection(){
+  dirtyPalette=true;
+ }
+ function savePreferences(sync=true){if(sync)publish();try{localStorage.setItem(prefsKey,JSON.stringify(preferences));}catch{}customize();}
  function apply(theme,options={}){if(!valid.has(theme))return;current=theme;document.body.dataset.uiTheme=theme;
   customize();
   refreshMaterials();
-  if(options.persist!==false){try{localStorage.setItem(key,theme);}catch{}if(Axx.prefs&&Axx.prefs.get('appearance.theme')!==theme)Axx.prefs.set('appearance.theme',theme,{recordHistory:false});}
+  if(options.persist!==false){try{localStorage.setItem(key,theme);}catch{}if(Axx.prefs&&Axx.prefs.get('appearance.theme')!==theme)publish();}
   document.querySelectorAll('[data-axx-theme]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.axxTheme===theme)));
   document.querySelectorAll('.axx-theme-toggle').forEach(b=>{b.setAttribute('aria-label',theme==='light'?'Activar modo oscuro':'Activar modo claro');b.title=b.getAttribute('aria-label');b.setAttribute('aria-pressed',String(theme==='dark'));});
  }
@@ -76,7 +116,7 @@
   if(previewColors?.theme===theme)preferences[theme]={...preferences[theme],...previewColors.colors};
   const saveColors=Boolean(previewColors);
   previewColors=null;
-  if(valid.has(theme))apply(theme);if(hex.test(accent||'')){preferences[current]={...(preferences[current]||{}),icons:accent};}previewAccent=null;previewThemeSnapshot=null;if(saveColors||hex.test(accent||''))savePreferences();else customize();}
+  if(valid.has(theme))apply(theme,{persist:false});if(hex.test(accent||'')){preferences[current]={...(preferences[current]||{}),icons:accent};}previewAccent=null;previewThemeSnapshot=null;if(saveColors||hex.test(accent||''))savePreferences(false);else customize();}
  const icon='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg>';
  function toggle(){const b=document.createElement('button');b.type='button';b.className='axx-theme-toggle';b.innerHTML=icon;b.onclick=()=>apply(current==='light'?'dark':'light');return b;}
  const chat=document.querySelector('.chat20-head-actions');chat?.prepend(toggle());
@@ -91,7 +131,7 @@
  for(const [id,k] of [['axx-interface-font','font'],['axx-interface-size','size']])document.getElementById(id).onchange=e=>{preferences[k]=e.target.value;savePreferences();};
  for(const palette of PALETTES){const b=document.createElement('button');b.type='button';b.className='axx-palette-preset';b.dataset.preset=palette.id;b.setAttribute('aria-label','Usar paleta '+palette.label+' en temas claro y oscuro');b.title=palette.label;b.innerHTML='<span class="axx-palette-swatch" aria-hidden="true"><i></i><i></i><i></i></span><span class="axx-palette-name"></span>';b.querySelector('.axx-palette-name').textContent=palette.label;b.style.setProperty('--palette-bg',palette.light.background);b.style.setProperty('--palette-text',palette.light.text);b.style.setProperty('--palette-accent',palette.light.icons);b.onclick=()=>{clearPaletteSelection();preferences.light={...(preferences.light||{}),...palette.light};preferences.dark={...(preferences.dark||{}),...palette.dark};savePreferences();refreshMaterials();};editor.querySelector('.axx-color-presets').append(b);}
  document.getElementById('axx-theme-reset').onclick=()=>{clearPaletteSelection();delete preferences[current];delete preferences.font;delete preferences.size;savePreferences();};
- window.addEventListener('storage',e=>{if(e.key===key&&valid.has(e.newValue))apply(e.newValue);});
- Axx.interfaceTheme={apply,previewPalette,commitPalette,presets:PALETTES,previewAppearance,cancelAppearancePreview,commitAppearance,get value(){return current;},get accent(){return previewAccent||preferences[current]?.icons||PALETTES[0][current].icons;},get widgetScale(){return bounded('widgetSize',100,75,125)/100;},get motionDuration(){return bounded('motion',520,200,800);}};apply(current);
+ window.addEventListener('storage',e=>{if(e.key===key&&!Axx.prefs?.revision&&valid.has(e.newValue))apply(e.newValue,{persist:false});});
+ Axx.interfaceTheme={colorsFor,hydrate,apply,previewPalette,commitPalette,presets:PALETTES,previewAppearance,cancelAppearancePreview,commitAppearance,get value(){return current;},get accent(){return previewAccent||preferences[current]?.icons||PALETTES[0][current].icons;},get widgetScale(){return bounded('widgetSize',100,75,125)/100;},get motionDuration(){return bounded('motion',520,200,800);}};apply(current,{persist:false});
  const help=document.querySelector('#view-help .help-copy');if(help){for(const p of help.children)if(p.textContent.startsWith('Datos:'))p.innerHTML='<strong>Datos:</strong> los chats, borradores y contexto de grupo se guardan localmente hasta 90 días. Las notas y demás herramientas conservan su almacenamiento habitual. Exporta las conversaciones que quieras guardar fuera de Axx.';}
 })(window.Axx);

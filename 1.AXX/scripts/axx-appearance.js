@@ -83,7 +83,12 @@
     return get();
   }
   function commit() {
-    committed = validate(working);
+    const next = validate(working);
+    if (Axx.prefs && !Axx.prefs.hasTransaction) {
+      Axx.prefs.set('appearance', { ...Axx.prefs.get('appearance'), ...next,
+        ...(previewAccentActive ? { explicitAccent:next.theme } : {}) });
+    }
+    committed = next;
     working = { ...committed };
     previewing = false;
     try { localStorage.setItem(KEY, JSON.stringify(committed)); } catch (e) { /* storage can be read-only */ }
@@ -95,6 +100,14 @@
     paint(committed);
     emit();
     return get();
+  }
+  function hydrate(values) {
+    const next = validate({ ...committed, ...values });
+    previewing = previewAccentActive = false;
+    working = { ...next };
+    committed = next;
+    paint(next);
+    emit();
   }
   function set(patch) { previewAccentActive = Object.hasOwn(patch || {}, 'accent'); working = validate({ ...get(), ...patch }); return commit(); }
   function reset() { working = { ...DEFAULTS }; return commit(); }
@@ -121,7 +134,7 @@
   paint(committed);
   return {
     KEY, DEFAULTS, ENUMS,
-    get, preview, cancel, commit, set, reset,
+    get, preview, cancel, commit, hydrate, set, reset,
     exportConfig, importConfig, validate,
     get isPreviewing() { return previewing; },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },

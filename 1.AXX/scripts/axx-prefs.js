@@ -24,7 +24,7 @@
     materials: { buttonMaterial: 'optical-glass', buttonShape: 'squircle', surfaceMaterial: 'smoked-glass' },
     motion: { preset: 'spring', speed: 1.0, reduced: false },
     profiles: { active: 'default', manualOverride: false, hysteresisMs: 1200, rules: {} },
-    surfaces: {},
+    groups: {}, surfaces: {}, revision: 0,
   });
 
   const LEGACY_ADAPTERS = {
@@ -39,15 +39,16 @@
   const undoStack = [];
   const redoStack = [];
   let transaction = null;
+  let batchDepth = 0;
   let store = load();
   // Reconcile the established interface-theme setting into the versioned
   // preference authority. Older installs can have a newer theme in the legacy
   // key while axx.prefs.v1 still contains its original default.
   const activeTheme = root.Axx?.interfaceTheme?.value;
   if (activeTheme === 'light' || activeTheme === 'dark') {
-    if (store.appearance.theme !== activeTheme) {
+    if (!store.revision && store.appearance.theme !== activeTheme) {
       store.appearance.theme = activeTheme;
-      save();
+      try { persist(store); } catch (_) { /* read-only host */ }
     }
   }
 
@@ -59,13 +60,14 @@
   function deepMergeDefaults(input) {
     const base = clone(DEFAULTS);
     if (!input || typeof input !== 'object' || Array.isArray(input)) return base;
-    for (const domain of ['appearance', 'icons', 'radial', 'materials', 'motion', 'profiles', 'surfaces']) {
+    for (const domain of ['appearance', 'icons', 'radial', 'materials', 'motion', 'profiles', 'groups', 'surfaces']) {
       if (input[domain] && typeof input[domain] === 'object' && !Array.isArray(input[domain])) {
         for (const [key, value] of Object.entries(input[domain])) {
           if (!unsafeKey(key)) base[domain][key] = value;
         }
       }
     }
+    base.revision = Number.isSafeInteger(input.revision) && input.revision >= 0 ? input.revision : 0;
     base.schemaVersion = SCHEMA_VERSION;
     return base;
   }
@@ -80,11 +82,52 @@
     }
   }
 
-  function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (_) {}
+  function receive(event) {
+    if (event.key !== KEY || !event.newValue) return;
+    let next;
+    try {
+      if (localStorage.getItem(KEY) !== event.newValue) return;
+      next = deepMergeDefaults(JSON.parse(event.newValue));
+    } catch (_) { return; }
+    if (next.revision <= store.revision) return;
+    store = next;
+    undoStack.length = redoStack.length = 0;
+    if (transaction) { transaction.stale = true; return; }
+    emit('*', store);
+  }
+  root.addEventListener?.('storage', receive);
+
+  // One gesture / preset / multi-surface edit is a single reversible change.
+  function batch(fn, options = {}) {
+    if (batchDepth) return fn();
+    const own = !transaction, id = own ? beginTransaction() : transaction.id;
+    const old = clone(transaction.draft);
+    const dirty = transaction.dirty;
+    batchDepth++;
+    try {
+      const result = fn();
+      if (result?.then) throw new Error('La edición debe ser síncrona');
+      batchDepth--;
+      if (JSON.stringify(transaction.draft) !== JSON.stringify(old)) {
+        if (options.recordHistory !== false) {
+          transaction.undoStack.push(old);
+          if (transaction.undoStack.length > 30) transaction.undoStack.shift();
+          transaction.redoStack.length = 0;
+        }
+        if (!own) emit('*', transaction.draft);
+      }
+      if (own) commitTransaction(id);
+      return result;
+    } catch (error) {
+      batchDepth = 0;
+      if (own) cancelTransaction(id);
+      else { transaction.draft = old; transaction.dirty = dirty; }
+      throw error;
+    }
   }
 
   function emit(path, value, snapshot = activeStore()) {
+    if (batchDepth) return;
     for (const fn of listeners) { try { fn(path, value, clone(snapshot)); } catch (_) {} }
   }
 
@@ -105,8 +148,9 @@
 
   function set(path, value, opts = {}) {
     if (!path || typeof path !== 'string' || path.split('.').some(unsafeKey)) return;
+    if (path === 'revision' || path.startsWith('revision.')) return;
     if (transaction) {
-      if (opts.recordHistory !== false) {
+      if (!batchDepth && opts.recordHistory !== false) {
         transaction.undoStack.push(clone(transaction.draft));
         if (transaction.undoStack.length > 30) transaction.undoStack.shift();
         transaction.redoStack.length = 0;
@@ -123,20 +167,22 @@
       emit(path, value, transaction.draft);
       return value;
     }
+    if (JSON.stringify(get(path)) === JSON.stringify(value)) return value;
+    const next = clone(store);
+    const parts = path.split('.');
+    let cur = next;
+    for (const part of parts.slice(0,-1)) {
+      if (!Object.hasOwn(cur,part) || !cur[part] || typeof cur[part] !== 'object') cur[part] = {};
+      cur = cur[part];
+    }
+    cur[parts.at(-1)] = value && typeof value === 'object' ? clone(value) : value;
+    persist(next);
     if (opts.recordHistory !== false) {
-      undoStack.push(clone(store));
+      undoStack.push(store);
       if (undoStack.length > 30) undoStack.shift();
       redoStack.length = 0;
     }
-    const parts = path.split('.');
-    let cur = store;
-    for (let i = 0; i < parts.length - 1; i++) {
-      const p = parts[i];
-      if (!Object.hasOwn(cur, p) || !cur[p] || typeof cur[p] !== 'object') cur[p] = {};
-      cur = cur[p];
-    }
-    cur[parts[parts.length - 1]] = value && typeof value === 'object' ? clone(value) : value;
-    save();
+    store = next;
     emit(path, value);
     return value;
   }
@@ -166,7 +212,9 @@
     record(data);
     const result = {};
     const domains = {
-      appearance: { theme: choice('light','dark'), palette: v => typeof v === 'string' && /^[a-z-]{1,32}$/.test(v), accent: hex, density: choice('compact','comfortable','spacious'),
+      appearance: { presetId: v => typeof v === 'string' && /^[a-z0-9-]{1,60}$/.test(v),
+        fontScale: range(.85,1.4), iconScale: range(.7,1.6), iconWeight: range(1,3), shadow: range(0,100),
+        spacing: range(.7,1.5), scrollbar: choice('auto','thin'), shapeEdited: choice(true,false), manual: choice(true,false), explicitAccent: choice('dark','light'), theme: choice('light','dark'), palette: v => typeof v === 'string' && /^[a-z-]{1,32}$/.test(v), accent: hex, density: choice('compact','comfortable','spacious'),
         radius: choice('xs','sm','md','lg','xl','pill'), fontFamily, textScale: choice('normal','large'),
         illumination: range(0,100), opacity: range(40,100), motionLevel: choice('full','reduced'),
         materialLevel: choice('auto','off','flat','tint','glass','liquid') },
@@ -195,6 +243,16 @@
         }
       }
     }
+    const groups = source => {
+      const result = {};
+      for (const [key, value] of Object.entries(record(source))) {
+        if (!['buttons','icons','panels','windows','widgets','sliders','inputs','menus','indicators','radial','titles','secondary','scrollbars','dialogs'].includes(key)) invalid();
+        result[key] = fields(value, { fontFamily, shape, color: hex, accent: hex, radius: range(4,40),
+          size: range(32,80), fontSize: range(9,28), light: range(0,100), motion: range(0,800), material });
+      }
+      return result;
+    };
+    if (Object.hasOwn(data,'groups')) result.groups = groups(data.groups);
     if (Object.hasOwn(data, 'surfaces')) {
       result.surfaces = {};
       for (const [id, surface] of Object.entries(record(data.surfaces))) {
@@ -202,6 +260,7 @@
         const clean = result.surfaces[id] = fields(surface, { fontFamily, material, light: range(0,100),
           radius: range(8,40), opacity: range(.4,1), accent: hex, motion: preset, offsetX: range(-80,80),
           offsetY: range(-80,80), width: range(320,680), height: range(360,820) });
+        if (Object.hasOwn(surface,'groups')) clean.groups = groups(surface.groups);
         if (!Object.hasOwn(surface, 'components')) continue;
         const viewId = ['view-acts','view-codestudio'].includes(id) ? 'view-agent' : id;
         clean.components = {};
@@ -213,6 +272,13 @@
             radius: range(4,40), light: range(0,100), size: range(32,80), fontSize: range(9,28),
             offsetX: range(-40,40), offsetY: range(-40,40), motion: range(0,800) });
         }
+      }
+    }
+    if (data.appearance?.colors) {
+      result.appearance.colors = {};
+      for (const theme of ['light','dark']) {
+        const colors = data.appearance.colors[theme];
+        if (colors) result.appearance.colors[theme] = fields(colors,{background:hex,text:hex,icons:hex});
       }
     }
     if (!Object.keys(result).length) invalid();
@@ -245,7 +311,8 @@
         // Preserve unrelated local surface domains that are not portable.
         const local = Object.entries(imported.surfaces).filter(([id]) => !/^view-[\w-]+$/.test(id));
         imported.surfaces = { ...Object.fromEntries(local), ...value };
-      } else imported[key] = { ...imported[key], ...value };
+      } else if (key === 'groups') imported.groups = value;
+      else imported[key] = { ...imported[key], ...value };
     }
     if (transaction) {
       transaction.undoStack.push(clone(transaction.draft));
@@ -265,6 +332,10 @@
   }
 
   function persist(next) {
+    const existing = readLegacyJson(KEY);
+    if ((existing?.revision || 0) > store.revision || transaction?.stale)
+      throw new Error('La apariencia cambió en otra ventana. Descarta el borrador para cargar la revisión actual.');
+    next.revision = (store.revision || 0) + 1;
     const json = JSON.stringify(next);
     localStorage.setItem(KEY, json);
     if (localStorage.getItem(KEY) !== json) throw new Error('No se pudo verificar el guardado');
@@ -280,9 +351,11 @@
       return true;
     }
     if (!undoStack.length) return false;
-    redoStack.push(clone(store));
-    store = undoStack.pop();
-    save();
+    const next = clone(undoStack.at(-1));
+    persist(next);
+    redoStack.push(store);
+    undoStack.pop();
+    store = next;
     emit('*', store);
     return true;
   }
@@ -297,9 +370,11 @@
       return true;
     }
     if (!redoStack.length) return false;
-    undoStack.push(clone(store));
-    store = redoStack.pop();
-    save();
+    const next = clone(redoStack.at(-1));
+    persist(next);
+    undoStack.push(store);
+    redoStack.pop();
+    store = next;
     emit('*', store);
     return true;
   }
@@ -313,10 +388,11 @@
       emit('*', transaction.draft);
       return clone(transaction.draft);
     }
-    undoStack.push(clone(store));
+    const next = clone(DEFAULTS);
+    persist(next);
+    undoStack.push(store);
     redoStack.length = 0;
-    store = clone(DEFAULTS);
-    save();
+    store = next;
     emit('*', store);
     return clone(store);
   }
@@ -358,6 +434,8 @@
     DEFAULTS,
     get,
     set,
+    batch,
+    get revision() { return store.revision; },
     exportConfig,
     importConfig,
     undo,
