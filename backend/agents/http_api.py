@@ -44,7 +44,11 @@ from backend.agents.evolution_engine import EvolutionEngine
 from backend.agents.self_development import SelfDevelopmentPipeline
 from backend.agents.engineering_supervisor import EngineeringSupervisor
 from backend.agents.magic_pen_live import generate_live_guide_plan, reanchor_guide_step
-from backend.agents.anticipation_m15 import evaluate_anticipation, evaluate_m15_source_planning_ready
+from backend.agents.anticipation_m15 import (
+    ProactiveCoordinator,
+    evaluate_anticipation,
+    evaluate_m15_source_planning_ready,
+)
 from backend.inference.tier_router import IntelligenceTierRouter
 from backend.sentinel import MODES as SENTINEL_MODES, SentinelService
 from backend.agents.continuity import ContinuityConflict
@@ -243,6 +247,7 @@ class EvolutionHttpRuntime:
         self.autopilot = AutopilotEngine(omnis_db)
         self.mutable_handoff = MutableHandoffCoordinator(omnis_db)
         self.evolution = EvolutionEngine(omnis_db)
+        self.proactive = ProactiveCoordinator(omnis_db, event_hub=self.event_hub)
         self.self_dev = SelfDevelopmentPipeline(omnis_db)
         self.supervisor = EngineeringSupervisor(self.base_dir / 'infinity_supervisor.db')
         self.governance = PlatformGovernanceManager(omnis_db)
@@ -285,6 +290,7 @@ class EvolutionHttpRuntime:
             ('supervisor', self.supervisor),
             ('autopilot', self.autopilot),
             ('evolution', self.evolution),
+            ('proactive', self.proactive),
             ('routines', self.routines),
         ):
             close_cb = getattr(svc, 'close', None)
@@ -876,6 +882,19 @@ class EvolutionHTTP:
             return True
         if path == '/axx-api/agents/v1/nexus/activation/local-apps':
             self.handler._send_json(200, self.rt.activation.list_local_apps_and_extensions())
+            return True
+        if path == '/axx-api/agents/v1/proactive/goals':
+            scope = query.get('scope', [None])[0] if 'query' in locals() else None
+            self.handler._send_json(200, {'goals': self.rt.proactive.list_goals(scope=scope)})
+            return True
+        if path == '/axx-api/agents/v1/proactive/needs-you':
+            status = query.get('status', [None])[0] if 'query' in locals() else None
+            scope = query.get('scope', [None])[0] if 'query' in locals() else None
+            self.handler._send_json(200, {'items': self.rt.proactive.list_needs_you(status=status, scope=scope)})
+            return True
+        if path == '/axx-api/agents/v1/proactive/rolodex':
+            scope = (query.get('scope', ['default'])[0] if 'query' in locals() else 'default') or 'default'
+            self.handler._send_json(200, {'entries': self.rt.proactive.query_rolodex(scope=scope)})
             return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution GET endpoint: {path}'}})
@@ -3373,6 +3392,54 @@ class EvolutionHTTP:
         if path == '/axx-api/agents/v1/nexus/activation/models/cancel':
             res = self.rt.activation.cancel_model_download(str(body.get('model_id') or ''))
             self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/proactive/goals':
+            res = self.rt.proactive.upsert_goal(
+                title=str(body.get('title') or ''),
+                scope=str(body.get('scope') or 'default'),
+                depends_on=body.get('depends_on') if isinstance(body.get('depends_on'), list) else None,
+                goal_id=body.get('goal_id'),
+                status=str(body.get('status') or 'active'),
+            )
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/proactive/signals':
+            res = self.rt.proactive.evaluate_signal_batch(
+                body.get('signals') if isinstance(body.get('signals'), list) else [],
+                profile=str(body.get('profile') or 'Copilot'),
+                quiet_hours=_boolean_field(body, 'quiet_hours'),
+                cooldown_s=float(body.get('cooldown_s', 300.0)),
+                max_notifications=int(body.get('max_notifications', 3)),
+            )
+            self.handler._send_json(200, {'decisions': res})
+            return True
+        if path == '/axx-api/agents/v1/proactive/needs-you/resolve':
+            try:
+                res = self.rt.proactive.resolve_needs_you(
+                    str(body.get('item_id') or ''),
+                    verdict=str(body.get('verdict') or ''),
+                    expected_sha256=str(body.get('expected_sha256') or ''),
+                    edited_payload=body.get('edited_payload'),
+                    reason=str(body.get('reason') or ''),
+                )
+                self.handler._send_json(200, res)
+            except (PermissionError, KeyError, ValueError) as exc:
+                code = 403 if isinstance(exc, PermissionError) else (404 if isinstance(exc, KeyError) else 400)
+                self.handler._send_json(code, {'error': {'code': 'NEEDS_YOU_ERROR', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/proactive/rolodex':
+            try:
+                res = self.rt.proactive.upsert_rolodex_entry(
+                    name=str(body.get('name') or ''),
+                    relation=str(body.get('relation') or ''),
+                    scope=str(body.get('scope') or 'default'),
+                    metadata=body.get('metadata'),
+                    entity_id=body.get('entity_id'),
+                    consent_granted=_boolean_field(body, 'consent_granted', True),
+                )
+                self.handler._send_json(200, res)
+            except PermissionError as exc:
+                self.handler._send_json(403, {'error': {'code': 'ROLODEX_CONSENT_REQUIRED', 'message': str(exc)}})
             return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution POST endpoint: {path}'}})
