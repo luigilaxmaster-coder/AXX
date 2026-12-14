@@ -810,6 +810,7 @@ class MagicPenService:
                    for job in (self.pending, self.processing)):
                 raise ValueError('BUSY: cancela el análisis actual antes de iniciar otro.')
             base_plan = None
+            base_features = []
             if 'base_query_id' in request:
                 base = next((item for item in d.get('queries', []) if item['id'] == request['base_query_id']), None)
                 if not base or base.get('revision') != d['revision'] or not isinstance(base.get('presentation'), dict):
@@ -818,6 +819,14 @@ class MagicPenService:
                 if base_plan.get('schema_version') == '1.1' and base.get('scene_document_ref'):
                     current_scene = self.scenes_v2.get_document(base['scene_document_ref']['document_id'])
                     base_plan = project_scene_document(base_plan, current_scene)
+                    from backend.spatial.part_factory import collect_retained_patch_features
+                    saved_features = current_scene.get('metadata', {}).get('editable_features', [])
+                    if isinstance(saved_features, list):
+                        source_patch = {'ops': [
+                            {'op': 'object.update', 'object_id': item.get('source_object_id'),
+                             'feature': {'name': item.get('skill_id'), 'params': item.get('params')}}
+                            for item in saved_features[:64] if isinstance(item, dict)]}
+                        base_features = collect_retained_patch_features(source_patch, base_plan.get('scene', {}))
                 if request.get('selected_object_id') and not any(o['id'] == request['selected_object_id'] for o in base_plan.get('scene', {}).get('objects', [])):
                     raise ValueError('La pieza seleccionada no pertenece a esta presentación.')
             q = {'id': request['request_id'], 'source_id': d['id'], 'revision': d['revision'],
@@ -852,7 +861,7 @@ class MagicPenService:
             snapshot = {name: copy.deepcopy(d[name]) for name in ('id', 'source', 'selection')}
             self.pending = {'id': q['id'], 'source_id': d['id'], 'snapshot': snapshot,
                             'request': request, 'query': copy.deepcopy(q), 'base_plan': base_plan, 'cancel': threading.Event(),
-                            'route_done': threading.Event()}
+                            'base_features': base_features, 'route_done': threading.Event()}
             if not self.worker or not self.worker.is_alive():
                 self.worker = threading.Thread(target=self._work, name='axx-magic-pen', daemon=True)
                 self.worker.start()
@@ -1747,6 +1756,8 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
             if request.get('selected_object_id'):
                 selected = next(o for o in base_plan['scene']['objects'] if o['id'] == request['selected_object_id'])
                 prompt += '\n\nPieza seleccionada en esta misma sesión (datos):\n' + json.dumps(selected, ensure_ascii=False)
+            if base_plan and job.get('base_features'):
+                prompt += '\n\nRECETAS PARAMÉTRICAS VIGENTES POR PIEZA (solo si encajan con la geometría actual):\n' + json.dumps(job['base_features'], ensure_ascii=False)
             if guide:
                 window, observed = self._guide_window(d, job['cancel'])
                 prompt += '\n\nControles de la ventana:\n' + prompt_controls(observed)
@@ -1833,6 +1844,7 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                     if result.get('finish_reason') == 'length':
                         raise PlanError('El proveedor agotó los tokens antes de completar el plan visual, también tras un reintento más compacto. Prueba un objeto más concreto o un modelo con más salida.')
                     local_prose = False
+                    feature_calls = []
                     try:
                         parsed = parse_json(text)
                         if vie and isinstance(parsed, dict) and set(parsed) == {'plan_json'}:
@@ -2010,6 +2022,15 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                         from backend.spatial.scene_document import import_presentation_plan_v1
                         document = import_presentation_plan_v1(changes['presentation'],
                             document_id=f"scene-{d['id'][:12]}-{q['id'][:12]}", source_id=d['id'], source_revision=q['revision'])
+                        from backend.spatial.part_factory import collect_retained_patch_features
+                        candidates = [*job.get('base_features', []), *feature_calls]
+                        source_patch = {'ops': [
+                            {'op': 'object.update', 'object_id': item.get('source_object_id'),
+                             'feature': {'name': item.get('skill_id'), 'params': item.get('params')}}
+                            for item in candidates if isinstance(item, dict) and item.get('source_object_id')]}
+                        retained = collect_retained_patch_features(source_patch, changes['presentation'].get('scene', {}))
+                        if retained:
+                            document.setdefault('metadata', {})['editable_features'] = retained
                         document = self.scenes_v2.create_document(document, operation_id='op-vie-'+q['id'][:16])
                         changes['scene_document_ref'] = {'document_id': document['document_id'], 'revision': document['revision'],
                                                          'sha256': plan_hash(document)}

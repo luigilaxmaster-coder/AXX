@@ -54,8 +54,11 @@ class MagicPenOmniRuntimeTests(unittest.TestCase):
             patch_data = {'schema_version': '1.0', 'kind': 'patch', 'answer': 'Pieza actualizada.', 'ops': [
                 {'op': 'object.update', 'object_id': 'o10', 'feature': {'name': 'hollow_conduit',
                  'params': {'path': [[0, 0, 0], [0, 2, 0]], 'radius': .4, 'wall': .1}}}]}
-            responses = iter([generated_plan(), patch_data])
-            def call(*_args):
+            responses = iter([generated_plan(), patch_data,
+                              {'schema_version': '1.0', 'kind': 'patch', 'answer': 'Conservado.', 'ops': []}])
+            prompts = []
+            def call(*args):
+                prompts.append(args[2]['messages'][1]['content'][0]['text'])
                 return {'ok': True, 'message': {'content': json.dumps(next(responses))}, 'usage': {},
                         'route': {'provider_name': 'fixture', 'model': 'fixture'}}
             def run(question, base_query_id=None):
@@ -75,10 +78,16 @@ class MagicPenOmniRuntimeTests(unittest.TestCase):
                  patch.object(service, '_call', side_effect=call):
                 first = run('Construye una placa con fijaciones.')
                 edited = run('Sustituye esa pieza por un conducto hueco.', first['id'])
+                continued = run('Conserva la pieza y explica su forma.', edited['id'])
             self.assertEqual(edited['presentation']['scene']['objects'][0]['geometry']['op'], 'mesh')
             self.assertIn('hollow_conduit', edited['quality_receipt']['skills_used'])
             scene = service.scenes_v2.get_document(edited['scene_document_ref']['document_id'])
             self.assertEqual(scene['objects'][0]['properties']['geometry']['op'], 'mesh')
+            self.assertEqual(scene['metadata']['editable_features'][0]['skill_id'], 'hollow_conduit')
+            self.assertIn('RECETAS PARAMÉTRICAS VIGENTES', prompts[-1])
+            self.assertIn('hollow_conduit', prompts[-1])
+            continued_scene = service.scenes_v2.get_document(continued['scene_document_ref']['document_id'])
+            self.assertEqual(continued_scene['metadata']['editable_features'][0]['skill_id'], 'hollow_conduit')
 
     def test_material_library_is_available_to_model_and_compiled_geometry(self):
         from backend.spatial.geometry_intelligence import contextual_geometry_contract
