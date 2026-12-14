@@ -917,6 +917,35 @@
                 await this.enableAssetsV2();const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
                 const {asset}=await A.backendRequest('POST','/axx-api/spatial/v2/assets/register',{filename:file.name,content_b64:btoa(binary),license_id:license.trim(),credit_line:credit,redistribution_allowed:false});
                 await this.insertGlbV2(asset.asset_id);status.textContent='GLB local verificado y añadido con licencia '+asset.license;});panel.append(local);
+            const sculta=document.createElement('details'), scultaTitle=document.createElement('summary');
+            scultaTitle.textContent='Crear componente paramétrico con Sculta';sculta.append(scultaTitle);
+            const scultaHelp=document.createElement('p');scultaHelp.textContent='Motor local opcional. Revisa la geometría y el material; la creación requiere aprobación.';
+            const scultaSpec=document.createElement('textarea');scultaSpec.rows=8;scultaSpec.setAttribute('aria-label','Especificación del componente Sculta');
+            scultaSpec.value=JSON.stringify({units:'mm',base:{kind:'box',x:4,y:.8,z:3},operations:[{kind:'difference',solid:{kind:'cylinder',radius:.4,height:1.2}}],material:'aluminum_brushed'},null,2);
+            const scultaName=document.createElement('input');scultaName.placeholder='Nombre de la pieza';scultaName.maxLength=240;scultaName.setAttribute('aria-label','Nombre del componente Sculta');
+            const scultaCreate=document.createElement('button');scultaCreate.type='button';scultaCreate.textContent='Revisar componente';
+            scultaCreate.onclick=()=>this.run(async()=>{
+                let spec;try{spec=JSON.parse(scultaSpec.value);}catch(_error){throw Error('Revisa el formato de la especificación geométrica.');}
+                const name=scultaName.value.trim();if(!name)throw Error('Indica un nombre para la pieza.');
+                const player=this.player,doc=await this.ensureSceneV2();if(!doc||this.player!==player)return;
+                await this.enableAssetsV2();
+                const {flags}=await A.backendRequest('GET','/axx-api/agents/v1/flags'),cadFlag=flags.find(f=>f.flag_id==='cad_worker_v1');
+                if(cadFlag&&!cadFlag.enabled)await A.evolution3.setFlag(cadFlag.flag_id,true,cadFlag.revision,'user_sculta_opt_in','manual-opt-in');
+                const operation=await A.backendRequest('POST','/axx-api/commands/prepare',{command_id:'axx.spatial.sculta_component',source:'text',
+                    conversation_id:A.chatWorkspace?.active?.id,inputs:{document_id:doc.document_id,base_revision:doc.revision,
+                        object_id:'sculta-'+crypto.randomUUID(),name,spec}});
+                if(operation.state!=='awaiting_approval'||operation.requires_approval!==true)throw Error('No se pudo preparar una revisión con aprobación.');
+                if(this.player!==player||!confirm('¿Crear «'+name+'» con la especificación visible en la revisión '+doc.revision+'?')){
+                    await A.backendRequest('POST','/axx-api/commands/cancel',{operation_id:operation.operation_id});return;
+                }
+                const result=await A.backendRequest('POST','/axx-api/commands/execute',{operation_id:operation.operation_id,approved:true});
+                if(result.state!=='succeeded'||result.postconditions_passed!==true){status.textContent='Componente sin resultado verificado: '+result.state+'. Consulta la operación antes de reintentar.';return;}
+                if(this.player!==player)return;
+                const updated=await A.backendRequest('GET','/axx-api/spatial/v2/scenes?document_id='+encodeURIComponent(doc.document_id));
+                if(this.player!==player||updated.document_id!==doc.document_id||updated.revision<result.output.revision)return;
+                await this.applySceneV2(updated);status.textContent='Componente incorporado. Su calidad visual y geométrica requiere revisión.';
+            });
+            sculta.append(scultaHelp,scultaName,scultaSpec,scultaCreate);panel.append(sculta);
             panel.prepend(query);panel.append(status,results);return panel;
         }
         async ensureSceneV2(enable=true){
