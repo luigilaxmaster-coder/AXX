@@ -415,12 +415,24 @@ class CapabilityWorkshop:
                                             'executed': all(t['executed'] for t in trial['tests'])})
             self._assert_memory(candidate); self._assert_memory(baseline)
             for result in results.values(): result['duration_ms'] = round(result['duration_ms'], 3)
-            eligible = (results['challenger']['passed'] == len(holdout)
-                        and results['challenger']['passed'] > results['champion']['passed'])
+            from .agents.evaluation_statistics import paired_sign_test
+            pairs = list(zip(results['challenger']['tests'], results['champion']['tests']))
+            complete = all(a['executed'] and b['executed'] for a, b in pairs) and len(pairs) == len(holdout)
+            challenger_only = sum(a['passed'] and not b['passed'] for a, b in pairs if a['executed'] and b['executed'])
+            champion_only = sum(b['passed'] and not a['passed'] for a, b in pairs if a['executed'] and b['executed'])
+            p_value = paired_sign_test(challenger_only, champion_only) if complete else None
+            better = complete and results['challenger']['passed'] == len(holdout) and challenger_only > champion_only
+            eligible = better and len(holdout) >= 20 and p_value <= .05
+            recommendation = ('incomplete' if not complete else 'review_challenger' if eligible
+                              else 'insufficient_evidence' if better else 'retain_champion')
             receipt = {'schema_version': '1.0', 'mode': 'paired_pure_holdout',
                 'challenger': {'id': key, 'revision': revision, 'digest': digest}, 'champion': champion,
                 'holdout_sha256': _hash(holdout), 'case_count': len(holdout), 'results': results,
-                'recommendation': 'review_challenger' if eligible else 'retain_champion',
+                'recommendation': recommendation,
+                'statistical_review': {'method': 'one_sided_paired_sign_test', 'minimum_cases': 20,
+                    'alpha': .05, 'candidate_only': challenger_only, 'champion_only': champion_only,
+                    'p_value': round(p_value, 8) if p_value is not None else None,
+                    'independence_verified': False, 'multiple_comparisons_adjusted': False},
                 'coverage': 'supplied_pure_transform_cases_only', 'model_calls': 0, 'external_effects': 0,
                 'cost_usd': 0, 'cpu_ram_gpu': 'not_measured', 'automatically_activated': False,
                 'requires_review': True, 'created_at': time.time()}

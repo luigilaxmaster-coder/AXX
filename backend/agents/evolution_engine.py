@@ -11,7 +11,6 @@ Never modifies model weights, security rules, permissions, or verifiers.
 from __future__ import annotations
 
 import json
-import math
 import sqlite3
 import threading
 import time
@@ -241,10 +240,8 @@ class EvolutionEngine:
         neg_rate = round(neg_pass / neg_total, 4) if neg_total else None
         ood_rate = round(ood_pass / ood_total, 4) if ood_total else None
 
-        discordant = candidate_only + champion_only
-        # Exact one-sided paired sign test; ties provide no evidence of improvement.
-        p_value = (sum(math.comb(discordant, i) for i in range(candidate_only, discordant + 1)) / 2**discordant
-                   if discordant else 1.0)
+        from .evaluation_statistics import paired_sign_test
+        p_value = paired_sign_test(candidate_only, champion_only)
         if eval_tier == 'general_promotion':
             beat_champion = (
                 champion is not None

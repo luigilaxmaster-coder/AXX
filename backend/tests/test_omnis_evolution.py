@@ -39,13 +39,24 @@ class EvolutionTests(unittest.TestCase):
         result = self.compare()
         self.assertEqual(result['results']['champion']['passed'], 2)
         self.assertEqual(result['results']['challenger']['passed'], 3)
-        self.assertEqual(result['recommendation'], 'review_challenger')
+        self.assertEqual(result['recommendation'], 'insufficient_evidence')
+        self.assertEqual(result['statistical_review']['candidate_only'], 1)
+        self.assertEqual(result['statistical_review']['p_value'], .5)
         self.assertFalse(result['automatically_activated'])
         self.assertEqual(self.commands.operations(), [])
         current = self.workshop.get(self.candidate['id'])
         self.assertEqual(current['evaluation'], result)
         self.assertEqual(current['state'], 'draft')
         self.assertIsNone(current['active_revision'])
+
+    def test_paired_comparison_flags_repeated_improvements_for_review(self):
+        holdout = [{'inputs': {'text': f' A   B {i} '}, 'expected': f'a b {i}'} for i in range(20)]
+        result = self.compare(holdout=holdout)
+        self.assertEqual(result['recommendation'], 'review_challenger')
+        self.assertEqual(result['statistical_review']['candidate_only'], 20)
+        self.assertLess(result['statistical_review']['p_value'], .05)
+        self.assertFalse(result['statistical_review']['independence_verified'])
+        self.assertFalse(result['automatically_activated'])
 
     def test_leaked_holdout_changed_task_and_stale_digest_are_rejected(self):
         with self.assertRaisesRegex(ValueError, 'absent'): self.compare(holdout=self.holdout[:2] + self.good['tests'][:1])
