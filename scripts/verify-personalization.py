@@ -79,6 +79,8 @@ def exercise(page, port):
             '#view-personalize [data-live-recipe="'+id+'"] img')?.naturalWidth > 0''',arg=r['id'])
         assert ev('Axx.prefs.revision') == revision + 1, (r['id'],'not one commit')
         assert ev('Axx.interfaceTheme.value') == r['theme']
+        assert ev('document.documentElement.dataset.axxScrollWidth') == r['scrollbar']
+        assert ev('document.documentElement.getBoundingClientRect().width === innerWidth')
         assert ev('''() => Axx.buttonStudio.meetsAA('#ffffff',
                 document.body.style.getPropertyValue('--accent-fill'))''')
         profile = ev('JSON.parse(Axx.prefs.exportConfig()).data')

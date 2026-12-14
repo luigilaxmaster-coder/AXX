@@ -147,7 +147,9 @@
     else delete root.dataset.axxButtonShape;
     if (a.presetId || a.manual) root.dataset.axxFinish = material.buttonMaterial;
     else delete root.dataset.axxFinish;
-    root.dataset.axxScroll = a.scrollbar || 'thin';
+    // data-axx-scroll identifies scroll containers and reserves a gutter.
+    // The document only supplies a preference to the actual scroll areas.
+    root.dataset.axxScrollWidth = a.scrollbar || 'thin';
     for (const [key,name,min,max] of [['iconScale','--axx-icon-scale',.7,1.6],['iconWeight','--axx-icon-weight',1,3],
       ['spacing','--axx-spacing',.7,1.5],['shadow','--axx-shadow-percent',0,100]]) {
       token(name,Number.isFinite(a[key]) ? number(a[key],min,max) : null);

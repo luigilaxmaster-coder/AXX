@@ -46,11 +46,11 @@
   :root[data-axx-finish] :where(.p7-actions,.quick-row,.dl-controls,.axx-live-recipe-row) {
     gap: calc(var(--axx-spacing,1) * 8px) !important;
   }
-  :root[data-axx-scroll] :is(.panel-view,.dl-inspector,.dl-rail) {
+  :root[data-axx-scroll-width] :is(.panel-view,.dl-inspector,.dl-rail) {
     scrollbar-width: var(--axx-scroll-width,thin) !important;
     scrollbar-color: var(--axx-personal-accent,var(--quiet)) transparent !important;
   }
-  :root[data-axx-scroll=auto] { --axx-scroll-width: auto; }
+  :root[data-axx-scroll-width=auto] { --axx-scroll-width: auto; }
   [data-axx-overrides~="accent"]:is(input,progress) { accent-color: var(--axx-personal-accent) !important; }
   :root[data-axx-finish=matte],:root[data-axx-finish=solid] { --axx-finish-sheen: 0; }
   :root:is([data-axx-finish=metallic],[data-axx-finish=titanium]) { --axx-finish-sheen: .28; }
