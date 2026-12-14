@@ -117,7 +117,9 @@
     const Engine = ql?.LiquidGlassEngine;
     // Keep small controls tonal even in a large multi-selection. A single
     // visible surface supplies the optical depth of its child controls.
-    if (!Engine || h.level === 'flat' || h.level === 'tint' ||
+    // QuickLiquid clips to its host and applies a pointer transform. The
+    // Magic Pen popover extends beyond its toolbar and must keep native hits.
+    if (h.element?.id === 'mp-toolbar' || !Engine || h.level === 'flat' || h.level === 'tint' ||
         !h.element?.isConnected || layers.get(h.element)?.offscreen ||
         h.element.matches?.('button,[role=button],input,select,textarea,svg') ||
         ['solid', 'outline', 'transparent', 'matte'].includes(h.material) ||
