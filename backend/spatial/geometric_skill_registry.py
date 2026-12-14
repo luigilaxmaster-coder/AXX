@@ -138,7 +138,7 @@ def _specs(name: str) -> dict[str, dict]:
             elif key == 'open_face':
                 spec = {'type': 'string', 'enum': ['x+', 'x-', 'y+', 'y-', 'z+', 'z-'], 'default': p.default}
             elif key == 'path':
-                spec = {'type': 'points3', 'minItems': 2, 'maxItems': 16 if name == 'hollow_conduit' else 64}
+                spec = {'type': 'points3', 'minItems': 2, 'maxItems': 12 if name == 'hollow_conduit' else 64}
             elif key in ('teeth', 'fins', 'blade_count', 'nx', 'ny'):
                 bounds = {'teeth': (6, 16), 'fins': (3, 14), 'blade_count': (2, 32), 'nx': (1, 16), 'ny': (1, 16)}[key]
                 spec.update(type='integer', minimum=bounds[0], maximum=bounds[1])

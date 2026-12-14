@@ -35,6 +35,27 @@ class GeometryIntelligenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compile_feature(target)
 
+    def test_hollow_conduit_long_curved_route_fits_scene_budget(self):
+        from backend.spatial.part_factory import compile_feature
+        path = [[2*math.sin(i*.2), i*.25, 2*math.cos(i*.2)] for i in range(12)]
+        objects, _ = compile_feature({'id': 'o1', 'label': 'Conducto curvo', 'feature': {
+            'name': 'hollow_conduit', 'params': {'path': path}}})
+        self.assertLess(len(json.dumps(objects[0]['geometry'])), 30000)
+
+    def test_hollow_conduit_taper_tracks_distance_and_preserves_wall(self):
+        from backend.spatial.part_factory import compile_feature
+        target = {'id': 'o1', 'label': 'Transición', 'feature': {
+            'name': 'hollow_conduit', 'params': {'path': [[0, 0, 0], [0, 1, 0], [0, 4, 0]],
+                                                   'radius': .4, 'taper': 2, 'wall': .1}}}
+        geometry = compile_feature(target)[0][0]['geometry']
+        for offset, center, outer in ((0, [0, 0, 0], .4), (32, [0, 1, 0], .5),
+                                      (64, [0, 4, 0], .8)):
+            self.assertAlmostEqual(math.dist(geometry['vertices'][offset], center), outer)
+            self.assertAlmostEqual(math.dist(geometry['vertices'][offset+16], center), outer-.1)
+        target['feature']['params'].update(taper=.2, wall=.1)
+        with self.assertRaises(ValueError):
+            compile_feature(target)
+
     def test_widening_conduit_bounds_include_larger_end(self):
         from backend.spatial.part_factory import compile_feature
         parts, _ = compile_feature({'id': 'o1', 'label': 'Conducto',

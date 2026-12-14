@@ -297,11 +297,13 @@ def gen_tapered_conduit(oid: str, label: str, group: str, position: list[float],
 
 def gen_hollow_conduit(oid: str, label: str, group: str, position: list[float], *,
                        path: list[list[float]], radius: float = .3, wall: float = .06,
+                       taper: float = 1.0,
                        rotation: list[float] | None = None,
                        material_key: str = 'steel_machined') -> dict[str, Any]:
-    """Build a bounded hollow swept component with open bores and annular end faces."""
-    if not 2 <= len(path) <= 16 or not 0 < wall < radius:
-        raise ValueError('Hollow conduit requires 2..16 points and 0 < wall < radius')
+    """Build a tapered hollow swept component with open bores and annular end faces."""
+    radius_end = radius * taper
+    if not 2 <= len(path) <= 12 or not 0 < wall < min(radius, radius_end):
+        raise ValueError('Hollow conduit requires 2..12 points and wall below both radii')
     def norm(v):
         length = math.sqrt(sum(x*x for x in v))
         if length < 1e-7:
@@ -310,11 +312,17 @@ def gen_hollow_conduit(oid: str, label: str, group: str, position: list[float], 
     def cross(a, b):
         return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]
     directions = [norm([b[i]-a[i] for i in range(3)]) for a, b in zip(path, path[1:])]
+    lengths = [math.dist(a, b) for a, b in zip(path, path[1:])]
+    total_length = sum(lengths)
     tangents = [directions[0]] + [norm([a[i]+b[i] for i in range(3)])
                                   for a, b in zip(directions, directions[1:])] + [directions[-1]]
     vertices, faces, sides = [], [], 16
     previous = None
-    for point, tangent in zip(path, tangents):
+    distance = 0.0
+    for index, (point, tangent) in enumerate(zip(path, tangents)):
+        if index:
+            distance += lengths[index-1]
+        outer_radius = radius + (radius_end-radius)*distance/total_length
         if previous is None:
             reference = min(([1.,0.,0.], [0.,1.,0.], [0.,0.,1.]), key=lambda v: abs(sum(x*y for x,y in zip(v,tangent))))
             normal = norm(cross(reference, tangent))
@@ -328,10 +336,11 @@ def gen_hollow_conduit(oid: str, label: str, group: str, position: list[float], 
             normal = norm(projected)
         binormal = cross(tangent, normal)
         previous = normal
-        for r in (radius, radius-wall):
+        for r in (outer_radius, outer_radius-wall):
             for j in range(sides):
                 angle = 2*math.pi*j/sides
-                vertices.append([point[k] + r*(math.cos(angle)*normal[k] + math.sin(angle)*binormal[k]) for k in range(3)])
+                vertices.append([round(point[k] + r*(math.cos(angle)*normal[k] + math.sin(angle)*binormal[k]), 5)
+                                 for k in range(3)])
     def quad(a, b, c, d):
         faces.extend([[a,b,c], [a,c,d]])
     for i in range(len(path)-1):
@@ -350,7 +359,7 @@ def gen_hollow_conduit(oid: str, label: str, group: str, position: list[float], 
                       {'op': 'mesh', 'vertices': vertices, 'faces': faces, 'fit': 'none'}, material_key,
                       rotation=rotation, surface_class='flexible',
                       anchors={'inlet': path[0], 'outlet': path[-1]},
-                      editable_params={'path': path, 'radius': radius, 'wall': wall})
+                      editable_params={'path': path, 'radius': radius, 'taper': taper, 'wall': wall})
 
 
 GENERATOR_CATALOG = {
@@ -390,7 +399,7 @@ FEATURE_SIGNATURES = {
     'ribbed_housing': 'width,height,depth,wall,open_face(x+|x-|y+|y-|z+|z-),material_key',
     'bezier_shell': 'width,depth,dome_h,thickness,material_key',
     'tapered_conduit': 'path([[x,y,z],...]),r_start,r_end,material_key',
-    'hollow_conduit': 'path([[x,y,z],...],2..16),radius,wall,material_key',
+    'hollow_conduit': 'path([[x,y,z],...],2..12),radius,taper,wall,material_key',
 }
 
 # Keywords that require real procedural/feature geometry rather than a single primitive placeholder.
