@@ -173,6 +173,10 @@ el proceso real, no flechas decorativas. Responde a la petición, no a una plant
 
 PATCH_EXTENSION = ''' Para una presentación 1.1 conserva schema_version del patch "1.0" y las operaciones
 existentes. object.update y object.add admiten geometry, geometry_id, instances y pbr.
+Para reconstruir UNA pieza con un skill parametrizado, object.update admite
+feature={"name":"skill_id","params":{...}}. Incluye todos los parámetros necesarios;
+se acepta solo si el skill genera una pieza. Conserva ID, posición, orientación,
+material y demás piezas; no afirmes que conexiones o contacto quedan verificados.
 step.update admite view. No cambies IDs ni piezas no afectadas. Puedes modificar
 scene con {"op":"scene.update","style":"studio","simulation":{…}} y reemplazar
 diagram con {"op":"diagram.replace","diagram":{…}}. Nunca devuelvas código.
@@ -1094,13 +1098,30 @@ def apply_vie_patch(plan, patch):
                     if n.get('object_id') == oid:
                         n.pop('object_id')
             else:
-                _closed(op, ('op', 'object_id'), ('label', 'shape', 'size', 'position', 'rotation', 'scale', 'color', 'material', 'param', 'group', 'explode', 'geometry', 'pbr', 'instances', 'basis', 'assembly_path'), name=kind)
+                _closed(op, ('op', 'object_id'), ('label', 'shape', 'size', 'position', 'rotation', 'scale', 'color', 'material', 'param', 'group', 'explode', 'geometry', 'feature', 'pbr', 'instances', 'basis', 'assembly_path'), name=kind)
+                if 'feature' in op:
+                    if any(key in op for key in ('geometry', 'shape', 'size', 'instances')):
+                        raise PlanError('feature no admite geometry, shape, size o instances simultáneos en una edición.')
+                    from backend.spatial.part_factory import compile_feature
+                    try:
+                        generated, _ = compile_feature({'id': oid, 'label': obj['label'], 'feature': op['feature']})
+                    except (TypeError, ValueError) as exc:
+                        raise PlanError(f'feature no válida: {exc}') from exc
+                    if len(generated) != 1 or generated[0]['id'] != oid:
+                        raise PlanError('Una edición localizada requiere un skill que produzca exactamente una pieza.')
+                    obj['shape'] = generated[0]['shape']
+                    obj['size'] = generated[0]['size']
+                    for field in ('geometry', 'param', 'instances'):
+                        if field in generated[0]:
+                            obj[field] = copy.deepcopy(generated[0][field])
+                        else:
+                            obj.pop(field, None)
                 if 'shape' in op and op['shape'] != 'procedural' and 'geometry' not in op:
                     obj.pop('geometry', None)
                 elif 'geometry' in op and 'shape' not in op:
                     # A recipe is an explicit procedural edit, not a shape alias.
                     obj['shape'] = 'procedural'
-                obj.update({k: copy.deepcopy(v) for k, v in op.items() if k not in ('op', 'object_id')})
+                obj.update({k: copy.deepcopy(v) for k, v in op.items() if k not in ('op', 'object_id', 'feature')})
                 if 'position' in op and 'constraints' in result['scene']:
                     result['scene']['constraints'] = [c for c in result['scene']['constraints'] if c['object_id'] != oid]
         elif kind in ('step.update', 'step.insert_after', 'step.remove'):

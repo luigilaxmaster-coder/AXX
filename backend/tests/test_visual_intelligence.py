@@ -24,6 +24,23 @@ def scene():
 
 
 class VisualIntelligenceTests(unittest.TestCase):
+    def test_localized_skill_edit_preserves_unaffected_parts_and_rejects_assemblies(self):
+        original = validate_plan(scene())
+        edit = {'schema_version': '1.0', 'kind': 'patch', 'answer': 'Pieza actualizada.', 'ops': [{
+            'op': 'object.update', 'object_id': 'o1', 'feature': {'name': 'hollow_conduit', 'params': {
+                'path': [[0, 0, 0], [0, 2, 0]], 'radius': .4, 'wall': .1, 'taper': 1.5}}}]}
+        result, _ = apply_patch(original, edit)
+        self.assertEqual(result['scene']['objects'][1], original['scene']['objects'][1])
+        piece = result['scene']['objects'][0]
+        self.assertEqual(piece['id'], 'o1')
+        self.assertEqual(piece['position'], original['scene']['objects'][0]['position'])
+        self.assertEqual(piece['material'], original['scene']['objects'][0]['material'])
+        self.assertEqual(piece['geometry']['op'], 'mesh')
+        edit['ops'][0]['feature'] = {'name': 'bearing_assembly', 'params': {}}
+        with self.assertRaises(PlanError):
+            apply_patch(original, edit)
+        self.assertEqual(original, validate_plan(scene()))
+
     def test_authoring_geometry_wins_over_known_primitive_tag(self):
         raw = scene()
         expected = validate_plan(raw)
