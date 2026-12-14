@@ -33,10 +33,82 @@ def _number(value: Any, name: str, *, minimum: float, maximum: float) -> float:
     return float(value)
 
 
+def _profile(raw: Any) -> list[list[float]]:
+    """Use VIE's simple-contour checks while retaining the requested unit scale."""
+    if not isinstance(raw, list) or not 3 <= len(raw) <= 64:
+        raise ValueError('El perfil requiere entre 3 y 64 puntos')
+    points = []
+    for point in raw:
+        if not isinstance(point, list) or len(point) != 2:
+            raise ValueError('El perfil requiere puntos [x,z]')
+        points.append([_number(v, 'profile', minimum=-1000, maximum=1000) for v in point])
+    scale = max(1.0, max(abs(v) for p in points for v in p) / 10)
+    from backend.spatial.visual_intelligence import contour
+    normalized = contour([[v / scale for v in p] for p in points])
+    return [[v * scale for v in p] for p in normalized]
+
+
+def _profile_expr(profile: list[list[float]]) -> str:
+    # VIE [x,z] to Sculta [x,-y] before Z-up -> glTF Y-up conversion.
+    return '[' + ','.join('(' + format(x, '.12g') + ',' + format(-z if z else 0, '.12g') + ')'
+                          for x, z in profile) + ']'
+
+
 def _solid(raw: Any) -> str:
-    if not isinstance(raw, dict) or raw.get('kind') not in _PRIMITIVES:
+    if not isinstance(raw, dict) or not isinstance(raw.get('kind'), str):
         raise ValueError('Sólido Sculta no soportado')
     kind = raw['kind']
+    if kind == 'extrude_profile':
+        if set(raw) != {'kind', 'profile', 'holes', 'height'}:
+            raise ValueError('Extrusión Sculta requiere profile, holes y height')
+        outer = _profile(raw['profile'])
+        if not isinstance(raw['holes'], list) or len(raw['holes']) > 12:
+            raise ValueError('Máximo 12 perforaciones por perfil')
+        holes = [_profile(hole) for hole in raw['holes']]
+        height = _number(raw['height'], 'height', minimum=.001, maximum=1000)
+        return ('extrude2d(' + _profile_expr(outer) + ',' + format(-height/2, '.12g') + ','
+                + format(height/2, '.12g') + ',holes=[' + ','.join(_profile_expr(h) for h in holes) + '])')
+    if kind == 'loft':
+        if set(raw) != {'kind', 'sections'} or not isinstance(raw['sections'], list) or not 2 <= len(raw['sections']) <= 16:
+            raise ValueError('Loft Sculta requiere entre 2 y 16 secciones')
+        sections = []
+        for section in raw['sections']:
+            if not isinstance(section, dict) or set(section) != {'y', 'profile'}:
+                raise ValueError('Sección de loft inválida')
+            sections.append((_number(section['y'], 'y', minimum=-1000, maximum=1000), _profile(section['profile'])))
+        if any(a[0] >= b[0] for a, b in zip(sections, sections[1:])):
+            raise ValueError('Las secciones de loft deben crecer en Y')
+        if len({len(profile) for _, profile in sections}) != 1:
+            raise ValueError('Las secciones de loft requieren el mismo número de puntos')
+        return 'loft([' + ','.join('(' + format(y, '.12g') + ',' + _profile_expr(p) + ')'
+                                  for y, p in sections) + '])'
+    if kind == 'tube_path':
+        if set(raw) != {'kind', 'path', 'radius'} or not isinstance(raw['path'], list) or not 2 <= len(raw['path']) <= 64:
+            raise ValueError('El tubo requiere una ruta de entre 2 y 64 puntos')
+        route = []
+        for point in raw['path']:
+            if not isinstance(point, list) or len(point) != 3:
+                raise ValueError('Cada punto de ruta requiere tres coordenadas')
+            x, y, z = [_number(v, 'path', minimum=-1000, maximum=1000) for v in point]
+            route.append([x, -z if z else 0, y])
+        if any(math.dist(a, b) < 1e-6 for a, b in zip(route, route[1:])):
+            raise ValueError('La ruta contiene puntos consecutivos duplicados')
+        radius = _number(raw['radius'], 'radius', minimum=.001, maximum=100)
+        coordinates = '[' + ','.join('(' + ','.join(format(v, '.12g') for v in point) + ')'
+                                      for point in route) + ']'
+        return 'tube(' + coordinates + ',r=' + format(radius, '.12g') + ')'
+    if kind == 'thread':
+        if set(raw) != {'kind', 'minor_radius', 'major_radius', 'pitch', 'turns'}:
+            raise ValueError('Rosca requiere radios, paso y vueltas')
+        minor = _number(raw['minor_radius'], 'minor_radius', minimum=.001, maximum=100)
+        major = _number(raw['major_radius'], 'major_radius', minimum=.001, maximum=100)
+        pitch = _number(raw['pitch'], 'pitch', minimum=.001, maximum=100)
+        turns = _number(raw['turns'], 'turns', minimum=.1, maximum=32)
+        if major <= minor:
+            raise ValueError('El radio mayor de la rosca debe superar al menor')
+        return 'thread(' + ','.join(format(v, '.12g') for v in (minor, major, pitch, turns)) + ')'
+    if kind not in _PRIMITIVES:
+        raise ValueError('Sólido Sculta no soportado')
     keys = _PRIMITIVES[kind]
     if set(raw) != {'kind', *keys}:
         raise ValueError('Campos de sólido Sculta inválidos')
@@ -53,9 +125,10 @@ def _solid(raw: Any) -> str:
 
 def compile_component(spec: Any) -> str:
     """Compile one component into the pinned upstream's Pipe language."""
-    if not isinstance(spec, dict) or set(spec) != {'units', 'base', 'operations'}:
+    if (not isinstance(spec, dict) or not {'units', 'base', 'operations'} <= set(spec)
+            or set(spec) - {'units', 'base', 'operations', 'material'}):
         raise ValueError('Componente Sculta requiere units, base y operations')
-    if spec['units'] not in _UNITS:
+    if not isinstance(spec['units'], str) or spec['units'] not in _UNITS:
         raise ValueError('Unidad Sculta no soportada')
     operations = spec['operations']
     if not isinstance(operations, list) or len(operations) > 16:
@@ -75,7 +148,8 @@ def compile_component(spec: Any) -> str:
             expression += ' | shell(' + format(thickness, '.12g') + ',open_top=' + str(operation['open_top']).lower() + ')'
             continue
         if (not isinstance(operation, dict) or not {'kind', 'solid'} <= set(operation)
-                or set(operation) - {'kind', 'solid', 'at'} or operation['kind'] not in _OPERATIONS):
+                or set(operation) - {'kind', 'solid', 'at'} or not isinstance(operation['kind'], str)
+                or operation['kind'] not in _OPERATIONS):
             raise ValueError('Operación Sculta inválida')
         offset = ''
         if 'at' in operation:
@@ -86,6 +160,21 @@ def compile_component(spec: Any) -> str:
             values = [0.0 if v == 0 else v for v in values]
             offset = ',at=(' + ','.join(format(v, '.12g') for v in values) + ')'
         expression += ' | ' + _OPERATIONS[operation['kind']] + '(' + _solid(operation['solid']) + offset + ')'
+    if 'material' in spec:
+        from backend.spatial.geometry_intelligence import MATERIAL_LIBRARY
+        key = spec['material']
+        if not isinstance(key, str) or key not in MATERIAL_LIBRARY:
+            raise ValueError('Material Sculta no disponible en la biblioteca AXX')
+        preset = MATERIAL_LIBRARY[key]
+        color = preset['color'].lstrip('#')
+        rgb = [int(color[i:i+2], 16) / 255 for i in (0, 2, 4)]
+        pbr = preset['pbr']
+        expression += (' | mat("axx",color=(' + ','.join(format(v, '.8g') for v in rgb) + ')'
+                       + ',metallic=' + format(pbr.get('metalness', 0), '.8g')
+                       + ',roughness=' + format(pbr.get('roughness', .5), '.8g')
+                       + ',alpha=' + format(pbr.get('opacity', 1), '.8g')
+                       + ',transmission=' + format(pbr.get('transmission', 0), '.8g')
+                       + ',ior=' + format(pbr.get('ior', 1.5), '.8g') + ')')
     return f'units("{spec["units"]}")\ncomponent = {expression}\n'
 
 
@@ -99,7 +188,13 @@ def run_component(spec: Any, *, timeout: float = 30) -> dict[str, Any]:
     path = Path(binary)
     if not path.is_absolute() or not path.is_file():
         raise ScultaUnavailable('El ejecutable Sculta configurado no está disponible.')
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if path.stat().st_size > 128 * 1024 * 1024:
+        raise ScultaUnavailable('El ejecutable Sculta excede el límite de tamaño.')
+    hasher = hashlib.sha256()
+    with path.open('rb') as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b''):
+            hasher.update(chunk)
+    digest = hasher.hexdigest()
     if digest != expected:
         raise ScultaUnavailable('El hash del ejecutable Sculta no coincide con la configuración.')
     with tempfile.TemporaryDirectory(prefix='axx-sculta-') as directory:

@@ -316,7 +316,16 @@ ADAPTERS['axx.spatial.sculta_component'] = {
         'base_revision': {'type': 'integer', 'required': True, 'minimum': 1, 'maximum': 2147483647},
         'object_id': {'type': 'string', 'required': True, 'maxLength': 160},
         'name': {'type': 'string', 'required': True, 'maxLength': 240},
-        'spec': {'type': 'object', 'required': True},
+        'spec': {'type': 'object', 'required': True,
+                 'description': 'Objeto {units,base,operations}; units es mm/cm/m/in/ft. '
+                 'base y cada solid booleano pueden ser box {x,y,z}, cylinder {radius,height}, '
+                 'pipe {outer_radius,inner_radius,height}, extrude_profile {profile,holes,height}, '
+                 'loft {sections:[{y,profile}]}, tube_path {path,radius} o thread '
+                 '{minor_radius,major_radius,pitch,turns}; cada uno incluye kind. '
+                 'operations admite hasta 16 elementos: {kind:union|difference|intersection,solid,at?}, '
+                 '{kind:bevel,width} y {kind:shell,thickness,open_top}. '
+                 'material opcional identifica un preset de la biblioteca AXX, como steel_machined o tempered_glass. '
+                 'Las coordenadas son relativas a la pieza con Y hacia arriba.'},
     },
 }
 ADAPTERS['axx.connector.execute'] = {

@@ -70,6 +70,49 @@ class ScultaAdapterTests(unittest.TestCase):
             with self.assertRaises(ScultaUnavailable):
                 run_component(spec())
 
+    def test_profiles_and_loft_follow_vie_axes_and_reject_invalid_contours(self):
+        profile = [[-40, -20], [40, -20], [40, 20], [-40, 20]]
+        hole = [[-3, -2], [3, -2], [3, 2], [-3, 2]]
+        component = {'units': 'mm', 'base': {'kind': 'extrude_profile', 'profile': profile,
+                      'holes': [hole], 'height': 8}, 'operations': []}
+        script = compile_component(component)
+        self.assertIn('extrude2d([(-40,20),(40,20),(40,-20),(-40,-20)],-4,4,holes=', script)
+        component['base'] = {'kind': 'loft', 'sections': [
+            {'y': -2, 'profile': profile}, {'y': 3, 'profile': hole}]}
+        self.assertIn('loft([(-2,', compile_component(component))
+        component['base']['sections'][1]['y'] = -3
+        with self.assertRaises(ValueError):
+            compile_component(component)
+        component['base'] = {'kind': 'extrude_profile', 'profile': [[0, 0], [2, 2], [0, 2], [2, 0]],
+                             'holes': [], 'height': 1}
+        with self.assertRaises(ValueError):
+            compile_component(component)
+
+    def test_curved_routes_and_threads_are_bounded_and_axis_converted(self):
+        component = {'units': 'mm', 'base': {'kind': 'tube_path', 'path': [[0, 0, 0], [1, 2, 3]],
+                     'radius': .3}, 'operations': []}
+        self.assertIn('tube([(0,0,0),(1,-3,2)],r=0.3)', compile_component(component))
+        component['base']['path'].append([1, 2, 3])
+        with self.assertRaises(ValueError):
+            compile_component(component)
+        component['base'] = {'kind': 'thread', 'minor_radius': 1, 'major_radius': 1.3,
+                             'pitch': .5, 'turns': 5}
+        self.assertIn('thread(1,1.3,0.5,5)', compile_component(component))
+        component['base']['major_radius'] = 1
+        with self.assertRaises(ValueError):
+            compile_component(component)
+
+    def test_material_presets_translate_only_supported_pbr_factors(self):
+        component = spec()
+        component['material'] = 'tempered_glass'
+        result = compile_component(component)
+        self.assertIn('transmission=0.82', result)
+        self.assertIn('ior=1.52', result)
+        self.assertNotIn('clearcoat', result)
+        component['material'] = 'untrusted\") | load("secret")'
+        with self.assertRaises(ValueError):
+            compile_component(component)
+
     def test_component_is_registered_in_revisioned_scene(self):
         scene, raw = triangle()
         scene['units'] = 'mm'
