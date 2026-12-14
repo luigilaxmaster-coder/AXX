@@ -1476,9 +1476,39 @@ class CommandService:
                 if not result or (result['state'] != 'unknown'
                                   and not (result.get('command_id') in ('axx.creative.execute', 'axx.knowledge.entity.upsert',
                                                                         'axx.knowledge.document.index', 'axx.routine.register',
-                                                                        'axx.connector.execute', 'axx.skill.forge')
+                                                                        'axx.connector.execute', 'axx.skill.forge',
+                                                                        'axx.spatial.sculta_component')
                                            and result['state'] == 'succeeded')):
                     raise ValueError('La operación no está pendiente de reconciliación.')
+                if result.get('command_id') == 'axx.spatial.sculta_component':
+                    if result['state'] == 'succeeded':
+                        return result
+                    action_id = result.get('action_operation_id')
+                    action = self.executor.get_operation(action_id) if action_id else None
+                    if (not action or action.get('tool_name') != 'sculta_component'
+                            or action.get('inputs') != result.get('inputs') or action.get('state') != 'unknown'):
+                        raise ValueError('SCULTA_EXECUTOR_RECEIPT_CHANGED')
+                    from .actions.tools import get_tool
+                    output = get_tool('sculta_component').recover_admitted(result['inputs'], self.executor, action_id)
+                    if output is None:
+                        return self._save(result | {'state': 'unknown', 'postconditions_passed': False,
+                            'error': {'code': 'SCULTA_READBACK_UNRESOLVED',
+                                      'message': 'No se pudo verificar la revisión; la operación no se repetirá.'},
+                            'evidence': dict(result.get('evidence') or {}, effect_uncertain=True,
+                                             reconciliation_required=True)})
+                    evidence = dict(result.get('evidence') or {}, reconciled=True, effect_uncertain=False,
+                                    reconciliation_required=False, verification='scene_revision_and_asset_sha256_readback')
+                    action.update(state='succeeded', postconditions_passed=True, error=None, output=output,
+                                  evidence=evidence, effect_status='confirmed', dispatch_status='delivered')
+                    result.update(state='succeeded', postconditions_passed=True, error=None, output=output,
+                                  evidence=evidence, effect_status='confirmed', dispatch_status='delivered')
+                    with self.db:
+                        self.db.execute('UPDATE operations SET state=?,result_json=?,evidence_json=? WHERE operation_id=?',
+                                        ('succeeded', json.dumps(action, ensure_ascii=False),
+                                         json.dumps(evidence, ensure_ascii=False), action_id))
+                        self.db.execute('UPDATE command_runs SET state=?,result_json=? WHERE operation_id=?',
+                                        ('succeeded', json.dumps(result, ensure_ascii=False), operation_id))
+                    return result
                 if result.get('command_id') == 'axx.creative.execute':
                     action_id = result.get('action_operation_id')
                     action = self.executor.get_operation(action_id) if action_id else None

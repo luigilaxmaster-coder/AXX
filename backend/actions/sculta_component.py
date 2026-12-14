@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import sqlite3
 from pathlib import Path
 
 from backend.spatial.sculta_adapter import ScultaCancelled, ScultaUnavailable, compile_component
@@ -71,3 +73,36 @@ class ScultaComponentTool:
 
     def verify_postconditions(self, inputs, result):
         return False, 'Sculta requires admitted scene and asset readback'
+
+    def recover_admitted(self, inputs, executor, operation_id):
+        """Recover an already committed revision; never execute the worker again."""
+        from .tools import ToolResult
+        try:
+            service = executor.runtime_services['magic_pen_provider']()
+            with service.scenes_v2.lock, service.scenes_v2._connect() as db:
+                row = db.execute('SELECT kind, request_json, response_json FROM spatial_scene_operations '
+                                 'WHERE document_id=? AND operation_id=?',
+                                 (inputs['document_id'], operation_id)).fetchone()
+            if not row or row['kind'] != 'patch':
+                return None
+            request, response = json.loads(row['request_json']), json.loads(row['response_json'])
+            if (request.get('base_revision') != inputs['base_revision'] or
+                    request.get('target_object_ids') != [inputs['object_id']]):
+                return None
+            expected = 'object.update' if inputs.get('replace', False) else 'object.add'
+            changes = request.get('changes', [])
+            if len(changes) != 2 or changes[0].get('op') != 'asset.register' or changes[1].get('op') != expected:
+                return None
+            item = changes[1].get('object', {}) if expected == 'object.add' else changes[1]
+            if item.get('id' if expected == 'object.add' else 'object_id') != inputs['object_id']:
+                return None
+            obj = next(o for o in response['document']['objects'] if o['id'] == inputs['object_id'])
+            asset = service.asset_registry.get_asset(obj['geometry_asset_id'])
+            output = {'document_id': inputs['document_id'], 'revision': response['revision'],
+                      'document_sha256': response['document_sha256'], 'object_id': inputs['object_id'],
+                      'asset_sha256': asset['sha256']}
+            result = ToolResult(True, output=output, evidence={'operation_id': operation_id})
+            verified, _ = self.verify_admitted(inputs, result, executor, operation_id)
+            return output if verified else None
+        except (KeyError, TypeError, ValueError, OSError, StopIteration, sqlite3.Error):
+            return None

@@ -78,6 +78,21 @@ class ScultaAdapterTests(unittest.TestCase):
                     blocked = commands.execute(missing['operation_id'], approved=True)
                 self.assertEqual(blocked['state'], 'failed', blocked)
                 self.assertEqual(service.scenes_v2.get_document('scene')['revision'], 2)
+                pending = commands.prepare('axx.spatial.sculta_component', {'document_id': 'scene',
+                    'base_revision': 2, 'object_id': 'recovered', 'name': 'Recuperado', 'spec': spec()})
+                original_build = service.build_sculta_component_v2
+                def interrupted(**kwargs):
+                    original_build(**kwargs)
+                    raise RuntimeError('Interrupted after scene commit')
+                with patch('backend.spatial.sculta_adapter.run_component', return_value={**built, 'bytes': raw}) as worker, \
+                     patch.object(service, 'build_sculta_component_v2', side_effect=interrupted):
+                    unknown = commands.execute(pending['operation_id'], approved=True)
+                    self.assertEqual(unknown['state'], 'unknown')
+                    recovered = commands.reconcile(pending['operation_id'])
+                    self.assertEqual(recovered['state'], 'succeeded', recovered)
+                    self.assertEqual(worker.call_count, 1)
+                    self.assertEqual(recovered['output']['revision'], 3)
+                    self.assertEqual(commands.reconcile(pending['operation_id'])['state'], 'succeeded')
             finally:
                 commands.close()
                 executor.close()
