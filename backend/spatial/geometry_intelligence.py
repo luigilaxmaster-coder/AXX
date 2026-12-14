@@ -295,6 +295,64 @@ def gen_tapered_conduit(oid: str, label: str, group: str, position: list[float],
                       editable_params={'r_start': r_start, 'r_end': r_end})
 
 
+def gen_hollow_conduit(oid: str, label: str, group: str, position: list[float], *,
+                       path: list[list[float]], radius: float = .3, wall: float = .06,
+                       rotation: list[float] | None = None,
+                       material_key: str = 'steel_machined') -> dict[str, Any]:
+    """Build a bounded hollow swept component with open bores and annular end faces."""
+    if not 2 <= len(path) <= 16 or not 0 < wall < radius:
+        raise ValueError('Hollow conduit requires 2..16 points and 0 < wall < radius')
+    def norm(v):
+        length = math.sqrt(sum(x*x for x in v))
+        if length < 1e-7:
+            raise ValueError('Conduit path has duplicate points or a 180-degree reversal')
+        return [x/length for x in v]
+    def cross(a, b):
+        return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]
+    directions = [norm([b[i]-a[i] for i in range(3)]) for a, b in zip(path, path[1:])]
+    tangents = [directions[0]] + [norm([a[i]+b[i] for i in range(3)])
+                                  for a, b in zip(directions, directions[1:])] + [directions[-1]]
+    vertices, faces, sides = [], [], 16
+    previous = None
+    for point, tangent in zip(path, tangents):
+        if previous is None:
+            reference = min(([1.,0.,0.], [0.,1.,0.], [0.,0.,1.]), key=lambda v: abs(sum(x*y for x,y in zip(v,tangent))))
+            normal = norm(cross(reference, tangent))
+        else:
+            # Project the previous frame into the new normal plane to avoid
+            # sudden independent frame rotations along a curved route.
+            dot = sum(x*y for x,y in zip(previous, tangent))
+            projected = [previous[i]-dot*tangent[i] for i in range(3)]
+            if sum(x*x for x in projected) < 1e-10:
+                raise ValueError('Conduit bend is too sharp for a stable frame')
+            normal = norm(projected)
+        binormal = cross(tangent, normal)
+        previous = normal
+        for r in (radius, radius-wall):
+            for j in range(sides):
+                angle = 2*math.pi*j/sides
+                vertices.append([point[k] + r*(math.cos(angle)*normal[k] + math.sin(angle)*binormal[k]) for k in range(3)])
+    def quad(a, b, c, d):
+        faces.extend([[a,b,c], [a,c,d]])
+    for i in range(len(path)-1):
+        base, nxt = i*2*sides, (i+1)*2*sides
+        for j in range(sides):
+            k = (j+1)%sides
+            quad(base+j, base+k, nxt+k, nxt+j)
+            quad(base+sides+k, base+sides+j, nxt+sides+j, nxt+sides+k)
+    last = (len(path)-1)*2*sides
+    for j in range(sides):
+        k = (j+1)%sides
+        quad(k, j, sides+j, sides+k)
+        quad(last+j, last+k, last+sides+k, last+sides+j)
+    size = [max(p[i] for p in vertices)-min(p[i] for p in vertices) for i in range(3)]
+    return _component(oid, label, group, size, position,
+                      {'op': 'mesh', 'vertices': vertices, 'faces': faces, 'fit': 'none'}, material_key,
+                      rotation=rotation, surface_class='flexible',
+                      anchors={'inlet': path[0], 'outlet': path[-1]},
+                      editable_params={'path': path, 'radius': radius, 'wall': wall})
+
+
 GENERATOR_CATALOG = {
     'spur_gear': gen_spur_gear,
     'bearing': gen_bearing,
@@ -307,14 +365,15 @@ GENERATOR_CATALOG = {
     'ribbed_housing': gen_ribbed_housing,
     'bezier_shell': gen_bezier_shell,
     'tapered_conduit': gen_tapered_conduit,
+    'hollow_conduit': gen_hollow_conduit,
 }
 
 # Domain-scoped contextual feature discovery (never dumps every generator into every prompt).
 CONTEXTUAL_FEATURES = {
-    'mechanical': ('spur_gear', 'bearing', 'shaft_stepped', 'coil_spring', 'ribbed_housing', 'tapered_conduit', 'axial_fan_rotor'),
+    'mechanical': ('spur_gear', 'bearing', 'shaft_stepped', 'coil_spring', 'ribbed_housing', 'tapered_conduit', 'hollow_conduit', 'axial_fan_rotor'),
     'electronic': ('pcb_board', 'heatsink_finned', 'axial_fan_rotor', 'perforated_plate', 'ribbed_housing'),
     'architectural': ('perforated_plate', 'ribbed_housing', 'bezier_shell', 'shaft_stepped'),
-    'organic': ('bezier_shell', 'tapered_conduit'),
+    'organic': ('bezier_shell', 'tapered_conduit', 'hollow_conduit'),
     'scientific': ('bearing', 'shaft_stepped', 'bezier_shell', 'perforated_plate', 'ribbed_housing', 'tapered_conduit'),
     'product': ('ribbed_housing', 'perforated_plate', 'bezier_shell', 'tapered_conduit', 'heatsink_finned'),
 }
@@ -331,6 +390,7 @@ FEATURE_SIGNATURES = {
     'ribbed_housing': 'width,height,depth,wall,open_face(x+|x-|y+|y-|z+|z-),material_key',
     'bezier_shell': 'width,depth,dome_h,thickness,material_key',
     'tapered_conduit': 'path([[x,y,z],...]),r_start,r_end,material_key',
+    'hollow_conduit': 'path([[x,y,z],...],2..16),radius,wall,material_key',
 }
 
 # Keywords that require real procedural/feature geometry rather than a single primitive placeholder.

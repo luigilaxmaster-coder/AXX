@@ -1,4 +1,5 @@
 import json
+import math
 import shutil
 import subprocess
 import tempfile
@@ -15,6 +16,25 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class GeometryIntelligenceTests(unittest.TestCase):
+    def test_hollow_conduit_compiles_closed_wall_with_open_lumen(self):
+        from collections import Counter
+        from backend.spatial.part_factory import compile_feature
+        target = {'id': 'o1', 'label': 'Conducto hueco', 'feature': {
+            'name': 'hollow_conduit', 'params': {'path': [[0, 0, 0], [0, 1, 0], [1, 2, 0]],
+                                                   'radius': .3, 'wall': .06}}}
+        objects, record = compile_feature(target)
+        geometry = objects[0]['geometry']
+        self.assertEqual(record['skill_id'], 'hollow_conduit')
+        self.assertEqual(len(geometry['vertices']), 96)
+        edges = Counter(tuple(sorted((a, b))) for face in geometry['faces']
+                        for a, b in zip(face, face[1:] + face[:1]))
+        self.assertTrue(all(count == 2 for count in edges.values()))
+        self.assertAlmostEqual(math.dist(geometry['vertices'][0], [0, 0, 0]), .3)
+        self.assertAlmostEqual(math.dist(geometry['vertices'][16], [0, 0, 0]), .24)
+        target['feature']['params']['wall'] = .3
+        with self.assertRaises(ValueError):
+            compile_feature(target)
+
     def test_widening_conduit_bounds_include_larger_end(self):
         from backend.spatial.part_factory import compile_feature
         parts, _ = compile_feature({'id': 'o1', 'label': 'Conducto',
