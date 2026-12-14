@@ -293,7 +293,7 @@
       }
       setPrefs('surfaces.'+key, { ...current, components });
       for(const [id,node] of selection) applyComponent(node,components[id]);
-      if (['material','shape','light','color'].some((name) => name in patch)) applySelectedMaterial();
+      if ('material' in patch || handles.has(selected)) applySelectedMaterial();
       markOverrides();
     }
 
@@ -419,6 +419,14 @@
       if (!element || !activeSurface) return null;
       const view = liveView(); if (!view?.contains(element)) return null;
       if (/^[a-zA-Z_][\w-]*$/.test(element.id)) return '#' + element.id;
+      for (const selector of Object.keys(Axx.prefs.get('surfaces.' + surfaceKey())?.components || {})) {
+        if (Axx.contextualProfiles.componentTarget(view, selector) === element) return selector;
+      }
+      // A tab or card may move between containers when Personalizar is rebuilt.
+      for (const cls of ['p7-tabs','axx-live-studio-card']) {
+        if (element.classList.contains(cls) && view.querySelectorAll('.' + cls).length === 1)
+          return '#' + view.id + ' ' + element.localName + '.' + cls;
+      }
       for (const key of ['action','view','feature','tab','setting','scope','preset','code','sub','p7-tab','live-recipe']) {
         const value = element.getAttribute('data-' + key);
         if (!value || !/^[\w-]+$/.test(value)) continue;
@@ -427,6 +435,7 @@
       }
       const parts = [];
       for (let node = element; node && node !== view; node = node.parentElement) {
+        if (node.classList?.contains('ql-content')) continue;
         const tag = node.tagName.toLowerCase();
         const classes = Array.from(node.classList || []).filter((name) => !/^(active|selected|open|is-|has-)/.test(name) && /^[a-zA-Z_-][\w-]*$/.test(name)).slice(0, 2).map((name) => `.${name}`).join('');
         const peers = node.parentElement ? Array.from(node.parentElement.children).filter((peer) => peer.tagName === node.tagName) : [];
@@ -496,7 +505,8 @@
       const edits = new Map();
       Axx.contextualProfiles?.visitGroups?.(liveView(), surfaceKey(), source, (el,v)=>edits.set(el,v));
       for (const [selector, values] of Object.entries(surface.components || {})) {
-        try { const element = root.document.querySelector(selector); if (element && liveView()?.contains(element)) edits.set(element,{...edits.get(element),...values}); } catch (_) { /* stale selector is ignored */ }
+        const element = Axx.contextualProfiles.componentTarget(liveView(), selector);
+        if (element) edits.set(element,{...edits.get(element),...values});
       }
       for (const [el,v] of edits) applyComponent(el,v);
     }
@@ -504,11 +514,13 @@
     function applySurface() {
       if (!activeSurface || !panel) return;
       const resolved = compare ? resolveBaseSurface() : readSurface();
-      const radii = { xs: 8, sm: 12, md: 16, lg: 24, xl: 32, pill: 40 };
       const source = compare ? basePrefs : Axx.prefs.get();
-      const surfaceValues = source.surfaces?.[surfaceKey()] || {};
+      const surfaceValues = Axx.contextualProfiles.windowStyle(source, surfaceKey());
       const host = penHost?.node.querySelector('#mp-toolbar') || panel;
-      applyVisual(host, { ...surfaceValues, radius: Number(resolved.radius) || radii[resolved.radius] || 24 });
+      applyVisual(host, surfaceValues);
+      // Native panels use the CSS surface when only the global finish is set.
+      // Mounting another optical layer here used to hide the selected color.
+      if (host === panel && !surfaceValues.material) host.dataset.material = resolved.material;
       panel.dataset.axxPreviewMaterial = resolved.material || '';
       const materialPatch = {};
       const surfaceTint = Object.prototype.hasOwnProperty.call(surfaceValues, 'accent') ? hexRgb(surfaceValues.accent) : null;
@@ -516,7 +528,7 @@
       if (Object.prototype.hasOwnProperty.call(surfaceValues, 'light')) Object.assign(materialPatch, { specularStrength: Number(surfaceValues.light) / 100, blur: 10 + Number(surfaceValues.light) * 0.12 });
       const hasMaterialPatch = Object.keys(materialPatch).length > 0;
       let handle = handles.get(host);
-      if (!handle && Axx.materials?.create && resolved.material) {
+      if (!handle && Axx.materials?.create && resolved.material && (host !== panel || surfaceValues.material)) {
         try { handle = Axx.materials.create({ element: host, ownerId: 'design-lab-preview-surface', material: resolved.material, level: 'glass', radius: 24, patch: hasMaterialPatch ? materialPatch : null }); handles.set(host, handle); } catch (_) {}
       }
       if (handle && resolved.material) Axx.materials?.update?.(handle, { material: resolved.material, replacePatch: true, patch: hasMaterialPatch ? materialPatch : null });
@@ -569,7 +581,11 @@
         Axx.appearance?.preview?.(patch);
         if (field === 'theme') renderInspector();
       } else if (field === 'material') {
-        setPrefs('materials', { ...Axx.prefs.get('materials'), surfaceMaterial: value, buttonMaterial: value }); Axx.liveUiBridge?.applyLiveSurfaceMaterial?.(value);
+        Axx.prefs.batch(() => {
+          Axx.prefs.set('materials', { ...Axx.prefs.get('materials'), surfaceMaterial: value, buttonMaterial: value });
+          Axx.prefs.set('appearance.manual', true);
+        });
+        Axx.liveUiBridge?.applyLiveSurfaceMaterial?.(value);
         applySurface(); if (selected) applySelectedMaterial();
       } else if (field === 'shape') {
         Axx.prefs.batch(()=>{
@@ -1003,13 +1019,13 @@
 
     function applyChanges() {
       try {
-        const draft = Axx.prefs.get();
         const committed = Axx.prefs.commitTransaction?.(transactionId);
         if (!committed) throw new Error('No se pudo confirmar la transacción de preferencias visuales.');
         Axx.appearance?.cancel?.();
         modal.dataset.axxRevision=String(Axx.prefs.revision);
         status('Cambios visuales guardados.');
         options.onClose?.({ applied: true });
+        Axx.companion?.toast?.('Cambios aplicados a AXX');
         return true;
       } catch (error) {
         output.scrollIntoView({ block: 'nearest' });
@@ -1085,7 +1101,13 @@
         } catch (error) { status('Importación rechazada. ' + error.message); }
       });
       byId('dl-rollback').addEventListener('click', rollback);
-      byId('dl-close').addEventListener('click', () => options.onClose?.());
+      byId('dl-close').addEventListener('click', () => {
+        if (!Axx.prefs.transactionDirty) { options.onClose?.(); return; }
+        if (compare) byId('dl-compare').click();
+        status('Hay cambios pendientes. Elige Aplicar cambios o Descartar.');
+        output.scrollIntoView({ block: 'nearest' });
+        byId('dl-apply').focus({ preventScroll: true });
+      });
       byId('dl-cancel').addEventListener('click', () => options.onClose?.());
       byId('dl-apply').addEventListener('click', applyChanges);
       byId('dl-load-lucide').addEventListener('click', async () => {

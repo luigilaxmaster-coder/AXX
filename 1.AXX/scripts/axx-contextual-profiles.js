@@ -113,10 +113,39 @@
     if (host.matches?.(selector)) apply(host);
     for(const element of host.querySelectorAll(selector)) apply(element);
   }
+  // The Lab and the resident panel must resolve the same window properties.
+  // Keep component selectors out of the panel material signature.
+  function windowStyle(source, surfaceId) {
+    const local = source.surfaces?.[surfaceId] || {};
+    const result = { ...source.groups?.windows };
+    for (const key of ['material','accent','light','opacity','width','height','offsetX','offsetY','radius','motion','fontFamily']) {
+      if (local[key] != null && local[key] !== 'inherit') result[key] = local[key];
+    }
+    return Object.assign(result, local.groups?.windows);
+  }
+  // QuickLiquid temporarily moves children into a content layer. A stored
+  // component path belongs to the product DOM, regardless of optical quality.
+  function componentTarget(view, selector) {
+    if (!view || !selector) return null;
+    try {
+      const direct = view.ownerDocument.querySelector(selector);
+      if (direct && view.contains(direct)) return direct;
+      if (!selector.startsWith('#' + view.id + ' ')) return null;
+      let parent = view;
+      for (const part of selector.slice(view.id.length + 2).split(' > ')) {
+        if (/^div\.ql-content(?::nth-of-type\(\d+\))?$/.test(part)) continue;
+        const content = parent.querySelector(':scope > .ql-content') || parent;
+        parent = content.querySelector(':scope > ' + part);
+        if (!parent) return null;
+      }
+      return parent === view ? null : parent;
+    } catch { return null; }
+  }
+
   function resolveSurface(surfaceId) {
     const profile = PROFILES[activeProfile] || PROFILES.default;
     const globalMat = Axx.prefs?.get?.('materials.surfaceMaterial') || profile.material;
-    const surfaceOverride = (Axx.prefs?.get?.('surfaces') || {})[surfaceId] || {};
+    const surfaceOverride = windowStyle(Axx.prefs?.get?.() || {}, surfaceId);
     const appearance = Axx.appearance?.get?.() || {};
     return {
       surfaceId,
@@ -164,7 +193,7 @@
   }
 
   return {
-    families, supports, describeElement, groupValues, visitGroups,
+    families, supports, describeElement, groupValues, visitGroups, windowStyle, componentTarget,
     HYSTERESIS_MS,
     PROFILES,
     getActive: () => activeProfile,

@@ -56,15 +56,12 @@
   /* ==========================================================================
      3. OPTICAL GLASS & DEPTH SHADOWS
      ========================================================================== */
-  --axx-glass-blur: blur(28px) saturate(190%) contrast(105%);
+  --axx-evolution-filter: blur(var(--axx-glass-blur, 28px)) saturate(190%) contrast(105%);
   --axx-shadow-ambient: 0 16px 40px -8px rgba(0, 0, 0, 0.75);
   --axx-shadow-key: 0 4px 14px rgba(0, 0, 0, 0.45);
   --axx-shadow-elevation: 0 24px 64px -12px rgba(0, 0, 0, 0.88), 0 0 1px 1px var(--axx-hairline-specular) inset;
   
   /* Radii Geometry (Continuous Squircles) */
-  --axx-radius-sm: 8px;
-  --axx-radius-md: 14px;
-  --axx-radius-lg: 20px;
   --axx-radius-full: 9999px;
 }
 
@@ -73,8 +70,8 @@
    ========================================================================== */
 .axx-agent-designer-modal {
   background: var(--axx-bg-glass) !important;
-  backdrop-filter: var(--axx-glass-blur) !important;
-  -webkit-backdrop-filter: var(--axx-glass-blur) !important;
+  backdrop-filter: var(--axx-evolution-filter) !important;
+  -webkit-backdrop-filter: var(--axx-evolution-filter) !important;
   border: 1px solid var(--axx-hairline-specular) !important;
   border-top-color: var(--axx-hairline-specular-top) !important;
   border-radius: var(--axx-radius-lg) !important;
@@ -164,8 +161,8 @@
 
 .axx-agent-roster-card {
   background: var(--axx-bg-glass) !important;
-  backdrop-filter: var(--axx-glass-blur) !important;
-  -webkit-backdrop-filter: var(--axx-glass-blur) !important;
+  backdrop-filter: var(--axx-evolution-filter) !important;
+  -webkit-backdrop-filter: var(--axx-evolution-filter) !important;
   border: 1px solid var(--axx-hairline-specular) !important;
   border-radius: var(--axx-radius-md) !important;
   padding: 16px !important;
@@ -239,7 +236,7 @@
    ========================================================================== */
 .axx-cad-studio-panel {
   background: var(--axx-bg-glass) !important;
-  backdrop-filter: var(--axx-glass-blur) !important;
+  backdrop-filter: var(--axx-evolution-filter) !important;
   border: 1px solid var(--axx-hairline-specular) !important;
   border-radius: var(--axx-radius-md) !important;
   padding: 16px !important;
@@ -325,7 +322,7 @@
   align-items: center !important;
   gap: 14px !important;
   background: var(--axx-bg-glass) !important;
-  backdrop-filter: var(--axx-glass-blur) !important;
+  backdrop-filter: var(--axx-evolution-filter) !important;
   border: 1px solid var(--axx-hairline-specular) !important;
   border-radius: var(--axx-radius-md) !important;
   padding: 10px 18px !important;

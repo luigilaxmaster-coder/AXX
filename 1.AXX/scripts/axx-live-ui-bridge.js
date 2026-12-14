@@ -142,6 +142,11 @@
     const material = source.materials || {};
     const number = (value,min,max) => Math.min(max,Math.max(min,Number(value)));
     const token = (name,v) => v == null ? root.style.removeProperty(name) : root.style.setProperty(name,String(v));
+    const radii = { xs: 8, sm: 12, md: 16, lg: 24, xl: 32, pill: 40 };
+    const styled = a.manual || a.presetId || a.radius !== 'md';
+    token('--axx-panel-radius', styled && radii[a.radius] ? radii[a.radius] + 'px' : null);
+    const font = Axx.interfaceTheme?.fontFor?.(a.fontFamily);
+    if (font) token('--interface-font', font);
     const enabled = a.shapeEdited || a.presetId || material.buttonShape !== 'squircle';
     if (enabled) root.dataset.axxButtonShape = material.buttonShape;
     else delete root.dataset.axxButtonShape;
@@ -303,7 +308,6 @@
     if (hasPanel && (Object.keys(groups).length || surface.groups)) {
       const source={groups,surfaces:{[surfaceId]:surface}};
       registry?.visitGroups?.(view,surfaceId,source,plan);
-      if (groups.windows || surface.groups?.windows) plan(panel,registry.groupValues(source,surfaceId,['windows']));
     }
     for (const [id,selector] of [['view-notch','#axx-notch-root'],['view-radial','.dock-shell,.reach-tray'],['view-widgets','#mp-widget,.axx-widget']]) {
       const extra=Axx.prefs?.get?.('surfaces.'+id);
@@ -313,11 +317,14 @@
         registry?.visitGroups?.(host,id,{groups,surfaces:{[id]:extra}},plan);
       }
     }
-    if (['material', 'accent', 'light', 'opacity', 'width', 'height', 'offsetX', 'offsetY', 'radius', 'motion', 'fontFamily'].some((key) => key in surface)) {
-      plan(feature.id === 'magicpen' ? view.querySelector('#mp-toolbar') : panel, surface);
+    if (hasPanel) {
+      const host = feature.id === 'magicpen' ? view.querySelector('#mp-toolbar') : panel;
+      const values = registry?.windowStyle?.({ groups, surfaces: { [surfaceId]: surface } }, surfaceId);
+      if (host && values && Object.keys(values).length) plan(host, values);
     }
     for (const [selector, values] of Object.entries(surface.components || {})) {
-      try { const element = document.querySelector(selector); if (element && view.contains(element)) plan(element,values); } catch (_) { /* stale or invalid selectors are ignored */ }
+      const element = registry?.componentTarget?.(view, selector);
+      if (element) plan(element,values);
     }
     for (const [element,state] of activeVisualTargets) if (!targets.has(element)) {
       restoreStoredTarget(element,state);
@@ -588,10 +595,15 @@
         (event.shiftKey ? items.at(-1) : items[0]).focus();
       }
     }
+    if (labOverlay?.isConnected && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+      event.preventDefault(); event.stopImmediatePropagation();
+      const apply = labOverlay.querySelector('#dl-apply');
+      if (apply && !apply.inert) { document.activeElement?.blur?.(); apply.click(); }
+      return;
+    }
     if (event.key === 'Escape' && labOverlay?.isConnected) {
       event.preventDefault(); event.stopImmediatePropagation();
-      document.removeEventListener('keydown', onLabKeyDown, true);
-      restorePanelState();
+      labOverlay.querySelector('#dl-close').click();
     }
   }
 
