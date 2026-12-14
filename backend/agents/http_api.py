@@ -98,6 +98,11 @@ from backend.agents.creative_studio import (
     PermissionGuardError,
 )
 from backend.memory.knowledge_fabric import KnowledgeFabricIndex
+from backend.memory.evolution_memory import (
+    EverOSMemoryLayer,
+    MemoryGenerationError,
+    ReflexioLearningEngine,
+)
 from backend.workspaces.browser_sessions import BrowserSessionManager
 from backend.workspaces.focus_guard import AttentionGuardian
 from backend.workspaces.leases import ResourceLeaseManager
@@ -248,6 +253,8 @@ class EvolutionHttpRuntime:
         self.mutable_handoff = MutableHandoffCoordinator(omnis_db)
         self.evolution = EvolutionEngine(omnis_db)
         self.proactive = ProactiveCoordinator(omnis_db, event_hub=self.event_hub)
+        self.everos = EverOSMemoryLayer(omnis_db)
+        self.reflexio = ReflexioLearningEngine(self.everos)
         self.self_dev = SelfDevelopmentPipeline(omnis_db)
         self.supervisor = EngineeringSupervisor(self.base_dir / 'infinity_supervisor.db')
         self.governance = PlatformGovernanceManager(omnis_db)
@@ -291,6 +298,7 @@ class EvolutionHttpRuntime:
             ('autopilot', self.autopilot),
             ('evolution', self.evolution),
             ('proactive', self.proactive),
+            ('everos', self.everos),
             ('routines', self.routines),
         ):
             close_cb = getattr(svc, 'close', None)
@@ -895,6 +903,26 @@ class EvolutionHTTP:
         if path == '/axx-api/agents/v1/proactive/rolodex':
             scope = (query.get('scope', ['default'])[0] if 'query' in locals() else 'default') or 'default'
             self.handler._send_json(200, {'entries': self.rt.proactive.query_rolodex(scope=scope)})
+            return True
+        if path == '/axx-api/agents/v1/memory/everos/query':
+            scope = (query.get('scope', ['default'])[0] if 'query' in locals() else 'default') or 'default'
+            text = (query.get('q', [''])[0] if 'query' in locals() else '') or ''
+            kind = query.get('kind', [None])[0] if 'query' in locals() else None
+            self.handler._send_json(200, {'records': self.rt.everos.query(scope=scope, text=text, kind=kind), 'generation': self.rt.everos.get_scope_generation(scope)})
+            return True
+        if path == '/axx-api/agents/v1/memory/everos/wiki':
+            scope = (query.get('scope', ['default'])[0] if 'query' in locals() else 'default') or 'default'
+            self.handler._send_json(200, {'scope': scope, 'markdown': self.rt.everos.export_markdown_wiki(scope=scope)})
+            return True
+        if path == '/axx-api/agents/v1/memory/everos/export':
+            scope = (query.get('scope', ['default'])[0] if 'query' in locals() else 'default') or 'default'
+            self.handler._send_json(200, self.rt.everos.export_portable_bundle(scope=scope))
+            return True
+        if path == '/axx-api/agents/v1/learning/reflexio/guidance':
+            scope = (query.get('scope', ['default'])[0] if 'query' in locals() else 'default') or 'default'
+            qtext = (query.get('q', [''])[0] if 'query' in locals() else '') or ''
+            inc = (query.get('include_proposed', ['false'])[0] if 'query' in locals() else 'false').lower() == 'true'
+            self.handler._send_json(200, {'items': self.rt.reflexio.retrieve_guidance(scope=scope, query_text=qtext, include_proposed=inc)})
             return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution GET endpoint: {path}'}})
@@ -3440,6 +3468,79 @@ class EvolutionHTTP:
                 self.handler._send_json(200, res)
             except PermissionError as exc:
                 self.handler._send_json(403, {'error': {'code': 'ROLODEX_CONSENT_REQUIRED', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/memory/everos/put':
+            try:
+                res = self.rt.everos.put_record(
+                    kind=str(body.get('kind') or 'semantic'),
+                    subject=str(body.get('subject') or 'note'),
+                    content=str(body.get('content') or ''),
+                    scope=str(body.get('scope') or 'default'),
+                    owner=str(body.get('owner') or 'owner'),
+                    origin_type=str(body.get('origin_type') or 'explicit'),
+                    confidence=float(body.get('confidence', 1.0)),
+                    evidence_refs=body.get('evidence_refs'),
+                    expected_generation=body.get('expected_generation'),
+                    consent_granted=_boolean_field(body, 'consent_granted', True),
+                )
+                self.handler._send_json(200, res)
+            except (PermissionError, MemoryGenerationError) as exc:
+                self.handler._send_json(409 if isinstance(exc, MemoryGenerationError) else 403, {'error': {'code': 'MEMORY_POLICY_ERROR', 'message': str(exc)}})
+            except ValueError as exc:
+                self.handler._send_json(400, {'error': {'code': 'INVALID_MEMORY_RECORD', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/memory/everos/forget':
+            if body.get('memory_id'):
+                res = self.rt.everos.forget_memory(str(body['memory_id']))
+            else:
+                res = self.rt.everos.forget_scope(str(body.get('scope') or 'default'))
+            self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/memory/everos/rebuild':
+            self.handler._send_json(200, self.rt.everos.rebuild_derived_indices())
+            return True
+        if path == '/axx-api/agents/v1/memory/everos/import':
+            try:
+                res = self.rt.everos.import_portable_bundle(body.get('bundle') or {}, target_scope=body.get('target_scope'))
+                self.handler._send_json(200, res)
+            except ValueError as exc:
+                self.handler._send_json(400, {'error': {'code': 'INVALID_BUNDLE', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/learning/reflexio/capture':
+            try:
+                res = self.rt.reflexio.capture_correction(
+                    text=str(body.get('text') or ''),
+                    scope=str(body.get('scope') or 'default'),
+                    subject=str(body.get('subject') or 'preference'),
+                    learning_class=str(body.get('learning_class') or 'EXPLICIT_PREFERENCE'),
+                    source_ref=str(body.get('source_ref') or ''),
+                    owner=str(body.get('owner') or 'owner'),
+                    consent_granted=_boolean_field(body, 'consent_granted', True),
+                    expected_generation=body.get('expected_generation'),
+                )
+                self.handler._send_json(200, res)
+            except (PermissionError, MemoryGenerationError) as exc:
+                self.handler._send_json(403, {'error': {'code': 'LEARNING_POLICY_ERROR', 'message': str(exc)}})
+            except ValueError as exc:
+                self.handler._send_json(400, {'error': {'code': 'INVALID_LEARNING_EVENT', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/learning/reflexio/review':
+            try:
+                res = self.rt.reflexio.review_learning(
+                    str(body.get('learning_id') or ''),
+                    verdict=str(body.get('verdict') or ''),
+                    edited_rule=body.get('edited_rule'),
+                )
+                self.handler._send_json(200, res)
+            except (KeyError, ValueError) as exc:
+                self.handler._send_json(404 if isinstance(exc, KeyError) else 400, {'error': {'code': 'LEARNING_REVIEW_ERROR', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/learning/reflexio/forget':
+            if body.get('learning_id'):
+                res = self.rt.reflexio.forget_learning(str(body['learning_id']))
+            else:
+                res = self.rt.reflexio.forget_scope(str(body.get('scope') or 'default'))
+            self.handler._send_json(200, res)
             return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution POST endpoint: {path}'}})
