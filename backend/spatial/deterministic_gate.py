@@ -77,6 +77,54 @@ def orient_mesh_faces(geometry: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def check_closed_mesh_orientation(geometry: dict[str, Any]) -> dict[str, Any]:
+    """Evaluate signed volume outward orientation ONLY for closed, manifold, consistently oriented meshes.
+
+    Open surfaces, non-manifold meshes, or meshes without finite vertex coordinates return NOT_SUPPORTED
+    instead of fabricating an orientation verdict.
+    """
+    if not isinstance(geometry, dict) or geometry.get('op') != 'mesh':
+        return {'status': 'NOT_SUPPORTED', 'reason': 'Geometry is not an indexed mesh'}
+    vertices = geometry.get('vertices')
+    faces = geometry.get('faces')
+    if (not isinstance(vertices, list) or not isinstance(faces, list) or not vertices or not faces
+            or any(not isinstance(v, list) or len(v) != 3 or any(type(c) not in (int, float) for c in v) for v in vertices)):
+        return {'status': 'NOT_SUPPORTED', 'reason': 'Missing valid 3D vertices or triangular faces'}
+    topo = inspect_mesh_topology(geometry)
+    if topo['boundary_edges'] > 0:
+        return {'status': 'NOT_SUPPORTED', 'reason': 'Open mesh surface; outward orientation applies only to closed solids', 'topology': topo}
+    if topo['nonmanifold_edges'] > 0 or topo['duplicate_faces'] > 0 or topo['inconsistent_edges'] > 0:
+        return {'status': 'NOT_SUPPORTED', 'reason': 'Non-manifold or inconsistently oriented mesh', 'topology': topo}
+    signed_vol6 = 0.0
+    degenerate = 0
+    for f in faces:
+        if max(f) >= len(vertices):
+            return {'status': 'NOT_SUPPORTED', 'reason': 'Face index out of bounds'}
+        ax, ay, az = vertices[f[0]]
+        bx, by, bz = vertices[f[1]]
+        cx, cy, cz = vertices[f[2]]
+        # 6 * signed tetrahedron volume = dot(a, cross(b, c))
+        cpx = by * cz - bz * cy
+        cpy = bz * cx - bx * cz
+        cpz = bx * cy - by * cx
+        signed_vol6 += ax * cpx + ay * cpy + az * cpz
+        ux, uy, uz = bx - ax, by - ay, bz - az
+        vx, vy, vz = cx - ax, cy - ay, cz - az
+        area2 = ((uy * vz - uz * vy) ** 2 + (uz * vx - ux * vz) ** 2 + (ux * vy - uy * vx) ** 2) ** 0.5
+        if area2 < 1e-12:
+            degenerate += 1
+    volume = signed_vol6 / 6.0
+    if abs(volume) < 1e-12:
+        return {'status': 'NOT_SUPPORTED', 'reason': 'Degenerate zero-volume mesh', 'signed_volume': volume, 'degenerate_faces': degenerate}
+    return {
+        'status': 'OUTWARD' if volume > 0 else 'INVERTED',
+        'outward': volume > 0,
+        'signed_volume': round(volume, 8),
+        'degenerate_faces': degenerate,
+        'topology': topo,
+    }
+
+
 def run_deterministic_gate(
     plan: dict[str, Any],
     *,

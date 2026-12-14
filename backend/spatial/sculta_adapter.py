@@ -249,3 +249,107 @@ def run_component(spec: Any, *, timeout: float = 30, cancelled=None) -> dict[str
                 'engine_sha256': digest, 'upstream_reference': UPSTREAM_REVISION,
                 'script_sha256': hashlib.sha256(script.encode()).hexdigest(),
                 'units': spec['units'], 'visual_quality_verified': False}
+
+
+SCULTA_LICENSE = 'GPL-3.0-or-later'
+
+
+def probe_sculta() -> dict[str, Any]:
+    """Non-destructive probe reporting whether a hash-pinned local Sculta binary is configured."""
+    binary = os.environ.get('AXX_SCULTA_PATH', '')
+    expected = os.environ.get('AXX_SCULTA_SHA256', '').lower()
+    base = {
+        'provider': 'sculta',
+        'upstream_reference': UPSTREAM_REVISION,
+        'license': SCULTA_LICENSE,
+        'distribution_policy': 'optional_external_process_only',
+        'available': False,
+        'status': 'DEPENDENCY_REQUIRED',
+    }
+    if not binary or not re.fullmatch(r'[0-9a-f]{64}', expected):
+        return {**base, 'reason': 'AXX_SCULTA_PATH and 64-hex AXX_SCULTA_SHA256 not configured'}
+    path = Path(binary)
+    if not path.is_absolute() or not path.is_file():
+        return {**base, 'reason': 'Configured Sculta binary path does not exist'}
+    if path.stat().st_size > 128 * 1024 * 1024:
+        return {**base, 'reason': 'Configured Sculta binary exceeds 128 MiB limit'}
+    hasher = hashlib.sha256()
+    with path.open('rb') as src:
+        for chunk in iter(lambda: src.read(1024 * 1024), b''):
+            hasher.update(chunk)
+    digest = hasher.hexdigest()
+    if digest != expected:
+        return {**base, 'reason': 'SHA-256 mismatch against AXX_SCULTA_SHA256', 'observed_sha256': digest}
+    return {**base, 'available': True, 'status': 'AVAILABLE', 'engine_sha256': digest}
+
+
+def sculta_capabilities() -> dict[str, Any]:
+    """Declarative GeometryProvider capabilities supported by the AXX Sculta adapter."""
+    return {
+        'provider': 'sculta',
+        'upstream_reference': UPSTREAM_REVISION,
+        'license': SCULTA_LICENSE,
+        'units': sorted(_UNITS),
+        'solids': sorted(['extrude_profile', 'loft', 'tube_path', 'thread', *_PRIMITIVES.keys()]),
+        'operations': sorted(['bevel', 'shell', *_OPERATIONS.keys()]),
+        'export_formats': ['glb'],
+        'preserves_scene_authority': True,
+        'arbitrary_script_allowed': False,
+    }
+
+
+class ScultaGeometryProvider:
+    """GeometryProvider facade (probe/capabilities/compile_component/inspect/export) with honest fallback metadata."""
+
+    def probe(self) -> dict[str, Any]:
+        return probe_sculta()
+
+    def capabilities(self) -> dict[str, Any]:
+        return sculta_capabilities()
+
+    def compile_component(self, spec: Any) -> str:
+        return compile_component(spec)
+
+    def inspect(self, glb_bytes: bytes) -> dict[str, Any]:
+        return validate_offline_glb(glb_bytes)
+
+    def export(
+        self,
+        spec: Any,
+        *,
+        timeout: float = 30,
+        cancelled=None,
+        allow_native_fallback: bool = False,
+        native_builder=None,
+    ) -> dict[str, Any]:
+        """Run Sculta if configured and hash-verified; optionally fall back explicitly without mislabeling provider."""
+        try:
+            result = run_component(spec, timeout=timeout, cancelled=cancelled)
+            return {
+                **result,
+                'requested_provider': 'sculta',
+                'effective_provider': 'sculta',
+                'fallback_used': False,
+                'status': 'PRODUCED',
+            }
+        except ScultaUnavailable as exc:
+            if not allow_native_fallback or native_builder is None:
+                return {
+                    'requested_provider': 'sculta',
+                    'effective_provider': None,
+                    'fallback_used': False,
+                    'status': 'DEPENDENCY_REQUIRED',
+                    'reason': str(exc),
+                    'upstream_reference': UPSTREAM_REVISION,
+                    'license': SCULTA_LICENSE,
+                }
+            native_out = native_builder(spec)
+            return {
+                'requested_provider': 'sculta',
+                'effective_provider': 'axx_native_geometry',
+                'fallback_used': True,
+                'fallback_reason': str(exc),
+                'status': 'FALLBACK_PRODUCED',
+                'native_result': native_out,
+            }
+
