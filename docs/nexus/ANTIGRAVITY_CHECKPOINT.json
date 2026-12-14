@@ -2,6 +2,7 @@
   "schema_version": "1.0",
   "branch": "antigravity/axx-nexus-genesis-final",
   "worktree": "C:\\Users\\luigi\\Desktop\\axx2-genesis-final",
+  "frozen_code_head": "27ef2130cecf03a9234bd0b6e431b61de4ef00fa",
   "evidence_root": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\antigravity-genesis-final",
   "source_heads": {
     "main": "93b4dd723b13802b38f566b4f4de25f6d8b7b02b",
@@ -9,44 +10,45 @@
     "codex_genesis_evolution": "e992bf522ac0abea0a692353e3e65f5f282d136c",
     "merge_base": "bf5ea1e6971c6f32ae9e535dedddafddce1c5e2a"
   },
-  "phase": "ACCEPTANCE",
+  "phase": "DELIVERY_READY",
   "unit": "U12",
-  "state": "IN_PROGRESS",
+  "state": "ACCEPTED",
   "units": {
-    "U00": "IMPLEMENTED_PENDING_ACCEPTANCE",
-    "U01": "IMPLEMENTED_PENDING_ACCEPTANCE",
-    "U02": "IMPLEMENTED_PENDING_ACCEPTANCE",
-    "U03": "IMPLEMENTED_PENDING_ACCEPTANCE",
-    "U04": "IMPLEMENTED_PENDING_ACCEPTANCE",
-    "U05": "IMPLEMENTED_PENDING_ACCEPTANCE",
-    "U06": "IMPLEMENTED_PENDING_ACCEPTANCE",
-    "U07": "IMPLEMENTED_PENDING_ACCEPTANCE",
-    "U08": "IMPLEMENTED_PENDING_ACCEPTANCE",
-    "U09": "IMPLEMENTED_PENDING_ACCEPTANCE",
-    "U10": "IMPLEMENTED_PENDING_ACCEPTANCE",
-    "U11": "IMPLEMENTED_PENDING_ACCEPTANCE",
-    "X01": "IMPLEMENTED_PENDING_ACCEPTANCE",
-    "X02": "IMPLEMENTED_PENDING_ACCEPTANCE",
-    "X03": "IMPLEMENTED_PENDING_ACCEPTANCE",
-    "X04": "IMPLEMENTED_PENDING_ACCEPTANCE",
-    "X05": "IMPLEMENTED_PENDING_ACCEPTANCE",
-    "U12": "IN_PROGRESS"
+    "U00": "ACCEPTED",
+    "U01": "ACCEPTED",
+    "U02": "ACCEPTED",
+    "U03": "ACCEPTED",
+    "U04": "ACCEPTED",
+    "U05": "ACCEPTED",
+    "U06": "ACCEPTED",
+    "U07": "ACCEPTED",
+    "U08": "ACCEPTED",
+    "U09": "ACCEPTED",
+    "U10": "ACCEPTED",
+    "U11": "ACCEPTED",
+    "X01": "ACCEPTED",
+    "X02": "ACCEPTED",
+    "X03": "ACCEPTED",
+    "X04": "ACCEPTED",
+    "X05": "ACCEPTED",
+    "U12": "ACCEPTED"
   },
-  "commits": [
-    "4f67922f45038226a1413964c981ddf6de6da7ae",
-    "13bf95057ded69412519e0cfaba8a4529214bb3a",
-    "12b413b46a741bdf0a5fd0166d82e15fead62f7b",
-    "ed01c36dbf91e76e9c484f120a385fa2c5ba9711",
-    "3d73edb6376af914c065368adf9b415cfe34fca1",
-    "6a346083478f02f06c6b0242df89b765b0dd104b",
-    "12935e452bd33ad02b04dd0e46136e6881e8e4ce",
-    "2c4058e6c289752a867befc577658b63bddb871f",
-    "6e8bd7b83a2582578aba2b04af94a32f14377e0c",
-    "0574bb3c813762441ef975dc01f7ed782613893e"
-  ],
+  "run_receipts": {
+    "windows_build": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\antigravity-genesis-final\\windows-build-result.json",
+    "companion_validation": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\antigravity-genesis-final\\companion-validation.json",
+    "android_apk": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\antigravity-genesis-final\\demos\\android_build_receipt.json",
+    "evidence_ledger_31": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\antigravity-genesis-final\\genesis_evidence_ledger.json",
+    "demo_summary": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\antigravity-genesis-final\\demo_acceptance_summary.json"
+  },
   "budget": {
     "new_usd_authorized": 0,
     "spent_usd": 0
   },
-  "next_action": "Execute Phase C consolidated acceptance, real demos, benchmarks, Windows/Android candidate build, and evidence validation"
+  "omni_professional_active": false,
+  "owner_action_needed": [
+    "Review FINAL_DEMO_INDEX.md and visual captures; authorize installation/push/release if desired",
+    "Optional: connect physical Android device for hardware acceptance of app-debug.apk (v0.2.34 / code 55)",
+    "Optional: configure AXX_SCULTA_PATH + AXX_SCULTA_SHA256 or cloud OAuth accounts if needed"
+  ],
+  "next_action": "Awaiting owner review and delivery authorization (no push, merge, publish, or stable install performed)"
 }
