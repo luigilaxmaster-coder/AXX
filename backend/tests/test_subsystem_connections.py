@@ -11,6 +11,7 @@ def design():
         'title': 'Ensamblaje de referencia', 'summary': 'Dos grupos con conexiones declaradas.',
         'subsystems': [
             {'key': 'a1', 'name': 'Circuito', 'purpose': 'Enlazar dos puertos.',
+             'material_notes': 'Cuerpo cerámico mate; contactos de cobre satinado.',
              'components': ['Puertos'], 'position': [0, 0, 0], 'size': [4, 2, 2]},
             {'key': 'a2', 'name': 'Soporte', 'purpose': 'Sostener el conjunto.',
              'components': ['Soporte'], 'position': [0, 0, 0], 'size': [1, 1, 1]},
@@ -47,6 +48,8 @@ class SubsystemConnectionsTests(unittest.TestCase):
         self.design = design()
 
     def test_constraints_and_connections_survive_composition(self):
+        self.assertEqual(self.design['subsystems'][0]['material_notes'],
+                         'Cuerpo cerámico mate; contactos de cobre satinado.')
         raw = circuit()
         first = validate_subsystem(raw, self.design, self.design['subsystems'][0], 0, 24, require_bindings=True)
         second = validate_subsystem({'objects': [box('o101', [0, -1, 0])],
@@ -60,6 +63,22 @@ class SubsystemConnectionsTests(unittest.TestCase):
         self.assertEqual(wire['geometry']['path'][-1], [2, 0, 0])
         self.assertNotIn('engineering_verified', plan['scene'])
         self.assertEqual(raw, circuit(), 'Validation must not mutate the original source.')
+
+    def test_legacy_design_defaults_material_guidance_and_rejects_unbounded_notes(self):
+        source = {
+            'title': 'Legacy', 'summary': 'Diseño previo',
+            'subsystems': [{'key': 'a1', 'name': 'A', 'purpose': 'Pieza A', 'components': ['A'],
+                            'position': [0, 0, 0], 'size': [1, 1, 1]},
+                           {'key': 'a2', 'name': 'B', 'purpose': 'Pieza B', 'components': ['B'],
+                            'position': [0, 0, 0], 'size': [1, 1, 1]}],
+            'steps': [{'id': f's{i}', 'title': f'Paso {i}', 'body': 'Conceptual.',
+                       'narration': 'Conceptual.', 'basis': 'assumed'} for i in range(1, 5)],
+        }
+        legacy = validate_design(source)
+        self.assertEqual([s['material_notes'] for s in legacy['subsystems']], [None, None])
+        source['subsystems'][0]['material_notes'] = 'x' * 401
+        with self.assertRaises(PlanError):
+            validate_design(source)
 
     def test_unknown_endpoints_and_repeated_ids_fail(self):
         bad = circuit()

@@ -57,7 +57,8 @@ class MagicPenOmniRuntimeTests(unittest.TestCase):
                  patch.object(service, '_identify', return_value=(None, None)), \
                  patch.object(service, '_generate_assembly', return_value=result) as staged:
                 pending = service.start({'id': document['id'], 'revision': document['revision'],
-                    'request_id': uuid.uuid4().hex, 'question': 'Modelo 3D y explica cómo funciona',
+                    'request_id': uuid.uuid4().hex,
+                    'question': 'Modelo 3D profesional y detallado de una bomba, con ensamblaje funcional',
                     'provider': 'fixture', 'model': 'fixture', 'selection_mode': 'manual',
                     'format': 'presentation', 'effort': 'low'})
                 deadline = time.monotonic() + 8

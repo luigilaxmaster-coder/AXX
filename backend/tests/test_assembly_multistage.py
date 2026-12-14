@@ -10,11 +10,15 @@ class MultiStageAssemblyAuditTests(unittest.TestCase):
         for question in ('Modelo 3D de un microscopio y explica cómo funciona',
                          'Riñón 3D con estructura interna',
                          '3D gearbox with exploded assembly',
-                         'Excavadora 3D con sus componentes'):
+                         'Excavadora 3D con sus componentes',
+                         'Modelo profesional 3D detallado de una válvula cardíaca',
+                         'High-fidelity complex 3D architectural pavilion'):
             with self.subTest(question=question):
                 self.assertTrue(should_decompose(question))
         self.assertFalse(should_decompose('Una esfera roja en 3D'))
-        self.assertTrue(should_decompose('modelo 3D', {'componentes': ['p'] * 10}))
+        self.assertFalse(should_decompose('Esfera roja profesional en 3D'))
+        self.assertTrue(should_decompose('modelo 3D', {'componentes': ['p'] * 6}))
+        self.assertFalse(should_decompose('modelo 3D', {'componentes': ['p'] * 5}))
 
     def test_obb_only_overlap_inside_extrude_hole_is_not_flagged_as_real_collision(self):
         # Square fan frame with a circular central cutout, and a motor hub sitting cleanly inside the hole.

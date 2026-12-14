@@ -17,8 +17,10 @@ def design():
         'title': 'Mecanismo de referencia', 'summary': 'Dos subconjuntos.',
         'subsystems': [
             {'key': 'a1', 'name': 'Engranaje', 'purpose': 'Transmitir movimiento.',
+             'material_notes': 'Acero templado con acabado satinado oscuro.',
              'components': ['Rueda'], 'position': [0, 0, 0], 'size': [2, 2, 1]},
             {'key': 'a2', 'name': 'Soporte', 'purpose': 'Sujetar el eje.',
+             'material_notes': 'Aluminio anodizado mate, coherente con el conjunto.',
              'components': ['Soporte'], 'position': [2, 0, 0], 'size': [1, 1, 1]},
         ],
         'steps': [
@@ -64,8 +66,11 @@ class AssemblyProvenanceRegressionTests(unittest.TestCase):
 
     def run_with(self, replies):
         responses = list(copy.deepcopy(replies))
+        self.provider_prompts = []
 
-        def provider_call(*_args):
+        def provider_call(*args):
+            call = args[2]
+            self.provider_prompts.append(call['messages'][1]['content'][0]['text'])
             return {'ok': True, 'message': {'content': json.dumps(responses.pop(0))},
                     'usage': {'output_tokens': 1}}
 
@@ -74,6 +79,12 @@ class AssemblyProvenanceRegressionTests(unittest.TestCase):
             result = self.service._generate_assembly(self.job, self.provider, self.request)
         self.assertEqual(responses, [])
         return json.loads(result['message']['content']), call.call_count
+
+    def test_material_notes_reach_the_actual_subsystem_generation_stage(self):
+        self.run_with([design(), gear(), support(), patch_plan([])])
+        self.assertIn('Acero templado con acabado satinado oscuro.', self.provider_prompts[1])
+        self.assertIn('GUÍA DE MATERIALES', self.provider_prompts[1])
+        self.assertIn('Aluminio anodizado mate', self.provider_prompts[2])
 
     def test_regenerated_predecessor_invalidates_subsequent_subsystems(self):
         self.run_with([design(), gear(), support(), patch_plan([])])

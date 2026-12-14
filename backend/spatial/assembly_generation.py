@@ -19,6 +19,7 @@ No digas que investigaste una fuente si no se te suministró esa fuente.
 Devuelve SOLO JSON:
 {"title":"nombre preciso <=120 caracteres","summary":"síntesis <=240 caracteres","category":"mechanical|electronic|architectural|organic|product|scientific",
 "subsystems":[{"key":"a1","name":"nombre","purpose":"función y límites <=400 caracteres",
+"material_notes":"familia de materiales y acabados coherentes <=400 caracteres",
 "components":["componente necesario","otro componente"],"position":[0,0,0],"size":[4,4,4]}],
 "steps":[{"id":"s1","title":"…","body":"…","narration":"…","basis":"observed|assumed|inferred|documented","focus_groups":["a1"]}]}.
 Incluye 2..8 subsistemas y 4..32 pasos de identificación, descomposición,
@@ -29,7 +30,11 @@ referencias compatibles aproximadas. Define un ÚNICO sistema de coordenadas:
 vertical Y, frontal +Z, derecha +X. Dimensión máxima del conjunto 8 unidades,
 centrado en cero. position y size describen el volumen de cada subsistema en ese
 sistema GLOBAL; pueden solaparse cuando una pieza está dentro de otra.
-No representes los subsistemas mediante cajas en el resultado final.
+No representes los subsistemas mediante cajas en el resultado final. Para cada
+subsistema define material_notes: una guía breve y coherente para materiales y
+acabados visibles (por ejemplo metal, elastómero, vidrio o pintura), con variación
+solo cuando la función lo requiera. Es una decisión visual conceptual, no una
+certificación física ni una especificación de fabricante.
 body <=700, narration <=400 caracteres. focus_groups enlaza a claves existentes.
 '''
 
@@ -49,17 +54,32 @@ evidencia suficiente para una reparación, deja ops vacío y explica qué debe i
 def should_decompose(question: str, blueprint=None) -> bool:
     """Route requested structural/function detail to stages, independently of domain.
 
-    This is a conservative intent signal, not a claim that all other objects are
-    simple. The caller still requires an explicit new 3D presentation.
+    Complexity can be signaled by the model-independent blueprint, explicit
+    structural language, or a quality request paired with detail/complexity
+    language. The caller still requires an explicit new 3D presentation. This
+    keeps ordinary single-form prompts on the one-pass path while sending
+    professional multi-part work through the existing specialist pipeline.
     """
-    if len(question) > 1000 or bool(blueprint and len(blueprint.get('componentes', [])) >= 10):
+    if len(question) > 1000 or bool(blueprint and len(blueprint.get('componentes', [])) >= 6):
         return True
-    return bool(re.search(
+    structural = re.search(
         r'(?i)\b(?:despiece|desmontable|ensamblaje|subsistemas?|componentes?'
         r'|partes?\s+internas?|estructura\s+interna|corte\s+interno'
         r'|funcionamiento|c[oó]mo\s+funciona|cinem[aá]tica|mecanismos?'
         r'|exploded|assembly|subsystems?|internal\s+(?:parts|structure)'
-        r'|how\s+it\s+works|kinematics)\b', question))
+        r'|how\s+it\s+works|kinematics)\b', question)
+    if structural:
+        return True
+    quality = re.search(
+        r'(?i)\b(?:profesional|professional(?:-grade)?|alta\s+fidelidad|high[- ]fidelity'
+        r'|fotorealista|photorealistic|realista|realistic|production[- ]ready|preciso|precise)\b',
+        question)
+    complexity = re.search(
+        r'(?i)\b(?:detallad[oa]s?|detailed|intrincad[oa]s?|intricate|complej[oa]s?'
+        r'|complex|alta\s+precisi[oó]n|high\s+precision|de\s+alta\s+precisi[oó]n'
+        r'|full\s+assembly|conjunto\s+completo|completo|completa|funcional|functional)\b',
+        question)
+    return bool(quality and complexity)
 
 
 def validate_design(raw):
@@ -73,7 +93,8 @@ def validate_design(raw):
         raise PlanError('El diseño requiere 2..8 subsistemas.')
     clean, keys = [], set()
     for s in systems:
-        _closed(s, ('key', 'name', 'purpose', 'components', 'position', 'size'), name='subsystem')
+        _closed(s, ('key', 'name', 'purpose', 'components', 'position', 'size'),
+                ('material_notes',), name='subsystem')
         key = s['key']
         if not isinstance(key, str) or not re.fullmatch(r'a[1-8]', key) or key in keys:
             raise PlanError('Cada subsistema requiere una clave única a1..a8.')
@@ -83,6 +104,7 @@ def validate_design(raw):
             raise PlanError('Subsistema: 1..40 componentes requeridos.')
         clean.append({'key': key, 'name': _text(s['name'], 'subsystem.name', 100),
                       'purpose': _text(s['purpose'], 'subsystem.purpose', 400),
+                      'material_notes': _text(s.get('material_notes'), 'subsystem.material_notes', 400, optional=True),
                       'components': [_text(c, 'component', 100) for c in components],
                       'position': _vector(s['position'], 'subsystem.position', -10, 10),
                       'size': _vector(s['size'], 'subsystem.size', .01, 10)})
@@ -120,6 +142,9 @@ assembly_path puede enumerar hasta 5 niveles de nombres (no transformaciones).
 Usa como máximo 48 segmentos por defecto, 24 para detalles pequeños. CSG solo
 cuando un perfil perforado o hueco no baste. No dupliques componentes de otro grupo.
 Describe el modelo de referencia compatible sin afirmar marcas ni medidas no visibles.
+Respeta material_notes del diseño global para conservar una paleta coherente entre
+subsistemas; asigna material y PBR por pieza cuando corresponda y no conviertas la
+apariencia en una afirmación de propiedades físicas certificadas.
 ''' + skill_contract
 
 

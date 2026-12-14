@@ -1435,6 +1435,8 @@ class MagicPenService:
                     'stage': subsystem['name'], 'completed': index, 'total': total}})
             context = prompt+'\nDISEÑO GLOBAL COMPARTIDO:\n'+json.dumps(design, ensure_ascii=False)
             context += '\nSUBSISTEMA ASIGNADO:\n'+json.dumps(subsystem, ensure_ascii=False)
+            if subsystem.get('material_notes'):
+                context += '\nGUÍA DE MATERIALES DEL SUBSISTEMA (mantener coherencia entre grupos):\n'+subsystem['material_notes']
             context += '\nCriterios de construcción de la categoría:\n'+candidate['variant_guidance']
             if built:
                 previous_parts = [o for scene in built for o in scene['objects']]
