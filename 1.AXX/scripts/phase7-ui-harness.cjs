@@ -331,6 +331,17 @@ const inventory = () => {
         const handle = await page.locator('#panel .resident-resize-handle').boundingBox(); assert.ok(handle);
         await page.mouse.move(handle.x+handle.width/2,handle.y+handle.height/2); await page.mouse.down(); await page.mouse.move(handle.x+handle.width/2+45,handle.y+handle.height/2+25,{steps:8}); await page.mouse.up(); await page.waitForTimeout(350);
         const resized = await ev(() => structuredClone(Axx.resident.panelPositions['panel:sound'])); assert.ok(resized.width>470 && resized.height>610);
+        // Simulate a renderer that sees pointerup before the final move is delivered.
+        const south = await page.locator('#panel .axx-resize-grip[data-edge="s"]').boundingBox();
+        assert.ok(south);
+        await page.mouse.move(south.x+south.width/2,south.y+south.height/2);
+        await page.mouse.down();
+        await ev(() => addEventListener('pointermove',event=>event.stopImmediatePropagation(),{capture:true,once:true}));
+        await page.mouse.move(south.x+south.width/2,south.y+south.height/2-12);
+        await page.mouse.up();
+        await page.waitForTimeout(350);
+        const endpoint = await ev(() => JSON.parse(localStorage.getItem('axx.resident.panel-pos'))['panel:sound']);
+        assert.ok(Math.abs(endpoint.height-resized.height+12)<2,JSON.stringify({resized,endpoint}));
         const head = await page.locator('#panel-title').boundingBox(); assert.ok(head);
         await page.mouse.move(head.x+head.width/2,head.y+head.height/2); await page.mouse.down(); await page.mouse.move(head.x+head.width/2+30,head.y+head.height/2+20,{steps:8}); await page.mouse.up(); await page.waitForTimeout(350);
         const moved = await ev(() => JSON.parse(localStorage.getItem('axx.resident.panel-pos'))['panel:sound']); assert.notEqual(moved.relX,resized.relX);

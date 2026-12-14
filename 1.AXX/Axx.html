@@ -18285,7 +18285,7 @@ var Axx;
                 this.drag = { id: event.pointerId, x: event.clientX, y: event.clientY, target: event.target, moved: false, anchor: { ...this.anchor }, geometry: { ...this.geometry } };
                 event.target.setPointerCapture?.(event.pointerId); Axx.app.renderer.setPressed(true);
             }, true);
-            document.addEventListener('pointermove', event => {
+            const updatePanelGesture = event => {
                 const pr = this.panelResize;
                 if (pr && event.pointerId === pr.id) {
                     event.preventDefault();
@@ -18363,6 +18363,9 @@ var Axx;
                     }
                     return;
                 }
+            };
+            document.addEventListener('pointermove', event => {
+                if (this.panelResize?.id === event.pointerId || this.panelDrag?.id === event.pointerId) return updatePanelGesture(event);
                 const drag = this.drag;
                 if (!drag || event.pointerId !== drag.id) return;
                 event.preventDefault(); event.stopImmediatePropagation();
@@ -18384,8 +18387,9 @@ var Axx;
             document.addEventListener('pointerup', async event => {
                 const gesture = this.panelDrag || this.panelResize;
                 if (gesture && event.pointerId === gesture.id) {
-                    event.preventDefault();
-                    event.stopImmediatePropagation();
+                    // WebView2 can coalesce the last moves before release.
+                    // Commit the actual endpoint while capture is still owned.
+                    updatePanelGesture(event);
                     finishPanel();
                     return;
                 }
