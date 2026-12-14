@@ -38,6 +38,30 @@ class VisualIntelligenceTests(unittest.TestCase):
         self.assertEqual(mesh['inconsistent_edges'], 1)
         self.assertNotEqual(gate['state'], 'PASS')
 
+    def test_local_mesh_orientation_preserves_vertices_and_other_pieces(self):
+        from backend.spatial.deterministic_gate import inspect_mesh_topology
+        from backend.spatial.local_refinement import scoped_patch
+        raw = scene()
+        raw['scene']['objects'][0]['geometry'] = {'op': 'mesh',
+            'vertices': [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]],
+            'faces': [[0, 1, 2], [0, 1, 3]]}
+        original = validate_plan(raw)
+        patch = {'schema_version': '1.0', 'kind': 'patch', 'answer': 'Orientación coherente.',
+                 'ops': [{'op': 'mesh.orient', 'object_id': 'o1'}]}
+        result, _ = scoped_patch(original, patch, {'name': 'Carcasa', 'ids': ['o1']})
+        old = original['scene']['objects'][0]['geometry']
+        new = result['scene']['objects'][0]['geometry']
+        self.assertEqual(old['vertices'], new['vertices'])
+        self.assertEqual(inspect_mesh_topology(new)['inconsistent_edges'], 0)
+        self.assertEqual(result['scene']['objects'][1], original['scene']['objects'][1])
+        self.assertEqual(inspect_mesh_topology(new)['boundary_edges'], 4)
+        with self.assertRaises(PlanError):
+            scoped_patch(original, patch, {'name': 'Eje', 'ids': ['o2']})
+        duplicated = copy.deepcopy(original)
+        duplicated['scene']['objects'][0]['geometry']['faces'].append([2, 1, 0])
+        with self.assertRaises(PlanError):
+            apply_patch(duplicated, patch)
+
     def test_localized_skill_edit_preserves_unaffected_parts_and_rejects_assemblies(self):
         from backend.spatial.part_factory import collect_retained_patch_features
         original = validate_plan(scene())

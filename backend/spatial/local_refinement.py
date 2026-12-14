@@ -40,7 +40,7 @@ def scoped_patch(plan, patch, group):
         raise PlanError('Reparación localizada requiere patch con ops.')
     for op in raw['ops']:
         kind=op.get('op') if isinstance(op,dict) else None
-        if kind in ('object.update','object.remove'):
+        if kind in ('object.update','object.remove','mesh.orient'):
             if op.get('object_id') not in owned: raise PlanError('La reparación intenta cambiar otro subsistema: '+str(op.get('object_id'))+'. IDs permitidos: '+', '.join(sorted(owned))+'.')
             if 'group' in op and op['group'] != group['name']: raise PlanError('La reparación debe conservar el subsistema de la pieza.')
         elif kind=='object.add':

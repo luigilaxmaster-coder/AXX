@@ -9,7 +9,8 @@ Runs BEFORE any paid multimodal visual audit to catch mathematically verifiable 
 """
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import defaultdict, deque
+import copy
 from typing import Any
 
 from backend.spatial.assembly_constraints import analyze_assembly
@@ -32,6 +33,48 @@ def inspect_mesh_topology(geometry: dict[str, Any]) -> dict[str, int]:
             'nonmanifold_edges': sum(len(v) > 2 for v in edges.values()),
             'inconsistent_edges': sum(len(v) == 2 and v[0] == v[1] for v in edges.values()),
             'duplicate_faces': duplicates}
+
+
+def orient_mesh_faces(geometry: dict[str, Any]) -> dict[str, Any]:
+    """Make adjacent indexed faces consistent without claiming an outward direction."""
+    if not isinstance(geometry, dict) or geometry.get('op') != 'mesh':
+        raise ValueError('La reparación requiere una malla indexada.')
+    faces = geometry.get('faces')
+    if not isinstance(faces, list) or not 1 <= len(faces) <= 1024 or any(
+            not isinstance(f, list) or len(f) != 3 or
+            any(type(i) is not int or i < 0 for i in f) or len(set(f)) != 3 for f in faces):
+        raise ValueError('Caras triangulares inválidas.')
+    topology = inspect_mesh_topology(geometry)
+    if topology['nonmanifold_edges'] or topology['duplicate_faces']:
+        raise ValueError('No se orienta automáticamente una malla no manifold o con caras duplicadas.')
+    edges = defaultdict(list)
+    for index, face in enumerate(faces):
+        for a, b in zip(face, face[1:] + face[:1]):
+            edges[(min(a, b), max(a, b))].append((index, 1 if a < b else -1))
+    graph = [[] for _ in faces]
+    for incidence in edges.values():
+        if len(incidence) == 2:
+            (a, sa), (b, sb) = incidence
+            flip = sa == sb
+            graph[a].append((b, flip)); graph[b].append((a, flip))
+    flips = {}
+    for root in range(len(faces)):
+        if root in flips:
+            continue
+        flips[root] = False
+        queue = deque([root])
+        while queue:
+            current = queue.popleft()
+            for neighbor, must_differ in graph[current]:
+                required = flips[current] ^ must_differ
+                if neighbor in flips and flips[neighbor] != required:
+                    raise ValueError('La malla no admite una orientación consistente.')
+                if neighbor not in flips:
+                    flips[neighbor] = required
+                    queue.append(neighbor)
+    result = copy.deepcopy(geometry)
+    result['faces'] = [[f[0], f[2], f[1]] if flips[i] else list(f) for i, f in enumerate(faces)]
+    return result
 
 
 def run_deterministic_gate(

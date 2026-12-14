@@ -177,6 +177,9 @@ Para reconstruir UNA pieza con un skill parametrizado, object.update admite
 feature={"name":"skill_id","params":{...}}. Incluye todos los parámetros necesarios;
 se acepta solo si el skill genera una pieza. Conserva ID, posición, orientación,
 material y demás piezas; no afirmes que conexiones o contacto quedan verificados.
+Para corregir orientación inconsistente de caras de UNA malla indexada usa
+{"op":"mesh.orient","object_id":"o1"}. Alinea caras adyacentes sin modificar
+vértices; no garantiza normales exteriores ni repara intersecciones.
 step.update admite view. No cambies IDs ni piezas no afectadas. Puedes modificar
 scene con {"op":"scene.update","style":"studio","simulation":{…}} y reemplazar
 diagram con {"op":"diagram.replace","diagram":{…}}. Nunca devuelvas código.
@@ -1061,6 +1064,17 @@ def apply_vie_patch(plan, patch):
                 raise PlanError('No hay escena para transformar.')
             from backend.spatial.assembly_constraints import transform_assembly
             transform_assembly(result['scene'], op)
+        elif kind == 'mesh.orient':
+            _closed(op, ('op', 'object_id'), name=kind)
+            obj = next((item for item in (result.get('scene') or {}).get('objects', [])
+                        if item['id'] == op['object_id']), None)
+            if obj is None:
+                raise PlanError('Pieza de patch inexistente.')
+            from backend.spatial.deterministic_gate import orient_mesh_faces
+            try:
+                obj['geometry'] = orient_mesh_faces(obj.get('geometry'))
+            except ValueError as exc:
+                raise PlanError(str(exc)) from exc
         elif kind == 'scene.update':
             _closed(op, ('op',), ('style', 'simulation', 'profile', 'view', 'constraints', 'connections'), name=kind)
             if 'scene' not in result:

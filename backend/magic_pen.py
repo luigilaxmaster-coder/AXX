@@ -1630,7 +1630,7 @@ class MagicPenService:
             neighbors = [{k:o[k] for k in ('id','label','group','position','rotation','size','scale') if k in o}
                          for o in current['scene']['objects'] if o['id'] not in group['ids']]
             contract = GENERATION_CONTRACT+PATCH_EXTENSION+'''\nREPARACIÓN LOCALIZADA:
-Solo object.update/remove de los IDs del subsistema suministrado, object.add con
+Solo object.update/remove o mesh.orient de los IDs del subsistema suministrado, object.add con
 ID nuevo y misma group, assembly.transform sobre esos IDs y step.update.
 scene.update solo puede añadir constraints/connections para esas piezas; AXX
 conserva las uniones de los otros grupos. No cambies estilo/perfil global ni
