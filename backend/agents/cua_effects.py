@@ -45,9 +45,55 @@ class CUAEffectsAdapter:
         *,
         action_executor: Callable[[dict[str, Any]], dict[str, Any]],
         broker_guard: Callable[[str], bool] | None = None,
+        isolated_sandbox_available: bool = False,
     ):
         self._executor = action_executor
         self._broker_guard = broker_guard
+        self._isolated_sandbox_available = bool(isolated_sandbox_available)
+
+    def platform_capability_manifest(self) -> dict[str, Any]:
+        """Explicit Windows CUA capability manifest; never claims isolated VM/sandbox unless verified."""
+        return {
+            'platform': 'windows',
+            'modes': {
+                'OBSERVE': {'supported': True, 'mutates_desktop': False, 'requires_window_grant': True},
+                'BACKGROUND': {
+                    'supported': True,
+                    'app_classes': ['wpf_native', 'win32_standard'],
+                    'unsupported_app_classes': ['chromium_browser', 'unknown_canvas'],
+                    'silent_foreground_fallback': False,
+                },
+                'FOREGROUND': {
+                    'supported': True,
+                    'requires_exclusive_cursor_lease': True,
+                    'requires_explicit_approval': True,
+                    'supports_preemption': True,
+                },
+                'ISOLATED': {
+                    'supported': self._isolated_sandbox_available,
+                    'status': 'AVAILABLE' if self._isolated_sandbox_available else 'UNAVAILABLE_FAIL_CLOSED',
+                    'reason': None if self._isolated_sandbox_available else 'No verified Windows VM/sandbox runtime provisioned',
+                },
+            },
+            'universal_background_cursor_claimed': False,
+        }
+
+    @staticmethod
+    def validate_window_observation(observation: dict[str, Any], expected: dict[str, Any], *, max_age_s: float = 5.0) -> dict[str, Any]:
+        """Verify window-bound observation identity and freshness; prevents cross-window overlay/action drift."""
+        for field in ('window_id', 'pid', 'process_started'):
+            if observation.get(field) is None or observation.get(field) != expected.get(field):
+                return {'valid': False, 'state': 'UNKNOWN', 'reason': f'WINDOW_IDENTITY_MISMATCH:{field}'}
+        if not observation.get('image_sha256'):
+            return {'valid': False, 'state': 'needs_context', 'reason': 'MISSING_CAPTURE_HASH'}
+        if not isinstance(observation.get('window_bounds'), dict):
+            return {'valid': False, 'state': 'needs_context', 'reason': 'MISSING_WINDOW_BOUNDS'}
+        observed_at = observation.get('observed_at')
+        if observed_at is not None and (time.time() - float(observed_at)) > max_age_s:
+            return {'valid': False, 'state': 'UNKNOWN', 'reason': 'STALE_OBSERVATION'}
+        if observation.get('occluded') is True:
+            return {'valid': False, 'state': 'WAITING_USER', 'reason': 'WINDOW_OCCLUDED'}
+        return {'valid': True, 'state': 'OBSERVED', 'window_id': observation['window_id'], 'pid': observation['pid']}
 
     @staticmethod
     def is_supported(app_class: str, mode: str, action: str) -> bool:
@@ -71,6 +117,8 @@ class CUAEffectsAdapter:
     ) -> dict[str, Any]:
         if not authorization_token:
             raise PermissionError('CUA_EFFECT_UNAUTHORIZED: explicit authorization_token is required')
+        if mode == 'sandbox_vm' and not self._isolated_sandbox_available:
+            raise RuntimeError('ISOLATED_MODE_UNAVAILABLE: sandbox_vm fails closed when no verified VM/sandbox is provisioned')
         if not self.is_supported(app_class, mode, action):
             raise ValueError(
                 f'NO_SILENT_BACKGROUND_FALLBACK: action={action} is unsupported for app_class={app_class} in mode={mode}'
