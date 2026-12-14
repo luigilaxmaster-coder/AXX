@@ -2152,7 +2152,7 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                 raise ValueError('La edición geométrica conserva el nombre de la pieza.')
         elif previous is not None:
             raise ValueError('El ID de pieza ya existe en la escena.')
-        built = run_component(spec)
+        built = run_component(spec, cancelled=cancelled)
         if cancelled is not None and cancelled.is_set():
             raise ValueError('Operación cancelada antes de registrar el componente.')
         raw = built.pop('bytes')

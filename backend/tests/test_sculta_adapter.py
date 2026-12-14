@@ -1,12 +1,15 @@
 import hashlib
+import subprocess
+import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
 from backend.magic_pen import MagicPenService
 from backend.actions.executor import ActionExecutor
 from backend.commands import CommandService
-from backend.spatial.sculta_adapter import compile_component, run_component, ScultaUnavailable
+from backend.spatial.sculta_adapter import compile_component, run_component, ScultaCancelled, ScultaUnavailable
 from backend.spatial.offline_glb import validate_offline_glb
 from backend.tests.test_offline_glb import triangle
 
@@ -18,6 +21,33 @@ def spec():
 
 
 class ScultaAdapterTests(unittest.TestCase):
+    def test_cancellation_terminates_and_waits_for_local_worker(self):
+        cancel = threading.Event()
+        class Process:
+            args = ['fixture']
+            returncode = None
+            stopped = False
+            waited = False
+            def communicate(self, input=None, timeout=None):
+                cancel.set()
+                raise subprocess.TimeoutExpired(self.args, timeout)
+            def poll(self):
+                return self.returncode
+            def terminate(self):
+                self.stopped = True
+                self.returncode = 1
+            def wait(self, timeout=None):
+                self.waited = True
+                return self.returncode
+        process = Process()
+        with open(sys.executable, 'rb') as binary:
+            digest = hashlib.sha256(binary.read()).hexdigest()
+        with patch.dict('os.environ', {'AXX_SCULTA_PATH': sys.executable, 'AXX_SCULTA_SHA256': digest}), \
+             patch('backend.spatial.sculta_adapter.subprocess.Popen', return_value=process):
+            with self.assertRaises(ScultaCancelled):
+                run_component(spec(), cancelled=cancel)
+        self.assertTrue(process.stopped and process.waited)
+
     def test_component_runs_through_approved_command_and_readback(self):
         scene, raw = triangle()
         scene['units'] = 'mm'

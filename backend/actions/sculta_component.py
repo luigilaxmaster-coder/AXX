@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from backend.spatial.sculta_adapter import ScultaUnavailable, compile_component
+from backend.spatial.sculta_adapter import ScultaCancelled, ScultaUnavailable, compile_component
 
 
 class ScultaComponentTool:
@@ -38,6 +38,8 @@ class ScultaComponentTool:
                 'revision': result['document']['revision'], 'document_sha256': result['document_sha256'],
                 'object_id': inputs['object_id'], 'asset_sha256': result['component']['sha256']},
                 evidence={'operation_id': operation_id, 'visual_quality_verified': False})
+        except ScultaCancelled as exc:
+            return ToolResult(False, error=str(exc), evidence={'operation_id': operation_id, 'cancelled': True})
         except ScultaUnavailable as exc:
             return ToolResult(False, error=str(exc), evidence={'operation_id': operation_id})
         except Exception as exc:

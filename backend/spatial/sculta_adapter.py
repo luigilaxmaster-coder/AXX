@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import time
 from typing import Any
 
 from backend.spatial.offline_glb import validate_offline_glb
@@ -25,6 +26,10 @@ _OPERATIONS = {'union': 'add', 'difference': 'cut', 'intersection': 'intersect'}
 
 class ScultaUnavailable(RuntimeError):
     """No explicitly configured and hash-pinned local engine is available."""
+
+
+class ScultaCancelled(RuntimeError):
+    """The local worker stopped before a scene or asset was registered."""
 
 
 def _number(value: Any, name: str, *, minimum: float, maximum: float) -> float:
@@ -178,9 +183,11 @@ def compile_component(spec: Any) -> str:
     return f'units("{spec["units"]}")\ncomponent = {expression}\n'
 
 
-def run_component(spec: Any, *, timeout: float = 30) -> dict[str, Any]:
+def run_component(spec: Any, *, timeout: float = 30, cancelled=None) -> dict[str, Any]:
     """Evaluate a component using a separately provisioned executable, returning validated bytes."""
     script = compile_component(spec)
+    if cancelled is not None and cancelled.is_set():
+        raise ScultaCancelled('Generación cancelada antes de iniciar Sculta.')
     binary = os.environ.get('AXX_SCULTA_PATH', '')
     expected = os.environ.get('AXX_SCULTA_SHA256', '').lower()
     if not binary or not re.fullmatch(r'[0-9a-f]{64}', expected):
@@ -199,14 +206,41 @@ def run_component(spec: Any, *, timeout: float = 30) -> dict[str, Any]:
         raise ScultaUnavailable('El hash del ejecutable Sculta no coincide con la configuración.')
     with tempfile.TemporaryDirectory(prefix='axx-sculta-') as directory:
         output = Path(directory) / 'component.glb'
+        process = None
         try:
-            result = subprocess.run([str(path), 'eval', '--strict', '--out', str(output)], input=script,
-                                    text=True, capture_output=True, cwd=directory, timeout=timeout,
-                                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), check=False)
+            process = subprocess.Popen([str(path), 'eval', '--strict', '--out', str(output)],
+                                       stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                       cwd=directory, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            deadline = time.monotonic() + timeout
+            pending = script.encode('utf-8')
+            while True:
+                if cancelled is not None and cancelled.is_set():
+                    raise ScultaCancelled('Generación Sculta cancelada antes de modificar la escena.')
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(process.args, timeout)
+                try:
+                    process.communicate(input=pending, timeout=min(.2, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    pending = None
+            if cancelled is not None and cancelled.is_set():
+                raise ScultaCancelled('Generación Sculta cancelada antes de modificar la escena.')
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise ScultaUnavailable('No se pudo completar la ejecución local de Sculta.') from exc
-        if result.returncode != 0 or not output.is_file():
-            raise ValueError('Sculta rechazó la geometría: ' + (result.stderr or result.stdout)[-500:])
+        finally:
+            if process is not None and process.poll() is None:
+                try:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+                except ProcessLookupError:
+                    process.wait()
+        if process.returncode != 0 or not output.is_file():
+            raise ValueError('Sculta rechazó la geometría o no produjo un GLB.')
         if output.stat().st_size > 32 * 1024 * 1024:
             raise ValueError('El componente Sculta excede 32 MiB')
         raw = output.read_bytes()
