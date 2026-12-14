@@ -23,6 +23,8 @@ MATERIAL_LIBRARY: dict[str, dict[str, Any]] = {
     'aluminum_brushed': {'material': 'metal_brushed', 'color': '#c4cbd4', 'pbr': {'roughness': 0.34, 'metalness': 0.88}},
     'aluminum_anodized_dark': {'material': 'metal_anodized', 'color': '#1d222b', 'pbr': {'roughness': 0.36, 'metalness': 0.78}},
     'copper_polished': {'material': 'metal_polished', 'color': '#c87544', 'pbr': {'roughness': 0.18, 'metalness': 0.96}},
+    'chrome_polished': {'material': 'metal_polished', 'color': '#d7dbe0', 'pbr': {'roughness': 0.12, 'metalness': 1.0}},
+    'bronze_cast': {'material': 'metal_brushed', 'color': '#9b7046', 'pbr': {'roughness': 0.43, 'metalness': 0.9}},
     'brass_turned': {'material': 'metal_polished', 'color': '#c9a64b', 'pbr': {'roughness': 0.22, 'metalness': 0.92}},
     'tempered_glass': {'material': 'glass', 'color': '#c6d9e8', 'pbr': {'roughness': 0.05, 'metalness': 0.0, 'opacity': 0.32, 'transmission': 0.82, 'ior': 1.52, 'clearcoat': 0.6}},
     'abs_matte_dark': {'material': 'plastic', 'color': '#1a1d22', 'pbr': {'roughness': 0.52, 'metalness': 0.04}},
@@ -32,6 +34,8 @@ MATERIAL_LIBRARY: dict[str, dict[str, Any]] = {
     'nylon_braid': {'material': 'fabric', 'color': '#1b1d21', 'pbr': {'roughness': 0.86, 'metalness': 0.02}},
     'ceramic_white': {'material': 'ceramic', 'color': '#e4e7ec', 'pbr': {'roughness': 0.18, 'metalness': 0.0, 'clearcoat': 0.45}},
     'wood_oak': {'material': 'wood', 'color': '#9a7148', 'pbr': {'roughness': 0.68, 'metalness': 0.0}},
+    'concrete_cast': {'material': 'stone', 'color': '#a6a39b', 'pbr': {'roughness': 0.9, 'metalness': 0.0}},
+    'translucent_polymer': {'material': 'plastic', 'color': '#d7e4e7', 'pbr': {'roughness': 0.3, 'metalness': 0.0, 'opacity': 0.7, 'transmission': 0.55, 'ior': 1.47}},
     'organic_tissue': {'material': 'ceramic', 'color': '#c77d6e', 'pbr': {'roughness': 0.48, 'metalness': 0.0, 'clearcoat': 0.22}},
 }
 
@@ -351,7 +355,7 @@ def contextual_geometry_contract(question: str) -> str:
         'GENERADORES PARAMÉTRICOS DISPONIBLES (en cualquier pieza procedural usa "feature":{"name":"...","params":{...}} '
         'en lugar de "geometry", y el backend expande la receta compilable y sus PBR):\n'
         + '\n'.join(lines)
-        + '\nMateriales recomendados (material_key): ' + ', '.join(sorted(MATERIAL_LIBRARY.keys())[:10]) + '.'
+        + '\nMateriales recomendados (material_key): ' + ', '.join(sorted(MATERIAL_LIBRARY.keys())) + '.'
     )
 
 

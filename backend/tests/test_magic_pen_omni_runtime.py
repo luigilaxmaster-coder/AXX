@@ -43,6 +43,25 @@ def generated_plan():
 
 
 class MagicPenOmniRuntimeTests(unittest.TestCase):
+    def test_material_library_is_available_to_model_and_compiled_geometry(self):
+        from backend.spatial.geometry_intelligence import contextual_geometry_contract
+        from backend.spatial.visual_intelligence import validate_presentation
+
+        for material in ('chrome_polished', 'bronze_cast', 'concrete_cast', 'translucent_polymer'):
+            with self.subTest(material=material):
+                self.assertIn(material, contextual_geometry_contract('Modelo 3D detallado'))
+                plan = generated_plan()
+                plan['scene']['objects'][0] = {
+                    'id': 'o10', 'label': 'Pieza', 'position': [0, 0, 0],
+                    'feature': {'name': 'spur_gear', 'params': {'radius': .6, 'material_key': material}},
+                }
+                plan['steps'][1]['focus'] = ['o10']
+                result = validate_presentation(plan)
+                part = result['scene']['objects'][0]
+                self.assertIn('pbr', part)
+                if material == 'translucent_polymer':
+                    self.assertGreater(part['pbr']['transmission'], 0)
+
     def test_short_functional_3d_request_reaches_staged_runtime(self):
         with tempfile.TemporaryDirectory() as root:
             service = MagicPenService(root)
