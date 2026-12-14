@@ -2119,8 +2119,8 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
 
     def build_sculta_component_v2(self, *, document_id: str, base_revision: int,
                                   operation_id: str, object_id: str, name: str, spec: dict,
-                                  cancelled=None) -> dict:
-        """Create a single optional Sculta component in the existing revisioned scene."""
+                                  replace: bool = False, cancelled=None) -> dict:
+        """Create or rebuild one Sculta component in the existing revisioned scene."""
         self._open()
         self.evolution_flags.require_enabled_for_new_dispatch('magic_scene_v2')
         self.evolution_flags.require_enabled_for_new_dispatch('cad_worker_v1')
@@ -2133,6 +2133,8 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
         _check_id(object_id, 'object_id')
         if not isinstance(name, str) or not name.strip() or len(name) > 240:
             raise ValueError('Nombre de componente inválido.')
+        if type(replace) is not bool:
+            raise ValueError('replace debe ser booleano.')
         compile_component(spec)
         scene = self.scenes_v2.get_document(document_id)
         if type(base_revision) is not int or scene['revision'] != base_revision:
@@ -2141,7 +2143,14 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
             raise ValueError('Las unidades del componente deben coincidir con las de la escena.')
         if scene['coordinate_system']['up_axis'] != 'Y' or scene['coordinate_system']['handedness'] != 'right':
             raise ValueError('Sculta requiere una escena AXX con eje Y vertical y coordenadas diestras.')
-        if any(item['id'] == object_id for item in scene['objects']):
+        previous = next((item for item in scene['objects'] if item['id'] == object_id), None)
+        if replace:
+            old_spec = (previous or {}).get('properties', {}).get('sculta_spec')
+            if not isinstance(old_spec, dict) or old_spec.get('units') != spec['units']:
+                raise ValueError('Selecciona una pieza Sculta existente y conserva sus unidades.')
+            if previous['name'] != name.strip():
+                raise ValueError('La edición geométrica conserva el nombre de la pieza.')
+        elif previous is not None:
             raise ValueError('El ID de pieza ya existe en la escena.')
         built = run_component(spec)
         if cancelled is not None and cancelled.is_set():
@@ -2165,10 +2174,14 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                                'visual_quality_verified': False}}
         if cancelled is not None and cancelled.is_set():
             raise ValueError('Operación cancelada antes de modificar la escena.')
+        edit = ({'op': 'object.update', 'object_id': object_id,
+                 'fields': {'geometry_asset_id': asset['asset_id'], 'properties': part['properties']}}
+                if replace else {'op': 'object.add', 'object': part})
         result = apply_scene_patch(self.scenes_v2, {'document_id': document_id, 'base_revision': base_revision,
-            'operation_id': operation_id, 'target_object_ids': [object_id], 'allowed_paths': ['assets', 'properties'],
+            'operation_id': operation_id, 'target_object_ids': [object_id],
+            'allowed_paths': ['assets', 'properties', 'geometry_asset_id'],
             'changes': [{'op': 'asset.register', 'asset': {k: asset[k] for k in ('asset_id', 'sha256', 'mime_type', 'size_bytes', 'license')}},
-                        {'op': 'object.add', 'object': part}]})
+                        edit]})
         return {'document': result['document'], 'document_sha256': result['document_sha256'], 'component': built}
 
     def freeze_and_export_motion_v2(

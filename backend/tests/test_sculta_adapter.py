@@ -134,5 +134,20 @@ class ScultaAdapterTests(unittest.TestCase):
                 self.assertEqual(part['transform']['scale'], [1000., 1000., 1000.])
                 self.assertEqual(service.asset_registry.get_asset(part['geometry_asset_id'])['sha256'], digest)
                 self.assertFalse(part['properties']['visual_quality_verified'])
+                from backend.spatial.patches import apply_scene_patch
+                moved = apply_scene_patch(service.scenes_v2, {'document_id': 'scene', 'base_revision': 2,
+                    'operation_id': 'move', 'target_object_ids': ['component'], 'allowed_paths': ['transform'],
+                    'changes': [{'op': 'object.update', 'object_id': 'component',
+                                 'fields': {'transform': {'position': [2, 3, 4]}}}]})
+                changed = spec()
+                changed['base']['x'] = 6
+                with patch('backend.spatial.sculta_adapter.run_component', return_value={**built, 'bytes': raw}):
+                    revised = service.build_sculta_component_v2(document_id='scene', base_revision=3,
+                        operation_id='edit-sculta', object_id='component', name='Componente', spec=changed, replace=True)
+                edited = next(o for o in revised['document']['objects'] if o['id'] == 'component')
+                self.assertEqual(edited['transform'], moved['document']['objects'][-1]['transform'])
+                self.assertEqual(edited['properties']['sculta_spec']['base']['x'], 6)
+                self.assertEqual(revised['document']['revision'], 4)
+                self.assertEqual(service.scenes_v2.get_document('scene', revision=2)['objects'][-1]['properties']['sculta_spec']['base']['x'], 4)
             finally:
                 service.close()

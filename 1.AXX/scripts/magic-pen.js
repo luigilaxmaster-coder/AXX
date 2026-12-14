@@ -923,19 +923,32 @@
             const scultaSpec=document.createElement('textarea');scultaSpec.rows=8;scultaSpec.setAttribute('aria-label','Especificación del componente Sculta');
             scultaSpec.value=JSON.stringify({units:'mm',base:{kind:'box',x:4,y:.8,z:3},operations:[{kind:'difference',solid:{kind:'cylinder',radius:.4,height:1.2}}],material:'aluminum_brushed'},null,2);
             const scultaName=document.createElement('input');scultaName.placeholder='Nombre de la pieza';scultaName.maxLength=240;scultaName.setAttribute('aria-label','Nombre del componente Sculta');
+            let scultaTarget=null;
+            const scultaLoad=document.createElement('button');scultaLoad.type='button';scultaLoad.textContent='Editar pieza Sculta seleccionada';
+            scultaLoad.onclick=()=>this.run(async()=>{
+                const player=this.player,doc=await this.ensureSceneV2();if(!doc||this.player!==player)return;
+                const part=doc.objects.find(item=>item.id===player.picked);
+                if(!part?.properties?.sculta_spec)throw Error('Selecciona una pieza creada con Sculta.');
+                scultaTarget={documentId:doc.document_id,objectId:part.id};scultaName.value=part.name;scultaName.readOnly=true;
+                scultaSpec.value=JSON.stringify(part.properties.sculta_spec,null,2);scultaCreate.textContent='Revisar cambios';
+                status.textContent='Editando '+part.name+'. La posición y las relaciones de la pieza se conservan.';
+            });
+            const scultaNew=document.createElement('button');scultaNew.type='button';scultaNew.textContent='Crear pieza nueva';
+            scultaNew.onclick=()=>{scultaTarget=null;scultaName.readOnly=false;scultaName.value='';scultaCreate.textContent='Revisar componente';};
             const scultaCreate=document.createElement('button');scultaCreate.type='button';scultaCreate.textContent='Revisar componente';
             scultaCreate.onclick=()=>this.run(async()=>{
                 let spec;try{spec=JSON.parse(scultaSpec.value);}catch(_error){throw Error('Revisa el formato de la especificación geométrica.');}
                 const name=scultaName.value.trim();if(!name)throw Error('Indica un nombre para la pieza.');
                 const player=this.player,doc=await this.ensureSceneV2();if(!doc||this.player!==player)return;
+                if(scultaTarget&&(scultaTarget.documentId!==doc.document_id||!doc.objects.some(item=>item.id===scultaTarget.objectId)))throw Error('La pieza o la escena cambiaron; selecciona de nuevo.');
                 await this.enableAssetsV2();
                 const {flags}=await A.backendRequest('GET','/axx-api/agents/v1/flags'),cadFlag=flags.find(f=>f.flag_id==='cad_worker_v1');
                 if(cadFlag&&!cadFlag.enabled)await A.evolution3.setFlag(cadFlag.flag_id,true,cadFlag.revision,'user_sculta_opt_in','manual-opt-in');
                 const operation=await A.backendRequest('POST','/axx-api/commands/prepare',{command_id:'axx.spatial.sculta_component',source:'text',
                     conversation_id:A.chatWorkspace?.active?.id,inputs:{document_id:doc.document_id,base_revision:doc.revision,
-                        object_id:'sculta-'+crypto.randomUUID(),name,spec}});
+                        object_id:scultaTarget?.objectId||'sculta-'+crypto.randomUUID(),name,spec,...(scultaTarget?{replace:true}:{})}});
                 if(operation.state!=='awaiting_approval'||operation.requires_approval!==true)throw Error('No se pudo preparar una revisión con aprobación.');
-                if(this.player!==player||!confirm('¿Crear «'+name+'» con la especificación visible en la revisión '+doc.revision+'?')){
+                if(this.player!==player||!confirm('¿'+(scultaTarget?'Actualizar':'Crear')+' «'+name+'» con la especificación visible en la revisión '+doc.revision+'?')){
                     await A.backendRequest('POST','/axx-api/commands/cancel',{operation_id:operation.operation_id});return;
                 }
                 const result=await A.backendRequest('POST','/axx-api/commands/execute',{operation_id:operation.operation_id,approved:true});
@@ -945,7 +958,7 @@
                 if(this.player!==player||updated.document_id!==doc.document_id||updated.revision<result.output.revision)return;
                 await this.applySceneV2(updated);status.textContent='Componente incorporado. Su calidad visual y geométrica requiere revisión.';
             });
-            sculta.append(scultaHelp,scultaName,scultaSpec,scultaCreate);panel.append(sculta);
+            sculta.append(scultaHelp,scultaLoad,scultaNew,scultaName,scultaSpec,scultaCreate);panel.append(sculta);
             panel.prepend(query);panel.append(status,results);return panel;
         }
         async ensureSceneV2(enable=true){

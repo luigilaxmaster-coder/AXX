@@ -51,10 +51,14 @@ class ScultaComponentTool:
         try:
             service = executor.runtime_services['magic_pen_provider']()
             receipt = result.output
+            if receipt['revision'] != inputs['base_revision'] + 1:
+                return False, 'Unexpected scene revision'
             scene = service.scenes_v2.get_document(inputs['document_id'], revision=receipt['revision'])
             if service.scenes_v2._doc_hash(scene) != receipt['document_sha256']:
                 return False, 'Scene revision hash mismatch'
             obj = next(o for o in scene['objects'] if o['id'] == inputs['object_id'])
+            if obj['name'] != inputs['name'].strip() or obj.get('properties', {}).get('sculta_spec') != inputs['spec']:
+                return False, 'Scene component does not match approved inputs'
             asset = service.asset_registry.get_asset(obj['geometry_asset_id'])
             path = Path(asset['storage_path'])
             matched = (asset['sha256'] == receipt['asset_sha256'] and path.is_file()

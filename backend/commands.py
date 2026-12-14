@@ -316,6 +316,7 @@ ADAPTERS['axx.spatial.sculta_component'] = {
         'base_revision': {'type': 'integer', 'required': True, 'minimum': 1, 'maximum': 2147483647},
         'object_id': {'type': 'string', 'required': True, 'maxLength': 160},
         'name': {'type': 'string', 'required': True, 'maxLength': 240},
+        'replace': {'type': 'boolean', 'required': False, 'description': 'Reconstruye únicamente una pieza Sculta existente con el mismo ID y unidades.'},
         'spec': {'type': 'object', 'required': True,
                  'description': 'Objeto {units,base,operations}; units es mm/cm/m/in/ft. '
                  'base y cada solid booleano pueden ser box {x,y,z}, cylinder {radius,height}, '
