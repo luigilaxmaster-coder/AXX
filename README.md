@@ -4,17 +4,17 @@
 <p align="center"><img src="docs/images/showcase/v0.23.9/01-hero.png" alt="The original Axx character and current notch, presented on a dark editorial canvas" width="100%" /></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Source%20Version-v0.24.4-informational?style=flat-square" alt="Source version 0.24.4" />
+  <img src="https://img.shields.io/badge/Source%20Version-v0.24.5-informational?style=flat-square" alt="Source version 0.24.5" />
   <img src="https://img.shields.io/badge/Windows-x64-242b38?style=flat-square" alt="Windows x64" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-36b8a5?style=flat-square" alt="MIT license for original Axx source" /></a><br />
-  <a href="docs/releases/0.24.4.md">Release notes</a> · <a href="https://github.com/luigilaxmaster-coder/AXX/actions/workflows/version-consistency.yml">Build checks</a> · <a href="docs/COMMAND-TRAINING.md">Hands-on scenarios</a>
+  <a href="docs/releases/0.24.5.md">Release notes</a> · <a href="https://github.com/luigilaxmaster-coder/AXX/actions/workflows/version-consistency.yml">Build checks</a> · <a href="docs/COMMAND-TRAINING.md">Hands-on scenarios</a>
 </p>
 
 <p align="center"><a href="#download-axx-for-windows">Download</a> · <a href="#get-started">Get started</a> · <a href="#one-companion-two-presentations">The notch</a> · <a href="#continue-your-coding-conversations">Coding agents</a> · <a href="#the-complete-feature-map">All features</a> · <a href="#make-it-yours">Personalization</a> · <a href="#android-companion">Android</a> · <a href="#development">Development</a></p>
 
 Talk, write, capture context and review actions through a 3D character or a compact notch. Axx brings together conversations, desktop tools, system media and coding projects while keeping the selected provider and execution permissions explicit.
 
-> **Axx is under active development.** Source is **v0.24.4**; the published Windows installer is **v0.23.19**. Delivery of the newer source is pending publication. Validation is recorded per feature; a working UI or build does not by itself certify every hardware-dependent behavior.
+> **Axx is under active development.** Source is **v0.24.5**; the published Windows installer is **v0.23.19**. Delivery of the newer source is pending publication. Validation is recorded per feature; a working UI or build does not by itself certify every hardware-dependent behavior.
 
 ## Download Axx for Windows
 
@@ -25,7 +25,7 @@ Run the installer and open Axx. Python and Node are not required. Choose an AI c
 
 Backend dependencies are installed with the app and do not require extraction on every launch. Windows may still scan them during startup. The native host allows up to 90 seconds for backend readiness and reports a startup error if that limit is exceeded.
 
-Source is **v0.24.4**; the published Windows installer is **v0.23.19**. Delivery of the newer source is pending publication. Android APKs remain local test artifacts until separately published. See [mobile setup and validation](docs/mobile/README.md) and the [version and release procedure](docs/RELEASING.md).
+Source is **v0.24.5**; the published Windows installer is **v0.23.19**. Delivery of the newer source is pending publication. Android APKs remain local test artifacts until separately published. See [mobile setup and validation](docs/mobile/README.md) and the [version and release procedure](docs/RELEASING.md).
 <!-- release:download:end -->
 
 ---
@@ -164,22 +164,24 @@ Previous, next and seeking follow the selected session's capabilities. A Core Au
 
 ### Design Lab
 
-Go to **Personalizar AXX → Interfaz** for twelve one-click styles. Each combines a palette, surface treatment, button shape, typeface, spacing, lighting and motion. **Lino** uses warm paper and serif type, **Abisal** uses deep blue glass, and **Enfoque** removes animation. Your character keeps its own settings. To preview a style before applying it, use Design Lab.
+In **Personalizar AXX → Interfaz**, choose from 24 styles in four collections. Try **Obsidian Signature** for dark glass, **Champagne Atelier** for warm paper and serif type, or **Zero Essential** for reduced motion. Each style sets color, geometry, material, type, lighting and motion. Your avatar keeps its own settings.
 
 <p align="center">
-  <img src="docs/design-system/evidence/V7/style-linen.png" width="47%" alt="Lino with warm paper surfaces and serif type" />
-  <img src="docs/design-system/evidence/V7/style-omox-industrial.png" width="47%" alt="Taller with graphite and gold surfaces" />
+  <img src="docs/design-system/evidence/V8/obsidian-signature.png" width="47%" alt="Obsidian Signature in the dark theme" />
+  <img src="docs/design-system/evidence/V8/lavender-flow.png" width="47%" alt="Lavender Flow in the light theme" />
 </p>
 
-Lino and Taller in the installed Windows app (0.24.3, isolated profile).
+These images show the desktop renderer in an isolated Chromium profile.
 
 Scroll with the mouse wheel. With a tab focused, use **Page Up** and **Page Down** to scroll. **Home** and **End** reach the first and last controls.
 
-Open **Sistema y datos → Abrir Design Lab** or press `Ctrl + Alt + D`. Pick a surface on the left, then select a control in the center. The inspector shows whether you are editing **Global**, **Superficie** or **Elemento**. The preview uses the actual interface with its actions paused, so selecting the pen leaves desktop capture off.
+Open **Sistema y datos → Abrir Design Lab** or press `Ctrl + Alt + D`. Pick a surface on the left, then select a control in the center. The inspector shows whether you are editing **Global**, **Grupo**, **Superficie** or **Elemento**. The preview uses the actual interface with its actions paused, so selecting the pen leaves desktop capture off.
 
-![AXX Design Lab with the surface library, live settings panel and appearance inspector](docs/design-system/evidence/V7/design-lab-dark.png)
+![AXX Design Lab with the surface library, live settings panel and appearance inspector](docs/design-system/evidence/V8/studio.png)
 
 - To change the overall color, choose **Global → Color de acento**. Pick one of eleven swatches or enter a hex color. **Comparar** shows the saved design.
+- Use **Grupo** to style a family across AXX or only on the surfaces you check. Use Ctrl or Shift to select several controls in the preview.
+- **Excepciones y unificación** lists overrides that take precedence. Select only those you want to remove. You can undo the change before saving.
 - To change one control, select it and adjust the properties shown for that item. Restore an individual value to inherit the surface setting again.
 - Choose **Aplicar cambios** to keep the result or **Descartar** to return to the saved settings.
 
@@ -237,9 +239,11 @@ Pairing and each remote surface have separate authorization. Historical Samsung 
 
 [Pairing and build guide](docs/mobile/README.md) · [Compatibility protocol](docs/mobile/COMPATIBILITY-PROTOCOL.md) · [Physical acceptance records](docs/mobile/TRACKPAD-20261029.md)
 
-## What's new in 0.24.3
+## What's new in 0.24.5
 
-- [Design Lab](#design-lab) includes twelve starting styles, eleven accent palettes, light and dark themes and a searchable list of surfaces. Acts and Code Studio have distinct previews.
+- [Design Lab](#design-lab) includes 24 starting styles in four families, eleven accent palettes, light and dark themes and a searchable list of surfaces. Acts and Code Studio have distinct previews.
+- The appearance editor shares saved revisions between windows. Conflicting drafts stay open so a stale edit cannot silently replace a newer saved revision.
+- Eco, Balanced and Ultra use the existing graphics quality setting. Hidden windows suspend drawing, and the backend defers loading numerical and media libraries until needed.
 - Settings keeps the current group visible while you scroll. Windows controls have keyboard focus indicators, and the panel can be resized from all four sides and corners.
 - The original avatar leans inward at the edges of the display and honors reduced motion. You can set an individual Notch color for each agent and restore its original color.
 
@@ -247,7 +251,7 @@ Pairing and each remote surface have separate authorization. Historical Samsung 
 
 - AXX now saves inference timing information with the original receipt so verified results can be recorded without a mismatch.
 
-[Release notes](docs/releases/0.24.4.md) · [Windows verification](docs/design-system/design-qa.md) · [Capture hashes](docs/design-system/evidence/V7/native.json)
+[Release notes](docs/releases/0.24.5.md) · [Windows verification](docs/design-system/design-qa.md) · [Earlier Windows capture hashes](docs/design-system/evidence/V7/native.json)
 
 ### Earlier release 0.23.19
 
@@ -333,14 +337,14 @@ The download changes after GitHub confirms the verified installer's hash. A sour
 <!-- release:history:start -->
 | Version | Delivery status | Changes and validation |
 | --- | --- | --- |
-| **0.24.4** | Source candidate | [Release details](docs/releases/0.24.4.md) |
+| **0.24.5** | Source candidate | [Release details](docs/releases/0.24.5.md) |
+| **0.24.4** | Archived notes | [Release details](docs/releases/0.24.4.md) |
 | **0.24.3** | Archived notes | [Release details](docs/releases/0.24.3.md) |
 | **0.24.2** | Archived notes | [Release details](docs/releases/0.24.2.md) |
 | **0.24.1** | Archived notes | [Release details](docs/releases/0.24.1.md) |
 | **0.24.0** | Archived notes | [Release details](docs/releases/0.24.0.md) |
 | **0.23.19** | Published · Windows x64 | [Release details](docs/releases/0.23.19.md) |
 | **0.23.15** | Archived notes | [Release details](docs/releases/0.23.15.md) |
-| **0.23.14** | Archived notes | [Release details](docs/releases/0.23.14.md) |
 <!-- release:history:end -->
 
 [Full changelog](CHANGELOG.md) · [All release notes](docs/releases/)
