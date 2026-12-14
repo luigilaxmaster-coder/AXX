@@ -9,10 +9,29 @@ Runs BEFORE any paid multimodal visual audit to catch mathematically verifiable 
 """
 from __future__ import annotations
 
+from collections import defaultdict
 from typing import Any
 
 from backend.spatial.assembly_constraints import analyze_assembly
 from backend.spatial.geometry_intelligence import detect_oversimplified_parts
+
+
+def inspect_mesh_topology(geometry: dict[str, Any]) -> dict[str, int]:
+    """Count indexed edge defects; this does not test intersections or coincident seams."""
+    edges: dict[tuple[int, int], list[int]] = defaultdict(list)
+    seen_faces: set[tuple[int, int, int]] = set()
+    duplicates = 0
+    for face in geometry['faces']:
+        key = tuple(sorted(face))
+        if key in seen_faces:
+            duplicates += 1
+        seen_faces.add(key)
+        for a, b in zip(face, face[1:] + face[:1]):
+            edges[(min(a, b), max(a, b))].append(1 if a < b else -1)
+    return {'boundary_edges': sum(len(v) == 1 for v in edges.values()),
+            'nonmanifold_edges': sum(len(v) > 2 for v in edges.values()),
+            'inconsistent_edges': sum(len(v) == 2 and v[0] == v[1] for v in edges.values()),
+            'duplicate_faces': duplicates}
 
 
 def run_deterministic_gate(
@@ -113,6 +132,24 @@ def run_deterministic_gate(
     for ov in oversimplified:
         blockers.append({'kind': 'oversimplified_part', **ov})
 
+    mesh_topology = []
+    for obj in objs:
+        geometry = obj.get('geometry') or {}
+        if geometry.get('op') != 'mesh':
+            continue
+        if not isinstance(geometry.get('faces'), list) or any(
+                not isinstance(face, list) or len(face) != 3 or
+                any(type(index) is not int or index < 0 for index in face)
+                for face in geometry['faces']):
+            warnings.append({'kind': 'mesh_topology_unavailable', 'object_id': obj.get('id'),
+                             'reason': 'La malla no tiene caras triangulares indexadas válidas.'})
+            continue
+        inspection = {'object_id': obj['id'], **inspect_mesh_topology(geometry)}
+        mesh_topology.append(inspection)
+        if any(inspection[k] for k in ('boundary_edges', 'nonmanifold_edges', 'inconsistent_edges', 'duplicate_faces')):
+            warnings.append({'kind': 'mesh_topology', **inspection,
+                             'reason': 'Topología indexada requiere revisión; bordes abiertos pueden ser intencionales.'})
+
     procedural_count = sum(1 for o in objs if o.get('shape') == 'procedural')
     finishes = {(o.get('pbr') or {}).get('finish') for o in objs if (o.get('pbr') or {}).get('finish')}
     total_instances = sum(len(o.get('instances') or []) for o in objs)
@@ -140,6 +177,7 @@ def run_deterministic_gate(
         'passed': len(blockers) == 0,
         'blockers': blockers,
         'warnings': warnings,
+        'mesh_topology': mesh_topology,
         'total_objects': len(objs),
         'procedural_objects': procedural_count,
         'procedural_ratio': round(procedural_count / max(1, len(objs)), 3),

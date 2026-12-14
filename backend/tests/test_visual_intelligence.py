@@ -24,6 +24,20 @@ def scene():
 
 
 class VisualIntelligenceTests(unittest.TestCase):
+    def test_mesh_topology_reports_boundaries_and_winding_in_quality_gate(self):
+        from backend.spatial.quality_floor import evaluate_quality_floor
+        plan = scene()
+        plan['scene']['objects'][0]['geometry'] = {'op': 'mesh',
+            'vertices': [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]],
+            'faces': [[0, 1, 2], [0, 1, 3]]}
+        validated = validate_plan(plan)
+        gate = evaluate_quality_floor(validated)['gates']['G2_geometry_surfaces']
+        mesh = gate['mesh_topology'][0]
+        self.assertEqual(mesh['object_id'], 'o1')
+        self.assertEqual(mesh['boundary_edges'], 4)
+        self.assertEqual(mesh['inconsistent_edges'], 1)
+        self.assertNotEqual(gate['state'], 'PASS')
+
     def test_localized_skill_edit_preserves_unaffected_parts_and_rejects_assemblies(self):
         from backend.spatial.part_factory import collect_retained_patch_features
         original = validate_plan(scene())

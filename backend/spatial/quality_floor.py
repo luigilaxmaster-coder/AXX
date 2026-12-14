@@ -286,6 +286,7 @@ def evaluate_quality_floor(
         'state': g2_state,
         'procedural_ratio': proc_ratio,
         'simplification_defects': bare_defs,
+        'mesh_topology': det['mesh_topology'],
         'evidence_bound': geometry_bound,
         'evidence_scope': 'reference or CAD inspection' if geometry_bound else 'structural checks only',
         'evidence': geometry_evidence if geometry_bound else None,
