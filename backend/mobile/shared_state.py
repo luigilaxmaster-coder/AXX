@@ -98,7 +98,11 @@ class SharedState:
             return None
         return db.execute('SELECT * FROM chat_messages WHERE id=?',(message_id,)).fetchone()
 
-    def _visible(self, db, row, checked_contexts):
+    def _visible(self, db, row, checked_contexts=None):
+        # A single command lookup has no page cache. Never share the set
+        # between snapshots, even when callers use the two-argument API.
+        if checked_contexts is None:
+            checked_contexts = set()
         if row['invalidated'] or row['requires_review'] or row['at']<=time.time()*1000-90*86400000:
             return False
         chat = self._chat(db,row['conversation_id'])
