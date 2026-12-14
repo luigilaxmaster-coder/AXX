@@ -145,6 +145,7 @@ impl Drop for WinHandle {
 #[serde(rename_all = "camelCase")]
 pub struct NativeStatusResponse {
     pub native: bool,
+    pub window_visible: bool,
     pub shortcut: String,
     pub shortcut_error: Option<String>,
     pub restore_shortcut_error: Option<String>,
@@ -194,6 +195,9 @@ fn native_status(app: AppHandle, state: State<HostState>) -> NativeStatusRespons
     let backend = state.backend.lock().unwrap().clone();
     NativeStatusResponse {
         native: true,
+        window_visible: app.get_webview_window("main").is_some_and(|w| {
+            w.is_visible().unwrap_or(true) && !w.is_minimized().unwrap_or(false)
+        }),
         shortcut: "Alt+Shift+A".into(),
         shortcut_error: state.shortcut_error.lock().unwrap().clone(),
         restore_shortcut_error: state.restore_shortcut_error.lock().unwrap().clone(),
@@ -1165,15 +1169,23 @@ fn restore_window(app: &AppHandle) {
 fn start_cursor_hit_test_loop(app: AppHandle) {
     std::thread::spawn(move || {
         use windows_sys::Win32::{
-            Foundation::POINT, Graphics::Gdi::ScreenToClient, UI::WindowsAndMessaging::GetCursorPos,
+            Foundation::POINT, Graphics::Gdi::ScreenToClient,
+            UI::{HiDpi::GetDpiForWindow, WindowsAndMessaging::{GetCursorPos, IsIconic, IsWindowVisible}},
         };
         let mut last_display_check = Instant::now();
         let mut last_fullscreen_check = Instant::now();
         let mut last_fullscreen_same = false;
         let mut last_x = i32::MIN;
         let mut last_y = i32::MIN;
+        let mut last_visible = None;
+        // The resident window is owned until shutdown. Keep its handle in this
+        // worker instead of dispatching visible/monitor/handle queries to the
+        // WebView thread on every pointer sample.
+        let Some(window) = app.get_webview_window("main") else { return };
+        let Ok(hwnd) = window.hwnd() else { return };
         loop {
-            std::thread::sleep(Duration::from_millis(10));
+            let delay = if last_visible == Some(false) { 100 } else { 10 };
+            std::thread::sleep(Duration::from_millis(delay));
             let state = app.state::<HostState>();
             if state.stopping.load(Ordering::Relaxed) {
                 break;
@@ -1195,15 +1207,13 @@ fn start_cursor_hit_test_loop(app: AppHandle) {
                 }
                 last_fullscreen_check = Instant::now();
             }
-            let Some(window) = app.get_webview_window("main") else {
-                break;
-            };
-            if !window.is_visible().unwrap_or(false) {
+            let visible = unsafe { IsWindowVisible(hwnd.0 as _) != 0 && IsIconic(hwnd.0 as _) == 0 };
+            if last_visible != Some(visible) && window.emit("axx-window-visibility", visible).is_ok() {
+                last_visible = Some(visible);
+            }
+            if !visible {
                 continue;
             }
-            let Ok(hwnd) = window.hwnd() else {
-                continue;
-            };
             let mut point = POINT { x: 0, y: 0 };
             if unsafe { GetCursorPos(&mut point) } == 0 {
                 continue;
@@ -1213,15 +1223,13 @@ fn start_cursor_hit_test_loop(app: AppHandle) {
             if unsafe { ScreenToClient(hwnd.0 as _, &mut point) } == 0 {
                 continue;
             }
-            let scale = window
-                .current_monitor()
-                .ok()
-                .flatten()
-                .map(|m| m.scale_factor())
-                .or_else(|| window.scale_factor().ok())
-                .filter(|s| *s > 0.0 && s.is_finite())
-                .unwrap_or(1.0);
-            let scale = effective_scale(state.hit_dpr.load(Ordering::Relaxed), scale);
+            let reported = f64::from_bits(state.hit_dpr.load(Ordering::Relaxed));
+            let scale = if valid_dpr(reported) {
+                reported
+            } else {
+                let dpi = unsafe { GetDpiForWindow(hwnd.0 as _) };
+                if dpi > 0 { dpi as f64 / 96.0 } else { window.scale_factor().unwrap_or(1.0) }
+            };
             let x = point.x as f64 / scale;
             let y = point.y as f64 / scale;
             if point.x != last_x || point.y != last_y {

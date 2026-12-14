@@ -29,13 +29,30 @@
   });
   const LEVELS = Object.freeze(['flat', 'tint', 'glass', 'liquid']);
   const handles = new Map();
+  // An editor may temporarily cover a live material on the same host. Only
+  // the top handle owns optics. Restoring the next layer keeps its state.
+  const layers = new WeakMap();
+  const top = element => layers.get(element)?.at(-1);
+  const visibility = typeof root.IntersectionObserver === 'function' ? new root.IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      const host = layers.get(target);
+      if (!host) continue;
+      if (!target.isConnected) {
+        for (const handle of [...host]) destroy(handle);
+        continue;
+      }
+      if (host.offscreen === !isIntersecting) continue;
+      host.offscreen = !isIntersecting;
+      update(top(target));
+    }
+  }) : null;
   let globalLevel = 'auto';
   let reduced = false;
   let seq = 0;
 
   function qualityForProfile() {
     const name = perf?.getProfile?.()?.name || 'ACTIVE';
-    if (name === 'BACKGROUND') return 'low';
+    if (name === 'BACKGROUND' || name === 'RECOVERY' || perf?.getPolicy?.() === 'eco') return 'low';
     if (name === 'AMBIENT' || name === 'IDLE') return 'medium';
     return 'high';
   }
@@ -81,27 +98,41 @@
   }
 
   function effectiveLevel(spec) {
+    if (reduced || root.document?.hidden || perf?.getProfile?.().pauseRender) return 'flat';
     if (globalLevel !== 'auto') return globalLevel === 'off' ? 'flat' : globalLevel;
-    if (reduced || document.hidden) return 'flat';
     if (!ql || !ql.LiquidGlassEngine || !graphics) return 'flat';
     return LEVELS.includes(spec.level) ? spec.level : 'glass';
   }
 
-  function ensureEngine(h) {
-    if (h.engine || h.level === 'flat' || h.level === 'tint') return;
+  function detachEngine(h) {
+    const engine = h.engine;
+    h.engine = null;
+    h.estimatedBytes = 0;
+    if (engine) {
+      try { engine.destroy(); } catch (e) { h.error = String(e?.message || e); }
+    }
+  }
+
+  function syncEngine(h) {
     const Engine = ql?.LiquidGlassEngine;
-    if (!Engine || !h.element?.isConnected || document.hidden) return;
+    // Keep small controls tonal even in a large multi-selection. A single
+    // visible surface supplies the optical depth of its child controls.
+    if (!Engine || h.level === 'flat' || h.level === 'tint' ||
+        !h.element?.isConnected || layers.get(h.element)?.offscreen ||
+        h.element.matches?.('button,[role=button],input,select,textarea,svg') ||
+        ['solid', 'outline', 'transparent', 'matte'].includes(h.material) ||
+        perf?.getPolicy?.() === 'eco' || perf?.getProfile?.().name === 'RECOVERY') {
+      detachEngine(h);
+      return;
+    }
     try {
       const cfg = configFor(h.material, h.patch, h.radius);
-      const engine = new Engine(h.element, cfg);
-      h.engine = engine;
-      h.unregister = graphics.registerDisposer(h.ownerId, () => {
-        try { engine.destroy(); } catch (e) { /* teardown must not throw */ }
-      });
+      if (h.engine) h.engine.updateConfig(cfg);
+      else h.engine = new Engine(h.element, cfg);
       h.estimatedBytes = Math.round(cfg.quality === 'high' ? 1024 * 1024 * 4 : 384 * 1024 * 4);
     } catch (e) {
       h.error = String(e?.message || e);
-      h.element.dataset.optics = 'fallback';
+      detachEngine(h);
     }
   }
 
@@ -109,7 +140,7 @@
     if (!h.element) return;
     h.element.dataset.material = h.level === 'glass' || h.level === 'liquid' ? h.material : h.level;
     h.element.dataset.materialLevel = h.level;
-    h.element.dataset.optics = h.engine ? 'verified' : (h.level === 'flat' || h.level === 'tint' ? 'css' : 'fallback');
+    h.element.dataset.optics = h.engine ? 'verified' : (h.error ? 'fallback' : 'css');
   }
 
   function create(spec = {}) {
@@ -125,26 +156,28 @@
       radius: Number(spec.radius) || 20,
       patch: spec.patch || null,
       engine: null,
-      unregister: null,
       resourceId: null,
       estimatedBytes: 0,
     };
+    let host = layers.get(element);
+    if (!host) {
+      host = [];
+      layers.set(element, host);
+      visibility?.observe(element);
+    } else detachEngine(top(element));
+    host.push(handle);
     handles.set(handle.id, handle);
-    handle.level = effectiveLevel({ level: handle.requestedLevel });
     handle.resourceId = graphics?.acquire({
       ownerId: handle.ownerId,
       kind: 'material',
       label: `material:${handle.material}`,
-      cacheKey: `material:${handle.material}:${handle.radius}:${handle.level}`,
-      estimatedBytes: 262144,
+      // DOM-bound handles are never shareable cache entries. Releasing the
+      // owning surface must drop the host as well as the optical engine.
+      estimatedBytes: 0,
       resource: handle,
-      disposeFn: () => {
-        if (handle.engine) { try { handle.engine.destroy(); } catch (e) { /* noop */ } }
-        handle.engine = null;
-      },
+      disposeFn: cleanup,
     });
-    ensureEngine(handle);
-    paint(handle);
+    update(handle);
     return handle;
   }
 
@@ -156,31 +189,34 @@
     // A complete inspector snapshot can remove individual overrides on undo.
     if (patch.replacePatch === true) handle.patch = patch.patch ? { ...patch.patch } : null;
     else if (patch.patch) handle.patch = { ...(handle.patch || {}), ...patch.patch };
-    const next = effectiveLevel({ level: handle.requestedLevel });
-    if (next !== handle.level) {
-      if (handle.engine) { try { handle.engine.destroy(); } catch (e) { /* noop */ } }
-      handle.engine = null;
-      handle.unregister?.();
-      handle.unregister = null;
-      handle.level = next;
-    }
-    if (handle.engine) {
-      try { handle.engine.updateConfig(configFor(handle.material, handle.patch, handle.radius)); } catch (e) { handle.error = String(e?.message || e); }
-    }
-    ensureEngine(handle);
+    if (top(handle.element) !== handle) return;
+    handle.level = effectiveLevel({ level: handle.requestedLevel });
+    syncEngine(handle);
     paint(handle);
+  }
+
+  function cleanup(handle) {
+    if (!handles.delete(handle.id)) return;
+    detachEngine(handle);
+    const host = layers.get(handle.element);
+    const wasTop = top(handle.element) === handle;
+    host.splice(host.indexOf(handle), 1);
+    if (host.length) {
+      if (wasTop) update(top(handle.element));
+    } else {
+      visibility?.unobserve(handle.element);
+      layers.delete(handle.element);
+      delete handle.element.dataset.material;
+      delete handle.element.dataset.materialLevel;
+      delete handle.element.dataset.optics;
+      delete handle.element.dataset.axxLiveOpticsMounted;
+    }
   }
 
   function destroy(handle) {
     if (!handle || !handles.has(handle.id)) return false;
-    handle.unregister?.();
-    if (handle.engine) { try { handle.engine.destroy(); } catch (e) { /* noop */ } }
-    handle.engine = null;
-    if (handle.resourceId && graphics) graphics.release(handle.resourceId);
-    delete handle.element?.dataset.material;
-    delete handle.element?.dataset.materialLevel;
-    delete handle.element?.dataset.optics;
-    handles.delete(handle.id);
+    if (handle.resourceId && graphics) graphics.release(handle.resourceId, handle.ownerId);
+    else cleanup(handle);
     return true;
   }
 
@@ -199,6 +235,10 @@
     reduced = Boolean(value);
     for (const h of handles.values()) update(h, {});
   }
+
+  perf?.subscribe?.(() => {
+    for (const h of handles.values()) update(h);
+  });
 
   function stats() {
     const telemetry = graphics?.getTelemetry?.() || {};

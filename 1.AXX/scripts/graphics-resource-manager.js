@@ -116,14 +116,17 @@
 
     function evictCacheToBudget(forceAllUnreferenced) {
       let evicted = 0;
+      let bytes = cacheBytesTotal();
+      if (!forceAllUnreferenced && cache.size <= budgets.maxCacheEntries && bytes <= budgets.maxCacheBytes) return 0;
       for (const [cacheKey, id] of [...cache.entries()]) {
         const rec = resources.get(id);
         if (!rec || rec.disposed) {
           cache.delete(cacheKey);
           continue;
         }
-        const overBudget = cache.size > budgets.maxCacheEntries || cacheBytesTotal() > budgets.maxCacheBytes;
+        const overBudget = cache.size > budgets.maxCacheEntries || bytes > budgets.maxCacheBytes;
         if (rec.refCount === 0 && (forceAllUnreferenced || overBudget)) {
+          bytes -= rec.estimatedBytes;
           cache.delete(cacheKey);
           disposeRecord(rec);
           evicted++;
@@ -188,7 +191,7 @@
         cache.set(cacheKey, id);
       }
       totalAcquired++;
-      evictCacheToBudget(false);
+      if (cacheKey) evictCacheToBudget(false);
       return id;
     }
 
@@ -196,6 +199,7 @@
       const rec = resources.get(resourceId);
       if (!rec || rec.disposed) return false;
       const owner = ensureOwner(ownerId);
+      if (owner.state === LIFECYCLE_STATES.INITIALIZE) owner.state = LIFECYCLE_STATES.ACTIVE;
       if (!rec.owners.has(owner.ownerId)) {
         rec.owners.add(owner.ownerId);
         rec.refCount++;
@@ -209,14 +213,13 @@
       const rec = resources.get(resourceId);
       if (!rec || rec.disposed) return false;
       const key = String(ownerId || 'global');
-      if (rec.owners.has(key)) {
-        rec.owners.delete(key);
-        rec.refCount = Math.max(0, rec.refCount - 1);
-      }
+      if (!rec.owners.delete(key)) return false;
+      rec.refCount = rec.owners.size;
       const owner = owners.get(key);
       if (owner) {
         owner.resourceIds.delete(resourceId);
         owner.updatedAt = nowMs();
+        if (!owner.resourceIds.size && !owner.disposers.size) owners.delete(key);
       }
       if (rec.refCount === 0) {
         if (rec.cacheKey && cache.get(rec.cacheKey) === rec.id) {
@@ -232,7 +235,13 @@
       if (typeof fn !== 'function') return () => {};
       const owner = ensureOwner(ownerId);
       owner.disposers.add(fn);
-      return () => owner.disposers.delete(fn);
+      return () => {
+        const removed = owner.disposers.delete(fn);
+        if (!owner.disposers.size && !owner.resourceIds.size && owners.get(owner.ownerId) === owner) {
+          owners.delete(owner.ownerId);
+        }
+        return removed;
+      };
     }
 
     function releaseOwner(ownerId) {

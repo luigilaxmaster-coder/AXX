@@ -86,6 +86,7 @@
   // The single hidden still renderer (portraits and indicator material); recreated only when the size changes.
   function stillRenderer(look, size) {
     if (!shot || shot.size !== size) {
+      shot?.renderer.observer?.disconnect();
       shot?.stage.remove();
       const stage = Object.assign(document.createElement('div'), {className: 'axx-act-avatar-stage'});
       stage.setAttribute('aria-hidden', 'true');
@@ -117,12 +118,15 @@
     const r = live.renderer;
     if (!r || !live.host) return;
     if (!live.canvas.isConnected) { hide(); return; }
-    const visible = !document.hidden && live.canvas.getClientRects().length > 0
+    const visible = !document.hidden && !Axx.performance?.getProfile().pauseRender && live.canvas.getClientRects().length > 0
       && getComputedStyle(live.canvas).visibility !== 'hidden';
     if (!visible) { r.stop(); r.hidden = true; }
     else if (r.hidden || !r.frameHandle) { r.setHidden(false); r.startLoop(); }
   }
   document.addEventListener('visibilitychange', syncVisibility);
+  Axx.performance?.subscribe?.((current, previous) => {
+    if (current.pauseRender !== previous.pauseRender) syncVisibility();
+  });
   function show(host, rawLook, state = 'working', zoom = 1) {
     if (!host) return;
     const look = normal(rawLook), key = keyOf(look, zoom);

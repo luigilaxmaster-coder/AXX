@@ -83,7 +83,7 @@
 <div class="lab-warning">LABORATORIO VISUAL <span>Sin ejecutar tareas</span></div><p class="panel-description">Explora cómo se expresa Axx. Estos estados son muestras, no escucha, pensamiento ni acciones reales.</p><div class="states-grid" id="states"></div><div class="quick-row"><button class="primary" id="demo-sequence">Reproducir secuencia</button><button id="demo-stop">Volver a actividad real</button></div><p class="micro-copy">Las tareas que hayas iniciado continúan mientras miras las animaciones.</p>
 <div class="section-title">EL DOCK, PASO A PASO</div><button class="wide-button" id="tour-start">Ver las tres aperturas <span>↗</span></button><button class="wide-button" id="lab-sounds">Explorar la identidad sonora <span>↗</span></button><div class="motion-profile" id="motion-profile"><span class="experience-overline">PERFIL DE MOVIMIENTO</span><h3 id="profile-name">Reposo</h3><p id="profile-description"></p><div class="profile-metrics"><span>Entrada <b id="profile-entry"></b></span><span>Permanencia <b id="profile-flow"></b></span><span>Salida <b id="profile-exit"></b></span></div><label class="range-label">Intensidad de la muestra <output id="profile-intensity-label">1.25</output><input id="profile-intensity" max="170" min="20" type="range" value="125"/></label><div class="quick-row"><button id="profile-sound">Escuchar su señal</button><button id="profile-restore">Restaurar intensidad</button></div><small id="profile-source">MUESTRA · no representa una tarea.</small></div></section>
 <section class="panel-view" hidden="" id="view-settings"><div class="section-title">POSICIÓN DEL DOCK</div><label class="setting">Comportamiento<select id="dock-placement"><option value="linked">Vinculado a Axx</option><option value="pinned">Fijado en pantalla</option></select></label><p class="micro-copy">Arrastra el asa para fijarlo. Los controles se estabilizan mientras interactúas.</p><button class="wide-button" id="dock-position-reset">Recuperar posición del dock</button><div class="compat-info"><strong>Vista compatible activa</strong><p>El cuerpo se calcula sin WebGL. El acabado es simplificado; las herramientas no dependen de la vista.</p><button id="download-diagnostics" type="button">Descargar diagnóstico</button><small>No incluye tus notas, mensajes, archivos ni credenciales.</small></div>
-<label class="setting">Calidad gráfica<select id="quality"><option value="eco">Eco · menos detalle</option><option selected="" value="balanced">Equilibrada</option><option value="high">Alta · más detalle</option></select></label>
+<label class="setting">Perfil de rendimiento<select id="quality"><option value="eco">Eco · menor consumo</option><option selected="" value="balanced">Balanced · automático</option><option value="high">Ultra · máximo detalle</option></select></label>
 <label class="toggle"><span>Movimiento reducido</span><input id="reduced-motion" type="checkbox"/></label><label class="toggle"><span>Modo estático</span><input id="static-mode" type="checkbox"/></label><label class="toggle"><span>Mostrar estado</span><input checked="" id="show-label" type="checkbox"/></label>
 <div class="section-title">ESCRITORIO WINDOWS</div><div class="micro-copy" id="native-warning">Este HTML funciona dentro del navegador. La superposición sobre Windows y el atajo global necesitan un anfitrión nativo, no incluido en esta revisión del HTML.</div>
 <label class="toggle"><span>Sobre otras ventanas</span><input checked="" id="always-top" type="checkbox"/></label><label class="toggle"><span>Iniciar con Windows</span><input id="autostart" type="checkbox"/></label>
@@ -5652,7 +5652,12 @@ var Axx;
             el('demo-sequence').onclick = () => this.startDemo();
             el('demo-stop').onclick = () => this.stopDemo();
             el('scale').oninput = () => { this.store.data.settings.scale = Number(el('scale').value) / 100; this.applySettings(); this.store.save(); };
-            el('quality').onchange = () => { this.store.data.settings.quality = el('quality').value; this.applySettings(); this.store.save(); };
+            el('quality').onchange = () => {
+                this.store.data.settings.quality = el('quality').value;
+                this.applySettings();
+                this.store.save();
+                if (Axx.materials) Axx.materials.setLevel(Axx.materials.globalLevel);
+            };
             for (const [id, key] of [['reduced-motion', 'reducedMotion'], ['static-mode', 'staticMode'], ['show-label', 'showLabel']]) {
                 el(id).onchange = () => { this.store.data.settings[key] = el(id).checked; this.applySettings(); this.store.save(); };
             }
@@ -6285,7 +6290,7 @@ var Axx;
                 if (this.maskInFlight) this.maskVisibilityPending = true;
                 else void this.updateHitMap();
             };
-            const schedule = () => { if (!frame) frame = window.requestAnimationFrame(flush); };
+            const schedule = () => { if (!frame && !Axx.performance?.getProfile().pauseRender) frame = window.requestAnimationFrame(flush); };
             const relevant = rec => {
                 const t = rec.target;
                 if (!t || t.nodeType !== 1) return true;
@@ -6318,7 +6323,7 @@ var Axx;
             document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(); });
         }
         async updateHitMap() {
-            if (!this.bridge.available || !this.ready || document.hidden)
+            if (!this.bridge.available || !this.ready || document.hidden || Axx.performance?.getProfile().pauseRender)
                 return;
             if (this.maskInFlight) { this.maskVisibilityPending = true; return; }
             this.maskInFlight = true;
