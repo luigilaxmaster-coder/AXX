@@ -1,0 +1,94 @@
+/* AXX Genesis Evolution Center — inherits Design Studio global/group/window tokens */
+.axx-evo-center {
+  display: grid;
+  gap: 14px;
+  color: var(--ink, #e6edf3);
+  font-family: var(--font-sans, 'Segoe UI', system-ui, sans-serif);
+  min-width: 0;
+}
+.axx-evo-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 16px 18px;
+  border-radius: var(--radius-lg, 16px);
+  background: var(--surface-subtle, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+}
+.axx-evo-head h2 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+.axx-evo-head p { margin: 4px 0 0; font-size: 13px; color: var(--secondary, #9aa4b2); }
+.axx-evo-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface-subtle, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+}
+.axx-evo-tabs button {
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--secondary, #9aa4b2);
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.axx-evo-tabs button[aria-selected="true"] {
+  background: var(--accent-soft, rgba(64, 130, 255, 0.18));
+  color: var(--ink, #fff);
+  font-weight: 650;
+}
+.axx-evo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 10px;
+}
+.axx-evo-card {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md, 14px);
+  background: var(--surface-subtle, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+}
+.axx-evo-card strong { font-size: 14px; color: var(--ink, inherit); }
+.axx-evo-card small { font-size: 12px; color: var(--secondary, #9aa4b2); }
+.axx-evo-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
+  background: var(--surface, transparent);
+}
+.axx-evo-badge[data-state="KEEP_CANDIDATE"],
+.axx-evo-badge[data-state="PROMOTED"],
+.axx-evo-badge[data-state="accepted"] { color: var(--success, #22c55e); }
+.axx-evo-badge[data-state="REVIEW_REQUIRED"],
+.axx-evo-badge[data-state="PAUSED"],
+.axx-evo-badge[data-state="proposed"] { color: var(--warning, #f59e0b); }
+.axx-evo-badge[data-state="REJECTED"],
+.axx-evo-badge[data-state="BLOCKED"] { color: var(--danger, #ef4444); }
+.axx-evo-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.axx-evo-actions button {
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
+  background: var(--surface, rgba(255, 255, 255, 0.06));
+  color: var(--ink, inherit);
+  font-size: 12px;
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .axx-evo-center * { transition: none !important; animation: none !important; }
+}

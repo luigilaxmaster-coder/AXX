@@ -41,6 +41,7 @@ from backend.agents.platform_governance import (
 )
 from backend.connect.connectors import ConnectorCatalogAndSDK, ConnectorConflictError, ConnectorRateLimitError
 from backend.agents.evolution_engine import EvolutionEngine
+from backend.agents.genesis_evolution_orchestrator import GenesisEvolutionOrchestrator
 from backend.agents.self_development import SelfDevelopmentPipeline
 from backend.agents.engineering_supervisor import EngineeringSupervisor
 from backend.agents.magic_pen_live import generate_live_guide_plan, reanchor_guide_step
@@ -252,6 +253,7 @@ class EvolutionHttpRuntime:
         self.autopilot = AutopilotEngine(omnis_db)
         self.mutable_handoff = MutableHandoffCoordinator(omnis_db)
         self.evolution = EvolutionEngine(omnis_db)
+        self.genesis_evolution = GenesisEvolutionOrchestrator(omnis_db, event_hub=self.event_hub)
         self.proactive = ProactiveCoordinator(omnis_db, event_hub=self.event_hub)
         self.everos = EverOSMemoryLayer(omnis_db)
         self.reflexio = ReflexioLearningEngine(self.everos)
@@ -297,6 +299,7 @@ class EvolutionHttpRuntime:
             ('supervisor', self.supervisor),
             ('autopilot', self.autopilot),
             ('evolution', self.evolution),
+            ('genesis_evolution', self.genesis_evolution),
             ('proactive', self.proactive),
             ('everos', self.everos),
             ('routines', self.routines),
@@ -923,6 +926,20 @@ class EvolutionHTTP:
             qtext = (query.get('q', [''])[0] if 'query' in locals() else '') or ''
             inc = (query.get('include_proposed', ['false'])[0] if 'query' in locals() else 'false').lower() == 'true'
             self.handler._send_json(200, {'items': self.rt.reflexio.retrieve_guidance(scope=scope, query_text=qtext, include_proposed=inc)})
+            return True
+        if path == '/axx-api/agents/v1/evolution-center/overview':
+            self.handler._send_json(200, {
+                'evolution': self.rt.genesis_evolution.overview(),
+                'needs_you_pending': len(self.rt.proactive.list_needs_you(status='pending')),
+                'goals_active': len(self.rt.proactive.list_goals()),
+            })
+            return True
+        if path == '/axx-api/agents/v1/evolution-center/experiments':
+            self.handler._send_json(200, {'experiments': self.rt.genesis_evolution.list_experiments()})
+            return True
+        if path == '/axx-api/agents/v1/evolution-center/archive':
+            exp_id = query.get('experiment_id', [None])[0] if 'query' in locals() else None
+            self.handler._send_json(200, {'archive': self.rt.genesis_evolution.get_map_elites_archive(exp_id)})
             return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution GET endpoint: {path}'}})
@@ -3541,6 +3558,73 @@ class EvolutionHTTP:
             else:
                 res = self.rt.reflexio.forget_scope(str(body.get('scope') or 'default'))
             self.handler._send_json(200, res)
+            return True
+        if path == '/axx-api/agents/v1/evolution-center/experiments/create':
+            try:
+                res = self.rt.genesis_evolution.create_experiment(
+                    title=str(body.get('title') or ''),
+                    scope=str(body.get('scope') or 'default'),
+                    evaluator_id=str(body.get('evaluator_id') or ''),
+                    target_allowlist=body.get('target_allowlist') if isinstance(body.get('target_allowlist'), list) else [],
+                    baseline_params=body.get('baseline_params') if isinstance(body.get('baseline_params'), dict) else {},
+                    validation_cases=body.get('validation_cases') if isinstance(body.get('validation_cases'), list) else [],
+                    holdout_cases=body.get('holdout_cases') if isinstance(body.get('holdout_cases'), list) else [],
+                    seed=int(body.get('seed', 42)),
+                )
+                self.handler._send_json(200, res)
+            except (PermissionError, ValueError) as exc:
+                self.handler._send_json(403 if isinstance(exc, PermissionError) else 400, {'error': {'code': 'EXPERIMENT_CREATE_ERROR', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/evolution-center/experiments/run':
+            try:
+                res = self.rt.genesis_evolution.evaluate_candidates(
+                    str(body.get('experiment_id') or ''),
+                    body.get('candidates') if isinstance(body.get('candidates'), list) else [],
+                    min_practical_delta=float(body.get('min_practical_delta', 0.01)),
+                )
+                self.handler._send_json(200, res)
+            except (PermissionError, KeyError, ValueError, RuntimeError) as exc:
+                code = 403 if isinstance(exc, PermissionError) else (404 if isinstance(exc, KeyError) else 400)
+                self.handler._send_json(code, {'error': {'code': 'EXPERIMENT_RUN_ERROR', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/evolution-center/experiments/state':
+            try:
+                res = self.rt.genesis_evolution.set_experiment_state(
+                    str(body.get('experiment_id') or ''),
+                    str(body.get('state') or ''),
+                    reason=str(body.get('reason') or ''),
+                )
+                self.handler._send_json(200, res)
+            except (KeyError, ValueError) as exc:
+                self.handler._send_json(404 if isinstance(exc, KeyError) else 400, {'error': {'code': 'EXPERIMENT_STATE_ERROR', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/evolution-center/experiments/promote':
+            try:
+                res = self.rt.genesis_evolution.decide_promotion(
+                    str(body.get('experiment_id') or ''),
+                    str(body.get('candidate_id') or ''),
+                    verdict=str(body.get('verdict') or ''),
+                    expected_candidate_sha256=str(body.get('expected_candidate_sha256') or ''),
+                    expected_evaluator_sha256=str(body.get('expected_evaluator_sha256') or ''),
+                    reviewer_id=str(body.get('reviewer_id') or ''),
+                    approval_ref=str(body.get('approval_ref') or ''),
+                    reason=str(body.get('reason') or ''),
+                )
+                self.handler._send_json(200, res)
+            except (PermissionError, KeyError, ValueError) as exc:
+                code = 403 if isinstance(exc, PermissionError) else (404 if isinstance(exc, KeyError) else 400)
+                self.handler._send_json(code, {'error': {'code': 'PROMOTION_ERROR', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/evolution-center/profile':
+            try:
+                res = self.rt.genesis_evolution.set_profile(
+                    str(body.get('profile') or 'Eco'),
+                    monthly_api_usd_cap=body.get('monthly_api_usd_cap'),
+                    daily_minutes_cap=body.get('daily_minutes_cap'),
+                )
+                self.handler._send_json(200, res)
+            except ValueError as exc:
+                self.handler._send_json(400, {'error': {'code': 'PROFILE_ERROR', 'message': str(exc)}})
             return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution POST endpoint: {path}'}})
