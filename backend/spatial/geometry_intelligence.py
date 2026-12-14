@@ -285,7 +285,10 @@ def gen_tapered_conduit(oid: str, label: str, group: str, position: list[float],
                         material_key: str = 'copper_polished') -> dict[str, Any]:
     geom = {'op': 'sweep', 'path': path, 'radius': r_start, 'radius_end': r_end, 'segments': 36, 'radial_segments': 20, 'fit': 'none'}
     xs = [p[0] for p in path]; ys = [p[1] for p in path]; zs = [p[2] for p in path]
-    sz = [max(0.1, max(xs) - min(xs) + r_start * 2), max(0.1, max(ys) - min(ys) + r_start * 2), max(0.1, max(zs) - min(zs) + r_start * 2)]
+    # A widening conduit can extend beyond the starting radius.  Its bounds
+    # must include both ends for camera framing and scene inspection.
+    diameter = 2 * max(r_start, r_end)
+    sz = [max(0.1, max(axis) - min(axis) + diameter) for axis in (xs, ys, zs)]
     return _component(oid, label, group, sz, position, geom, material_key,
                       rotation=rotation, surface_class='flexible',
                       anchors={'inlet': path[0], 'outlet': path[-1]},

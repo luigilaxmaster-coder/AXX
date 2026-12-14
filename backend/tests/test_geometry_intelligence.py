@@ -15,6 +15,14 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class GeometryIntelligenceTests(unittest.TestCase):
+    def test_widening_conduit_bounds_include_larger_end(self):
+        from backend.spatial.part_factory import compile_feature
+        parts, _ = compile_feature({'id': 'o1', 'label': 'Conducto',
+            'feature': {'name': 'tapered_conduit', 'params': {
+                'path': [[0, 0, 0], [0, 2, 0]], 'r_start': .1, 'r_end': .6}}})
+        self.assertEqual(parts[0]['size'], [1.2, 3.2, 1.2])
+        self.assertEqual(parts[0]['geometry']['radius_end'], .6)
+
     def test_detail_synthesis_adapts_tolerance_and_never_subdivides_flat_surfaces(self):
         hero = synthesize_detail_budget(surface_class='aerodynamic', bounding_size=[1, 1, 1], importance='hero', hardware_profile='maximum')
         light = synthesize_detail_budget(surface_class='hard_surface', bounding_size=[1, 1, 1], importance='secondary', hardware_profile='light')
