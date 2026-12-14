@@ -3089,6 +3089,12 @@ class EvolutionHTTP:
         if path == '/axx-api/agents/v1/omnis/evolution/champion-challenger':
             cases = body.get('holdout_cases') or []
             tier = body.get('eval_tier', 'pilot_smoke')
+            # This endpoint evaluates caller-provided step lists. Such data cannot
+            # establish an independent evaluator or authorize promotion.
+            if tier != 'pilot_smoke':
+                raise ValueError('La evaluación general requiere un evaluador independiente autorizado.')
+            if body.get('action') == 'advance' and body.get('target_stage') == 'promoted':
+                raise PermissionError('La promoción requiere una aprobación independiente de la solicitud.')
             def _eval_proc(proc: dict[str, Any], case: dict[str, Any]) -> dict[str, Any]:
                 req = set(case.get('required_steps') or [])
                 steps = set(proc.get('steps') or [])
@@ -3104,8 +3110,8 @@ class EvolutionHTTP:
                 res = self.rt.evolution.advance_stage(
                     body['strategy_id'],
                     body['target_stage'],
-                    authorized=bool(body.get('authorized', False)),
-                    pilot_only=bool(body.get('pilot_only', True)),
+                    authorized=False,
+                    pilot_only=True,
                 )
             elif body.get('action') == 'register':
                 res = self.rt.evolution.generate_candidate(

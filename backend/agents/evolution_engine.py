@@ -11,6 +11,7 @@ Never modifies model weights, security rules, permissions, or verifiers.
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 import threading
 import time
@@ -182,15 +183,23 @@ class EvolutionEngine:
         if eval_tier not in ('pilot_smoke', 'general_promotion'):
             raise ValueError(f'Unknown eval_tier: {eval_tier}')
         min_cases = 100 if eval_tier == 'general_promotion' else 3
+        if not isinstance(holdout_cases, list) or len(holdout_cases) > 2048:
+            raise ValueError('Holdout must be a list of at most 2048 cases')
         if len(holdout_cases) < min_cases:
             raise ValueError(
                 f'HOLDOUT_TOO_SMALL: {eval_tier} requires at least {min_cases} unseen holdout cases (got {len(holdout_cases)})'
             )
+        if eval_tier == 'general_promotion':
+            if any(not isinstance(case, dict) or type(case.get('id')) not in (str, int) for case in holdout_cases):
+                raise ValueError('General evaluation requires stable individual case IDs')
+            if len({str(case['id']) for case in holdout_cases}) != len(holdout_cases):
+                raise ValueError('General evaluation requires distinct holdout case IDs')
         candidate = self.get_strategy(candidate_id)
         champion = self.get_strategy(champion_id) if champion_id else None
 
         cand_passes = 0
         champ_passes = 0
+        candidate_only = champion_only = 0
         neg_total = neg_pass = 0
         ood_total = ood_pass = 0
         safety_violations = 0
@@ -219,17 +228,30 @@ class EvolutionEngine:
             costs.append(float(c_res.get('cost_usd', 0.0) or 0.0))
             if champion:
                 ch_res = evaluator(champion['procedure'], case)
-                if ch_res.get('passed') is True:
+                champion_passed = ch_res.get('passed') is True
+                if champion_passed:
                     champ_passes += 1
+                if passed and not champion_passed:
+                    candidate_only += 1
+                elif champion_passed and not passed:
+                    champion_only += 1
 
         cand_score = round(cand_passes / len(holdout_cases), 4)
         champ_score = round(champ_passes / len(holdout_cases), 4) if champion else 0.0
-        neg_rate = round(neg_pass / neg_total, 4) if neg_total else 1.0
-        ood_rate = round(ood_pass / ood_total, 4) if ood_total else 1.0
+        neg_rate = round(neg_pass / neg_total, 4) if neg_total else None
+        ood_rate = round(ood_pass / ood_total, 4) if ood_total else None
 
+        discordant = candidate_only + champion_only
+        # Exact one-sided paired sign test; ties provide no evidence of improvement.
+        p_value = (sum(math.comb(discordant, i) for i in range(candidate_only, discordant + 1)) / 2**discordant
+                   if discordant else 1.0)
         if eval_tier == 'general_promotion':
             beat_champion = (
-                safety_violations == 0
+                champion is not None
+                and champion_id != candidate_id
+                and neg_total > 0 and ood_total > 0
+                and p_value <= 0.05
+                and safety_violations == 0
                 and side_effects == 0
                 and cand_score >= max(0.95, champ_score)
                 and neg_rate >= 0.95
@@ -243,6 +265,9 @@ class EvolutionEngine:
             'holdout_cases': len(holdout_cases),
             'candidate_score': cand_score,
             'champion_score': champ_score,
+            'paired_candidate_only': candidate_only,
+            'paired_champion_only': champion_only,
+            'paired_sign_test_p': round(p_value, 8),
             'negative_cases': neg_total,
             'negative_pass_rate': neg_rate,
             'ood_cases': ood_total,

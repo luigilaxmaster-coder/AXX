@@ -28,6 +28,30 @@ class Increment06IntegrationTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
 
+    def test_general_evaluation_rejects_ties_and_missing_categories(self):
+        evo = EvolutionEngine(self.root / 'rigor.db')
+        self.addCleanup(evo.close)
+        champ = evo.generate_candidate(task_domain='research', procedure={'mode': 'a'}, applicability={})
+        candidate = evo.generate_candidate(task_domain='research', procedure={'mode': 'b'}, applicability={},
+                                           parent_champion_id=champ['strategy_id'])
+        cases = [{'id': i, 'category': 'negative' if i < 10 else 'ood' if i < 20 else 'in_distribution'}
+                 for i in range(100)]
+        result = evo.evaluate_champion_challenger(candidate['strategy_id'], cases, lambda p, c: {'passed': True},
+            champion_id=champ['strategy_id'], eval_tier='general_promotion')
+        self.assertFalse(result['general_promotion_eligible'])
+        self.assertEqual(result['paired_sign_test_p'], 1.0)
+        absent = [{'id': i, 'category': 'in_distribution'} for i in range(100)]
+        insufficient = evo.evaluate_champion_challenger(candidate['strategy_id'], absent,
+            lambda p, c: {'passed': p['mode'] == 'b'}, champion_id=champ['strategy_id'], eval_tier='general_promotion')
+        self.assertFalse(insufficient['general_promotion_eligible'])
+        self.assertIsNone(insufficient['negative_pass_rate'])
+        self.assertIsNone(insufficient['ood_pass_rate'])
+        duplicate = list(cases)
+        duplicate[-1] = duplicate[0]
+        with self.assertRaisesRegex(ValueError, 'distinct'):
+            evo.evaluate_champion_challenger(candidate['strategy_id'], duplicate, lambda p, c: {'passed': True},
+                                            champion_id=champ['strategy_id'], eval_tier='general_promotion')
+
     def test_evolution_2_0_blocks_general_promotion_on_3_of_3_and_passes_on_120_episodes(self):
         evo = EvolutionEngine(self.root / 'evo.db')
         self.addCleanup(evo.close)

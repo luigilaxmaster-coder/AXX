@@ -384,6 +384,11 @@ class PlatformGovernanceTests(unittest.TestCase):
             'holdout_cases': [{'required_steps': ['search', 'verify']}] * 10,
         })
         self.assertEqual(st_gp, 400)
+        st_promote, _ = self._req('POST', '/axx-api/agents/v1/omnis/evolution/champion-challenger', {
+            'action': 'advance', 'strategy_id': cand_id, 'target_stage': 'promoted',
+            'authorized': True, 'pilot_only': False,
+        })
+        self.assertIn(st_promote, (400, 403))
 
         # K-019 InferenceAdapter.route trace_id propagation
         adapter = InferenceAdapter({'providers': [], 'allow_paid': False}, self.work / 'adapter.db')
