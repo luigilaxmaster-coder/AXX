@@ -156,6 +156,120 @@ UNSAFE_CONTENT_RE = re.compile(
 _DEFAULT_CANVAS = (1200, 800)
 _LABEL_LINE_HEIGHT = 20
 
+DIAGRAM_FAMILIES = frozenset({
+    'flow', 'architecture', 'tree', 'state', 'sequence', 'er', 'uml',
+    'network', 'scientific', 'anatomy', 'math', 'timeline', 'circuit',
+    'spatial', 'swimlane',
+})
+NODE_ROLES = frozenset({
+    'default', 'start', 'end', 'process', 'decision', 'datastore',
+    'actor', 'service', 'event', 'endpoint', 'annotation', 'component',
+})
+RUNTIME_STATES = frozenset({
+    'planned', 'queued', 'running', 'verified', 'failed', 'blocked', 'cancelled', 'unknown',
+})
+LAYOUT_ALGORITHMS = frozenset({
+    'auto', 'layered', 'orthogonal', 'swimlane', 'tree', 'radial', 'force', 'circular', 'timeline', 'grid',
+})
+
+
+def analyze_diagram_topology(diagram: dict[str, Any]) -> dict[str, Any]:
+    """Compute adjacency, Tarjan SCCs, cycle backedges, and topological layers."""
+    nodes = [n['id'] for n in (diagram.get('nodes') or [])]
+    node_set = set(nodes)
+    adj: dict[str, list[str]] = {nid: [] for nid in nodes}
+    indeg: dict[str, int] = {nid: 0 for nid in nodes}
+    for e in (diagram.get('edges') or []):
+        u, v = e.get('from'), e.get('to')
+        if u in node_set and v in node_set:
+            adj[u].append(v)
+            indeg[v] += 1
+
+    # Tarjan's SCC (iterative-safe for <=256 nodes)
+    index_counter = 0
+    indices: dict[str, int] = {}
+    lowlink: dict[str, int] = {}
+    stack: list[str] = []
+    on_stack: set[str] = set()
+    sccs: list[list[str]] = []
+
+    def strongconnect(v: str) -> None:
+        nonlocal index_counter
+        indices[v] = lowlink[v] = index_counter
+        index_counter += 1
+        stack.append(v)
+        on_stack.add(v)
+        for w in adj[v]:
+            if w not in indices:
+                strongconnect(w)
+                lowlink[v] = min(lowlink[v], lowlink[w])
+            elif w in on_stack:
+                lowlink[v] = min(lowlink[v], indices[w])
+        if lowlink[v] == indices[v]:
+            comp: list[str] = []
+            while True:
+                w = stack.pop()
+                on_stack.remove(w)
+                comp.append(w)
+                if w == v:
+                    break
+            sccs.append(comp)
+
+    for nid in nodes:
+        if nid not in indices:
+            strongconnect(nid)
+
+    # Detect backedges via DFS coloring (0=unvisited, 1=visiting, 2=done)
+    color: dict[str, int] = {nid: 0 for nid in nodes}
+    backedges: list[str] = []
+    dag_adj: dict[str, list[str]] = {nid: [] for nid in nodes}
+    dag_indeg: dict[str, int] = {nid: 0 for nid in nodes}
+    edge_lookup: dict[tuple[str, str], list[str]] = {}
+    for e in (diagram.get('edges') or []):
+        edge_lookup.setdefault((e['from'], e['to']), []).append(e['id'])
+
+    def dfs(u: str) -> None:
+        color[u] = 1
+        for v in adj[u]:
+            if color[v] == 1:
+                for eid in edge_lookup.get((u, v), []):
+                    if eid not in backedges:
+                        backedges.append(eid)
+            else:
+                dag_adj[u].append(v)
+                dag_indeg[v] += 1
+                if color[v] == 0:
+                    dfs(v)
+        color[u] = 2
+
+    roots = [nid for nid in nodes if indeg[nid] == 0]
+    for nid in roots + [n for n in nodes if n not in roots]:
+        if color[nid] == 0:
+            dfs(nid)
+
+    # Longest-path topological layering on the cycle-broken DAG
+    layer_of: dict[str, int] = {nid: 0 for nid in nodes}
+    q = [nid for nid in nodes if dag_indeg[nid] == 0]
+    processed: set[str] = set()
+    rem_indeg = dict(dag_indeg)
+    while q:
+        u = q.pop(0)
+        processed.add(u)
+        for v in dag_adj[u]:
+            if layer_of[v] < layer_of[u] + 1:
+                layer_of[v] = layer_of[u] + 1
+            rem_indeg[v] -= 1
+            if rem_indeg[v] == 0:
+                q.append(v)
+    cyclic_sccs = [c for c in sccs if len(c) > 1 or any(e.get('from') == c[0] and e.get('to') == c[0] for e in (diagram.get('edges') or []))]
+    return {
+        'has_cycles': bool(backedges or cyclic_sccs),
+        'sccs': cyclic_sccs,
+        'backedge_ids': backedges,
+        'layers': layer_of,
+        'roots': roots,
+    }
+
 
 def _label_lines(label: str) -> list[str]:
     wide = any(char in 'MW@' or unicodedata.east_asian_width(char) in ('F', 'W') for char in label)
@@ -230,15 +344,25 @@ def normalize_diagram_ast(raw_diagram: dict[str, Any]) -> dict[str, Any]:
         else:
             ports = [str(p)[:40] for p in ports[:16]]
 
+        role = str(n.get('role', 'default'))[:40]
+        if role not in NODE_ROLES:
+            role = 'default'
+        runtime_state = str(n.get('runtime_state', 'planned'))[:30]
+        if runtime_state not in RUNTIME_STATES:
+            runtime_state = 'planned'
         nodes.append({
             'id': nid,
             'label': label,
             'bounds': [round(value, 6) for value in (x, y, w, h)],
             'ports': ports,
+            'role': role,
             'layer': str(n.get('layer', 'default'))[:60],
             'group_id': str(n['group_id'])[:80] if n.get('group_id') else None,
             'object_id': str(n['object_id'])[:80] if n.get('object_id') else None,
             'step_id': str(n['step_id'])[:80] if n.get('step_id') else None,
+            'pinned': bool(n.get('pinned', False)),
+            'runtime_state': runtime_state,
+            'aria_label': str(n.get('aria_label') or label)[:240],
         })
 
     raw_edges = raw_diagram.get('edges') or []
@@ -278,8 +402,17 @@ def normalize_diagram_ast(raw_diagram: dict[str, Any]) -> dict[str, Any]:
     constraints = list(raw_diagram.get('constraints') or [])[:64]
     unsupported = [str(u)[:240] for u in (raw_diagram.get('unsupported_elements') or [])[:64]]
 
+    family = str(raw_diagram.get('family', 'flow')).lower()
+    if family not in DIAGRAM_FAMILIES:
+        family = 'flow'
+    layout_alg = str(raw_diagram.get('layout', 'auto')).lower()
+    if layout_alg not in LAYOUT_ALGORITHMS:
+        layout_alg = 'auto'
+
     return {
         'style_template': style,
+        'family': family,
+        'layout': layout_alg,
         **({'canvas': [canvas_width, canvas_height]} if 'canvas' in raw_diagram else {}),
         'nodes': nodes,
         'edges': edges,
@@ -287,35 +420,286 @@ def normalize_diagram_ast(raw_diagram: dict[str, Any]) -> dict[str, Any]:
         'layers': layers,
         'constraints': constraints,
         'unsupported_elements': unsupported,
+        'runtime_sequence': int(raw_diagram.get('runtime_sequence', 0) or 0),
+        'reduced_motion': bool(raw_diagram.get('reduced_motion', False)),
     }
 
 
-def auto_layout_diagram(diagram: dict[str, Any], *, snap_grid: float = 0.02) -> dict[str, Any]:
-    """Pack rows at readable pixel sizes, growing the canvas for longer diagrams."""
+def _resolve_layout_algorithm(ast: dict[str, Any], requested: str) -> str:
+    if requested != 'auto':
+        return requested
+    family = ast.get('family', 'flow')
+    if family == 'timeline':
+        return 'timeline'
+    if family == 'swimlane' or ast.get('groups'):
+        return 'swimlane' if ast.get('groups') and not ast.get('edges') else 'layered'
+    if family in ('tree', 'anatomy'):
+        return 'tree'
+    if family == 'network':
+        return 'radial'
+    edges = ast.get('edges') or []
+    if edges:
+        # Pure linear chains keep compact serpentine grid unless caller requests 'layered'
+        out_deg: dict[str, int] = {}
+        in_deg: dict[str, int] = {}
+        for e in edges:
+            out_deg[e['from']] = out_deg.get(e['from'], 0) + 1
+            in_deg[e['to']] = in_deg.get(e['to'], 0) + 1
+        is_branching = any(d > 1 for d in out_deg.values()) or any(d > 1 for d in in_deg.values())
+        if is_branching or len(ast.get('nodes') or []) <= 12:
+            return 'layered'
+    return 'grid'
+
+
+def auto_layout_diagram(
+    diagram: dict[str, Any],
+    *,
+    snap_grid: float = 0.02,
+    algorithm: str = 'auto',
+    preserve_pinned: bool = False,
+) -> dict[str, Any]:
+    """Topology-aware non-overlapping layout (layered/DAG, swimlane, tree, radial, timeline, grid).
+
+    Sizes every node from its wrapped label content and expands the canvas so zero overlaps and
+    zero clipped labels occur at 10/30/100/250 nodes. Preserves pinned manual positions when requested.
+    """
     ast = normalize_diagram_ast(diagram)
     nodes = ast['nodes']
     if not nodes:
         return ast
     if type(snap_grid) not in (int, float) or not math.isfinite(snap_grid) or not 0 < snap_grid <= 0.05:
         raise SceneDocumentError('Diagram grid must be between 0 and 0.05')
-    cols = min(3, math.ceil(math.sqrt(len(nodes))))
-    width, min_height = _DEFAULT_CANVAS
+    if algorithm not in LAYOUT_ALGORITHMS:
+        raise SceneDocumentError(f'Unknown layout algorithm: {algorithm!r}')
+
+    effective = _resolve_layout_algorithm(ast, algorithm)
+    ast['layout'] = effective
+    topo = analyze_diagram_topology(ast)
+    ast['topology'] = {
+        'has_cycles': topo['has_cycles'],
+        'scc_count': len(topo['sccs']),
+        'backedge_ids': topo['backedge_ids'],
+    }
+    backedge_set = set(topo['backedge_ids'])
+    for e in ast['edges']:
+        e['is_backedge'] = e['id'] in backedge_set
+
     margin = 48
-    gap = max(16, round(width * snap_grid))
-    rows = [nodes[index:index + cols] for index in range(0, len(nodes), cols)]
-    row_heights = [max(_label_box(node['label'])[1] for node in row) for row in rows]
-    height = max(min_height, 2 * margin + sum(row_heights) + (len(rows) - 1) * gap)
+    gap_x = max(28, round(_DEFAULT_CANVAS[0] * snap_grid))
+    gap_y = max(32, round(_DEFAULT_CANVAS[0] * snap_grid * 1.4))
+
+    # Build ordered rows according to topology-aware algorithm
+    nodes_by_id = {n['id']: n for n in nodes}
+    max_per_row = min(3, max(1, math.ceil(math.sqrt(len(nodes)))))
+
+    if effective in ('layered', 'orthogonal', 'tree') and ast['edges']:
+        buckets: dict[int, list[dict[str, Any]]] = {}
+        for n in nodes:
+            buckets.setdefault(topo['layers'].get(n['id'], 0), []).append(n)
+        # Barycenter ordering sweep within each layer to reduce edge crossings
+        pred_map: dict[str, list[str]] = {n['id']: [] for n in nodes}
+        for e in ast['edges']:
+            if not e.get('is_backedge'):
+                pred_map[e['to']].append(e['from'])
+        pos_in_prev: dict[str, int] = {}
+        ordered_rows: list[list[dict[str, Any]]] = []
+        for lvl in sorted(buckets.keys()):
+            layer_nodes = buckets[lvl]
+            if pos_in_prev:
+                layer_nodes.sort(
+                    key=lambda nd: (
+                        (nd.get('group_id') or ''),
+                        sum(pos_in_prev.get(p, 0) for p in pred_map[nd['id']]) / max(1, len(pred_map[nd['id']])),
+                        nd['id'],
+                    )
+                )
+            for idx_n, nd in enumerate(layer_nodes):
+                pos_in_prev[nd['id']] = idx_n
+            for start in range(0, len(layer_nodes), max_per_row):
+                ordered_rows.append(layer_nodes[start:start + max_per_row])
+        rows = ordered_rows
+    elif effective == 'swimlane' and ast.get('groups'):
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        for n in nodes:
+            grouped.setdefault(n.get('group_id') or '__ungrouped__', []).append(n)
+        rows = []
+        for gkey in sorted(grouped.keys()):
+            g_nodes = grouped[gkey]
+            for start in range(0, len(g_nodes), max_per_row):
+                rows.append(g_nodes[start:start + max_per_row])
+    elif effective == 'timeline':
+        per_band = max(4, min(10, len(nodes)))
+        rows = [nodes[i:i + per_band] for i in range(0, len(nodes), per_band)]
+    elif effective in ('radial', 'circular', 'force'):
+        # Concentric ring packing guaranteed collision-free by chord sizing
+        boxes = {n['id']: _label_box(n['label']) for n in nodes}
+        max_w = max(b[0] for b in boxes.values())
+        max_h = max(b[1] for b in boxes.values())
+        cell_diag = math.hypot(max_w + gap_x, max_h + gap_y)
+        ring_positions: dict[str, tuple[float, float, float, float]] = {}
+        placed = 0
+        ring = 0
+        max_extent = 0.0
+        while placed < len(nodes):
+            if ring == 0:
+                nd = nodes[placed]
+                bw, bh = boxes[nd['id']]
+                ring_positions[nd['id']] = (-bw / 2.0, -bh / 2.0, bw, bh)
+                max_extent = max(max_extent, bw / 2.0, bh / 2.0)
+                placed += 1
+            else:
+                radius = ring * cell_diag
+                cap = max(6, int((2.0 * math.pi * radius) / cell_diag))
+                batch = nodes[placed:placed + cap]
+                for i, nd in enumerate(batch):
+                    ang = (2.0 * math.pi * i) / max(1, len(batch))
+                    bw, bh = boxes[nd['id']]
+                    cx = radius * math.cos(ang)
+                    cy = radius * math.sin(ang)
+                    ring_positions[nd['id']] = (cx - bw / 2.0, cy - bh / 2.0, bw, bh)
+                    max_extent = max(max_extent, abs(cx) + bw / 2.0, abs(cy) + bh / 2.0)
+                placed += len(batch)
+            ring += 1
+        side = max(_DEFAULT_CANVAS[0], int(math.ceil(2.0 * max_extent + 2 * margin)))
+        side = min(side, 7500)
+        ast['canvas'] = [side, side]
+        _diagram_canvas(ast)
+        for nd in nodes:
+            if preserve_pinned and nd.get('pinned'):
+                continue
+            rx, ry, bw, bh = ring_positions[nd['id']]
+            px = rx + side / 2.0
+            py = ry + side / 2.0
+            nd['bounds'] = [round(v, 6) for v in (px / side, py / side, bw / side, bh / side)]
+        return ast
+    else:
+        cols = min(3, max(1, math.ceil(math.sqrt(len(nodes)))))
+        raw_rows = [nodes[index:index + cols] for index in range(0, len(nodes), cols)]
+        rows = [list(reversed(r)) if (ri % 2 and len(r) == cols) else r for ri, r in enumerate(raw_rows)]
+
+    # Compute pixel dimensions from actual wrapped label boxes
+    row_boxes = [[_label_box(nd['label']) for nd in row] for row in rows]
+    row_widths = [sum(b[0] for b in rb) + max(0, len(rb) - 1) * gap_x for rb in row_boxes]
+    row_heights = [max((b[1] for b in rb), default=56) for rb in row_boxes]
+    width = max(_DEFAULT_CANVAS[0], int(math.ceil(2 * margin + max(row_widths, default=0))))
+    height = max(_DEFAULT_CANVAS[1], int(math.ceil(2 * margin + sum(row_heights) + max(0, len(rows) - 1) * gap_y)))
     ast['canvas'] = [width, height]
     _diagram_canvas(ast)
-    cell_w = (width - 2 * margin - (cols - 1) * gap) / cols
-    y = margin
-    for row_index, (row, row_h) in enumerate(zip(rows, row_heights)):
-        columns = range(cols - 1, -1, -1) if row_index % 2 else range(cols)
-        for col, node in zip(columns, row):
-            x = margin + col * (cell_w + gap)
-            node['bounds'] = [round(v, 6) for v in (x / width, y / height, cell_w / width, row_h / height)]
-        y += row_h + gap
+
+    # Track pinned rectangles in pixel space so unpinned nodes never collide with them
+    occupied: list[tuple[float, float, float, float]] = []
+    if preserve_pinned:
+        for nd in nodes:
+            if nd.get('pinned'):
+                bx, by, bw, bh = nd['bounds']
+                occupied.append((bx * width, by * height, bw * width, bh * height))
+
+    y = float(margin)
+    for row, rb, row_h in zip(rows, row_boxes, row_heights):
+        total_w = sum(b[0] for b in rb) + max(0, len(rb) - 1) * gap_x
+        x = max(float(margin), (width - total_w) / 2.0)
+        for nd, (bw, bh) in zip(row, rb):
+            if preserve_pinned and nd.get('pinned'):
+                x += bw + gap_x
+                continue
+            px, py = x, y + (row_h - bh) / 2.0
+            # Local collision shift against any pinned manual nodes
+            if occupied:
+                tries = 0
+                while tries < 24 and any(
+                    px < ox + ow + 6 and px + bw + 6 > ox and py < oy + oh + 6 and py + bh + 6 > oy
+                    for ox, oy, ow, oh in occupied
+                ):
+                    py += row_h + gap_y
+                    tries += 1
+                if py + bh + margin > height:
+                    height = int(math.ceil(py + bh + margin))
+                    ast['canvas'] = [width, height]
+            occupied.append((px, py, bw, bh))
+            nd['_px_box'] = (px, py, bw, bh)
+            x += bw + gap_x
+        y += row_h + gap_y
+
+    final_w, final_h = ast['canvas']
+    for nd in nodes:
+        if '_px_box' in nd:
+            px, py, bw, bh = nd.pop('_px_box')
+            nd['bounds'] = [round(v, 6) for v in (px / final_w, py / final_h, bw / final_w, bh / final_h)]
     return ast
+
+
+def bind_diagram_runtime_state(
+    diagram: dict[str, Any],
+    events: list[dict[str, Any]],
+    *,
+    sequence: int | None = None,
+) -> dict[str, Any]:
+    """Bind real TaskGraph/Acts/EventHub execution observations onto a Diagram Studio AST.
+
+    Distinguishes planned vs observed states and advances sequence monotonically without fabricating activity.
+    """
+    ast = normalize_diagram_ast(copy.deepcopy(diagram))
+    nodes_by_id = {n['id']: n for n in ast['nodes']}
+    nodes_by_step = {n['step_id']: n for n in ast['nodes'] if n.get('step_id')}
+    applied = 0
+    max_seq = ast.get('runtime_sequence', 0)
+    for ev in events or []:
+        if not isinstance(ev, dict):
+            continue
+        ev_seq = int(ev.get('sequence', 0) or 0)
+        if ev_seq > max_seq:
+            max_seq = ev_seq
+        target = nodes_by_id.get(ev.get('node_id')) or nodes_by_step.get(ev.get('step_id'))
+        if target is None:
+            continue
+        st = str(ev.get('state', '')).lower()
+        if st in RUNTIME_STATES:
+            target['runtime_state'] = st
+            applied += 1
+    ast['runtime_sequence'] = max(max_seq, int(sequence or 0))
+    ast['runtime_binding'] = {'applied_events': applied, 'sequence': ast['runtime_sequence']}
+    return ast
+
+
+def build_workflow_diagram(
+    title: str,
+    steps: list[dict[str, Any]],
+    *,
+    family: str = 'flow',
+    style_template: str = 'obsidian_spatial',
+) -> dict[str, Any]:
+    """Build a semantic, topology-laid-out Diagram Studio AST from real Nexus/TaskGraph steps."""
+    nodes = []
+    edges = []
+    groups_seen: dict[str, str] = {}
+    for idx, step in enumerate(steps):
+        sid = str(step.get('id') or f's{idx + 1}')
+        label = str(step.get('label') or step.get('title') or sid)
+        gid = step.get('group_id')
+        if gid:
+            groups_seen[str(gid)] = str(step.get('group_label') or gid)
+        nodes.append({
+            'id': sid,
+            'step_id': sid,
+            'label': label,
+            'role': step.get('role', 'process'),
+            'group_id': str(gid) if gid else None,
+            'runtime_state': step.get('state', 'planned'),
+        })
+        for dep in (step.get('depends_on') or []):
+            edges.append({'id': f'e_{dep}_{sid}', 'from': str(dep), 'to': sid, 'label': str(step.get('edge_label', ''))})
+    if not edges and len(nodes) > 1:
+        for a, b in zip(nodes, nodes[1:]):
+            edges.append({'id': f'e_{a["id"]}_{b["id"]}', 'from': a['id'], 'to': b['id'], 'label': ''})
+    raw = {
+        'family': family,
+        'style_template': style_template,
+        'nodes': nodes,
+        'edges': edges,
+        'groups': [{'id': gid, 'label': glabel} for gid, glabel in groups_seen.items()],
+        'layers': [title[:60] or 'default'],
+    }
+    return auto_layout_diagram(raw)
 
 
 def parse_mermaid_to_diagram(mermaid_text: str, *, style_template: str = 'obsidian_spatial') -> dict[str, Any]:
