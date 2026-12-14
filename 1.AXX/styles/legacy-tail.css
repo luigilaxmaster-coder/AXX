@@ -1,0 +1,15 @@
+@layer axx.legacy {
+
+body.axx-resident #v13-dock{background:linear-gradient(145deg,#202e3beF,#101722f5);border:1px solid #91b4dc32;border-radius:24px;padding:18px 14px;box-shadow:0 12px 42px #0003;overflow:auto}
+#m16-system-sessions{width:100%;min-height:44px;background:#142030;color:#e5efff;border:1px solid #9bbbed40;border-radius:12px;padding:8px;font:inherit}
+#m16-system-level{width:100%;height:12px;accent-color:#98d9e9}
+#m16-sources{grid-template-columns:repeat(5,minmax(0,1fr))!important}
+body[data-media16-source="system"] #m16-now .m16-volume{display:none}
+body[data-media16-source="system"] #view-music .m16-intro{padding:0 0 8px;display:flex;justify-content:flex-end}
+body[data-media16-source="system"] #view-music .m16-intro>div,body[data-media16-source="system"] #view-music .m16-intro>button{display:none}
+body[data-media16-source="system"] .m16-cover,body[data-media16-source="system"] .m16-wave-area{display:none}
+body[data-media16-source="system"] #view-music .m16-now{padding:12px;margin-top:8px}
+body[data-media16-source="system"] #view-music .m16-transport{margin:8px 0 0}
+body[data-media16-source="system"] #view-music .m16-compact{padding:10px 14px;margin-top:8px}
+
+}

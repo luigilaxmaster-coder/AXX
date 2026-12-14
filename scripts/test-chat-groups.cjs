@@ -139,9 +139,51 @@ catch { ({ chromium } = require(require('module').createRequire(path.join(proces
     const after = await page.evaluate(() => Axx.backendRequest('GET', '/axx-api/chat/conversations'));
     assert.equal(after.conversations.find(c => c.id === second).group_id, groupB);
     assert.equal(after.conversations.find(c => c.id === first).group_id ?? null, null);
+    // 10. An unchanged mobile poll must not replay chat history. A concurrent
+    // edit cannot be cleared by the first response, and a failed write retries.
+    const result = await page.evaluate(async () => {
+      const w = Axx.chatWorkspace, c = Axx.companion, token = w.captureMemoryToken();
+      await w.flush();
+      const send = Axx.backendRequest, saves = [];
+      let release, start, reject = false;
+      const started = new Promise(resolve => { start = resolve; });
+      const held = new Promise(resolve => { release = resolve; });
+      Axx.backendRequest = async (method, path, body) => {
+        if (path === '/axx-api/chat/save') {
+          saves.push(body.draft);
+          if (saves.length === 1) { start(); await held; }
+          if (reject) throw Error('Interrupted before submission');
+        }
+        return send(method, path, body);
+      };
+      const write = draft => { document.getElementById('chat-input').value = draft; c.save(); };
+      for (let i=0; i<100; i++) await w.flushPending(token);
+      const unchanged = saves.length;
+      write('before');
+      const first = w.flushPending(token);
+      await started;
+      const joined = w.flushPending(token);
+      write('during');
+      const next = w.flushPending(token);
+      release();
+      const outcomes = await Promise.all([first, joined, next]);
+      reject = true;
+      write('retry');
+      let failed = false;
+      try { await w.flushPending(token); } catch { failed = true; }
+      reject = false;
+      const retried = await w.flushPending(token);
+      Axx.backendRequest = send;
+      return {unchanged, outcomes, failed, retried, saves, id: w.active.id};
+    });
+    assert.equal(result.unchanged, 0);
+    assert.deepEqual(result.outcomes, [false, false, true]);
+    assert.equal(result.failed && result.retried, true);
+    assert.deepEqual(result.saves, ['before', 'during', 'retry', 'retry']);
+    assert.equal((await row(result.id)).draft, 'retry');
     assert.deepEqual(pageErrors, []);
     assert.equal(failures.length, 2, 'only the deliberate stale write and the deliberate invalid group were rejected: ' + JSON.stringify(failures));
-    console.log(JSON.stringify({ result: 'PASS', checks: 9, rejected_by_design: failures.map(f => f.body.error.message) }));
+    console.log(JSON.stringify({ result: 'PASS', checks: 10, rejected_by_design: failures.map(f => f.body.error.message) }));
   } catch (e) {
     console.error(e && e.stack || e); console.error(JSON.stringify(failures)); process.exitCode = 1;
   } finally { if (browser) await browser.close(); child.kill(); }

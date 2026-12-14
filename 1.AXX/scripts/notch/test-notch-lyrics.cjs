@@ -9,6 +9,11 @@ const { requirePlaywright, launchChromium } = require('../test-browser-runtime.c
 const html = fs.readFileSync(path.join(__dirname, '../../Axx.html'), 'utf8');
 const resolveAsset = reqUrl => {
   const clean = reqUrl.split('?')[0];
+  if (clean.startsWith('/styles/') && /\.css$/.test(clean)) {
+    const root = path.resolve(__dirname, '../..');
+    const file = path.resolve(root, `.${clean}`);
+    if (file.startsWith(root + path.sep) && fs.existsSync(file)) return file;
+  }
   if (!clean.startsWith('/scripts/') || !/\.(js|css)$/.test(clean)) return null;
   const file = require('../test-static-assets.cjs').scriptPath(clean);
   return fs.existsSync(file) ? file : null;

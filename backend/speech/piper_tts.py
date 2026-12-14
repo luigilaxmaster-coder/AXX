@@ -21,11 +21,14 @@ from backend.inference.process_manager import spawn_managed_process, terminate_p
 from .speech_text import prepare_spoken_text, resolve_language
 from .windows_tts import SpeechError
 
-try:
-    from .prosody import ProsodyAnalyzer, HumanizerDSP
-except ImportError:
-    ProsodyAnalyzer = None
-    HumanizerDSP = None
+
+def _prosody():
+    # Voice discovery must not initialize NumPy for a voice that is never used.
+    try:
+        from .prosody import ProsodyAnalyzer, HumanizerDSP
+    except ImportError:
+        return None, None
+    return ProsodyAnalyzer, HumanizerDSP
 
 
 LOG = logging.getLogger(__name__)
@@ -225,6 +228,7 @@ class PiperSpeechService:
         return self.status()
 
     def _apply_warmth_to_wav(self, raw_wav: bytes, clause=None, mood: str = 'neutral') -> bytes:
+        _, HumanizerDSP = _prosody()
         if HumanizerDSP is None:
             return raw_wav
         try:
@@ -254,6 +258,7 @@ class PiperSpeechService:
             return raw_wav
 
     def _process_expressive_piper(self, uri: str, spoken: str, rate: int, volume: int) -> bytes:
+        ProsodyAnalyzer, HumanizerDSP = _prosody()
         base_mood = ProsodyAnalyzer.detect_mood(spoken) if ProsodyAnalyzer is not None else 'neutral'
         if ProsodyAnalyzer is None or '@' in uri:
             raw = base64.b64decode(self._request(uri, spoken, rate, volume)['audio_base64'], validate=True)

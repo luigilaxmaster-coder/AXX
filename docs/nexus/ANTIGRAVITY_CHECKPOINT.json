@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "branch": "antigravity/axx-nexus-genesis-final",
+  "worktree": "C:\\Users\\luigi\\Desktop\\axx2-genesis-final",
+  "evidence_root": "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\antigravity-genesis-final",
+  "source_heads": {
+    "main": "93b4dd723b13802b38f566b4f4de25f6d8b7b02b",
+    "codex_convergence": "f366402ef365a363bfdc1f55791e16251a5e4ab5",
+    "codex_genesis_evolution": "e992bf522ac0abea0a692353e3e65f5f282d136c",
+    "merge_base": "bf5ea1e6971c6f32ae9e535dedddafddce1c5e2a"
+  },
+  "phase": "IMPLEMENTATION",
+  "unit": "U00",
+  "state": "IMPLEMENTED_PENDING_ACCEPTANCE",
+  "units": {
+    "U00": "IMPLEMENTED_PENDING_ACCEPTANCE",
+    "U01": "NOT_STARTED",
+    "U02": "NOT_STARTED",
+    "U03": "NOT_STARTED",
+    "U04": "NOT_STARTED",
+    "U05": "NOT_STARTED",
+    "U06": "NOT_STARTED",
+    "U07": "NOT_STARTED",
+    "U08": "NOT_STARTED",
+    "U09": "NOT_STARTED",
+    "U10": "NOT_STARTED",
+    "U11": "NOT_STARTED",
+    "X01": "NOT_STARTED",
+    "X02": "NOT_STARTED",
+    "X03": "NOT_STARTED",
+    "X04": "NOT_STARTED",
+    "X05": "NOT_STARTED",
+    "U12": "NOT_STARTED"
+  },
+  "commits": [
+    "4f67922f45038226a1413964c981ddf6de6da7ae"
+  ],
+  "preserved_local_changes": [
+    "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\antigravity-genesis-final\\recovery\\dirty-GENESIS_CHECKPOINT-20261214.md",
+    "C:\\Users\\luigi\\Desktop\\axx2-nexus-evidence\\antigravity-genesis-final\\recovery\\codex-evo-uncommitted.patch"
+  ],
+  "budget": {
+    "new_usd_authorized": 0,
+    "spent_usd": 0
+  },
+  "next_action": "Complete U01 (Magic Pen Professional, Sculta adapter & Blender PBR/QA rules)"
+}

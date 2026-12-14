@@ -1,0 +1,73 @@
+{
+  "schema": "axx.visual-recipes.v1",
+  "standard": "AXX Graphics Standard 1.0",
+  "model_independent": true,
+  "recipes": {
+    "obsidian-liquid": {
+      "label": "Obsidian Liquid",
+      "references": ["OMOX/Sogaso", "PRYDA", "Apple Liquid Glass"],
+      "theme": "dark",
+      "accent": "#8ad4ff",
+      "surfaceMaterial": "smoked-glass",
+      "buttonMaterial": "optical-glass",
+      "buttonShape": "squircle",
+      "density": "comfortable",
+      "motion": "spring"
+    },
+    "visionos-crystal": {
+      "label": "visionOS Crystal",
+      "references": ["visionOS", "Apple HIG", "QuickLiquid 0.2.0"],
+      "theme": "dark",
+      "accent": "#c8e6ff",
+      "surfaceMaterial": "crystal",
+      "buttonMaterial": "crystal",
+      "buttonShape": "circle",
+      "density": "spacious",
+      "motion": "gentle"
+    },
+    "omox-industrial": {
+      "label": "OMOX Industrial",
+      "references": ["OMOX/Sogaso", "Teenage Engineering"],
+      "theme": "dark",
+      "accent": "#b8f264",
+      "surfaceMaterial": "obsidian",
+      "buttonMaterial": "titanium",
+      "buttonShape": "hexagon",
+      "density": "compact",
+      "motion": "snappy"
+    },
+    "apple-minimal": {
+      "label": "Apple Minimal",
+      "references": ["Apple Design Resources", "Linear"],
+      "theme": "light",
+      "accent": "#007aff",
+      "surfaceMaterial": "frosted",
+      "buttonMaterial": "frosted",
+      "buttonShape": "capsule",
+      "density": "comfortable",
+      "motion": "spring"
+    },
+    "amethyst-prism": {
+      "label": "Amethyst Prism",
+      "references": ["PRYDA", "Spline"],
+      "theme": "dark",
+      "accent": "#c4a4ff",
+      "surfaceMaterial": "smoked-glass",
+      "buttonMaterial": "optical-glass",
+      "buttonShape": "organic",
+      "density": "comfortable",
+      "motion": "spring"
+    },
+    "performance-focus": {
+      "label": "Performance Focus",
+      "references": ["Raycast", "Nothing OS"],
+      "theme": "dark",
+      "accent": "#86cfbf",
+      "surfaceMaterial": "matte",
+      "buttonMaterial": "outline",
+      "buttonShape": "squircle",
+      "density": "compact",
+      "motion": "reduced"
+    }
+  }
+}

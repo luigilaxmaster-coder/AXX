@@ -61,7 +61,7 @@
   $('app-catalog-query').oninput = render; $('app-catalog-refresh').onclick = () => void run(refresh);
   A.FEATURES.push({id:'applications',family:'settings',title:'Aplicaciones y comandos',view:'settings',description:'Consulta el inventario, instrucciones y acciones por aplicación.',availability:'WINDOWS · OBSERVACIÓN POR ACCIÓN'});
   const openFeature = A.companion.openFeature.bind(A.companion);
-  A.companion.openFeature = id => { const result = openFeature(id); if (id === 'applications') { card.scrollIntoView({block:'start'}); void run(refresh); } return result; };
+  A.companion.openFeature = id => { const result = openFeature(id); if (id === 'applications') { card.scrollIntoView({block:'start'}); if (!A.designLabPreview) void run(refresh); } return result; };
   function open() { A.companion.openFeature('applications'); }
   const isOpen = raw => /^(?:abre |abrir |muestra )?(?:el )?(?:catalogo de aplicaciones|aplicaciones y comandos)$/.test(A.plain(raw));
   const send = A.companion.send.bind(A.companion);

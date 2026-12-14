@@ -87,6 +87,7 @@
     const activeMotionLocks = new Set();
     let currentProfile = PROFILES.ACTIVE;
     let recoveryActive = false;
+    let lastPressureSample = -Infinity;
     let recoveryCount = 0;
     let transitionsCount = 0;
     const listeners = new Set();
@@ -157,6 +158,11 @@
     }
 
     function checkMemoryPressure() {
+      // This path is shared by every frame, host and material. Do not walk
+      // the resource graph per query, especially during editor drags.
+      const now = nowFn();
+      if (now - lastPressureSample < 500) return recoveryActive;
+      lastPressureSample = now;
       let pressured = false;
       try {
         const mem = typeof performance !== 'undefined' ? performance.memory : null;
@@ -199,13 +205,25 @@
       return setProfile(PROFILES.IDLE, forceImmediate);
     }
 
-    function getTargetFps(quality = 'balanced', isInteractingOverride = false) {
+    // The existing quality selector and settings store own this choice.
+    // Keep "high" on disk for existing installations and Companion.
+    function getPolicy(quality = root.Axx?.app?.store?.data?.settings?.quality) {
+      if (quality === 'high') return 'ultra';
+      return quality === 'eco' ? 'eco' : 'balanced';
+    }
+
+    function getTargetFps(quality, isInteractingOverride = false) {
       const profile = evaluate();
       if (profile.pauseRender) return 0;
+      const policy = getPolicy(quality);
       if (isInteractingOverride && profile.name !== 'RECOVERY') {
-        return quality === 'eco' ? PROFILES.ACTIVE.ecoFps : PROFILES.ACTIVE.targetFps;
+        return policy === 'eco' ? PROFILES.ACTIVE.ecoFps : PROFILES.ACTIVE.targetFps;
       }
-      let fps = quality === 'eco' ? profile.ecoFps : profile.targetFps;
+      let fps = policy === 'eco' ? profile.ecoFps : profile.targetFps;
+      if (policy === 'ultra' && sceneComplexity !== 'high') {
+        if (profile.name === 'AMBIENT') fps = 60;
+        if (profile.name === 'IDLE') fps = 20;
+      }
       if (sceneComplexity === 'high' && profile.name === 'AMBIENT') {
         fps = Math.min(fps, 24);
       }
@@ -260,7 +278,8 @@
       return {
         version: '2.0',
         profile: profile.name,
-        targetFps: profile.targetFps,
+        policy: getPolicy(),
+        targetFps: getTargetFps(),
         pixelRatioCap: profile.pixelRatioCap,
         telemetryMultiplier: profile.telemetryMultiplier,
         pauseRender: profile.pauseRender,
@@ -275,10 +294,6 @@
       };
     }
 
-    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-      document.addEventListener('visibilitychange', () => evaluate(true));
-    }
-
     return {
       PROFILES,
       markInteraction,
@@ -290,6 +305,7 @@
       evaluate,
       getProfile: () => evaluate(),
       getTargetFps,
+      getPolicy,
       shouldPoll,
       registerInterval,
       clearManagedInterval,
@@ -301,5 +317,61 @@
 
   const singleton = createAdaptivePerformanceEngine();
   singleton.createEngine = createAdaptivePerformanceEngine;
+  const doc = root.document;
+  if (doc?.addEventListener) {
+    // Only the application singleton attaches browser listeners. Input in
+    // production panels can wake the renderer. A stationary hover cannot.
+    let lastInput = -Infinity;
+    const input = e => {
+      const now = performance.now();
+      if (now - lastInput < 200) return;
+      lastInput = now;
+      singleton.markInteraction(e.type);
+    };
+    for (const name of ['pointerdown', 'keydown', 'wheel']) {
+      doc.addEventListener(name, input, { passive: true, capture: true });
+    }
+    doc.addEventListener('visibilitychange', () => singleton.evaluate(true));
+
+    // Axx.app starts before this module. Pause only the resident animation
+    // loop we actually found running. Never revive a lost context or a
+    // renderer the application replaced while the window was minimized.
+    let suspended = null;
+    const sync = profile => {
+      const app = root.Axx?.app;
+      const renderer = app?.renderer;
+      if (!renderer) return;
+      if (profile.pauseRender) {
+        if (renderer.frameHandle) {
+          renderer.stop();
+          suspended = renderer;
+        }
+      } else if (suspended) {
+        const resume = suspended === renderer && !renderer.lost;
+        suspended = null;
+        if (resume) {
+          renderer.startLoop();
+          app.updateHitMap?.();
+        }
+      }
+    };
+    singleton.subscribe(sync);
+    sync(singleton.evaluate(true));
+
+    const bridge = root.Axx?.app?.bridge;
+    if (bridge?.available) {
+      // A late status result cannot override a newer visibility event.
+      let seenEvent = false;
+      bridge.listen('axx-window-visibility', visible => {
+        if (typeof visible !== 'boolean') return;
+        seenEvent = true;
+        singleton.setNativeWindowVisible(visible);
+      }).then(() => bridge.status()).then(status => {
+        if (!seenEvent && typeof status?.windowVisible === 'boolean') {
+          singleton.setNativeWindowVisible(status.windowVisible);
+        }
+      }).catch(() => singleton.evaluate(true));
+    }
+  }
   return singleton;
 });

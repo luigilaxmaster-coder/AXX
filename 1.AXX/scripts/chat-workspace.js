@@ -40,6 +40,9 @@
     view.prepend(ui);
     let active = null, listing = {conversations:[],groups:[],default_mode:'ask'}, ready = false, initialDraftEdited = false;
     let chain = Promise.resolve(), timer, busy = false, operations=[], contextRevision=0, rotating=null;
+    // Only retain a serial and the existing write promise, never a second
+    // transcript. Companion polls must wait for writes, not create new ones.
+    let editSerial = 0, queuedSerial = -1;
     const memoryScopes=new Map(),memoryContexts=new Map(),memoryEpochs=new Map(),memoryMinimum=new Map(),memoryBlocked=new Set(),memoryRuns=new Set();
     const abortMemory=()=>new DOMException('La memoria de esta conversación cambió.','AbortError');
     function validScope(ref,id){return ref&&ref.task_id===id&&Number.isSafeInteger(ref.generation)&&ref.generation>=0;}
@@ -61,6 +64,7 @@
         for(const run of memoryRuns)if(run.task_id===id)run.controller.abort();
         lib.invalidateMemory?.(id);Axx.skillLibrary?.invalidateMemory?.(id);Axx.capabilityWorkshop?.invalidateMemory?.(id);Axx.connect?.invalidateMemory?.(id);Axx.anticipation?.invalidateMemory?.(id);c.invalidateMissionAttention?.(id);
         if(active?.id!==id)return;
+        editSerial++;
         clearTimeout(timer);c.cancelRequest();c.streamElement=null;c.brain.lastRoute=null;
     }
     function applyRow(row,preserveDraft=false){
@@ -70,6 +74,7 @@
         if(changed)invalidateMemory(row.id);
         memoryScopes.set(row.id,{...row.memory_scope});memoryContexts.set(row.id,memory_context_id);
         const draft=preserveDraft?$('chat-input').value:(c.data.prefs.keepHistory?row.draft:'');
+        editSerial++;
         active={...row,memory_scope:{...row.memory_scope},memory_context_id,draft,...(preserveDraft&&draft?{draft_at:Date.now()}: {})};memoryBlocked.delete(row.id);
         c.data.messages=(c.data.prefs.keepHistory?row.messages:[]).map(m=>m.status==='pending'?{...m,status:'interrupted'}:{...m});
         c.data.draft=draft;c.data.connectConversationId=row.connect_id;c.data.sharedConversationId=row.shared_id;
@@ -86,14 +91,26 @@
         if(c.attachment?.at<=Date.now()-TTL){c.attachment=null;c.renderAttachment();}
         if(active?.draft_at<=Date.now()-TTL){$('chat-input').value='';c.data.draft='';}
     }
-    $('chat-input').addEventListener('input',()=>{if(!ready)initialDraftEdited=true;if(active)active.draft_at=Date.now();});
+    $('chat-input').addEventListener('input',()=>{editSerial++;if(!ready)initialDraftEdited=true;if(active)active.draft_at=Date.now();});
     function snapshot() { expireLocal();if(!active||memoryBlocked.has(active.id)||rotating===active.id)return null;const token=captureMemoryToken();return structuredClone({id:active.id,memory_scope:token.memory_scope,memory_context_id:token.memory_context_id,messages:c.data.prefs.keepHistory ? c.data.messages : [],attachment:c.data.prefs.keepHistory?c.attachment:null,draft:c.data.prefs.keepHistory ? $('chat-input').value : ''}); }
-    async function flush(body=snapshot()) {
+    async function flushPending(token) {
+        if (!ready || rotating === active?.id || !isMemoryTokenCurrent(token)) return false;
+        const serial = editSerial;
+        if (queuedSerial === serial) await chain;
+        else await flush();
+        return serial === editSerial && queuedSerial === serial && isMemoryTokenCurrent(token);
+    }
+    async function flush(body=snapshot(), serial=editSerial) {
         clearTimeout(timer);
         // While the server rotates this chat's context a snapshot of the old context must not be written.
         if (!ready || !body || rotating===body.id) return chain;
         const task=chain.catch(()=>{}).then(async()=>{ for(let i=0;i<Math.max(body.messages.length,1);i+=10){const current=memoryScopes.get(body.id);if(memoryBlocked.has(body.id)||current?.generation!==body.memory_scope.generation||memoryContexts.get(body.id)!==body.memory_context_id)return;await api('save',{...body,messages:body.messages.slice(i,i+10)});} }); chain=task;
-        await task;
+        queuedSerial = serial;
+        try { await task; }
+        catch (failure) {
+            if (chain === task) queuedSerial = -1;
+            throw failure;
+        }
         if(active?.id===body.id&&memoryContexts.get(body.id)===body.memory_context_id&&active.title==='Nueva conversación'&&body.messages.some(m=>m.role==='user')){const row=await api('conversations?id='+encodeURIComponent(body.id));if(active?.id===body.id&&memoryContexts.get(body.id)===body.memory_context_id&&row.memory_scope?.generation===body.memory_scope.generation&&contextId(row)===body.memory_context_id){active.title=row.title;header();await refresh();}}
     }
     c.save = function () {
@@ -102,7 +119,9 @@
         const messages=this.data.messages, draft=this.data.draft;
         this.data.messages=[]; this.data.draft='';
         try { originalSave(); } finally { this.data.messages=messages; this.data.draft=draft; }
-        const body=snapshot();clearTimeout(timer);if(body)timer=setTimeout(()=>void flush(body).catch(error),150);
+        const serial = ++editSerial, body = snapshot();
+        clearTimeout(timer);
+        if (body) timer = setTimeout(() => void flush(body, serial).catch(error), 150);
     };
     c.renderChat = function () { originalRender(); decorateMessages(); };
     function decorateMessages() {
@@ -347,7 +366,7 @@
         if(path==='/axx-api/learning/propose')body={...body,conversation_id:body?.conversation_id??active?.id};
         return request(method,path,body,memoryToken);
     };
-    Axx.chatWorkspace={get chats(){return (listing.conversations || []).map(chat=>({...chat}));},get active(){return active;},get ready(){return ready;},get busy(){return busy;},flush,select,create,refresh,refreshActiveContext,refreshMemory,captureMemoryScope,captureMemoryToken,isMemoryTokenCurrent,allowsMemoryReference,invalidateMemory,operationCard};
+    Axx.chatWorkspace={get chats(){return (listing.conversations || []).map(chat=>({...chat}));},get active(){return active;},get ready(){return ready;},get busy(){return busy;},flush,flushPending,select,create,refresh,refreshActiveContext,refreshMemory,captureMemoryScope,captureMemoryToken,isMemoryTokenCurrent,allowsMemoryReference,invalidateMemory,operationCard};
     async function init() {
         const legacy={title:'Conversación anterior',messages:c.data.prefs.keepHistory?c.data.messages:[],draft:c.data.prefs.keepHistory?c.data.draft:'',connect_id:c.data.connectConversationId,shared_id:c.data.sharedConversationId};
         const migrated=await api('migrate',{...legacy,messages:[]});

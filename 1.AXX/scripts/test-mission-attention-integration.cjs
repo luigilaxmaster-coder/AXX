@@ -188,10 +188,16 @@ async function mount() {
     try {
       if (child && !spawnFailed && child.exitCode === null) {
         child.stdin.end('{"action":"stop"}\n');
-        try { await bounded(hostExit, 5000, 'fixture shutdown'); }
-        catch { child.kill(); await bounded(hostExit, 3000, 'fixture termination'); }
+        try { await bounded(hostExit, 15000, 'fixture shutdown'); }
+        catch (error) { child.kill(); await bounded(hostExit, 3000, 'fixture termination'); throw error; }
       }
-      if (child && await bounded(hostExit, 3000, 'fixture exit status') !== 0) throw Error('Fixture exited unsuccessfully during cleanup');
+      if (child) {
+        const code = await bounded(hostExit, 3000, 'fixture exit status');
+        if (code !== 0) {
+          const kind = childErrors.match(/^[A-Za-z]+(?:Error|Exception):/gm)?.at(-1) || 'no exception type';
+          throw Error('Fixture exited unsuccessfully during cleanup (' + code + ', ' + kind + ')');
+        }
+      }
     } catch (error) { failure ||= error; }
     try {
       assert.equal(fs.realpathSync(temporary), temporary);

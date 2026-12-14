@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "status_values": ["PASS", "FAIL", "BLOCKED", "NOT_RUN"],
+  "gate_policy": "All applicable critical gates must pass with evidence. Record exclusions and justification; do not treat missing tests as passes.",
+  "required_evidence": ["surface_id", "commit", "environment", "test_id", "status", "evidence_paths", "limitations"],
+  "gates": [
+    {"id":"WIN", "critical":true,"checks":["drag", "eight_resize_regions", "focus", "no_accidental_drag", "click_through", "DPI", "monitor_recovery", "persistence"],"native_windows_required":true},
+    {"id":"SCR", "critical":true,"checks":["wheel", "trackpad", "keyboard", "thumb_drag", "nested_scroll", "chat_stream_anchor", "canvas_isolation"]},
+    {"id":"LAY", "critical":true,"checks":["small_window", "large_window", "long_text", "split_pane", "all_functions_reachable"]},
+    {"id":"MAT", "critical":true,"checks":["verified_optics_or_documented_fallback", "legibility", "no_input_interception", "dispose"]},
+    {"id":"MOT", "critical":true,"checks":["press_feedback", "interrupt", "reverse", "reduced_motion", "no_idle_loop"]},
+    {"id":"PER", "critical":true,"checks":["live_preview", "cancel", "restore", "persistence", "profile_validation", "no_secrets_export"]},
+    {"id":"ACC", "critical":true,"checks":["keyboard", "visible_focus", "accessible_names", "WCAG_AA_applicable", "text_scaling"]},
+    {"id":"GUI", "critical":true,"checks":["real_component_imports", "state_catalog", "deterministic_fixtures", "isolated_actions", "before_after"]},
+    {"id":"FUN", "critical":true,"checks":["avatar_identity", "feature_parity", "data_preserved", "companion_contract", "release_rules"]},
+    {"id":"PERF", "critical":true,"checks":["baseline_candidate_equivalent", "frame_p95", "CPU_GPU_RAM", "idle", "repeated_mount_dispose", "no_critical_regression"]}
+  ],
+  "initial_test_matrix": {"viewport_css_px": [[320,568],[390,844],[768,1024],[1024,768],[1366,768],[1920,1080],[2560,1440]], "dpi_percent": [100,125,150,175,200], "themes":["light","dark"], "motion":["normal","reduced"]},
+  "target_notes": "These are proposed test targets, not measured results. At 60 Hz target p95 frame time near or below 16.67 ms when hardware permits; record and investigate actual results. Physical hardware support requires physical evidence.",
+  "visual_rubric": {"usability":25,"adaptability":15,"materiality":15,"motion":10,"hierarchy":10,"personalization":10,"consistency":5,"accessibility":5,"performance":5},
+  "visual_target_score":90
+}

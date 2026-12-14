@@ -1,0 +1,127 @@
+{
+  "date": "2026-12-11T17:08:40.852Z",
+  "views": [
+    {
+      "name": "wide",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "small",
+      "width": 820,
+      "height": 620
+    }
+  ],
+  "entries": [
+    {
+      "viewport": "wide",
+      "surface": "base",
+      "sha256": "9876c77496adc151a70d1cb86e919384b5d83e75e422530f77fcd809c9aff97f"
+    },
+    {
+      "viewport": "wide",
+      "surface": "settings",
+      "sha256": "66f750b5a218f5b0328b83e577ad78c2705f0a464e57d577ec9587e889ecdbd1"
+    },
+    {
+      "viewport": "wide",
+      "surface": "appearance",
+      "sha256": "970abfa3b0ae83b551758c6ee9da3c490b00a3e3dfe6f3b04ac997100220e78e"
+    },
+    {
+      "viewport": "wide",
+      "surface": "chat",
+      "sha256": "3efbc61e20657c1070d698d7b73196eb2b0444358adac319ac2aa8fcc2965cbc"
+    },
+    {
+      "viewport": "wide",
+      "surface": "voices",
+      "sha256": "b26f8235b67fa32ec47b70f6be5cce6248c9d73e7fec975314ca0259d5af7257"
+    },
+    {
+      "viewport": "wide",
+      "surface": "notes",
+      "sha256": "28273488bf3d70b2e8f237a41c85f183db560789a6668208cd6ce735c1eb9be2"
+    },
+    {
+      "viewport": "wide",
+      "surface": "timer",
+      "sha256": "916993cd09dbcb49e9d8cfbc79640a3b1c908f10ea34620d86de3fc2586d541a"
+    },
+    {
+      "viewport": "wide",
+      "surface": "ai",
+      "sha256": "c4846b686f7c3afe7c7a37666decc7170e645fb4a3c6bbfa9e43e43d456fe985"
+    },
+    {
+      "viewport": "wide",
+      "surface": "magicpen",
+      "sha256": "f1cf802885967be634ef6a5da5d819823596a0d9ab138660d7b51ac94115d627"
+    },
+    {
+      "viewport": "wide",
+      "surface": "lab",
+      "sha256": "9f71995aa6cba355040324c50e0028ffd641888b532d571e545522323f93e01a"
+    },
+    {
+      "viewport": "wide",
+      "surface": "help",
+      "sha256": "7669ea2d6f450f8e614723c2d70ff1e66f09786b556b9e5cf52ea5e67cdd4108"
+    },
+    {
+      "viewport": "small",
+      "surface": "base",
+      "sha256": "0b12da7e9b3b11f6bcb093aec0dff3f37c3ae0384cb438f652db64dac2e00cc4"
+    },
+    {
+      "viewport": "small",
+      "surface": "settings",
+      "sha256": "fd3b82538a25a38c04bb67b9ea30580ac422cce287c5af14a70357bfc34497db"
+    },
+    {
+      "viewport": "small",
+      "surface": "appearance",
+      "sha256": "52cdff7c52aa6bd20ab38c78e89e0479e7955aeb23c6431a05982387eac42278"
+    },
+    {
+      "viewport": "small",
+      "surface": "chat",
+      "sha256": "6c174076fdc016c1d77920c6dbbfa124f36fe38729d58abcb77868f36a6cf41b"
+    },
+    {
+      "viewport": "small",
+      "surface": "voices",
+      "sha256": "fb15b484c8e46a4b3b02b1fbc93ab999050de676e6319f6c0e8d483646341781"
+    },
+    {
+      "viewport": "small",
+      "surface": "notes",
+      "sha256": "afc55470f3d74945e46d1b8cfb6decc1cb1715117f877b41a78c2aa23afcbd7c"
+    },
+    {
+      "viewport": "small",
+      "surface": "timer",
+      "sha256": "cf392913ea80340b57aac0b03ad9ce0daca04b5ce093e8e30612eba87e81d75c"
+    },
+    {
+      "viewport": "small",
+      "surface": "ai",
+      "sha256": "ce7d1b35979598bd3bfab0c578dfd0d484c4d6f909a49a83704d08e0ebb28126"
+    },
+    {
+      "viewport": "small",
+      "surface": "magicpen",
+      "sha256": "7c9e06d588b756f9706b3745edf6b34228250c4b62037af7c0e5937aef786e54"
+    },
+    {
+      "viewport": "small",
+      "surface": "lab",
+      "sha256": "e6261a0d6d80c8976dc4721b4174f9a73767aaadd779ea01fb2465f7b6456250"
+    },
+    {
+      "viewport": "small",
+      "surface": "help",
+      "sha256": "730ae920a56305ec2cad5e284a6be8ee00d7c4fa9cc6437a9b32d374e234371d"
+    }
+  ]
+}

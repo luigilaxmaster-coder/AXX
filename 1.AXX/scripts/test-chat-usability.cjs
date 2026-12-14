@@ -6,14 +6,23 @@ const { createRequire } = require('node:module');
 const { chromium } = createRequire(path.join(process.env.USERPROFILE, '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/package.json'))('playwright');
 (async () => {
   const server = http.createServer((req, res) => {
-    const file = req.url.startsWith('/scripts/') ? require('./test-static-assets.cjs').scriptPath(req.url) : path.join(__dirname, '../Axx.html');
-    res.setHeader('Content-Type', file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html'); res.end(fs.readFileSync(file));
+    const pathname = new URL(req.url || '/', 'http://127.0.0.1').pathname;
+    if (pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(fs.readFileSync(path.join(__dirname, '../Axx.html'))); return; }
+    try {
+      const file = require('./test-static-assets.cjs').rendererPath(req.url || '/');
+      if (fs.statSync(file).isFile()) {
+        const ext = path.extname(file).toLowerCase();
+        const type = ({ '.html':'text/html; charset=utf-8', '.js':'application/javascript; charset=utf-8', '.mjs':'application/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.json':'application/json; charset=utf-8', '.svg':'image/svg+xml' })[ext] || 'application/octet-stream';
+        res.writeHead(200, { 'Content-Type': type }); res.end(fs.readFileSync(file)); return;
+      }
+    } catch (_) {}
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Not found');
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const browser = await chromium.launch({ headless: true, executablePath: process.env.AXX_TEST_CHROMIUM });
   const passed = [], failed = [], errors = [];
   try {
-    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1040 } });
     page.setDefaultTimeout(4000);
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', e => { if(e.type()==='error') errors.push(e.text()); });

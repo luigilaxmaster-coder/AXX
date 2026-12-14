@@ -16,7 +16,11 @@ assert.equal(prefs.normalizePreferences({ expandedScalePercent: Infinity }).expa
 assert.equal(prefs.normalizePreferences({ expandedScalePercent: 40, compactWidthPx: 10 }).expandedScalePercent, 60);
 assert.equal(prefs.normalizePreferences({ compactWidthPx: 10 }).compactWidthPx, 184);
 const server = http.createServer((req, res) => {
-  const file = req.url.startsWith('/scripts/') ? require('../test-static-assets.cjs').scriptPath(req.url.split('?')[0]) : path.join(root, 'Axx.html');
+  const clean = req.url.split('?')[0];
+  let file = path.join(root, 'Axx.html');
+  if (clean.startsWith('/styles/') && /\.css$/.test(clean)) file = path.resolve(root, `.${clean}`);
+  else if (clean.startsWith('/scripts/')) file = require('../test-static-assets.cjs').scriptPath(clean);
+  if (!file.startsWith(root + path.sep) && file !== path.join(root, 'Axx.html')) { res.writeHead(403); res.end(); return; }
   if (!fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
   res.setHeader('Content-Type', file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'application/javascript' : 'text/html'); res.end(fs.readFileSync(file));
 });

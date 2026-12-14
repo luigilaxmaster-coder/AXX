@@ -1,0 +1,24 @@
+{
+  "environment": "Chromium harness; real AXX.html and Axx.notchUI DOM; deterministic native-status/layout stubs; actions not executed; DPR 1; reduced motion; not native acceptance",
+  "revision": "a3a545c",
+  "viewport": "1536x816",
+  "states": [
+    "compact",
+    "expanded-home",
+    "appearance",
+    "media"
+  ],
+  "summary": {
+    "physical": "docked",
+    "size": "expanded",
+    "content": "media",
+    "shell": {
+      "x": 548,
+      "y": 0,
+      "width": 440,
+      "height": 490
+    }
+  },
+  "page_errors": [],
+  "source_commit": "a3a545c"
+}

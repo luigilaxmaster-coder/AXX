@@ -31,3 +31,13 @@
 - Keep reusable skills and recipes separate from complete object layouts. Bind quality receipts and visual/export evidence to the exact scene revision and hash; UNKNOWN is not PASS. A valid scene or GLB alone does not establish professional quality.
 - Maintain master geometry independently from hardware-specific display LOD. Preserve IDs, references, materials, connections, history and settings during edits.
 - `MAGIC PEN — OMNI PROFESSIONAL` is the current development candidate; the earlier Universal Professional preset remains historical. Do not activate, install or publish OMNI until unseen-domain evidence, native acceptance and the user's visual approval exist.
+
+## AXX Fluid Expressive
+
+Antes de cambiar una superficie, interacción visual, material, animación o layout, leer `.agents/skills/axx-graphics-standard/SKILL.md`, `docs/design-system/GRAPHICS-STANDARD.md` y `docs/design-system/acceptance.json`. El estándar se aplica independientemente del modelo o proveedor.
+
+- Construir sobre las autoridades actuales: `Axx.prefs`, `Axx.appearance`, `Axx.interfaceTheme`, `Axx.icons`, `Axx.materials`, `Axx.motion`, `Axx.motionStudio`, `Axx.graphics`, `Axx.performance` y `Axx.contextualProfiles`. No duplicar preferencias, tokens, renderers, registros de superficies ni ejecución de acciones.
+- El Design Lab navega por `Axx.FEATURES`, presenta los `#view-*` reales, selecciona componentes del DOM y pausa acciones de producto mientras edita. No copiar simulaciones, datos ni acciones del HTML de referencia.
+- En el radial espacial, conserva el avatar, la órbita, los hit targets, las acciones y sus nombres accesibles; usa círculos tonales en reposo y una forma de rectángulo redondeado en foco/selección. En Notch, hereda las preferencias existentes y limita el reproductor flotante dentro de su panel real, manteniendo el contenido desplazable.
+- Mantener la identidad del avatar, comportamiento, datos, compatibilidad `/v1`, Companion, autoría humana y reglas de entrega existentes. Las referencias artísticas nunca autorizan cambios funcionales.
+- Comparar capturas del mismo estado y viewport; revisar accesibilidad, movimiento reducido, rendimiento, layouts pequeños y grandes. Registrar comandos, resultados, límites y rutas de evidencia. `UNKNOWN` o `BLOCKED` nunca es `PASS`; no actualizar baselines sin revisión documentada.

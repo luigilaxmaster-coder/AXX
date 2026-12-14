@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "verified_at_utc": "2026-12-12T02:59:14Z",
+  "candidate": {
+    "branch": "codex/axx-graphics-evolution",
+    "head": "e584f1f86c3a42f88bee0d7d15165bc442020fc4",
+    "worktree": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution",
+    "working_tree": "clean",
+    "prior_checkpoint_head": "f8a43a945e5611044b1a8de8f65017ed6ba47eeb"
+  },
+  "root": {
+    "branch": "codex/magic-pen-vie",
+    "head": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
+    "dirty_entry_count": 47,
+    "protected_inventory_count": 47,
+    "sha256_or_size_mismatches": 0,
+    "copied_or_modified_by_this_recovery": false
+  },
+  "installed": {
+    "display_version": "0.24.1",
+    "executable": "C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\Axx.exe",
+    "sha256": "CD1FD057260A81C82A00E137AD8616C5D72D3A58BD8ECFB336A61B833BC8D6FF",
+    "process_running": false
+  },
+  "remote": {
+    "origin": "https://github.com/luigilaxmaster-coder/AXX.git",
+    "origin_main": "bf5ea1e6971c6f32ae9e535dedddafddce1c5e2a",
+    "graphics_branch_present": false,
+    "latest_release": "0.23.19"
+  },
+  "companion": {
+    "adb_devices": 0,
+    "physical_acceptance": "NOT_RUN"
+  },
+  "decision": "Continue on the clean graphics branch. Preserve all 47 root changes without cherry-picking; they are hash-identical to the initial F0 protected inventory. No version change, build, install, push, merge, APK delivery or publication has occurred."
+}

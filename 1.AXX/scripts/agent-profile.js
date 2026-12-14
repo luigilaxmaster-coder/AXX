@@ -26,6 +26,6 @@
  $('agent-profile-form').onsubmit=async e=>{e.preventDefault();const body=Object.fromEntries(fields.map(k=>[k,$('agent-'+k).value]));body.preferred_commands=$('agent-preferred').value.split(/\s+/).filter(Boolean);try{await api('POST',body);status('Configuración guardada. Se aplicará al próximo mensaje.');}catch(e){status(e.message||String(e));}};
  $('agent-profile-clear').onclick=async()=>{if(!confirm('¿Restablecer la identidad, contexto e instrucciones del agente?'))return;try{await api('POST',{});await load();status('Perfil restablecido.');}catch(e){status(e.message||String(e));}};
  $('agent-open-commands').onclick=()=>Axx.commandLibrary.open();
- const open=Axx.companion.openFeature.bind(Axx.companion);Axx.companion.openFeature=function(id){const result=open(id);if(id==='agent')void load();if(id==='commands')void Axx.commandLibrary.search().catch(e=>Axx.commandLibrary.status(e.message));return result;};
+ const open=Axx.companion.openFeature.bind(Axx.companion);Axx.companion.openFeature=function(id){const result=open(id);if(!Axx.designLabPreview&&id==='agent')void load();if(!Axx.designLabPreview&&id==='commands')void Axx.commandLibrary.search().catch(e=>Axx.commandLibrary.status(e.message));return result;};
  const shortcut=document.createElement('button');shortcut.type='button';shortcut.className='wide-button';shortcut.textContent='Personalizar agente y sus instrucciones';shortcut.onclick=()=>Axx.companion.openFeature('agent');$('view-settings').prepend(shortcut);
 })(window.Axx);

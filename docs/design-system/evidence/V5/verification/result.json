@@ -1,0 +1,18 @@
+{
+  "material_counts_after_close": [
+    0,
+    0,
+    0
+  ],
+  "saved_style_after_restart": [
+    "18px",
+    "rgb(223, 168, 237)",
+    "50%",
+    "circle"
+  ],
+  "rejected_imports": 7,
+  "quota_failure_keeps_draft": true,
+  "errors": [],
+  "chromium": "156.0.8078.4",
+  "native": false
+}

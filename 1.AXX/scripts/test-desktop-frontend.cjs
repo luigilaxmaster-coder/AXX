@@ -33,12 +33,24 @@ assert.equal(reviewResolution.match,'sequence','The review fixture must be reach
 assert.deepEqual(reviewResolution.steps,[{command_id:'axx.desktop.list_windows',inputs:{}},{command_id:'axx.system.telemetry',inputs:{}}]);
 
 (async () => {
-  const server = http.createServer((req, res) => { if (req.url?.startsWith('/scripts/') && /\.(js|css)$/.test(req.url)) { const file=require('./test-static-assets.cjs').scriptPath(req.url); if (fs.existsSync(file)) { res.writeHead(200, { 'Content-Type': req.url.endsWith('.css')?'text/css':'application/javascript' }); res.end(fs.readFileSync(file)); return; } } res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(html); });
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url || '/', 'http://127.0.0.1').pathname;
+    if (pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(html); return; }
+    try {
+      const file = require('./test-static-assets.cjs').rendererPath(req.url || '/');
+      if (fs.statSync(file).isFile()) {
+        const ext = path.extname(file).toLowerCase();
+        const type = ({ '.html':'text/html; charset=utf-8', '.js':'application/javascript; charset=utf-8', '.mjs':'application/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.json':'application/json; charset=utf-8', '.svg':'image/svg+xml' })[ext] || 'application/octet-stream';
+        res.writeHead(200, { 'Content-Type': type }); res.end(fs.readFileSync(file)); return;
+      }
+    } catch (_) {}
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Not found');
+  });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const browser = await chromium.launch({ headless: true, executablePath: process.env.AXX_TEST_CHROMIUM || path.join(process.env.LOCALAPPDATA, 'ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-win64/chrome-headless-shell.exe') });
   const results = [];
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1040 } });
     page.setDefaultTimeout(10000);
     const errors = [];
     page.on('pageerror', e => { errors.push(e.message); if(process.env.AXX_TEST_ERROR_STACK)process.stderr.write(e.stack+'\n'); });

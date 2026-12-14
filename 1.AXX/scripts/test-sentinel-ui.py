@@ -119,7 +119,7 @@ class SentinelDesignTests(unittest.TestCase):
         page.locator('#slc-open').click()
         page.evaluate("Axx.sentinel.received({observation_id:'answer-source-23'})")
         self.assertTrue(page.locator('#slc-inspector').is_hidden())
-        page.locator('#slc-open').click();page.locator('.slc-technical summary').click()
+        page.locator('#slc-open').click();page.locator('.slc-technical:has(#slc-answer-source) > summary').click()
         self.assertEqual(page.locator('#slc-answer-source').text_content(),'answer-source-23')
 
 

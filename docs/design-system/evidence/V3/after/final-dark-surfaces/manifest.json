@@ -1,0 +1,265 @@
+{
+  "schema_version": 1,
+  "environment": "Chromium headless; local HTTP; DPR 1; reduced motion; mocked Tauri bridge exercises native code path; actions guarded by Axx.designLabPreview",
+  "viewport": "1440x900",
+  "theme": "dark",
+  "theme_applied_before_capture": true,
+  "native_webview2_acceptance": false,
+  "physical_acceptance": false,
+  "surfaces": [
+    {
+      "id": "layout11",
+      "view": "layout11",
+      "title": "Ajustar espacio",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\layout11-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "screen",
+      "view": "screen",
+      "title": "Grabar pantalla",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\screen-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "music",
+      "view": "music",
+      "title": "Música",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\music-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "organic",
+      "view": "organic",
+      "title": "Espacio orgánico",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\organic-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "dictation",
+      "view": "dictation",
+      "title": "Dictar donde escribes",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\dictation-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "reader",
+      "view": "reader",
+      "title": "Lector en voz alta",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\reader-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "voices",
+      "view": "voices",
+      "title": "Voces de Axx",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\voices-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "translation",
+      "view": "translation",
+      "title": "Traducir texto",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\translation-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "transcript",
+      "view": "transcript",
+      "title": "Conversación y subtítulos",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\transcript-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "morphui",
+      "view": "morphui",
+      "title": "Presencia y materiales",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\morphui-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "roadmap",
+      "view": "roadmap",
+      "title": "Qué funciona y qué falta",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\roadmap-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "computeruse",
+      "view": "computeruse",
+      "title": "Computer Use · Controlar PC",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\computeruse-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "magicpen",
+      "view": "magicpen",
+      "title": "Magic Pen",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\magicpen-1440x900.png",
+      "review_status": "PREVIEW_HOST_ONLY"
+    },
+    {
+      "id": "converter",
+      "view": "converter",
+      "title": "Convertidor y PDF",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\converter-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "experience",
+      "view": "experience",
+      "title": "Probar Axx",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\experience-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "stopwatch",
+      "view": "stopwatch",
+      "title": "Cronómetro con vueltas",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\stopwatch-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "textstudio",
+      "view": "textstudio",
+      "title": "Taller de texto",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\textstudio-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "images",
+      "view": "images",
+      "title": "Preparar imágenes",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\images-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "chat",
+      "view": "chat",
+      "title": "Conversación",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\chat-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "timer",
+      "view": "timer",
+      "title": "Temporizador",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\timer-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "notes",
+      "view": "notes",
+      "title": "Notas",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\notes-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "todos",
+      "view": "todos",
+      "title": "Lista de tareas",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\todos-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "calculator",
+      "view": "calculator",
+      "title": "Calculadora y unidades",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\calculator-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "files",
+      "view": "files",
+      "title": "Biblioteca y archivos",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\files-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "appearance",
+      "view": "appearance",
+      "title": "Formas y superficie",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\appearance-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "lab",
+      "view": "lab",
+      "title": "Laboratorio visual",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\lab-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "audio",
+      "view": "audio",
+      "title": "Audio reactivo",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\audio-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "sound",
+      "view": "sound",
+      "title": "Sonido y silencio",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\sound-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "ai",
+      "view": "ai",
+      "title": "Conectar IA",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\ai-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "agent",
+      "view": "agent",
+      "title": "Personalizar agente",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\agent-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "commands",
+      "view": "commands",
+      "title": "Comandos",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\commands-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "settings",
+      "view": "settings",
+      "title": "Sistema y datos",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\settings-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "inbox",
+      "view": "inbox",
+      "title": "Actividad",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\inbox-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "help",
+      "view": "help",
+      "title": "Controles y alcance",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\help-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "transfer",
+      "view": "transfer",
+      "title": "Archivos",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\transfer-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    },
+    {
+      "id": "personalize",
+      "view": "personalize",
+      "title": "Personalizar AXX",
+      "capture": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\docs\\design-system\\evidence\\V3\\after\\final-dark-surfaces\\personalize-1440x900.png",
+      "review_status": "BROWSER_CAPTURED"
+    }
+  ],
+  "page_errors": [],
+  "external_requests": []
+}

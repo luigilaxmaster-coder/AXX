@@ -1,0 +1,162 @@
+[
+  {
+    "theme": "light",
+    "accent": "#000000",
+    "selector": ".theme-choice button[aria-pressed=true]",
+    "foreground": "color(srgb 0.0552157 0.0569412 0.0672941)",
+    "background": "rgb(230, 230, 230)",
+    "ratio": 15.39930227386703
+  },
+  {
+    "theme": "light",
+    "accent": "#ffffff",
+    "selector": ".theme-choice button[aria-pressed=true]",
+    "foreground": "color(srgb 0.274824 0.276549 0.297882)",
+    "background": "rgb(240, 240, 240)",
+    "ratio": 8.173962006750644
+  },
+  {
+    "theme": "light",
+    "accent": "#7955dd",
+    "selector": ".theme-choice button[aria-pressed=true]",
+    "foreground": "color(srgb 0.320941 0.243608 0.552627)",
+    "background": "rgb(242, 238, 252)",
+    "ratio": 7.566736189790658
+  },
+  {
+    "theme": "light",
+    "accent": "#ca4040",
+    "selector": ".theme-choice button[aria-pressed=true]",
+    "foreground": "color(srgb 0.498824 0.19749 0.207843)",
+    "background": "rgb(250, 236, 236)",
+    "ratio": 7.5534755403302745
+  },
+  {
+    "theme": "light",
+    "accent": "#ded126",
+    "selector": ".theme-choice button[aria-pressed=true]",
+    "foreground": "color(srgb 0.314353 0.305098 0.150745)",
+    "background": "rgb(241, 241, 233)",
+    "ratio": 7.534802335207037
+  },
+  {
+    "theme": "light",
+    "accent": "#2864df",
+    "selector": ".theme-choice button[aria-pressed=true]",
+    "foreground": "color(srgb 0.143059 0.276549 0.55702)",
+    "background": "rgb(234, 240, 252)",
+    "ratio": 7.793942911905417
+  },
+  {
+    "theme": "light",
+    "accent": "#2864df",
+    "selector": "#control-keys button:disabled",
+    "foreground": "rgb(88, 93, 106)",
+    "background": "rgb(240, 243, 247)",
+    "ratio": 5.917069377395595
+  },
+  {
+    "theme": "light",
+    "accent": "#2864df",
+    "selector": "#control-acquire",
+    "foreground": "rgb(255, 255, 255)",
+    "background": "rgb(40, 100, 223)",
+    "ratio": 5.278192882274681
+  },
+  {
+    "theme": "light",
+    "accent": "#2864df",
+    "selector": "#control-keys button:enabled",
+    "foreground": "rgb(32, 33, 39)",
+    "background": "rgb(255, 255, 255)",
+    "ratio": 16.051922639525387
+  },
+  {
+    "theme": "light",
+    "accent": "#2864df",
+    "selector": "#control-stop",
+    "foreground": "rgb(167, 57, 49)",
+    "background": "rgb(254, 232, 228)",
+    "ratio": 5.4624937152696385
+  },
+  {
+    "theme": "dark",
+    "accent": "#000000",
+    "selector": ".theme-choice button[aria-pressed=true]",
+    "foreground": "color(srgb 0.694431 0.701804 0.718745)",
+    "background": "rgb(41, 44, 52)",
+    "ratio": 6.649799372079523
+  },
+  {
+    "theme": "dark",
+    "accent": "#ffffff",
+    "selector": ".theme-choice button[aria-pressed=true]",
+    "foreground": "color(srgb 0.968941 0.974118 0.984471)",
+    "background": "rgb(63, 66, 74)",
+    "ratio": 9.489003977395921
+  },
+  {
+    "theme": "dark",
+    "accent": "#7955dd",
+    "selector": ".theme-choice button[aria-pressed=true]",
+    "foreground": "color(srgb 0.720784 0.662275 0.920784)",
+    "background": "rgb(43, 41, 69)",
+    "ratio": 6.572279386924011
+  },
+  {
+    "theme": "dark",
+    "accent": "#ca4040",
+    "selector": ".theme-choice button[aria-pressed=true]",
+    "foreground": "color(srgb 0.865726 0.624941 0.63749)",
+    "background": "rgb(55, 38, 45)",
+    "ratio": 6.4813133866246035
+  },
+  {
+    "theme": "dark",
+    "accent": "#ded126",
+    "selector": ".theme-choice button[aria-pressed=true]",
+    "foreground": "color(srgb 0.896471 0.873098 0.507922)",
+    "background": "rgb(57, 58, 35)",
+    "ratio": 8.403199635900695
+  },
+  {
+    "theme": "dark",
+    "accent": "#2864df",
+    "selector": ".theme-choice button[aria-pressed=true]",
+    "foreground": "color(srgb 0.573647 0.688627 0.92298)",
+    "background": "rgb(31, 43, 69)",
+    "ratio": 6.45071681475877
+  },
+  {
+    "theme": "dark",
+    "accent": "#2864df",
+    "selector": "#control-keys button:disabled",
+    "foreground": "rgb(167, 176, 191)",
+    "background": "rgb(28, 34, 48)",
+    "ratio": 7.272158474784632
+  },
+  {
+    "theme": "dark",
+    "accent": "#2864df",
+    "selector": "#control-acquire",
+    "foreground": "rgb(255, 255, 255)",
+    "background": "rgb(40, 100, 223)",
+    "ratio": 5.278192882274681
+  },
+  {
+    "theme": "dark",
+    "accent": "#2864df",
+    "selector": "#control-keys button:enabled",
+    "foreground": "rgb(237, 240, 246)",
+    "background": "rgb(21, 25, 34)",
+    "ratio": 15.406312500334288
+  },
+  {
+    "theme": "dark",
+    "accent": "#2864df",
+    "selector": "#control-stop",
+    "foreground": "rgb(255, 180, 168)",
+    "background": "rgb(58, 36, 38)",
+    "ratio": 8.454690149817031
+  }
+]

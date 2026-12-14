@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "lot": "V6",
+  "surface_id": "companion",
+  "date": "2026-12-12",
+  "baseline_commit": "a39c53ad583310d8e8af4de1fcca1366464dcc05",
+  "candidate": "Working tree, SHA-256 over UTF-8 with LF in after/manifest.json",
+  "scope": [
+    "mobile/css/live-client.css",
+    "mobile/css/remote-control.css",
+    "mobile/css/transfer.css",
+    "mobile/css/widgets.css"
+  ],
+  "unchanged_authorities": [
+    "mobile/client.html",
+    "mobile/js/display.js",
+    "mobile/js/avatar-renderer.js",
+    "mobile/js/remote-control.js",
+    "mobile/js/widgets.js",
+    "mobile/companion-contract.json"
+  ],
+  "environment": {
+    "browser": "Chromium 156.0.8078.4 on Windows, Playwright",
+    "transport": "Repository Capacitor fixtures",
+    "protocol": "axx-companion-v1",
+    "renderer_sha256": "ff891ac086d496b1031f0de2dba2d8afd10d5bdf4a3f477327218440aea61f10",
+    "native": false
+  },
+  "captures": {
+    "themes": ["light", "dark"],
+    "viewports": ["320x640", "390x844"],
+    "motion": "reduce",
+    "device_pixel_ratio": 1,
+    "before": "before/manifest.json",
+    "iteration": "iteration/manifest.json",
+    "after": "after/manifest.json",
+    "paired": ["home", "chat", "preferences", "work", "widgets", "customize", "pad", "keyboard", "files"],
+    "iteration_and_after_only": ["studio", "connected"]
+  },
+  "findings": [
+    "The original widget settings sheet exceeded 320px by 17px in both themes. The home-widget theme selector now has a separate row, and grid tracks have bounded minimums.",
+    "The original remote keyboard used fixed dark foregrounds even in dark mode. Active keys and the disconnected state now use different theme roles. The final sampled dark key contrasts were 15.41 and 7.27 respectively.",
+    "The first pass altered the light-mode character-options icon color. Restored the original muted token and reserved a separate ink token for tinted fields.",
+    "The first pass reduced remote keys to 56px. The large-text regression check exposed the error. Restored the original 64px key height.",
+    "Motion Studio controls exceeded their internal grid in all four intermediate screenshots. Inputs now account for available space and the style selector occupies its own row at up to 520px. The motion canvas remains independent of the control theme.",
+    "Chat text uses the ink role on tinted messages and bubbles fit their content. Related action disclosures share corner geometry. File controls reflow, selected states reuse the saved accent, and the home keeps the original rendered avatar."
+  ],
+  "checks": [
+    {"command": "node mobile/build.mjs", "result": "PASS", "exit_code": 0},
+    {"command": "python docs/design-system/evidence/V6/capture.py after", "result": "PASS", "exit_code": 0, "captures": 44, "page_errors": 0, "horizontal_overflows_detected": 0},
+    {"command": "python -B docs/design-system/evidence/V6/check_contrast.py", "result": "PASS", "exit_code": 0, "samples": 20, "minimum_ratio": 5.27819, "report": "after/contrast.json"},
+    {"command": "node --test mobile/tests/test-lyric-motion.cjs mobile/tests/test-mission-continuity.cjs", "result": "PASS", "exit_code": 0, "tests": 2},
+    {"command": "python -m unittest mobile.tests.test_control_ui", "result": "PASS", "exit_code": 0, "tests": 17},
+    {"command": "python -m unittest mobile.tests.test_screen_contract mobile.tests.test_personalization", "result": "PASS", "exit_code": 0, "tests": 11, "layout_cases": 120, "portrait_snapshots": 12},
+    {"command": "python -m unittest mobile.tests.test_widgets_ui mobile.tests.test_transfer_ui mobile.tests.test_companion_ui mobile.tests.test_mobile3_ui mobile.tests.test_pairing_ui mobile.tests.test_mission_continuity_ui mobile.tests.test_ui mobile.tests.test_remote_voice_shortcut mobile.tests.test_file_dictation", "result": "PASS", "exit_code": 0, "tests": 61},
+    {"command": "git diff --check -- mobile/css", "result": "PASS", "exit_code": 0}
+  ],
+  "limitations": [
+    "The capture script invokes production web components with local fixture data and verifies the active theme. It does not establish native Android behavior, transport delivery or physical gesture quality.",
+    "Overflow sampling checks layout widths, not every glyph, language or operating-system font. Contrast sampling covers selected theme controls with six accents plus remote controls with the default accent.",
+    "No Android build, installation, physical pairing, app-store delivery, protected hash replacement or release approval was performed by this visual review."
+  ]
+}

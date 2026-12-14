@@ -1,0 +1,230 @@
+{
+  "schema_version": 1,
+  "branch": "codex/axx-graphics-evolution",
+  "worktree": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution",
+  "base_commit": "bf5ea1e6971c6f32ae9e535dedddafddce1c5e2a",
+  "head_commit": "cacf4c0d63cf05d57a13f688c6a6fb11a43422af",
+  "updated_at": "2026-12-13T02:57:26.003788+00:00",
+  "d1_decision": "OPTION_A_AUTHORIZED_2026-12-11",
+  "companion_gate": {
+    "status": "PASS",
+    "command": "python scripts/validate_companion.py --output build/companion-validation.json",
+    "exit_code": 0,
+    "reason": "Final input hashes verified for desktop 0.24.2 and Companion 0.2.34 / 55.",
+    "matching_success_receipt": true
+  },
+  "phases": {
+    "F0": {
+      "status": "DONE",
+      "commit": "bc0e652",
+      "evidence": "docs/design-system/evidence/F0/baseline-20261211.json"
+    },
+    "F1": {
+      "status": "DONE",
+      "commits": [
+        "7070e86",
+        "5f37215"
+      ]
+    },
+    "F2": {
+      "status": "DONE",
+      "commit": "64606d2",
+      "evidence": "docs/design-system/evidence/F2/after/manifest.json"
+    },
+    "F3": {
+      "status": "DONE",
+      "commit": "0be827b",
+      "quickliquid_version": "0.2.0"
+    },
+    "F4": {
+      "status": "DONE",
+      "commit": "4d756f3"
+    },
+    "F5": {
+      "status": "DONE",
+      "commit": "cb23079",
+      "d1_rebaselined": [
+        "1.AXX/Axx.html#inline-styles"
+      ]
+    },
+    "F6": {
+      "status": "DONE_CONTRACT_VERIFIED",
+      "note": "Android APK/physical acceptance remains separate per AGENTS.md"
+    },
+    "F7": {
+      "status": "DONE",
+      "commit": "e7550b9",
+      "design_lab": "1.AXX/design-lab.html",
+      "evidence": "docs/design-system/evidence/F7/GUI-F5-F14-20261211-172507.json"
+    },
+    "F8": {
+      "status": "SOURCE_REVIEWED",
+      "version": "0.24.2",
+      "review": "docs/design-system/evidence/F0/capability-review.md",
+      "push_verified": "cacf4c0"
+    },
+    "F9": {
+      "status": "DONE",
+      "commit": "96e42e7",
+      "module": "1.AXX/scripts/axx-prefs.js",
+      "identity_envelope_version": 2
+    },
+    "F10": {
+      "status": "DONE",
+      "commit": "96e42e7",
+      "module": "1.AXX/scripts/axx-icons.js",
+      "on_demand_pack": "1.AXX/assets/icons/lucide-pack.json"
+    },
+    "F11": {
+      "status": "DONE",
+      "commit": "96e42e7",
+      "module": "1.AXX/scripts/axx-radial-designer.js"
+    },
+    "F12": {
+      "status": "DONE",
+      "commit": "96e42e7",
+      "module": "1.AXX/scripts/axx-button-studio.js"
+    },
+    "F13": {
+      "status": "DONE",
+      "commit": "96e42e7",
+      "module": "1.AXX/scripts/axx-motion-studio.js"
+    },
+    "F14": {
+      "status": "DONE",
+      "commit": "96e42e7",
+      "module": "1.AXX/scripts/axx-contextual-profiles.js"
+    },
+    "F15": {
+      "status": "IMPLEMENTED_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE",
+      "baseline_commit": "5f16d8885b2bde058bb532b25d0059152b9232fc",
+      "gui_receipt": "docs/design-system/evidence/F7/GUI-F5-F14-20261212-023733.json",
+      "surface_inventory": "docs/design-system/execution/surface-inventory.json",
+      "qa": "docs/design-system/design-qa.md",
+      "limitations": [
+        "Historical Chromium run, superseded for edited surfaces by V4 through V7."
+      ]
+    }
+  },
+  "baseline_commit": "5f16d8885b2bde058bb532b25d0059152b9232fc",
+  "head_commit_at_review": "cacf4c0d63cf05d57a13f688c6a6fb11a43422af",
+  "working_tree": "V7_RECEIPTS",
+  "current_phase": {
+    "id": "V7",
+    "status": "INSTALLED_VERIFIED",
+    "build": "cacf4c0d63cf05d57a13f688c6a6fb11a43422af",
+    "installed": true,
+    "pr": "https://github.com/luigilaxmaster-coder/AXX/pull/10",
+    "evidence": "docs/design-system/evidence/V7/native.json"
+  },
+  "candidate_source_commit": "cacf4c0d63cf05d57a13f688c6a6fb11a43422af",
+  "windows_build": {
+    "status": "PASS",
+    "version": "0.24.2",
+    "source_commit": "cacf4c0d63cf05d57a13f688c6a6fb11a43422af",
+    "source_tree_clean": true,
+    "receipt": "build/release-0.24.2-polish/build-result.json",
+    "installer_bytes": 576082679,
+    "installer_sha256": "A44202B4EA8FB638E2AEFEABE154652CAEE83959D9E5F542C0147B18DA817914",
+    "executable_sha256": "BC0C68A7126CA8D74522020C1F9A2502EEF61072F023F8439E4D59D1E5E79A42",
+    "installed": true
+  },
+  "recovery": {
+    "status": "V0_RECOVERED",
+    "verified_at_utc": "2026-12-12T02:59:31Z",
+    "candidate_branch": "codex/axx-graphics-evolution",
+    "candidate_commit": "e584f1f86c3a42f88bee0d7d15165bc442020fc4",
+    "candidate_worktree": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution",
+    "candidate_clean": true,
+    "root_branch": "codex/magic-pen-vie",
+    "root_commit": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
+    "root_dirty_entries": 47,
+    "protected_inventory_count": 47,
+    "protected_hash_mismatches": 0,
+    "protected_inventory": "docs/design-system/evidence/F0/dirty-inventory.json",
+    "installed_version": "0.24.1",
+    "installed_executable": "C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\Axx.exe",
+    "installed_executable_sha256": "CD1FD057260A81C82A00E137AD8616C5D72D3A58BD8ECFB336A61B833BC8D6FF",
+    "github_latest_release": "0.23.19",
+    "origin_main": "bf5ea1e6971c6f32ae9e535dedddafddce1c5e2a",
+    "candidate_branch_on_origin": false,
+    "android_device_attached": false,
+    "delivery": "NOT_STARTED"
+  },
+  "d1_dirty_worktree_review": {
+    "status": "SOURCE_REVIEWED",
+    "original_head": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
+    "candidate_contains_original_head": true,
+    "original_local_entries": 47,
+    "exact_matches_in_candidate": 1,
+    "not_exact_or_absent": 46,
+    "review": "The 47 original entries are protected. Hunk review found no unique production capability missing. The backend and v1 contract are unchanged relative to origin/main at bf5ea1e.",
+    "evidence": "docs/design-system/evidence/F0/capability-review.md"
+  },
+  "v_lots": {
+    "V0": {
+      "status": "DONE_EVIDENCED",
+      "evidence": "docs/design-system/evidence/F0/recovery-20261212.json"
+    },
+    "V1": {
+      "status": "DONE_BROWSER_VERIFIED",
+      "commit": "5e63ffc",
+      "evidence": "docs/design-system/evidence/V1/review.json"
+    },
+    "V2": {
+      "status": "DONE_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE",
+      "commits": [
+        "1eec8e7",
+        "73bc794"
+      ],
+      "evidence": "docs/design-system/evidence/V2/review.json"
+    },
+    "V3": {
+      "status": "DONE_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE",
+      "candidate_commit": "a9a7ada",
+      "evidence": "docs/design-system/evidence/V3/after/final-dark-surfaces/manifest.json"
+    },
+    "V4": {
+      "status": "BROWSER_VERIFIED",
+      "commits": [
+        "0a216f5",
+        "59151af",
+        "d23207a"
+      ],
+      "evidence": [
+        "V4/settings",
+        "V4/studios",
+        "V5/verification/pen-toolbar.png"
+      ]
+    },
+    "V5": {
+      "status": "IMPLEMENTED_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE",
+      "commit": "d23207a",
+      "evidence": "docs/design-system/evidence/V5/verification",
+      "existing_phase": "F15",
+      "commits": [
+        "6de411a",
+        "39e47a8",
+        "d23207a"
+      ]
+    },
+    "V6": {
+      "status": "APK_VERIFIED",
+      "commits": [
+        "8c203bb",
+        "669e0e6"
+      ],
+      "evidence": "docs/design-system/evidence/V6/review.json",
+      "apk_sha256": "7D2A6235E5EBB28491CB9BE91B4130BE8685F26A08E7B213B47A997CFDA5B900",
+      "signer_sha256": "d1ae05895e7e8f43e8e7007028b3a27f84e802c309be13a4be04563e7c5361a8",
+      "hardware": "BLOCKED"
+    },
+    "V7": {
+      "status": "INSTALLED_VERIFIED",
+      "build": "cacf4c0d63cf05d57a13f688c6a6fb11a43422af",
+      "installed": true,
+      "pr": "https://github.com/luigilaxmaster-coder/AXX/pull/10",
+      "evidence": "docs/design-system/evidence/V7/native.json"
+    }
+  }
+}

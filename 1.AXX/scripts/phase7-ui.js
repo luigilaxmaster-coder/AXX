@@ -37,14 +37,57 @@
   function fold(target, card, fallback) {
     if (!card || card.closest('.p7-fold')) return;
     if (card.querySelectorAll('button,input,select,textarea').length < 2) return void target.append(card); // a one-button shortcut is already minimal
-    const d = make('details', 'p7-fold'), title = card.querySelector(':scope>strong,:scope>h3,:scope>legend,:scope>div>strong')?.textContent || card.textContent.trim() || fallback;
-    d.append(make('summary', '', title.trim().slice(0, 60))); d.ontoggle = relayout; target.append(d); d.append(card);
+    const d = make('details', 'p7-fold');
+    const heading = card.querySelector(':scope > summary, :scope h1, :scope h2, :scope h3, :scope h4, :scope legend, :scope > strong');
+    const title = (heading?.textContent || card.getAttribute('aria-label') || fallback || 'Integración').trim().replace(/\s+/g, ' ').slice(0, 60);
+    d.append(make('summary', '', title)); d.ontoggle = relayout; target.append(d); d.append(card);
     card.scrollIntoView = function (options) { d.open = true; const g = d.closest('details.p7-more'); if (g) g.open = true; return Element.prototype.scrollIntoView.call(this, options); };
   }
   const main = (...ids) => ids.forEach(id => $(id)?.classList.add('p7-main'));
-  const nav = (view, groups) => { const n = make('nav', 'p7-nav'); n.setAttribute('aria-label', 'Secciones');
-    for (const g of groups) { const b = make('button', '', g.dataset.short || g.querySelector('h3').textContent); b.type = 'button'; b.onclick = () => g.scrollIntoView({ block: 'start', behavior: 'smooth' }); n.append(b); }
-    view.prepend(n); };
+  const nav = (view, groups) => {
+    const n = make('nav', 'p7-nav'); n.setAttribute('aria-label', 'Secciones');
+    const entries = groups.map(g => {
+      const b = make('button', '', g.dataset.short || g.querySelector('h3').textContent);
+      b.type = 'button';
+      b.setAttribute('aria-controls', g.id);
+      b.addEventListener('click', () => {
+        setCurrent(g);
+        g.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      });
+      n.append(b); return [g, b];
+    });
+    const setCurrent = current => {
+      for (const [g, b] of entries) {
+        if (g === current) {
+          if (!b.hasAttribute('aria-current')) b.setAttribute('aria-current', 'location');
+        }
+        else b.removeAttribute('aria-current');
+      }
+    };
+    view.prepend(n);
+    // Wrapped navigation changes height with label length, zoom and user text size.
+    let frame = 0;
+    const updateCurrent = () => {
+      frame = 0;
+      const bounds = n.getBoundingClientRect();
+      if (!bounds.height) return;
+      const line = Math.max(bounds.bottom, view.getBoundingClientRect().top + n.offsetHeight) + 12;
+      let current = groups[0];
+      for (const group of groups) {
+        if (group.getBoundingClientRect().top > line) break;
+        current = group;
+      }
+      if (view.scrollTop > 0 && view.scrollHeight - view.scrollTop <= view.clientHeight + 1) current = groups.at(-1);
+      setCurrent(current);
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(updateCurrent); };
+    view.addEventListener('scroll', schedule, { passive: true });
+    new ResizeObserver(() => {
+      if (n.offsetHeight) view.style.setProperty('--p7-nav-offset', (n.offsetHeight + 8) + 'px');
+      schedule();
+    }).observe(n);
+    setCurrent(groups[0]);
+  };
 
   /* ── Sistema y datos ─────────────────────────────────────────────────────────────── */
   const S = $('view-settings'); let settingsGroups = null;
@@ -184,11 +227,55 @@
   let entry = null; const R = Axx.resident, inTabs = id => TABS.some(t => t[3] === Axx.FEATURES.find(f => f.id === id)?.view);
   if (R?.panelPositionKey) { const keyOf = R.panelPositionKey.bind(R);
     R.panelPositionKey = id => id === 'panel' && entry && inTabs(Axx.companion.dock.selected) ? 'panel:' + entry : keyOf(id); }
+  let pendingNavigation;
+  function resetTabScroll(view) {
+    // An in-flight wheel or keyboard animation can still send compositor
+    // offsets after the content has changed. Cancel only that old gesture.
+    pendingNavigation?.abort();
+    const controller = pendingNavigation = new AbortController();
+    const { signal } = controller;
+    const release = () => controller.abort();
+    const reset = () => {
+      if (view.scrollTop && tabs.parentElement === view)
+        view.scrollTo({top: 0, behavior: 'instant'});
+    };
+    reset();
+    for (const type of ['wheel','pointerdown','touchstart','keydown'])
+      window.addEventListener(type, release, {capture:true, passive:true, signal});
+    view.addEventListener('scroll', reset, {passive:true, signal});
+    const end = setTimeout(release, 400);
+    signal.addEventListener('abort', () => clearTimeout(end), {once:true});
+  }
   const go = key => { const t = TABS.find(t => t[0] === key); if (t[3] === 'personalize') tab = key;
-    Axx.companion.openFeature(t[3]); tabs.querySelector('[aria-selected=true]')?.focus(); };
+    Axx.companion.openFeature(t[3]);
+    // Interface and Motion share the same view. Never inherit a bottom offset
+    // from a longer tab or let focusing the sticky tab scroll the panel back.
+    const view = $('view-' + t[3]);
+    resetTabScroll(view);
+    const content = view.querySelector(':scope > [data-p7-section]:not([hidden]), :scope > .p7-group:not([hidden])');
+    if (content && !Axx.designLabPreview && !Axx.motion?.getReducedMotion?.() && !document.body.classList.contains('motion-reduced')) {
+      Axx.motionStudio?.playInterruptible?.(content, 'enter');
+    }
+    tabs.querySelector('[aria-selected=true]')?.focus({preventScroll: true});
+  };
   for (const [key, label, full] of TABS) { const b = make('button', '', label); b.type = 'button'; b.setAttribute('role', 'tab'); b.title = full; b.setAttribute('aria-label', full); b.dataset.p7Tab = key; b.onclick = () => go(key); tabs.append(b); }
+  // Chromium may scroll a sticky button into view on mousedown while the
+  // previous tab is still scrolling. go() owns focus with preventScroll.
+  tabs.addEventListener('mousedown', event => {
+    if (event.button === 0 && event.target.closest('[data-p7-tab]')) event.preventDefault();
+  });
   tabs.onkeydown = event => { const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]; if (!step) return; event.preventDefault();
     const i = TABS.findIndex(t => t[0] === tabs.querySelector('[aria-selected=true]')?.dataset.p7Tab); go(TABS[(i + step + TABS.length) % TABS.length][0]); };
+  tabs.addEventListener('keydown', event => {
+    const page = tabs.parentElement;
+    if (!page || event.altKey || event.ctrlKey || event.metaKey) return;
+    const step = Math.max(60, page.clientHeight - tabs.offsetHeight - 20);
+    const positions = { PageDown: page.scrollTop + step, PageUp: page.scrollTop - step,
+      Home: 0, End: page.scrollHeight };
+    if (!Object.hasOwn(positions, event.key)) return;
+    event.preventDefault();
+    page.scrollTo({top: positions[event.key], behavior: 'instant'});
+  });
   const link = (label, run) => { const b = make('button', '', label); b.type = 'button'; b.onclick = run; return b; };
   /** A control shown in two entries lives in whichever one is open; a placeholder keeps its place at home. */
   const lend = (node, slot) => { if (!node) return; const home = document.createComment('p7-home'); node.before(home); loans.push({ node, home, slot }); };
@@ -201,7 +288,7 @@
       layout.body.append(...[dock, help].filter(Boolean));
       row(layout.body, 'Recuperar posiciones', 'Devuelve el dock, las ventanas y las medidas de los paneles a su sitio.', [$('dock-position-reset'), $('reset-desktop-layout'), $('reset-layout')]);
       const move = make('div'); move.dataset.p7Section = 'motion';
-      const motion = group(move, 'motion', 'Movimiento', 'Carácter y expresividad del cuerpo. No cambia la forma.');
+      const motion = group(move, 'motion', 'Expresión del avatar', 'Ajusta la intensidad y prueba las reacciones.');
       if ($('id20-motion')) motion.body.append($('id20-motion'));
       const calm = group(move, 'calm', 'Menos movimiento', 'Para concentrarte o aligerar el equipo.');
       const presence = group(move, 'presence', 'Presencia', 'Cómo y cuándo se hace notar AXX.');
@@ -218,10 +305,16 @@
     for (const { node, home, slot } of loans) if (view === 'personalize') slot.append(node); else if (home.parentNode && node.previousSibling !== home) home.after(node);
     if (!here) return;
     const key = view === 'personalize' ? tab : TABS.find(t => t[3] === view)[0];
-    $('view-' + view).prepend(tabs);
+    const page = $('view-' + view);
+    if (page.firstElementChild !== tabs) page.prepend(tabs);
+    if (!page.hasAttribute('tabindex')) page.tabIndex = 0;
+    page.dataset.p7Page = key;
+    const recipes = P.querySelector(':scope > .axx-live-studio-card');
+    if (recipes) P.querySelector('[data-p7-section="interface"]')?.prepend(recipes);
     for (const b of tabs.children) { const on = b.dataset.p7Tab === key; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
     for (const s of P.querySelectorAll(':scope>[data-p7-section]')) s.hidden = s.dataset.p7Section !== key;
-    if ($('panel-title')) $('panel-title').textContent = 'Personalizar AXX';
+    const activeView = $('panel')?.dataset.view === view && $('view-' + view) && !$('view-' + view).hidden;
+    if (activeView && $('panel-title')) $('panel-title').textContent = 'Personalizar AXX';
   }
   if (!Axx.FEATURES.some(f => f.id === 'personalize')) Axx.FEATURES.push({ id: 'personalize', family: 'settings', title: 'Personalizar AXX', description: 'Forma, interfaz, movimiento, sonidos y personalidad del agente.', view: 'personalize', availability: 'DISPONIBLE · LOCAL' });
 

@@ -1182,7 +1182,7 @@ class Router:
         except sqlite3.Error as exc:
             raise StateError(f'Cannot persist task outcome: {exc}') from None
 
-    def _route_metadata(self, provider, response, request, attempts, attempt_budget_used):
+    def _route_metadata(self, provider, response, request, attempts, attempt_budget_used, *, stage_telemetry):
         def reported(field):
             value = response.get(field)
             return value.strip() if isinstance(value, str) and 0 < len(value.strip()) <= 200 else None
@@ -1201,7 +1201,7 @@ class Router:
                         configured_model=provider['model'], responder_model=responder_model, responder_provider=responder_provider,
                         identity=identity, profile_id=profile, attribution_id=attribution, route_id=str(uuid.uuid4()),
                         task=request.get('axx_task', 'chat'), selection_mode=mode, attempts=attempts, upstream_attempts=attempts,
-                        attempt_budget_used=attempt_budget_used)
+                        attempt_budget_used=attempt_budget_used, stage_telemetry=stage_telemetry)
         try:
             with self.db:
                 self.db.execute('INSERT INTO inference_routes VALUES(?,?,?,?,?)',
@@ -1461,8 +1461,8 @@ class Router:
                 elapsed = time.monotonic() - call_start
                 self._record(p['name'], success=True, elapsed=elapsed, status=200)
 
-                meta = self._route_metadata(p, validated_resp, request, attempts, attempt_budget_used)
-                meta['stage_telemetry'] = {
+                # record_outcome compares the complete returned receipt with its stored JSON.
+                stage_telemetry = {
                     'provider': p['name'],
                     'model': p['model'],
                     'model_load_ms': warm_info.get('model_load_ms', 0.0),
@@ -1472,7 +1472,8 @@ class Router:
                     'already_loaded': warm_info.get('already_loaded'),
                     'failure_category': None,
                 }
-                validated_resp['axx_router'] = meta
+                validated_resp['axx_router'] = self._route_metadata(
+                    p, validated_resp, request, attempts, attempt_budget_used, stage_telemetry=stage_telemetry)
                 return validated_resp
 
             except UpstreamError as err:

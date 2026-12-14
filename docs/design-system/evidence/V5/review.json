@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "lot": "V5",
+  "status": "IMPLEMENTED_BROWSER_VERIFIED_BLOCKED_ACCEPTANCE",
+  "baseline_commit": "6ce5f78",
+  "candidate_commit": "320b167",
+  "screenshots": {
+    "baseline_origin": "docs/design-system/evidence/F15/after/design-lab-1440x900.png",
+    "baseline_compact_origin": "docs/design-system/evidence/F15/after/design-lab-820x620.png",
+    "baseline_copy": ["before/design-lab-1440x900.png", "before/design-lab-820x620.png"],
+    "candidate": ["after/design-lab-overview-1440x900.png", "after/design-lab-1440x900.png", "after/design-lab-820x620.png", "after/design-lab-390x844.png"]
+  },
+  "browser_verification": {
+    "command": "python scripts/verify-fluid-v5-temp.py (temporary output-path variant of scripts/verify-graphics-evolution-f5-f14.py)",
+    "exit_code": 0,
+    "report": "GUI-V5-DESIGN-LAB-20261212-034253.json",
+    "checks": {
+      "real_production_panel_and_surface": true,
+      "registered_surfaces": 32,
+      "direct_dom_selection": true,
+      "preview_actions_inert": true,
+      "draft_cancel_and_persisted_apply": true,
+      "before_after_compare": true,
+      "panel_parent_visibility_and_position_restored": true,
+      "compact_820x620_layout": true,
+      "compact_390x844": {
+        "non_overlapping_canvas_and_inspector": true,
+        "preview_contained_in_canvas": true,
+        "registered_surfaces": 32,
+        "recipe_and_icon_library_reachable": true,
+        "compare_reachable": true,
+        "apply_and_cancel_reachable": true
+      }
+    }
+  },
+  "additional_checks": [
+    { "command": "node --check 1.AXX/scripts/design-lab.js", "result": "PASS" },
+    { "command": "python -m py_compile scripts/verify-graphics-evolution-f5-f14.py", "result": "PASS" },
+    { "command": "git diff --check", "result": "PASS" }
+  ],
+  "changes": [
+    "Compact layout separates the live AXX canvas and inspector, preserves access to existing editor controls, and keeps the preview panel inside the canvas despite native fixed-window CSS.",
+    "Inspector labels use accessible component names; stable selectors remain metadata.",
+    "Graphics Standard and permanent axx-graphics-standard skill now encode the responsive and cascade-layer rules."
+  ],
+  "limitations": [
+    "Chromium browser only; native WebView2, installed-app and DPI acceptance not run.",
+    "Per-surface independent visual rubric, full import/export/reset acceptance and protected-baseline D-1 remain incomplete.",
+    "Companion physical acceptance and release delivery have not run."
+  ]
+}

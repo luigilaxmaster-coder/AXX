@@ -1,0 +1,233 @@
+{
+  "schema_version": 1,
+  "environment": "Chromium browser screenshots, same 1440x900 viewport and reduced motion",
+  "comparison": "32 live AXX views; capture harness uses Axx.designLabPreview; Magic Pen host remains inert",
+  "surfaces": [
+    {
+      "surface": "ai",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/ai-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/ai-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "appearance",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/appearance-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/appearance-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "audio",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/audio-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/audio-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "calculator",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/calculator-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/calculator-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "chat",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/chat-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/chat-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "converter",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/converter-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/converter-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "dictation",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/dictation-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/dictation-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "experience",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/experience-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/experience-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "files",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/files-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/files-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "help",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/help-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/help-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "images",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/images-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/images-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "inbox",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/inbox-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/inbox-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "lab",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/lab-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/lab-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "layout11",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/layout11-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/layout11-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "magicpen",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/magicpen-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/magicpen-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "morphui",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/morphui-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/morphui-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "music",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/music-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/music-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "notes",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/notes-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/notes-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "organic",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/organic-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/organic-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "reader",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/reader-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/reader-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "roadmap",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/roadmap-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/roadmap-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "screen",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/screen-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/screen-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "settings",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/settings-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/settings-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "sound",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/sound-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/sound-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "stopwatch",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/stopwatch-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/stopwatch-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "textstudio",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/textstudio-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/textstudio-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "timer",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/timer-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/timer-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "todos",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/todos-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/todos-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "transcript",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/transcript-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/transcript-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "transfer",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/transfer-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/transfer-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "translation",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/translation-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/translation-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    },
+    {
+      "surface": "voices",
+      "baseline": "docs/design-system/evidence/V2/before/surfaces/voices-1440x900.png",
+      "candidate": "docs/design-system/evidence/V2/after/surfaces/voices-1440x900.png",
+      "mean_abs_rgb_delta": 0.0,
+      "changed_thumbnail_fraction_gt12": 0.0
+    }
+  ],
+  "mean_abs_rgb_delta": 0.0,
+  "contact_sheet": "docs/design-system/evidence/V2/after/before-after-contact-sheet.png"
+}

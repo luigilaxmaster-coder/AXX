@@ -1,0 +1,700 @@
+{
+  "commit": "cacf4c0d63cf05d57a13f688c6a6fb11a43422af",
+  "environment": "Windows, local WebView2 with isolated data directory and real packaged backend",
+  "checks": [
+    {
+      "hash": "bc0c68a7126ca8d74522020c1f9a2502eef61072f023f8439e4d59d1e5e79a42",
+      "result": "PASS",
+      "webview": "158.0.4370.61",
+      "ready": true,
+      "viewport": [
+        1536,
+        816,
+        1.25
+      ],
+      "resize": [
+        {
+          "edge": "n",
+          "hit": "n",
+          "before": {
+            "x": 518.7999877929688,
+            "y": 72,
+            "width": 680.0000610351562,
+            "height": 672
+          },
+          "after": {
+            "x": 519,
+            "y": 84,
+            "width": 680,
+            "height": 660
+          },
+          "changed": true
+        },
+        {
+          "edge": "s",
+          "hit": "s",
+          "before": {
+            "x": 519,
+            "y": 84,
+            "width": 680,
+            "height": 660
+          },
+          "after": {
+            "x": 519,
+            "y": 84,
+            "width": 680,
+            "height": 648
+          },
+          "changed": true
+        },
+        {
+          "edge": "w",
+          "hit": "w",
+          "before": {
+            "x": 519,
+            "y": 84,
+            "width": 680,
+            "height": 648
+          },
+          "after": {
+            "x": 531,
+            "y": 84,
+            "width": 668,
+            "height": 648
+          },
+          "changed": true
+        },
+        {
+          "edge": "e",
+          "hit": "e",
+          "before": {
+            "x": 531,
+            "y": 84,
+            "width": 668,
+            "height": 648
+          },
+          "after": {
+            "x": 531,
+            "y": 84,
+            "width": 656,
+            "height": 648
+          },
+          "changed": true
+        },
+        {
+          "edge": "ne",
+          "hit": "ne",
+          "before": {
+            "x": 531,
+            "y": 84,
+            "width": 656,
+            "height": 648
+          },
+          "after": {
+            "x": 531,
+            "y": 96,
+            "width": 644,
+            "height": 636
+          },
+          "changed": true
+        },
+        {
+          "edge": "nw",
+          "hit": "nw",
+          "before": {
+            "x": 531,
+            "y": 96,
+            "width": 644,
+            "height": 636
+          },
+          "after": {
+            "x": 543,
+            "y": 108,
+            "width": 632,
+            "height": 624
+          },
+          "changed": true
+        },
+        {
+          "edge": "se",
+          "hit": "resident-resize-handle",
+          "before": {
+            "x": 543,
+            "y": 108,
+            "width": 632,
+            "height": 624
+          },
+          "after": {
+            "x": 543,
+            "y": 108,
+            "width": 620,
+            "height": 612
+          },
+          "changed": true
+        },
+        {
+          "edge": "sw",
+          "hit": "sw",
+          "before": {
+            "x": 543,
+            "y": 108,
+            "width": 620,
+            "height": 612
+          },
+          "after": {
+            "x": 555,
+            "y": 108,
+            "width": 608,
+            "height": 600
+          },
+          "changed": true
+        }
+      ],
+      "drag": {
+        "before": {
+          "x": 555,
+          "y": 108,
+          "width": 608,
+          "height": 600
+        },
+        "after": {
+          "x": 495,
+          "y": 126,
+          "width": 608,
+          "height": 600
+        },
+        "changed": true
+      },
+      "scrolled": 340,
+      "frames": [
+        16.700000000000728,
+        16.799999999999272
+      ],
+      "exited": true,
+      "test_id": "WIN",
+      "surface_id": "panel",
+      "status": "PASS",
+      "evidence_paths": [
+        "v7-resized-1797130023224/startup.png",
+        "v7-resized-1797130023224/resized.png"
+      ],
+      "limitations": [
+        "One physical monitor at 125%. Preview controls are inert."
+      ],
+      "capture_sha256": {
+        "startup": "AE2C5FC25694163B625FB86D249DD6F4C076B37845DFD626B8A7449C100B8B08",
+        "resized": "644EC94F0DC7DEAAAB3478CD1A912A847DA96DFF9BC44B8ED71F3B3CE5B4CEF6"
+      }
+    },
+    {
+      "hash": "bc0c68a7126ca8d74522020c1f9a2502eef61072f023f8439e4d59d1e5e79a42",
+      "result": "PASS",
+      "webview": "158.0.4370.61",
+      "ready": true,
+      "viewport": [
+        1536,
+        816,
+        1.25
+      ],
+      "frames": [
+        16.699999999999818,
+        50
+      ],
+      "surfaces": 38,
+      "avatarUnchanged": true,
+      "exited": true,
+      "test_id": "GUI",
+      "surface_id": "design-lab",
+      "status": "PASS",
+      "evidence_paths": [
+        "v7-verified-1797130043233/startup.png",
+        "v7-verified-1797130043233/settings.png",
+        "v7-verified-1797130043233/dark-chat.png",
+        "v7-verified-1797130043233/dark-ai.png",
+        "v7-verified-1797130043233/dark-settings.png",
+        "v7-verified-1797130043233/dark-editor.png",
+        "v7-verified-1797130043233/dark-preview-layout11.png",
+        "v7-verified-1797130043233/dark-preview-screen.png",
+        "v7-verified-1797130043233/dark-preview-music.png",
+        "v7-verified-1797130043233/dark-preview-organic.png",
+        "v7-verified-1797130043233/dark-preview-dictation.png",
+        "v7-verified-1797130043233/dark-preview-reader.png",
+        "v7-verified-1797130043233/dark-preview-translation.png",
+        "v7-verified-1797130043233/dark-preview-transcript.png",
+        "v7-verified-1797130043233/dark-preview-computeruse.png",
+        "v7-verified-1797130043233/dark-preview-magicpen.png",
+        "v7-verified-1797130043233/dark-toolbar-selection.png",
+        "v7-verified-1797130043233/dark-preview-converter.png",
+        "v7-verified-1797130043233/dark-preview-stopwatch.png",
+        "v7-verified-1797130043233/dark-preview-textstudio.png",
+        "v7-verified-1797130043233/dark-preview-images.png",
+        "v7-verified-1797130043233/dark-preview-chat.png",
+        "v7-verified-1797130043233/dark-preview-timer.png",
+        "v7-verified-1797130043233/dark-preview-notes.png",
+        "v7-verified-1797130043233/dark-preview-todos.png",
+        "v7-verified-1797130043233/dark-preview-calculator.png",
+        "v7-verified-1797130043233/dark-preview-files.png",
+        "v7-verified-1797130043233/dark-preview-commands.png",
+        "v7-verified-1797130043233/dark-preview-acts.png",
+        "v7-verified-1797130043233/dark-preview-codestudio.png",
+        "v7-verified-1797130043233/dark-preview-transfer.png",
+        "v7-verified-1797130043233/dark-preview-voices.png",
+        "v7-verified-1797130043233/dark-preview-roadmap.png",
+        "v7-verified-1797130043233/dark-preview-sound.png",
+        "v7-verified-1797130043233/dark-preview-ai.png",
+        "v7-verified-1797130043233/dark-preview-agent.png",
+        "v7-verified-1797130043233/dark-preview-settings.png",
+        "v7-verified-1797130043233/dark-preview-inbox.png",
+        "v7-verified-1797130043233/dark-preview-help.png",
+        "v7-verified-1797130043233/dark-preview-personalize.png",
+        "v7-verified-1797130043233/dark-preview-morphui.png",
+        "v7-verified-1797130043233/dark-preview-appearance.png",
+        "v7-verified-1797130043233/dark-preview-experience.png",
+        "v7-verified-1797130043233/dark-preview-lab.png",
+        "v7-verified-1797130043233/dark-preview-audio.png",
+        "v7-verified-1797130043233/light-chat.png",
+        "v7-verified-1797130043233/light-ai.png",
+        "v7-verified-1797130043233/light-settings.png",
+        "v7-verified-1797130043233/light-editor.png",
+        "v7-verified-1797130043233/light-preview-layout11.png",
+        "v7-verified-1797130043233/light-preview-screen.png",
+        "v7-verified-1797130043233/light-preview-music.png",
+        "v7-verified-1797130043233/light-preview-organic.png",
+        "v7-verified-1797130043233/light-preview-dictation.png",
+        "v7-verified-1797130043233/light-preview-reader.png",
+        "v7-verified-1797130043233/light-preview-translation.png",
+        "v7-verified-1797130043233/light-preview-transcript.png",
+        "v7-verified-1797130043233/light-preview-computeruse.png",
+        "v7-verified-1797130043233/light-preview-magicpen.png",
+        "v7-verified-1797130043233/light-toolbar-selection.png",
+        "v7-verified-1797130043233/light-preview-converter.png",
+        "v7-verified-1797130043233/light-preview-stopwatch.png",
+        "v7-verified-1797130043233/light-preview-textstudio.png",
+        "v7-verified-1797130043233/light-preview-images.png",
+        "v7-verified-1797130043233/light-preview-chat.png",
+        "v7-verified-1797130043233/light-preview-timer.png",
+        "v7-verified-1797130043233/light-preview-notes.png",
+        "v7-verified-1797130043233/light-preview-todos.png",
+        "v7-verified-1797130043233/light-preview-calculator.png",
+        "v7-verified-1797130043233/light-preview-files.png",
+        "v7-verified-1797130043233/light-preview-commands.png",
+        "v7-verified-1797130043233/light-preview-acts.png",
+        "v7-verified-1797130043233/light-preview-codestudio.png",
+        "v7-verified-1797130043233/light-preview-transfer.png",
+        "v7-verified-1797130043233/light-preview-voices.png",
+        "v7-verified-1797130043233/light-preview-roadmap.png",
+        "v7-verified-1797130043233/light-preview-sound.png",
+        "v7-verified-1797130043233/light-preview-ai.png",
+        "v7-verified-1797130043233/light-preview-agent.png",
+        "v7-verified-1797130043233/light-preview-settings.png",
+        "v7-verified-1797130043233/light-preview-inbox.png",
+        "v7-verified-1797130043233/light-preview-help.png",
+        "v7-verified-1797130043233/light-preview-personalize.png",
+        "v7-verified-1797130043233/light-preview-morphui.png",
+        "v7-verified-1797130043233/light-preview-appearance.png",
+        "v7-verified-1797130043233/light-preview-experience.png",
+        "v7-verified-1797130043233/light-preview-lab.png",
+        "v7-verified-1797130043233/light-preview-audio.png"
+      ],
+      "limitations": [
+        "One physical monitor at 125%. Preview controls are inert."
+      ],
+      "capture_sha256": {
+        "startup": "C80C8DAD5CD1B9FB3BE4590AC6CCABCF336E849BDCCC7CBACB620A0A510254B7",
+        "settings": "EE1828BA3EAA928481C978C2856014EEB1150952D5BD18BB0035DD422A78F2E5",
+        "dark-chat": "A4DFBDC8B956F4644B11E27A89E09E0078EFFC2C8A7C2061147C396C706A772F",
+        "dark-ai": "2D422D143F567262449818A20B6F3E9356B85CB64C29442355BBA8DB19CA9737",
+        "dark-settings": "B576FA836417B592AE0772BF3D21DF8AD1528EAA5E5353AC90AE0B890853F837",
+        "dark-editor": "9290302330CB3F9CAB3777FF9B5992F2791FAD7D6156A55051DA653FDC15C23D",
+        "dark-preview-layout11": "D02BE8F45A045C3739C9C0EDDD8C7270C061828B53B870C9CE49AEBCDA2D5B94",
+        "dark-preview-screen": "340B6177D3743412230225285C84065DC7DC7CA4346383EE708C472C015AE2E6",
+        "dark-preview-music": "174792EAAAAF98717EAEC80D7986E4F801CCD2B2ABC09B3AE27F6F1102EFF63D",
+        "dark-preview-organic": "094215624D01025D2542CB21BB7078B3631095FC456CA957DFBEEF3F12FE1281",
+        "dark-preview-dictation": "4F318EF8244E9B9DFEF2D3A957CB934F48E54A19C6715CDD3D2991F6183EF3D9",
+        "dark-preview-reader": "D72B407BFCBB45875E12A4D043E59724535837AE37E6F8BC6F74788141AFEBBB",
+        "dark-preview-translation": "EAFD7DC9DA7FD39CA798FFA620DD110AA2EF2D2B755A2BE5CD098D142D5DDA5B",
+        "dark-preview-transcript": "DFE1E7611EEF60C8957B78AE6B2BFCEBE3F0C7EE8BC8E0F69D2D05892F47474F",
+        "dark-preview-computeruse": "B4CD5EDEDBF79A6E5CF0DBB208C99333586CF1007EA706D32A9929DB0A07AA90",
+        "dark-preview-magicpen": "25E14EB99E79D72D83084B8AEDC1DB7B6A2262133731CA813CEA489F1AD449DF",
+        "dark-toolbar-selection": "D258A19B18820569E9577C20810FAC1A8E4160CECF9355FC50E59C1572854BB5",
+        "dark-preview-converter": "990DDE6D93D23FBDB3E3B377D121A16FE4A6ABDD7A2AA2460EDF6EBD338AAD52",
+        "dark-preview-stopwatch": "0C66B87A95D3B850C447509C37B6C214AE9A4F0FA064A7256F19A94F0FCC6F44",
+        "dark-preview-textstudio": "DC188EA4BB994DC675F9C136325351F89B2E27915C9D93062BA2EECE0C4BEA45",
+        "dark-preview-images": "0FECB72F19FE986B43B79C1A8044817D90A9A8E9489F04A5DCEBA150CDFA80DC",
+        "dark-preview-chat": "89F3870CB946FBAECCFCE101663323151336FCE37E25F4C71E6C9BC68AFCC1BE",
+        "dark-preview-timer": "EB789C92F6494CE72F31E66D189056B181696B0C93AD2C62685ED128948A4909",
+        "dark-preview-notes": "2FD607F63097EB9C31F328126B7051F971075058B76C661EFBB74A0673838E84",
+        "dark-preview-todos": "695AC265A87C75FEEA44F82FB9B35EE5CFEAD6A3A0A95EC2D8FCBB68DD7F3091",
+        "dark-preview-calculator": "A3B434129AFC44382F100B210B8644F1822563293ECEDCB22CBADA1945B0B7DB",
+        "dark-preview-files": "9284E4BC82F8AEA9E5E55D2F13A2685538AEBB18A09FBDD203210EFC83EF3677",
+        "dark-preview-commands": "176511F906CB318947681212E8E0BE77D6663592688D1C922DCE5DB19622211F",
+        "dark-preview-acts": "CA31554014C190CCDD85D3526EC9281228292A0D9CCA6F6A2B3BDBE4313C59C6",
+        "dark-preview-codestudio": "45D6DC41A6BE2D410A7189A74283521030B4A60414EEDD3D31B07BA2921DC7B5",
+        "dark-preview-transfer": "D7E8DA81D076CBFFB8EE1CADA2E32D7E476E3B37827D27B77D01CF3BEB6A219D",
+        "dark-preview-voices": "2429544C4DDEFC691FB76E24114E5CC9883F294E91937A5CADE22C84E9E3C205",
+        "dark-preview-roadmap": "2BDB67A0AB1C9CFC242803D93BC4A5F0E17CF459C0A8A57AEA58CAA0AA6357FE",
+        "dark-preview-sound": "31C63704C056C860AEAE5D53D39619D4F44A78C5EC33E84D391788A962CFAA11",
+        "dark-preview-ai": "D45BB550F6C452268018AC71CED427E8A42A26E6DDCCDF79C6A4B06D396F79C0",
+        "dark-preview-agent": "FF45A372BC69F07519BF60FB17ED13F9009220F414F14CF1BAE10B26078C791A",
+        "dark-preview-settings": "96BA747E5C7B38516BB77DB061BD691909C92879E8DE7D69D15BA23F81E744A2",
+        "dark-preview-inbox": "F19EFD0E74CFB97F934054EE04ABB5A84EA5062ECD68C4989125AF7A03EF102E",
+        "dark-preview-help": "9994B383E28469C0DF19C415FBB30FC382A1208BA8834F419C60BC40D91C8375",
+        "dark-preview-personalize": "5B2CB92E52F9C4B7FADF8246FE30009AB935DA6FEC5B6A3798DCDBCD009FBC4F",
+        "dark-preview-morphui": "1ACBD1878EA020111C5FC8986B5B245C39F0034ED7F3D0021C2B4C4E23448628",
+        "dark-preview-appearance": "ED1EB109BEC0954247C23C46C8C6640AC66BB476A2E37017954AA5A7CCBDC223",
+        "dark-preview-experience": "A827FE935887D8B34B154684593B71F7040F1FF1C40B118FE558353877FC228A",
+        "dark-preview-lab": "0AA848A479574DEB32436178BBCEA7C5444D482D1AB082B65FC76E1C9F7366F8",
+        "dark-preview-audio": "910F39A66835A06CE582C6B2C5B85C45A89F1C4A920404B828283ACF41C34476",
+        "light-chat": "5DCB2655C348F7D531873676498D7B4FE7BAF135502D54D9DF4FA2971EFE8F80",
+        "light-ai": "8D2159E747696E1EF97775563219F829B581938F5249F708A6D295B32AD5EF09",
+        "light-settings": "F40C421326B1B3175DEE2EBAC8391336541B9E5031442E1CEB70249CB364F222",
+        "light-editor": "2EF83C555049C23005B1873DEE87739AAFFB37817D6242C0DF6D10B0AFD814CD",
+        "light-preview-layout11": "6C4B2C3E5BF72D88D9E7BFF16D47E29C8753C6C2EEBDA5841EA6504937086376",
+        "light-preview-screen": "9497F44CE92D599131449B38C083E19BAFE89600AD114B21E76CEDADBA0ED371",
+        "light-preview-music": "D5F52C52C84A9D995B325EBCFD5CAEA8602EB196CEC56F3FD34BA5A4E0655ABA",
+        "light-preview-organic": "B8059CB2EE5F96A151DE9CA9E4404C157BB02E1DDEAACABAD96F62700F1C47F7",
+        "light-preview-dictation": "98F3A73A8D0954E172624DBD94D6693FB597D6403F6DB9217B0FC2CD02CB7749",
+        "light-preview-reader": "42D4EEE83F42ED50EB44C500CEFB082E23C4A6EA56F4AFC4771B0D614659A39D",
+        "light-preview-translation": "BF2F6948AE02F0D14333F165857A18D68BEEFCB5ECDA43FB524A772EF6336EEF",
+        "light-preview-transcript": "3023C644312E620D3A081C70F96EABCF9DC11C155B1E213661D9B42598114C06",
+        "light-preview-computeruse": "148B7BD6712C25081F3ECC1530A4727F31509A1AD04E19EAA6C0EF3380E7390C",
+        "light-preview-magicpen": "17F27ED6477053C38AC348A164D56BC8C2520A266D9158335D17C73C2946C185",
+        "light-toolbar-selection": "D8B66A7B4DD23504F83AE56F23389071AD0741D1279E63E37A7E643A5D7A5D45",
+        "light-preview-converter": "2EBCD9B8A414890699FB59A08DDA47EBD50FC8A2A00F7EEAB98D9A842EF5EDCF",
+        "light-preview-stopwatch": "F9DD67D8A0C832240281465829EC804397BA92F52AC64B4740EAEFCD8DCABC83",
+        "light-preview-textstudio": "0541A68567AC31B736DD96D968F911E84306BB835B9D627FC409456323BF7775",
+        "light-preview-images": "B9A605ED60E54320769EE822A5771E64E4127D7F2C85FFA06BA60B8F95CD009B",
+        "light-preview-chat": "2DA81CB66405643DC2B4428908FED6E3BAFBB45F9DD933BD08E2FF6A2C2AF2E2",
+        "light-preview-timer": "30FBD430032264B8559C7F85956E44990DF532582239E8B739C8FDDFF8A90352",
+        "light-preview-notes": "F2E1F436FEBEC530A7AFD67228E7B55C40C004D1FAD12CB4EC2F4F63F404FB05",
+        "light-preview-todos": "E0DC54D283E1D63A3836030F2F4F34C439302D3A92975E5AE56FE3E7F4773BAF",
+        "light-preview-calculator": "B40335793B5FE12AF4779E9907E3FD2811601D73A8B1F63E7821558D010AE0A2",
+        "light-preview-files": "0F0E783EC1B4F7C852BF5E26C8007FE9E1A7730EC15CCBB955D50CE9D67590E6",
+        "light-preview-commands": "DF6A4F77B109C4F34572A50D4CB2DB9C1F8B128F9F1FD381792164679CB42E4C",
+        "light-preview-acts": "C12D257EB0FFD169CD90F52395B1B2EC5B8F93D170E9A2D5A036F171656F1946",
+        "light-preview-codestudio": "13A9E3E1C7126DC02428E870DACD0B69DD120DCF391A5B3481028CFEF2AB0BE1",
+        "light-preview-transfer": "DB1D7F37F3D03D38E6DE3FFB694BA12BA33EECA8F298CB8B900EF7D99344932E",
+        "light-preview-voices": "4E93A0FB759D98B16D5851598931A724AF14F916F017901FFCB1EF23DD0468C2",
+        "light-preview-roadmap": "840DFEBA209085ED724C9BB017D7F4E086DECE09F2672836450B2E2C5311077F",
+        "light-preview-sound": "E1BA4526E65A226B773552E6D7E0F0423011B429C13FF0BED94374669E574835",
+        "light-preview-ai": "35E0A43C8F1D92F836C60F7D5470F2EB682F8EC9B0E37C0070801827254CD239",
+        "light-preview-agent": "16A8BCCFA7721AEFEA117D2D96A6919E94C97E7F792954924D64C6ECC286B88E",
+        "light-preview-settings": "0586A81186FA8B6915931BF1B189DB37AE8B5C4C7F1B792F3BDE2BDA422B7572",
+        "light-preview-inbox": "8346DF761876DC1CB229FB581F099C8B953A93DA3C15EDB64546A3CE835C3D4D",
+        "light-preview-help": "54B4C910EAD0B46EC79FD37245C297937E809624C948349C82430FB1152D0125",
+        "light-preview-personalize": "E37E18E1193772AE7EEC18A058093EA6AEA2FF2E78544D06648059302D0BD494",
+        "light-preview-morphui": "CBCF24055E1077FBEC6A9BDF9133203C8E46ED0ADED4150AAB7DE9E5979BBB40",
+        "light-preview-appearance": "CA51CE03025EF5A40806C4D7EBA43D6C720496C85801F8D68E8D18F56305AC6A",
+        "light-preview-experience": "64C970418EFFEA1C0FB87B4AD8ABA44E8A293117083AF2EE485A2ED075BC3ECB",
+        "light-preview-lab": "2A72D2FF7FAEA79EEE294DE5F2E1632C32B7AC4F10E15F9C18677B786331FF19",
+        "light-preview-audio": "57B6465CCF800B7764BC33E01C45CA689CCF078B61DC6F4B68845CF3889F6826"
+      }
+    },
+    {
+      "hash": "bc0c68a7126ca8d74522020c1f9a2502eef61072f023f8439e4d59d1e5e79a42",
+      "result": "PASS",
+      "webview": "158.0.4370.61",
+      "ready": true,
+      "viewport": [
+        1536,
+        816,
+        1.25
+      ],
+      "draft": true,
+      "avatarUnchanged": true,
+      "exited": true,
+      "test_id": "INTERACTIONS",
+      "surface_id": "design-lab",
+      "status": "PASS",
+      "evidence_paths": [
+        "v7-gestures-1797130105049/radial.png",
+        "v7-gestures-1797130105049/data.png",
+        "v7-gestures-1797130105049/target.png",
+        "v7-gestures-1797130105049/notch.png",
+        "v7-gestures-1797130105049/draft.png"
+      ],
+      "limitations": [
+        "One physical monitor at 125%. Preview controls are inert."
+      ],
+      "capture_sha256": {
+        "radial": "E16F75E7E37F2728C8BCA3F011BEE7DA00AB905C512B1AF35D3D8459E4F2313D",
+        "data": "9ABA711BE07806D4E02479E35226E1B9B13A22ADECE0E0D77DC6551EEE6E21B7",
+        "target": "9893FA5D61B0A9872C26234D8410D763A33237EA8867AA57DBAF30528EF294F0",
+        "notch": "325EE41470630AAE91E0771F73E4387A9726B622040F2C7FEEC3CC4E65C2A229",
+        "draft": "C0FEB01D2AEB0439D966556A0A368ADF082BD7CBE233FE86036C46AD2D42C665"
+      }
+    },
+    {
+      "hash": "521813855635ba3395ebbd2848432679f9a004a27eecb32a2b11d970005d45bf",
+      "result": "PASS",
+      "webview": "158.0.4370.61",
+      "ready": true,
+      "viewport": [
+        1536,
+        816,
+        1.25
+      ],
+      "frames": [
+        16.700000000000728,
+        66.60000000000036
+      ],
+      "surfaces": 38,
+      "avatarUnchanged": true,
+      "exited": true,
+      "test_id": "INSTALLED",
+      "surface_id": "design-lab",
+      "status": "PASS",
+      "evidence_paths": [
+        "v7-installed-1797130534850/startup.png",
+        "v7-installed-1797130534850/settings.png",
+        "v7-installed-1797130534850/dark-chat.png",
+        "v7-installed-1797130534850/dark-ai.png",
+        "v7-installed-1797130534850/dark-settings.png",
+        "v7-installed-1797130534850/dark-editor.png",
+        "v7-installed-1797130534850/dark-preview-layout11.png",
+        "v7-installed-1797130534850/dark-preview-screen.png",
+        "v7-installed-1797130534850/dark-preview-music.png",
+        "v7-installed-1797130534850/dark-preview-organic.png",
+        "v7-installed-1797130534850/dark-preview-dictation.png",
+        "v7-installed-1797130534850/dark-preview-reader.png",
+        "v7-installed-1797130534850/dark-preview-translation.png",
+        "v7-installed-1797130534850/dark-preview-transcript.png",
+        "v7-installed-1797130534850/dark-preview-computeruse.png",
+        "v7-installed-1797130534850/dark-preview-magicpen.png",
+        "v7-installed-1797130534850/dark-toolbar-selection.png",
+        "v7-installed-1797130534850/dark-preview-converter.png",
+        "v7-installed-1797130534850/dark-preview-stopwatch.png",
+        "v7-installed-1797130534850/dark-preview-textstudio.png",
+        "v7-installed-1797130534850/dark-preview-images.png",
+        "v7-installed-1797130534850/dark-preview-chat.png",
+        "v7-installed-1797130534850/dark-preview-timer.png",
+        "v7-installed-1797130534850/dark-preview-notes.png",
+        "v7-installed-1797130534850/dark-preview-todos.png",
+        "v7-installed-1797130534850/dark-preview-calculator.png",
+        "v7-installed-1797130534850/dark-preview-files.png",
+        "v7-installed-1797130534850/dark-preview-commands.png",
+        "v7-installed-1797130534850/dark-preview-acts.png",
+        "v7-installed-1797130534850/dark-preview-codestudio.png",
+        "v7-installed-1797130534850/dark-preview-transfer.png",
+        "v7-installed-1797130534850/dark-preview-voices.png",
+        "v7-installed-1797130534850/dark-preview-roadmap.png",
+        "v7-installed-1797130534850/dark-preview-sound.png",
+        "v7-installed-1797130534850/dark-preview-ai.png",
+        "v7-installed-1797130534850/dark-preview-agent.png",
+        "v7-installed-1797130534850/dark-preview-settings.png",
+        "v7-installed-1797130534850/dark-preview-inbox.png",
+        "v7-installed-1797130534850/dark-preview-help.png",
+        "v7-installed-1797130534850/dark-preview-personalize.png",
+        "v7-installed-1797130534850/dark-preview-morphui.png",
+        "v7-installed-1797130534850/dark-preview-appearance.png",
+        "v7-installed-1797130534850/dark-preview-experience.png",
+        "v7-installed-1797130534850/dark-preview-lab.png",
+        "v7-installed-1797130534850/dark-preview-audio.png",
+        "v7-installed-1797130534850/light-chat.png",
+        "v7-installed-1797130534850/light-ai.png",
+        "v7-installed-1797130534850/light-settings.png",
+        "v7-installed-1797130534850/light-editor.png",
+        "v7-installed-1797130534850/light-preview-layout11.png",
+        "v7-installed-1797130534850/light-preview-screen.png",
+        "v7-installed-1797130534850/light-preview-music.png",
+        "v7-installed-1797130534850/light-preview-organic.png",
+        "v7-installed-1797130534850/light-preview-dictation.png",
+        "v7-installed-1797130534850/light-preview-reader.png",
+        "v7-installed-1797130534850/light-preview-translation.png",
+        "v7-installed-1797130534850/light-preview-transcript.png",
+        "v7-installed-1797130534850/light-preview-computeruse.png",
+        "v7-installed-1797130534850/light-preview-magicpen.png",
+        "v7-installed-1797130534850/light-toolbar-selection.png",
+        "v7-installed-1797130534850/light-preview-converter.png",
+        "v7-installed-1797130534850/light-preview-stopwatch.png",
+        "v7-installed-1797130534850/light-preview-textstudio.png",
+        "v7-installed-1797130534850/light-preview-images.png",
+        "v7-installed-1797130534850/light-preview-chat.png",
+        "v7-installed-1797130534850/light-preview-timer.png",
+        "v7-installed-1797130534850/light-preview-notes.png",
+        "v7-installed-1797130534850/light-preview-todos.png",
+        "v7-installed-1797130534850/light-preview-calculator.png",
+        "v7-installed-1797130534850/light-preview-files.png",
+        "v7-installed-1797130534850/light-preview-commands.png",
+        "v7-installed-1797130534850/light-preview-acts.png",
+        "v7-installed-1797130534850/light-preview-codestudio.png",
+        "v7-installed-1797130534850/light-preview-transfer.png",
+        "v7-installed-1797130534850/light-preview-voices.png",
+        "v7-installed-1797130534850/light-preview-roadmap.png",
+        "v7-installed-1797130534850/light-preview-sound.png",
+        "v7-installed-1797130534850/light-preview-ai.png",
+        "v7-installed-1797130534850/light-preview-agent.png",
+        "v7-installed-1797130534850/light-preview-settings.png",
+        "v7-installed-1797130534850/light-preview-inbox.png",
+        "v7-installed-1797130534850/light-preview-help.png",
+        "v7-installed-1797130534850/light-preview-personalize.png",
+        "v7-installed-1797130534850/light-preview-morphui.png",
+        "v7-installed-1797130534850/light-preview-appearance.png",
+        "v7-installed-1797130534850/light-preview-experience.png",
+        "v7-installed-1797130534850/light-preview-lab.png",
+        "v7-installed-1797130534850/light-preview-audio.png"
+      ],
+      "limitations": [
+        "One physical monitor at 125%. Preview controls are inert."
+      ],
+      "capture_sha256": {
+        "startup": "EDA45AB902E0D678CB268125B45A8A8A9BD386C7DB5594DC75DED7C1F30ED1CB",
+        "settings": "BCA14F083564924762552E405F18F876F50BEEC519C010BB77890F414AF487AB",
+        "dark-chat": "455FC9BC0F7F4DA5C3F73F4B49A888CF34D4B3A3C8B7AC9F353CA3E012C9FB5C",
+        "dark-ai": "5974C7641EB9910BB85EAF5C85388B5D86EDB647DE222E6BE7E6629CAF5DC7C2",
+        "dark-settings": "200F648FE21FFD6641E6395F8C389C5C86FB59AECDC401C522E3D6021CC9995F",
+        "dark-editor": "026055934E4D4915812123CED285F2C5975373A1039AE1B71E37A5376995C638",
+        "dark-preview-layout11": "84152914C0493C270051596B117DCF24513806FDA85974651995541A0D7B1A73",
+        "dark-preview-screen": "90BACC7C99BD0F7645CD7023B99C08F7154DB3E1D1F09FB88EAFF3143E6AE1D9",
+        "dark-preview-music": "C8F3B4FB44F9AFC582F9C5B11440B4A4DAC049DFA24AA7F10D50417B977B792C",
+        "dark-preview-organic": "2000664C8EE3F6213D9CD89E9113723694972EF89121FB5897D450F3EF802A63",
+        "dark-preview-dictation": "9A9E00352F59FE09364BDEAEA174D831F95B44B57A238F4EEDFC7BB54C628074",
+        "dark-preview-reader": "75B85F2860CCEE02FF04686E2EA63A8CE2DCAAB3864D3A8A3308DC2CBE6B8A5D",
+        "dark-preview-translation": "EAFD7DC9DA7FD39CA798FFA620DD110AA2EF2D2B755A2BE5CD098D142D5DDA5B",
+        "dark-preview-transcript": "7F56D1B427887D96C8004964E9BFF0A96E565C728A4665DB8CFEA54A644BC785",
+        "dark-preview-computeruse": "0253F7499CA6B0D54BD1FACB23C2DC479A4EE2A689D72B61186301F6370F8A9D",
+        "dark-preview-magicpen": "EBF270808EAE7CD4B69EAD04E8665B807232FA9E0B6F89F531C7C16551BEDD69",
+        "dark-toolbar-selection": "4B7FC140F42E0528A2EB464135AE63851131B56F4845D15046ECF51F50260BD5",
+        "dark-preview-converter": "990DDE6D93D23FBDB3E3B377D121A16FE4A6ABDD7A2AA2460EDF6EBD338AAD52",
+        "dark-preview-stopwatch": "EDEF888E2F9ED1F4762EFD3CD7AE4293A2CB45F29410785B99C4140EF551CCDA",
+        "dark-preview-textstudio": "DC188EA4BB994DC675F9C136325351F89B2E27915C9D93062BA2EECE0C4BEA45",
+        "dark-preview-images": "0FECB72F19FE986B43B79C1A8044817D90A9A8E9489F04A5DCEBA150CDFA80DC",
+        "dark-preview-chat": "89F3870CB946FBAECCFCE101663323151336FCE37E25F4C71E6C9BC68AFCC1BE",
+        "dark-preview-timer": "652762ADF62D32E8C8C2FB32DDB40BD874E784873F32ED5DA81FF2B788982B30",
+        "dark-preview-notes": "D33C720FAAF99836C65441391146902EC9057B9F5E531540D6DD7DAF3371E057",
+        "dark-preview-todos": "695AC265A87C75FEEA44F82FB9B35EE5CFEAD6A3A0A95EC2D8FCBB68DD7F3091",
+        "dark-preview-calculator": "A3B434129AFC44382F100B210B8644F1822563293ECEDCB22CBADA1945B0B7DB",
+        "dark-preview-files": "9284E4BC82F8AEA9E5E55D2F13A2685538AEBB18A09FBDD203210EFC83EF3677",
+        "dark-preview-commands": "176511F906CB318947681212E8E0BE77D6663592688D1C922DCE5DB19622211F",
+        "dark-preview-acts": "CA31554014C190CCDD85D3526EC9281228292A0D9CCA6F6A2B3BDBE4313C59C6",
+        "dark-preview-codestudio": "45D6DC41A6BE2D410A7189A74283521030B4A60414EEDD3D31B07BA2921DC7B5",
+        "dark-preview-transfer": "D7E8DA81D076CBFFB8EE1CADA2E32D7E476E3B37827D27B77D01CF3BEB6A219D",
+        "dark-preview-voices": "2429544C4DDEFC691FB76E24114E5CC9883F294E91937A5CADE22C84E9E3C205",
+        "dark-preview-roadmap": "2BDB67A0AB1C9CFC242803D93BC4A5F0E17CF459C0A8A57AEA58CAA0AA6357FE",
+        "dark-preview-sound": "21A87FCE1990484E6A7A64ED1675B360BA04EEA939DB633A5A6139AE32CA5465",
+        "dark-preview-ai": "BFE75F2BA03204E8EA768764C8ECC0DB19BFEEC1181E7B1406CDE0F32EBD2CD8",
+        "dark-preview-agent": "FF45A372BC69F07519BF60FB17ED13F9009220F414F14CF1BAE10B26078C791A",
+        "dark-preview-settings": "55A3DF5AEA6DF0111B0CE7206AD0F6D4EDF24BF8CAD78234DF989411C6B792C2",
+        "dark-preview-inbox": "9CE6FA4984A94B2EF2B34F141E4FA1647021B24AD77092BB6A0F1861CDAB548D",
+        "dark-preview-help": "7E409D9851D47E1BBE1C2F3D1A3277C3A52001062FCCEF5CD09454B8C461706B",
+        "dark-preview-personalize": "674BCFB4A6716B6CD8E72E379B7C510F3E999A92C0A4634E957D43C300DB12E0",
+        "dark-preview-morphui": "1ACBD1878EA020111C5FC8986B5B245C39F0034ED7F3D0021C2B4C4E23448628",
+        "dark-preview-appearance": "4FBF84C3E43D3537FDDB8A4498DDE98C3FDF9017C07F21A9020635E9CFED6CDD",
+        "dark-preview-experience": "A827FE935887D8B34B154684593B71F7040F1FF1C40B118FE558353877FC228A",
+        "dark-preview-lab": "355881BDCCACA9E582DB9A0260DC8C085457BB9BA4CC25C16ABF661068109AE3",
+        "dark-preview-audio": "910F39A66835A06CE582C6B2C5B85C45A89F1C4A920404B828283ACF41C34476",
+        "light-chat": "23C0E79EA1F36311C3EBB0B6F2BFFEE5EC737BA00E05074D12CA073BFA36D252",
+        "light-ai": "8EE20E06D1856EB95EDF5EE36291F740DEF5FD290BC2DDD671F8560194E6CA60",
+        "light-settings": "101A5CA8E34060BAB5E99C8BCC638A5C6F160BE4AB269644400F1695129CE75B",
+        "light-editor": "2EF83C555049C23005B1873DEE87739AAFFB37817D6242C0DF6D10B0AFD814CD",
+        "light-preview-layout11": "6C4B2C3E5BF72D88D9E7BFF16D47E29C8753C6C2EEBDA5841EA6504937086376",
+        "light-preview-screen": "9497F44CE92D599131449B38C083E19BAFE89600AD114B21E76CEDADBA0ED371",
+        "light-preview-music": "D5F52C52C84A9D995B325EBCFD5CAEA8602EB196CEC56F3FD34BA5A4E0655ABA",
+        "light-preview-organic": "B8059CB2EE5F96A151DE9CA9E4404C157BB02E1DDEAACABAD96F62700F1C47F7",
+        "light-preview-dictation": "C1184AD81F2BB1355055C88B43E000B3A4D294E1BAA200ADAAFC38EB9ECCDAE2",
+        "light-preview-reader": "42D4EEE83F42ED50EB44C500CEFB082E23C4A6EA56F4AFC4771B0D614659A39D",
+        "light-preview-translation": "BF2F6948AE02F0D14333F165857A18D68BEEFCB5ECDA43FB524A772EF6336EEF",
+        "light-preview-transcript": "62F72C19F9F6502E60234332E0E34C86B7BFF87269F2DB25F420A735AC918660",
+        "light-preview-computeruse": "148B7BD6712C25081F3ECC1530A4727F31509A1AD04E19EAA6C0EF3380E7390C",
+        "light-preview-magicpen": "17F27ED6477053C38AC348A164D56BC8C2520A266D9158335D17C73C2946C185",
+        "light-toolbar-selection": "F9CE8A96EB49F7B839D76D2B34453AAC1FF52FBD505625471B6095FFB76D2BEC",
+        "light-preview-converter": "9AA8924AD643B9370C8FEB39A749FE36027FA90721311FD998978BBCEF2FE839",
+        "light-preview-stopwatch": "F9DD67D8A0C832240281465829EC804397BA92F52AC64B4740EAEFCD8DCABC83",
+        "light-preview-textstudio": "0541A68567AC31B736DD96D968F911E84306BB835B9D627FC409456323BF7775",
+        "light-preview-images": "6453971312D7A5D5698F68FBE829FD199E7E4ABE7A2DD00F89DA8F2F0585347C",
+        "light-preview-chat": "2DA81CB66405643DC2B4428908FED6E3BAFBB45F9DD933BD08E2FF6A2C2AF2E2",
+        "light-preview-timer": "30FBD430032264B8559C7F85956E44990DF532582239E8B739C8FDDFF8A90352",
+        "light-preview-notes": "4F0F8FEDE50C164A1CE0546E01908E83692DDC2E9BD5FD3C6C26E1C8965FEADE",
+        "light-preview-todos": "E0DC54D283E1D63A3836030F2F4F34C439302D3A92975E5AE56FE3E7F4773BAF",
+        "light-preview-calculator": "B40335793B5FE12AF4779E9907E3FD2811601D73A8B1F63E7821558D010AE0A2",
+        "light-preview-files": "0F0E783EC1B4F7C852BF5E26C8007FE9E1A7730EC15CCBB955D50CE9D67590E6",
+        "light-preview-commands": "56659EE27CEA77CF778940832FCD2FDF000BC62367A12D5CDECC4094D6D13B89",
+        "light-preview-acts": "7F4CEFC92FC3F2CB63F7D6154739E6F2B00DE1C6E451F4CB838B41E1CFDCFE6C",
+        "light-preview-codestudio": "834CC21A77D9794468932459EEF3B12B00808D1865605F4AC58BF42085130BA6",
+        "light-preview-transfer": "DB1D7F37F3D03D38E6DE3FFB694BA12BA33EECA8F298CB8B900EF7D99344932E",
+        "light-preview-voices": "4E93A0FB759D98B16D5851598931A724AF14F916F017901FFCB1EF23DD0468C2",
+        "light-preview-roadmap": "840DFEBA209085ED724C9BB017D7F4E086DECE09F2672836450B2E2C5311077F",
+        "light-preview-sound": "E1BA4526E65A226B773552E6D7E0F0423011B429C13FF0BED94374669E574835",
+        "light-preview-ai": "35E0A43C8F1D92F836C60F7D5470F2EB682F8EC9B0E37C0070801827254CD239",
+        "light-preview-agent": "16A8BCCFA7721AEFEA117D2D96A6919E94C97E7F792954924D64C6ECC286B88E",
+        "light-preview-settings": "0586A81186FA8B6915931BF1B189DB37AE8B5C4C7F1B792F3BDE2BDA422B7572",
+        "light-preview-inbox": "8346DF761876DC1CB229FB581F099C8B953A93DA3C15EDB64546A3CE835C3D4D",
+        "light-preview-help": "54B4C910EAD0B46EC79FD37245C297937E809624C948349C82430FB1152D0125",
+        "light-preview-personalize": "D09079B22A72DD8670C995A4C97086548BE0EED148DD859DB508C9F7AB5CFD62",
+        "light-preview-morphui": "CBCF24055E1077FBEC6A9BDF9133203C8E46ED0ADED4150AAB7DE9E5979BBB40",
+        "light-preview-appearance": "371D1A2C5B44942109D4FD5C1D565B6CD57047911DAF4EB85069B3B4B6AAD48A",
+        "light-preview-experience": "64C970418EFFEA1C0FB87B4AD8ABA44E8A293117083AF2EE485A2ED075BC3ECB",
+        "light-preview-lab": "2A72D2FF7FAEA79EEE294DE5F2E1632C32B7AC4F10E15F9C18677B786331FF19",
+        "light-preview-audio": "57B6465CCF800B7764BC33E01C45CA689CCF078B61DC6F4B68845CF3889F6826"
+      }
+    }
+  ],
+  "installation": {
+    "version": "0.24.2",
+    "release_exe_sha256": "BC0C68A7126CA8D74522020C1F9A2502EEF61072F023F8439E4D59D1E5E79A42",
+    "bundle_marker": "Tauri UNK -> NSS; exactly three bytes",
+    "exe_sha256": "521813855635BA3395EBBD2848432679F9A004A27EECB32A2B11D970005D45BF",
+    "installer_sha256": "A44202B4EA8FB638E2AEFEABE154652CAEE83959D9E5F542C0147B18DA817914",
+    "result": "INSTALLED_RUNTIME_STARTED"
+  },
+  "timing_ms": {
+    "0.24.1": {
+      "n": 300,
+      "p50": 16.7,
+      "p95": 33.4,
+      "over25": 71,
+      "idle": {
+        "seconds": 10,
+        "cpu_percent": 12.08,
+        "rss_mb": [
+          1052.6,
+          901
+        ],
+        "gpu_3d_percent": 7
+      },
+      "short_99_frames": [
+        {
+          "p50": 16.7,
+          "p95": 33.2
+        },
+        {
+          "p50": 33.3,
+          "p95": 50.1
+        },
+        {
+          "p50": 33.2,
+          "p95": 50.1
+        }
+      ]
+    },
+    "0.24.2": {
+      "n": 300,
+      "p50": 16.7,
+      "p95": 49.9,
+      "over25": 73,
+      "idle": {
+        "seconds": 10,
+        "cpu_percent": 12.97,
+        "rss_mb": [
+          1037.5,
+          896.9
+        ],
+        "gpu_3d_percent": 4
+      },
+      "short_99_frames": [
+        {
+          "p50": 16.7,
+          "p95": 50
+        },
+        {
+          "p50": 33.2,
+          "p95": 66.6
+        },
+        {
+          "p50": 16.7,
+          "p95": 50
+        }
+      ]
+    }
+  }
+}

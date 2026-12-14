@@ -4,7 +4,17 @@ const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),
 const {chromium} = require('playwright');
 (async()=>{
  const out=path.resolve(__dirname,'../../build/magic-pen-desktop');fs.mkdirSync(out,{recursive:true});
- const server=http.createServer((req,res)=>{const f=req.url.startsWith('/scripts/')?require('./test-static-assets.cjs').scriptPath(req.url):path.join(__dirname,'../Axx.html');res.setHeader('Content-Type',f.endsWith('.js')?'application/javascript':f.endsWith('.css')?'text/css':'text/html');res.end(fs.readFileSync(f));});await new Promise(r=>server.listen(0,'127.0.0.1',r));server.unref();
+ const {rendererPath}=require('./test-static-assets.cjs');
+ const server=http.createServer((req,res)=>{
+   let file;
+   try {file=req.url==='/'?path.join(__dirname,'../Axx.html'):rendererPath(req.url);}
+   catch {res.writeHead(400);res.end();return;}
+   if(!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);res.end();return;}
+   const type={'.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.woff2':'font/woff2'};
+   res.setHeader('Content-Type',type[path.extname(file)]||'application/octet-stream');
+   res.end(fs.readFileSync(file));
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));server.unref();
  const browser=await chromium.launch({headless:true,executablePath:process.env.AXX_TEST_CHROMIUM});
  const passed=[];
  try{
@@ -119,7 +129,28 @@ const {chromium} = require('playwright');
   const bubbleBounds=await page.locator('#mp-widget').boundingBox(),stageBounds=await page.locator('#stage').boundingBox(),bubbleState=await page.evaluate(()=>({summaryMode:Axx.magicPen.summaryBubbleMode,side:document.getElementById('mp-widget').dataset.bubbleSide,left:document.getElementById('mp-widget').style.left,top:document.getElementById('mp-widget').style.top}));assert(bubbleBounds&&stageBounds,'The avatar stage and summary bubble must be measurable');const bodySize=Math.min(stageBounds.width,stageBounds.height)*.58,body={left:stageBounds.x+(stageBounds.width-bodySize)/2,right:stageBounds.x+(stageBounds.width+bodySize)/2,top:stageBounds.y+(stageBounds.height-bodySize)/2,bottom:stageBounds.y+(stageBounds.height+bodySize)/2},bodyGaps=[Math.abs(bubbleBounds.x-(body.right+4)),Math.abs(bubbleBounds.x+bubbleBounds.width-(body.left-4)),Math.abs(bubbleBounds.y-(body.bottom+4)),Math.abs(bubbleBounds.y+bubbleBounds.height-(body.top-4))];assert(Math.min(...bodyGaps)<2,'The bubble tail must stay within 2px of the avatar silhouette anchor: '+JSON.stringify({bubbleBounds,stageBounds,bodyGaps,bubbleState}));
   assert.equal(await page.locator('.mp-head-copy strong').innerText(),'Magic Pen');
   const bubbleStyle=await page.evaluate(()=>{const widget=document.getElementById('mp-widget'),summary=document.getElementById('mp-summary-text'),style=getComputedStyle(summary),widgetStyle=getComputedStyle(widget);return {buttonColor:getComputedStyle(document.getElementById('mp-summary-expand')).color,blur:widgetStyle.backdropFilter,radius:parseFloat(widgetStyle.borderTopLeftRadius),width:widget.getBoundingClientRect().width,tailX:widgetStyle.getPropertyValue('--mp-tail-x'),tailY:widgetStyle.getPropertyValue('--mp-tail-y'),fontSize:style.fontSize,fontWeight:style.fontWeight,lineHeight:style.lineHeight};});assert.equal(bubbleStyle.buttonColor,'rgb(255, 255, 255)','The primary action label must remain high contrast');assert.match(bubbleStyle.blur,/blur\(/,'The avatar callout must keep its frosted-glass material');assert(bubbleStyle.radius>=24,'The callout needs a soft system-like silhouette');assert(bubbleStyle.width<=348,'The quick summary should read as a compact callout, not a panel');assert.equal(bubbleStyle.tailX,bubbleState.side==='left'?'0%':bubbleState.side==='right'?'100%':'50%','The accent glow should follow the avatar-facing callout tail');assert.equal(bubbleStyle.tailY,bubbleState.side==='top'?'0%':bubbleState.side==='bottom'?'100%':'50%');assert.equal(bubbleStyle.fontSize,'17px');assert.equal(bubbleStyle.fontWeight,'450','The summary should use calm reading weight instead of heavy display weight');assert.equal(bubbleStyle.lineHeight,'24.65px');
-  for(const theme of ['light','dark']){await page.evaluate(t=>document.body.dataset.uiTheme=t,theme);await page.waitForFunction(t=>getComputedStyle(document.getElementById('mp-summary-expand')).backgroundColor===(t==='dark'?'rgb(0, 108, 219)':'rgb(0, 100, 207)'),theme);const action=await page.locator('#mp-summary-expand').evaluate(e=>({color:getComputedStyle(e).color,background:getComputedStyle(e).backgroundColor}));assert.deepEqual(action,{color:'rgb(255, 255, 255)',background:theme==='dark'?'rgb(0, 108, 219)':'rgb(0, 100, 207)'},'The primary action needs readable theme-aware contrast');await page.locator('#mp-widget').screenshot({path:path.join(out,'summary-bubble-'+theme+'.png')});await page.screenshot({path:path.join(out,'summary-overlay-'+theme+'.png')});}
+  async function summaryFill(theme){
+   await page.evaluate(t=>Axx.interfaceTheme.apply(t),theme);
+   await page.waitForFunction(t=>{
+    const style=getComputedStyle(document.getElementById('mp-summary-expand'));
+    const fill=style.getPropertyValue('--accent-fill').trim();
+    if(document.body.dataset.uiTheme!==t||!/^#[0-9a-f]{6}$/i.test(fill))return false;
+    const rgb=fill.slice(1).match(/../g).map(v=>parseInt(v,16));
+    return style.backgroundColor==='rgb('+rgb.join(', ')+')';
+   },theme);
+   const action=await page.locator('#mp-summary-expand').evaluate(e=>({color:getComputedStyle(e).color,background:getComputedStyle(e).backgroundColor}));
+   assert.equal(action.color,'rgb(255, 255, 255)');
+   const [r,g,b]=action.background.match(/[0-9]+/g).map(v=>{const x=Number(v)/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;});
+   assert(1.05/(.2126*r+.7152*g+.0722*b+.05)>=4.5,'Primary action text must meet AA in '+theme);
+   return action.background;
+  }
+  const fills=new Set();
+  for(const theme of ['light','dark']){
+   fills.add(await summaryFill(theme));
+   await page.locator('#mp-widget').screenshot({path:path.join(out,'summary-bubble-'+theme+'.png')});
+   await page.screenshot({path:path.join(out,'summary-overlay-'+theme+'.png')});
+  }
+  assert.equal(fills.size,2,'Primary action follows both theme variants');
   assert.deepEqual(await page.evaluate(()=>readBacks),['La zona contiene un rectángulo azul claramente visible.'],'Enabled readback preference should speak only the short summary');
   await page.evaluate(()=>Axx.companion.data.prefs.voiceRead=false);await page.click('#mp-summary-listen');assert.equal(await page.evaluate(()=>readBacks.length),2,'The bubble speaker button should read the summary on demand');
   await page.evaluate(()=>{const r=Axx.symbiosis?.reader;window.priorReaderState=r?.state;if(r)r.state='speaking';});await page.click('#mp-summary-listen');assert.match(await page.locator('#mp-summary-voice-status').innerText(),/usando la voz o el micrófono/);assert.equal(await page.evaluate(()=>readBacks.length),2,'Readback must not interrupt an active voice session');
@@ -360,7 +391,9 @@ const {chromium} = require('playwright');
   assert.deepEqual(await page.evaluate(()=>['mp-more-panel','mp-widget','mp-summary-spinner'].map(id=>getComputedStyle(document.getElementById(id)).animationName)),['none','none','none'],'Reduced motion disables menu, bubble and spinner animation');
   assert.equal(await page.locator('#mp-more-toggle').evaluate(e=>getComputedStyle(e).transitionDuration),'0s','Reduced motion also disables summary transitions');
   await page.evaluate(()=>Axx.magicPen.showSummaryBubble('Resumen: Contraste y movimiento reducido verificados.'));
-  for(const theme of ['light','dark']){await page.evaluate(t=>document.body.dataset.uiTheme=t,theme);const action=await page.locator('#mp-summary-expand').evaluate(e=>({color:getComputedStyle(e).color,background:getComputedStyle(e).backgroundColor}));assert.deepEqual(action,{color:'rgb(255, 255, 255)',background:theme==='dark'?'rgb(0, 108, 219)':'rgb(0, 100, 207)'},'Reduced motion retains the existing theme-aware summary contrast');const primary=await page.locator('#mp-toolbar [data-mp-tool="pen"]').evaluate(e=>{const style=getComputedStyle(e),ctx=document.createElement('canvas').getContext('2d'),luminance=color=>{ctx.fillStyle=color;ctx.fillRect(0,0,1,1);const rgb=[...ctx.getImageData(0,0,1,1).data].slice(0,3).map(n=>{n/=255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4;});return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;},a=luminance(style.color),b=luminance(style.backgroundColor);return {pressed:e.getAttribute('aria-pressed'),contrast:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};});assert.equal(primary.pressed,'true','The primary drawing tool reflects the selected ink family');assert(primary.contrast>=4.5,theme+' selected tool text needs 4.5:1 contrast: '+primary.contrast);assert.equal(await page.locator('#mp-summary-expand').evaluate(e=>getComputedStyle(e).transitionDuration),'0s','Reduced motion disables action transitions');await page.screenshot({path:path.join(out,'reduced-motion-'+theme+'.png')});}
+  for(const theme of ['light','dark']){
+   assert(fills.has(await summaryFill(theme)),'Reduced motion retains the theme-aware summary contrast');
+   const primary=await page.locator('#mp-toolbar [data-mp-tool="pen"]').evaluate(e=>{const style=getComputedStyle(e),ctx=document.createElement('canvas').getContext('2d'),luminance=color=>{ctx.fillStyle=color;ctx.fillRect(0,0,1,1);const rgb=[...ctx.getImageData(0,0,1,1).data].slice(0,3).map(n=>{n/=255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4;});return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;},a=luminance(style.color),b=luminance(style.backgroundColor);return {pressed:e.getAttribute('aria-pressed'),contrast:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};});assert.equal(primary.pressed,'true','The primary drawing tool reflects the selected ink family');assert(primary.contrast>=4.5,theme+' selected tool text needs 4.5:1 contrast: '+primary.contrast);assert.equal(await page.locator('#mp-summary-expand').evaluate(e=>getComputedStyle(e).transitionDuration),'0s','Reduced motion disables action transitions');await page.screenshot({path:path.join(out,'reduced-motion-'+theme+'.png')});}
   await options(false);await page.setViewportSize({width:1280,height:900});await page.emulateMedia({reducedMotion:'no-preference'});
   passed.push('desktop and narrow popup bounds, no horizontal overflow, reduced motion and unchanged light/dark action contrast');
   await page.evaluate(()=>Axx.magicPen.live=false);await page.locator('[data-mp-tool="rect"]').click();await page.waitForFunction(()=>!!Axx.magicPen.doc&&!Axx.magicPen.working);

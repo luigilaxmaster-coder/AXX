@@ -55,7 +55,9 @@
             const messages=c.data.prefs.keepHistory?c.data.messages.filter(m=>['user','assistant','system'].includes(m.role) && m.status!=='pending' && typeof m.text==='string' && m.at>Date.now()-90*86400000).slice(-200):[];
             const inference={provider:c.data.prefs.provider||'', provider_name:c.data.prefs.apiConnection||'', model:c.data.prefs.model||'', selection_mode:c.data.prefs.selection_mode||'manual', chat_tools:!!c.chatToolsEnabled?.()};
             const body=structuredClone({conversation_id,messages,inference,appearance:appearance(),share_history:!!c.data.prefs.keepHistory,memory_scope:{...token.memory_scope},memory_context_id:token.memory_context_id});
-            await Axx.chatWorkspace.flush();
+            if (Axx.chatWorkspace.flushPending) {
+                if (!await Axx.chatWorkspace.flushPending(token)) return;
+            } else await Axx.chatWorkspace.flush();
             if(c.data.sharedConversationId!==conversation_id||!Axx.chatWorkspace.isMemoryTokenCurrent(token))return;
             const result=await api('POST','messages',body);
             if(c.data.sharedConversationId!==conversation_id||!Axx.chatWorkspace.isMemoryTokenCurrent(token))return;

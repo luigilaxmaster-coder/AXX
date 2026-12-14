@@ -127,7 +127,8 @@ def chat_dependencies(db, owner, generation):
             continue
         condition = ' AND memory_generation=? AND requires_review=0' if table == 'chat_messages' else ''
         params = (owner,generation) if table == 'chat_messages' else (owner,)
-        for item in db.execute('SELECT memory_dependencies FROM ' + table + ' WHERE conversation_id=? AND invalidated=0' + condition, params).fetchall():
+        for item in db.execute('SELECT memory_dependencies FROM ' + table +
+                               " WHERE conversation_id=? AND invalidated=0 AND memory_dependencies<>'[]'" + condition, params):
             references.extend(json.loads(item[0]))
     if 'chat_links' in tables and 'source_generation' in {item[1] for item in db.execute('PRAGMA table_info(chat_links)')}:
         references.extend({'task_id':item[0], 'generation':item[1]} for item in db.execute('SELECT source_id,source_generation FROM chat_links WHERE conversation_id=?', (owner,)).fetchall())
@@ -141,7 +142,9 @@ def chat_dependencies(db, owner, generation):
                 for peer in db.execute('SELECT id FROM chat_conversations WHERE group_id=?', (group,)).fetchall():
                     references.append(snapshot(db,peer[0]))
     if 'shared_messages' in tables and 'memory_dependencies' in {item[1] for item in db.execute('PRAGMA table_info(shared_messages)')}:
-        for item in db.execute('SELECT memory_dependencies FROM shared_messages WHERE memory_task_id=? AND memory_generation=? AND invalidated=0 AND requires_review=0', (owner,generation)).fetchall():
+        for item in db.execute("SELECT memory_dependencies FROM shared_messages WHERE memory_task_id=? "
+                               "AND memory_generation=? AND invalidated=0 AND requires_review=0 AND memory_dependencies<>'[]'",
+                               (owner,generation)):
             references.extend(json.loads(item[0]))
     checked = set()
     for reference in references:

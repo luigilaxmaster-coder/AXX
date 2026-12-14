@@ -397,7 +397,7 @@
   function memoryFolder(){const meta=currentContext?.context_meta?.current_folder;return currentContextProject===project()&&meta?.status==='active'&&[null,undefined,'',task()].includes(meta.task_id)&&!(meta.expires_at!=null&&meta.expires_at*1000<=Date.now())?currentContext.current_folder:undefined;}
   Axx.skillLibrary={project,refresh,tasks,invalidateMemory,memoryFolder,memoryTarget:()=>editorState?.scope===scope()?{id:editorState.id,version:editorState.version,...(memoryFolder()?{folder:memoryFolder()}:{})}:null,continueTask:(operation_id,text,memory)=>planRequest('repair',{operation_id,text,...prefs()},memory),open:(id)=>{commands.open();section.scrollIntoView({block:'start'});return run(async memory=>{await refresh(memory);if(id){const selected=skills.find(s=>s.id===id);if(!selected)throw new Error('La capacidad no está disponible en este proyecto.');edit(selected);$('skills-editor').scrollIntoView({block:'nearest'});}});},learn:()=>{commands.open();$('skills-demonstration').open=true;$('skills-demonstration').scrollIntoView({block:'start'});run(async()=>{await inventory();showDemo(await api('GET','demonstration/status'));});}};
   const openFeature=Axx.companion.openFeature.bind(Axx.companion);
-  Axx.companion.openFeature=id=>id==='learn'?Axx.skillLibrary.learn():openFeature(id);
+  Axx.companion.openFeature=id=>id==='learn'&&!Axx.designLabPreview?Axx.skillLibrary.learn():openFeature(id);
   $('command-library-learned').textContent='Abrir mis habilidades'; $('command-library-learned').onclick=()=>Axx.skillLibrary.open();
   const quick=button('Aprende esto',()=>Axx.skillLibrary.learn()); quick.id='skills-learn-quick'; $('command-library').prepend(quick);
 })();

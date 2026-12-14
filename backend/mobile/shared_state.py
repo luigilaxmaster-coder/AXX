@@ -45,6 +45,14 @@ class SharedState:
                                     'requires_review':'INTEGER NOT NULL DEFAULT 0'}.items():
                 if name not in columns:
                     db.execute('ALTER TABLE shared_messages ADD COLUMN '+name+' '+definition)
+            # Purge on the desktop shares this database. Keep time ranges and
+            # dependency checks off the payload pages, even for a long history.
+            db.execute('CREATE INDEX IF NOT EXISTS shared_event_expiry ON shared_events(at)')
+            db.execute('CREATE INDEX IF NOT EXISTS shared_message_expiry ON shared_messages(at)')
+            db.execute('CREATE INDEX IF NOT EXISTS shared_message_thread ON shared_messages(conversation_id,at)')
+            db.execute('''CREATE INDEX IF NOT EXISTS shared_message_dependencies
+                          ON shared_messages(memory_task_id,memory_generation)
+                          WHERE invalidated=0 AND requires_review=0 AND memory_dependencies<>'[]' ''')
 
     @contextmanager
     def connect(self):
@@ -90,7 +98,11 @@ class SharedState:
             return None
         return db.execute('SELECT * FROM chat_messages WHERE id=?',(message_id,)).fetchone()
 
-    def _visible(self, db, row):
+    def _visible(self, db, row, checked_contexts=None):
+        # A single command lookup has no page cache. Never share the set
+        # between snapshots, even when callers use the two-argument API.
+        if checked_contexts is None:
+            checked_contexts = set()
         if row['invalidated'] or row['requires_review'] or row['at']<=time.time()*1000-90*86400000:
             return False
         chat = self._chat(db,row['conversation_id'])
@@ -105,7 +117,12 @@ class SharedState:
             if chat and row['role']=='assistant' and not row['provenance_known']:
                 if chat['memory_context_required']:
                     return False
-                task_memory.assert_context(db,None,None,task_id=chat['id'])
+                # The caller holds one SQLite read snapshot for this page.
+                # Recheck on the next page and always validate each row's own
+                # generation, provenance, dependencies and invalidation flags.
+                if chat['id'] not in checked_contexts:
+                    task_memory.assert_context(db,None,None,task_id=chat['id'])
+                    checked_contexts.add(chat['id'])
             known = self._known_message(db,row['id'])
             if known and owner == known['conversation_id']:
                 if known['invalidated'] or known['requires_review'] or known['memory_generation'] != row['memory_generation']:
@@ -224,7 +241,7 @@ class SharedState:
     def snapshot(self, conversation_id=None):
         with self.connect() as db:
             db.execute('BEGIN')
-            # Both deletes scan unindexed tables (events hold ~11 MB); retention only needs checking every few minutes.
+            # Avoid acquiring the write lock on every read-only refresh.
             if time.monotonic() - getattr(self, '_purged_at', -1e9) > 300:
                 db.execute('DELETE FROM shared_messages WHERE at<=?', (time.time()*1000-90*86400000,))
                 db.execute('DELETE FROM shared_events WHERE at<=?', (time.time()-90*86400,))
@@ -234,7 +251,8 @@ class SharedState:
             cursor = db.execute('SELECT COALESCE(MAX(cursor),0) FROM shared_events').fetchone()[0]
             # Equal clock ticks retain arrival order; lexical IDs can put an answer before its question.
             rows = db.execute('SELECT * FROM (SELECT rowid AS arrival,* FROM shared_messages WHERE conversation_id=? ORDER BY at DESC,rowid DESC LIMIT 200) ORDER BY at,arrival', (conversation_id,)).fetchall()
-            visible = [self._visible(db,row) for row in rows]
+            checked_contexts = set()
+            visible = [self._visible(db, row, checked_contexts) for row in rows]
             fields = ('id','role','text','at','source','status','conversation_id')
             result = {'conversation_id':conversation_id, 'cursor':cursor,
                       'messages':[{key:row[key] for key in fields} for row,active in zip(rows,visible) if active],
@@ -248,10 +266,11 @@ class SharedState:
             db.execute('BEGIN')
             rows = db.execute('SELECT cursor,type,data FROM shared_events WHERE cursor>? ORDER BY cursor LIMIT 200', (cursor,)).fetchall()
             events = []
+            checked_contexts = set()
             for row in rows:
                 data = json.loads(row['data'])
                 message = db.execute('SELECT * FROM shared_messages WHERE id=?',(data.get('id'),)).fetchone() if row['type']=='message' else None
-                if row['type']=='message' and (not message or not self._visible(db,message)):
+                if row['type']=='message' and (not message or not self._visible(db, message, checked_contexts)):
                     continue
                 events.append({'cursor':row['cursor'],'type':row['type'],'data':data})
         return events
@@ -283,6 +302,7 @@ class SharedState:
                 return {'cursor': max_c, 'events': [], 'resync_required': True}
             rows = db.execute('SELECT cursor,type,data FROM shared_events WHERE cursor>? ORDER BY cursor LIMIT 200', (cursor,)).fetchall()
             events = []
+            checked_contexts = set()
             last_cursor = cursor
             for row in rows:
                 last_cursor = int(row['cursor'])
@@ -292,7 +312,7 @@ class SharedState:
                     if not include_messages:
                         continue
                     message = db.execute('SELECT * FROM shared_messages WHERE id=?', (data.get('id'),)).fetchone()
-                    if not message or not self._visible(db, message):
+                    if not message or not self._visible(db, message, checked_contexts):
                         continue
                     events.append({'cursor': last_cursor, 'type': 'chat.message.created', 'data': data})
                     continue

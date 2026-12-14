@@ -1,0 +1,32 @@
+{
+    "phase":  "F0",
+    "date":  "2026-12-11T12:20:25",
+    "base":  "bf5ea1e",
+    "gates":  {
+                  "PERF":  {
+                               "status":  "PASS",
+                               "command":  "node 1.AXX/scripts/test-graphics-perf.cjs",
+                               "result":  "4/4 PASSED, 3 cycles, 0 pageerror"
+                           },
+                  "COMPANION":  {
+                                    "status":  "PASS",
+                                    "command":  "python scripts/validate_companion.py --output build/companion-validation.json",
+                                    "sha256":  "3A7531A7D61D587DA6FEEDC3A2E866AD69537F601D15BFB9F90D9164803FC62F"
+                                },
+                  "WIN":  {
+                              "status":  "NOT_RUN"
+                          },
+                  "SCR":  {
+                              "status":  "NOT_RUN"
+                          },
+                  "LAY":  {
+                              "status":  "NOT_RUN"
+                          }
+              },
+    "artifacts":  {
+                      "build/companion-validation.json":  "3A7531A7D61D587DA6FEEDC3A2E866AD69537F601D15BFB9F90D9164803FC62F",
+                      "docs/design-system/acceptance.json":  "F716C5A60B9C83B5B6E0F4FD233BBA879C6290617D77F6832D0CD3D01C9E545C",
+                      ".agents/skills/axx-graphics-standard/SKILL.md":  "DACD8D467CF1035D8C1BFC77F9FD61863F47C69F4FA56D413544FA859A86CD4E",
+                      "docs/design-system/GRAPHICS-STANDARD.md":  "7FDFB452DC35F839CA2674DE060D3CEBC6239BCA1E6AD778C37EBD249B691BFF"
+                  }
+}

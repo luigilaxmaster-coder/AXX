@@ -11,6 +11,11 @@ const KEY = 'axx.notch.agent-widgets.v1';
 const CANON = { codex: '#10a37f', claude: '#d97757', antigravity: '#4285f4' };
 const resolveAsset = reqUrl => {
   const clean = reqUrl.split('?')[0];
+  if (clean.startsWith('/styles/') && /\.css$/.test(clean)) {
+    const root = path.resolve(__dirname, '../..');
+    const file = path.resolve(root, `.${clean}`);
+    if (file.startsWith(root + path.sep) && fs.existsSync(file)) return file;
+  }
   if (!clean.startsWith('/scripts/') || !/\.(js|css)$/.test(clean)) return null;
   const file = require('../test-static-assets.cjs').scriptPath(clean);
   return fs.existsSync(file) ? file : null;
@@ -82,6 +87,12 @@ const resolveAsset = reqUrl => {
     // 2. The editor changes colour, order, density and plan visibility, and persists them.
     await show(page, 'agents');
     await page.click('.notch-subscriptions .notch-widget-editor summary');
+    const picker = page.locator('.notch-subscriptions [aria-label="Color de Codex personalizado"]');
+    await picker.fill('#c2afff');
+    assert.equal(await cardAccent(page, 'codex'), '#c2afff');
+    assert.equal(JSON.parse(await page.evaluate(k => localStorage.getItem(k), KEY)).colors.codex, '#c2afff');
+    await page.selectOption('.notch-subscriptions select[aria-label="Color de Codex"]', 'green');
+    assert.equal(await picker.inputValue(), CANON.codex);
     await page.selectOption('.notch-subscriptions select[aria-label="Color de Antigravity"]', 'violet');
     assert.equal(await cardAccent(page, 'antigravity'), '#7c5cff');
     assert.equal(JSON.parse(await page.evaluate(k => localStorage.getItem(k), KEY)).colors.antigravity, 'violet');

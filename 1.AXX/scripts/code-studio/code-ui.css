@@ -1,5 +1,7 @@
 /* AXX Code Studio · Apple-Inspired Spatial Liquid Obsidian & Light Surface System */
 .axx-code-studio {
+  container: code-workspace / inline-size;
+  min-width: 0;
   --cs-spring: cubic-bezier(0.16, 1, 0.3, 1);
   --cs-surface: var(--surface, #f7f8fb);
   --cs-surface-elevated: var(--surface-subtle, #eef1f7);
@@ -100,13 +102,10 @@ body[data-ui-theme="dark"] .axx-code-studio,
 }
 
 .axx-code-studio details[data-code="project-settings"] {
-  border: 1px solid var(--cs-hairline);
-  border-top-color: var(--cs-hairline-top);
-  border-radius: 14px;
-  padding: 8px 12px;
-  background: color-mix(in srgb, var(--cs-surface-elevated) 55%, transparent);
-  backdrop-filter: blur(14px) saturate(140%);
-  transition: border-color 180ms var(--cs-spring), box-shadow 180ms var(--cs-spring);
+  border: 0;
+  border-radius: 16px;
+  padding: 12px 14px;
+  background: var(--cs-surface-elevated);
 }
 .axx-code-studio details[data-code="project-settings"] summary {
   cursor: pointer;
@@ -152,7 +151,7 @@ body[data-ui-theme="dark"] .axx-code-studio,
   border-radius: 9px;
   white-space: nowrap;
 }
-@media (max-width: 900px) {
+@container code-workspace (max-width: 820px) {
   .axx-code-project { grid-template-columns: minmax(0, 1fr) auto; }
   .axx-code-project form { grid-column: 1 / -1; }
 }
@@ -230,26 +229,23 @@ body[data-ui-theme="dark"] .axx-code-studio,
 
 .axx-code-side,
 .axx-code-acts {
-  border: 1px solid var(--cs-hairline);
-  border-top-color: var(--cs-hairline-top);
-  border-radius: 14px;
-  padding: 10px;
+  border: 0;
+  border-radius: 16px;
+  padding: 12px;
   overflow: auto;
   max-height: clamp(340px, 64vh, 780px);
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
-  background: color-mix(in srgb, var(--cs-surface-elevated) 62%, transparent);
-  backdrop-filter: blur(18px) saturate(150%);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background: var(--cs-surface-elevated);
 }
 .axx-code-side h4,
 .axx-code-acts h4 {
-  margin: 5px 3px 2px;
-  font-size: 12px;
-  font-weight: 660;
-  letter-spacing: -0.01em;
+  margin: 4px 2px 0;
+  font-size: 13px;
+  font-weight: 610;
+  letter-spacing: -.01em;
   color: var(--cs-muted);
 }
 
@@ -702,13 +698,19 @@ body[data-ui-theme="dark"] .axx-code-studio,
   }
 }
 
-@media (max-width: 980px) {
+@container code-workspace (max-width: 880px) {
   .axx-code-body,
   .axx-code-studio.axx-code-acts-hidden .axx-code-body { grid-template-columns: minmax(0, 1fr); }
   .axx-code-side,
   .axx-code-acts { max-height: 220px; }
 }
-@media (max-width: 480px) {
+@container code-workspace (max-width: 480px) {
+  .axx-code-project, .axx-code-project form { grid-template-columns: minmax(0,1fr); }
+  .axx-code-project button { width: 100%; white-space: normal; }
+  .axx-code-head { gap: 6px; }
+  .axx-code-head [data-code="status"] { order: 3; flex-basis: 100%; }
+  .axx-code-toolbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 146px), 1fr)); }
+  .axx-code-toolbar button { white-space: normal; }
   .axx-code-studio .axx-code-editor { height: 280px; }
 }
 

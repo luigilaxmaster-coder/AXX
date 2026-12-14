@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AXX · Design Lab</title>
+  <link rel="stylesheet" href="styles/layers.css">
+  <style id="axx-design-lab-styles">
+    #axx-design-lab-modal {
+      --dl-ink: var(--ink, var(--axx-ink, #edf1ee));
+      --dl-muted: var(--secondary, var(--axx-ink-soft, #bdc3d6));
+      --dl-quiet: var(--quiet, var(--axx-ink-quiet, #898fa4));
+      --dl-surface: var(--surface, var(--axx-surface, #181f1e));
+      --dl-raised: var(--surface-raised, var(--axx-surface-raised, #222a28));
+      --dl-canvas: var(--surface-subtle, var(--axx-surface-sunken, #111716));
+      --dl-line: var(--line, var(--axx-line, #d5e5d91a));
+      --dl-accent: var(--accent, var(--axx-accent, #b0baf0));
+      position: fixed; inset: 0; z-index: 2147480000;
+      display: grid; place-items: center; padding: 20px;
+      color: var(--dl-ink); font: 13px/1.45 var(--axx-font, "Segoe UI", system-ui, sans-serif);
+      background: color-mix(in srgb, var(--dl-surface) 34%, rgb(0 0 0 / .52)); backdrop-filter: blur(12px) saturate(108%);
+    }
+    #axx-design-lab-modal[hidden] { display: none !important; }
+    #axx-design-lab-modal *, #axx-design-lab-modal *::before, #axx-design-lab-modal *::after { box-sizing: border-box; }
+    #axx-design-lab-modal button, #axx-design-lab-modal input, #axx-design-lab-modal select, #axx-design-lab-modal textarea { font: inherit; }
+    #axx-design-lab-modal button { color: inherit; }
+    .dl-shell { width: min(1500px, 100%); height: min(940px, 100%); min-height: 0; display: grid; grid-template-rows: 58px minmax(0,1fr); overflow: hidden; border: 1px solid var(--dl-line); border-radius: 26px; background: var(--dl-surface); box-shadow: var(--shadow, var(--axx-shadow-ambient, 0 24px 72px #0008)); }
+    .dl-topbar { display: flex; align-items: center; gap: 14px; padding: 0 20px; background: var(--dl-surface); border-bottom: 1px solid var(--dl-line); }
+    .dl-brand { display: grid; gap: 1px; min-width: 170px; }
+    .dl-brand strong { font-size: 14px; font-weight: 620; letter-spacing: -.015em; }
+    .dl-brand small, .dl-status { color: var(--dl-muted); font-size: 11px; }
+    .dl-top-spacer { flex: 1; }
+    .dl-toolbar { display: flex; align-items: center; gap: 5px; }
+    .dl-icon-button, .dl-tool-button { min-width: 36px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 12px; background: transparent; color: var(--dl-muted); cursor: pointer; transition: background 150ms ease, color 150ms ease, transform 150ms cubic-bezier(.2,1.35,.36,1); }
+    .dl-icon-button:hover, .dl-tool-button:hover { background: color-mix(in srgb, var(--dl-ink) 7%, transparent); color: var(--dl-ink); }
+    .dl-icon-button:active, .dl-tool-button:active { transform: scale(.96); }
+    .dl-icon-button:focus-visible, .dl-tool-button:focus-visible, #axx-design-lab-modal :is(input,select,textarea):focus-visible { outline: 2px solid var(--dl-accent); outline-offset: 2px; }
+    #axx-design-lab-modal .dl-icon-button { display: grid; place-items: center; padding: 0; border-radius: 50%; }
+    .dl-icon-button svg { width: 18px; height: 18px; pointer-events: none; }
+    #axx-design-lab-modal #dl-close { margin-inline-start: 6px; background: var(--dl-canvas); }
+    #axx-design-lab-modal #dl-close:hover { background: var(--button); }
+    .dl-workbench { display: grid; grid-template-columns: 228px minmax(320px,1fr) 310px; min-height: 0; }
+    .dl-rail, .dl-inspector { min-width: 0; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--dl-line) transparent; background: var(--dl-surface); }
+    .dl-rail { padding: 19px 13px; border-right: 1px solid var(--dl-line); }
+    .dl-inspector { padding: 18px 18px 24px; border-left: 1px solid var(--dl-line); }
+    .dl-section { margin: 0 0 22px; }
+    .dl-section-heading { margin: 0 0 10px; color: var(--dl-quiet); font-size: 10px; font-weight: 650; letter-spacing: .105em; text-transform: uppercase; }
+    .dl-surface-list, .dl-recipe-list { display: grid; gap: 3px; }
+    .dl-surface-item, .dl-recipe-item { display: flex; width: 100%; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px; border: 0; border-radius: 11px; background: transparent; color: var(--dl-muted); text-align: left; cursor: pointer; }
+    .dl-surface-item:hover, .dl-recipe-item:hover { background: color-mix(in srgb, var(--dl-ink) 6%, transparent); color: var(--dl-ink); }
+    .dl-surface-item[aria-current="page"] { background: color-mix(in srgb, var(--dl-accent) 13%, transparent); color: var(--dl-ink); }
+    .dl-surface-item svg { width: 16px; height: 16px; flex: none; opacity: .82; }
+    .dl-surface-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dl-recipe-item { min-height: 36px; font-size: 12px; }
+    .dl-recipe-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--dl-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dl-accent) 14%, transparent); }
+    .dl-library-tools { display: grid; gap: 8px; }
+    .dl-library-tools .dl-tool-button { width: 100%; border: 1px solid var(--dl-line); text-align: left; }
+    .dl-canvas { display: grid; grid-template-rows: 44px minmax(0,1fr); min-width: 0; min-height: 0; overflow: hidden; background: color-mix(in srgb, var(--dl-canvas) 70%, var(--dl-surface)); }
+    .dl-canvas-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 18px; color: var(--dl-muted); border-bottom: 1px solid var(--dl-line); font-size: 11px; }
+    .dl-canvas-head strong { color: var(--dl-ink); font-size: 12px; font-weight: 560; }
+    .dl-preview-area { position: relative; min-height: 0; overflow: auto; display: grid; grid-template-rows: minmax(0,1fr); place-items: center; padding: 24px; background: color-mix(in srgb, var(--dl-canvas) 70%, var(--dl-surface)); }
+    .dl-preview-slot { position: relative; display: grid; place-items: center; width: min(100%, 650px); height: min(100%, 780px); min-height: 360px; }
+    .dl-preview-empty { max-width: 320px; color: var(--dl-muted); text-align: center; }
+    .dl-preview-empty strong { display: block; margin-bottom: 6px; color: var(--dl-ink); font-size: 16px; font-weight: 560; }
+    .dl-preview-empty p { margin: 0; line-height: 1.65; }
+    .dl-selection-outline { position: fixed; box-sizing: border-box; z-index: 2147480001; pointer-events: none; border: 1px solid var(--dl-accent); border-radius: 7px; outline: 1px solid var(--dl-surface); display: none; }
+    .dl-selection-outline[data-visible="true"] { display: block; }
+    .dl-selection-label { position: absolute; top: -23px; left: -1px; padding: 3px 7px; border-radius: 7px 7px 7px 2px; background: var(--dl-accent); color: var(--axx-on-primary, #1a1d2e); font: 600 10px/1.2 var(--axx-font, system-ui, sans-serif); white-space: nowrap; }
+    .dl-inspector-title { margin: 1px 0 4px; font-size: 17px; font-weight: 580; letter-spacing: -.025em; }
+    .dl-inspector-subtitle { margin: 0 0 17px; color: var(--dl-muted); font-size: 11px; }
+    .dl-scope-tabs { display: grid; grid-template-columns: repeat(3,1fr); padding: 3px; margin-bottom: 18px; border-radius: 12px; background: var(--dl-canvas); }
+    #axx-design-lab-modal .dl-scope-tabs button { min-width: 0; min-height: 34px; padding: 4px; border: 0; border-radius: 9px; background: transparent; color: var(--dl-muted); font-size: 12px; cursor: pointer; }
+    #axx-design-lab-modal .dl-scope-tabs button:hover { color: var(--dl-ink); }
+    #axx-design-lab-modal .dl-scope-tabs button[aria-pressed="true"] { font-weight: 620; background: color-mix(in srgb, white 12%, var(--dl-raised)); color: var(--dl-ink); box-shadow: 0 1px 2px #0002; }
+    .dl-controls { display: grid; gap: 14px; padding-bottom: 88px; }
+    .dl-control { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 7px 12px; color: var(--dl-muted); font-size: 11px; }
+    .dl-control > :is(select,input[type="range"],input[type="color"]) { grid-column: 1 / -1; width: 100%; }
+    .dl-control select, .dl-control input[type="number"] { min-height: 36px; width: 100%; padding: 0 10px; border: 1px solid var(--dl-line); border-radius: 10px; background: var(--field, var(--dl-canvas)); color: var(--dl-ink); }
+    .dl-control input[type="range"] { accent-color: var(--dl-accent); }
+    .dl-control input[type="color"] { height: 34px; padding: 3px; border: 1px solid var(--dl-line); border-radius: 9px; background: var(--field, var(--dl-canvas)); }
+    #axx-design-lab-modal .dl-color input[type="color"] { grid-column: 1; grid-row: 2; min-width: 0; padding: 0; border: 0; border-radius: 9px; cursor: pointer; }
+    #axx-design-lab-modal .dl-color input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+    #axx-design-lab-modal .dl-color input[type="color"]::-webkit-color-swatch { border: none; border-radius: 9px; }
+    #axx-design-lab-modal .dl-color input[type="text"] { grid-column: 2 / -1; grid-row: 2; width: 94px; height: 34px; border-radius: 9px; border: 0; color: var(--dl-ink); background: var(--button); padding-inline: 10px; font-variant-numeric: tabular-nums; }
+    .dl-colors { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(11, minmax(24px, 1fr)); }
+    .dl-inspector { container-type: inline-size; }
+    @container (max-width: 263px) {
+      .dl-colors { grid-template-columns: repeat(12, minmax(0,1fr)); row-gap: 3px; }
+      .dl-colors button { grid-column: span 2; }
+      .dl-colors button:nth-child(7):nth-last-child(5) { grid-column: 2 / span 2; }
+    }
+    #axx-design-lab-modal .dl-colors button { display: grid; place-items: center; padding: 0; min-width: 24px; min-height: 28px; border: 0; background: transparent; cursor: pointer; }
+    .dl-colors button::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--swatch); }
+    .dl-colors button[aria-pressed="true"]::before { outline: 1.5px solid var(--dl-ink); outline-offset: 2px; }
+    .dl-value { color: var(--dl-ink); font-variant-numeric: tabular-nums; }
+    .dl-divider { height: 1px; margin: 17px 0; background: var(--dl-line); }
+    .dl-inspector-actions { position: sticky; bottom: 0; z-index: 4; display: grid; grid-template-columns: 1fr 1.25fr; gap: 7px; margin: 18px -18px 0; padding: 12px 18px 14px; background: var(--dl-surface); border-top: 1px solid var(--dl-line); }
+    .dl-inspector-actions .dl-tool-button { border: 1px solid var(--dl-line); font-size: 11px; }
+    #axx-design-lab-modal #dl-apply, #axx-design-lab-modal .dl-selection-label { background: var(--accent-fill); color: white; font-weight: 620; border: 0; }
+    .dl-selection-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dl-surface-list h3 { display: flex; align-items: center; gap: 9px; margin: 16px 8px 5px; color: var(--dl-muted); font-size: 12px; font-weight: 600; }
+    #axx-design-lab-modal .dl-recipe-item .axx-recipe-sample { width: 22px; border-radius: 7px; flex: none; }
+    #axx-design-lab-modal .dl-recipe-item[aria-pressed=true] { color: var(--dl-ink); background: var(--accent-soft); font-weight: 620; }
+    .dl-surface-list h3 svg { color: var(--dl-accent); }
+    #dl-filter { width: 100%; min-height: 35px; border: 0; padding-inline: 12px; border-radius: 16px; background: var(--button); color: var(--dl-ink); }
+    #dl-filter::placeholder { color: var(--dl-muted); }
+    #axx-design-lab-modal .dl-surface-item { line-height: 1.3; min-height: 36px; text-wrap: pretty; }
+    #axx-design-lab-modal .dl-surface-item[aria-current="page"] { font-weight: 620; background: var(--accent-soft); box-shadow: inset 3px 0 var(--dl-accent); }
+    #axx-design-lab-modal .dl-control[hidden] { display: none; }
+    #axx-design-lab-modal .dl-control:has(.dl-reset) { grid-template-columns: 1fr auto auto; gap: 4px 7px; }
+    #axx-design-lab-modal .dl-reset { min-height: 30px; grid-column: 3; padding: 4px 7px; border: 0; border-radius: 12px; background: var(--accent-soft); color: var(--dl-ink); font-size: 11px; cursor: pointer; }
+    #axx-design-lab-modal .dl-reset:disabled { background: transparent; color: var(--dl-muted); cursor: default; }
+    #axx-design-lab-modal .dl-icon-button:disabled { opacity: .4; pointer-events: none; }
+    #axx-design-lab-modal .dl-inspector { padding-bottom: 0; scroll-padding-block: 10px 116px; }
+    #axx-design-lab-modal .dl-controls { padding-bottom: 0; gap: 13px; }
+    #axx-design-lab-modal .dl-control { font-size: 12px; margin: 0; padding: 0; }
+    #axx-design-lab-modal .dl-control :is(label, output, select, input, button) { margin: 0; }
+    #axx-design-lab-modal .dl-control:focus-within { scroll-margin-block: 6px; }
+    #axx-design-lab-modal .dl-control label { padding: 0; display: inline; font: inherit; }
+    #axx-design-lab-modal .dl-control input[type="range"] { min-height: 24px; width: 100%; }
+    #axx-design-lab-modal .dl-control .dl-reset:disabled { opacity: 1; }
+    #axx-design-lab-modal .dl-section-heading { margin: 4px 0; }
+    #axx-design-lab-modal .dl-log { font-size: 12px; }
+    #axx-design-lab-modal .dl-surface-list { margin-top: 13px; scroll-padding-block: 6px; max-height: min(46vh, 480px); overflow-y: auto; scrollbar-width: thin; }
+    #axx-design-lab-modal .dl-rail .dl-section { min-width: 0; }
+    #axx-design-lab-modal .dl-library-tools textarea { min-width: 0; width: 100%; border: 0; border-radius: 10px; color: var(--dl-ink); background: var(--field); padding: 8px; }
+    @media (min-width: 821px) {
+      #axx-design-lab-modal #dl-recipe-list,
+      #axx-design-lab-modal #dl-recipe-list .axx-recipe-grid { grid-template-columns: minmax(0, 1fr); }
+      #axx-design-lab-modal #dl-recipe-list .axx-recipe-grid { max-height: min(39vh, 352px); overflow-y: auto; scrollbar-width: thin; scroll-padding: 5px; padding: 3px; }
+      #axx-design-lab-modal #dl-recipe-list .axx-recipe-filter { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+      #axx-design-lab-modal #dl-recipe-list [data-recipe-current] { padding-inline: 7px; color: var(--dl-muted); }
+      #axx-design-lab-modal #dl-recipe-list .dl-recipe-item { min-height: 45px; line-height: 1.3; overflow-wrap: normal; text-wrap: balance; }
+      #axx-design-lab-modal #dl-recipe-list .axx-recipe-sample { flex: 0 0 46px; }
+      #axx-design-lab-modal .dl-rail .dl-section { flex: none; }
+      #axx-design-lab-modal .dl-recipe-item { padding-inline: 6px; gap: 6px; font-size: 12px; }
+      #axx-design-lab-modal .dl-rail .dl-section-heading { margin-bottom: 9px; }
+    }
+    @media (max-width: 820px) {
+      #axx-design-lab-modal .dl-surface-list { overflow: visible; }
+      #axx-design-lab-modal .dl-rail .dl-section { min-width: max-content; }
+    }
+    #axx-design-lab-modal .dl-control select { background: var(--button); border: 0; }
+    #axx-design-lab-modal .dl-control option { background: var(--dl-raised); color: var(--dl-ink); }
+    #axx-design-lab-modal .dl-inspector-actions button { font-size: 12px; }
+    #axx-design-lab-modal #dl-rollback { border: 0; min-height: 28px; }
+    @media (max-width: 820px) {
+      .dl-surface-list h3 { display: none; }
+      #dl-filter { width: 154px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .dl-tool-button, .dl-icon-button { transition: none; }
+      .dl-tool-button:active, .dl-icon-button:active { transform: none; }
+    }
+    #dl-rollback { grid-column: 1 / -1; }
+    .dl-icon-tools { display: grid; gap: 7px; margin-top: 14px; }
+    .dl-icon-tools textarea { width: 100%; min-height: 66px; padding: 9px; border: 1px solid var(--dl-line); border-radius: 10px; resize: vertical; background: var(--field, var(--dl-canvas)); color: var(--dl-ink); font: 11px/1.45 var(--axx-font-mono, monospace) !important; }
+    .dl-log { min-height: 20px; margin: 12px 0 0; color: var(--dl-quiet); font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
+    #axx-design-lab-modal #panel.dl-preview-inert #mp-desktop {
+      display:grid; position:relative; inset:auto; z-index:auto; flex:1; place-items:center;
+      min-width:0; min-height:0; padding:12px; overflow:auto; contain:layout paint;
+    }
+    #axx-design-lab-modal #panel #mp-desktop #view-magicpen { display:block; min-width:0; width:100%; }
+    #axx-design-lab-modal #panel #view-magicpen > :not(#mp-toolbar) { display:none!important; }
+    #axx-design-lab-modal #panel #mp-desktop #mp-toolbar {
+      position:relative; inset:auto; transform:none; animation:none; max-width:100%; margin:auto;
+    }
+    #axx-design-lab-modal #panel #mp-toolbar :is(.mp-toolbar-row,.mp-primary-tools) {
+      flex-wrap:wrap; justify-content:center; min-width:0; max-width:100%; white-space:normal;
+    }
+    #panel.dl-preview-inert :is(button,input,select,textarea,summary,a,[role="button"],[contenteditable="true"]) { cursor: crosshair !important; }
+    #axx-design-lab-modal .dl-preview-slot #panel[data-axx-personal-material="frosted"] { background: color-mix(in srgb, var(--dl-raised) 84%, transparent) !important; }
+    #axx-design-lab-modal .dl-preview-slot #panel[data-axx-personal-material="smoked-glass"] { background: color-mix(in srgb, var(--dl-surface) 92%, transparent) !important; }
+    #axx-design-lab-modal .dl-preview-slot #panel[data-axx-personal-material="optical-glass"],
+    #axx-design-lab-modal .dl-preview-slot #panel[data-axx-personal-material="crystal"] { background: color-mix(in srgb, var(--dl-raised) 78%, transparent) !important; }
+    #axx-design-lab-modal .dl-preview-slot #panel[data-axx-personal-material="solid"],
+    #axx-design-lab-modal .dl-preview-slot #panel[data-axx-personal-material="matte"] { background: var(--dl-surface) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+    #axx-design-lab-modal .dl-preview-slot #panel .panel-head { cursor: default !important; }
+    #axx-design-lab-modal [data-axx-customized="true"][data-axx-personal-material="frosted"] { background-color: color-mix(in srgb, var(--dl-raised) 88%, transparent) !important; backdrop-filter: blur(15px) saturate(118%); }
+    #axx-design-lab-modal [data-axx-customized="true"][data-axx-personal-material="smoked-glass"] { background-color: color-mix(in srgb, var(--dl-surface) 92%, transparent) !important; backdrop-filter: blur(12px) saturate(110%); }
+    #axx-design-lab-modal [data-axx-customized="true"][data-axx-personal-material="optical-glass"],
+    #axx-design-lab-modal [data-axx-customized="true"][data-axx-personal-material="crystal"] { background-color: color-mix(in srgb, var(--dl-raised) 82%, transparent) !important; backdrop-filter: blur(18px) saturate(124%); }
+    #axx-design-lab-modal [data-axx-customized="true"][data-axx-personal-material="solid"],
+    #axx-design-lab-modal [data-axx-customized="true"][data-axx-personal-material="matte"] { backdrop-filter: none; -webkit-backdrop-filter: none; }
+    @media (max-width: 1100px) { .dl-workbench { grid-template-columns: 190px minmax(280px,1fr) 276px; } .dl-rail { padding-inline: 10px; } .dl-inspector { padding-inline: 13px; } }
+    @media (max-width: 820px) {
+      #axx-design-lab-modal { padding: 0; }
+      .dl-shell { width: 100%; height: 100%; border: 0; border-radius: 0; grid-template-rows: 54px minmax(0,1fr); }
+      .dl-topbar { padding-inline: 12px; gap: 8px; }
+      .dl-brand { min-width: 0; }
+      .dl-status { display: none; }
+      .dl-workbench { grid-template-columns: minmax(0,1fr); grid-template-rows: 48px minmax(230px,42vh) minmax(0,1fr); min-height: 0; overflow: hidden; }
+      .dl-rail { display: flex; gap: 14px; min-width: 0; overflow-x: auto; overflow-y: hidden; padding: 5px 10px; border: 0; border-bottom: 1px solid var(--dl-line); scrollbar-width: thin; }
+      .dl-section { display: flex; align-items: center; gap: 8px; margin: 0; flex: none; }
+      .dl-section-heading { display: none; }
+      .dl-surface-list, .dl-recipe-list { display: flex; gap: 4px; }
+      .dl-surface-item, .dl-recipe-item { width: auto; min-height: 36px; padding-inline: 11px; white-space: nowrap; border-radius: 12px; }
+      .dl-surface-item[aria-current="page"] { background: color-mix(in srgb, var(--dl-accent) 19%, transparent); box-shadow: inset 0 -2px var(--dl-accent); }
+      .dl-library-tools { display: flex; align-items: center; gap: 6px; }
+      .dl-library-tools .dl-tool-button { width: auto; min-width: max-content; }
+      .dl-library-tools textarea { width: 180px; min-height: 34px; max-height: 48px; resize: none; }
+      .dl-canvas { min-height: 0; grid-template-rows: 40px minmax(0,1fr); }
+      .dl-canvas-head { padding-inline: 12px; }
+      .dl-preview-area { padding: 10px; }
+      .dl-preview-slot { width: min(100%, 650px); height: 100%; min-height: 0; }
+      .dl-inspector { max-height: none; min-height: 0; overflow: auto; border: 0; border-top: 1px solid var(--dl-line); padding: 13px 16px 16px; }
+      .dl-inspector-title { font-size: 16px; }
+      .dl-inspector-subtitle { margin-bottom: 12px; }
+      .dl-scope-tabs { margin-bottom: 14px; }
+      .dl-controls { gap: 12px; padding-bottom: 92px; }
+    .dl-inspector-actions { bottom: 0; margin: 14px -16px 0; padding: 10px 16px 12px; }
+    }
+    @media (max-width: 520px) {
+      .dl-brand small { display: none; }
+      .dl-toolbar { gap: 0; }
+      #dl-compare { min-height: 34px; padding-inline: 7px; font-size: 10px; }
+      .dl-workbench { grid-template-rows: 44px minmax(210px,38vh) minmax(0,1fr); }
+      .dl-rail { gap: 10px; padding-inline: 8px; }
+      .dl-surface-item, .dl-recipe-item { min-height: 34px; padding-inline: 9px; font-size: 11px; }
+      .dl-canvas-head { font-size: 10px; }
+      .dl-inspector { padding: 11px 12px 12px; }
+      .dl-control { font-size: 12px; }
+      .dl-inspector { scroll-padding-bottom: 84px; }
+      .dl-controls { padding-bottom: 100px; }
+      .dl-inspector-actions { bottom: 0; margin: 12px -12px 0; padding: 9px 12px 10px; }
+    }
+    @media (prefers-reduced-motion: reduce) { #axx-design-lab-modal *, #axx-design-lab-modal *::before, #axx-design-lab-modal *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
+    #axx-design-lab-modal .dl-scope-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); gap:2px; }
+    #axx-design-lab-modal #dl-mode { font:inherit; color:var(--dl-ink); background:var(--dl-raised); padding:7px 10px; border:0; border-radius:11px; }
+    #dl-dirty { color:var(--dl-muted); font-size:12px; }
+    #axx-design-lab-modal[data-mode=simple] .dl-rail { display:flex; flex-direction:column; }
+    #axx-design-lab-modal[data-mode=simple] .dl-recipe-section { order:-1; }
+    #axx-design-lab-modal[data-mode=simple] :is(.dl-library-section,#dl-reset-profile) { display:none; }
+    .dl-bulk { margin:12px 0; font-size:13px; line-height:1.55; }
+    .dl-bulk summary { cursor:pointer; padding:9px 0; font-weight:570; }
+    .dl-target-list, #dl-exceptions { max-height:230px; overflow:auto; scrollbar-width:thin; overflow-wrap:anywhere; }
+    :is(.dl-target-list,#dl-exceptions) label { display:flex; align-items:center; gap:9px; min-height:32px; }
+    :is(.dl-target-list,#dl-exceptions) input { flex:none; accent-color:var(--accent-fill); width:16px; height:16px; }
+    @media(max-width:900px) {
+      #dl-dirty,#axx-design-lab-modal .dl-brand small { display:none; }
+    }
+    @media(max-width:820px) {
+      #axx-design-lab-modal[data-mode=simple] .dl-rail { flex-direction:row; }
+      #axx-design-lab-modal #dl-recipe-list { display:flex; align-items:center; }
+    }
+    @media(max-width:620px) {
+      #axx-design-lab-modal .dl-brand, #dl-status {display:none;}
+    }
+  </style>
+</head>
+<body>
+  <div id="axx-design-lab-template" class="dl-shell" data-axx-design-lab-template>
+    <header class="dl-topbar">
+      <div class="dl-brand"><strong>AXX Design Lab</strong><small>Personalización visual</small></div>
+      <span class="dl-status" id="dl-status" role="status">Esperando superficie</span>
+      <select aria-label="Modo de edición" id="dl-mode"><option value="simple">Sencillo</option><option value="advanced">Avanzado</option></select>
+      <small id="dl-dirty"></small>
+      <div class="dl-top-spacer"></div>
+      <div class="dl-toolbar" role="toolbar" aria-label="Historial visual">
+        <button type="button" class="dl-tool-button dl-optional" id="dl-compare" aria-pressed="false" title="Comparar aspecto base y personalizado">Comparar</button>
+        <button type="button" class="dl-icon-button" id="dl-undo" aria-label="Deshacer cambio visual" title="Deshacer">↶</button>
+        <button type="button" class="dl-icon-button" id="dl-redo" aria-label="Rehacer cambio visual" title="Rehacer">↷</button>
+        <button type="button" class="dl-icon-button" id="dl-close" aria-label="Cerrar Design Lab" title="Cerrar">×</button>
+      </div>
+    </header>
+    <div class="dl-workbench" id="axx-design-lab">
+      <aside class="dl-rail" aria-label="Biblioteca de superficies">
+        <section class="dl-section">
+          <h2 class="dl-section-heading">Superficies</h2>
+          <input type="search" id="dl-filter" aria-label="Buscar superficie" placeholder="Buscar superficie" autocomplete="off">
+          <nav class="dl-surface-list" id="dl-surface-list" aria-label="Superficies de AXX"></nav>
+        </section>
+        <section class="dl-section dl-recipe-section">
+          <h2 class="dl-section-heading">Estilos de AXX</h2>
+          <div class="dl-recipe-list" id="dl-recipe-list"></div>
+        </section>
+        <section class="dl-section dl-library-section">
+          <h2 class="dl-section-heading">Iconos de AXX</h2>
+          <div class="dl-library-tools">
+            <button type="button" class="dl-tool-button" id="dl-load-lucide">Cargar biblioteca local</button>
+            <button type="button" class="dl-tool-button" id="dl-svg-import">Importar SVG validado</button>
+            <textarea id="dl-svg-input" aria-label="SVG personalizado" placeholder="<svg viewBox=...>"></textarea>
+            <input type="file" id="dl-file" accept=".json,application/json" hidden>
+            <button type="button" class="dl-tool-button" id="dl-import">Importar preferencias visuales</button>
+            <button type="button" class="dl-tool-button" id="dl-export">Exportar preferencias visuales</button>
+          </div>
+        </section>
+      </aside>
+      <main class="dl-canvas">
+        <div class="dl-canvas-head"><strong id="dl-surface-title">Superficie real</strong><span id="dl-selection-hint">Selecciona directamente un elemento</span></div>
+        <div class="dl-preview-area" id="dl-preview-area">
+          <div class="dl-preview-slot" id="dl-preview-slot">
+            <div class="dl-preview-empty" id="dl-preview-empty"><strong>Elige una superficie de AXX</strong><p>El canvas muestra la interfaz real. Las acciones quedan inertes durante la edición visual.</p></div>
+          </div>
+        </div>
+      </main>
+      <aside class="dl-inspector" aria-label="Inspector visual">
+        <h1 class="dl-inspector-title" id="dl-selected-title">AXX</h1>
+        <p class="dl-inspector-subtitle" id="dl-selected-subtitle">Estilos semánticos sobre la superficie real</p>
+        <div class="dl-scope-tabs" role="group" aria-label="Ámbito de personalización">
+          <button type="button" data-scope="global" aria-pressed="true">Global</button>
+          <button type="button" data-scope="group" aria-pressed="false">Grupo</button>
+          <button type="button" data-scope="surface" aria-pressed="false">Superficie</button>
+          <button type="button" data-scope="component" aria-pressed="false">Elemento</button>
+        </div>
+        <button class="dl-tool-button" id="dl-copy" type="button" hidden>Copiar estilo</button>
+        <button class="dl-tool-button" id="dl-paste" type="button" hidden>Pegar estilo</button>
+        <div id="dl-controls" class="dl-controls"></div>
+        <div class="dl-divider"></div>
+        <details id="dl-review" class="dl-bulk"><summary>Excepciones y unificación</summary><div id="dl-exceptions"></div></details>
+        <button class="dl-tool-button" id="dl-reset-profile" type="button">Restablecer perfil visual</button>
+        <p class="dl-log" id="dl-output" role="status" aria-live="polite">Los cambios se aplican sobre el elemento seleccionado.</p>
+        <div class="dl-inspector-actions">
+          <button type="button" class="dl-tool-button" id="dl-rollback">Restaurar selección</button>
+          <button type="button" class="dl-tool-button" id="dl-cancel">Descartar</button>
+          <button type="button" class="dl-tool-button" id="dl-apply" aria-keyshortcuts="Control+S" title="Aplicar cambios (Ctrl+S)">Aplicar cambios</button>
+        </div>
+      </aside>
+    </div>
+    <div class="dl-selection-outline" id="dl-selection-outline" aria-hidden="true"><span class="dl-selection-label" id="dl-selection-label"></span></div>
+  </div>
+  <script src="scripts/design-lab.js"></script>
+</body>
+</html>

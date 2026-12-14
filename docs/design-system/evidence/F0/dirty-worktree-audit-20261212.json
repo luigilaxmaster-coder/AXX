@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "reviewed_at_utc": "2026-12-12T07:49:42Z",
+  "original_worktree": "C:\\Users\\luigi\\Desktop\\axx2",
+  "original_branch": "codex/magic-pen-vie",
+  "original_head": "91208d0562d3ffc8862aec89fc044245e58ae9a3",
+  "candidate_worktree": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution",
+  "candidate_commit": "2f2c6d944b20715d643de30a3ccf13712b2c5b7e",
+  "candidate_contains_original_head": true,
+  "dirty_entries_reviewed": 47,
+  "exact_candidate_matches": 1,
+  "candidate_mismatches_or_missing": 46,
+  "affected_areas": [
+    "Notch UI, layout, chat, media and agent widgets",
+    "Backend media integration and native system media",
+    "Magic Pen VIE generation, benchmarks, repair and verification scripts"
+  ],
+  "decision": "Preserve the original worktree. Do not install, merge or publish this candidate until the local changes are integrated and the affected behavior is revalidated.",
+  "inventory": "docs/design-system/evidence/F0/dirty-inventory.json",
+  "review_scope": "Committed ancestry plus local path/size/hash comparison; semantic equivalence of all changed handlers was not established."
+}

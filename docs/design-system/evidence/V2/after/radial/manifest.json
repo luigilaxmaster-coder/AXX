@@ -1,0 +1,190 @@
+{
+  "environment": "Chromium harness; real AXX.html/avatar canvas/radial DOM; Axx.designLabPreview=true; all native calls intercepted by no-op stub; no tool action activated; DPR 1; reduced motion; not native acceptance",
+  "revision": "1eec8e7",
+  "viewport": "1440x900",
+  "state": {
+    "body": [
+      "companion-mode",
+      "native",
+      "axx-resident",
+      "motion-reduced",
+      "morph-ui",
+      "organic-ui",
+      "flow-ui",
+      "action11-ui",
+      "orbit12-ui",
+      "orbit17-ui",
+      "music15-ui",
+      "media16-ui",
+      "home18-parked",
+      "studio20",
+      "resident-invoked"
+    ],
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "avatar": {
+      "x": 580,
+      "y": 310,
+      "width": 280,
+      "height": 280,
+      "top": 310,
+      "right": 860,
+      "bottom": 590,
+      "left": 580
+    },
+    "tools": [
+      {
+        "id": "resident-orbit-0",
+        "label": "Archivos",
+        "rect": {
+          "x": 682,
+          "y": 267,
+          "width": 76,
+          "height": 76,
+          "top": 267,
+          "right": 758,
+          "bottom": 343,
+          "left": 682
+        },
+        "radius": "50%",
+        "action_id": "transfer"
+      },
+      {
+        "id": "resident-orbit-1",
+        "label": "Magic Pen",
+        "rect": {
+          "x": 814.921875,
+          "y": 309.46875,
+          "width": 76,
+          "height": 76,
+          "top": 309.46875,
+          "right": 890.921875,
+          "bottom": 385.46875,
+          "left": 814.921875
+        },
+        "radius": "50%",
+        "action_id": "magicpen"
+      },
+      {
+        "id": "resident-orbit-2",
+        "label": "Dictar",
+        "rect": {
+          "x": 870,
+          "y": 412,
+          "width": 76,
+          "height": 76,
+          "top": 412,
+          "right": 946,
+          "bottom": 488,
+          "left": 870
+        },
+        "radius": "50%",
+        "action_id": "dictation"
+      },
+      {
+        "id": "resident-orbit-3",
+        "label": "Música",
+        "rect": {
+          "x": 814.921875,
+          "y": 514.515625,
+          "width": 76,
+          "height": 76,
+          "top": 514.515625,
+          "right": 890.921875,
+          "bottom": 590.515625,
+          "left": 814.921875
+        },
+        "radius": "50%",
+        "action_id": "music"
+      },
+      {
+        "id": "resident-orbit-4",
+        "label": "Grabar",
+        "rect": {
+          "x": 682,
+          "y": 557,
+          "width": 76,
+          "height": 76,
+          "top": 557,
+          "right": 758,
+          "bottom": 633,
+          "left": 682
+        },
+        "radius": "50%",
+        "action_id": "screen"
+      },
+      {
+        "id": "resident-orbit-5",
+        "label": "Tiempo",
+        "rect": {
+          "x": 549.0625,
+          "y": 514.515625,
+          "width": 76,
+          "height": 76,
+          "top": 514.515625,
+          "right": 625.0625,
+          "bottom": 590.515625,
+          "left": 549.0625
+        },
+        "radius": "50%",
+        "action_id": "timer"
+      },
+      {
+        "id": "resident-orbit-6",
+        "label": "Chat",
+        "rect": {
+          "x": 494,
+          "y": 412,
+          "width": 76,
+          "height": 76,
+          "top": 412,
+          "right": 570,
+          "bottom": 488,
+          "left": 494
+        },
+        "radius": "50%",
+        "action_id": "chat"
+      },
+      {
+        "id": "resident-orbit-7",
+        "label": "Convertidor",
+        "rect": {
+          "x": 549.0625,
+          "y": 309.46875,
+          "width": 76,
+          "height": 76,
+          "top": 309.46875,
+          "right": 625.0625,
+          "bottom": 385.46875,
+          "left": 549.0625
+        },
+        "radius": "50%",
+        "action_id": "converter"
+      }
+    ],
+    "flowStep": "2",
+    "control_footprint_px": 76,
+    "avatar_original": true
+  },
+  "states": [
+    "rest",
+    "hover Magic Pen (visual only)"
+  ],
+  "stubbed_native_requests": [
+    "native_status",
+    "backend_request",
+    "hit_map",
+    "window_action",
+    "desktop_layout",
+    "set_timer",
+    "desktop_activity",
+    "system_media_status",
+    "dictation_shortcut",
+    "dictation_control",
+    "notch_monitors"
+  ],
+  "page_errors": [],
+  "source_commit": "1eec8e7"
+}

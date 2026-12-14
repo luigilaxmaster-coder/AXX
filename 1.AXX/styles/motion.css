@@ -1,0 +1,12 @@
+/* Motion tokens are data-driven; no looping animations at idle. */
+@layer axx.motion {
+  [data-axx-motion="press"] { transition: transform var(--axx-dur-fast) var(--axx-ease-spring); }
+  [data-axx-motion="press"]:active { transform: scale(.965); }
+  [data-axx-motion="enter"] { animation: axx-enter var(--axx-dur-base) var(--axx-ease-out) both; }
+  [data-axx-motion="exit"] { animation: axx-exit var(--axx-dur-fast) var(--axx-ease-out) both; }
+  @keyframes axx-enter { from { opacity: 0; transform: translateY(6px) scale(.985); } to { opacity: 1; transform: none; } }
+  @keyframes axx-exit { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-4px) scale(.99); } }
+  @media (prefers-reduced-motion: reduce) {
+    [data-axx-motion], [data-axx-motion="enter"], [data-axx-motion="exit"] { animation: none !important; transition: none !important; }
+  }
+}

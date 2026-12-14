@@ -91,7 +91,7 @@
             document.addEventListener('keydown',e=>{if(!this.active)return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();this.close();}else if(e.ctrlKey&&!e.target.matches('input,textarea')&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();e.stopImmediatePropagation();this.undo(e.key.toLowerCase()==='y'||e.shiftKey);}},true);
             const prior = A.app.onViewWillOpen; A.app.onViewWillOpen=name=>{if(this.active)this.suspend();prior?.(name);};
             const openFeature = A.companion.openFeature.bind(A.companion);
-            A.companion.openFeature=id=>id==='magicpen'?this.open():openFeature(id);
+            A.companion.openFeature=id=>id==='magicpen'&&!A.designLabPreview?this.open():openFeature(id);
             void A.app.bridge.listen('axx-pen-escape',()=>{if(this.active)this.close();});
             void A.app.bridge.listen('axx-pen-geometry',()=>this.invalidateGeometry());
             addEventListener('pagehide',()=>this.suspend());
