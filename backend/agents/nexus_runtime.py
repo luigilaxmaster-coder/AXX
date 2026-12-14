@@ -293,7 +293,8 @@ class NexusCognitiveRuntime:
         for fam, spec in FAMILY_SPECS.items():
             score = 0.0
             for kw in spec['cues']:
-                if kw in low:
+                matched = bool(re.search(rf'\b{re.escape(kw)}\b', low)) if len(kw) <= 4 and ' ' not in kw else (kw in low)
+                if matched:
                     score += 3.0 if ' ' in kw else 2.0
             desc_tokens = set(re.findall(r'[a-z0-9]{4,}', spec['description'].casefold())) - stopwords
             overlap = inst_domain_tokens & desc_tokens
