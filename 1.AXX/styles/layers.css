@@ -22,6 +22,41 @@
 @import url("utilities.css") layer(axx.utilities);
 
 @layer axx.overrides {
+  /* User-selected shape is inherited by controls mounted after a commit.
+     Never clip text, switches, splitters or the avatar's own hit geometry. */
+  :root[data-axx-button-shape=capsule] { --axx-choice-radius: 999px; }
+  :root[data-axx-button-shape=circle] { --axx-choice-radius: 50%; }
+  :root[data-axx-button-shape=squircle] { --axx-choice-radius: var(--axx-radius-md,16px); }
+  :root[data-axx-button-shape=organic] { --axx-choice-radius: 19px 13px 20px 14px; }
+  :root[data-axx-button-shape=hexagon] { --axx-choice-radius: 5px; }
+  :root[data-axx-button-shape] :where(button,.axx-icon-button,[role=button]):not([role=switch],canvas,[data-axx-overrides~="radius"],[data-axx-overrides~="shape"],.panel-resize-handle,[data-resize-edge],.axx-live-recipe-row button,.dl-rail button,.dl-inspector button,.dl-topbar button) {
+    border-radius: var(--axx-choice-radius) !important;
+  }
+  :root[data-axx-button-shape=hexagon] :where(.orbit-tool,.axx-icon-button):not([data-axx-overrides~="shape"]) {
+    clip-path: polygon(22% 4%,78% 4%,100% 50%,78% 96%,22% 96%,0 50%);
+  }
+  :root[data-axx-finish] :where(button > svg:not(.axx-quick-liquid),.axx-icon) {
+    scale: var(--axx-icon-scale,1);
+    stroke-width: var(--axx-icon-weight,1.75);
+  }
+  :root[data-axx-finish] #panel .p7-group:not([data-axx-overrides~="light"]) {
+    box-shadow: inset 0 1px rgb(255 255 255 / calc(var(--axx-light-intensity,.3)*.22)),
+      0 5px 18px rgb(0 0 0 / calc(var(--axx-shadow-percent,12)*.0015)) !important;
+  }
+  :root[data-axx-finish] :where(.p7-actions,.quick-row,.dl-controls,.axx-live-recipe-row) {
+    gap: calc(var(--axx-spacing,1) * 8px) !important;
+  }
+  :root[data-axx-scroll] :is(.panel-view,.dl-inspector,.dl-rail) {
+    scrollbar-width: var(--axx-scroll-width,thin) !important;
+    scrollbar-color: var(--axx-personal-accent,var(--quiet)) transparent !important;
+  }
+  :root[data-axx-scroll=auto] { --axx-scroll-width: auto; }
+  [data-axx-overrides~="accent"]:is(input,progress) { accent-color: var(--axx-personal-accent) !important; }
+  :root[data-axx-finish=matte],:root[data-axx-finish=solid] { --axx-finish-sheen: 0; }
+  :root:is([data-axx-finish=metallic],[data-axx-finish=titanium]) { --axx-finish-sheen: .28; }
+  :root[data-axx-finish] :where(#panel,.dock-shell,#mp-toolbar,#axx-notch-root) button:not([role=switch],[role=tab],[data-live-recipe],[aria-pressed=true],[data-axx-overrides~="light"],[data-axx-overrides~="material"],[data-preset],.panel-resize-handle) {
+    box-shadow: inset 0 1px rgb(255 255 255 / calc(var(--axx-finish-sheen,.12) * var(--axx-light-intensity,.4))) !important;
+  }
   /* Values are written through Axx.graphics from the existing Axx.prefs resolver. */
   /* A size edit must not replace the inherited text, color or hit geometry.
      Only the node that owns an override consumes the matching CSS property. */
@@ -244,7 +279,7 @@
     min-width: 0;
     white-space: normal;
   }
-  #panel [data-live-recipe] span { align-self: end; font-weight: 620; }
+  #panel [data-live-recipe] span { text-wrap: balance; align-self: end; font-weight: 620; }
   #panel [data-live-recipe] small { align-self: start; color: var(--secondary) !important; font-size: 11px !important; }
   #panel :is(#view-personalize,#view-settings) .axx-live-recipe-row .axx-chip[data-live-recipe]:hover { background: var(--button-hover) !important; }
   #panel :is(#view-personalize,#view-settings) .axx-live-recipe-row .axx-chip[data-live-recipe][aria-pressed=true] {

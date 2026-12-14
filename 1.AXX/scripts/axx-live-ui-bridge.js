@@ -7,12 +7,114 @@
   const Axx = root.Axx || (root.Axx = {});
   if (Axx.liveUiBridge) return;
 
-  // Palette values stay with interfaceTheme. These are combinations of
-  // existing material, geometry, type and timing settings, never avatar data.
+  // This is an immutable catalog, not another store. Only applyRecipe changes
+  // preferences. Keep the twelve original IDs resolvable for imported profiles.
+  const FAMILIES = Object.freeze({
+    luxury: 'Fancy & Luxury', industrial: 'Futuristic & Industrial',
+    expressive: 'Material Expressive', minimal: 'Minimal & Professional'
+  });
+  const VERSION = 1;
+  const FALLBACK = Object.freeze({ surface: 'matte', button: 'solid', motion: 'reduced', iconPack: 'axx' });
+
+  // The groups describe the values in their canonical units. Surface and
+  // action finish are independent. Cost describes aesthetics, never a policy.
+  function style(family, id, label, finish,
+    [theme, background, ink, accent],
+    [surface, button, opacity, shadow, illumination, cost],
+    [shape, radius, density, spacing],
+    [fontFamily, fontScale, iconPack, iconScale, iconWeight, motion]) {
+    const scrollbar = density === 'spacious' ? 'auto' : 'thin';
+    return Object.freeze({
+      schemaVersion: VERSION, family: FAMILIES[family], familyId: family, id, label, finish,
+      description: finish + (theme === 'dark' ? ' · Oscuro' : ' · Claro'),
+      theme, palette: id, background, ink, accent,
+      surface, button, opacity, shadow, illumination, shape, radius, density, spacing,
+      fontFamily, fontScale, iconPack, iconScale, iconWeight, motion, scrollbar,
+      cost, fallback: FALLBACK, thumbnail: 'assets/presets/v' + VERSION + '/' + id + '.webp'
+    });
+  }
+
+  const RECIPES = Object.freeze([
+    style('luxury', 'obsidian-signature', 'Obsidian Signature', 'Cromo ahumado',
+      ['dark','#15161b','#f4f3f8','#c6c9ee'], ['obsidian','optical-glass',96,68,56,'optical'],
+      ['squircle','lg','comfortable',1], ['system',1.02,'lucide',1,1.6,'spring']),
+    style('luxury', 'aurora-glass', 'Aurora Glass', 'Cristal polar',
+      ['dark','#102733','#e9fbff','#8adcf1'], ['optical-glass','crystal',84,48,78,'optical'],
+      ['capsule','xl','spacious',1.09], ['rounded',1.04,'axx',1.08,1.75,'gentle']),
+    style('luxury', 'royal-amethyst', 'Royal Amethyst', 'Seda violeta',
+      ['dark','#2a1b36','#f8eeff','#dbb4fc'], ['smoked-glass','frosted',94,62,59,'glass'],
+      ['organic','xl','comfortable',1.08], ['serif',1.06,'lucide',1.03,1.7,'gentle']),
+    style('luxury', 'champagne-atelier', 'Champagne Atelier', 'Bronce satinado',
+      ['light','#f7ecda','#38291a','#85521e'], ['frosted','metallic',97,27,72,'glass'],
+      ['squircle','md','spacious',1.14], ['serif',1.08,'axx',1,1.5,'spring']),
+    style('luxury', 'emerald-noir', 'Emerald Noir', 'Esmeralda mineral',
+      ['dark','#10241f','#f0fff9','#81d9b1'], ['obsidian','crystal',98,60,49,'optical'],
+      ['hexagon','md','comfortable',1.04], ['system',1.01,'lucide',1.05,1.8,'snappy']),
+    style('luxury', 'titanium-pearl', 'Titanium Pearl', 'Titanio nacarado',
+      ['light','#f3f4f7','#252633','#515972'], ['crystal','titanium',93,24,83,'optical'],
+      ['circle','lg','comfortable',1.06], ['system',1.03,'lucide',1.12,1.5,'gentle']),
+
+    style('industrial', 'omox-racing', 'OMOX Racing', 'Grafito y lima',
+      ['dark','#1c1e1c','#f2f4e9','#d2f353'], ['matte','titanium',100,24,34,'tonal'],
+      ['hexagon','xs','compact',.88], ['rounded',1.01,'axx',1.08,2.55,'snappy']),
+    style('industrial', 'carbon-circuit', 'Carbon Circuit', 'Acero cepillado',
+      ['dark','#1c2229','#eef5fc','#9cbcd6'], ['metallic','outline',100,18,26,'tonal'],
+      ['squircle','sm','compact',.84], ['system',.96,'lucide',.94,1.6,'snappy']),
+    style('industrial', 'cobalt-aerospace', 'Cobalt Aerospace', 'Azul cobalto',
+      ['dark','#11274c','#eef5ff','#8dc1ff'], ['titanium','solid',98,40,44,'tonal'],
+      ['circle','md','compact',.96], ['system',1,'lucide',1.06,2.1,'spring']),
+    style('industrial', 'crimson-reactor', 'Crimson Reactor', 'Rubí profundo',
+      ['dark','#21191c','#fff2f3','#ff899e'], ['obsidian','metallic',100,58,35,'tonal'],
+      ['hexagon','sm','comfortable',.97], ['rounded',1.05,'axx',1.11,2.4,'snappy']),
+    style('industrial', 'solar-forge', 'Solar Forge', 'Ámbar fundido',
+      ['dark','#2c2119','#fff4e5','#ffb660'], ['metallic','titanium',100,33,58,'tonal'],
+      ['squircle','xs','comfortable',1.01], ['system',1.04,'axx',1.05,2.2,'spring']),
+    style('industrial', 'ghost-interface', 'Ghost Interface', 'Vidrio de humo',
+      ['dark','#262a33','#f1f3f8','#b9c9de'], ['smoked-glass','outline',86,16,20,'glass'],
+      ['capsule','md','compact',.91], ['system',.99,'lucide',.96,1.45,'gentle']),
+
+    style('expressive', 'lavender-flow', 'Lavender Flow', 'Lavanda suave',
+      ['light','#f3ecff','#322541','#6945a8'], ['frosted','solid',97,29,60,'glass'],
+      ['organic','xl','spacious',1.1], ['rounded',1.08,'axx',1.13,2,'spring']),
+    style('expressive', 'matcha-studio', 'Matcha Studio', 'Té y arcilla',
+      ['light','#edf3df','#243222','#476328'], ['matte','frosted',99,13,35,'glass'],
+      ['organic','lg','comfortable',1.08], ['serif',1.06,'lucide',1.12,1.9,'gentle']),
+    style('expressive', 'peach-sorbet', 'Peach Sorbet', 'Melocotón claro',
+      ['light','#fff0e6','#432721','#a63d2e'], ['solid','solid',100,27,47,'tonal'],
+      ['capsule','xl','spacious',1.15], ['rounded',1.09,'lucide',1.1,2.2,'spring']),
+    style('expressive', 'blue-horizon', 'Blue Horizon', 'Azul de cielo',
+      ['light','#e6f0ff','#132e52','#1a569c'], ['frosted','optical-glass',92,36,75,'optical'],
+      ['circle','xl','spacious',1.12], ['system',1.08,'axx',1.16,1.8,'gentle']),
+    style('expressive', 'retro-pop', 'Retro Pop', 'Cereza y crema',
+      ['light','#fff1c7','#311e4e','#b02055'], ['solid','outline',100,48,17,'flat'],
+      ['hexagon','lg','comfortable',1.05], ['rounded',1.1,'axx',1.18,2.65,'snappy']),
+    style('expressive', 'arctic-bloom', 'Arctic Bloom', 'Porcelana fría',
+      ['light','#ebf7f8','#1f3542','#226272'], ['crystal','frosted',91,19,80,'optical'],
+      ['organic','md','spacious',1.13], ['system',1.04,'lucide',1.08,1.7,'gentle']),
+
+    style('minimal', 'pure-mono', 'Pure Mono', 'Blanco y negro',
+      ['light','#ffffff','#161616','#191919'], ['solid','outline',100,0,0,'flat'],
+      ['squircle','xs','comfortable',1], ['system',1,'lucide',1,1.8,'snappy']),
+    style('minimal', 'studio-paper', 'Studio Paper', 'Papel editorial',
+      ['light','#faf6ec','#2d2923','#765330'], ['matte','outline',100,9,12,'flat'],
+      ['squircle','sm','spacious',1.16], ['serif',1.1,'lucide',.99,1.45,'gentle']),
+    style('minimal', 'graphite-pro', 'Graphite Pro', 'Grafito mate',
+      ['dark','#202124','#f0f0f4','#c2c6d2'], ['matte','solid',100,12,14,'flat'],
+      ['squircle','sm','compact',.87], ['system',.98,'axx',.96,1.85,'snappy']),
+    style('minimal', 'nordic-quiet', 'Nordic Quiet', 'Bruma del norte',
+      ['light','#f0f3f1','#223137','#3b5e70'], ['matte','solid',100,15,22,'flat'],
+      ['capsule','lg','comfortable',1.09], ['rounded',1.04,'lucide',1.02,1.55,'gentle']),
+    style('minimal', 'nothing-matrix', 'Nothing Matrix', 'Negro y rojo',
+      ['dark','#101010','#fcfcfc','#ff7771'], ['solid','outline',100,0,0,'flat'],
+      ['circle','xs','compact',.9], ['system',1.02,'axx',1.1,2.3,'snappy']),
+    style('minimal', 'zero-essential', 'Zero Essential', 'Sin animación',
+      ['light','#f7f8fa','#17212a','#294668'], ['solid','solid',100,0,0,'flat'],
+      ['squircle','md','comfortable',1.02], ['system',1.06,'axx',1.04,2,'reduced'])
+  ]);
   function recipe(id, label, finish, theme, palette, surface, button, shape, fontFamily, radius, density, illumination, motion) {
     return {id, label, finish, theme, palette, surface, button, shape, fontFamily, radius, density, illumination, motion};
   }
-  const RECIPES = [
+  const LEGACY_RECIPES = [
     recipe('obsidian-liquid','Grafito','Vidrio humo','dark','indigo','smoked-glass','optical-glass','squircle','system','lg','comfortable',62,'spring'),
     recipe('apple-minimal','Cerámica','Blanco satén','light','graphite','frosted','frosted','capsule','system','xl','comfortable',72,'spring'),
     recipe('visionos-crystal','Mineral','Cristal azul','dark','blue','crystal','crystal','circle','rounded','lg','spacious',84,'gentle'),
@@ -26,16 +128,56 @@
     recipe('performance-focus','Enfoque','Sin animación','dark','graphite','matte','outline','squircle','system','sm','compact',12,'reduced'),
     recipe('lilac','Nube','Lavanda suave','light','lavender','frosted','crystal','capsule','rounded','lg','spacious',74,'gentle'),
   ];
-  function resolveRecipe(r) {
-    const colors = Axx.interfaceTheme?.presets?.find(p => p.id === r.palette)?.[r.theme];
-    return { ...r, accent: colors?.icons, background: colors?.background, ink: colors?.text };
-  }
 
   let labOverlay = null;
   let labPromise = null;
   let labPanelState = null;
   let activeVisualView = '';
   const activeVisualTargets = new Map();
+
+  let paintedRevision = -1;
+  const optics = new Map();
+  function paintTokens(source) {
+    const root = document.documentElement, a = source.appearance || {};
+    const material = source.materials || {};
+    const number = (value,min,max) => Math.min(max,Math.max(min,Number(value)));
+    const token = (name,v) => v == null ? root.style.removeProperty(name) : root.style.setProperty(name,String(v));
+    const enabled = a.shapeEdited || a.presetId || material.buttonShape !== 'squircle';
+    if (enabled) root.dataset.axxButtonShape = material.buttonShape;
+    else delete root.dataset.axxButtonShape;
+    if (a.presetId || a.manual) root.dataset.axxFinish = material.buttonMaterial;
+    else delete root.dataset.axxFinish;
+    root.dataset.axxScroll = a.scrollbar || 'thin';
+    for (const [key,name,min,max] of [['iconScale','--axx-icon-scale',.7,1.6],['iconWeight','--axx-icon-weight',1,3],
+      ['spacing','--axx-spacing',.7,1.5],['shadow','--axx-shadow-percent',0,100]]) {
+      token(name,Number.isFinite(a[key]) ? number(a[key],min,max) : null);
+    }
+    if (Number.isFinite(a.fontScale)) token('--interface-scale',number(a.fontScale,.85,1.4));
+    token('--axx-light-intensity',Number.isFinite(a.illumination)?number(a.illumination,0,100)/100:null);
+    token('--axx-glass-blur',Number.isFinite(a.illumination)?(10+number(a.illumination,0,100)*.12)+'px':null);
+  }
+
+  function refreshAppearance(force = false) {
+    if (!Axx.prefs || Axx.prefs.hasTransaction || Axx.designLabPreview) return;
+    const revision=Axx.prefs.revision;
+    if (!force && paintedRevision === revision) return;
+    const source=Axx.prefs.get(), a=source.appearance;
+    if (revision || a.presetId) {
+      Axx.interfaceTheme?.hydrate?.(a);
+      Axx.appearance?.hydrate?.({...a,accent:Axx.interfaceTheme?.accent||a.accent});
+    }
+    paintTokens(source);
+    if (Axx.icons?.getPack?.() !== source.icons.pack)
+      void Axx.icons?.setPack?.(source.icons.pack,{persist:false}).catch?.(()=>{});
+    Axx.motionStudio?.applyPreset?.(source.motion.preset,{persist:false});
+    applyLiveSurfaceMaterial(source.materials.surfaceMaterial,source.materials.buttonShape,Axx.interfaceTheme?.accent);
+    applySavedSurfaceStyles(true);
+    syncRecipes();
+    paintedRevision=revision;
+    document.documentElement.dataset.axxRevision=String(revision);
+    for (const node of document.querySelectorAll('#view-personalize,#view-settings,#axx-design-lab-modal'))
+      node.dataset.axxRevision=String(revision);
+  }
 
   function applyLiveSurfaceMaterial(surfaceMat, buttonShape, accent) {
     const mat = surfaceMat || Axx.prefs?.get?.('materials.surfaceMaterial') || 'smoked-glass';
@@ -62,13 +204,20 @@
     // Mount real QuickLiquid optics safely on non-scrollable floating pills
     const pills = document.querySelectorAll('.dock-shell, #axx-notch-root .notch-island, #mp-toolbar');
     pills.forEach((pill) => {
-      if (pill.dataset.axxLiveOpticsMounted || pill.hidden) return;
+      if (pill.hidden || !pill.getClientRects().length) return;
+      const old=optics.get(pill);
+      if (old) {
+        if (old.material!==mat) {
+          Axx.materials?.update?.(old.handle,{material:mat});
+          old.material=mat;
+        }
+        return;
+      }
       const r = pill.getBoundingClientRect();
       if (r.width >= 32 && r.height >= 24 && Axx.materials?.create) {
-        pill.dataset.axxLiveOpticsMounted = 'true';
-        try {
-          Axx.materials.create({ element: pill, ownerId: `live-${pill.id || pill.className.split(' ')[0]}`, material: mat, level: 'glass', radius: 22 });
-        } catch (_) {}
+        const ownerId='live-'+(pill.id || pill.className.split(' ')[0]);
+        const handle=Axx.materials.create({ element:pill, ownerId, material:mat, level:'glass', radius:22 });
+        if (handle) optics.set(pill,{handle,material:mat});
       }
     });
   }
@@ -103,8 +252,8 @@
     const feature = (Axx.FEATURES || []).find((item) => item.id === current);
     const view = feature?.view ? document.getElementById(`view-${feature.view}`) : null;
     const panel = document.getElementById('panel');
-    if (!feature || !view || !panel) return false;
-    const surfaceId = 'view-' + (view.querySelector(':scope > .axx-acts-studio:not([hidden])') ? 'acts'
+    const hasPanel = Boolean(feature && view && panel);
+    const surfaceId = !hasPanel ? '' : 'view-' + (view.querySelector(':scope > .axx-acts-studio:not([hidden])') ? 'acts'
       : view.querySelector(':scope > .axx-code-studio:not([hidden])') ? 'codestudio' : feature.view);
     if (force || surfaceId !== activeVisualView) clearStoredSurfaceStyles();
     activeVisualView = surfaceId;
@@ -114,7 +263,8 @@
         activeVisualTargets.delete(element);
       }
     }
-    const surface = Axx.prefs?.get?.(`surfaces.${surfaceId}`) || {};
+    const surface = hasPanel ? Axx.prefs?.get?.('surfaces.'+surfaceId) || {} : {};
+    const groups = Axx.prefs?.get?.('groups') || {};
 
     const applyOne = (element, values, ownerId) => {
       if (!element || !values || !Object.keys(values).length) return;
@@ -145,31 +295,83 @@
       activeVisualTargets.set(element, { attrs, handle, kind, icon, signature });
     };
 
+    const targets=new Map();
+    const plan=(element,values)=>targets.set(element,{...targets.get(element),...values});
+    const registry=Axx.contextualProfiles;
+    if (hasPanel && (Object.keys(groups).length || surface.groups)) {
+      const source={groups,surfaces:{[surfaceId]:surface}};
+      registry?.visitGroups?.(view,surfaceId,source,plan);
+      if (groups.windows || surface.groups?.windows) plan(panel,registry.groupValues(source,surfaceId,['windows']));
+    }
+    for (const [id,selector] of [['view-notch','#axx-notch-root'],['view-radial','.dock-shell,.reach-tray'],['view-widgets','#mp-widget,.axx-widget']]) {
+      const extra=Axx.prefs?.get?.('surfaces.'+id);
+      if(!extra && !Object.keys(groups).length)continue;
+      for(const host of document.querySelectorAll(selector)) {
+        if(extra)plan(host,extra);
+        registry?.visitGroups?.(host,id,{groups,surfaces:{[id]:extra}},plan);
+      }
+    }
     if (['material', 'accent', 'light', 'opacity', 'width', 'height', 'offsetX', 'offsetY', 'radius', 'motion', 'fontFamily'].some((key) => key in surface)) {
-      applyOne(feature.id === 'magicpen' ? view.querySelector('#mp-toolbar') : panel, surface, `axx-surface-${feature.view}`);
+      plan(feature.id === 'magicpen' ? view.querySelector('#mp-toolbar') : panel, surface);
     }
     for (const [selector, values] of Object.entries(surface.components || {})) {
-      try { const element = document.querySelector(selector); if (element && view.contains(element)) applyOne(element, values, `axx-component-${feature.view}-${element.id || 'custom'}`); } catch (_) { /* stale or invalid selectors are ignored */ }
+      try { const element = document.querySelector(selector); if (element && view.contains(element)) plan(element,values); } catch (_) { /* stale or invalid selectors are ignored */ }
     }
+    for (const [element,state] of activeVisualTargets) if (!targets.has(element)) {
+      restoreStoredTarget(element,state);
+      activeVisualTargets.delete(element);
+    }
+    for(const [el,values] of targets) applyOne(el,values,'axx-component-'+surfaceId+'-'+(el?.id||'custom'));
     return true;
   }
 
+  function getRecipe(id) {
+    const current = RECIPES.find(r => r.id === id);
+    if (current) return current;
+    const legacy = LEGACY_RECIPES.find(r => r.id === id);
+    if (!legacy) return null;
+    const colors = Axx.interfaceTheme?.presets?.find(p => p.id === legacy.palette)?.[legacy.theme];
+    return { ...legacy, legacy: true, accent: colors?.icons, background: colors?.background, ink: colors?.text };
+  }
+
+  function appearanceOf(r) {
+    const values = { presetId: r.id, palette: r.palette, theme: r.theme, accent: r.accent,
+      density: r.density, radius: r.radius, fontFamily: r.fontFamily, illumination: r.illumination };
+    if (!r.legacy) {
+      for (const key of ['fontScale','shadow','spacing','opacity','iconScale','iconWeight','scrollbar']) values[key] = r[key];
+      values.shapeEdited = true;
+    }
+    return values;
+  }
+
   function syncRecipes() {
-    const theme = Axx.interfaceTheme;
-    if (!theme || !Axx.prefs) return;
-    const mat = Axx.prefs.get('materials');
-    const bg = document.body.style.getPropertyValue('--surface');
-    const font = document.getElementById('axx-interface-font')?.value;
-    const active = RECIPES.find(r => {
-      const c = resolveRecipe(r);
-      return r.theme === theme.value && c.accent === theme.accent && c.background === bg &&
-        r.shape === mat.buttonShape && r.surface === mat.surfaceMaterial && r.button === mat.buttonMaterial &&
-        r.motion === Axx.prefs.get('motion.preset') && (Axx.designLabPreview || !font || r.fontFamily === font) &&
-        r.radius === document.documentElement.dataset.axxRadius && r.density === document.documentElement.dataset.axxDensity;
-    });
-    for (const b of document.querySelectorAll('[data-live-recipe]')) {
-      const pressed = String(b.dataset.liveRecipe === active?.id);
-      if (b.getAttribute('aria-pressed') !== pressed) b.setAttribute('aria-pressed', pressed);
+    const prefs = Axx.prefs;
+    if (!prefs) return;
+    const appearance = prefs.get('appearance');
+    const recipe = getRecipe(appearance.presetId);
+    const material = prefs.get('materials');
+    const matches = recipe && Object.entries(appearanceOf(recipe)).every(([k,v]) => appearance[k] === v) &&
+      material.surfaceMaterial === recipe.surface && material.buttonMaterial === recipe.button &&
+      material.buttonShape === recipe.shape && prefs.get('motion.preset') === recipe.motion &&
+      (recipe.legacy || prefs.get('icons.pack') === recipe.iconPack);
+    const current = !recipe ? 'Personalizado' : recipe.label + (matches ? '' : ' · Editado');
+    for (const host of document.querySelectorAll('[data-recipe-gallery]')) {
+      const filter = host.querySelector('[data-recipe-family]');
+      // A saved change in another window must reveal its selected recipe. A
+      // manual filter stays put as long as the underlying selection is stable.
+      if (filter && host.dataset.recipeGallery !== (recipe?.id || '')) {
+        host.dataset.recipeGallery = recipe?.id || '';
+        if (recipe?.familyId && filter.value !== 'all' && filter.value !== recipe.familyId) {
+          filter.value = recipe.familyId;
+          filter.dispatchEvent(new Event('change'));
+        }
+      }
+      const label = host.querySelector('[data-recipe-current]');
+      if (label && label.textContent !== current) label.textContent = current;
+      for (const b of host.querySelectorAll('[data-live-recipe]')) {
+        const pressed = String(b.dataset.liveRecipe === recipe?.id);
+        if (b.getAttribute('aria-pressed') !== pressed) b.setAttribute('aria-pressed', pressed);
+      }
     }
   }
 
@@ -180,7 +382,7 @@
     b.dataset.liveRecipe = r.id;
     b.dataset.sampleShape = r.shape;
     b.setAttribute('aria-pressed', 'false');
-    b.title = r.label + ' · ' + r.finish + (r.theme === 'dark' ? ' · Oscuro' : ' · Claro');
+    b.title = r.label + ' · ' + (r.description || r.finish);
     b.setAttribute('aria-label', b.title);
     for (const key of ['accent','background','ink']) b.style.setProperty('--recipe-' + key, r[key]);
     const tile = document.createElement('i');
@@ -197,35 +399,92 @@
     return b;
   }
 
+  function mountRecipeGallery(container, onSelect, { compact = false } = {}) {
+    const family = document.createElement('select');
+    family.dataset.recipeFamily = '';
+    family.setAttribute('aria-label', 'Familia de estilos');
+    for (const [id, name] of Object.entries(FAMILIES)) family.add(new Option(name, id));
+    family.add(new Option('Todos los estilos', 'all'));
+    const selected = getRecipe(Axx.prefs?.get('appearance.presetId'));
+    if (selected?.familyId) family.value = selected.familyId;
+    container.dataset.recipeGallery = selected?.id || '';
+    const header = document.createElement('div');
+    header.className = 'axx-recipe-filter';
+    const current = document.createElement('span');
+    current.dataset.recipeCurrent = '';
+    current.setAttribute('role','status');
+    header.append(family, current);
+    const list = document.createElement('div');
+    list.className = 'axx-recipe-grid';
+    list.setAttribute('role', 'group');
+    list.setAttribute('aria-label', 'Estilos de AXX');
+    container.replaceChildren(header, list);
+
+    // No decoded assets in hidden views. Each observed tile loads once and
+    // keeps its tonal swatch if the versioned WebP is missing.
+    function loadThumbnail(tile) {
+      const recipe = getRecipe(tile.parentElement?.dataset.liveRecipe);
+      if (!recipe?.thumbnail || tile.firstChild) return;
+      const img = document.createElement('img');
+      img.alt = '';
+      img.decoding = 'async';
+      img.loading = 'lazy';
+      img.onload = () => tile.classList.add('is-loaded');
+      img.onerror = () => img.remove();
+      img.src = recipe.thumbnail;
+      tile.append(img);
+    }
+    const observer = root.IntersectionObserver && new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting || !list.contains(entry.target)) continue;
+        observer.unobserve(entry.target);
+        loadThumbnail(entry.target);
+      }
+    });
+    function render() {
+      observer?.disconnect();
+      const items = RECIPES.filter(r => family.value === 'all' || r.familyId === family.value);
+      list.replaceChildren(...items.map(r => {
+        const b = recipeButton(r, compact);
+        b.setAttribute('aria-pressed', String(container.dataset.recipeGallery === r.id));
+        return b;
+      }));
+      for (const tile of list.querySelectorAll('.axx-recipe-sample')) {
+        if (observer) observer.observe(tile);
+        else loadThumbnail(tile);
+      }
+    }
+    family.onchange = render;
+    list.onclick = event => {
+      const button = event.target.closest('[data-live-recipe]');
+      if (!button || !list.contains(button)) return;
+      const r = getRecipe(button.dataset.liveRecipe);
+      if (r) onSelect(r);
+    };
+    render();
+    syncRecipes();
+    return () => { observer?.disconnect(); family.onchange = list.onclick = null; };
+  }
+
   function applyRecipe(recipeId) {
-    const source = RECIPES.find(x => x.id === recipeId);
-    if (!source) return false;
-    const r = resolveRecipe(source);
-    if (!r.accent || !Axx.prefs) return false;
-    const preview = Axx.designLabPreview && Axx.prefs.hasTransaction;
-    const appearance = { theme: r.theme, accent: r.accent, density: r.density, radius: r.radius };
-    if (!preview && Axx.prefs.hasTransaction) return false;
-    const tx = preview ? null : Axx.prefs.beginTransaction();
+    const r = getRecipe(recipeId);
+    const prefs = Axx.prefs;
+    if (!r?.accent || !prefs || (prefs.hasTransaction && !Axx.designLabPreview)) return false;
+    if (Axx.designLabPreview && !prefs.hasTransaction) return false;
     try {
-      Axx.prefs.set('materials', { ...Axx.prefs.get('materials'), surfaceMaterial: r.surface, buttonMaterial: r.button, buttonShape: r.shape });
-      Axx.prefs.set('appearance', { ...Axx.prefs.get('appearance'), ...appearance, palette: r.palette, fontFamily: r.fontFamily, illumination: r.illumination }, { recordHistory: false });
-      Axx.prefs.set('motion.preset', r.motion, { recordHistory: false });
-      if (preview) return true;
-      Axx.prefs.commitTransaction(tx);
+      prefs.batch(() => {
+        prefs.set('materials', { ...prefs.get('materials'), surfaceMaterial: r.surface, buttonMaterial: r.button, buttonShape: r.shape });
+        const previous = prefs.get('appearance');
+        const colors = { ...previous.colors, [r.theme]: { background: r.background, text: r.ink, icons: r.accent } };
+        prefs.set('appearance', { ...previous, ...appearanceOf(r), colors, explicitAccent: r.theme });
+        prefs.set('motion.preset', r.motion);
+        if (r.iconPack) prefs.set('icons.pack', r.iconPack);
+      });
     } catch (error) {
-      if (tx) Axx.prefs.cancelTransaction(tx);
       Axx.companion?.toast?.('No se pudo guardar el estilo.');
       return false;
     }
-    Axx.interfaceTheme.commitPalette(r.palette, r.theme);
-    Axx.appearance.set(appearance);
-    const font = document.getElementById('axx-interface-font');
-    if (font) {
-      font.value = r.fontFamily;
-      font.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-    Axx.motionStudio?.applyPreset?.(r.motion, { persist: false });
-    applyLiveSurfaceMaterial(r.surface, r.shape, r.accent);
+    if (!Axx.designLabPreview) Axx.liveUiBridge.refreshAppearance();
     syncRecipes();
     return true;
   }
@@ -274,8 +533,7 @@
     if (labOverlay?.isConnected) labOverlay.remove();
     labOverlay = null;
     labPromise = null;
-    applyLiveSurfaceMaterial();
-    applySavedSurfaceStyles(true);
+    refreshAppearance(true);
     Axx.resident?.schedule?.();
     state.focus?.focus?.({ preventScroll: true });
   }
@@ -313,7 +571,9 @@
     clearStoredSurfaceStyles();
     Axx.designLabModule.mount(labOverlay, { panel, onClose: restorePanelState });
     document.addEventListener('keydown', onLabKeyDown, true);
-    labOverlay.querySelector('#dl-filter')?.focus({ preventScroll: true });
+    const rail = labOverlay.querySelector('.dl-rail');
+    if (rail) rail.scrollTop = rail.scrollLeft = 0;
+    labOverlay.querySelector('#dl-mode')?.focus({ preventScroll: true });
     Axx.resident?.schedule?.();
   }
 
@@ -356,7 +616,7 @@
         '<div class="axx-live-studio-head">' +
           '<div>' +
             '<h3>Estilos de AXX</h3>' +
-            '<p>Elige un acabado o ajusta cada detalle en el editor.</p>' +
+            '<p>Elige un estilo o pruébalo en Design Lab.</p>' +
           '</div>' +
           '<button type="button" class="axx-chip axx-live-lab-cta">Abrir Design Lab</button>' +
         '</div>' +
@@ -366,12 +626,7 @@
       (section || host).prepend(card);
       card.querySelector('.axx-live-lab-cta')?.addEventListener('click', openDesignLab);
       const row = card.querySelector('.axx-live-recipe-row');
-      for (const source of RECIPES) {
-        const b = recipeButton(resolveRecipe(source));
-        b.addEventListener('click', () => applyRecipe(source.id));
-        row.append(b);
-      }
-      syncRecipes();
+      mountRecipeGallery(row, recipe => applyRecipe(recipe.id));
     }
   }
 
@@ -458,9 +713,13 @@
     injectInlineStudioCard();
     injectPanelHeaderControls();
     injectEightWayResize();
-    applyLiveSurfaceMaterial();
-    Axx.motionStudio?.applyPreset?.(Axx.prefs?.get('motion.preset') || 'spring', { persist: false });
-    syncRecipes();
+    refreshAppearance(true);
+    let queued=false;
+    Axx.prefs?.subscribe?.((path)=>{
+      if (Axx.prefs.hasTransaction || queued || path.startsWith('profiles.')) return;
+      queued=true;
+      queueMicrotask(()=>{queued=false;refreshAppearance();});
+    });
     const companion = Axx.companion;
     if (companion && typeof companion.openFeature === 'function' && !companion.__axxVisualOpenHook) {
       const openFeature = companion.openFeature.bind(companion);
@@ -483,12 +742,7 @@
     }
     applySavedSurfaceStyles(true);
 
-    // Sync changes saved in Design Lab iframe immediately via storage event
-    root.addEventListener('storage', (ev) => {
-      if (ev.key === 'axx.prefs.v1' || ev.key === 'axx.appearance.v1') {
-        applyLiveSurfaceMaterial();
-      }
-    });
+    // Axx.prefs owns storage event ordering and readback.
 
     // Global shortcut Ctrl+Alt+D opens AXX Design Lab anywhere
     document.addEventListener('keydown', (ev) => {
@@ -499,7 +753,12 @@
     });
 
     if (typeof MutationObserver !== 'undefined' && document.body) {
-      const mo = new MutationObserver(() => {
+      const mo = new MutationObserver((records) => {
+        for(const [el,state] of optics) if(!el.isConnected) {
+          Axx.materials?.destroy?.(state.handle);optics.delete(el);
+        }
+        if (!records.some(r=>r.addedNodes.length && r.target.nodeType===1 &&
+           (r.target.matches('#panel,#view-settings,#view-personalize,body') || r.target.closest('.panel-header'))))return;
         injectInlineStudioCard();
         injectPanelHeaderControls();
       });
@@ -507,7 +766,7 @@
     }
   }
 
-  Axx.liveUiBridge = { openDesignLab, applyRecipe, applyLiveSurfaceMaterial, applySavedSurfaceStyles, recipeButton, syncRecipes, getRecipes: () => RECIPES.map(resolveRecipe) };
+  Axx.liveUiBridge = { refreshAppearance, paintTokens, openDesignLab, applyRecipe, applyLiveSurfaceMaterial, applySavedSurfaceStyles, recipeButton, syncRecipes, mountRecipeGallery, getRecipe, getRecipes: () => RECIPES.slice() };
 
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

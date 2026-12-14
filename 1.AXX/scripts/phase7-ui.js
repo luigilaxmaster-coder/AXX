@@ -214,12 +214,31 @@
   let entry = null; const R = Axx.resident, inTabs = id => TABS.some(t => t[3] === Axx.FEATURES.find(f => f.id === id)?.view);
   if (R?.panelPositionKey) { const keyOf = R.panelPositionKey.bind(R);
     R.panelPositionKey = id => id === 'panel' && entry && inTabs(Axx.companion.dock.selected) ? 'panel:' + entry : keyOf(id); }
+  let pendingNavigation;
+  function resetTabScroll(view) {
+    // An in-flight wheel or keyboard animation can still send compositor
+    // offsets after the content has changed. Cancel only that old gesture.
+    pendingNavigation?.abort();
+    const controller = pendingNavigation = new AbortController();
+    const { signal } = controller;
+    const release = () => controller.abort();
+    const reset = () => {
+      if (view.scrollTop && tabs.parentElement === view)
+        view.scrollTo({top: 0, behavior: 'instant'});
+    };
+    reset();
+    for (const type of ['wheel','pointerdown','touchstart','keydown'])
+      window.addEventListener(type, release, {capture:true, passive:true, signal});
+    view.addEventListener('scroll', reset, {passive:true, signal});
+    const end = setTimeout(release, 400);
+    signal.addEventListener('abort', () => clearTimeout(end), {once:true});
+  }
   const go = key => { const t = TABS.find(t => t[0] === key); if (t[3] === 'personalize') tab = key;
     Axx.companion.openFeature(t[3]);
     // Interface and Motion share the same view. Never inherit a bottom offset
     // from a longer tab or let focusing the sticky tab scroll the panel back.
     const view = $('view-' + t[3]);
-    view.scrollTop = 0;
+    resetTabScroll(view);
     const content = view.querySelector(':scope > [data-p7-section]:not([hidden]), :scope > .p7-group:not([hidden])');
     if (content && !Axx.designLabPreview && !Axx.motion?.getReducedMotion?.() && !document.body.classList.contains('motion-reduced')) {
       Axx.motionStudio?.playInterruptible?.(content, 'enter');
@@ -227,6 +246,11 @@
     tabs.querySelector('[aria-selected=true]')?.focus({preventScroll: true});
   };
   for (const [key, label, full] of TABS) { const b = make('button', '', label); b.type = 'button'; b.setAttribute('role', 'tab'); b.title = full; b.setAttribute('aria-label', full); b.dataset.p7Tab = key; b.onclick = () => go(key); tabs.append(b); }
+  // Chromium may scroll a sticky button into view on mousedown while the
+  // previous tab is still scrolling. go() owns focus with preventScroll.
+  tabs.addEventListener('mousedown', event => {
+    if (event.button === 0 && event.target.closest('[data-p7-tab]')) event.preventDefault();
+  });
   tabs.onkeydown = event => { const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]; if (!step) return; event.preventDefault();
     const i = TABS.findIndex(t => t[0] === tabs.querySelector('[aria-selected=true]')?.dataset.p7Tab); go(TABS[(i + step + TABS.length) % TABS.length][0]); };
   tabs.addEventListener('keydown', event => {
@@ -237,7 +261,7 @@
       Home: 0, End: page.scrollHeight };
     if (!Object.hasOwn(positions, event.key)) return;
     event.preventDefault();
-    page.scrollTop = positions[event.key];
+    page.scrollTo({top: positions[event.key], behavior: 'instant'});
   });
   const link = (label, run) => { const b = make('button', '', label); b.type = 'button'; b.onclick = run; return b; };
   /** A control shown in two entries lives in whichever one is open; a placeholder keeps its place at home. */
