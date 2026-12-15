@@ -28,6 +28,113 @@ def same_target(old, new, x, y):
     return region(old,box)==region(new,box)
 
 
+def _coerce_image(frame):
+    if isinstance(frame, Image.Image):
+        return frame
+    if isinstance(frame, dict) and 'jpeg' in frame:
+        return Image.open(io.BytesIO(frame['jpeg']))
+    if isinstance(frame, (bytes, bytearray)):
+        return Image.open(io.BytesIO(bytes(frame)))
+    raise ValueError('Formato de imagen no compatible para comparación visual.')
+
+
+def frame_fingerprint(frame, size=(48, 30)):
+    """Compact grayscale fingerprint (Spacedive-style) for fast stabilization checks."""
+    img = _coerce_image(frame)
+    own = not isinstance(frame, Image.Image)
+    try:
+        small = img.convert('L').resize(size, Image.Resampling.BILINEAR)
+        return small.tobytes()
+    finally:
+        if own:
+            img.close()
+
+
+def compare_frames(prev_frame, curr_frame, *, grid=(8, 6), pixel_delta=12, min_changed_pixels=4):
+    """Detect visual changes and localized changed grid regions without full pixel diffs."""
+    im_a = _coerce_image(prev_frame)
+    im_b = _coerce_image(curr_frame)
+    own_a = not isinstance(prev_frame, Image.Image)
+    own_b = not isinstance(curr_frame, Image.Image)
+    try:
+        if im_a.size != im_b.size:
+            w, h = im_b.size
+            return {'changed': True, 'change_ratio': 1.0, 'changed_boxes': [[0, 0, w, h]], 'size_changed': True}
+        w, h = im_b.size
+        cols, rows = max(1, int(grid[0])), max(1, int(grid[1]))
+        gw, gh = 48, 30
+        a_bytes = im_a.convert('L').resize((gw, gh), Image.Resampling.BILINEAR).tobytes()
+        b_bytes = im_b.convert('L').resize((gw, gh), Image.Resampling.BILINEAR).tobytes()
+        changed_px = 0
+        tile_w = gw / cols
+        tile_h = gh / rows
+        dirty_tiles = set()
+        for idx, (pa, pb) in enumerate(zip(a_bytes, b_bytes)):
+            if abs(pa - pb) > pixel_delta:
+                changed_px += 1
+                gx, gy = idx % gw, idx // gw
+                dirty_tiles.add((min(cols - 1, int(gx / tile_w)), min(rows - 1, int(gy / tile_h))))
+        changed = changed_px >= min_changed_pixels
+        ratio = round(changed_px / (gw * gh), 4)
+        boxes = []
+        if changed:
+            for tx, ty in sorted(dirty_tiles):
+                x0 = int(round(tx * w / cols))
+                y0 = int(round(ty * h / rows))
+                x1 = int(round((tx + 1) * w / cols))
+                y1 = int(round((ty + 1) * h / rows))
+                boxes.append([x0, y0, x1, y1])
+        return {'changed': changed, 'change_ratio': ratio, 'changed_boxes': boxes, 'size_changed': False}
+    finally:
+        if own_a:
+            im_a.close()
+        if own_b:
+            im_b.close()
+
+
+def wait_for_visual_stabilization(
+    capture_fn,
+    *,
+    baseline_frame=None,
+    quiet_s=0.12,
+    timeout_s=2.0,
+    poll_s=0.04,
+    cancel_event=None,
+    clock=time.monotonic,
+):
+    """Adaptive react-then-settle loop (Spacedive Settling pattern) with instant cancel abort."""
+    start = clock()
+    before_fp = frame_fingerprint(baseline_frame) if baseline_frame is not None else None
+    last_fp = before_fp
+    last_change_at = start
+    reacted = baseline_frame is None
+    samples = 0
+    latest_frame = baseline_frame
+    while True:
+        if cancel_event is not None and cancel_event.is_set():
+            raise ValueError('Estabilización visual cancelada.')
+        frame = capture_fn()
+        samples += 1
+        latest_frame = frame
+        now = clock()
+        fp = frame_fingerprint(frame)
+        if last_fp is None or sum(abs(a - b) > 10 for a, b in zip(fp, last_fp)) >= 4:
+            last_fp = fp
+            last_change_at = now
+        if before_fp is not None and sum(abs(a - b) > 10 for a, b in zip(fp, before_fp)) >= 4:
+            reacted = True
+        elapsed = now - start
+        if reacted and (now - last_change_at) >= quiet_s:
+            return {'stabilized': True, 'reacted': reacted, 'elapsed_ms': round(elapsed * 1000, 2), 'samples': samples, 'frame': latest_frame}
+        if elapsed >= timeout_s:
+            return {'stabilized': False, 'reacted': reacted, 'elapsed_ms': round(elapsed * 1000, 2), 'samples': samples, 'frame': latest_frame}
+        if cancel_event is not None:
+            if cancel_event.wait(poll_s):
+                raise ValueError('Estabilización visual cancelada.')
+        else:
+            time.sleep(poll_s)
+
+
 def capture(grant, identity, event, *, overview=False, hidden=(), captured=None):
     if event.is_set():raise ValueError('Captura cancelada.')
     user,kernel=uia._windows_api();_interactive_session(user,kernel,grant['pid'])

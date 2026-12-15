@@ -26,6 +26,21 @@ MAX_AGE = 30.
 MAX_GRANTS = 4
 
 
+def visible_controls_projection(controls, *, limit=120):
+    """Filter out offscreen or zero-area UIA elements cleanly (Spacedive UIElements pattern)."""
+    projected = []
+    for row in controls or ():
+        if not isinstance(row, dict) or row.get('offscreen') or row.get('is_password'):
+            continue
+        bounds = row.get('bounds') or {}
+        if int(bounds.get('width', 0) or 0) <= 2 or int(bounds.get('height', 0) or 0) <= 2:
+            continue
+        projected.append({k: row.get(k) for k in ('control_id', 'automation_id', 'name', 'control_type', 'bounds', 'enabled', 'state')})
+        if len(projected) >= limit:
+            break
+    return projected
+
+
 class SentinelService:
     def __init__(self, hub, flags, adapter=None, *, observer=None, identity=None, clock=time.monotonic, event_factory=None):
         self.hub, self.flags, self.adapter, self.clock = hub, flags, adapter, clock

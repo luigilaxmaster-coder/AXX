@@ -188,3 +188,59 @@ class RemoteVoice:
         with self.lock:
             if self.session and (device_id is None or self.session['device_id']==device_id) and self.session['state'] in {'requested','recording','stopping','awaiting_audio'}:
                 self.session.update(state='interrupted',mode='confirm',error='Mobile access closed. Review recovered audio before sending.');self._save()
+
+
+class FastVoiceIntentTracker:
+    """Incremental partial-ASR + VAD end-of-intent detector with echo guard (Opensky/Spacedive)."""
+
+    STOP_PHRASES = frozenset({'para', 'detente', 'detenlo', 'cancela', 'stop', 'alto', 'basta'})
+
+    def __init__(self, *, quiet_blocks_to_end: int = 13, early_speculate_blocks: int = 6, block_ms: int = 20, clock=time.monotonic):
+        self.quiet_blocks_to_end = int(quiet_blocks_to_end)
+        self.early_speculate_blocks = int(early_speculate_blocks)
+        self.block_ms = int(block_ms)
+        self.clock = clock
+        self.partial_text: str = ''
+        self.quiet_blocks: int = 0
+        self.tts_speaking: bool = False
+        self.speculated_intent: dict | None = None
+
+    def set_tts_speaking(self, active: bool) -> None:
+        self.tts_speaking = bool(active)
+
+    def reset(self) -> None:
+        self.partial_text = ''
+        self.quiet_blocks = 0
+        self.speculated_intent = None
+
+    def feed_audio_frame(self, is_voiced: bool, *, echo_cancelled: bool = False) -> dict:
+        if self.tts_speaking and not echo_cancelled:
+            return {'action': 'echo_suppressed', 'quiet_blocks': self.quiet_blocks, 'end_of_intent': False}
+        if is_voiced:
+            self.quiet_blocks = 0
+            return {'action': 'listening', 'quiet_blocks': 0, 'end_of_intent': False}
+        self.quiet_blocks += 1
+        if self.quiet_blocks >= self.quiet_blocks_to_end and self.partial_text.strip():
+            return {'action': 'finalize', 'quiet_blocks': self.quiet_blocks, 'end_of_intent': True, 'speculated': self.speculated_intent}
+        if self.quiet_blocks >= self.early_speculate_blocks and self.partial_text.strip() and self.speculated_intent is None:
+            return {'action': 'speculate_asr', 'quiet_blocks': self.quiet_blocks, 'end_of_intent': False}
+        return {'action': 'waiting_pause', 'quiet_blocks': self.quiet_blocks, 'end_of_intent': False}
+
+    def feed_partial_transcript(self, text: str, *, echo_cancelled: bool = False, followup_state=None) -> dict:
+        from backend.actions.command_language import plain, resolve_zero_inference_intent
+        if self.tts_speaking and not echo_cancelled:
+            clean_probe = plain(text).strip(' .!?')
+            if clean_probe not in self.STOP_PHRASES:
+                return {'status': 'echo_suppressed', 'barge_in': False, 'intent': None}
+        self.partial_text = str(text or '').strip()
+        clean = plain(self.partial_text).strip(' .!?')
+        if clean in self.STOP_PHRASES:
+            return {'status': 'barge_in_stop', 'barge_in': True, 'intent': {'intent': 'halt', 'reason': 'voice_barge_in', 'model_calls': 0}}
+        intent = resolve_zero_inference_intent(self.partial_text, 'voice', followup_state=followup_state)
+        self.speculated_intent = intent
+        return {
+            'status': 'local_intent_ready' if intent else 'needs_model_or_more_speech',
+            'barge_in': False,
+            'intent': intent,
+            'model_calls': 0 if intent else None,
+        }
