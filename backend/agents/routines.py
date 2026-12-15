@@ -149,7 +149,8 @@ class AutonomousRoutineService:
                 cols = {r[1] for r in db.execute('PRAGMA table_info(autonomous_routines)')}
                 for col_name, col_def in (('prompt_text', "TEXT NOT NULL DEFAULT ''"), ('max_retries', 'INTEGER NOT NULL DEFAULT 1'),
                                           ('retry_count', 'INTEGER NOT NULL DEFAULT 0'), ('budget_usd', 'REAL NOT NULL DEFAULT 0.5'),
-                                          ('team_id', "TEXT NOT NULL DEFAULT ''")):
+                                          ('team_id', "TEXT NOT NULL DEFAULT ''"),
+                                          ('trigger_meta_json', "TEXT NOT NULL DEFAULT '{}'")) :
                     if col_name not in cols:
                         db.execute(f'ALTER TABLE autonomous_routines ADD COLUMN {col_name} {col_def}')
 
@@ -204,6 +205,7 @@ class AutonomousRoutineService:
         max_retries: int = 1,
         budget_usd: float = 0.5,
         team_id: str = '',
+        trigger_meta: dict[str, Any] | None = None,
         create_only: bool = False,
     ) -> dict[str, Any]:
         for field, val in (('routine_id', routine_id), ('agent_id', agent_id), ('conversation_id', conversation_id)):
@@ -236,8 +238,8 @@ class AutonomousRoutineService:
                     '''
                     INSERT OR REPLACE INTO autonomous_routines
                         (routine_id, agent_id, conversation_id, schedule_spec, enabled,
-                         requires_approval, capabilities_json, next_run_at_ms, status, prompt_text, max_retries, budget_usd, team_id)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         requires_approval, capabilities_json, next_run_at_ms, status, prompt_text, max_retries, budget_usd, team_id, trigger_meta_json)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ''' + (' ON CONFLICT(routine_id) DO NOTHING' if create_only else ''),
                     (
                         routine_id,
@@ -253,6 +255,7 @@ class AutonomousRoutineService:
                         max(0, min(int(max_retries), 5)),
                         max(0.0, float(budget_usd)),
                         str(team_id or ''),
+                        json.dumps(trigger_meta or {'kind': 'schedule'}, ensure_ascii=False),
                     ),
                 )
         return self.get_routine(routine_id)
@@ -297,6 +300,7 @@ class AutonomousRoutineService:
             'retry_count': int(row['retry_count']) if 'retry_count' in keys else 0,
             'budget_usd': float(row['budget_usd']) if 'budget_usd' in keys else 0.5,
             'team_id': row['team_id'] if 'team_id' in keys else '',
+            'trigger_meta': json.loads(row['trigger_meta_json']) if 'trigger_meta_json' in keys and row['trigger_meta_json'] else {'kind': 'schedule'},
         }
 
     def list_runs(self, routine_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
