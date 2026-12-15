@@ -149,7 +149,13 @@ const {requirePlaywright,launchChromium}=require('./test-browser-runtime.cjs');
   assert(connectStart>0&&connectEnd>connectStart);
   await page.addScriptTag({content:'(()=>{const c=Axx.companion,originalChat=Axx.BrainClient.prototype.chat;window.connectBodies=[];const run=async body=>{connectBodies.push(structuredClone(body));return {text:"Synthetic Connect response",reason:"stop"};};'+connect.slice(connectStart,connectEnd)+'})();'});
   await page.evaluate(async()=>{const brain=new Axx.BrainClient(),p={provider:'chatgpt',model:'fixture',memory_scope:Axx.chatWorkspace.captureMemoryScope(),memory_context_id:Axx.chatWorkspace.active.memory_context_id};Axx.companion.data.connectConversationId='wrong-current-context';await brain.chat(p,[{role:'user',content:'Connect scope'}],new AbortController().signal,()=>{});await brain.chat(p,[{role:'system',content:"Translate the user's text from es to en."},{role:'user',content:'Hola'}],new AbortController().signal,()=>{});});
-  assert.equal(await page.evaluate(()=>connectBodies.length),2);for(const body of await page.evaluate(()=>connectBodies)){assert.deepEqual(body.memory_scope,{task_id:'B',generation:1});assert.equal(body.conversation_id,'connect-B-rotated');}
+  const requests=await page.evaluate(()=>connectBodies);
+  assert.equal(requests.length,2);
+  for(const body of requests)assert.deepEqual(body.memory_scope,{task_id:'B',generation:1});
+  assert.equal(requests[0].conversation_id,'connect-B-rotated');
+  assert.match(requests[1].conversation_id,/^axx-translation-.+/);
+  assert.equal(requests[1].memory_context_id,await page.evaluate(()=>Axx.chatWorkspace.active.memory_context_id));
+  assert.ok(requests[1].memory_context_id);
   check('Actual Bridge/Connect chat and translation propagate the fixed scope and captured opaque context rather than reading a newer current ID');
   const sendStart=html.indexOf('        async send(raw, options = {}) {'),sendEnd=html.indexOf('        runLocal(i) {',sendStart);assert(sendStart>0&&sendEnd>sendStart);
   await page.addScriptTag({content:'(()=>{const node=id=>document.getElementById(id);window.actualCompanionSend=({'+html.slice(sendStart,sendEnd)+'}).send;})();'});
