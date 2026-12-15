@@ -204,6 +204,7 @@ class AutonomousRoutineService:
         max_retries: int = 1,
         budget_usd: float = 0.5,
         team_id: str = '',
+        create_only: bool = False,
     ) -> dict[str, Any]:
         for field, val in (('routine_id', routine_id), ('agent_id', agent_id), ('conversation_id', conversation_id)):
             if not isinstance(val, str) or not ID_RE.fullmatch(val):
@@ -237,7 +238,7 @@ class AutonomousRoutineService:
                         (routine_id, agent_id, conversation_id, schedule_spec, enabled,
                          requires_approval, capabilities_json, next_run_at_ms, status, prompt_text, max_retries, budget_usd, team_id)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ''',
+                    ''' + (' ON CONFLICT(routine_id) DO NOTHING' if create_only else ''),
                     (
                         routine_id,
                         agent_id,

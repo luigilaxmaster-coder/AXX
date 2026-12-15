@@ -360,11 +360,20 @@ class EvolutionHttpRuntime:
         """Run the configured Act's real, action-free model turn through the same durable team pipeline."""
         from types import SimpleNamespace
         self.flags.require_enabled_for_new_dispatch('agent_profiles_v1')
-        if self.inference_adapter is None and self.inference_provider is None:
-            raise ActInferenceError('ACT_TRANSPORT_UNAVAILABLE', 'No inference transport is connected to the scheduler')
         prompt = str(routine.get('prompt_text') or '').strip()
         if not prompt:
             raise ValueError('La rutina requiere un objetivo explícito; no se genera un informe ficticio.')
+        if routine['routine_id'].startswith('flow-') and not routine.get('team_id'):
+            from .syndicate import literal_code
+            code = literal_code(prompt)
+            if code is not None:
+                owner = self.registry.get_profile(routine['agent_id'])
+                if not owner['enabled'] or owner.get('draining') or not self.chat_store:
+                    raise ValueError('El especialista o la conversación dejaron de estar disponibles.')
+                self.chat_store.get(routine['conversation_id'])
+                return {'run_id':run_id,'summary':code,'artifacts':[],'model_calls':0}
+        if self.inference_adapter is None and self.inference_provider is None:
+            raise ActInferenceError('ACT_TRANSPORT_UNAVAILABLE', 'No inference transport is connected to the scheduler')
         http = object.__new__(EvolutionHTTP)
         http.rt = self
         http.handler = SimpleNamespace(adapter=self.inference_adapter, provider=self.inference_provider)
@@ -372,6 +381,9 @@ class EvolutionHttpRuntime:
         result = http._run_team_pipeline({'run_id':run_id, 'conversation_id':routine['conversation_id'],
             **target, 'prompt':prompt, 'budget_usd':routine.get('budget_usd', .5),
             'scheduled_routine':True})
+        if routine['routine_id'].startswith('flow-'):
+            from .syndicate import verified_summary
+            verified_summary(prompt,result['consolidated_text'])
         return {'run_id':run_id, 'summary':result['consolidated_text'], 'artifacts':result['artifacts']}
 
     def _cancel_conversation_teams(self, conversation_id: str) -> None:
@@ -616,7 +628,9 @@ class EvolutionHTTP:
                 self.handler._send_json(404, {'error': {'code': 'RUN_NOT_FOUND', 'message': str(exc)}})
             return True
         if path == '/axx-api/agents/v1/governor/status':
+            from .syndicate import OWNERS, ROUTINES
             self.handler._send_json(200, {
+                'routine_presets': [{'title':title,'owner':owner} for title,owner in zip(ROUTINES,OWNERS)],
                 'profile': self.rt.governor.profile_name,
                 'telemetry': dict(self.rt.governor.telemetry),
                 'active_by_act': self.rt.acts.active_counts(),
@@ -1868,6 +1882,16 @@ class EvolutionHTTP:
                 body['agent_id'], body['query'], limit=limit,
             )
             self.handler._send_json(200, {'results': results, 'agent_id': body['agent_id']})
+            return True
+        if path == '/axx-api/agents/v1/profiles/syndicate':
+            from .syndicate import compose, provision
+            if body == {'operation':'provision'}:
+                result = provision(self.rt.registry, getattr(self.rt.inference_adapter,'config',{}) or {})
+            elif set(body) == {'instruction','conversation_id'}:
+                result = compose(self.rt,body['instruction'],body['conversation_id'])
+            else:
+                raise ValueError('Solicitud de organización no válida.')
+            self.handler._send_json(200,result)
             return True
         if path == '/axx-api/agents/v1/profiles':
             validated = validate_agent_profile(body)

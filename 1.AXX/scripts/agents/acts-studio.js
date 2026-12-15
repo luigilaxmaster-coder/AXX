@@ -431,6 +431,43 @@
   const svgEl = (tag, attrs = {}) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
     for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
 
+  function organizationComposer(routine) {
+    const panel = el('details', {className:'axx-flow-help'},
+      el('summary', {textContent:routine ? 'Crear rutina con FLOW' : 'Organizar especialistas con AXX'}));
+    const input = el('input', {type:'text', maxLength:1024, ariaLabel:'Instrucción de organización',
+      placeholder:routine ? 'Crea una rutina diaria a las 08:00 con ATLAS: revisar hitos' : 'Crea un equipo Delta con ATLAS y FORGE'});
+    if (routine) {
+      const presets = el('select', {ariaLabel:'Biblioteca de rutinas'}, el('option',{textContent:'Elegir una plantilla',value:''}));
+      for (const {title,owner} of state.governor?.routine_presets || []) {
+        presets.append(el('option',{textContent:title,value:'Crea una rutina diaria a las 08:00 con '+owner+': '+title}));
+      }
+      presets.onchange = () => { if (presets.value) input.value = presets.value; };
+      panel.append(presets,el('p',{textContent:'Hora local del equipo. Revisa el horario antes de activar. Se requiere aprobación.'}));
+    }
+    const save = el('button',{type:'button',disabled:state.actsOff,textContent:routine?'Guardar para revisión':'Crear equipo'});
+    save.onclick = attempt(async () => {
+      const instruction = input.value.trim();
+      const conversation_id = Axx.chatWorkspace?.active?.id || null;
+      save.disabled = true;
+      try {
+        const result = await api('POST','profiles/syndicate',{instruction,conversation_id});
+        await load();
+        say(result.team ? 'Equipo creado · '+result.team.title : 'Rutina guardada · '+result.routine.status);
+      } finally { save.disabled = state.actsOff; }
+    });
+    panel.append(input,save);
+    if (!routine) {
+      const restore = el('button',{type:'button',disabled:state.actsOff,textContent:'Añadir especialistas y equipos ausentes'});
+      restore.onclick = attempt(async () => {
+        const result = await api('POST','profiles/syndicate',{operation:'provision'});
+        await load();
+        say(result.specialists+' especialistas · '+result.created.length+' registros nuevos · '+result.conflicts.length+' conflictos');
+      });
+      panel.append(restore);
+    }
+    return panel;
+  }
+
   function renderTeams() {
     teamsBox.replaceChildren();
     const help = el('details', {className: 'axx-flow-help', open: !state.teams.length},
@@ -461,7 +498,7 @@
       list.append(b);
     }
     const main = el('div', {className: 'axx-flow-main'});
-    teamsBox.append(help, el('div', {className: 'axx-flow-shell'}, list, main));
+    teamsBox.append(organizationComposer(false),help, el('div', {className: 'axx-flow-shell'}, list, main));
     flow.els = {main};
     if (!state.acts.some(a => a.enabled)) {
       main.append(el('div', {className: 'axx-flow-empty'}, el('strong', {textContent: 'Primero crea al menos un Act'}),
@@ -853,7 +890,7 @@
       el('div', {}, el('h4', {textContent: 'Rutinas'}),
         el('small', {textContent: `${state.routines.filter(r => r.enabled).length} activas${awaiting ? ` · ${awaiting} esperan tu aprobación` : ''} · las ejecuta el planificador de AXX aunque esta vista esté cerrada; nunca usan micrófono ni entrada física.`})),
       el('button', {type: 'button', className: 'primary', textContent: '+ Nueva rutina', onclick: () => { rt.editing = {}; renderRoutines(); }}));
-    routinesBox.append(top);
+    routinesBox.append(top,organizationComposer(true));
     if (rt.editing) routinesBox.append(routineEditor(rt.editing));
     if (!state.routines.length && !rt.editing)
       routinesBox.append(el('div', {className: 'axx-flow-empty'}, el('strong', {textContent: 'Sin rutinas todavía'}),
