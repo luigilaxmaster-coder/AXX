@@ -112,6 +112,16 @@ class ComputerUseTests(unittest.TestCase):
     def test_changed_control_rejects_before_dispatch(self):
         self.grant['shot']=copy.deepcopy(self.shot);self.observed['controls'][0]['name']='Destroy'
         result,action=self.execute();self.assertFalse(result.success);action.assert_not_called()
+    def test_local_click_rechecks_unique_button_at_dispatch(self):
+        self.run['_unique_button']=True
+        row=self.observed['controls'][0]
+        row['control_type']='ControlType.Button'
+        self.grant['shot']=copy.deepcopy(self.shot)
+        self.observed['controls'].append(dict(row,control_id='other',control_type='ControlType.Pane',class_name='BUTTON'))
+        result,action=self.execute()
+        self.assertFalse(result.success)
+        self.assertIn('único',result.error)
+        action.assert_not_called()
     def test_outside_image_and_changed_frame_rejected(self):
         for shot,x in ((dict(self.shot,hash='different'),1),(self.shot,301)):
             self.service.admissions.clear()

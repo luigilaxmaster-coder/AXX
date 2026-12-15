@@ -92,6 +92,14 @@ class ResidentTransportTests(unittest.TestCase):
             self.assertEqual(json.loads(process.communicate.call_args.args[0]), dict(operation='capture',
                              window_id=1, pid=2, expected_process_started='123'))
 
+    def test_retired_reader_releases_both_pipe_handles(self):
+        worker = pool._ResidentWorker.__new__(pool._ResidentWorker)
+        worker.proc = Mock()
+        worker.proc.poll.return_value = 0
+        worker.kill()
+        worker.proc.stdin.close.assert_called_once()
+        worker.proc.stdout.close.assert_called_once()
+
     def test_cancel_during_stalled_pipe_read_is_observed(self):
         worker = pool._ResidentWorker.__new__(pool._ResidentWorker)
         worker.proc = Mock()

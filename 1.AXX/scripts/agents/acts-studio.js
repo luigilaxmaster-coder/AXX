@@ -295,7 +295,7 @@
         })}),
         el('button', {type: 'button', textContent: 'Usar la computadora', disabled: !act.enabled,
           title: 'El Act opera la ventana autorizada en «Controlar PC», un gesto verificado a la vez', onclick: attempt(async () => {
-            const task = prompt('¿Qué debe hacer ' + act.name + ' en la ventana autorizada? Para comprobar el resultado, añade al final «hasta ver "Nombre del control"».');
+            const task = prompt('¿Qué debe hacer ' + act.name + ' en la ventana autorizada? Ejemplo local sin modelo · Pulsa "Guardar" hasta ver "Guardado".');
             if (!task?.trim()) return;
             c.openFeature?.('chat');
             const result = await computerTask(act, task.trim());
@@ -1836,7 +1836,7 @@
       const result = await computerTask(pcAct, pc[2].trim(), {signal});
       const text = computerReport(pcAct, result);
       onDelta(text);
-      return {text, reason: 'stop', route: {model: result.model || pcAct.intelligence?.model_id, act_computer_run: result.run_id}};
+      return {text, reason: 'stop', route: {model: result.model || (result.model_calls === 0 ? 'UI Automation local' : pcAct.intelligence?.model_id), act_computer_run: result.run_id}};
     }
     const multi = findAllMentions(lastUser?.content);
     if (multi.length >= 2) {

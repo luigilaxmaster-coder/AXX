@@ -68,6 +68,27 @@ def capture(grant, identity, event, *, overview=False, hidden=(), captured=None)
     return {'jpeg':jpeg,'width':width,'height':height,'image_bounds':bounds,'hash':hashlib.sha256(jpeg).hexdigest(),'at':time.monotonic()}
 
 
+def button_role(row):
+    # Some legacy Win32 BUTTON children are reported as Panes by the UIA proxy.
+    return (row.get('control_type') == 'ControlType.Button'
+            or (row.get('control_type') == 'ControlType.Pane'
+                and str(row.get('class_name') or '').casefold() == 'button'))
+
+
+def unique_button(observed, name, *, projected=False):
+    from .guide_plan import resolve
+    candidates = []
+    for row in observed.get('controls', []):
+        if button_role(row) or (projected and row.get('native_button') is True):
+            candidates.append(dict(row, control_type='ControlType.Button'))
+    status, control = resolve({'controls': candidates, 'truncated': observed.get('truncated')},
+                              {'name': name, 'control_type': 'Button'})
+    if (status != 'found' or control.get('enabled') is not True or control.get('is_password')
+            or control.get('name') != name or not control.get('control_id')):
+        raise ValueError('El botón solicitado no es único, visible y habilitado. Revisa la ventana.')
+    return control
+
+
 def observe(grant,event,*,overview=False,hidden=(),on_observation=None):
     started = stage = time.perf_counter(); timings = {}
     if on_observation is not None and not callable(on_observation):raise ValueError('Registro de observación inválido.')
@@ -104,7 +125,9 @@ def observe(grant,event,*,overview=False,hidden=(),on_observation=None):
         'accessible_window_name':observed['window_title'],
         'image_width':shot['width'],'image_height':shot['height'],'image_bounds':shot['image_bounds'],'image_scope':'desktop' if overview else 'window',
         'window_bounds':identity['window_bounds'],'truncated':bool(observed.get('truncated')),'focused_control_id':observed.get('focused_control_id'),
-        'controls':[{k:r.get(k) for k in ('control_id','automation_id','name','value','text','control_type','bounds','enabled','offscreen','patterns','state','read_only')} for r in observed['controls']],
+        'controls':[{k:r.get(k) for k in ('control_id','automation_id','name','value','text','control_type','bounds','enabled','offscreen','patterns','state','read_only')}
+                    | ({'native_button':True} if r.get('control_type') == 'ControlType.Pane' and button_role(r) else {})
+                    for r in observed['controls']],
         'foreground_window_id':identity.get('foreground_window_id'), 'process_name':observed.get('process_name'),
         'image_sha256':shot['hash'],'accessibility_warning':warning}
     timings['normalization_ms'] = round((time.perf_counter()-stage)*1000,3)

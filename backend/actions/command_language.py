@@ -45,11 +45,12 @@ def command_sequence(text, source):
     masked = list(raw); quote = None; escaped = False
     for index, char in enumerate(raw):
         if quote:
-            masked[index] = ' '
+            # Whitespace here would let the separator consume a quoted final argument.
+            masked[index] = '#'
             if char == quote and not escaped: quote = None
             escaped = char == '\\' and not escaped
         elif char in ('"', '«', '“') or char == "'" and (index == 0 or not raw[index-1].isalnum()):
-            quote = {'«':'»','“':'”'}.get(char,char); masked[index] = ' '; escaped = False
+            quote = {'«':'»','“':'”'}.get(char,char); masked[index] = '#'; escaped = False
     verbs = r'(?:' + '|'.join(sorted(forms | {'envía','escribe','pega','teclea'}, key=len, reverse=True)) + r')\b'
     separator = r'\s*(?:;|\n+|\s+(?:y\s+)?(?:luego|despu[eé]s)\s*,?\s+|,\s*(?:y\s+)?(?='+verbs+r')|\s+y\s+(?='+verbs+r'))\s*'
     cuts = list(re.finditer(separator, ''.join(masked), re.I))
@@ -61,6 +62,27 @@ def command_sequence(text, source):
             # Free-form typing owns its entire remaining payload, including command-like words.
             return [raw[a:b].strip() for a,b in zip(starts[:index],ends[:index])] + [raw[start:].strip()]
     return [raw[start:end].strip() for start,end in zip(starts,ends)]
+
+
+_QUOTED_CONTROL = r'(?:"([^"\r\n]{1,200})"|«([^»\r\n]{1,200})»|“([^”\r\n]{1,200})”)'
+_OBSERVABLE_CLICK = re.compile(r'pulsa\s+' + _QUOTED_CONTROL + r'\s+hasta ver\s+' + _QUOTED_CONTROL + r'\.?', re.I)
+
+
+def observable_clicks(instruction, limit):
+    """Closed text grammar for explicitly requested buttons with positive UIA readback."""
+    parts = command_sequence(instruction, 'text') or [instruction]
+    matches = [_OBSERVABLE_CLICK.fullmatch(part.strip()) for part in parts]
+    if not any(matches):
+        return ()
+    if not all(matches) or len(parts) > min(5, limit):
+        raise ValueError('Usa hasta cinco pasos con botón y resultado explícitos dentro del límite de la tarea.')
+    clicks = []
+    for match in matches:
+        button, target = (name.strip() for name in match.groups() if name is not None)
+        if not button or not target or button.casefold() == target.casefold():
+            raise ValueError('El botón y el resultado visible deben ser distintos.')
+        clicks.append((button, target))
+    return tuple(clicks)
 
 
 def target_name(value, source):

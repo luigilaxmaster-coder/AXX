@@ -801,11 +801,7 @@ def _execute_omnis_tool(
             'command_id': cid, 'inputs': cmd_inputs, 'operation_id': op_id,
             'origin': 'axx-provider', 'parent_execution_id': request_id, 'delegation_depth': 1,
         }, chat_policy=policy)
-        deadline = time.monotonic() + 8
-        while receipt['state'] in ('prepared', 'running') and time.monotonic() < deadline:
-            time.sleep(.05)
-            receipt = connect.get_task(receipt['operation_id'])
-        return receipt
+        return _await_command_receipt(connect, receipt)
     if tool_name == 'axx_nexus_plan_and_run':
         nx = getattr(omnis_runtime, 'nexus', None) if omnis_runtime is not None else None
         if nx is None:
@@ -1090,10 +1086,7 @@ def dispatch_single(
             'command_id': command_id, 'inputs': inputs, 'operation_id': op_id,
             'origin': 'axx-provider', 'parent_execution_id': request_id, 'delegation_depth': 1,
         }, chat_policy=policy)
-        deadline = time.monotonic() + 8
-        while receipt['state'] in ('prepared', 'running') and time.monotonic() < deadline:
-            time.sleep(.05)
-            receipt = connect.get_task(receipt['operation_id'])
+        receipt = _await_command_receipt(connect, receipt)
         receipt.setdefault('tool_call_id', call_id)
         receipt.setdefault('tool_name', tool_name)
         receipt.setdefault('args_sha256', args_sha)
@@ -1109,6 +1102,12 @@ def dispatch_single(
                 'alternative': 'Consulta el estado con axx_omnis_status o descubre capacidades con axx_discover_capabilities.',
             },
         }
+
+
+def _await_command_receipt(connect, receipt):
+    if receipt['state'] not in ('prepared', 'running'):
+        return receipt
+    return connect.wait_receipt(receipt, time.monotonic() + 8)
 
 
 def dispatch(connect, calls, tools, request_id, policy, *, commands=None, config=None, envelope=None, omnis_runtime=None):

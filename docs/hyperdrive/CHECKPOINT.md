@@ -26,6 +26,13 @@ Estado local en `build/hyperdrive/state.json`. El registro de pruebas distingue 
 - PASS en 20 escrituras con comprobación local, 20 cancelaciones y 20 consultas tras reabrir el diario. Ejecutar `python scripts/benchmark-hyperdrive.py` sobre la revisión cerrada.
 - La recuperación de tareas sigue usando TaskGraph, el registro de operaciones y la barrera de olvido. No repetir efectos inciertos ni iniciar la prueba de ocho horas aplazada.
 
+## REFLEX y control del Act
+
+- PASS en 52 pruebas de control, observación, interfaz y ejecución, incluidas dos con entrada real en ventanas Win32 temporales. La solicitud de botón exacto funcionó sin inferencia. La prueba de duplicación entre lectura y envío usa una ventana simulada.
+- Las secuencias locales admiten hasta cinco pasos con condición visible. Ejemplo para una ventana autorizada con permiso UIA y límite de dos pasos o superior, `Pulsa «Siguiente» hasta ver «Revisar» y pulsa «Revisar» hasta ver «Listo»`.
+- Connect notifica la llegada de recibos. Los consumidores esperan el estado persistido sin reintentar el efecto. Se mantiene el identificador de operación si se alcanza el límite de espera.
+- BLOCKED la primera validación Companion por cambios en el código durante las pruebas. Repetir sobre la revisión de entrega.
+
 ## Trabajo abierto
 
 - Verificar en conjunto el enrutamiento local, la voz, las interrupciones, la percepción, la guía y la continuidad móvil.

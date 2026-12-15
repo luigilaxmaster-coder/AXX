@@ -21,6 +21,8 @@ from typing import Any
 
 from backend.commands import TERMINAL
 from backend.computer_use import predicate
+from backend.actions.command_language import observable_clicks
+from backend.computer_vision import unique_button
 
 ACTIONS = ('click', 'double_click', 'right_click', 'scroll', 'hotkey', 'type_text', 'move')
 NEEDS_CONTROL = ('click', 'double_click', 'right_click', 'scroll', 'move')
@@ -66,12 +68,20 @@ class ActComputerRunner:
             raise ValueError('Indica un control visible que confirme el objetivo.')
         if type(steps) is not int or not 1 <= steps <= MAX_STEPS:
             raise ValueError(f'max_steps debe estar entre 1 y {MAX_STEPS}.')
+        clicks = observable_clicks(instruction.strip(), steps)
+        if clicks:
+            explicit = {'name': clicks[-1][1]}
+            if goal is not None and goal != explicit:
+                raise ValueError('La condición no coincide con el último paso.')
+            goal = explicit
         act = self.resolve(act_id)
         self.rt.acts.authorize_workspace(act_id, 'uia', '*')  # PermissionError without the Act's own grant
         chat = self.chats.get(conversation_id)
         binding = self.rt.event_hub.capture_context(conversation_id)
         connect_id = chat['connect_id']
         status = self.computer.status(connect_id)
+        if clicks and status.get('scope') != 'window':
+            raise ValueError('Autoriza una sola ventana para ejecutar pasos locales.')
         if not status.get('active') or not status.get('allow_input'):
             raise ValueError('Autoriza Computer Use con entrada en este chat («Controlar PC») antes de pedirle a un Act que use la computadora.')
         with self.lock:
@@ -85,6 +95,7 @@ class ActComputerRunner:
                    'target': status.get('target_title') or status.get('title'), 'steps': [], 'summary': '', 'error': None,
                    'started_at_ms': int(time.time() * 1000), 'finished_at_ms': None, '_cancel': threading.Event(), '_act': act,
                    '_grant_id': status['id'], '_binding': binding, '_goal': dict(goal) if goal else None,
+                   '_clicks': clicks, 'execution_mode': 'local_uia' if clicks else 'act',
                    'goal_verified': False, 'model_calls': 0}
             self.runs[run_id] = run
             if len(self.runs) > 64:  # bounded history of finished runs
@@ -158,6 +169,7 @@ class ActComputerRunner:
         act, cancel = run['_act'], run['_cancel']
         conversation_id, run_id = run['conversation_id'], run['run_id']
         request = {'request_id': run_id, 'conversation_id': run['connect_id'], '_cancel': cancel, '_grant_id': run['_grant_id'],
+                   '_unique_button': bool(run['_clicks']),
                    '_deadline': time.monotonic() + 600, 'account_fingerprint': 'act:' + run['act_id']}
         goal = run['_goal']
         history: list[str] = []
@@ -174,8 +186,18 @@ class ActComputerRunner:
                     break
                 if n > run['max_steps']:
                     raise ValueError('Se agotó el límite sin comprobar la condición solicitada.')
-                run['model_calls'] += 1
-                decision = self._decide(run, act, obs, history, n)
+                if run['_clicks']:
+                    if n > len(run['_clicks']):
+                        raise ValueError('No se confirmó el resultado final. Revisa la ventana antes de continuar.')
+                    button, expected = run['_clicks'][n - 1]
+                    if predicate(obs, {'name': expected}):
+                        continue
+                    control = unique_button(obs, button, projected=True)
+                    decision = {'action': {'action':'click', 'control_id':control['control_id']},
+                                'expected': {'name':expected}}
+                else:
+                    run['model_calls'] += 1
+                    decision = self._decide(run, act, obs, history, n)
                 self._authorized(run)
                 if decision.get('done') is True:
                     if goal or not any(s['verification'] == 'computer_expected_control' for s in run['steps']):
@@ -257,10 +279,8 @@ class ActComputerRunner:
             yield check
         result = self.connect.execute(body, admission=admission, chat_policy={'command_mode': 'auto_safe'})
         deadline = min(request['_deadline'], time.monotonic() + 30)
-        while result and result.get('state') not in TERMINAL and time.monotonic() < deadline:
-            if request['_cancel'].wait(.025):
-                self._check(request['_cancel'])
-            result = self.connect.get_task(prepared['operation_id'])
+        result = self.connect.wait_receipt(result, deadline, cancel=request['_cancel'])
+        self._check(request['_cancel'])
         if not result or result.get('state') not in TERMINAL:
             request['_cancel'].set()
             raise ValueError('El ejecutor no terminó la operación a tiempo; revisa Comandos → Actividad.')

@@ -34,6 +34,7 @@ class ConnectService:
         self.commands, self.memory = commands, memory
         augment_registry(commands)
         self.lock = threading.RLock()
+        self.receipt_changed = threading.Condition(self.lock)
         self.closed = False
         self.ui_seen = 0.0
         self.ui_handlers = set()
@@ -68,6 +69,7 @@ class ConnectService:
             if self.closed:
                 return
             self.closed = True
+            self.receipt_changed.notify_all()
             # Worker actions use CommandService's own DB. A running effect is not
             # killed without adapter cancellation; its persisted result survives.
             self.db.close()
@@ -104,6 +106,8 @@ class ConnectService:
         self.db.execute('UPDATE connect_tasks SET result_json=?,updated_at=? WHERE operation_id=?',
                         (json.dumps(result, ensure_ascii=False, allow_nan=False), time.time(), result['operation_id']))
         self.db.commit()
+        with self.receipt_changed:
+            self.receipt_changed.notify_all()
         return result
 
     def _row(self, operation_id):
@@ -286,6 +290,8 @@ class ConnectService:
             return self.get_task(operation_id)
 
     def _start_worker(self, operation_id):
+        if len(self.workers) >= 32:
+            self.workers = {key: thread for key, thread in self.workers.items() if thread.is_alive()}
         def work():
             try:
                 deadline = time.monotonic() + self.ADMISSION_TIMEOUT_SECONDS
@@ -343,6 +349,32 @@ class ConnectService:
         thread = threading.Thread(target=work, name='axx-connect-' + operation_id[:12], daemon=True)
         self.workers[operation_id] = thread
         thread.start()
+
+    def wait_receipt(self, result, deadline, *, cancel=None, include_ui=False):
+        """Wait on the durable result, never resubmit a slow or uncertain operation."""
+        pending = ('prepared', 'running', 'queued', 'claimed') if include_ui else ('prepared', 'running')
+        if not result or result['state'] not in pending:
+            return result
+        operation_id = result['operation_id']
+        with self.receipt_changed:
+            while not self.closed:
+                current = self.get_task(operation_id)
+                if not current or current['state'] not in pending:
+                    return current
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or (cancel is not None and cancel.is_set()):
+                    return current
+                # Cancellation originates outside Connect. Check its event without
+                # reading SQLite on every tick while the worker is still running.
+                while remaining > 0:
+                    if self.receipt_changed.wait(min(remaining, .025 if cancel is not None else 1.)):
+                        break
+                    if cancel is not None and cancel.is_set():
+                        return current
+                    if cancel is None:
+                        break
+                    remaining = deadline - time.monotonic()
+        raise ValueError('Connect cerrado mientras se esperaba el recibo.')
 
     def get_task(self, operation_id):
         checked_id(operation_id)
@@ -491,8 +523,4 @@ class ConnectService:
         result = self.execute(arguments, admission=admission, chat_policy=chat_policy)
         # Short, bounded waiting gives the model actual read-only executor output
         # in ordinary cases. Long operations return a queryable identifier.
-        deadline = time.monotonic() + 2
-        while result and result['state'] in ('prepared', 'running', 'queued', 'claimed') and time.monotonic() < deadline:
-            time.sleep(.05)
-            result = self.get_task(result['operation_id'])
-        return result
+        return self.wait_receipt(result, time.monotonic() + 2, include_ui=True)

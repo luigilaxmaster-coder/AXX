@@ -130,8 +130,15 @@ class _ResidentWorker:
             if self.proc.poll() is None:
                 self.proc.kill()
                 self.proc.wait(timeout=2)
-        except Exception:
-            pass
+        except (OSError, subprocess.TimeoutExpired):
+            if self.proc.poll() is None:
+                return  # Closing a pipe while the worker is alive can block the cancellation path.
+        for stream in (self.proc.stdin, self.proc.stdout):
+            if stream is not None:
+                try:
+                    stream.close()
+                except (OSError, ValueError):
+                    pass
 
 
 class ResidentUIAPool:

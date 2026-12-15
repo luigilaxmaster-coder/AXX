@@ -115,6 +115,28 @@ class ActComputerLoopTests(_ComputerFixture):
         self.assertEqual(len(self.prompts), 1)
         self.assertEqual(run['steps'][0]['operation_id'], run['run_id'] + '-a1')
 
+    def test_local_sequence_is_bounded_and_skips_visible_intermediates(self):
+        self.save()
+        run = self.run_task(instruction='Pulsa «Editar» hasta ver «Guardar» y pulsa "Guardar" hasta ver "Guardado"')
+        self.assertEqual((run['state'], run['goal_verified'], run['model_calls']), ('completed', True, 0), run)
+        self.assertEqual(len(self.dispatched), 1)
+        self.assertEqual(run['steps'][0]['step'], 2)
+        with self.assertRaises(ValueError):
+            self.run_task(instruction='Pulsa "Guardar" hasta ver "Guardado" y pulsa "Salir" hasta ver "Inicio"', max_steps=1)
+
+    def test_ambiguous_local_sequence_never_invokes_model_or_input(self):
+        self.save()
+        self.observed['controls'].append(dict(BUTTON, control_id='other'))
+        run = self.run_task(instruction='Pulsa "Guardar" hasta ver "Guardado"')
+        self.assertEqual((run['state'], run['model_calls'], self.dispatched), ('failed', 0, []))
+
+    def test_only_legacy_button_class_can_refine_a_pane(self):
+        from backend.computer_vision import button_role
+        pane = {'control_type': 'ControlType.Pane'}
+        self.assertFalse(button_role(pane))
+        self.assertFalse(button_role(dict(pane, class_name='ButtonBar')))
+        self.assertTrue(button_role(dict(pane, class_name='BUTTON')))
+
     def test_existing_goal_never_sends_ui_to_model_or_moves_mouse(self):
         self.save()
         run = self.run_task(goal_condition={'name': 'Guardar'})
@@ -304,6 +326,12 @@ class ActComputerNativeTests(unittest.TestCase):
     """Real Win32 window, real UI Automation, real capture and real SendInput through the executor; only the model is scripted."""
 
     def test_act_presses_a_real_button(self):
+        self._press(False)
+
+    def test_exact_button_request_completes_on_windows_without_inference(self):
+        self._press(True)
+
+    def _press(self, local):
         from backend.actions import windows_automation as uia
         from backend.mobile.control import RemoteControl
         app = subprocess.Popen([sys.executable, '-I', str(Path(__file__).with_name('win32_button_fixture.py'))])
@@ -347,14 +375,19 @@ class ActComputerNativeTests(unittest.TestCase):
                         return {'ok': True, 'message': {'content': json.dumps(decision)}}, {'model_verified': True}
                     runner = ActComputerRunner(rt, infer=infer, resolve=lambda aid: {'act_id': aid, 'name': 'Dev', 'model': 'm'},
                                                computer_use=computer, connect=connect, chats=chats)
-                    run = runner.start({'act_id': 'act-dev', 'conversation_id': chat['id'], 'instruction': 'Pulsa Saludar', 'max_steps': 3})
+                    task = 'Pulsa «Saludar» hasta ver «Hola desde el Act»' if local else 'Pulsa Saludar'
+                    run = runner.start({'act_id': 'act-dev', 'conversation_id': chat['id'], 'instruction': task, 'max_steps': 3})
                     deadline = time.monotonic() + 60
                     while runner.get(run['run_id'])['state'] == 'running' and time.monotonic() < deadline: time.sleep(.1)
                     run = runner.get(run['run_id'])
                     self.assertEqual(run['state'], 'completed', (run, seen[:1]))
                     self.assertTrue(run['steps'], seen[:1])
                     self.assertEqual(run['steps'][0]['verification'], 'computer_expected_control')
-                    self.assertIn('Hola desde el Act', seen[-1])  # the label really changed in the live window
+                    if local:
+                        self.assertEqual((run['model_calls'], seen, run['goal_verified']), (0, [], True))
+                        self.assertTrue(run['steps'][0]['dispatched'])
+                    else:
+                        self.assertIn('Hola desde el Act', seen[-1])
                     # Fresh native UIA readback must allow a local early exit without a model or extra input.
                     calls = len(seen)
                     same = runner.start({'act_id': 'act-dev', 'conversation_id': chat['id'],

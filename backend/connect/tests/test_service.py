@@ -345,6 +345,13 @@ class ConnectServiceTests(unittest.TestCase):
         later = self.service.dispatch('axx_system_telemetry', {'operation_id': 'not-admitted'}, 'run-B', 'later-admitted')
         self.assertEqual(later['state'], 'succeeded')
 
+    def test_late_waiter_reads_committed_receipt_without_resubmission(self):
+        stale = self.service.execute(self.body(op='committed-first'))
+        self.service.workers['committed-first'].join(5)
+        result = self.service.wait_receipt({**stale, 'state':'prepared'}, time.monotonic() + 1)
+        self.assertEqual(result['state'], 'succeeded', result)
+        self.assertEqual(len(self.executor.list_operations()), 1)
+
     def test_overlapping_backend_reads_wait_for_admission_then_execute_once(self):
         entered, release = threading.Event(), threading.Event()
         original = self.executor.execute_action

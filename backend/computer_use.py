@@ -188,6 +188,7 @@ class ComputerUse:
                     return {'command_id':'axx.computer.'+kind,'inputs':{'ticket':ticket},'operation_id':entry['operation_id']}
             ticket=uuid.uuid4().hex
             self.admissions[ticket]={'grant':grant,'run_id':run['request_id'],'cancelled':run['_cancel'],
+                'unique_button':run.get('_unique_button') is True,
                 'deadline':run['_deadline'],'kind':kind,'arguments':dict(arguments),'claimed':False,
                 'operation_id':arguments['operation_id'],'fingerprint':fingerprint}
             return {'command_id':'axx.computer.'+kind,'inputs':{'ticket':ticket},'operation_id':arguments['operation_id']}
@@ -310,6 +311,12 @@ class ComputerUseTool:
                     previous=next((r for r in old['observed']['controls'] if r['control_id']==args['control_id']),None)
                     rows=[r for r in fresh['controls'] if r['control_id']==args['control_id'] and not r.get('offscreen') and r.get('enabled')]
                     if not previous or len(rows)!=1 or rows[0]['name']!=previous['name']:raise ValueError('Cambió el control elegido; observa otra vez.')
+                    if (rows[0].get('control_type') != previous.get('control_type')
+                            or rows[0].get('class_name') != previous.get('class_name')
+                            or rows[0].get('is_password') or previous.get('is_password')):
+                        raise ValueError('Cambió el tipo o la privacidad del control. Observa otra vez.')
+                    if entry['unique_button'] and vision.unique_button(fresh, previous['name'])['control_id'] != args['control_id']:
+                        raise ValueError('Cambió el botón elegido. Observa otra vez.')
                     if args['action'] not in ('hotkey','type_text'):
                         box=rows[0]['bounds'];payload.update(x=box['x']+box['width']//2,y=box['y']+box['height']//2)
                 elif 'x' in args:
