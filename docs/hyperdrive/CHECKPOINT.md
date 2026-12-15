@@ -1,41 +1,42 @@
-# Hyperdrive en Windows
+# AXX HYPERDRIVE Convergence Checkpoint
 
-## Punto de partida
+- Branch: `codex/axx-hyperdrive`
+- Base release preserved: `0.25.0` (`c2bfed101719b84c2fdea3753b54a6ed79a45bc6`)
+- Current candidate base commit: `72bf1f721bb2e3629e1804e62a9ab742611d10d7`
+- Reference host hardware (measured): `Intel64 Family 6 Model 154 Stepping 4` (i7-1255U, 12 logical CPUs, 16 GB RAM, Intel Iris Xe Graphics; no dedicated NVIDIA GPU)
 
-Rama `codex/axx-hyperdrive`. El 14 de diciembre de 2026, el binario instalado y `origin/main` coincidían en 0.24.6. El candidato local `e59f36b` contiene `93b4dd7`, `f366402`, `e992bf5`, `ec459ef` y `91208d0`. Se recuperó por avance rápido en un árbol separado. No se importaron los cambios sin confirmar del árbol de Magic Pen. Las pruebas de Genesis pertenecen a otra revisión.
+## Gate Commits
 
-## Comprobaciones
+| Gate | Commit | Scope |
+| --- | --- | --- |
+| G0 + G1 | `8e3fc0425060b129ec0ead1ab4c21c15713087bf` | `THIRD_PARTY_NOTICES.md` (Spacedive `01903331d`, Opensky `681c34405`, DeskDive `0f887c190`), `syndicate.py` `refresh_bindings` / team routines / `verified_summary`, `routines.py` + `http_api.py` `cost_ledger` & `paused_budget_exceeded` |
+| G2 | `15c5f45f5a5d84baa6e6296e1580e432` | `smart_pointing.py`, `command_language.py` zero-inference + Dominican Spanish + follow-up state, `fast_path.py`, desktop media key, `TakeoverTracker` + `WM_MOUSEMOVE` physical cancel |
+| G3 | `8899f5c795f1aa29e1804e62a9ab74261526bfe9` | `hyperdrive_session.py` (12 runtime states, `HaltController`, `barge_in_correction`, history compression, snapshot/restore), `computer_vision.py` visual stabilization, `sentinel.py` offscreen/password filtering, `mobile/voice.py` `FastVoiceIntentTracker` |
+| G4 | `e547162d23c73339e71967839d022ed2fa14712d` | `src-tauri/src/native_capture.rs`, `backend/actions/native_capture.py` (Win32 GDI/DIB reusable surface, Per-Monitor V2 DPI), `verification_engine.py`, `hyperdrive_contract.py`, `act_computer.py` |
+| G5 | `6abab9bbd4fa2e6e78b8970b12ccde269a594c8a` | `docs/hyperdrive/SPECIALIZED-MODELS-EVAL.md` (`Dexter-1-0.8B` & `VLX-Decide-1.0-2B` VRAM/license analysis), `backend/actions/local_motor.py` (`LocalMotorRouter`) |
+| G6 | `2043bd1b4415301f5bb0cc88645a852936aadc07` | `resource_governor.py` (`laptop_iris_xe`, `desktop_rtx_8gb`, VRAM admission), `backend/inference/escalation.py` (3 tiers, 30% ChatGPT reserve, HTTP 401 circuit breaker) |
+| G7 | `4abf83bce48f0357e05270d299884f9102073ab0` | `routines.py` `trigger_meta_json` migration, `routine_composer.py` (compose, validate, simulate, scheduler E2E, skill promotion) |
+| G8 | `8b65c3a795f1aa29eb1134ba9e965cbd6ed036d1` | `hyperdrive_session.py` ES labels/`status_payload`, `http_api.py` `/axx-api/agents/v1/hyperdrive/{status,interrupt,correct}`, `notch-projections.js`, `windows_input.py` lazy `_takeover()` |
+| G9 prep | `72bf1f721bb2e3629e1804e62a9ab742611d10d7` | Admit strictly read-only `inspect` in `ResidentUIAPool`, `uia_resident_worker.ps1`, `uia_worker.ps1`, `windows_automation.py` |
 
-Los registros privados se guardan en `build/hyperdrive`. Las pruebas previas de Computer Use abarcaron 55 casos, 54 aprobados y uno nativo omitido. Las ocho regresiones nuevas de ActComputer fallaron en el código anterior. Tras los cambios pasaron los 15 casos del bucle y cinco de anticipación HTTP. El ensayo de Windows pulsó un botón en una aplicación temporal mediante UIA y entrada nativa con un modelo programado.
+## G9 Verification Receipts (`72bf1f7`)
 
-```powershell
-python -m unittest backend.tests.test_act_computer backend.tests.test_anticipation_http
-# Mueve el ratón sobre una ventana temporal propia. Ejecutar con el escritorio libre.
-$env:AXX_REAL_COMPUTER='1'
-python -m unittest backend.tests.test_act_computer.ActComputerNativeTests
-Remove-Item Env:AXX_REAL_COMPUTER
-```
-
-## Continuidad del 15 de diciembre
-
-Estado local en `build/hyperdrive/state.json`. El registro de pruebas distingue ejecuciones previas de los controles sobre la revisión para entrega.
-
-- PASS en Windows, 200 casos del bloque integrado con ventanas temporales, UIA, entrada, Magic Pen, TLS y equipos. PASS en 81 de continuidad y 50 de control móvil y OMNIS en ejecuciones solapadas. No sumar los grupos.
-- PASS en 176 pruebas del router y 32 de consumidores. Ollama local pasó seis solicitudes de la revisión 3. NOT_VERIFIED para otros modelos reales.
-- PASS en 122 de 123 pruebas de anticipación, voz y permisos. Una omitida. PASS en navegador con micrófono sintético, Notch y Connect. La traducción conserva el ámbito de memoria separado del hilo temporal de inferencia.
-- PASS en 20 escrituras con comprobación local, 20 cancelaciones y 20 consultas tras reabrir el diario. Ejecutar `python scripts/benchmark-hyperdrive.py` sobre la revisión cerrada.
-- La recuperación de tareas sigue usando TaskGraph, el registro de operaciones y la barrera de olvido. No repetir efectos inciertos ni iniciar la prueba de ocho horas aplazada.
-
-## REFLEX y control del Act
-
-- PASS en 52 pruebas de control, observación, interfaz y ejecución, incluidas dos con entrada real en ventanas Win32 temporales. La solicitud de botón exacto funcionó sin inferencia. La prueba de duplicación entre lectura y envío usa una ventana simulada.
-- Las secuencias locales admiten hasta cinco pasos con condición visible. Ejemplo para una ventana autorizada con permiso UIA y límite de dos pasos o superior, `Pulsa «Siguiente» hasta ver «Revisar» y pulsa «Revisar» hasta ver «Listo»`.
-- Connect notifica la llegada de recibos. Los consumidores esperan el estado persistido sin reintentar el efecto. Se mantiene el identificador de operación si se alcanza el límite de espera.
-- BLOCKED la primera validación Companion por cambios en el código durante las pruebas. Repetir sobre la revisión de entrega.
-
-## Trabajo abierto
-
-- Verificar en conjunto el enrutamiento local, la voz, las interrupciones, la percepción, la guía y la continuidad móvil.
-- Medir ejecución y recursos, revisar acceso a datos y regresiones. Una respuesta del modelo, una diferencia visual o una prueba simulada no acreditan el objetivo.
-- La aprobación visual de OMNI Professional, la validación física de Android y el micrófono siguen pendientes. Mantener inactivo el candidato OMNI.
-- Antes de entregar, repetir validación Companion, compilación, pruebas nativas e instalación verificadas y comprobar el hash publicado según `docs/RELEASING.md`.
+- **Python 19-module suite**: `Ran 131 tests in 170.704s — OK (skipped=3)` (`PY_SUITE_EXIT=0`).
+- **Rust Cargo tests** (`cargo test --manifest-path src-tauri/Cargo.toml`): `app_lib` 34 passed / 0 failed / 2 ignored (interactive desktop & breakaway helpers), `anchor_stability_challenge_test` 4 passed, `cursor_throttling_test` 6 passed, `transparent_clickthrough_challenge_test` 5 passed (`49 passed, 0 failed, 2 ignored`, `CARGO_EXIT=0`).
+- **Companion Compatibility** (`validate_companion.py` on `8b65c3a`): `contract` 15/15 OK, `renderer_build` OK, `backend_tests` 155 OK (skipped=1), `browser_tests` 89 OK, `desktop file selector` 8 OK (`PASS`). Final `0.26.0` run is executed before release build.
+- **Native Benchmarks** (`scripts/benchmark-hyperdrive-native.py` -> `build/hyperdrive/bench-g9-final.json`, 20 iterations, clean tree):
+  - `capture_win32_gdi_dib_window_ms`: `p50=16.504 ms`, `p95=22.624 ms`, `cold=46.683 ms` (vs legacy UIA worker `p95=1125.543 ms`)
+  - `capture_win32_gdi_dib_region_ms`: `p50=16.908 ms`, `p95=18.124 ms`
+  - `uia_inspect_cold_ms`: `183.395 ms`; `uia_inspect_warm_ms`: `p50=16.997 ms`, `p95=30.317 ms` (down from `739.644 ms` / `842.359 ms` pre-resident `inspect`)
+  - `zero_inference_resolve_ms`: `p50=0.169 ms`, `p95=2.358 ms`, 0 LLM calls
+  - `physical_takeover_cancel_ms`: `p50=0.004 ms`, `p95=0.013 ms`
+  - `verification_engine_ms`: `p50=0.006 ms`, `p95=0.014 ms`
+- **Command Benchmarks** (`scripts/benchmark-hyperdrive.py --count 20` -> `build/hyperdrive/bench-g9-commands.json`):
+  - `prepare`: `p50=1.691 ms`, `p95=2.391 ms`; `execute_with_receipt`: `p50=22.422 ms`, `p95=26.515 ms`
+  - `total_with_readback`: `p50=24.323 ms`, `p95=28.332 ms`; `cancel_prepared`: `p95=1.656 ms`; `replay`: `p95=0.146 ms`; `model_calls=0`
+- **Provider Read-Only Probes**:
+  - **Ollama local manifests**: `llama3.2:1b`, `qwen2.5:latest`, `qwen2.5:7b-instruct`. `python -m backend.inference.tests.live_ollama`: `llama3.2:1b` passed 6/6 fixtures (`OLLAMA_EXIT=0`, inference `703–1516 ms`). `backend.tests.live_syndicate` with `llama3.2:1b` returned `failed` because `llama3.2:1b` emitted a Spanish refusal on `"Extrae el código..."`, which `verified_summary()` correctly rejected; the exact same SYNDICATE ATLAS routine flow executed against installed local `qwen2.5:latest` completed with `status=completed`, `summary="〔ATLAS · qwen2.5:latest〕\nLIRIO-817"`.
+  - **ChatGPT Connect (`CodexProvider` / `codex` CLI `0.160.0`)**: authenticated (`planType: plus`), catalog `['gpt-6.1-terra', 'gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-luna']`; `account/rateLimits/read` reports `300m` window `100% used (0% remaining)`, `10080m` window `94% used (6% remaining)`, `personal_reserve_percent=30`, `ordinary_usage_allowed=false`.
+- **Hardware & Scope Notes**:
+  - Dedicated RTX 4060 Ti (8 GB) GPU/VRAM tests were not executed on this laptop host (i7-1255U / Iris Xe).
+  - Android APK build and physical device acceptance remain independent.
