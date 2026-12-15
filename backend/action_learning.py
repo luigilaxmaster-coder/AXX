@@ -1302,7 +1302,7 @@ class ActionLearning:
             else:
                 app_inventory = {'state': 'available', 'returned_count': len(apps), 'limit': 120}
         context['installed_applications_inventory'] = app_inventory
-        return [
+        messages = [
             {'role': 'system', 'content': compose('planning', contract=
              'CMD/terminal solo bajo pedido, con código completo y aprobación; nunca PowerShell. '
              'Respeta requested_steps; observa, resuelve parámetros y verifica dependencias. '
@@ -1332,6 +1332,31 @@ class ActionLearning:
                 'reference_scope': 'Referencia, no permiso ni observación.'},
                 ensure_ascii=False, separators=(',', ':'))}]
 
+
+        # Count escaped UTF-8 bytes as sent over the wire. Leave room for
+        # bounded observations, instructions and the response. Never trim a
+        # parameter contract or include shell tools outside their original gate.
+        payload = json.loads(messages[1]['content'])
+        payload['capabilities'] = []
+        def compact(value):
+            return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
+        messages[1]['content'] = compact(payload)
+        remaining = 24576 - len(json.dumps(messages, ensure_ascii=False).encode())
+        required = {'axx.artifact.write','axx.file.sha256','axx.shell.cmd','axx.process.run'}
+        query = normalized(text)
+        def relevance(item):
+            key = item['command_id']
+            words = set(normalized(key.replace('.', ' ') + ' ' + item['description']).split())
+            return (key in required, key in query, len(words & terms), key.startswith('axx.mcp.'))
+        for item in sorted(capabilities, key=relevance, reverse=True):
+            cost = len(json.dumps(compact(item), ensure_ascii=False).encode()) + 1
+            if cost <= remaining or item['command_id'] in required:
+                payload['capabilities'].append(item)
+                remaining -= cost
+        if len(payload['capabilities']) < len(capabilities):
+            payload['catalog_truncated'] = True
+        messages[1]['content'] = compact(payload)
+        return messages
 
     @staticmethod
     def _hash(value):
