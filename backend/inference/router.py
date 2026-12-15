@@ -229,6 +229,42 @@ def _is_ollama_local_provider(provider: dict) -> bool:
     return ('ollama' in name) or (u.port == 11434) or bool(provider.get('warm_load_ollama'))
 
 
+def local_choice_schema(labels: list[str]) -> dict:
+    """An exact, bounded choice. Labels do not confer execution authority."""
+    if (not isinstance(labels, list) or not 2 <= len(labels) <= 32
+            or any(not isinstance(x, str) or not x.isprintable() or not x.strip() or len(x) > 128 for x in labels)
+            or len({x.strip().casefold() for x in labels}) != len(labels)):
+        raise RequestError('Expected distinct local choices')
+    return {'type':'object', 'additionalProperties':False, 'required':['choice'],
+            'properties':{'choice':{'type':'string', 'enum':list(labels)}}}
+
+
+def _local_choice(provider, request):
+    if (not _is_ollama_local_provider(provider) or provider.get('kind') != 'ollama'
+            or provider.get('protocol') == 'anthropic' or 'effort' in request
+            or request.get('stream') or request.get('tools')):
+        return False
+    try:
+        schema = request['output_schema']
+        return schema == local_choice_schema(schema['properties']['choice']['enum'])
+    except (KeyError, TypeError, RequestError):
+        return False
+
+
+def _validate_local_choice(message, options):
+    def unique_object(pairs):
+        if len(pairs) != 1 or pairs[0][0] != 'choice':
+            raise ValueError
+        return dict(pairs)
+    try:
+        selection = json.loads(message['content'], object_pairs_hook=unique_object)
+    except (ValueError, TypeError, KeyError, RecursionError):
+        selection = None
+    if (not isinstance(selection, dict) or selection['choice'] not in options
+            or message.get('tool_calls')):
+        raise UpstreamError(502, message='Invalid local choice')
+
+
 def _probe_ollama_ps(base_url: str, timeout: float = 2.0) -> list[str] | None:
     u = urllib.parse.urlsplit(base_url)
     root = f'{u.scheme}://{u.netloc}'
@@ -354,6 +390,11 @@ def _prepare_http_request(provider: dict, body: dict):
     anthropic = provider.get('protocol') == 'anthropic'
     url = provider['base_url'].rstrip('/') + ('/messages' if anthropic else '/chat/completions')
     body = dict(body)
+    if not anthropic and 'output_schema' in body:
+        if not _local_choice(provider, body):
+            raise RequestError('Unsupported output schema for this endpoint')
+        body['response_format'] = {'type':'json_schema', 'json_schema':{
+            'name':'axx_choice', 'strict':True, 'schema':body.pop('output_schema')}}
     if anthropic:
         messages = body['messages']
         system = []
@@ -1407,7 +1448,7 @@ class Router:
 
             if not p.get('enabled', False) or (not is_probe and p.get('candidate_only') is True):
                 continue
-            if structured and p.get('protocol') != 'anthropic':
+            if structured and p.get('protocol') != 'anthropic' and not _local_choice(p, request):
                 continue
             if 'effort' in request:
                 from .provider_settings import anthropic_efforts
@@ -1539,6 +1580,10 @@ class Router:
                     transport_options['response_observer'] = received_headers
                 resp = self.transport(p, payload, timeout=call_timeout, **transport_options)
                 validated_resp = self._validate_response_message(resp)
+                if structured and _local_choice(p, request):
+                    message = validated_resp['choices'][0]['message']
+                    options = request['output_schema']['properties']['choice']['enum']
+                    _validate_local_choice(message, options)
 
                 elapsed = time.monotonic() - call_start
                 self._record(p, req_task, sample, success=True, elapsed=elapsed, status=200)

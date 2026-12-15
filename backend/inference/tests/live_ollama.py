@@ -1,6 +1,7 @@
 """Opt-in live Axx router evaluation. Uses installed Windows Ollama weights only."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -18,7 +19,8 @@ from backend.inference.process_manager import spawn_managed_process, terminate_p
 from backend.inference.router import NoRedirect
 
 
-def evaluate() -> dict:
+@contextmanager
+def local_adapter():
     binary = shutil.which('ollama')
     weights = Path(os.environ.get('OLLAMA_MODELS') or Path.home() / '.ollama' / 'models')
     manifest = weights / 'manifests/registry.ollama.ai/library/llama3.2/1b'
@@ -62,29 +64,34 @@ def evaluate() -> dict:
                             api_key_env='AXX_UNUSED_LOCAL', enabled=True, free_confirmed=True,
                             route_kind='direct', cost_evidence='direct_local', capabilities=['text'],
                             daily_attempt_limit=10, context_window=4096)
-            tests = []
             with InferenceAdapter({'providers': [provider]}, Path(root) / 'state.db') as adapter:
-                for task in ('chat', 'parameters', 'translation', 'chat', 'chat', 'chat'):
-                    messages, expected = _fixture(task)
-                    start = time.monotonic()
-                    result = adapter.route(dict(task=task, selection_mode='automatic_free', messages=messages,
-                                                generation={'max_tokens': 64, 'temperature': 0}))
-                    route = result.get('route', {})
-                    if not result.get('ok') or route.get('responder_model') != model or route.get('attempts') != 1:
-                        raise RuntimeError(result.get('error', {}).get('code', 'UNVERIFIED_RESPONDER'))
-                    telemetry = route['stage_telemetry']
-                    tests.append(dict(task=task, fixture_version=_fixture_version(task),
-                                      valid=_valid_result(task, result['message'], expected),
-                                      elapsed_ms=round(1000 * (time.monotonic() - start), 2),
-                                      model_load_ms=telemetry['model_load_ms'], inference_ms=telemetry['inference_ms'],
-                                      selection=telemetry['automatic_selection']))
-            if (tests[-1]['selection']['median_ms'] is None
-                    or tests[-1]['selection']['samples'] != 3
-                    or any(test['selection']['samples'] for test in tests[:3])):
-                raise RuntimeError('No persisted same-task measurement')
-            return dict(model=model, digest=digest, declared=metadata['capabilities'], tests=tests)
+                yield adapter, model, digest, metadata
         finally:
             terminate_process_tree(proc, job)
+
+
+def evaluate() -> dict:
+    tests = []
+    with local_adapter() as (adapter, model, digest, metadata):
+        for task in ('chat', 'parameters', 'translation', 'chat', 'chat', 'chat'):
+            messages, expected = _fixture(task)
+            start = time.monotonic()
+            result = adapter.route(dict(task=task, selection_mode='automatic_free', messages=messages,
+                                        generation={'max_tokens': 64, 'temperature': 0}))
+            route = result.get('route', {})
+            if not result.get('ok') or route.get('responder_model') != model or route.get('attempts') != 1:
+                raise RuntimeError(result.get('error', {}).get('code', 'UNVERIFIED_RESPONDER'))
+            telemetry = route['stage_telemetry']
+            tests.append(dict(task=task, fixture_version=_fixture_version(task),
+                              valid=_valid_result(task, result['message'], expected),
+                              elapsed_ms=round(1000 * (time.monotonic() - start), 2),
+                              model_load_ms=telemetry['model_load_ms'], inference_ms=telemetry['inference_ms'],
+                              selection=telemetry['automatic_selection']))
+    if (tests[-1]['selection']['median_ms'] is None
+            or tests[-1]['selection']['samples'] != 3
+            or any(test['selection']['samples'] for test in tests[:3])):
+        raise RuntimeError('No persisted same-task measurement')
+    return dict(model=model, digest=digest, declared=metadata['capabilities'], tests=tests)
 
 
 if __name__ == '__main__':

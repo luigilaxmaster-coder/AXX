@@ -3,6 +3,7 @@
 Pressing «Saludar» changes the label to «Hola desde el Act». No network, no files; it exits when closed or killed.
 """
 import ctypes as C
+import sys
 from ctypes import wintypes as W
 
 user, kernel = C.windll.user32, C.windll.kernel32
@@ -37,6 +38,8 @@ user.RegisterClassW(C.byref(cls))
 main = user.CreateWindowExW(0x8, 'AxxActFixture', 'AXX Act native fixture', 0x10CF0000, 200, 200, 380, 220, None, None, instance, None)
 label = user.CreateWindowExW(0, 'STATIC', 'Pendiente', 0x50000000, 20, 20, 320, 30, main, None, instance, None)
 user.CreateWindowExW(0, 'BUTTON', 'Saludar', 0x50010000, 20, 80, 140, 40, main, C.c_void_p(BUTTON_ID), instance, None)
+if '--choice' in sys.argv:
+    user.CreateWindowExW(0, 'BUTTON', 'Cancelar', 0x50010000, 180, 80, 140, 40, main, C.c_void_p(102), instance, None)
 msg = W.MSG()
 while user.GetMessageW(C.byref(msg), None, 0, 0) > 0:
     user.TranslateMessage(C.byref(msg))

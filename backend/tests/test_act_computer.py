@@ -331,10 +331,17 @@ class ActComputerNativeTests(unittest.TestCase):
     def test_exact_button_request_completes_on_windows_without_inference(self):
         self._press(True)
 
-    def _press(self, local):
+    @unittest.skipUnless(os.environ.get('AXX_REAL_OLLAMA') == '1', 'Opt in to local model inference')
+    def test_router_selects_native_button_and_verifies_effect(self):
+        from backend.inference.tests.live_ollama import local_adapter
+        with local_adapter() as live:
+            self._press(False, live)
+
+    def _press(self, local, live=None):
         from backend.actions import windows_automation as uia
         from backend.mobile.control import RemoteControl
-        app = subprocess.Popen([sys.executable, '-I', str(Path(__file__).with_name('win32_button_fixture.py'))])
+        app = subprocess.Popen([sys.executable, '-I', str(Path(__file__).with_name('win32_button_fixture.py')),
+                                *(['--choice'] if live else [])])
         try:
             deadline = time.monotonic() + 15
             while time.monotonic() < deadline:
@@ -360,7 +367,8 @@ class ActComputerNativeTests(unittest.TestCase):
                                           action_executor=executor, command_service=commands)
                 try:
                     rt.flags.set_flag('agent_profiles_v1', True, reason='native')
-                    rt.registry.create_profile(act_spec('act-dev', 'Dev', 'Helix', 'axx-connect', 'gpt-6.1-terra'))
+                    provider, model = ('ollama-loopback', live[1]) if live else ('axx-connect', 'gpt-6.1-terra')
+                    rt.registry.create_profile(act_spec('act-dev', 'Dev', 'Helix', provider, model))
                     rt.registry.grant_permission(grant_id='g-pc-' + str(time.monotonic_ns()), agent_id='act-dev', tool_id='axx.computer', resource_pattern='*', operation_kinds=['uia'],
                                                  approval_mode='auto_safe', expires_at_ms=None, granted_by='owner')
                     chat = chats.get(chats.mutate('create', {'title': 'Nativo'})['id'])
@@ -368,22 +376,53 @@ class ActComputerNativeTests(unittest.TestCase):
                     seen = []
                     def infer(act, envelope, conversation_id, cancel):
                         prompt = envelope['messages'][-1]['content']; seen.append(prompt)
+                        if live:
+                            adapter, exact, digest, _ = live
+                            options = [(parts[2], parts[0]) for line in prompt.splitlines()
+                                       if len(parts := line.split(' | ')) >= 3 and parts[2] in ('Cancelar', 'Saludar')]
+                            self.assertEqual(sorted(name for name, _ in options), ['Cancelar', 'Saludar'])
+                            choices = dict(options)
+                            from backend.inference.router import local_choice_schema
+                            result = adapter.route(dict(task='chat', selection_mode='manual',
+                                provider_name=provider, model=exact,
+                                messages=[{'role':'user','content':prompt.splitlines()[0] +
+                                           ' Elige el botón adecuado. Opciones: ' + json.dumps(sorted(choices))}],
+                                generation={'max_tokens':40, 'temperature':0,
+                                            'output_schema':local_choice_schema(sorted(choices))}))
+                            route = result.get('route', {})
+                            self.assertTrue(result.get('ok'), result.get('error'))
+                            self.assertEqual((route.get('responder_model'), route.get('attempts')), (exact, 1))
+                            selected = json.loads(result['message']['content'])['choice']
+                            self.assertIn(selected, choices)
+                            print(json.dumps(dict(model=exact, digest=digest, decision=selected,
+                                                  options=sorted(choices), attempts=route['attempts'])))
+                            self.assertEqual(selected, 'Saludar', 'Unexpected model choice. Stop before dispatch.')
+                            decision = {'action':{'action':'click', 'control_id':choices[selected]},
+                                        'expected':{'name':'Hola desde el Act'}}
+                            return {**result,'message':{'content':json.dumps(decision)}}, {**route,'model_verified':True}
                         button = next((line.split(' | ')[0] for line in prompt.splitlines() if line.endswith(' | Saludar')), None)
                         if button is None: return {'ok': True, 'message': {'content': json.dumps({'say': 'Sin botón', 'done': True})}}, {'model_verified': True}
                         decision = ({'say': 'Pulso Saludar', 'action': {'action': 'click', 'control_id': button}, 'expected': {'name': 'Hola desde el Act'}}
                                     if len(seen) == 1 else {'say': 'Saludo visible', 'done': True})
                         return {'ok': True, 'message': {'content': json.dumps(decision)}}, {'model_verified': True}
-                    runner = ActComputerRunner(rt, infer=infer, resolve=lambda aid: {'act_id': aid, 'name': 'Dev', 'model': 'm'},
+                    runner = ActComputerRunner(rt, infer=infer, resolve=lambda aid: {'act_id': aid, 'name': 'Dev', 'model': model},
                                                computer_use=computer, connect=connect, chats=chats)
                     task = 'Pulsa «Saludar» hasta ver «Hola desde el Act»' if local else 'Pulsa Saludar'
-                    run = runner.start({'act_id': 'act-dev', 'conversation_id': chat['id'], 'instruction': task, 'max_steps': 3})
+                    request = {'act_id': 'act-dev', 'conversation_id': chat['id'], 'instruction': task, 'max_steps': 3}
+                    if live:
+                        request.update(instruction='Quiero enviar un saludo, sin cancelar la operación.',
+                                       max_steps=1, goal_condition={'name':'Hola desde el Act'})
+                    run = runner.start(request)
                     deadline = time.monotonic() + 60
                     while runner.get(run['run_id'])['state'] == 'running' and time.monotonic() < deadline: time.sleep(.1)
                     run = runner.get(run['run_id'])
                     self.assertEqual(run['state'], 'completed', (run, seen[:1]))
                     self.assertTrue(run['steps'], seen[:1])
                     self.assertEqual(run['steps'][0]['verification'], 'computer_expected_control')
-                    if local:
+                    if live:
+                        self.assertEqual((run['model_calls'], run['model'], run['goal_verified']), (1, model, True))
+                        self.assertTrue(run['steps'][0]['dispatched'])
+                    elif local:
                         self.assertEqual((run['model_calls'], seen, run['goal_verified']), (0, [], True))
                         self.assertTrue(run['steps'][0]['dispatched'])
                     else:
