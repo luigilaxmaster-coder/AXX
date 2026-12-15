@@ -47,6 +47,28 @@ class SessionMemoryTests(unittest.TestCase):
 
     def scope(self, task): return task_memory.snapshot(self.learning.db, task)
 
+    def test_agent_forget_checkpoint_retries_without_scrubbing_new_generation(self):
+        from backend.agents.http_api import EvolutionHttpRuntime
+        from backend.session_memory import retry_pending
+        rt = EvolutionHttpRuntime(self.executor.db_path, storage_dir=self.root / 'runtime',
+                                  action_executor=self.executor, command_service=self.commands, chat_store=self.chats)
+        try:
+            for cid in (self.a, self.b):
+                rt.proactive.upsert_rolodex_entry(name='Contacto', relation='local', scope=cid, consent_granted=True)
+            old = self.scope(self.a)
+            with patch.object(rt.proactive, 'forget_scope', side_effect=OSError('interrupted')):
+                with self.assertRaises(OSError):
+                    self.learning.forget_session(self.a, 'forget-agents', old, chats=self.chats,
+                                                 forget_agents=rt.forget_agent_context)
+            retry_pending(self.learning, chats=self.chats, forget_agents=rt.forget_agent_context)
+            self.assertEqual(rt.proactive.query_rolodex(scope=self.a), [])
+            self.assertEqual(len(rt.proactive.query_rolodex(scope=self.b)), 1)
+            rt.proactive.upsert_rolodex_entry(name='Nuevo', relation='local', scope=self.a, consent_granted=True)
+            self.learning.forget_session(self.a, 'forget-agents', old, chats=self.chats, forget_agents=rt.forget_agent_context)
+            self.assertEqual(len(rt.proactive.query_rolodex(scope=self.a)), 1)
+        finally:
+            rt.close()
+
     def test_forget_scrubs_telegram_sequence_and_tokens_only_for_affected_context(self):
         from backend.telegram.service import TelegramService
         telegram = TelegramService(self.root, self.chats, self.commands, self.model, lambda: {})

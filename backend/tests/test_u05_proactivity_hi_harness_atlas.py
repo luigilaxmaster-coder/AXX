@@ -13,6 +13,33 @@ class U05ProactivityHiHarnessAtlasTests(unittest.TestCase):
     def tearDown(self):
         self.coord.close()
 
+    def test_untrusted_signal_cannot_grant_or_move_resources(self):
+        action = self.coord.evaluate_signal_batch([{'key':'x', 'utility':1, 'requires_approval':False,
+            'grant_active':True}], profile='Full')[0]
+        self.assertEqual(action['action'], 'PREPARE')
+        self.assertFalse(action['permission_granted_by_decision'])
+        with self.assertRaises(ValueError):
+            self.coord.evaluate_signal_batch([{'utility':1}, {'utility':float('nan')}])
+        self.assertEqual(self.coord.list_needs_you(), [])
+        self.coord.upsert_goal(title='Keep', scope='b', goal_id='x')
+        self.coord.upsert_rolodex_entry(name='Keep', relation='local', scope='b', entity_id='c')
+        with self.assertRaises(PermissionError):
+            self.coord.upsert_goal(title='Other', scope='a', goal_id='x')
+        with self.assertRaises(PermissionError):
+            self.coord.upsert_rolodex_entry(name='Other', relation='local', scope='a', entity_id='c')
+
+    def test_scopes_with_delimiters_and_wildcards_remain_isolated(self):
+        signals = [{'key':key, 'scope':scope, 'utility':1, 'title':'private-title'} for scope,key in
+                   [('a%', 'b:c'), ('a%:b','c'), ('abc', 'b:c')]]
+        initial = self.coord.evaluate_signal_batch(signals, now=0)
+        self.assertEqual([s['action'] for s in initial], ['ASK_APPROVAL'] * 3)
+        self.coord.upsert_goal(title='private-title', scope='a%')
+        self.assertEqual(self.coord.forget_scope('a%')['dedupe_cleared'], 1)
+        self.assertEqual(self.coord.list_goals(scope='a%'), [])
+        self.assertNotIn('private-title', str(self.coord.list_needs_you(scope='a%')))
+        follow = self.coord.evaluate_signal_batch(signals, now=20)
+        self.assertEqual([s['in_cooldown'] for s in follow], [False, True, True])
+
     def test_hi_harness_signal_batching_cooldown_quiet_hours_and_full_no_permission_bypass(self):
         t0 = 1_700_000_000.0
         # Full mode without grant + requires_approval MUST still ask approval (never bypass permissions)

@@ -75,6 +75,13 @@ class NexusGuidanceWorkflowTests(unittest.TestCase):
         self.assertEqual(answer['status'],'needs_context',answer)
         self.assertFalse(next(iter(answer['step_results'].values()))['verified'])
 
+    def test_explicit_guide_mode_cannot_be_rerouted_to_actions_or_search(self):
+        for text in ('Guíame', 'Enséñame a crear un informe PDF', 'Open the settings'):
+            intent = self.rt.nexus.compile_intent(text, mode='guide', hints={'required_families': ['doc.studio']})
+            self.assertEqual(intent['families'], ['magic_pen.guide'])
+            self.assertFalse(intent['dispatch_allowed'])
+            self.assertEqual(intent['deliverables'], [])
+
     def test_normal_model_tool_never_labels_missing_guidance_verified(self):
         from backend.connect import chat_tools
         _,tools=chat_tools.catalog(self.commands,

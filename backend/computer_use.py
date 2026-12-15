@@ -168,6 +168,8 @@ class ComputerUse:
             if name=='axx_computer_stop':return self.end(run['conversation_id'])
             if name not in ('axx_computer_observe','axx_computer_act'):raise ValueError('Operación de computer use desconocida.')
             grant=self._grant(run['conversation_id'],target=name!='axx_computer_observe')
+            if '_grant_id' in run and run['_grant_id'] != grant['id']:
+                raise ValueError('Cambió la autorización de esta tarea. Inicia otra con la ventana actual.')
             if run['_cancel'].is_set() or time.monotonic()>=run['_deadline']:
                 self._clear_observations(grant)
                 raise ValueError('Computer use detenido antes de admitir la observación o entrada.')
@@ -336,7 +338,9 @@ class ComputerUseTool:
                 result=execute_action(payload,control)
                 dispatched=True
                 service._clear_observations(grant)
-                if args['action']=='move':return ToolResult(**result)
+                point = {k:payload[k] for k in ('x','y') if k in payload}
+                if args['action']=='move':
+                    return ToolResult(**{**result, 'output':{**(result.get('output') or {}), 'dispatched':True, **point}})
                 grant['phase']='verifying'
                 deadline=time.monotonic()+5
                 while time.monotonic()<deadline and not control.is_set():
@@ -346,11 +350,11 @@ class ComputerUseTool:
                         after=vision.capture(grant,fresh['observation'],control,overview=old.get('overview',False),hidden=service._windows()[1] if old.get('overview') else ())
                         if ((after['width'],after['height'],after['image_bounds'])!=(baseline['width'],baseline['height'],baseline['image_bounds'])):break
                         if vision.region(baseline,expected['region_changed'])!=vision.region(after,expected['region_changed']):
-                            return ToolResult(True,output={'dispatched':True,'expected':expected,'goal_verified':False,'next':'Observa la nueva imagen para comprobar el objetivo; solo se confirmó un cambio en la región.'},evidence={'verification':'computer_region_changed'})
+                            return ToolResult(True,output={'dispatched':True,**point,'expected':expected,'goal_verified':False,'next':'Observa la nueva imagen para comprobar el objetivo; solo se confirmó un cambio en la región.'},evidence={'verification':'computer_region_changed'})
                     else:
                         after=(uia.inspect_focused_control(grant['window_id'],grant['pid'],cancelled=control) if expected.get('focused') else
                                uia.read_window_content(grant['window_id'],grant['pid'],rows[0]['title'],cancelled=control,full_window=True,timeout=3))
-                        if predicate(after,expected):return ToolResult(True,output={'dispatched':True,'expected':expected},evidence={'verification':'computer_expected_control'})
+                        if predicate(after,expected):return ToolResult(True,output={'dispatched':True,**point,'expected':expected},evidence={'verification':'computer_expected_control'})
                     control.wait(.15)
                 raise uia.UncertainEffect('Entrada entregada; no se verificó el resultado esperado. Observa y revisa antes de continuar.')
         except Exception as exc:

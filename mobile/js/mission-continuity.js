@@ -169,6 +169,24 @@
           if(state.executor!=='pc'||state.conversation_id!==snapshot.conversation_id)throw Error('context');
           omnis.replaceChildren(element('h3','Contexto de la PC'),element('p',state.sentinel?.active?
             `Sentinel · ${state.sentinel.state} · ${state.sentinel.observation_count||0} observaciones`:'Sentinel desactivado'));
+          const activity=state.computer_activity;
+          if(activity){
+            const labels={running:'En curso',cancelled:'Detenida',completed:'Finalizada',failed:'Interrumpida'};
+            const info=element('p',`Control de PC · ${labels[activity.state]||'Sin datos'} · ${activity.gestures} gestos`+
+              (activity.goal_verified?' · Objetivo comprobado':''));
+            omnis.append(info);
+            if(activity.state==='running'&&!activity.cancel_requested){
+              const stop=button('Detener en la PC','mission-computer-stop',async()=>{
+                if(!current(ticket,original))return;
+                stop.disabled=true;
+                try{
+                  const result=await api('computer-stop',{conversation_id:state.conversation_id,run_id:activity.run_id},original,ticket);
+                  if(current(ticket,original))info.textContent=result.cancel_requested?'Parada solicitada. Actualiza para confirmar.':'Actualiza para ver el resultado de la tarea.';
+                }catch{if(current(ticket,original)){info.textContent='No se confirmó la parada. Revisa la PC.';stop.disabled=false;}}
+              });
+              omnis.append(stop);
+            }
+          }
           for(const mission of state.missions||[])omnis.append(element('p',mission.original_objective||'Misión supervisada'),
             element('small',mission.goal_verified?'Objetivo verificado':`${mission.pending_task_count} tareas pendientes · ${mission.missing_requirement_ids.length} requisitos sin comprobar`));
           omnis.hidden=false;

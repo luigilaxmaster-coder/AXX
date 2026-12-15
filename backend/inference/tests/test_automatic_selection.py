@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -106,6 +107,122 @@ class AutomaticSelectionTests(unittest.TestCase):
         self.config['providers'][1]['task_priority'] = {'plan': 10}
         self.assertTrue(self.request(self.adapter(), task='plan')['ok'])
         self.assertEqual([name for name, _ in self.calls], ['b'])
+
+    def test_automatic_prefers_confirmed_local_unless_priority_or_failure_says_otherwise(self):
+        local = self.config['providers'][1]
+        local.update(base_url='http://127.0.0.1:1234/v1', cost_evidence='direct_local')
+        adapter = self.adapter()
+        decision = self.request(adapter)['route']['stage_telemetry']['automatic_selection']
+        self.assertTrue(decision['direct_local'])
+        self.assertEqual(self.calls[-1][0], 'b')
+        self.config['providers'][0]['task_priority'] = {'plan': 0}
+        self.assertEqual(self.request(adapter, task='plan')['route']['provider'], 'a')
+        self.responses['b'] = UpstreamError(401)
+        for _ in range(2):
+            self.assertEqual(self.request(adapter)['route']['provider'], 'a')
+        self.calls.clear()
+        self.assertEqual(self.request(adapter)['route']['attempts'], 1)
+        self.assertEqual([name for name, _ in self.calls], ['a'])
+        self.assertNotIn('automatic_selection', self.calls[-1][1])
+
+    def test_automatic_never_classifies_a_cloud_relay_as_direct_local(self):
+        local = dict(self.config['providers'][0], base_url='http://127.0.0.1:11434/v1',
+                     cost_evidence='direct_local')
+        self.config['providers'] = [
+            dict(local, model='gemma4:cloud'), dict(local, name='c', model='big:123b-cloud'),
+            dict(local, name='d', kind='ollama_cloud'), dict(local, name='e', remote_host='https://ollama.com'),
+        ]
+        adapter = self.adapter()
+        self.assertFalse(any(p['automatic_free_eligible'] for p in adapter.get_status()['providers']))
+        self.assertFalse(self.request(adapter)['ok'])
+        self.assertFalse(self.calls)
+
+    def test_latency_tiebreaker_is_bounded_isolated_and_robust_to_outliers(self):
+        adapter = self.adapter()
+        a, b = self.config['providers']
+        for ms in (1250, 1250, 1200):
+            adapter.router._record(a, 'chat', 4, True, ms / 1000, 200)
+        for ms in (150, 145):
+            adapter.router._record(b, 'chat', 4, True, ms / 1000, 200)
+        # No speed estimate for b until its third success.
+        self.assertEqual(self.request(adapter)['route']['provider'], 'a')
+        adapter.router._record(b, 'chat', 4, True, 40, 200)
+        adapter.close()
+        restored = self.adapter()
+        route = self.request(restored)['route']
+        self.assertEqual(route['provider'], 'b')
+        decision = route['stage_telemetry']['automatic_selection']
+        self.assertEqual(decision['median_ms'], 150.0)
+        self.assertEqual(decision['task_outcomes'], 0)
+        self.assertEqual(self.request(restored, task='plan')['route']['provider'], 'a')
+        self.assertEqual(self.request(restored, generation={'max_tokens': 16})['route']['provider'], 'a')
+        self.assertEqual(self.request(restored)['route']['provider'], 'b')
+        for _ in range(32):
+            restored.router._record(a, 'chat', 4, True, .25, 200)
+        self.assertEqual(restored.router.db.execute(
+            "SELECT count(*) FROM inference_attempt_window WHERE profile_id=? AND task='chat' AND workload=4",
+            (route['profile_id'],)).fetchone()[0], 5)
+        self.assertEqual(restored.router.db.execute(
+            "SELECT max(n) FROM (SELECT count(*) AS n FROM inference_attempt_window GROUP BY profile_id,task,workload)"
+        ).fetchone()[0], 24)
+        restored.router.db.execute('UPDATE inference_attempt_window SET at=0')
+        restored.router.db.commit()
+        self.assertEqual(self.request(restored)['route']['provider'], 'a')
+
+    def test_new_profile_and_different_tool_modality_never_inherit_attempt_history(self):
+        for provider in self.config['providers']:
+            provider['capabilities'] = ['text', 'tools']
+        adapter = self.adapter()
+        a = self.config['providers'][0]
+        for _ in range(3):
+            adapter.router._record(a, 'chat', 4, False, .1, 503)
+        self.assertEqual(self.request(adapter)['route']['provider'], 'b')
+        tool = {'type': 'function', 'function': {'name': 'offline'}}
+        self.assertEqual(self.request(adapter, generation={'tools': [tool]})['route']['provider'], 'a')
+        a['credential_revision'] = 2
+        route = self.request(adapter)['route']
+        self.assertEqual(route['provider'], 'a')
+        self.assertEqual(route['stage_telemetry']['automatic_selection']['samples'], 0)
+
+    def test_competing_ollama_models_prefer_one_already_loaded_without_swapping(self):
+        for provider in self.config['providers']:
+            provider.update(base_url='http://127.0.0.1:11434/v1', cost_evidence='direct_local')
+        with Router(self.config, state=Path(self.tmp.name) / 'state.db') as router:
+            with patch('backend.inference.router._probe_ollama_ps', return_value=['model-b']) as probe:
+                ranked = router._automatic_candidates({'messages': []}, 'chat', False, 0,
+                                                      time.monotonic() + 3, 4)
+                probe.assert_called_once()
+                self.assertLessEqual(probe.call_args.kwargs['timeout'], .15)
+                self.assertEqual(ranked[0][0]['name'], 'b')
+                self.assertTrue(ranked[0][1]['resident'])
+
+    def test_fast_failed_tasks_cannot_outrank_a_slower_route_with_verified_success(self):
+        adapter = self.adapter()
+        for provider in self.config['providers']:
+            for _ in range(5):
+                route = adapter.route({'provider_name': provider['name'],
+                                       'messages': [{'role': 'user', 'content': 'hello'}]})['route']
+                adapter.record_outcome(route, 'chat', 'failed' if provider['name'] == 'a' else 'succeeded')
+        for _ in range(10):
+            adapter.router._record(self.config['providers'][0], 'chat', 4, True, .001, 200)
+            adapter.router._record(self.config['providers'][1], 'chat', 4, True, 3, 200)
+        chosen = self.request(adapter)['route']
+        self.assertEqual(chosen['provider'], 'b')
+        evidence = chosen['stage_telemetry']['automatic_selection']
+        self.assertEqual(evidence['task_success_rate'], 1)
+        self.assertEqual(evidence['task_failures'], 0)
+        self.assertEqual(evidence['median_ms'], 3000.0)
+        self.assertEqual(evidence['task_outcomes'], 5)
+
+    def test_automatic_rechecks_free_policy_on_failover(self):
+        adapter = self.adapter()
+        def payment_change(provider, payload, timeout):
+            self.calls.append(provider['name'])
+            self.config['providers'][1]['billing_allowed'] = True
+            raise UpstreamError(503)
+        adapter.router.transport = payment_change
+        self.assertFalse(self.request(adapter)['ok'])
+        self.assertEqual(self.calls, ['a'])
 
     def test_automatic_auth_failure_can_try_next_route(self):
         for status in (401, 403):
@@ -319,6 +436,16 @@ class AutomaticSelectionTests(unittest.TestCase):
             config['providers'][0][field] = value
             with self.subTest(field=field, value=value), self.assertRaises(ValueError):
                 Router._validate_config(None, config)
+
+    def test_explicit_gemini_model_is_never_replaced_on_save_or_dispatch(self):
+        from backend.inference.router import _prepare_http_request
+        adapter = self.adapter()
+        provider_settings.save({'provider': 'gemini', 'name': 'gemini', 'model': 'models/gemini-2.5-flash'},
+                               adapter, Path(self.tmp.name) / 'providers.json')
+        provider = adapter.config['providers'][-1]
+        self.assertEqual(provider['model'], 'gemini-2.5-flash')
+        request = _prepare_http_request(provider, {'model': provider['model'], 'messages': []})
+        self.assertEqual(json.loads(request[3])['model'], provider['model'])
 
     def test_provider_edits_preserve_account_limits_and_metadata(self):
         adapter = self.adapter()

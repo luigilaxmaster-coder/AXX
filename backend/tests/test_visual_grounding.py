@@ -19,7 +19,7 @@ class VisualGroundingTests(unittest.TestCase):
             'screenshot': {'document_id': 'image', 'revision': 1, 'sha256': 'image-hash', 'content_status': 'captured'}}
         self.observed = {'observation': self.identity, 'window_title': 'Fixture'}
         uia._remember_observation(self.observed)
-        self.document = {'revision': 1, 'source': {'id': '1', 'x': -200, 'y': 0, 'sha256': 'image-hash'}}
+        self.document = {'revision': 1, 'source': {**self.identity['monitors'][0], 'sha256': 'image-hash'}}
         self.image = Image.new('RGB', (400, 200), (50, 80, 120))
         self.route = {'provider': 'selected', 'configured_model': 'vision', 'selection_mode': 'manual'}
         self.answer = {'status': 'selected', 'point': {'x': 99.99, 'y': 79.99}, 'confidence': .95, 'label': 'Target'}
@@ -29,7 +29,8 @@ class VisualGroundingTests(unittest.TestCase):
         self.service.adapter.supports_cancel_event = True
         self.service.adapter.route.side_effect = lambda *a, **k: {'ok': True, 'route': self.route, 'message': {'content': json.dumps(self.answer)}}
         self.service.get.return_value = self.document
-        self.service.capture.return_value = self.document
+        self.service.capture_pixels.side_effect = lambda monitor_id, crop: (
+            self.service.original.return_value.crop(crop), self.document['source'])
         self.service.original.return_value = self.image
         for name, value in [('observe_geometry', copy.deepcopy(self.identity)), ('process_started', '123456'),
                             ('list_windows', [{'window_id': 123, 'pid': 42, 'title': 'Fixture'}])]:
@@ -62,6 +63,8 @@ class VisualGroundingTests(unittest.TestCase):
                          ('selected', 'vision', 'manual', False))
         self.assertLessEqual(sent['deadline_ms'], 12000)
         self.assertIsInstance(self.service.adapter.route.call_args.kwargs['cancel_event'], threading.Event)
+        self.service.capture_pixels.assert_called_once_with('1', crop=(100, 10, 200, 90))
+        self.service.capture.assert_not_called()
 
     def test_low_confidence_has_no_actionable_point(self):
         self.answer['confidence'] = .84
@@ -72,7 +75,8 @@ class VisualGroundingTests(unittest.TestCase):
 
     def test_downscaled_image_uses_explicit_physical_transform(self):
         self.identity['window_bounds'] = {'x': -2800, 'y': 10, 'width': 2560, 'height': 100}
-        self.document['source']['x'] = -3000
+        self.identity['monitors'][0].update(x=-3000, width=3000)
+        self.document['source'].update(self.identity['monitors'][0])
         self.service.original.return_value = Image.new('RGB', (3000, 200), 'blue')
         uia._remember_observation(self.observed)
         uia.observe_geometry.return_value = copy.deepcopy(self.identity)
@@ -91,9 +95,25 @@ class VisualGroundingTests(unittest.TestCase):
                 self.call()
 
     def test_pixel_change_during_inference_rejects_proposal(self):
-        self.service.original.side_effect = [self.image, Image.new('RGB', self.image.size, 'red')]
+        self.service.capture_pixels.side_effect = lambda *a, **k: (
+            Image.new('RGB', (100, 80), 'red'), self.document['source'])
         with self.assertRaisesRegex(ValueError, 'STALE_OBSERVATION'):
             self.call()
+
+    def test_misaligned_source_is_rejected_before_submission(self):
+        self.document['source']['x'] += 1
+        with self.assertRaisesRegex(ValueError, 'STALE_OBSERVATION'):
+            self.call()
+        self.service.adapter.route.assert_not_called()
+
+    def test_identical_pixels_on_a_different_monitor_cannot_verify(self):
+        for field, value in [('id', 'other'), ('x', -199), ('width', 399)]:
+            refreshed = copy.deepcopy(self.document)
+            refreshed['source'][field] = value
+            self.service.capture_pixels.side_effect = lambda monitor_id, crop: (
+                self.image.crop(crop), refreshed['source'])
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, 'STALE_OBSERVATION'):
+                self.call()
 
     def test_expired_inference_does_not_refresh_token(self):
         def late(*args, **kwargs):
@@ -105,12 +125,14 @@ class VisualGroundingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'STALE_OBSERVATION'):
             self.call()
         self.service.capture.assert_not_called()
+        self.service.capture_pixels.assert_not_called()
 
     def test_unexpected_route_is_rejected(self):
         self.route['provider'] = 'fallback'
         with self.assertRaisesRegex(ValueError, 'VISION_ROUTE_MISMATCH'):
             self.call()
         self.service.capture.assert_not_called()
+        self.service.capture_pixels.assert_not_called()
 
     def test_cancelled_and_invalid_provider_response(self):
         cancel = threading.Event(); cancel.set()

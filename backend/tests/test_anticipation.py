@@ -325,6 +325,16 @@ class AnticipationTests(unittest.TestCase):
         self.service.tick()
         self.assertEqual(self.service.suggestions(), [])
 
+    def test_shadow_item_can_never_be_accepted_after_user_changes_mode(self):
+        self.configure(profiles={'copiloto': {'mode': 'SHADOW', 'cooldown_seconds': 0}})
+        shadow = self.propose()
+        self.service.configure({'profiles': {'copiloto': {'mode': 'SUGGEST'}}})
+        self.restart()
+        outcome = self.service.accept(shadow['suggestion_id'], shadow['plan_hash'])
+        self.assertEqual(outcome['state'], 'FAILED')
+        self.assertEqual(self.verifications(), [])
+        self.assertFalse(self.service.status('task-a')['suggestions'][0]['visible'])
+
     def test_shadow_prepare_silent_cooldown_and_real_shown_budget(self):
         self.configure(profiles={'copiloto': {'mode': 'SHADOW', 'cooldown_seconds': 0}})
         shadow = self.propose()

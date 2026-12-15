@@ -100,7 +100,7 @@ FAMILY_SPECS: dict[str, dict[str, Any]] = {
         'inputs': ['id', 'query_id', 'grant_id'],
         'outputs': ['guide_plan'],
         'risk': 'local_state',
-        'cues': ('señala', 'senala', 'guía', 'guide', 'overlay', 'apunta', 'dibuja', 'colorea', 'drawing', 'tutorial', 'walkthrough', 'point to'),
+        'cues': ('señala', 'senala', 'guía', 'guíame', 'guiame', 'guide', 'overlay', 'apunta', 'dibuja', 'colorea', 'drawing', 'tutorial', 'walkthrough', 'point to'),
     },
     'doc.studio': {
         'description': 'Generate and independently verify formatted deliverables in Markdown, HTML, CSV, PDF, DOCX, XLSX, or PPTX.',
@@ -340,13 +340,19 @@ class NexusCognitiveRuntime:
                 'constraints': {'no_side_effects': True},
             }
 
-        selected_families, risk_classes, selection_source = self.semantic_rank_capabilities(clean, mode=mode, hints=hints)
+        if mode == 'guide':
+            # A walkthrough describes a task. Its subject must never become an executable plan.
+            selected_families = ['magic_pen.guide']
+            risk_classes = {'magic_pen.guide': FAMILY_SPECS['magic_pen.guide']['risk']}
+            selection_source = 'explicit_guide'
+        else:
+            selected_families, risk_classes, selection_source = self.semantic_rank_capabilities(clean, mode=mode, hints=hints)
 
         deliverables: list[str] = []
         for ext, label in (('docx', 'docx'), ('xlsx', 'xlsx'), ('pptx', 'pptx'), ('pdf', 'pdf'),
                            ('svg', 'svg'), ('glb', 'glb'), ('csv', 'csv'), ('markdown', 'md'),
                            ('informe', 'md'), ('spreadsheet', 'xlsx'), ('deck', 'pptx')):
-            if ext in low and label not in deliverables:
+            if mode != 'guide' and ext in low and label not in deliverables:
                 deliverables.append(label)
         if 'doc.studio' in selected_families and not deliverables:
             deliverables.append('md')
@@ -588,7 +594,8 @@ class NexusCognitiveRuntime:
         route_choice = self.select_authorized_route(
             (router_cfg or {}).get('providers') or [],
             profile=str(refs.get('budget_profile') or 'balanced'),
-            allow_paid=bool((router_cfg or {}).get('allow_paid', False)),
+            # Context references are supplied by the caller, not billing grants.
+            allow_paid=False,
         )
         reasoning_strategy = 'model_router_cognitive' if (self.planner_callback or route_choice.get('selected')) else 'semantic_reflex'
 
@@ -620,20 +627,22 @@ class NexusCognitiveRuntime:
         profile: str = 'balanced',
         allow_paid: bool = False,
     ) -> dict[str, Any]:
-        """Select authorized provider fallback chain (Ollama -> Claude -> ChatGPT -> Local) honoring cost profile."""
-        from backend.inference.router import automatic_free, profile_id
+        """Project configured eligibility. The inference router still owns actual admission."""
+        from backend.inference.router import automatic_free, direct_local, profile_id
         order = ('ollama', 'claude', 'chatgpt', 'local')
-        enabled = [p for p in providers if isinstance(p, dict) and p.get('enabled') is True and not p.get('candidate_only')]
         eligible: list[dict[str, Any]] = []
-        for p in enabled:
-            kind = str(p.get('kind') or p.get('provider') or 'local').casefold()
-            is_local = kind in ('ollama', 'local') or '127.0.0.1' in str(p.get('base_url', '')) or 'localhost' in str(p.get('base_url', ''))
-            is_free = automatic_free(p) or is_local
+        for p in providers:
+            if (not isinstance(p, dict) or p.get('enabled') is not True or p.get('candidate_only')
+                    or not all(isinstance(p.get(key), str) and p[key].strip() for key in ('name', 'model', 'base_url'))):
+                continue
+            kind = str(p.get('kind') or p.get('provider') or 'custom').casefold()
+            is_local = direct_local(p)
+            is_free = automatic_free(p)
             if profile == 'local' and not is_local:
                 continue
-            if profile == 'economic' and not is_free:
-                continue
-            if not is_free and not (allow_paid or p.get('billing_allowed') or p.get('subscription_active')):
+            # No global permission, subscription claim or provider flag alone can authorize payment.
+            if not is_free and (profile in ('economic', 'local') or allow_paid is not True
+                                or p.get('billing_allowed') is not True):
                 continue
             eligible.append({
                 'name': p.get('name') or kind,
@@ -651,7 +660,7 @@ class NexusCognitiveRuntime:
                 # Prefer frontier cloud when budget-authorized, else fallback cleanly to Ollama/Local
                 cap_prio = 0 if ('claude' in k or 'chatgpt' in k or 'openai' in k or 'anthropic' in k) else 1
                 return (cap_prio, idx)
-            return (0 if item['is_local'] else 1, idx) if profile == 'local' else (idx, 0)
+            return (0 if item['is_local'] else 1, idx)
 
         ranked = sorted(eligible, key=_rank)
         return {

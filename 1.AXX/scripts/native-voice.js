@@ -45,7 +45,7 @@
     if (privacyHint) privacyHint.textContent = 'Whisper convierte el audio en texto localmente en este equipo. Toca Axx para terminar y obtener la transcripción.';
     const privacyDetail = document.getElementById('v13-permission-state')?.nextElementSibling;
     if (privacyDetail?.tagName === 'P') privacyDetail.textContent = 'Dictado local con Whisper. El audio del micrófono no se envía a un proveedor de IA. Termina la captura para colocar la frase reconocida.';
-    const cancelWorker = () => state.cancelPromise = Axx.backendRequest('POST', '/axx-api/speech/cancel', {}).catch(() => {});
+    const cancelWorker = (request_id) => state.cancelPromise = Axx.backendRequest('POST', '/axx-api/speech/cancel', request_id ? {request_id} : {}).catch(() => {});
     state.requireTranscription = async () => {
         const report = await Axx.backendRequest('GET', '/axx-api/speech/status');
         if (report?.asr?.available !== true)
@@ -289,6 +289,7 @@
     class LocalDictation {
         generation = 0; recorder = null; stream = null; chunks = []; bytes = 0; pending = false; timer = null; borrowedMeter = false; vadTimer = null; vadCtx = null; clip = null;
         constructor(owner, options) { this.owner = owner; this.options = Object.freeze({ ...options }); this.preempt = options.preempt !== false; this.binding = null; }
+        get isInterruption() { return this.owner === Axx.liveConversation?.interruption; }
         change(value) { this.owner.state = value; this.owner.onState?.(); Axx.resident?.activity(); }
         async start(lang, binding) {
             // Speculative owners must leave both capture and local ASR untouched.
@@ -315,10 +316,12 @@
                 if(id!==this.generation)return 'unavailable';
                 const meter = this.owner === Axx.voice13?.capture ? Axx.voice13.meter : null;
                 const borrowedMeter = !!meter?.active; this.borrowedMeter = borrowedMeter;
-                const device = this.owner === Axx.quickReply?.capture || this.owner === Axx.symbiosis?.dictation && Axx.symbiosis.use === 'live' ? state.liveDeviceId : '';
+                const device = this.isInterruption || this.owner === Axx.quickReply?.capture || this.owner === Axx.symbiosis?.dictation && Axx.symbiosis.use === 'live' ? state.liveDeviceId : '';
                 const stream = borrowedMeter ? meter.stream : await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, ...(device ? {deviceId:{exact:device}} : {}) }, video: false });
                 if (id !== this.generation) { if (!borrowedMeter) stream.getTracks().forEach(track => track.stop()); return 'unavailable'; }
                 this.stream = stream;
+                if (this.isInterruption && !stream.getAudioTracks()[0]?.getSettings?.().echoCancellation)
+                    throw new Error('Este micrófono no confirma la cancelación de eco. Usa Interrumpir y hablar.');
                 for(const track of stream.getAudioTracks())track.addEventListener('ended',()=>{if(id===this.generation&&this.recorder?.state==='recording')this.fail(id,new Error('El micrófono se desconectó. Elige otra entrada y vuelve a iniciar.'));},{once:true});
                 const mime = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find(type => MediaRecorder.isTypeSupported(type));
                 if (!mime) throw new Error('WebView2 no ofrece un formato de grabación compatible.');
@@ -333,7 +336,14 @@
                     this.recorder = null; this.chunks = []; this.bytes = 0; this.release();
                     void this.submit(blob, id);
                 };
-                recorder.start(500); this.timer = setTimeout(() => this.finish(), this.options.maxCaptureMs || 55000);
+                recorder.start(500); this.timer = setTimeout(() => {
+                    if (id !== this.generation) return;
+                    if (this.isInterruption && !this.lastVoiceAt) {
+                        // Never transcribe a silent monitoring window.
+                        this.stop(); this.owner.onEnded?.(); return;
+                    }
+                    this.finish();
+                }, this.options.maxCaptureMs || 55000);
                 return 'started';
             } catch (error) {
                 const message = error?.name === 'NotFoundError' || error?.name === 'OverconstrainedError' ? 'El micrófono seleccionado no está disponible. Elige otro en Voz, ritmo y privacidad.'
@@ -348,7 +358,7 @@
         async startVad(stream, id) {
             const isChatDraft = this.owner === state.chatDraft;
             const isQuick = this.owner === Axx.quickReply?.capture;
-            if (!isChatDraft && !isQuick && (this.owner !== Axx.symbiosis?.dictation || !['command', 'live'].includes(Axx.symbiosis?.use))) return;
+            if (!this.isInterruption && !isChatDraft && !isQuick && (this.owner !== Axx.symbiosis?.dictation || !['command', 'live'].includes(Axx.symbiosis?.use))) return;
                 const Ctx = window.AudioContext || window.webkitAudioContext;
                 if (!Ctx) throw new Error('El analizador de voz no está disponible. Actualiza WebView2 y vuelve a iniciar.');
                 const ctx = new Ctx(), src = ctx.createMediaStreamSource(stream), analyser = ctx.createAnalyser();
@@ -382,7 +392,7 @@
                         voiceFrames=0;
                         if(!calibrating)noiseFloor = rms<noiseFloor ? noiseFloor*.85+rms*.15 : noiseFloor*.997+Math.min(rms,.08)*.003;
                         const live = isQuick || !isChatDraft && Axx.symbiosis?.use === 'live';
-                        const rawPause = live ? (Axx.liveConversation?.pauseMs ?? 600) : (isChatDraft ? 15000 : 1200);
+                        const rawPause = this.isInterruption ? 450 : live ? (Axx.liveConversation?.pauseMs ?? 600) : (isChatDraft ? 15000 : 1200);
                         const pause = rawPause === 0 ? 60000 : rawPause;
                         const noSpeechTimeout = (live || isChatDraft) ? 30000 : 12000;
                         if (heardSpeech && now - lastVoiceAt > pause && now - startedAt > 400) this.finish();
@@ -410,9 +420,12 @@
                 const language = /^[a-z]{2,3}$/.test(languageCode || '') ? languageCode : 'auto';
                 const began=performance.now();
                 clip.payload = { audio_base64: clip.audio, mime: clip.blob.type, language, ...(this.options.submitAudio ? {} : { task: 'transcribe' }) };
+                if (this.isInterruption) clip.payload.request_id = 'barge-' + crypto.randomUUID();
                 const data = this.options.submitAudio ? await this.options.submitAudio(clip.payload, clip.binding) : await Axx.backendRequest('POST', '/axx-api/speech/transcribe', clip.payload);
                 if (id !== this.generation) return;
                 this.pending = false;
+                if (this.isInterruption && data?.request_id !== clip.payload.request_id)
+                    throw new Error('No se pudo verificar la transcripción de la interrupción.');
                 if (this.options.submitAudio) {
                     if (!data || data.accepted !== true || !Number.isSafeInteger(data.characters) || data.characters < 0 || typeof data.audio_duration_seconds !== 'number' || !Number.isFinite(data.audio_duration_seconds) || data.audio_duration_seconds < 0 || data.audio_duration_seconds > 11 || typeof data.retained !== 'boolean') throw new Error('No se recibieron metadatos válidos de la captura local.');
                     const metadata = { accepted: true, characters: data.characters, audio_duration_seconds: data.audio_duration_seconds, retained: data.retained };
@@ -440,7 +453,25 @@
             }
         }
         fail(id, error) { if (id !== this.generation) return; const binding = this.binding; this.stop(false); this.change('error'); this.owner.onInterim?.(''); this.owner.onError?.(error instanceof Error ? error.message : String(error), error, binding); }
-        stop(notify = true) { this.generation++; const binding = this.binding; this.binding = null; if (binding && this.options.cancelCapture) void Promise.resolve().then(() => this.options.cancelCapture(binding)).catch(() => {}); else if (this.pending && !this.options.submitAudio) cancelWorker(); this.pending = false; this.clearClip(); const recorder = this.recorder; this.recorder = null; if (recorder) { recorder.ondataavailable = recorder.onstop = recorder.onerror = recorder.onstart = null; if (recorder.state !== 'inactive') recorder.stop(); } this.release(); this.chunks = []; this.bytes = 0; if (state.activeCapture === this) state.activeCapture = null; if (notify) this.change('idle'); }
+        stop(notify = true) {
+            this.generation++;
+            const binding = this.binding; this.binding = null;
+            if (binding && this.options.cancelCapture) void Promise.resolve().then(() => this.options.cancelCapture(binding)).catch(() => {});
+            else if (this.pending && !this.options.submitAudio) {
+                // A monitor must never stop TTS or another transcription, even during encoding.
+                const requestId = this.clip?.payload?.request_id;
+                if (!this.isInterruption || requestId) cancelWorker(requestId);
+            }
+            this.pending = false; this.clearClip();
+            const recorder = this.recorder; this.recorder = null;
+            if (recorder) {
+                recorder.ondataavailable = recorder.onstop = recorder.onerror = recorder.onstart = null;
+                if (recorder.state !== 'inactive') recorder.stop();
+            }
+            this.release(); this.chunks = []; this.bytes = 0;
+            if (state.activeCapture === this) state.activeCapture = null;
+            if (notify) this.change('idle');
+        }
     }
     state.sessions = [];
     state.attach = (owner, options = {}) => {

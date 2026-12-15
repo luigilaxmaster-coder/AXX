@@ -1355,6 +1355,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         telegram=self.telegram,
                         event_hub=getattr(evo_rt, 'event_hub', None),
                         sentinel=getattr(evo_rt, 'sentinel', None),
+                        forget_agents=getattr(evo_rt, 'forget_agent_context', None),
                     )
                 elif action == 'execute-authorized':
                     result = self.learning.execute_with_grant(body.get('operation_id'), body.get('grant_id'), body.get('plan_hash'),**memory_kwargs)
@@ -1523,10 +1524,11 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     self._send_json(200, self.executor.execute_action(body.get('tool_name'), body.get('inputs', {}), body.get('operation_id')))
             elif path == '/axx-api/actions/cancel':
                 # This must not wait on action_lock, which the active render owns.
-                anticipation = self.anticipation.cancel() if self.anticipation else None
+                runtime = getattr(self.server, 'evolution_runtime', None)
+                interrupted = runtime.interrupt_active_runs() if runtime else {'teams': 0, 'computer': 0}
                 if self.computer_use:self.computer_use.close()
-                if self.commands:
-                    self.commands.cancel()
+                anticipation = self.anticipation.cancel() if self.anticipation else None
+                stopped = self.commands.cancel() if self.commands else None
                 if self.learning:
                     self.learning.cancel_all()
                 from backend.actions.cli_blender import cancel_active
@@ -1535,7 +1537,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     cancelled_count += self.speech.cancel_active()
                 if self.transcription:
                     cancelled_count += self.transcription.cancel_active()
-                self._send_json(200, {'cancelled': cancelled_count > 0, 'cancelled_operations': cancelled_count,
+                self._send_json(200, {'cancelled': cancelled_count > 0 or any(interrupted.values()) or bool((stopped or {}).get('operations')),
+                                     'cancelled_operations': cancelled_count, 'interrupt_requested': interrupted,
                                      'anticipation': anticipation})
             elif path == '/axx-api/speech/cancel':
                 cancelled_count = 0
@@ -2185,6 +2188,7 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
                 learning, chats=chats, provider=provider, memory=memory, telegram=handler.telegram,
                 event_hub=server.evolution_runtime.event_hub,
                 sentinel=server.evolution_runtime.sentinel,
+                forget_agents=server.evolution_runtime.forget_agent_context,
             )
         except Exception:
             LOG.warning('Pending memory cleanup remains incomplete')

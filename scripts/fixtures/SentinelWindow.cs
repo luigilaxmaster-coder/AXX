@@ -16,6 +16,15 @@ class SentinelWindow {
         var status = new TextBlock { Text = "Pendiente: lote 17", FontSize = 22, Margin = new Thickness(24) };
         var source = new Window { Title = "AXX Sentinel acceptance source", Width = 600, Height = 240,
             ShowActivated = false, Content = status };
+        if (args.Length == 2 && args[1] == "--protected") {
+            var panel = new StackPanel();
+            var protectedField = new PasswordBox();
+            System.Windows.Automation.AutomationProperties.SetName(protectedField, "PROTECTED_TEST_LABEL");
+            source.Content = null;
+            panel.Children.Add(status);
+            panel.Children.Add(protectedField);
+            source.Content = panel;
+        }
         var excluded = new Window { Title = "AXX Sentinel excluded fixture", Width = 360, Height = 180,
             ShowActivated = false, Content = new TextBlock { Text = "EXCLUDED_9F07_SECRET", Margin = new Thickness(20) } };
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };

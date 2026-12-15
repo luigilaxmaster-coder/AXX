@@ -59,6 +59,48 @@ class SceneTests(unittest.TestCase):
         self.assertEqual(scene.resolve(result, {'node_id': 'button'})['status'], 'incomplete')
         with self.assertRaises(ValueError): scene.resolve(result, {'x': 10, 'y': 30})
 
+    def test_physical_monitor_union_rejects_gaps_without_disclosing_desktop(self):
+        self.observed['monitors'] = [
+            {'id': 'LEFT_PRIVATE', 'x': -1100, 'y': -150, 'width': 350, 'height': 1000},
+            {'id': 'RIGHT_PRIVATE', 'x': -750, 'y': 0, 'width': 900, 'height': 900},
+            {'id': 'EXCLUDED_PRIVATE', 'x': 150, 'y': 0, 'width': 900, 'height': 900}]
+        first = scene.build(self.observed, self.grant, None, 100)
+        self.assertEqual(scene.resolve(first, {'node_id': 'button'})['status'], 'found')
+        self.assertEqual(first['window']['visible_regions'], [
+            {'x': -900, 'y': 0, 'width': 150, 'height': 600},
+            {'x': -750, 'y': 0, 'width': 650, 'height': 600}])
+        self.assertNotIn('PRIVATE', json.dumps(scene.prompt(first)))
+        self.observed['monitors'].reverse()
+        same = scene.build(self.observed, self.grant, first, 200)
+        self.assertEqual(first['semantic_sha256'], same['semantic_sha256'])
+        self.observed['monitors'][1]['y'] = 110
+        missing = scene.build(self.observed, self.grant, same, 300)
+        self.assertTrue(missing['transition']['visible_regions_changed'])
+        self.assertIsNone(missing['nodes'][0]['bounds'])
+        self.assertEqual(scene.resolve(missing, {'node_id': 'button'})['status'], 'unavailable')
+        self.assertEqual(scene.resolve(missing, {'node_id': 'status'})['status'], 'found')
+
+    def test_focus_and_process_change_are_distinct_from_text(self):
+        first = scene.build(self.observed, self.grant, None, 100)
+        self.observed['focused_control_id'] = 'button'
+        focused = scene.build(self.observed, self.grant, first, 200)
+        self.assertTrue(focused['transition']['focus_changed'])
+        self.assertNotEqual(first['semantic_sha256'], focused['semantic_sha256'])
+        self.observed['focused_control_id'] = 'PROTECTED_ID'
+        later = scene.build(self.observed, dict(self.grant, birth='new'), focused, 300)
+        self.assertTrue(later['transition']['baseline'])
+        self.assertIsNone(later['transition']['previous_scene_id'])
+        self.assertNotIn('PROTECTED_ID', json.dumps(later))
+
+    def test_untrusted_or_duplicate_geometry_does_not_yield_a_target(self):
+        for screens in ([], [{}], [self.observed['window_bounds']] * 33):
+            with self.subTest(monitors=len(screens)):
+                result = scene.build(dict(self.observed, monitors=screens), self.grant, None, 100)
+                self.assertEqual(scene.resolve(result, {'node_id': 'button'})['status'], 'unavailable')
+        self.observed['controls'].append(self.observed['controls'][0])
+        result = scene.build(self.observed, self.grant, None, 100)
+        self.assertEqual(scene.resolve(result, {'node_id': 'button'})['status'], 'incomplete')
+
     def test_scene_and_prompt_have_hard_budgets(self):
         self.observed['controls'] = [{**self.observed['controls'][0], 'control_id': str(i),
             'text': 'T' * 20000, 'value': 'V' * 20000} for i in range(1000)]

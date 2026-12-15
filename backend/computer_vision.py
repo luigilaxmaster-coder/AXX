@@ -89,6 +89,7 @@ def observe(grant,event,*,overview=False,hidden=(),on_observation=None):
             **geometry,'window_id':grant['window_id'],'pid':grant['pid'],'process_started':grant['birth'],
             'observation_id':uuid.uuid4().hex,'session_id':uia.OBSERVATION_SESSION_ID,'completed_monotonic':time.monotonic(),'source':'windows_visual'}}
         uia._remember_observation(observed)
+    uia.redact_protected_controls(observed)
     if on_observation is not None:on_observation(observed)
     timings['accessibility_capture_worker_ms' if 'native_capture' in observed else 'accessibility_ms'] = round((time.perf_counter()-stage)*1000,3)
     if isinstance(observed.get('worker_timings_ms'), dict): timings['worker_stages'] = observed['worker_timings_ms']

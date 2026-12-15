@@ -1,6 +1,7 @@
 """Attributed ASR routes preserve authenticated legacy cancellation without live audio."""
 import base64
 import json
+import os
 from pathlib import Path
 import tempfile
 import threading
@@ -10,7 +11,47 @@ import urllib.error
 import urllib.request
 
 from backend.server import AxxBridgeHandler, ThreadedHTTPServer
-from backend.speech.offline_asr import OfflineTranscriptionService
+from backend.speech.offline_asr import OfflineTranscriptionService, _normalize_spanish_transcript
+from backend.speech.windows_tts import WindowsSpeechService
+
+
+class LiveInterruptionTests(unittest.TestCase):
+    def test_spanish_name_is_not_the_voice_profile(self):
+        for spoken in ('Axx', 'A X X', 'a ex ex'):
+            normalized = _normalize_spanish_transcript(f'{spoken}, para.')
+            self.assertEqual(normalized, 'Axx, para.')
+            self.assertEqual(_normalize_spanish_transcript(normalized), normalized)
+        for profile in ('Axxmorcito', 'Ax morcito', 'Axx morcito'):
+            self.assertEqual(_normalize_spanish_transcript(profile), 'Axxmorcito')
+
+    @unittest.skipUnless(os.environ.get('AXX_TEST_LIVE_ASR') == '1', 'Enable local Windows SAPI + Whisper benchmark explicitly')
+    def test_local_synthetic_stop_correction_and_negative(self):
+        with tempfile.TemporaryDirectory() as root:
+            asr = OfflineTranscriptionService(root)
+            tts = WindowsSpeechService(root)
+            try:
+                self.assertTrue(asr.status()['available'], 'Install local Whisper before running this benchmark')
+                voice = 'Microsoft Elsa Desktop'
+                self.assertIn(voice, [item['name'] for item in tts.voices()['voices']])
+                cases = [
+                    ('stop', 'Axx, para.', r'^Axx[,\s]+para[.!]?$'),
+                    ('correction', 'Axx, corrige el idioma a inglés.', r'^Axx[,\s]+corrige el idioma (?:a|en) inglés[.!]?$'),
+                    ('wait', 'Axx, espera.', r'^Axx[,\s]+espera[.!]?$'),
+                    ('ambient', 'Para comprar un billete.', r'^Para comprar\b'),
+                ]
+                for key, phrase, expected in cases:
+                    with self.subTest(case=key):
+                        audio = tts.synthesize({'text': phrase, 'voice': voice})
+                        request_id = 'barge-synthetic-' + key
+                        result = asr.transcribe({'audio_base64': audio['audio_base64'], 'mime': audio['mime'],
+                                                 'language': 'es', 'request_id': request_id})
+                        self.assertEqual(result['request_id'], request_id)
+                        self.assertEqual(result['external_calls'], 0)
+                        self.assertRegex(result['text'], expected)
+                        print(key, 'local ASR service ms', result['timings_ms']['service_total'])
+            finally:
+                asr.close()
+                tts.close()
 
 
 class AttributedAsrHttpTests(unittest.TestCase):

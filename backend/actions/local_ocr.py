@@ -67,7 +67,7 @@ class DesktopOcrTool:
     def execute_with_runtime(self, inputs, workspace_root, cancelled, runtime):
         from .tools import ToolResult
         from .artifact_verification import run_inspector
-        from .visual_grounding import captured_window, _current
+        from .visual_grounding import captured_window, _current, verify_window_crop
         from . import windows_automation as uia
         try:
             valid, reason = self.verify_preconditions(inputs)
@@ -80,12 +80,7 @@ class DesktopOcrTool:
             with tempfile.TemporaryDirectory(prefix='axx-ocr-') as folder:
                 path = Path(folder)/'crop.png'; frame.save(path)
                 output = run_inspector('ocr', str(path), cancelled)
-            _current(observed)
-            refreshed = capture.capture({'monitor': source['id']})
-            fresh = capture.original(refreshed).crop(crop)
-            _current(observed)
-            if cancelled.is_set() or fresh.size != frame.size or hashlib.sha256(fresh.tobytes()).hexdigest() != digest:
-                raise ValueError('STALE_OBSERVATION: el recorte cambió; observa de nuevo')
+            verify_window_crop(observed, capture, crop, source, digest, cancelled)
             output.pop('path', None)
             output.update(observation_id=inputs['observation_id'], source_sha256=shot['sha256'],
                           transform={'scale_x':1,'scale_y':1,'offset_x':source['x']+crop[0],'offset_y':source['y']+crop[1]})

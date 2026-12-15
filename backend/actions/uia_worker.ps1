@@ -1,15 +1,29 @@
+param($ResidentRequest = $null)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+if ($null -eq $ResidentRequest) {
 [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+}
 $effectStarted = $false
 
 try {
+    if (-not ('AxxUiNative' -as [type])) {
     Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; using System.Text; public static class AxxUiNative { [DllImport("kernel32.dll")] public static extern ulong GetTickCount64(); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowTextLengthW(IntPtr hwnd); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr hwnd, StringBuilder text, int count); [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; } }'
+    }
     if ([AxxUiNative]::SetThreadDpiAwarenessContext([IntPtr]::new(-4)) -eq [IntPtr]::Zero) { throw 'No se pudo establecer geometría física en el worker UIA.' }
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
-    $request = [Console]::In.ReadToEnd() | ConvertFrom-Json -ErrorAction Stop
+    if ($null -ne $ResidentRequest) {
+        # Resident processes may only execute the exact same read-only code paths as one-shot workers.
+        if ($ResidentRequest.operation -isnot [string] -or $ResidentRequest.operation -cnotin @('ping','read_content','capture')) {
+            throw 'Operación no permitida en el lector residente.'
+        }
+        if ($ResidentRequest.operation -ceq 'ping') { return @{success=$true;pong=$true} }
+        $request = $ResidentRequest
+    } else {
+        $request = [Console]::In.ReadToEnd() | ConvertFrom-Json -ErrorAction Stop
+    }
     if ($null -eq $request -or $request.operation -notin @('clipboard', 'focused_edit', 'capture', 'inspect', 'inspect_browser', 'read_content', 'locate_edit', 'set_value', 'invoke', 'check_value', 'locate_folder', 'scrape_app', 'set_state', 'read_grid', 'read_value')) {
         throw 'Operación UI Automation desconocida.'
     }
@@ -98,7 +112,9 @@ public static class AxxClipboardRead {
 
     function Get-AuthorizedWindowCapture {
         Add-Type -AssemblyName System.Drawing
+        if (-not ('AxxWindowCapture' -as [type])) {
         Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class AxxWindowCapture { [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags); [DllImport("user32.dll")] public static extern IntPtr GetWindowDpiAwarenessContext(IntPtr hwnd); }'
+        }
         $rect=[AxxUiNative+Rect]::new()
         if (-not [AxxUiNative]::GetWindowRect($hwnd,[ref]$rect)) { throw 'Geometría de captura no disponible.' }
         $physical=@{x=$rect.Left;y=$rect.Top;width=$rect.Right-$rect.Left;height=$rect.Bottom-$rect.Top}
@@ -118,11 +134,20 @@ public static class AxxClipboardRead {
             $small=[Drawing.Bitmap]::new($bitmap,[int][Math]::Round($width*$scale),[int][Math]::Round($height*$scale))
             $small.Save($memory,[Drawing.Imaging.ImageFormat]::Jpeg)
             if ($memory.Length -gt 350000) { throw 'La imagen excede el límite de envío.' }
+            $owner = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+            if ($null -eq $owner -or $owner.Current.ProcessId -ne [int]$request.pid -or
+                [Diagnostics.Process]::GetProcessById([int]$request.pid).StartTime.ToFileTimeUtc().ToString() -cne $processStarted) {
+                throw 'Cambió la ventana o la instancia del proceso durante la captura.'
+            }
             return @{success=$true;window_id=[long]$request.window_id;pid=[int]$request.pid;process_started=$processStarted;window_bounds=$physical;jpeg=[Convert]::ToBase64String($memory.ToArray())}
         } finally { if ($small) {$small.Dispose()};$memory.Dispose();$graphics.Dispose();$bitmap.Dispose() }
         } finally { [void][AxxUiNative]::SetThreadDpiAwarenessContext($previousDpi) }
     }
     if ($request.operation -eq 'capture') {
+        if ($null -ne $ResidentRequest) {
+            if ($request.expected_process_started -cne $processStarted) { throw 'Instancia de captura no válida.' }
+            return Get-AuthorizedWindowCapture
+        }
         [Console]::Out.Write(((Get-AuthorizedWindowCapture) | ConvertTo-Json -Compress))
         exit 0
     }
@@ -539,7 +564,7 @@ public static class AxxClipboardRead {
     }
     $answer['process_started'] = $processStarted
     $focusedElement = [System.Windows.Automation.AutomationElement]::FocusedElement
-    $answer['focused_control_id'] = if ($focusedElement -and $focusedElement.Current.ProcessId -eq [int]$request.pid) { Get-ControlToken $focusedElement ([long]$request.window_id) ([int]$request.pid) } else { $null }
+    $answer['focused_control_id'] = if ($focusedElement -and $focusedElement.Current.ProcessId -eq [int]$request.pid -and -not $focusedElement.Current.IsPassword) { Get-ControlToken $focusedElement ([long]$request.window_id) ([int]$request.pid) } else { $null }
     if ($null -ne $request.include_capture) {
         if ($request.include_capture -isnot [bool] -or $request.operation -ne 'read_content' -or -not $request.expected_native_title -or -not $request.expected_process_started) {
             throw 'La captura combinada requiere lectura nativa e identidad exactas.'
@@ -553,8 +578,10 @@ public static class AxxClipboardRead {
                 (Get-BoundedNativeTitle) -cne $request.expected_native_title) { throw 'Cambió la instancia o el título durante la captura.' }
         }
     }
+    if ($null -ne $ResidentRequest) { return $answer }
     [Console]::Out.Write(($answer | ConvertTo-Json -Depth 8 -Compress))
 } catch {
+    if ($null -ne $ResidentRequest) { throw }
     [Console]::Out.Write((@{success=$false;error=$_.Exception.Message;effect_started=$effectStarted} | ConvertTo-Json -Compress))
     [Console]::Error.WriteLine($_.Exception.Message)
     exit 2

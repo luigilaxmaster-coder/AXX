@@ -87,6 +87,15 @@ class ModelCandidateTests(unittest.TestCase):
         self.assertNotEqual(profile_id(provider),profile_id(dict(provider,gateway_member_ids=[1,3])))
         self.assertEqual(profile_id(provider),profile_id(dict(provider,gateway_member_ids=[2,1])))
 
+    def test_translation_instructions_match_existing_case_sensitive_validator(self):
+        from backend.inference.model_candidates import _fixture_version
+        messages, expected = _fixture('translation')
+        self.assertIn('Capitalize', messages[-1]['content'])
+        self.assertFalse(_valid_result('translation', {'content': '{"text":"good morning"}'}, expected))
+        self.assertTrue(_valid_result('translation', {'content': '{"text":"Good morning"}'}, expected))
+        self.assertEqual(_fixture_version('translation'), 3)
+        self.assertEqual(_fixture_version('plan'), 2)
+
     def test_every_task_uses_strict_representative_fixture_and_code_is_never_executed(self):
         for task in ('plan','repair','parameters','chat','writing','translation','vision'):
             messages,expected=_fixture(task)

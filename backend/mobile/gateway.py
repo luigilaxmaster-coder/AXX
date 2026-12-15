@@ -495,11 +495,37 @@ class MobileGateway:
         current = self._mission_context(device_id, context['conversation_id'], task_id=context['task_id'])
         if any(current.get(k) != context.get(k) for k in ('memory_scope', 'memory_context_id')):
             raise ValueError('El contexto compartido cambió durante la consulta')
+        activity = missions.get('computer_activity') if isinstance(missions, dict) else None
+        computer = None
+        if (isinstance(activity, dict) and isinstance(activity.get('run_id'), str)
+                and re.fullmatch(r'actpc-[0-9a-f]{16}', activity['run_id'])
+                and activity.get('state') in ('running', 'cancelled', 'completed', 'failed')
+                and type(activity.get('gestures')) is int and 0 <= activity['gestures'] <= 12):
+            computer = {'run_id': activity['run_id'], 'state': activity['state'], 'gestures': activity['gestures'],
+                        'goal_verified': activity.get('goal_verified') is True,
+                        'cancel_requested': activity.get('cancel_requested') is True}
         return {'conversation_id': context['conversation_id'], 'executor': 'pc', 'input_allowed': False,
+            'computer_activity': computer,
             'missions_available': isinstance(missions, dict) and isinstance(missions.get('missions'), list),
             'missions': missions.get('missions', []) if isinstance(missions, dict) else [],
             'sentinel': {k: source[k] for k in ('active', 'state', 'mode', 'observation_count', 'change_count', 'expires_in') if k in source},
             'raw_frames': 0, 'screen_content_shared': False, 'continuation_review': 'pc'}
+
+    def interrupt_computer(self, device_id, body):
+        if (not isinstance(body, dict) or set(body) != {'conversation_id', 'run_id'}
+                or not isinstance(body['conversation_id'], str) or not isinstance(body['run_id'], str)
+                or not re.fullmatch(r'actpc-[0-9a-f]{16}', body['run_id'])):
+            raise ValueError('Indica el chat compartido y la ejecución exacta.')
+        context = self._mission_context(device_id, body['conversation_id'])
+        # The desktop checks the immutable run ID against the original memory context.
+        # A lost reply can be retried only for that run, never for the next one.
+        result = self.desktop_call('POST', '/axx-api/agents/v1/computer/act-task/cancel',
+                                   {'conversation_id': context['task_id'], 'run_id': body['run_id']})
+        self._mission_access(device_id)
+        if (not isinstance(result, dict) or result.get('ok') is False or result.get('run_id') != body['run_id']
+                or type(result.get('cancel_requested')) is not bool):
+            raise ValueError('La PC no confirmó la solicitud para esta tarea.')
+        return {'run_id': body['run_id'], 'cancel_requested': result.get('cancel_requested') is True}
 
     def work_mission(self, device_id, operation_id):
         self._mission_access(device_id)
@@ -1201,6 +1227,12 @@ class MobileGateway:
                         if path == '/v1/work/resolve':
                             if not self._authorize('tools.control'):return
                             self._send(200, {'ok':True,'data':gateway.work_resolve(body)});return
+                        if path == '/v1/work/computer-stop':
+                            if not self._authorize('tools.control'):return
+                            if urllib.parse.urlsplit(self.path).query:
+                                raise ValueError('La interrupción no admite parámetros en la URL')
+                            self._send(200, {'ok':True, 'data':gateway.interrupt_computer(self.device_id,body)})
+                            return
                         if path == '/v1/work/mission-correct':
                             if not self._authorize('tools.control'):return
                             if urllib.parse.urlsplit(self.path).query:

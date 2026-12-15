@@ -160,10 +160,39 @@ class NexusHoldoutGeneralizationTests(unittest.TestCase):
         self.assertTrue(cmd_step['verified'])
         self.assertEqual(cmd_step['data']['output']['files'][0]['sha256'], expected_sha)
 
+    def test_projection_rejects_proxy_cloud_tags_and_unconfirmed_locality(self) -> None:
+        base = dict(name='Ollama', model='qwen3:4b', base_url='http://127.0.0.1:11434/v1',
+                    enabled=True, free_confirmed=True, route_kind='direct', cost_evidence='direct_local')
+        providers = [
+            dict(base, kind='ollama', route_kind='proxy'),
+            dict(base, model='gemma4:cloud'),
+            dict(base, model='model:7b-cloud'),
+            dict(base, kind='ollama_cloud'),
+            dict(base, kind='local', base_url='https://localhost.example/v1'),
+            dict(base, base_url='https://example.org/127.0.0.1'),
+            dict(base, cost_evidence='unknown', subscription_active=True),
+            dict(base, cost_evidence='paid', billing_allowed=True),
+        ]
+        for profile in ('balanced', 'economic', 'local', 'max_capability'):
+            self.assertEqual(self.rt.nexus.select_authorized_route(providers, profile=profile)['fallback_chain'], [])
+        self.assertIsNone(self.rt.nexus.select_authorized_route(providers, profile='local', allow_paid=True)['selected'])
+        self.assertIsNone(self.rt.nexus.select_authorized_route(providers, allow_paid='false')['selected'])
+        self.assertEqual(self.rt.nexus.select_authorized_route([base])['selected']['kind'], 'custom')
+
+    def test_planning_context_cannot_grant_billing(self) -> None:
+        plan = self.rt.nexus.plan(
+            instruction='Search indexed project decisions cleanly',
+            conversation_id='billing-context', mode='query',
+            context_refs={'allowed_roots': [str(self.work)], 'budget_profile': 'max_capability',
+                          'providers_config': {'allow_paid': True, 'providers': [
+                              dict(name='paid', model='model', base_url='https://api.example.org',
+                                   enabled=True, billing_allowed=True, cost_evidence='paid')]}})
+        self.assertIsNone(plan['model_route']['selected'])
+
     def test_model_router_profile_fallback_and_strategy_selection(self) -> None:
         providers = [
-            {'name': 'Local GGUF', 'kind': 'local', 'model': 'qwen2.5-7b', 'base_url': 'http://127.0.0.1:8080/v1', 'enabled': True, 'free_confirmed': True},
-            {'name': 'Ollama local', 'kind': 'ollama', 'model': 'qwen3:4b', 'base_url': 'http://127.0.0.1:11434/v1', 'enabled': True, 'free_confirmed': True},
+            {'name': 'Local GGUF', 'kind': 'local', 'model': 'qwen2.5-7b', 'base_url': 'http://127.0.0.1:8080/v1', 'enabled': True, 'free_confirmed': True, 'route_kind': 'direct', 'cost_evidence': 'direct_local'},
+            {'name': 'Ollama local', 'kind': 'ollama', 'model': 'qwen3:4b', 'base_url': 'http://127.0.0.1:11434/v1', 'enabled': True, 'free_confirmed': True, 'route_kind': 'direct', 'cost_evidence': 'direct_local'},
             {'name': 'Claude API', 'kind': 'claude', 'model': 'claude-sonnet', 'base_url': 'https://api.anthropic.com', 'enabled': True, 'billing_allowed': True},
             {'name': 'ChatGPT API', 'kind': 'chatgpt', 'model': 'gpt-5', 'base_url': 'https://api.openai.com', 'enabled': True, 'billing_allowed': True},
         ]

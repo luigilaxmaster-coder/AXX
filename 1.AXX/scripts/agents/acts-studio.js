@@ -295,7 +295,7 @@
         })}),
         el('button', {type: 'button', textContent: 'Usar la computadora', disabled: !act.enabled,
           title: 'El Act opera la ventana autorizada en «Controlar PC», un gesto verificado a la vez', onclick: attempt(async () => {
-            const task = prompt('¿Qué debe hacer ' + act.name + ' en la ventana autorizada de este chat?');
+            const task = prompt('¿Qué debe hacer ' + act.name + ' en la ventana autorizada? Para comprobar el resultado, añade al final «hasta ver "Nombre del control"».');
             if (!task?.trim()) return;
             c.openFeature?.('chat');
             const result = await computerTask(act, task.trim());
@@ -1747,16 +1747,32 @@
     cursor.querySelector('.axx-act-cursor-label').textContent = act.name + ' · ' + (ACTION_LABEL[step.action] || step.action) + ' «' + step.label + '»';
     if (step.state === 'succeeded') { cursor.classList.remove('axx-act-click'); void cursor.offsetWidth; cursor.classList.add('axx-act-click'); }
   }
-  async function computerTask(act, instruction, {box = chatPresence, signal = null, maxSteps = 8} = {}) {
+  async function computerTask(act, instruction, {box = chatPresence, signal = null, maxSteps = 8, goalCondition = null} = {}) {
+    signal?.throwIfAborted();
+    const until = /\s+hasta ver\s+(?:"([^"\n]+)"|«([^»\n]+)»|“([^”\n]+)”)\s*\.?$/iu.exec(instruction);
+    if (until && !goalCondition) goalCondition = {name: (until[1] || until[2] || until[3]).trim()};
     const convId = Axx.chatWorkspace?.active?.id;
     if (!convId) throw new Error('Abre un chat: la autorización de la computadora es por chat.');
     const status = await Axx.backendRequest('GET', '/axx-api/computer/status?conversation_id=' + encodeURIComponent(convId));
     if (!status?.active || !status.allow_input)
       throw new Error('Primero autoriza «Controlar PC» con entrada en este chat; después ' + act.name + ' podrá usar esa ventana.');
-    const {run} = await api('POST', 'computer/act-task', {act_id: act.agent_id, conversation_id: convId, instruction, max_steps: maxSteps});
+    signal?.throwIfAborted();
+    if (convId !== Axx.chatWorkspace?.active?.id) throw new Error('Cambió el chat antes de iniciar la tarea.');
+    const {run} = await api('POST', 'computer/act-task', {act_id: act.agent_id, conversation_id: convId, instruction, max_steps: maxSteps,
+      ...(goalCondition ? {goal_condition: goalCondition} : {})});
     const t0 = performance.now(), clock = {startedAt: t0, model: modelLabel(act)}, cursor = actCursor(act);
-    const stop = () => void api('POST', 'computer/act-task/cancel', {run_id: run.run_id}).catch(() => {});
+    state.computerActivity = {runId:run.run_id, conversationId:convId, revision:1, gestures:0, stopping:false, updatedAt:Date.now()};
+    const stop = () => {
+      const activity = state.computerActivity;
+      if (activity?.runId !== run.run_id || activity.stopping) return;
+      activity.stopping = true; activity.revision++; activity.updatedAt = Date.now();
+      void api('POST', 'computer/act-task/cancel', {run_id: run.run_id}).catch(() => {
+        activity.stopping = false; activity.revision++; activity.updatedAt = Date.now();
+        if (state.computerActivity === activity) show('No se confirmó la parada. Vuelve a intentarlo.');
+      });
+    };
     signal?.addEventListener('abort', stop, {once: true});
+    if (signal?.aborted || convId !== Axx.chatWorkspace?.active?.id) stop();
     const show = text => {
       presence(act, 'working', text, box, clock);
       box?.lastChild.append(el('button', {type: 'button', className: 'axx-act-stop', textContent: 'Detener', onclick: stop}));
@@ -1769,28 +1785,43 @@
       do {  // the last poll may already be terminal: its final step is still drawn before leaving
         await new Promise(r => setTimeout(r, 350));
         last = (await api('GET', 'computer/act-task?run_id=' + encodeURIComponent(run.run_id))).run;
+        const activity = state.computerActivity;
+        const gestures = last.steps.filter(s => s.dispatched).length;
+        if (activity?.runId === run.run_id && gestures !== activity.gestures) {
+          activity.gestures = gestures; activity.revision++; activity.updatedAt = Date.now();
+        }
         const step = last.steps.at(-1);
-        if (step && (last.steps.length !== shown || step.state !== cursor.dataset.state)) {
+        if (step?.dispatched === true && (last.steps.length !== shown || step.state !== cursor.dataset.state)) {
           shown = last.steps.length; placeCursor(cursor, act, step);
           if (last.state === 'running') show(`paso ${step.step}: ${ACTION_LABEL[step.action] || step.action} «${step.label}»` + (step.say ? ' — ' + step.say : ''));
         }
       } while (last.state === 'running');
+    } catch (error) {
+      stop();
+      state.actStates[act.agent_id] = 'failed'; markCard(act.agent_id, 'failed');
+      presence(act, 'failed', 'Se perdió el seguimiento. Revisa la actividad antes de reintentar.', box);
+      throw error;
     } finally {
-      Axx.inputMaterialOverride = null;
+      if (state.computerActivity?.runId === run.run_id) {
+        state.computerActivity = null;
+        Axx.inputMaterialOverride = null;
+      }
       signal?.removeEventListener('abort', stop);
       cursor.classList.add('axx-act-cursor-leaving'); setTimeout(() => cursor.remove(), 2600);
     }
-    const ok = last.state === 'completed', verified = last.steps.filter(s => s.state === 'succeeded').length;
+    const ok = last.state === 'completed', verified = last.steps.filter(s => s.dispatched && s.state === 'succeeded' && s.verification === 'computer_expected_control').length;
     state.actStates[act.agent_id] = ok ? 'completed' : 'failed'; markCard(act.agent_id, ok ? 'completed' : 'failed');
-    state.lastRun[act.agent_id] = {at: Date.now(), ms: performance.now() - t0, ok, verified: true, model: last.model || act.intelligence?.model_id};
+    state.lastRun[act.agent_id] = {at: Date.now(), ms: performance.now() - t0, ok, verified: Boolean(last.model), model: last.model};
     presence(act, ok ? 'completed' : 'failed', ok ? (last.summary || 'terminó') : (last.error || 'se detuvo'), box,
       {detail: fmtMs(performance.now() - t0) + ' · ' + verified + ' gesto(s) verificado(s) por AXX · ' + (last.target || '')});
     return last;
   }
   function computerReport(act, runResult) {
-    return '〔' + act.name + '〕 ' + (runResult.state === 'completed' ? runResult.summary : 'Se detuvo: ' + runResult.error)
+    return '〔' + act.name + '〕 ' + (runResult.state === 'completed' ? (runResult.goal_verified ? '' : 'Informe del Act (objetivo sin verificar) · ') + runResult.summary : 'Se detuvo: ' + runResult.error)
       + (runResult.steps.length ? '\n' + runResult.steps.map(s => `${s.step}. ${ACTION_LABEL[s.action] || s.action} «${s.label}» → `
-        + (s.state === 'succeeded' ? 'verificado' : s.state) + (s.error ? ' (' + s.error + ')' : '')).join('\n') : '');
+        + (s.state !== 'succeeded' ? s.state : !s.dispatched ? 'ya se cumplía' : s.verification === 'computer_expected_control' ? 'verificado'
+          : s.verification === 'computer_region_changed' ? 'cambio visual detectado' : 'entrada enviada')
+        + (s.error ? ' (' + s.error + ')' : '')).join('\n') : '');
   }
 
   const brainChat = c.brain.chat.bind(c.brain);
@@ -1867,6 +1898,7 @@
     const badge = card.querySelector('.axx-acts-state'); if (badge) { badge.dataset.state = live; badge.textContent = STATE_LABEL[live] || live; }
   }
   Axx.acts = {load, mentioned, findAllMentions, runTeamFromChat, chatAs, computerTask, presence, presenceBox, lookImg, get acts() { return state.acts; }, chooseForChat,
+    get computerActivity() { return state.computerActivity ? {...state.computerActivity} : null; },
     open: () => toggleStudio(true), close: () => toggleStudio(false)};
   void load().catch(() => {});
 })(window.Axx);

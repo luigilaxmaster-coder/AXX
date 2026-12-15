@@ -66,17 +66,32 @@ class LiveGuide:
         with self.lock:
             session = self.sessions.get(cid)
             if not session or session['id'] != guide_id: raise ValueError('Guide unavailable')
-            # Single in-flight tick, fencing replacement/stop while the bounded observer reads.
-            try: scene = self.sentinel.scene(cid, session['grant_id'], fresh=True)
-            except ValueError as exc:
-                # Geometry/capture contention can be reobserved under the same
-                # grant; revocations, changed identities and other errors retire it.
-                if not any(code in str(exc) for code in ('GEOMETRY_CHANGED', 'geometría cambió', 'SOURCE_BUSY', 'SOURCE_OBSERVATION_INVALIDATED')):
-                    self.sessions.pop(cid, None)
-                raise
+            if session.get('reading'):
+                raise ValueError('SOURCE_BUSY')
+            session['reading'] = True
+        # Capture without holding the guide lock. Stop and replacement invalidate this tick.
+        try:
+            scene = self.sentinel.scene(cid, session['grant_id'], fresh=True)
+        except BaseException as exc:
+            with self.lock:
+                session['reading'] = False
+                if self.sessions.get(cid) is session and not any(code in str(exc) for code in (
+                        'GEOMETRY_CHANGED', 'geometría cambió', 'SOURCE_BUSY', 'SOURCE_OBSERVATION_INVALIDATED')):
+                    self.sessions.pop(cid)
+            raise
+        with self.lock:
+            session['reading'] = False
+            if self.sessions.get(cid) is not session:
+                return {'state': 'STOPPED', 'bounds': None}
+            self._enabled()
             original, current = session['window'], scene['window']
             if any(current[k] != original[k] for k in ('window_id', 'pid', 'process_started')):
                 self.sessions.pop(cid); raise ValueError('Guide window instance changed')
+            if (current.get('foreground') is not True or not 0 <= scene['age_ms'] <= 2000
+                    or scene['coverage']['truncated']):
+                return {'state': 'UNKNOWN', 'bounds': None, 'guide_id': guide_id,
+                        'verified_step_ids': list(session['verified']), 'input_allowed': False,
+                        'scene_id': scene['scene_id'], 'age_ms': scene['age_ms']}
             if session['index'] == len(session['plan']['steps']):
                 return {'state': 'VERIFIED', 'bounds': None, 'guide_id': guide_id,
                         'verified_step_ids': list(session['verified']), 'source': 'uia_postconditions',

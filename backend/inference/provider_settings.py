@@ -269,8 +269,6 @@ def save(body, adapter, config_path):
         if kind == 'gemini':
             if entry['model'].startswith('models/'):
                 entry['model'] = entry['model'].removeprefix('models/')
-            if entry['model'] in ('gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'):
-                entry['model'] = 'gemini-3.5-flash'
             if 'vision' not in entry['capabilities']:
                 entry['capabilities'].append('vision')
             if 'tasks' not in entry or not entry['tasks']:

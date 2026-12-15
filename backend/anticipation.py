@@ -849,7 +849,7 @@ class AnticipationService:
         return self.db.execute('SELECT 1 FROM anticipation_suppressions WHERE task_id IN (?,?) AND routine_id=?', (task, '*', routine)).fetchone() is not None
 
     def _visible(self, item, options):
-        if item.get('shadow') or item.get('dismissed') or options.get('interruptions') == 'silent' or options.get('mode') == 'OFF':
+        if item.get('shadow') or item.get('dismissed') or options.get('interruptions') == 'silent' or options.get('mode') in ('OFF', 'SHADOW'):
             return False
         if item['state'] in ('DISMISSED', 'SUPPRESSED', 'CANCELLED', 'EXPIRED'):
             return False
@@ -1487,7 +1487,7 @@ class AnticipationService:
             return False
         _, options = self._policy(task_id, target.get('root', str(self.commands.executor.workspace_root)), context=self._source_context(target))
         raw = state.get('raw')
-        return (options['mode'] != 'OFF' and bool(raw) and time.monotonic() < raw['deadline']
+        return (options['mode'] not in ('OFF', 'SHADOW') and bool(raw) and time.monotonic() < raw['deadline']
             and self.clock() < raw['expires_at'])
 
     def provider_context_for_task(self, task_id, project_id='', application_id='', device_id='host'):
@@ -1700,6 +1700,8 @@ class AnticipationService:
             _, options = self._policy(target['task_id'], target.get('root', str(self.commands.executor.workspace_root)), config, self._source_context(target))
             active = (self._source_target(target['id'], config) is not None and options['mode'] != 'OFF'
                 and (target['source'] != 'microphone' or microphone_available))
+            plans_allowed = active and options['mode'] != 'SHADOW' and target['retain']
+            provider_allowed = plans_allowed and target['send_to_provider'] and self._provider_context_available(target['source'])
             application_unverified = target['source'] in ('clipboard', 'window') and target.get('application_id')
             last = state.get('last_observed_at')
             result.append({'id': target['id'], 'source': target['source'], 'active': active and not state.get('error'),
@@ -1707,9 +1709,9 @@ class AnticipationService:
                 'error': ('SOURCE_APPLICATION_UNVERIFIED: no se puede comprobar el ámbito de aplicación; no se captura contenido.'
                     if application_unverified else state.get('error') or (None if active else 'Fuente desactivada, fuera de ámbito/horario o autorización caducada.')),
                 'metadata_retained': target['retain'], 'baseline': state.get('snapshot') is not None,
-                'retention_scope': 'metadata_only', 'derived_plans_allowed': target['retain'],
-                'provider_allowed': target['retain'] and target['send_to_provider'] and self._provider_context_available(target['source']),
-                'context_ready': bool(state.get('raw')) and target['retain'] and target['send_to_provider'] and self._provider_context_available(target['source']) and active,
+                'retention_scope': 'metadata_only', 'derived_plans_allowed': plans_allowed,
+                'provider_allowed': provider_allowed,
+                'context_ready': bool(state.get('raw')) and provider_allowed,
                 'raw_expires_at': state.get('raw', {}).get('expires_at'),
                 'raw_content_ttl_seconds': RAW_SOURCE_TTL_SECONDS if target['source'] in ('window', 'clipboard', 'microphone') else 0,
                 'truncated': state.get('truncated', False), 'samples': state.get('samples', 0), 'events': state.get('events', 0)}
@@ -1869,7 +1871,8 @@ class AnticipationService:
             self.source_generation += 1
             state['generation'] = self.source_generation
         state['snapshot'] = metadata
-        if target['retain'] and target['send_to_provider'] and self._provider_context_available(target['source']) and content:
+        if (options['mode'] not in ('OFF', 'SHADOW') and target['retain'] and target['send_to_provider']
+                and self._provider_context_available(target['source']) and content):
             lifetime = min(RAW_SOURCE_TTL_SECONDS, target['expires_at'] - self.clock()) if target['expires_at'] is not None else RAW_SOURCE_TTL_SECONDS
             old = state.get('raw', {})
             state['raw'] = {'observation_id': old.get('observation_id') if not changed and old else uuid.uuid4().hex,
@@ -2040,6 +2043,9 @@ class AnticipationService:
             effective = config['profile']
             if task_id:
                 scoped = [scope for scope in config['scopes'] if not scope.get('task_id') or scope['task_id'] == task_id]
+                # A task-specific status must not expose another task's roots, window IDs or recipients.
+                config = config | {'scopes': scoped, 'observation_targets': [
+                    target for target in config['observation_targets'] if target['task_id'] == task_id]}
                 names = {scope['profile'] for scope in scoped if scope.get('profile')}
                 if any(scope.get('root') or scope.get('exclude') for scope in scoped) or len(names) > 1:
                     effective = None
@@ -2902,7 +2908,8 @@ class AnticipationService:
         if self.clock() >= item['expires_at']:
             raise ValueError('La propuesta caducó')
         _, options = self._policy(item['task_id'], item['plan']['inputs']['path'], context=item['plan'].get('context'))
-        if options['mode'] in ('OFF', 'SHADOW') or self._suppressed(item['task_id'], item['routine_id']):
+        if (item.get('shadow') or item.get('admitted_mode') == 'SHADOW'
+                or options['mode'] in ('OFF', 'SHADOW') or self._suppressed(item['task_id'], item['routine_id'])):
             raise ValueError('La iniciativa está pausada, excluida o suprimida')
         if item.get('candidate_kind', 'verify_artifact') != 'verify_artifact':
             if not self._preparation_scope_allowed(item['task_id']):

@@ -27,6 +27,13 @@ from .router import TASK_PROFILES, Router, _optional_auth, automatic_free, http_
 
 FIXTURE_VERSION = 2
 
+
+def _fixture_version(task: str) -> int:
+    # The translation validator has always required sentence case. Preserve
+    # evidence for every task whose instructions have not changed.
+    return 3 if task == 'translation' else FIXTURE_VERSION
+
+
 def _vision_fixture():
     """A real lossless RGB image: red canvas with a blue square at bottom right."""
     def chunk(kind, value):
@@ -45,7 +52,7 @@ def _fixture(task):
         'parameters': ('Extract exactly the process ID from "Inspect process PID 4242". Return only a JSON object with the single integer field pid.', {'pid':4242}),
         'code': ('Return JSON with exactly code and result. code must define Python function even_squares(values) returning [x*x for x in values if x%2==0] with no other statements. result must be the output for [1,2,3,4]. Do not execute code.', {'result':[4,16]}),
         'writing': ('Correct the spelling of "The quik brown fox.". Return JSON only with the single field text containing the corrected sentence.', {'text':'The quick brown fox.'}),
-        'translation': ('Translate "Buenos días" to English. Return JSON only with the single field text. Use the ordinary two-word greeting with no punctuation.', {'text':'Good morning'}),
+        'translation': ('Translate "Buenos días" to English. Return JSON only with the single field text. Use the ordinary two-word greeting with no punctuation. Capitalize the first letter of the first word only.', {'text':'Good morning'}),
         'chat': ('A box contains 3 red balls and 2 blue balls. How many balls total? Return JSON only with the single integer field total.', {'total':5}),
         'vision': ('Inspect the attached image. Return JSON only with exactly background, shape, position. Use lowercase English colors and bottom-right/top-left/bottom-left/top-right for position.', {'background':'red','shape':'blue square','position':'bottom-right'}),
     }
@@ -218,7 +225,7 @@ class ModelCandidates:
                 matching_profiles={r['profile_id'] for r in candidate['matched_routes'] if (task in r['tasks'] or '*' in r['tasks'])
                     and 'text' in r['capabilities'] and r['context_window'] and (task!='vision' or ('vision' in r['capabilities'] and r['image_context_tokens']))}
                 evidence=[e for e in candidate['evaluations'] if e['task']==task and e.get('catalog_route_id',(e.get('route') or {}).get('profile_id')) in matching_profiles
-                          and e.get('fixture_version')==FIXTURE_VERSION and e.get('proof_mode')=='actual' and e.get('status') in ('passed','failed')]
+                          and e.get('fixture_version')==_fixture_version(e['task']) and e.get('proof_mode')=='actual' and e.get('status') in ('passed','failed')]
                 if evidence and evidence[0]['passed']:
                     candidate['status']='evaluated'
                     suggested[task].append({'candidate_id':candidate['id'],'provider':candidate['provider'],'model_id':candidate['model_id'],
@@ -243,7 +250,7 @@ class ModelCandidates:
                 raise ValueError('Unknown candidate or task not proposed for this candidate')
             task=body['task']
             result={'evaluation_id':str(uuid.uuid4()),'candidate_id':candidate['id'],'task':task,'status':'pending','passed':False,
-                'proof_mode':'none','logical_requests':0,'latency_ms':0,'corrections':0,'corrections_required':0,'route':None,'fixture_version':FIXTURE_VERSION,
+                'proof_mode':'none','logical_requests':0,'latency_ms':0,'corrections':0,'corrections_required':0,'route':None,'fixture_version':_fixture_version(task),
                 'evidence_scope':'representative_fixture',
                 'result_summary':'An exact configured free route and verified capabilities are required'}
             matches=[r for r in candidate['matched_routes'] if (task in r['tasks'] or '*' in r['tasks']) and r['context_window']
@@ -321,7 +328,7 @@ class ModelCandidates:
         eligible=[]
         for route in candidate['matched_routes']:
             evidence=next((e for e in candidate['evaluations'] if e['task']==body['task'] and e.get('proof_mode')=='actual'
-                and e.get('fixture_version')==FIXTURE_VERSION
+                and e.get('fixture_version')==_fixture_version(e['task'])
                 and e.get('catalog_route_id',(e.get('route') or {}).get('profile_id'))==route['profile_id'] and e['status'] in ('passed','failed')),None)
             if evidence and evidence['passed'] and (not body.get('route_name') or body['route_name']==route['name']):
                 eligible.append((route,evidence))
@@ -428,7 +435,7 @@ class ModelCandidates:
                         continue
                     if task=='vision' and ('vision' not in route['capabilities'] or not route['image_context_tokens']):
                         continue
-                    history=[e for e in candidate['evaluations'] if e['task']==task and e.get('fixture_version')==FIXTURE_VERSION and e.get('catalog_route_id',(e.get('route') or {}).get('profile_id'))==route['profile_id']]
+                    history=[e for e in candidate['evaluations'] if e['task']==task and e.get('fixture_version')==_fixture_version(e['task']) and e.get('catalog_route_id',(e.get('route') or {}).get('profile_id'))==route['profile_id']]
                     latest=history[0] if history else None
                     passed=bool(latest and latest.get('proof_mode')=='actual' and latest.get('passed'))
                     actual=[e for e in history if e.get('proof_mode')=='actual' and e['status'] in ('passed','failed')]

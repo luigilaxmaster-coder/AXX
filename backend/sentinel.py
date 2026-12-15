@@ -65,8 +65,10 @@ class SentinelService:
         from backend.actions import windows_automation as uia
         tokens = []
         try:
-            _, output = computer_vision.observe(grant, grant['cancel'],
+            shot, output = computer_vision.observe(grant, grant['cancel'],
                 on_observation=lambda row: tokens.append(row['observation']['observation_id']))
+            # Only scene.build receives the topology. Raw monitor IDs stay off the wire.
+            output['monitors'] = shot['observed']['observation']['monitors']
             return output  # JPEG dies here; never journaled, cached or sent.
         finally:
             with uia._observation_lock:
@@ -258,6 +260,18 @@ class SentinelService:
             **({'timings_ms': copy.deepcopy(evidence['timings_ms'])} if evidence.get('timings_ms') else {}),
             **({'scene_id': evidence['scene']['scene_id'], 'semantic_sha256': evidence['scene']['semantic_sha256']} if evidence.get('scene') else {})}
 
+    @staticmethod
+    def _geometry_matches(scene):
+        window = scene['window']
+        if window.get('visible_regions') is None:
+            return True  # Legacy or injected observer without a native display map.
+        from backend.actions import windows_automation as uia
+        current = uia.observe_geometry(window['window_id'])
+        return (not current.get('minimized') and current['window_bounds'] == window['bounds']
+                and scenes.visible_regions(current['window_bounds'], current['monitors']) == window['visible_regions']
+                and (window['foreground'] is None or
+                     (current.get('foreground_window_id') == window['window_id']) == window['foreground']))
+
     def scene(self, cid, grant_id, *, fresh=False):
         identifier(cid); identifier(grant_id)
         with self.lock:
@@ -273,7 +287,14 @@ class SentinelService:
         with self.lock:
             self._valid(grant)
             self._poll_changes(grant)
-            if grant.get('source_dirty'): raise ValueError('SOURCE_OBSERVATION_INVALIDATED: la fuente cambió durante la lectura.')
+            if not grant['evidence'] or grant.get('source_dirty'):
+                raise ValueError('SOURCE_OBSERVATION_INVALIDATED: la fuente cambió durante la lectura.')
+            if fresh and (self.identity(grant['window_id'], grant['pid']) != grant['birth']
+                          or not self._geometry_matches(grant['evidence']['scene'])):
+                grant.update(source_dirty=True, state='STALE')
+                for event in grant['leases'].values():
+                    event.set()
+                raise ValueError('SOURCE_OBSERVATION_INVALIDATED: cambió el destino físico.')
             result = copy.deepcopy(grant['evidence']['scene'])
             result['age_ms'] = max(0, round((self.clock() - grant['evidence']['at']) * 1000))
             return result
@@ -333,13 +354,17 @@ class SentinelService:
                 parts.extend(str(control.get(k) or '')[:1024] for k in ('name', 'value', 'text'))
             text = '\n'.join(dict.fromkeys(p for p in parts if p))[:8192]
             text_hash = hashlib.sha256(text.encode()).hexdigest()
-            fingerprint = hashlib.sha256(json.dumps([text_hash, observed['image_sha256']], sort_keys=True).encode()).hexdigest()
             with self.lock:
                 self._valid(grant)  # Late result never revives a grant or recaptures memory.
                 previous = (grant['evidence'] or {}).get('scene')
                 scene = scenes.build(observed, grant, previous, round(time.time() * 1000))
+                fingerprint = scenes.digest([text_hash, observed['image_sha256'], scene['semantic_sha256']])
                 timings['text_and_scene_ms'] = round((time.perf_counter() - observation_finished) * 1000, 3)
                 changed = fingerprint != grant['last_fingerprint']
+                if changed:
+                    # Also revoke stale turns when no native change event was delivered.
+                    for lease in grant['leases'].values():
+                        lease.set()
                 evidence = {'observation_id': identifier(observed['observation_id']), 'text': text,
                             'text_sha256': text_hash, 'image_sha256': observed['image_sha256'],
                             'observed_at_ms': round(time.time() * 1000), 'at': self.clock(), 'event_id': None,
@@ -408,6 +433,9 @@ class SentinelService:
             if not grant or grant['id'] != grant_id:
                 raise ValueError('SOURCE_CONTEXT_STALE: autorización revocada durante la observación.')
             self._valid(grant)
+            self._poll_changes(grant)
+            if not grant['evidence'] or grant.get('source_dirty'):
+                raise ValueError('SOURCE_OBSERVATION_INVALIDATED: la fuente cambió durante la lectura.')
             if not grant['send_to_provider'] or not grant['retain']:
                 raise ValueError('SOURCE_DESTINATION_UNAUTHORIZED: falta autorización de envío.')
             destination = {'provider_name': envelope.get('provider_name', ''), 'model': envelope.get('model', '')}
@@ -459,7 +487,9 @@ class SentinelService:
                     receipt['age_ms'] = max(0, round((self.clock() - evidence['at']) * 1000))
                     if self._recipient(grant['destination']) != grant['recipient']:
                         raise ValueError('SOURCE_DESTINATION_UNAUTHORIZED: cambió el perfil del destinatario.')
-                    if self.identity(grant['window_id'], grant['pid']) != grant['birth']:
+                    if (self.identity(grant['window_id'], grant['pid']) != grant['birth']
+                            or not self._geometry_matches(evidence['scene'])):
+                        event.set()
                         self._identity_error()
                     if missions:
                         current_ids = {m['run_id'] for m in self.context_supplier(cid, grant['binding'])}

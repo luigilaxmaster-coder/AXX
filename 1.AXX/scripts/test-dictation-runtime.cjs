@@ -4,7 +4,7 @@ const {createRequire}=require('node:module');
 const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/package.json'))('playwright');
 (async()=>{
   const server=http.createServer((req,res)=>{
-    const file=req.url.startsWith('/scripts/')?require('./test-static-assets.cjs').scriptPath(req.url):path.join(__dirname,'../Axx.html');
+    const file=/^\/(scripts|styles)\//.test(req.url)?require('./test-static-assets.cjs').rendererPath(req.url):path.join(__dirname,'../Axx.html');
     res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(fs.readFileSync(file));
   });
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -23,10 +23,12 @@ const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-r
         if(failDevice)throw new DOMException('Fixture unavailable','NotFoundError');
         const ctx=new AudioContext();window.fixtureContext=ctx;
         const dest=ctx.createMediaStreamDestination();window.fixtureTracks=dest.stream.getAudioTracks();
+        if(typeof window.fixtureEcho==='boolean')for(const track of fixtureTracks)track.getSettings=()=>({echoCancellation:fixtureEcho});
         for(const track of fixtureTracks){const stop=track.stop.bind(track);track.stop=()=>{stop();if(ctx.state!=='closed')void ctx.close().catch(()=>{});};}
         if(fixtureInput!=='silence'){const oscillator=ctx.createOscillator(),gain=ctx.createGain();window.fixtureGain=gain;oscillator.frequency.value=180;oscillator.connect(gain);gain.connect(dest);gain.gain.value=fixtureInput==='noise'?.02:0;if(fixtureInput==='quiet-voice'){gain.gain.setValueAtTime(.012,ctx.currentTime+.7);gain.gain.setValueAtTime(0,ctx.currentTime+1.7);}oscillator.start();await ctx.resume();}
         return dest.stream;
       };
+      window.browserRecorder=window.MediaRecorder;
       window.MediaRecorder=class{
         static isTypeSupported(){return true;}
         state='inactive';
@@ -48,7 +50,16 @@ const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-r
           if(args.path==='/axx-api/anticipation/microphone/submit'){window.contextSubmit=args.body;return {accepted:true,capture_id:args.body.capture_id,characters:0,audio_duration_seconds:0,retained:false,raw_content_retained:false,provider_sent:false};}
           if(args.path==='/axx-api/anticipation/microphone/stop'){window.contextStopped=args.body.capture_id;return {stopped:true};}
           if(args.path==='/axx-api/speech/status'){if(holdAsrStatus)await new Promise(resolve=>window.releaseAsrStatus=resolve);return {asr:{available:fixtureAsrAvailable}};}
-          if(args.path==='/axx-api/speech/transcribe') {await new Promise(r=>window.releaseTranscript=r);return {text:'Hola desde el dictado'};}
+          if(args.path==='/axx-api/speech/transcribe') {
+            window.pendingAsrId=args.body.request_id;
+            const text=await new Promise(r=>window.releaseTranscript=r);
+            return {text:text||'Hola desde el dictado',request_id:args.body.request_id};
+          }
+          if(args.path==='/axx-api/speech/cancel')window.cancelAsrId=args.body.request_id;
+          if(args.path==='/axx-api/commands/cancel') {
+            window.cancelCommandId=args.body.operation_id;
+            return {operation_id:args.body.operation_id,state:window.fixtureOperationState||'cancelled'};
+          }
           if(args.path==='/axx-api/speech/cancel'&&holdCancel){await new Promise(resolve=>window.releaseCancel=resolve);return {};}
           if(args.path==='/axx-api/speech/voices') {if(window.failVoiceList)throw Error('fixture voice list failed');return {available:true,voices:window.fixtureVoices||[]};}
           if(args.path==='/axx-api/speech/prepare') {if(window.failVoicePrepare)throw Error('fixture prepare failed');if(window.holdVoicePrepare)await new Promise(resolve=>window.releaseVoicePrepare=resolve);return {prepared_voices:[args.body.voice]};}
@@ -60,6 +71,10 @@ const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-r
     });
     await page.goto(`http://127.0.0.1:${server.address().port}`);
     await page.waitForFunction(()=>Axx?.nativeVoice && Axx?.resident?.firstFrame);
+    await require('./live-interruption-checks.cjs')(page);
+    assert.deepEqual(errors,[]);
+    if(process.argv.includes('--interruptions'))return;
+    await page.reload();await page.waitForFunction(()=>Axx?.nativeVoice && Axx?.resident?.firstFrame);
     await page.evaluate(()=>{
       localStorage.removeItem('axx.voice.audio.v3');localStorage.removeItem('axx.voice.audio.v2');
       localStorage.setItem('axx.voice.audio.v1',JSON.stringify({'moss:axx-morcito':{bass:5,presence:0,air:0,level:1,pitch:1}}));
@@ -113,9 +128,21 @@ const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-r
     assert.equal(await page.locator('#p7-dictation #axx-dictation').count(),1,'Global dictation settings must have one owner in Personalizar AXX');
     assert.equal(await page.locator('#axx-dictation-open').isVisible(),true,'Existing voice controls must retain quick access');
     assert.equal(await page.evaluate(()=>Axx.dictation.status().state),'OFF','Global dictation must never arm on startup');
-    assert.equal(await page.locator('#voice-panel-current').evaluate(el=>getComputedStyle(el).color),'rgb(241, 255, 253)','Active voice must remain readable on its dark card');
-    assert.equal(await page.locator('#voice-panel-controls .micro-copy').first().evaluate(el=>getComputedStyle(el).color),'rgb(181, 202, 218)','Voice model help must remain readable on the dark controls');
-    assert.equal(await page.locator('#chat-voice-speed-value').evaluate(el=>getComputedStyle(el).color),'rgb(180, 236, 225)','Voice speed must remain readable on the dark controls');
+    // The active palette owns these colors. Measure readability against the rendered card.
+    for (const selector of ['#voice-panel-current','#voice-panel-controls .micro-copy','#chat-voice-speed-value']) {
+      const contrast = await page.locator(selector).first().evaluate(el=>{
+        const luminance = rgb=>{
+          if(!/^rgb\(/.test(rgb))throw Error('Expected opaque sRGB card and text: '+rgb);
+          const [r,g,b]=rgb.match(/\d+/g).map(n=>Number(n)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+          return .2126*r+.7152*g+.0722*b;
+        };
+        const foreground=luminance(getComputedStyle(el).color);
+        while(getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)')el=el.parentElement;
+        const background=luminance(getComputedStyle(el).backgroundColor);
+        return (Math.max(foreground,background)+.05)/(Math.min(foreground,background)+.05);
+      });
+      assert(contrast>=4.5,selector+' contrast '+contrast+' must be >= 4.5');
+    }
     await page.locator('#voice-panel-select').selectOption('piper:es_ES-carlfm-x_low');
     await page.waitForFunction(()=>document.getElementById('voice-panel-status').dataset.phase==='ready');
     assert.deepEqual(await page.evaluate(()=>[localStorage.getItem('axx.voice.uri'),Axx.symbiosis.reader.voiceURI,Axx.voice13.reader.voiceURI,document.getElementById('chat-live-voice').value,document.getElementById('chat-voice-select').value]),Array(5).fill('piper:es_ES-carlfm-x_low'));

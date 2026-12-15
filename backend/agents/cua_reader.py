@@ -117,6 +117,7 @@ class CuaReader:
         after = uia.observe_geometry(grant['window_id'])
         visible_after = self.visible_bounds(grant['window_id'], after['window_bounds'])
         if (before['window_bounds'] != after['window_bounds'] or visible_before != visible_after
+                or before.get('monitors') != after.get('monitors') or after.get('minimized')
                 or data.get('window_bounds') != visible_after):
             raise ValueError('CUA_SOURCE_GEOMETRY_CHANGED: reobserve, never extrapolate')
         shot = computer_vision.capture(grant, after, event)
@@ -139,5 +140,6 @@ class CuaReader:
             'process_started': grant['birth'], 'title': str(data.get('window_title') or '')[:512],
             'process_name': str(data.get('app_name') or '')[:128], 'window_bounds': after['window_bounds'],
             'foreground_window_id': after['foreground_window_id'], 'controls': controls, 'image_sha256': shot['hash'],
+            'monitors': after.get('monitors'),
             'truncated': data.get('elements_complete') is not True or bool(data.get('truncated')) or len(rows) > 256,
             'semantic_source': 'cua_driver_uia', 'identity_scope': 'semantic_signature_not_runtime_handle'}

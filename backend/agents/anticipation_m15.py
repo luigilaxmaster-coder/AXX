@@ -73,6 +73,7 @@ def evaluate_m15_source_planning_ready(state: dict[str, Any]) -> dict[str, Any]:
 
 import hashlib
 import json
+import math
 import sqlite3
 import threading
 import time
@@ -101,6 +102,12 @@ PROFILE_ALIASES = {
 def _canonical_sha256(obj: Any) -> str:
     raw = json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
     return hashlib.sha256(raw).hexdigest()
+
+
+def _signal_id(value: Any) -> str:
+    if not isinstance(value, str) or not value.strip() or len(value) > 120:
+        raise ValueError('Expected a non-empty scope or signal key up to 120 characters')
+    return value
 
 
 class ProactiveCoordinator:
@@ -187,11 +194,14 @@ class ProactiveCoordinator:
         goal_id: str | None = None,
         status: str = 'active',
     ) -> dict[str, Any]:
+        scope = _signal_id(scope)
         gid = goal_id or ('goal-' + uuid.uuid4().hex[:12])
         now = time.time()
         deps = [str(d) for d in (depends_on or [])[:32]]
         with self._lock, self._conn:
-            row = self._conn.execute('SELECT revision FROM proactive_goals WHERE goal_id=?', (gid,)).fetchone()
+            row = self._conn.execute('SELECT revision,scope FROM proactive_goals WHERE goal_id=?', (gid,)).fetchone()
+            if row and row['scope'] != scope:
+                raise PermissionError('GOAL_SCOPE_MISMATCH')
             rev = (int(row['revision']) + 1) if row else 1
             if row:
                 self._conn.execute(
@@ -234,20 +244,35 @@ class ProactiveCoordinator:
         if not norm_profile:
             raise ValueError(f'Unknown proactive profile: {profile}')
         ts = float(now if now is not None else time.time())
+        if (not isinstance(signals, list) or len(signals) > 256 or type(quiet_hours) is not bool
+                or type(max_notifications) is not int or not 0 <= max_notifications <= 256
+                or type(cooldown_s) not in (float, int) or not math.isfinite(cooldown_s) or cooldown_s < 0
+                or not math.isfinite(ts)):
+            raise ValueError('Invalid signal batch or interruption budget')
+        # Validate the whole batch before the first durable notification.
+        for sig in signals:
+            if not isinstance(sig, dict):
+                raise ValueError('Invalid signal')
+            _signal_id(sig.get('scope', 'default'))
+            _signal_id(sig.get('key', sig.get('kind', 'unknown')))
+            utility = sig.get('utility', 0.0)
+            if (type(utility) not in (int, float) or not 0 <= utility <= 1
+                    or type(sig.get('requires_approval', True)) is not bool):
+                raise ValueError('Invalid signal utility or approval requirement')
+        json.dumps(signals, allow_nan=False)
         decisions: list[dict[str, Any]] = []
         notified_count = 0
 
         with self._lock, self._conn:
             for sig in signals:
-                scope = str(sig.get('scope') or 'default')[:120]
-                sig_key = str(sig.get('key') or sig.get('kind') or 'unknown')[:120]
-                dedupe_key = f'{scope}:{sig_key}'
+                scope = sig.get('scope', 'default')
+                sig_key = sig.get('key', sig.get('kind', 'unknown'))
+                dedupe_key = 'v2:' + _canonical_sha256(scope) + ':' + _canonical_sha256(sig_key)
                 utility = float(sig.get('utility', 0.0) or 0.0)
-                has_grant = bool(sig.get('grant_active', False))
                 requires_approval = bool(sig.get('requires_approval', True))
 
                 prev = self._conn.execute('SELECT last_seen_at, notified_at FROM proactive_dedupe WHERE dedupe_key=?', (dedupe_key,)).fetchone()
-                in_cooldown = bool(prev and prev['notified_at'] and (ts - float(prev['notified_at'])) < cooldown_s)
+                in_cooldown = bool(prev and prev['notified_at'] is not None and (ts - float(prev['notified_at'])) < cooldown_s)
 
                 if utility < 0.35:
                     action = 'IGNORE'
@@ -260,10 +285,8 @@ class ProactiveCoordinator:
                 elif norm_profile == 'Copiloto':
                     action = 'ASK_APPROVAL' if requires_approval else 'SUGGEST'
                 else:  # Full — NEVER bypasses permissions
-                    if has_grant and not requires_approval:
-                        action = 'EXECUTE_ALLOWED'
-                    else:
-                        action = 'ASK_APPROVAL' if requires_approval else 'PREPARE'
+                    # Caller-provided grant_active cannot confer an AnticipationService grant.
+                    action = 'ASK_APPROVAL' if requires_approval else 'PREPARE'
 
                 did_notify = action in ('NOTIFY', 'SUGGEST', 'ASK_APPROVAL')
                 if did_notify:
@@ -305,6 +328,7 @@ class ProactiveCoordinator:
         scope: str,
         payload: dict[str, Any],
     ) -> dict[str, Any]:
+        scope = _signal_id(scope)
         iid = 'ny-' + uuid.uuid4().hex[:12]
         now = time.time()
         digest = _canonical_sha256(payload)
@@ -393,17 +417,21 @@ class ProactiveCoordinator:
     ) -> dict[str, Any]:
         if type(consent_granted) is not bool or not consent_granted:
             raise PermissionError('ROLODEX_CONSENT_REQUIRED')
+        scope = _signal_id(scope)
         eid = entity_id or ('ent-' + uuid.uuid4().hex[:12])
         now = time.time()
         meta = dict(metadata or {})
         with self._lock, self._conn:
-            self._conn.execute(
+            change = self._conn.execute(
                 '''INSERT INTO proactive_rolodex(entity_id, name, relation, scope, metadata_json, consent_granted, updated_at)
                    VALUES (?, ?, ?, ?, ?, 1, ?)
                    ON CONFLICT(entity_id) DO UPDATE SET name=excluded.name, relation=excluded.relation,
-                   scope=excluded.scope, metadata_json=excluded.metadata_json, updated_at=excluded.updated_at''',
+                   metadata_json=excluded.metadata_json, updated_at=excluded.updated_at
+                   WHERE proactive_rolodex.scope=excluded.scope''',
                 (eid, name[:160], relation[:120], scope[:120], json.dumps(meta, sort_keys=True), now),
             )
+            if not change.rowcount:
+                raise PermissionError('ROLODEX_SCOPE_MISMATCH')
         return {'entity_id': eid, 'name': name[:160], 'relation': relation[:120], 'scope': scope[:120], 'metadata': meta}
 
     def query_rolodex(self, *, scope: str) -> list[dict[str, Any]]:
@@ -418,9 +446,18 @@ class ProactiveCoordinator:
         ]
 
     def forget_scope(self, scope: str) -> dict[str, int]:
+        prefix = 'v2:' + _canonical_sha256(_signal_id(scope)) + ':'
         with self._lock, self._conn:
             c1 = self._conn.execute('DELETE FROM proactive_rolodex WHERE scope=?', (scope,)).rowcount
             c2 = self._conn.execute("UPDATE proactive_needs_you SET status='expired', updated_at=? WHERE scope=? AND status='pending'", (time.time(), scope)).rowcount
-            c3 = self._conn.execute('DELETE FROM proactive_dedupe WHERE dedupe_key LIKE ?', (f'{scope}:%',)).rowcount
-        return {'rolodex_deleted': c1, 'needs_you_expired': c2, 'dedupe_cleared': c3}
+            self._conn.execute("""UPDATE proactive_needs_you SET title='', summary='', payload_json='{}',
+                decision_reason=NULL WHERE scope=?""", (scope,))
+            goals = self._conn.execute('DELETE FROM proactive_goals WHERE scope=?', (scope,)).rowcount
+            c3 = self._conn.execute('DELETE FROM proactive_dedupe WHERE substr(dedupe_key,1,?)=?',
+                                    (len(prefix), prefix)).rowcount
+            # Only unambiguous legacy rows have exactly one delimiter.
+            c3 += self._conn.execute("""DELETE FROM proactive_dedupe
+                WHERE substr(dedupe_key,1,instr(dedupe_key,':')-1)=?
+                AND instr(dedupe_key,':')>0 AND instr(substr(dedupe_key,instr(dedupe_key,':')+1),':')=0""", (scope,)).rowcount
+        return {'rolodex_deleted': c1, 'needs_you_expired': c2, 'dedupe_cleared': c3, 'goals_deleted': goals}
 

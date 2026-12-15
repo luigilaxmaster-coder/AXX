@@ -35,6 +35,7 @@ def captured_window(observed, capture_service):
     if source['sha256'] != shot['sha256'] or document['revision'] != shot['revision']:
         raise ValueError('STALE_OBSERVATION: cambió la imagen autorizada.')
     original = capture_service.original(document)
+    _check_monitor(source, original, identity)
     bounds = identity['window_bounds']
     crop = (max(0, bounds['x']-source['x']), max(0, bounds['y']-source['y']),
             min(original.width, bounds['x']+bounds['width']-source['x']),
@@ -42,6 +43,31 @@ def captured_window(observed, capture_service):
     if crop[0] >= crop[2] or crop[1] >= crop[3]:
         raise ValueError('La captura no contiene el objetivo solicitado.')
     return original.crop(crop), crop, source, shot
+
+
+def _check_monitor(source, image, identity):
+    screen = next((m for m in identity['monitors'] if m['id'] == source.get('id')), None)
+    if (not screen or any(source.get(k) != screen[k] for k in ('x', 'y', 'width', 'height'))
+            or image.size != (screen['width'], screen['height'])):
+        raise ValueError('STALE_OBSERVATION: cambió el monitor físico de la captura.')
+
+
+def verify_window_crop(observed, capture_service, crop, source, pixel_hash, cancelled):
+    """Revalidate physical origin, process, observation lifetime and exact pixels."""
+    if cancelled.is_set():
+        raise ValueError('Se canceló la verificación del recorte.')
+    _current(observed)
+    fresh, screen = capture_service.capture_pixels(source['id'], crop=crop)
+    if (any(screen.get(k) != source[k] for k in ('id', 'x', 'y', 'width', 'height'))
+            or fresh.size != (crop[2] - crop[0], crop[3] - crop[1])):
+        raise ValueError('STALE_OBSERVATION: cambió el monitor seleccionado.')
+    if fresh.mode != 'RGB':
+        fresh = fresh.convert('RGB')
+    if hashlib.sha256(fresh.tobytes()).hexdigest() != pixel_hash:
+        raise ValueError('STALE_OBSERVATION: la imagen cambió durante la lectura; observa de nuevo.')
+    _current(observed)
+    if cancelled.is_set():
+        raise ValueError('Se canceló la verificación del recorte.')
 
 
 def propose_grounding(window_id, expected_pid, observation_id, goal, *, capture_service,
@@ -114,14 +140,7 @@ def propose_grounding(window_id, expected_pid, observation_id, goal, *, capture_
             result.update(status='ambiguous', point=None)
     elif point is not None:
         raise ValueError('Una propuesta incierta no puede incluir coordenadas accionables.')
-    _current(observed)
-    refreshed = capture_service.capture({'monitor': source['id']})
-    fresh = capture_service.original(refreshed).crop(crop)
-    _current(observed)
-    if cancelled.is_set():
-        raise ValueError('Grounding cancelado; se descarta la propuesta.')
-    if fresh.size != frame.size or hashlib.sha256(fresh.tobytes()).hexdigest() != pixel_hash:
-        raise ValueError('STALE_OBSERVATION: la imagen cambió durante la inferencia; observa de nuevo.')
+    verify_window_crop(observed, capture_service, crop, source, pixel_hash, cancelled)
     result.update(observation_id=observation_id, source_sha256=shot['sha256'], transform=transform,
                   image_width=image.width, image_height=image.height, proposal_only=True,
                   semantic_verification='indeterminate', effect_executed=False, confidence_calibrated=False,

@@ -196,11 +196,23 @@
 
   function collectAgentProjections(Axx, now) {
     const items = [];
+    const pc = Axx?.acts?.computerActivity;
+    if (pc && pc.conversationId === Axx.chatWorkspace?.active?.id) {
+      items.push({
+        id: 'computer:' + pc.runId, sessionId: pc.conversationId, source: 'act-computer', sourceEpoch: pc.runId,
+        revision: pc.revision, status: pc.stopping ? 'pending' : 'running', kind: 'agent',
+        supportedLevels: ['L1', 'L2', 'L3', 'L4'], title: 'Control de PC',
+        subtitle: pc.stopping ? 'Parada solicitada' : pc.gestures ? pc.gestures + (pc.gestures === 1 ? ' gesto enviado' : ' gestos enviados') : 'Ventana autorizada',
+        privacy: 'private', updatedAt: pc.updatedAt,
+        actions: [{capabilityId:'chat.open', label:'Ver tarea en el chat', available:true, requiresApproval:false}]
+      });
+    }
     const ev = Axx?.evolution3?.controllers;
     if (ev?.agentTimeline?.eventsByConversation) {
       for (const [cid, events] of ev.agentTimeline.eventsByConversation.entries()) {
         if (!events || !events.length) continue;
         const last = events[events.length - 1];
+        if (items.length && pc && (last.run_id === pc.runId || last.runId === pc.runId)) continue;
         const terminal = ['completed', 'failed', 'cancelled'].includes(last.status);
         items.push({
           id: 'agent:' + cid,

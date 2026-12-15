@@ -161,6 +161,8 @@ class EvolutionHttpRuntime:
 
         self.registry = AgentRegistry(self.db_path)
         self.team_lock = threading.RLock()
+        self.interrupt_lock = threading.Lock()
+        self.interrupt_generation = 0
         self.team_cancellations = {}
         with self.registry._connect() as db:
             with db:
@@ -373,6 +375,9 @@ class EvolutionHttpRuntime:
         return {'run_id':run_id, 'summary':result['consolidated_text'], 'artifacts':result['artifacts']}
 
     def _cancel_conversation_teams(self, conversation_id: str) -> None:
+        runner = getattr(self, 'act_computer', None)
+        if runner:
+            runner.forget(conversation_id)
         with self.team_lock, self.registry._connect() as db:
             runs = db.execute('SELECT run_id FROM act_team_run_receipts WHERE conversation_id=?',
                               (conversation_id,)).fetchall()
@@ -381,10 +386,26 @@ class EvolutionHttpRuntime:
                 if event is not None:
                     event.set()
 
-    def close(self) -> None:
-        with self.team_lock:
-            for event in self.team_cancellations.values():
+    def forget_agent_context(self, conversation_id: str) -> dict[str, Any]:
+        """Run under the session memory barrier, including on interrupted cleanup retry."""
+        self._cancel_conversation_teams(conversation_id)
+        self.live_guide.forget(conversation_id)
+        self.intelligence.forget(conversation_id)
+        self.nexus.forget_conversation(conversation_id)
+        return self.proactive.forget_scope(conversation_id)
+
+    def interrupt_active_runs(self) -> dict[str, int]:
+        """Signal workers without waiting for worktree creation, SQLite or a model."""
+        with self.interrupt_lock:
+            self.interrupt_generation += 1
+            pending = [event for event in self.team_cancellations.values() if not event.is_set()]
+            for event in pending:
                 event.set()
+            runner = getattr(self, 'act_computer', None)
+            return {'teams': len(pending), 'computer': runner.cancel_all() if runner else 0}
+
+    def close(self) -> None:
+        self.interrupt_active_runs()
         try:
             self.clipboard_listener.stop()
         except Exception:
@@ -463,7 +484,12 @@ class EvolutionHTTP:
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
             if set(query) != {'conversation_id'} or len(query['conversation_id']) != 1:
                 raise ValueError('Exact conversation required')
-            self.handler._send_json(200, self.rt.intelligence.status(query['conversation_id'][0]))
+            cid = query['conversation_id'][0]
+            status = self.rt.intelligence.status(cid)
+            runner = getattr(self.rt, 'act_computer', None)
+            if runner:
+                status['computer_activity'] = runner.activity(cid)
+            self.handler._send_json(200, status)
             return True
         if path.startswith('/axx-api/agents/v1/sentinel/'):
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
@@ -1073,14 +1099,14 @@ class EvolutionHTTP:
 
     def _act_computer(self):
         """One runner per runtime; it reaches the computer only through the server's ComputerUse and ConnectService."""
-        runner = getattr(self.rt, 'act_computer', None)
-        if runner is None:
-            from backend.agents.act_computer import ActComputerRunner
-            runner = self.rt.act_computer = ActComputerRunner(
-                self.rt, infer=self._infer_act, resolve=self._resolve_act,
-                computer_use=getattr(self.handler, 'computer_use', None), connect=getattr(self.handler, 'connect', None),
-                chats=getattr(self.handler, 'chats', None))
-        return runner
+        from backend.agents.act_computer import ActComputerRunner
+        with self.rt.interrupt_lock:
+            if getattr(self.rt, 'act_computer', None) is None:
+                self.rt.act_computer = ActComputerRunner(
+                    self.rt, infer=self._infer_act, resolve=self._resolve_act,
+                    computer_use=getattr(self.handler, 'computer_use', None), connect=getattr(self.handler, 'connect', None),
+                    chats=getattr(self.handler, 'chats', None))
+            return self.rt.act_computer
 
     def _resolve_act(self, act_id: str) -> dict[str, Any]:
         profile = self.rt.registry.get_profile(act_id)
@@ -1232,6 +1258,8 @@ class EvolutionHTTP:
         return participants
 
     def _run_team_pipeline(self, body: dict[str, Any]) -> dict[str, Any]:
+        with self.rt.interrupt_lock:
+            generation = self.rt.interrupt_generation
         run_id = body.get('run_id') or 'teamrun-' + uuid.uuid4().hex[:20]
         if not isinstance(run_id, str) or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,100}', run_id):
             raise ValueError('Invalid team run_id')
@@ -1251,12 +1279,19 @@ class EvolutionHTTP:
                 db.execute('INSERT INTO act_team_run_receipts VALUES (?, ?, ?, ?, NULL, NULL)',
                            (run_id, body.get('conversation_id'), request_sha, 'running'))
                 db.execute('COMMIT')
-                self.rt.team_cancellations[run_id] = event
+                with self.rt.interrupt_lock:
+                    self.rt.team_cancellations[run_id] = event
+                    if generation != self.rt.interrupt_generation:
+                        event.set()
             except Exception:
                 if db.in_transaction: db.execute('ROLLBACK')
                 raise
         try:
+            self._check_team_active(event)
             result=self._execute_team_pipeline({**body, 'run_id':run_id}, event)
+            with self.rt.interrupt_lock:
+                self._check_team_active(event)
+                self.rt.team_cancellations.pop(run_id, None)
             with self.rt.registry._connect() as db:
                 with db: db.execute("UPDATE act_team_run_receipts SET status='completed', response_json=? WHERE run_id=? AND status='running'",
                                     (json.dumps(result,ensure_ascii=False),run_id))
@@ -1280,7 +1315,8 @@ class EvolutionHTTP:
                 pass  # A rejected request may fail before the graph exists.
             raise
         finally:
-            with self.rt.team_lock: self.rt.team_cancellations.pop(run_id,None)
+            with self.rt.interrupt_lock:
+                self.rt.team_cancellations.pop(run_id, None)
 
     def _check_team_active(self, cancel_event, task_id=None):
         if cancel_event.is_set() or (task_id and self.rt.task_graph.get_task(task_id)['state'] in TERMINAL_TASK_STATES):
@@ -1925,6 +1961,10 @@ class EvolutionHTTP:
             return True
         if path == '/axx-api/agents/v1/computer/act-task/cancel':
             run_id = str(body.get('run_id') or '')
+            if 'conversation_id' in body:
+                activity = self._act_computer().activity(body['conversation_id'])
+                if not activity or activity['run_id'] != run_id:
+                    raise ValueError('La tarea no pertenece al contexto actual.')
             self.handler._send_json(200, {'run_id': run_id, 'cancel_requested': self._act_computer().cancel(run_id)})
             return True
         if path == '/axx-api/agents/v1/teams/cancel':

@@ -16,9 +16,11 @@ import re
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from typing import Any
 
 from backend.commands import TERMINAL
+from backend.computer_use import predicate
 
 ACTIONS = ('click', 'double_click', 'right_click', 'scroll', 'hotkey', 'type_text', 'move')
 NEEDS_CONTROL = ('click', 'double_click', 'right_click', 'scroll', 'move')
@@ -43,9 +45,12 @@ class ActComputerRunner:
         self.computer, self.connect, self.chats = computer_use, connect, chats
         self.lock = threading.Lock()
         self.runs: dict[str, dict[str, Any]] = {}
+        self._generation = 0
 
     # ---------- public API ----------
     def start(self, body: dict[str, Any]) -> dict[str, Any]:
+        with self.lock:
+            generation = self._generation
         if self.computer is None or self.connect is None or self.chats is None:
             raise ValueError('Computer use no está conectado en este AXX.')
         self.rt.flags.require_enabled_for_new_dispatch('agent_profiles_v1')
@@ -56,23 +61,31 @@ class ActComputerRunner:
         if not isinstance(instruction, str) or not 1 <= len(instruction.strip()) <= 2000:
             raise ValueError('Describe la tarea (1 a 2000 caracteres).')
         steps = body.get('max_steps', 8)
+        goal = body.get('goal_condition')
+        if goal is not None and (not valid_expected(goal) or not goal['name'].strip() or not goal.get('present', True)):
+            raise ValueError('Indica un control visible que confirme el objetivo.')
         if type(steps) is not int or not 1 <= steps <= MAX_STEPS:
             raise ValueError(f'max_steps debe estar entre 1 y {MAX_STEPS}.')
         act = self.resolve(act_id)
         self.rt.acts.authorize_workspace(act_id, 'uia', '*')  # PermissionError without the Act's own grant
         chat = self.chats.get(conversation_id)
+        binding = self.rt.event_hub.capture_context(conversation_id)
         connect_id = chat['connect_id']
         status = self.computer.status(connect_id)
         if not status.get('active') or not status.get('allow_input'):
             raise ValueError('Autoriza Computer Use con entrada en este chat («Controlar PC») antes de pedirle a un Act que use la computadora.')
         with self.lock:
-            if any(r['conversation_id'] == conversation_id and r['state'] == 'running' for r in self.runs.values()):
-                raise ValueError('Ya hay un Act usando la computadora en este chat; espera o detenlo.')
+            if generation != self._generation:
+                raise ValueError('La tarea se detuvo durante la preparación.')
+            if any(r['state'] == 'running' for r in self.runs.values()):
+                raise ValueError('Ya hay un Act usando el escritorio. Espera o detenlo.')
             run_id = 'actpc-' + uuid.uuid4().hex[:16]
             run = {'run_id': run_id, 'act_id': act_id, 'act_name': act.get('name') or act_id, 'conversation_id': conversation_id,
                    'connect_id': connect_id, 'instruction': instruction.strip(), 'max_steps': steps, 'state': 'running',
                    'target': status.get('target_title') or status.get('title'), 'steps': [], 'summary': '', 'error': None,
-                   'started_at_ms': int(time.time() * 1000), 'finished_at_ms': None, '_cancel': threading.Event(), '_act': act}
+                   'started_at_ms': int(time.time() * 1000), 'finished_at_ms': None, '_cancel': threading.Event(), '_act': act,
+                   '_grant_id': status['id'], '_binding': binding, '_goal': dict(goal) if goal else None,
+                   'goal_verified': False, 'model_calls': 0}
             self.runs[run_id] = run
             if len(self.runs) > 64:  # bounded history of finished runs
                 for old in [k for k, r in self.runs.items() if r['state'] != 'running'][:len(self.runs) - 64]:
@@ -85,15 +98,56 @@ class ActComputerRunner:
             run = self.runs.get(run_id)
             if run is None:
                 raise KeyError('Ejecución desconocida.')
-            return self.view(run)
+            result = self.view(run)
+        self.rt.event_hub.validate_context(run['conversation_id'], run['_binding'])
+        return result
+
+    def activity(self, conversation_id: str) -> dict[str, Any] | None:
+        """Minimal shared projection. Never include commands, screen text or model output."""
+        with self.lock:
+            run = next((r for r in reversed(self.runs.values()) if r['conversation_id'] == conversation_id), None)
+            if not run:
+                return None
+            result = {'run_id': run['run_id'], 'state': run['state'], 'goal_verified': run['goal_verified'],
+                      'gestures': sum(s['dispatched'] for s in run['steps']),
+                      'cancel_requested': run['_cancel'].is_set()}
+        try:
+            self.rt.event_hub.validate_context(conversation_id, run['_binding'])
+        except ValueError:
+            return None
+        return result
+
+    def forget(self, conversation_id: str) -> None:
+        with self.lock:
+            for key, run in list(self.runs.items()):
+                if run['conversation_id'] == conversation_id:
+                    run['_cancel'].set()
+                    del self.runs[key]
 
     def cancel(self, run_id: str) -> bool:
         with self.lock:
             run = self.runs.get(run_id)
-        if run is None or run['state'] != 'running':
-            return False
-        run['_cancel'].set()
-        return True
+            if run is None or run['state'] != 'running' or run.get('_sealed'):
+                return False
+            run['_cancel'].set()
+            return True
+
+    def cancel_all(self) -> int:
+        with self.lock:
+            self._generation += 1
+            pending = [r['_cancel'] for r in self.runs.values() if r['state'] == 'running' and not r.get('_sealed') and not r['_cancel'].is_set()]
+            for event in pending:
+                event.set()
+            return len(pending)
+
+    def _authorized(self, run):
+        self._check(run['_cancel'])
+        self.rt.event_hub.validate_context(run['conversation_id'], run['_binding'])
+        status = self.computer.status(run['connect_id'])
+        if status.get('id') != run['_grant_id'] or not status.get('allow_input') or status.get('blocked'):
+            raise ValueError('La autorización original ya no permite continuar.')
+        self.rt.acts.authorize_workspace(run['act_id'], 'uia', '*')
+        self._check(run['_cancel'])
 
     @staticmethod
     def view(run: dict[str, Any]) -> dict[str, Any]:
@@ -103,51 +157,80 @@ class ActComputerRunner:
     def _run(self, run: dict[str, Any]) -> None:
         act, cancel = run['_act'], run['_cancel']
         conversation_id, run_id = run['conversation_id'], run['run_id']
-        request = {'request_id': run_id, 'conversation_id': run['connect_id'], '_cancel': cancel,
+        request = {'request_id': run_id, 'conversation_id': run['connect_id'], '_cancel': cancel, '_grant_id': run['_grant_id'],
                    '_deadline': time.monotonic() + 600, 'account_fingerprint': 'act:' + run['act_id']}
-        self.rt.acts.record(conversation_id, run_id, {'act_id': run['act_id']}, 'run.started',
-                            {'kind': 'act_computer', 'instruction': run['instruction'][:200], 'target': run['target']})
+        goal = run['_goal']
         history: list[str] = []
         try:
-            for n in range(1, run['max_steps'] + 1):
-                self._check(cancel)
+            self.rt.acts.record(conversation_id, run_id, {'act_id': run['act_id']}, 'run.started',
+                                {'kind': 'act_computer', 'max_steps': run['max_steps'], 'has_goal_condition': bool(goal)})
+            for n in range(1, run['max_steps'] + 1 + int(bool(goal))):
+                self._authorized(run)
                 observed = self._execute('axx_computer_observe', {'operation_id': f'{run_id}-o{n}'}, request)
                 obs = observed.get('output') or {}
+                self._authorized(run)
+                if goal and predicate(obs, goal):
+                    run.update(goal_verified=True, summary='AXX comprobó la condición en la ventana autorizada.')
+                    break
+                if n > run['max_steps']:
+                    raise ValueError('Se agotó el límite sin comprobar la condición solicitada.')
+                run['model_calls'] += 1
                 decision = self._decide(run, act, obs, history, n)
-                self._check(cancel)
+                self._authorized(run)
                 if decision.get('done') is True:
-                    run['summary'] = str(decision.get('say') or 'Tarea terminada.')[:500]
+                    if goal or not any(s['verification'] == 'computer_expected_control' for s in run['steps']):
+                        raise ValueError('El Act terminó sin una comprobación suficiente del resultado.')
+                    run['summary'] = str(decision.get('say') or 'El Act terminó sus pasos.')[:500]
                     break
                 args, step = self._gesture(decision, obs, run_id, n)
-                # Re-check the Act's own grant right before the effect: revoking it stops the next gesture.
-                self.rt.acts.authorize_workspace(run['act_id'], 'uia', '*')
-                run['steps'].append(step)
-                self.rt.acts.record(conversation_id, run_id, {'act_id': run['act_id']}, 'tool.dispatched',
-                                    {'kind': 'act_computer', 'tool_id': 'axx.computer', 'operation': 'uia', **step})
+                started = time.monotonic()
                 result = self._execute('axx_computer_act', args, request)
+                output = result.get('output') or {}
+                step.update(operation_id=args['operation_id'], dispatched=output.get('dispatched') is True,
+                            elapsed_ms=round((time.monotonic() - started) * 1000, 2))
+                for axis in ('x', 'y'):
+                    step.pop(axis, None)
+                    if step['dispatched'] and axis in output:
+                        step[axis] = output[axis]
                 step.update(state=result.get('state'), verification=(result.get('evidence') or {}).get('verification'),
                             error=(result.get('error') or {}).get('message') if isinstance(result.get('error'), dict) else result.get('error'))
+                if step['state'] == 'succeeded' and result.get('postconditions_passed') is not True:
+                    step.update(state='unknown', error='Falta la comprobación posterior.')
+                run['steps'].append(step)
+                receipt = {key: step[key] for key in ('step', 'operation_id', 'elapsed_ms', 'action', 'dispatched')}
+                if step['dispatched']:
+                    self.rt.acts.record(conversation_id, run_id, {'act_id': run['act_id']}, 'tool.dispatched',
+                                        {'kind': 'act_computer', 'tool_id': 'axx.computer', 'operation': 'uia', **receipt})
                 outcome = ('tool.verified' if step['state'] == 'succeeded' else 'run.unknown' if step['state'] == 'unknown' else 'task.progress')
                 self.rt.acts.record(conversation_id, run_id, {'act_id': run['act_id']}, outcome,
-                                    {'kind': 'act_computer', 'step': n, 'state': step['state'], 'verification': step['verification'],
+                                    {'kind': 'act_computer', **receipt, 'state': step['state'], 'verification': step['verification'],
                                      'x': step.get('x'), 'y': step.get('y')})
                 history.append(f"Paso {n}: {step['action']} sobre «{step['label']}» → {step['state']}"
                                + (f" ({step['error']})" if step.get('error') else ''))
                 if step['state'] != 'succeeded':
                     raise ValueError(f"El gesto {n} no se verificó ({step['state']}): {step.get('error') or 'revisa la aplicación'}. AXX detiene al Act.")
+                if goal and step['verification'] == 'computer_expected_control' and output.get('expected') == goal:
+                    run.update(goal_verified=True, summary='AXX verificó la condición solicitada después del gesto.')
+                    break
             else:
-                run['summary'] = f"Se alcanzó el límite de {run['max_steps']} gestos sin que el Act declarara la tarea terminada."
+                raise ValueError('Se alcanzó el límite de gestos sin confirmar el fin de la tarea.')
+            with self.lock:
+                self._check(cancel)
+                run['_sealed'] = True
             self.rt.acts.record(conversation_id, run_id, {'act_id': run['act_id']}, 'run.completed',
-                                {'kind': 'act_computer', 'steps': len(run['steps']), 'summary': run['summary'][:200]})
+                                {'kind': 'act_computer', 'steps': len(run['steps']), 'model_calls': run['model_calls'],
+                                 'goal_verified': run['goal_verified']})
             run['finished_at_ms'] = int(time.time() * 1000)
             run['state'] = 'completed'
         except Exception as exc:  # every stop is reported; the executor already blocked uncertain effects
             terminal_state = 'cancelled' if cancel.is_set() else 'failed'
             run['error'] = str(exc)[:500]
-            self.rt.acts.record(conversation_id, run_id, {'act_id': run['act_id']}, f'run.{terminal_state}',
-                                {'kind': 'act_computer', 'steps': len(run['steps']), 'error': run['error'][:200]})
             run['finished_at_ms'] = int(time.time() * 1000)
-            run['state'] = terminal_state
+            try:
+                self.rt.acts.record(conversation_id, run_id, {'act_id': run['act_id']}, f'run.{terminal_state}',
+                                    {'kind': 'act_computer', 'steps': len(run['steps']), 'reason': type(exc).__name__})
+            finally:
+                run['state'] = terminal_state
         finally:
             run['finished_at_ms'] = run.get('finished_at_ms') or int(time.time() * 1000)
 
@@ -164,12 +247,22 @@ class ActComputerRunner:
         prepared = self.computer.admit(name, arguments, request)
         body = {'command_id': prepared['command_id'], 'inputs': prepared['inputs'], 'operation_id': prepared['operation_id'],
                 'origin': 'axx-provider', 'parent_execution_id': request['request_id'], 'delegation_depth': 1}
-        result = self.connect.execute(body, chat_policy={'command_mode': 'auto_safe'})
-        deadline = time.monotonic() + 30
+        @contextmanager
+        def admission():
+            def check():
+                self._check(request['_cancel'])
+                if time.monotonic() >= request['_deadline']:
+                    raise ValueError('Tiempo de la tarea agotado.')
+            check()
+            yield check
+        result = self.connect.execute(body, admission=admission, chat_policy={'command_mode': 'auto_safe'})
+        deadline = min(request['_deadline'], time.monotonic() + 30)
         while result and result.get('state') not in TERMINAL and time.monotonic() < deadline:
-            time.sleep(.05)
+            if request['_cancel'].wait(.025):
+                self._check(request['_cancel'])
             result = self.connect.get_task(prepared['operation_id'])
         if not result or result.get('state') not in TERMINAL:
+            request['_cancel'].set()
             raise ValueError('El ejecutor no terminó la operación a tiempo; revisa Comandos → Actividad.')
         if name == 'axx_computer_observe' and result.get('state') != 'succeeded':
             error = result.get('error')
@@ -177,7 +270,7 @@ class ActComputerRunner:
         return result
 
     def _decide(self, run: dict[str, Any], act: dict[str, Any], obs: dict[str, Any], history: list[str], n: int) -> dict[str, Any]:
-        controls = [c for c in obs.get('controls') or [] if not c.get('offscreen')][:MAX_CONTROLS]
+        controls = [c for c in obs.get('controls') or [] if not c.get('offscreen') and not c.get('is_password')][:MAX_CONTROLS]
         lines = [f"{c.get('control_id')} | {str(c.get('control_type') or '').replace('ControlType.', '')} | {str(c.get('name') or '')[:70]}"
                  + (f" | valor={str(c.get('value'))[:40]}" if c.get('value') not in (None, '') else '')
                  + ('' if c.get('enabled', True) else ' | deshabilitado') for c in controls]
@@ -214,7 +307,7 @@ class ActComputerRunner:
         if not isinstance(action, dict) or action.get('action') not in ACTIONS:
             raise ValueError('El Act no propuso un gesto válido.')
         kind = action['action']
-        controls = {c.get('control_id'): c for c in obs.get('controls') or [] if not c.get('offscreen')}
+        controls = {c.get('control_id'): c for c in obs.get('controls') or [] if not c.get('offscreen') and not c.get('is_password')}
         control_id = action.get('control_id')
         control = controls.get(control_id) if isinstance(control_id, str) else None
         if kind in NEEDS_CONTROL and (control is None or control.get('enabled') is False):

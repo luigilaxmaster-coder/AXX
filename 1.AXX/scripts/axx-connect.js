@@ -197,7 +197,8 @@
             if (source.length > 32000) throw new Error('La traducción supera 32.000 caracteres; divide el texto. No se ha truncado ni enviado.');
             return run({message: source,
                 purpose:'translation', source_language:translation[1], target_language:translation[2],
-                model:p.model, conversation_id:p.memory_context_id||'axx-translation-' + crypto.randomUUID(),...(p.memory_scope?{memory_scope:{...p.memory_scope}}:{})}, signal, onDelta);
+                model:p.model, conversation_id:'axx-translation-' + crypto.randomUUID(),
+                ...(p.memory_scope ? {memory_scope:{...p.memory_scope}, memory_context_id:p.memory_context_id} : {})}, signal, onDelta);
         }
         const rawContext = c.data.connectConversationId && !Axx.chatWorkspace ? messages.filter(item => item.role === 'user').slice(-1) : messages.filter(item => item.role !== 'system');
         const context = p.voice_turn ? rawContext.slice(-6) : rawContext;

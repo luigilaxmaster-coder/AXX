@@ -72,7 +72,7 @@ class _ComputerFixture(unittest.TestCase):
     def authorize(self, allow_input=True):
         self.computer.begin(self.chat['connect_id'], 10, 20, image_authorized=True, allow_input=allow_input)
 
-    def run_task(self, after_click=None):
+    def run_task(self, after_click=None, **options):
         observed = self.observed
         shot = {'id': 'obs-1', 'at': time.monotonic(), 'observed': observed, 'hash': 'frame', 'jpeg': b'x', 'width': 400, 'height': 300,
                 'image_bounds': {'x': 0, 'y': 0, 'width': 400, 'height': 300}}
@@ -84,7 +84,7 @@ class _ComputerFixture(unittest.TestCase):
         with patch.object(self.computer, '_observe', side_effect=observe), \
              patch.object(cu.uia, 'read_window_content', side_effect=lambda *a, **k: next(reads)), \
              patch.object(cu, 'execute_action', side_effect=lambda payload, control: self.dispatched.append(payload) or {'success': True}):
-            run = self.runner.start({'act_id': 'act-dev', 'conversation_id': self.chat['id'], 'instruction': 'Guarda el documento', 'max_steps': 3})
+            run = self.runner.start({'act_id': 'act-dev', 'conversation_id': self.chat['id'], 'instruction': 'Guarda el documento', 'max_steps': 3, **options})
             deadline = time.monotonic() + 20
             while self.runner.get(run['run_id'])['state'] == 'running' and time.monotonic() < deadline: time.sleep(.05)
         return self.runner.get(run['run_id'])
@@ -93,6 +93,81 @@ class _ComputerFixture(unittest.TestCase):
         return [e.get('event_type') or e.get('type') for e in self.rt.event_hub.replay_sse(self.chat['id'])['events']]
 
 class ActComputerLoopTests(_ComputerFixture):
+    def save(self):
+        self.grant()
+        self.authorize()
+        self.decisions = [{'action': {'action': 'click', 'control_id': 'btn-save'}, 'expected': {'name': 'Guardado'}},
+                          {'say': 'Listo', 'done': True}]
+
+    def test_exhaustion_does_not_prove_success(self):
+        self.save()
+        run = self.run_task(max_steps=1)
+        self.assertEqual(run['state'], 'failed')
+        self.assertNotIn('run.completed', self.events())
+        self.assertEqual(len(self.dispatched), 1)
+
+    def test_local_goal_readback_avoids_second_model_turn(self):
+        self.save()
+        run = self.run_task(max_steps=1, goal_condition={'name': 'Guardado'})
+        self.assertEqual(run['state'], 'completed', run)
+        self.assertTrue(run['goal_verified'])
+        self.assertEqual(run['model_calls'], 1)
+        self.assertEqual(len(self.prompts), 1)
+        self.assertEqual(run['steps'][0]['operation_id'], run['run_id'] + '-a1')
+
+    def test_existing_goal_never_sends_ui_to_model_or_moves_mouse(self):
+        self.save()
+        run = self.run_task(goal_condition={'name': 'Guardar'})
+        self.assertEqual((run['state'], run['steps'], run['model_calls']), ('completed', [], 0))
+        self.assertEqual(self.dispatched, [])
+        self.assertTrue(run['goal_verified'])
+
+    def test_actor_cannot_override_owner_condition(self):
+        self.save()
+        run = self.run_task(goal_condition={'name': 'Archivo cerrado'})
+        self.assertEqual(run['state'], 'failed')
+        self.assertFalse(run['goal_verified'])
+        self.assertEqual(len(self.dispatched), 1)
+
+    def test_replaced_grant_does_not_authorize_the_previous_run(self):
+        self.save()
+        def replace(*args):
+            self.computer.end(self.chat['connect_id'])
+            self.authorize()
+            return self.fake_infer(*args)
+        self.runner.infer = replace
+        run = self.run_task()
+        self.assertEqual(run['state'], 'failed')
+        self.assertNotIn('tool.dispatched', self.events())
+        self.assertEqual(self.dispatched, [])
+
+    def test_global_stop_during_inference_interrupts_teams_and_computer(self):
+        self.save()
+        self.rt.act_computer = self.runner
+        other = self.rt.team_cancellations['team-id'] = threading.Event()
+        def interrupt(*args):
+            self.counts = self.rt.interrupt_active_runs()
+            return self.fake_infer(*args)
+        self.runner.infer = interrupt
+        run = self.run_task()
+        self.assertEqual(run['state'], 'cancelled', run)
+        self.assertEqual(self.counts, {'computer': 1, 'teams': 1})
+        self.assertTrue(other.is_set())
+        self.assertEqual(self.dispatched, [])
+
+    def test_no_phantom_dispatch_when_postcondition_already_holds(self):
+        self.save()
+        self.decisions[0]['expected'] = {'name': 'Guardar'}
+        run = self.run_task()
+        self.assertFalse(run['steps'][0]['dispatched'])
+        self.assertNotIn('tool.dispatched', self.events())
+        self.assertEqual(self.dispatched, [])
+
+    def test_unverified_model_claim_without_steps_is_not_success(self):
+        self.save()
+        self.decisions = [{'say': 'Terminé', 'done': True}]
+        self.assertEqual(self.run_task()['state'], 'failed')
+
     def test_act_clicks_a_real_control_through_admission_and_executor_then_reports(self):
         self.grant(); self.authorize()
         self.decisions = [{'say': 'Pulso Guardar', 'done': False, 'action': {'action': 'click', 'control_id': 'btn-save'},
@@ -280,6 +355,16 @@ class ActComputerNativeTests(unittest.TestCase):
                     self.assertTrue(run['steps'], seen[:1])
                     self.assertEqual(run['steps'][0]['verification'], 'computer_expected_control')
                     self.assertIn('Hola desde el Act', seen[-1])  # the label really changed in the live window
+                    # Fresh native UIA readback must allow a local early exit without a model or extra input.
+                    calls = len(seen)
+                    same = runner.start({'act_id': 'act-dev', 'conversation_id': chat['id'],
+                        'instruction': 'Comprueba el saludo', 'goal_condition': {'name': 'Hola desde el Act'}})
+                    deadline = time.monotonic() + 20
+                    while runner.get(same['run_id'])['state'] == 'running' and time.monotonic() < deadline:
+                        time.sleep(.05)
+                    same = runner.get(same['run_id'])
+                    self.assertEqual((same['state'], same['goal_verified'], same['steps'], len(seen)),
+                                     ('completed', True, [], calls), same)
                 finally:
                     beating.set(); computer.close(); connect.close(); rt.close(); commands.close(); executor.close(); chats.close()
                     getattr(control, 'close', lambda: None)()

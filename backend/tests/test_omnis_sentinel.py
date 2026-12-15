@@ -132,6 +132,34 @@ class SentinelTests(unittest.TestCase):
         self.assertFalse(self.svc.status(self.cid)['active'])
         lease['release']()
 
+    def test_semantic_only_change_revokes_lease_without_native_event(self):
+        self.observed['controls'][0].update(control_id='status', enabled=True)
+        gid = self.begin()
+        lease = self.svc.assemble(self.cid, gid, self.envelope())
+        self.observed['controls'][0]['enabled'] = False
+        self.observed['observation_id'] = 'obs2'
+        current = self.svc.observe(self.cid, gid)['status']
+        self.assertEqual(current['change_count'], 2)
+        self.assertEqual(current['evidence']['image_sha256'], lease['receipt']['image_sha256'])
+        self.assertEqual(current['evidence']['text_sha256'], lease['receipt']['text_sha256'])
+        self.assertTrue(lease['cancel_event'].is_set())
+        with self.assertRaisesRegex(ValueError, 'STALE'):
+            lease['validate']()
+        lease['release']()
+
+    def test_cached_scene_is_invalidated_on_monitor_change_before_grounding(self):
+        bounds = dict(x=-800, y=0, width=800, height=500)
+        self.observed.update(window_bounds=bounds, monitors=[bounds])
+        self.observed['controls'][0].update(control_id='status', bounds=bounds, enabled=True)
+        gid = self.begin()
+        lease = self.svc.assemble(self.cid, gid, self.envelope())
+        with patch('backend.actions.windows_automation.observe_geometry',
+                   return_value={'window_bounds': bounds, 'monitors': [dict(bounds, width=400)]}):
+            with self.assertRaisesRegex(ValueError, 'INVALIDATED'):
+                self.svc.resolve(self.cid, gid, {'node_id': 'status'})
+            self.assertTrue(lease['cancel_event'].is_set())
+        lease['release']()
+
     def test_observe_without_retain_is_ephemeral_and_cannot_submit(self):
         self.body.update(retain=False, send_to_provider=False)
         self.body.pop('destination')

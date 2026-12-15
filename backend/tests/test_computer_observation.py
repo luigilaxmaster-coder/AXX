@@ -30,7 +30,8 @@ class ObservationOnlyTests(unittest.TestCase):
         observed['observation'].update(session_id=cu.uia.OBSERVATION_SESSION_ID, completed_monotonic=time.monotonic())
         buffer = io.BytesIO()
         Image.new('RGB', (300, 200), 'white').save(buffer, format='JPEG')
-        captured = {'window_bounds': dict(observed['observation']['window_bounds']),
+        captured = {**{key: observed['observation'][key] for key in ('window_id', 'pid', 'process_started')},
+                    'window_bounds': dict(observed['observation']['window_bounds']),
                     'jpeg': cu.base64.b64encode(buffer.getvalue()).decode()}
         geometry = {key: observed['observation'][key] for key in ('window_bounds', 'monitors')}
         return observed, captured, geometry
@@ -71,6 +72,22 @@ class ObservationOnlyTests(unittest.TestCase):
         self.assertEqual(len(self.service.image_content(result, self.run)), 1)
         self.assertNotIn(captured['jpeg'], json.dumps(self.commands.operations()))
         self.assertEqual(self.service.status('chat-one')['actions'], 0)
+
+    def test_protected_rows_are_removed_before_cache_and_provider_projection(self):
+        self.readonly()
+        observed, captured, geometry = self.frame()
+        observed.update(focused_control_id='PRIVATE_ID', text_fragments=['PRIVATE_FRAGMENT'],
+                        text='PRIVATE_TEXT', links=[{'title': 'PRIVATE_LINK'}])
+        observed['controls'].append({'control_id': 'PRIVATE_ID', 'name': 'PRIVATE_NAME',
+                                     'is_password': True, 'value': 'PRIVATE_VALUE'})
+        with patch.object(cu.uia, 'read_window_content', side_effect=self.read(observed)), \
+                patch.object(cu.uia, 'observe_geometry', return_value=geometry), \
+                patch.object(cu.uia, 'capture_window', return_value=captured):
+            shot, output = cu.vision.observe(self.grant, threading.Event())
+        cached = cu.uia.get_observation('snapshot', 10, 20)
+        for result in (cached, shot['observed'], output):
+            self.assertNotIn('PRIVATE_', json.dumps(result))
+            self.assertIn('Apply', json.dumps(result))
 
     def test_model_cannot_observe_with_an_invented_or_revoked_ticket(self):
         self.readonly()

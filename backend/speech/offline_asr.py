@@ -37,7 +37,8 @@ VOICE_CONTEXT = (
     'transcribe en español claro y natural.'
 )
 SPANISH_CORRECTIONS = (
-    (re.compile(r'\b(?:a\s*x\s*x|a\s*ex\s*ex|ax\s*morcito|axx\s*morcito)\b', re.IGNORECASE), 'Axxmorcito'),
+    (re.compile(r'\baxx?\s*morcito\b', re.IGNORECASE), 'Axxmorcito'),
+    (re.compile(r'\b(?:a\s*x\s*x|a\s*ex\s*ex)\b', re.IGNORECASE), 'Axx'),
     (re.compile(r'\b(?:habré|abreme|ábreme)\b', re.IGNORECASE), 'abre'),
     (re.compile(r'\b(?:espotifai|espotify|spotifai)\b', re.IGNORECASE), 'Spotify'),
     (re.compile(r'\b(?:yutub|yutu|youtub)\b', re.IGNORECASE), 'YouTube'),

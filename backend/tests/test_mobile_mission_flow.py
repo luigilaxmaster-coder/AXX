@@ -244,9 +244,33 @@ class MobileMissionFlowTests(unittest.TestCase):
         self.assertEqual(state['missions'][0]['missing_requirement_ids'], ['shared-output'])
         self.assertFalse(state['missions'][0]['goal_verified'])
         self.assertFalse(state['sentinel']['active'])
+        from backend.agents.act_computer import ActComputerRunner
+        runtime = self.backend.evolution_runtime
+        runner = runtime.act_computer = ActComputerRunner(runtime, infer=None, resolve=None)
+        run_id = 'actpc-0123456789abcdef'
+        event = threading.Event()
+        runner.runs[run_id] = {'conversation_id': self.chat['id'], 'run_id': run_id,
+            'state': 'running', '_cancel': event, 'instruction': 'private-instruction',
+            'target': 'private-window', 'steps': [{'dispatched': True, 'label': 'private-label'}],
+            '_binding': runtime.event_hub.capture_context(self.chat['id']), 'goal_verified': False}
+        code, state = self.request(route, phone=True)
+        self.assertEqual(code, 200, state)
+        self.assertEqual(state['computer_activity'], {'run_id': run_id, 'state': 'running', 'gestures': 1,
+                         'goal_verified': False, 'cancel_requested': False})
+        self.assertNotIn('private-', json.dumps(state))
+        stop = '/v1/work/computer-stop'
+        body = {'conversation_id': self.chat['shared_id'], 'run_id': run_id}
+        for invalid in ({**body, 'run_id': 'actpc-1111111111111111'}, {**body, 'conversation_id': 'unknown'},
+                        {**body, 'operation': 'click'}):
+            self.assertNotEqual(self.request(stop, invalid, phone=True)[0], 200)
+            self.assertFalse(event.is_set())
+        self.assertEqual(self.request(stop, body, phone=True), (200, {'run_id': run_id, 'cancel_requested': True}))
+        self.assertTrue(event.is_set())
+        self.assertTrue(self.request(route, phone=True)[1]['computer_activity']['cancel_requested'])
         self.assertNotEqual(self.request('/v1/work/omnis-status?conversation_id=unknown', phone=True)[0], 200)
         self.gateway.store.set_tool_permission(self.device['device_id'], False)
         self.assertEqual(self.request(route, phone=True)[0], 403)
+        self.assertEqual(self.request(stop, body, phone=True)[0], 403)
 
 
 if __name__ == '__main__':

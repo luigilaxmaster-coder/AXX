@@ -86,6 +86,21 @@ class MagicPenTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'capture failed'): self.service.capture({'monitor': physical['id']})
         self.assertEqual(state['context'], wintypes.HANDLE(-2).value)
 
+    def test_ephemeral_recheck_uses_physical_crop_and_creates_no_document(self):
+        source = {'id': 'left', 'x': -400, 'y': -300, 'width': 400, 'height': 300}
+        with patch('backend.magic_pen.monitors', return_value=[source]), \
+                patch('backend.magic_pen.physical_dpi_context'), \
+                patch('backend.magic_pen.ImageGrab.grab', return_value=Image.new('RGB', (100, 90))) as grab, \
+                patch.object(self.service, 'acquire') as persist:
+            image, monitor = self.service.capture_pixels('left', crop=(20, 50, 120, 140))
+            self.assertEqual(image.size, (100, 90))
+            self.assertEqual(monitor, source)
+            for bad in [(-1, 0, 1, 1), (0, 0, 401, 2), (True, 0, 2, 2)]:
+                with self.assertRaises(ValueError):
+                    self.service.capture_pixels('left', crop=bad)
+            grab.assert_called_once_with(bbox=(-380, -250, -280, -160), all_screens=True)
+            persist.assert_not_called()
+
     def test_invalid_and_lasso_geometry(self):
         for bounds in [[0, 0, 0, 5], [-1, 0, 3, 5], [0, 0, 201, 5], [0, 0, float('nan'), 5]]:
             with self.assertRaises(ValueError):

@@ -51,6 +51,7 @@ a = Analysis(
            ('mobile/www/js/desktop-avatar.js', 'mobile/www/js'),
            ('mobile/js/avatar-renderer.js', 'mobile/js'),
            ('backend/actions/uia_worker.ps1', 'backend/actions'),
+           ('backend/actions/uia_resident_worker.ps1', 'backend/actions'),
            ('backend/actions/uia_observer.ps1', 'backend/actions'),
            ('workers/cad-worker/worker.py', 'workers/cad-worker'),
            ('resources/command-library.json', 'resources'),

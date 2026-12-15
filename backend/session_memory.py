@@ -125,7 +125,7 @@ def forget_session(learning, task_id, operation_id, memory_scope, **kwargs):
 
 
 def _forget_session(learning, task_id, operation_id, memory_scope, *, chats, provider=None, memory=None,
-                   memory_context_id=None, request_hash=None, telegram=None, event_hub=None, sentinel=None):
+                   memory_context_id=None, request_hash=None, telegram=None, event_hub=None, sentinel=None, forget_agents=None):
     task_id, operation_id = ident(task_id), ident(operation_id)
     ref = _scope(memory_scope, task_id)
     request_hash = request_hash or digest({'task_id': task_id, 'operation_id': operation_id,
@@ -178,6 +178,8 @@ def _forget_session(learning, task_id, operation_id, memory_scope, *, chats, pro
                     (json.dumps(progress, allow_nan=False), task_id, current['generation']))
         return progress['stages'][name]
 
+    if forget_agents is not None:
+        checkpoint('agents', lambda: forget_agents(task_id))
     forgotten_memory = checkpoint('memory', lambda: learning.skills.forget_task(task_id), atomic=True)
     if memory is not None:
         checkpoint('procedures', lambda: memory.forget_task(task_id))
@@ -236,12 +238,12 @@ def _forget_session(learning, task_id, operation_id, memory_scope, *, chats, pro
     return result
 
 
-def retry_pending(learning, *, chats, provider=None, memory=None, telegram=None, event_hub=None, sentinel=None):
+def retry_pending(learning, *, chats, provider=None, memory=None, telegram=None, event_hub=None, sentinel=None, forget_agents=None):
     with learning.lock:
         pending = [(row[0], row[1], json.loads(row[2])) for row in learning.db.execute(
             'SELECT task_id,operation_id,result_json FROM memory_task_scopes WHERE forgetting=1 AND result_json IS NOT NULL')]
     return [forget_session(learning, task, operation, progress['memory_scope'], chats=chats, provider=provider, memory=memory, telegram=telegram,
-        event_hub=event_hub, sentinel=sentinel,
+        event_hub=event_hub, sentinel=sentinel, forget_agents=forget_agents,
         memory_context_id=progress.get('memory_context_id'), request_hash=progress['request_hash'])
         for task, operation, progress in pending]
 
@@ -318,7 +320,7 @@ def preview_change(learning, text, task_id, *, project_id='', operation_id=None,
             'review_hash': digest(change), 'summary': labels[action], 'permissions_granted': False}
 
 
-def apply_change(learning, body, *, chats, provider=None, memory=None, telegram=None, event_hub=None, sentinel=None):
+def apply_change(learning, body, *, chats, provider=None, memory=None, telegram=None, event_hub=None, sentinel=None, forget_agents=None):
     if (not isinstance(body, dict) or set(body) != {'change', 'review_hash', 'confirmed'}
             or body['confirmed'] is not True or not isinstance(body['review_hash'], str)):
         raise ValueError('Confirma un cambio de memoria concreto')
@@ -332,7 +334,7 @@ def apply_change(learning, body, *, chats, provider=None, memory=None, telegram=
     if action == 'forget_session':
         if target != {'task_id': task}: raise ValueError('Ámbito de olvido inválido')
         return forget_session(learning, task, operation, ref, chats=chats, provider=provider, memory=memory, telegram=telegram,
-                              event_hub=event_hub, sentinel=sentinel,
+                              event_hub=event_hub, sentinel=sentinel, forget_agents=forget_agents,
                               memory_context_id=change['memory_context_id'], request_hash=body['review_hash'])
     if action not in ('restrict_project', 'retire_procedure', 'prefer_folder'):
         raise ValueError('Cambio de memoria desconocido')

@@ -18,6 +18,7 @@ from pathlib import Path
 import re
 import socket
 import sqlite3
+import statistics
 import sys
 import time
 from typing import Any, Callable
@@ -30,6 +31,9 @@ LOG = logging.getLogger('axx.router')
 TASK_PROFILES = ('plan', 'parameters', 'repair', 'vision', 'code', 'writing', 'translation', 'chat')
 OUTCOMES = ('succeeded', 'failed', 'user_confirmed', 'user_rejected')
 MIN_TASK_OUTCOMES = 5
+RECENT_ATTEMPTS = 24
+RECENT_SECONDS = 86400
+MIN_LATENCY_SAMPLES = 3
 
 
 def profile_id(provider):
@@ -58,18 +62,33 @@ def source_context_reason(provider):
     return 'eligible'
 
 
+def direct_local(provider: dict) -> bool:
+    """An explicit direct route is required. A loopback cloud relay is not local."""
+    if (provider.get('route_kind') != 'direct' or provider.get('cost_evidence') != 'direct_local'
+            or provider.get('kind') in ('freellmapi', 'ollama_cloud')
+            or str(provider.get('model', '')).strip().lower().endswith((':cloud', '-cloud'))
+            or provider.get('remote_host') or provider.get('remote_model')):
+        return False
+    try:
+        url = urllib.parse.urlsplit(provider.get('base_url', ''))
+        return (url.scheme in ('http', 'https') and not url.username and not url.password
+                and not url.query and not url.fragment and bool(url.hostname)
+                and _is_local_endpoint(provider['base_url']))
+    except (TypeError, ValueError, AttributeError):
+        return False
+
+
 def automatic_free(provider):
     if provider.get('candidate_only') is True:
         return False
     if provider.get('billing_allowed', False) or provider.get('free_confirmed') is not True:
         return False
     if provider.get('kind') == 'freellmapi' and (provider.get('gateway_profile_verified') is not True
-            or not provider['model'].startswith('auto:axx_') or provider.get('route_kind') != 'proxy'
+            or not str(provider.get('model', '')).startswith('auto:axx_') or provider.get('route_kind') != 'proxy'
             or not provider.get('gateway_attempt_limit')):
         return False
-    evidence = provider.get('cost_evidence', 'unknown')
-    return evidence == 'free_tier' or (evidence == 'direct_local' and provider.get('route_kind') == 'direct'
-                                      and _is_local_endpoint(provider['base_url']))
+    return provider.get('cost_evidence') == 'free_tier' or direct_local(provider)
+
 
 # Custom Exceptions with normalized error codes
 class RouterError(Exception):
@@ -428,8 +447,6 @@ def _prepare_http_request(provider: dict, body: dict):
     if is_gemini and isinstance(body.get('model'), str):
         if body['model'].startswith('models/'):
             body['model'] = body['model'].removeprefix('models/')
-        if body['model'] in ('gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'):
-            body['model'] = 'gemini-3.5-flash'
     body_bytes = json.dumps(body, allow_nan=False).encode('utf-8')
     key_env = provider.get('api_key_env')
     api_key = os.environ.get(key_env, '').strip() if key_env else ''
@@ -905,6 +922,12 @@ class Router:
         self.db.execute('''CREATE TABLE IF NOT EXISTS task_outcomes (
             route_id TEXT NOT NULL, category TEXT NOT NULL, outcome TEXT NOT NULL,
             PRIMARY KEY(route_id,category))''')
+        # Bound dispatch history independently of durable execution receipts.
+        self.db.execute('''CREATE TABLE IF NOT EXISTS inference_attempt_window (
+            seq INTEGER PRIMARY KEY, profile_id TEXT NOT NULL, task TEXT NOT NULL,
+            workload INTEGER NOT NULL, at REAL NOT NULL, success INTEGER NOT NULL, elapsed_ms REAL NOT NULL)''')
+        self.db.execute('''CREATE INDEX IF NOT EXISTS inference_window_lookup
+            ON inference_attempt_window(profile_id,task,workload,seq DESC)''')
         self.db.commit()
 
     def close(self):
@@ -981,7 +1004,8 @@ class Router:
         except sqlite3.Error as e:
             raise StateError(f"Database cooldown write failed: {e}")
 
-    def _record(self, name: str, success: bool, elapsed: float, status: int):
+    def _record(self, provider: dict, task: str, workload: int | None,
+                success: bool, elapsed: float, status: int):
         try:
             with self.db:
                 self.db.execute(
@@ -992,10 +1016,28 @@ class Router:
                        failures = failures + excluded.failures,
                        latency_ms = latency_ms + excluded.latency_ms,
                        last_status = excluded.last_status''',
-                    (name, int(success), int(not success), elapsed * 1000.0, status)
+                    (provider['name'], int(success), int(not success), elapsed * 1000.0, status)
                 )
+                if workload is not None:
+                    key = (profile_id(provider), task, workload)
+                    self.db.execute('''INSERT INTO inference_attempt_window
+                        (profile_id,task,workload,at,success,elapsed_ms) VALUES(?,?,?,?,?,?)''',
+                        (*key, time.time(), int(success), elapsed * 1000.0))
+                    self.db.execute('''DELETE FROM inference_attempt_window WHERE seq IN (
+                        SELECT seq FROM inference_attempt_window WHERE profile_id=? AND task=? AND workload=?
+                        ORDER BY seq DESC LIMIT -1 OFFSET ?)''', (*key, RECENT_ATTEMPTS))
         except sqlite3.Error as e:
             LOG.warning("Failed to record metrics: %s", e)
+
+    def _recent_performance(self, profile: str, task: str, workload: int) -> dict:
+        now = time.time()
+        rows = self.db.execute('''SELECT success,elapsed_ms FROM inference_attempt_window
+            WHERE profile_id=? AND task=? AND workload=? AND at BETWEEN ? AND ?
+            ORDER BY seq DESC LIMIT ?''', (profile, task, workload, now - RECENT_SECONDS,
+                                            now, RECENT_ATTEMPTS)).fetchall()
+        passed = [ms for success, ms in rows if success]
+        return {'samples': len(rows), 'valid_responses': len(passed),
+                'median_ms': round(statistics.median(passed), 2) if len(passed) >= MIN_LATENCY_SAMPLES else None}
 
     def reset_cooldown(self, name: str):
         if name not in {p['name'] for p in self.providers}:
@@ -1226,7 +1268,8 @@ class Router:
             raise ValueError('The gateway has no verified attempt bound')
         return provider
 
-    def _automatic_candidates(self, request, task, needs_tools, image_count, deadline_time, source_profile_ids=None):
+    def _automatic_candidates(self, request, task, needs_tools, image_count, deadline_time,
+                              workload, source_profile_ids=None):
         required = {'text'}
         if needs_tools:
             required.add('tools')
@@ -1264,11 +1307,42 @@ class Router:
             output = min(request.get('max_tokens', provider.get('max_output_tokens', 1024)), provider.get('max_output_tokens', 1024))
             if provider.get('context_window', 0) < input_tokens + output + image_count * provider.get('image_context_tokens', 0):
                 continue
-            counts = self._outcome_counts(profile_id(provider), task)
+            profile = profile_id(provider)
+            counts = self._outcome_counts(profile, task)
             total = counts['succeeded'] + counts['failed']
             quality = counts['succeeded'] / total if total >= MIN_TASK_OUTCOMES else .5
-            candidates.append((-quality, provider.get('task_priority', {}).get(task, 50), len(candidates), provider))
-        return [candidate[-1] for candidate in sorted(candidates, key=lambda item: item[:3])]
+            perf = self._recent_performance(profile, task, workload)
+            # A valid reply is transport health only. Never promote it to task success.
+            degraded = perf['samples'] >= MIN_LATENCY_SAMPLES and perf['valid_responses'] * 2 < perf['samples']
+            local = direct_local(provider)
+            priority = provider.get('task_priority', {}).get(task, 50)
+            # Verified task failures take precedence over transport speed.
+            rank = (quality < .5, degraded, -quality, priority, not local)
+            evidence = dict(perf, task_outcomes=total, task_failures=counts['failed'],
+                            task_success_rate=round(quality, 4) if total >= MIN_TASK_OUTCOMES else None,
+                            task_priority=priority, direct_local=local, degraded=degraded, workload=workload)
+            candidates.append((rank, provider, evidence))
+        # Only probe residency when two comparable local models compete on one
+        # loopback daemon. Bound the aggregate probe time across all endpoints.
+        groups = {}
+        for rank, provider, evidence in candidates:
+            if evidence['direct_local'] and _is_ollama_local_provider(provider):
+                groups.setdefault((rank, provider['base_url']), []).append((provider, evidence))
+        probe_deadline = min(deadline_time, time.monotonic() + .15)
+        for (_, url), group in groups.items():
+            remaining = probe_deadline - time.monotonic()
+            if len(group) > 1 and remaining > 0 and self.transport is http_transport:
+                loaded = _probe_ollama_ps(url, timeout=min(.15, remaining))
+                if loaded is not None:
+                    for provider, evidence in group:
+                        evidence['resident'] = provider['model'] in loaded
+        # Avoid guessing the speed of a route without a comparable sample.
+        # Python's stable sort preserves configuration order for equal ranks.
+        ranked = [(rank + (not evidence.get('resident', False),), provider, evidence)
+                  for rank, provider, evidence in candidates]
+        missing = {rank for rank, _, evidence in ranked if evidence['median_ms'] is None}
+        ranked.sort(key=lambda item: (item[0], 0 if item[0] in missing else item[2]['median_ms']))
+        return [(provider, evidence) for _, provider, evidence in ranked]
 
     def chat(self, request: dict, deadline_time: float | None = None, *, http_receipts: list | None = None,
              source_profile_ids=None, source_attempt_guard=None) -> dict:
@@ -1307,15 +1381,20 @@ class Router:
                           for part in m['content'] if isinstance(part, dict) and part.get('type') == 'image_url')
         needs_vision = bool(image_count)
         automatic = request.get('selection_mode', 'manual') == 'automatic_free'
+        # Separate modality, tool use and short/long output budgets without storing user content.
+        workload = (int(needs_vision) | (int(needs_tools) << 1)
+                    | (int(request.get('max_tokens', 1024) > 512) << 2))
         providers = self._automatic_candidates(request, req_task, needs_tools, image_count, deadline_time,
-                                               source_profile_ids) if automatic else self.providers
+                                               workload, source_profile_ids) if automatic else (
+                                                   (p, None) for p in self.providers)
 
         attempts = 0
         attempt_budget_used = 0
         last_error = None
         is_probe = bool(request.get('probe'))
 
-        for p in providers:
+        sample = None if is_probe or structured or req_task not in TASK_PROFILES else workload
+        for p, decision in providers:
             if source_profile_ids is not None and (profile_id(p) not in source_profile_ids
                     or source_context_reason(p) != 'eligible'):
                 continue
@@ -1357,6 +1436,8 @@ class Router:
                 continue
 
             # Cost policy check (H06, Section 6)
+            if automatic and not automatic_free(p):
+                continue
             if not self.allow_paid and not p.get('free_confirmed', False) and not p.get('billing_allowed', False):
                 continue
 
@@ -1404,7 +1485,8 @@ class Router:
                 try:
                     warm_info = _warm_load_ollama_model(p, load_budget)
                 except UpstreamError as werr:
-                    self._record(p['name'], success=False, elapsed=warm_info.get('model_load_ms', 0.0) / 1000.0, status=werr.status)
+                    load_ms = getattr(werr, 'stage_telemetry', {}).get('model_load_ms', 0.0)
+                    self._record(p, req_task, sample, success=False, elapsed=load_ms / 1000.0, status=werr.status)
                     last_error = werr
                     self._cool(p, 15.0)
                     if attempt_budget_used >= attempt_limit:
@@ -1459,7 +1541,7 @@ class Router:
                 validated_resp = self._validate_response_message(resp)
 
                 elapsed = time.monotonic() - call_start
-                self._record(p['name'], success=True, elapsed=elapsed, status=200)
+                self._record(p, req_task, sample, success=True, elapsed=elapsed, status=200)
 
                 # record_outcome compares the complete returned receipt with its stored JSON.
                 stage_telemetry = {
@@ -1472,13 +1554,15 @@ class Router:
                     'already_loaded': warm_info.get('already_loaded'),
                     'failure_category': None,
                 }
+                if decision is not None:
+                    stage_telemetry['automatic_selection'] = decision
                 validated_resp['axx_router'] = self._route_metadata(
                     p, validated_resp, request, attempts, attempt_budget_used, stage_telemetry=stage_telemetry)
                 return validated_resp
 
             except UpstreamError as err:
                 elapsed = time.monotonic() - call_start
-                self._record(p['name'], success=False, elapsed=elapsed, status=err.status)
+                self._record(p, req_task, sample, success=False, elapsed=elapsed, status=err.status)
                 cat = getattr(err, 'failure_category', None) or classify_failure(
                     str(err),
                     err.status,
@@ -1524,7 +1608,7 @@ class Router:
                 raise
             except Exception as exc:
                 elapsed = time.monotonic() - call_start
-                self._record(p['name'], success=False, elapsed=elapsed, status=500)
+                self._record(p, req_task, sample, success=False, elapsed=elapsed, status=500)
                 last_error = exc
                 if attempt_budget_used >= attempt_limit:
                     break

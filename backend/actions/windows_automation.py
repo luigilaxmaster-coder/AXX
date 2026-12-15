@@ -31,7 +31,20 @@ _observations = {}
 _observation_lock = threading.Lock()
 
 
+def redact_protected_controls(result):
+    """Drop protected rows and any aggregate derived before the UIA boundary."""
+    controls = result.get('controls') or []
+    if not any(row.get('is_password') for row in controls):
+        return
+    result['controls'] = [row for row in controls if not row.get('is_password')]
+    if not any(row.get('control_id') == result.get('focused_control_id') for row in result['controls']):
+        result['focused_control_id'] = None
+    for key in ('text_fragments', 'text', 'links'):
+        result.pop(key, None)
+
+
 def _remember_observation(result):
+    redact_protected_controls(result)
     with _observation_lock:
         now = time.monotonic()
         for key in list(_observations):
@@ -500,6 +513,7 @@ def read_window_content(window_id, expected_pid, expected_title, cancelled=None,
 
 def summarize_window_content(result):
     """Keep observed text and links; never infer destinations from labels."""
+    redact_protected_controls(result)
     lines, links, seen = [], [], set()
     visible = sorted((row for row in result.get('controls', []) if not row.get('offscreen')),
                      key=lambda row: (row.get('bounds', {}).get('y', 0), row.get('bounds', {}).get('x', 0)))
@@ -621,52 +635,59 @@ def _uia(payload, cancelled=None, timeout=None):
     started_monotonic = time.monotonic()
     observing = payload['operation'] in ('inspect', 'inspect_browser', 'read_content', 'scrape_app', 'locate_edit','focused_edit')
     geometry = observe_geometry(payload['window_id']) if observing else None
-    if (
-        os.environ.get('AXX_UIA_RESIDENT_POOL', '1') != '0'
-        and payload.get('operation') in ('capture', 'read_content')
-        and cancelled is None
-    ):
+    timeout_sec = timeout or (15.0 if payload.get('operation') in ('inspect', 'scrape_app', 'read_content') else UIA_TIMEOUT_SECONDS)
+    deadline = time.monotonic() + timeout_sec
+
+    def finish(response, source):
+        if payload['operation'] in ('capture', 'read_content'):
+            if cancelled is not None and cancelled.is_set():
+                raise ValueError('UI Automation cancelada durante la observación.')
+            if (response.get('window_id') != payload['window_id'] or response.get('pid') != payload['pid']
+                    or (payload.get('expected_process_started') and
+                        response.get('process_started') != payload['expected_process_started'])):
+                raise ValueError('STALE_OBSERVATION: cambió el destino de la lectura.')
+        if observing:
+            after = observe_geometry(payload['window_id'])
+            if any(after[k] != geometry[k] for k in ('window_bounds', 'monitors', 'minimized')):
+                raise ValueError('STALE_OBSERVATION: la ventana o los monitores cambiaron durante la observación.')
+            response['observation'] = {'schema_version': 1, 'observation_id': str(uuid.uuid4()),
+                                       'context_id': 'host', 'session_id': OBSERVATION_SESSION_ID,
+                                       'window_id': payload['window_id'], 'pid': payload['pid'],
+                                       'process_started': response.get('process_started'),
+                                       'process_time_format': 'windows_filetime_100ns',
+                                       'started_at': started_at, 'completed_at': time.time(),
+                                       'completed_monotonic': time.monotonic(),
+                                       **after,
+                                       'coordinate_epoch': hashlib.sha256(json.dumps([after['window_bounds'], after['monitors']], sort_keys=True).encode()).hexdigest(),
+                                       'duration_ms': round((time.monotonic() - started_monotonic) * 1000, 2),
+                                       'coordinate_system': 'physical_virtual_desktop_pixels',
+                                       'source': source, 'screenshot': None,
+                                       'screenshot_unavailable_reason': 'Esta ruta observa accesibilidad, no captura imagen.'}
+            _remember_observation(response)
+        return response
+
+    if os.environ.get('AXX_UIA_RESIDENT_POOL', '1') != '0' and payload['operation'] in ('capture', 'read_content'):
         try:
             from backend.actions.uia_resident_pool import get_resident_uia_pool
-            res = get_resident_uia_pool().execute(payload, timeout_s=timeout or 12.0)
-            if isinstance(res, dict) and res.get('success') is True:
-                if observing:
-                    after = observe_geometry(payload['window_id'])
-                    if any(after[k] != geometry[k] for k in ('window_bounds', 'monitors', 'minimized')):
-                        raise ValueError('STALE_OBSERVATION: la ventana o los monitores cambiaron durante la observación.')
-                    res['observation'] = {
-                        'schema_version': 1,
-                        'observation_id': str(uuid.uuid4()),
-                        'context_id': 'host',
-                        'session_id': OBSERVATION_SESSION_ID,
-                        'window_id': payload['window_id'],
-                        'pid': payload['pid'],
-                        'process_started': res.get('process_started'),
-                        'process_time_format': 'windows_filetime_100ns',
-                        'started_at': started_at,
-                        'completed_at': time.time(),
-                        'completed_monotonic': time.monotonic(),
-                        **after,
-                        'coordinate_epoch': hashlib.sha256(json.dumps([after['window_bounds'], after['monitors']], sort_keys=True).encode()).hexdigest(),
-                        'duration_ms': round((time.monotonic() - started_monotonic) * 1000, 2),
-                        'coordinate_system': 'physical_virtual_desktop_pixels',
-                        'source': 'windows_uia_resident',
-                        'screenshot': None,
-                        'screenshot_unavailable_reason': 'Esta ruta observa accesibilidad, no captura imagen.',
-                    }
-                    _remember_observation(res)
-                return res
-        except ValueError:
-            raise
-        except Exception:
-            pass
+            res = get_resident_uia_pool().execute(payload, timeout_s=timeout_sec, cancelled=cancelled)
+        except TimeoutError as exc:
+            raise ValueError('UI Automation excedió el límite; vuelve a observar la ventana.') from exc
+        except (OSError, RuntimeError, ImportError):
+            # Only transport/startup failures can fall back, using the original deadline.
+            if cancelled is not None and cancelled.is_set():
+                raise ValueError('UI Automation cancelada antes de reintentar la lectura.')
+            if time.monotonic() >= deadline:
+                raise ValueError('UI Automation excedió el límite; vuelve a observar la ventana.')
+        else:
+            if not isinstance(res, dict) or res.get('success') is not True:
+                reason = res.get('error') if isinstance(res, dict) else None
+                raise ValueError(str(reason or 'UI Automation no confirmó el resultado.')[:1000])
+            return finish(res, 'windows_uia_resident')
     try:
         process = subprocess.Popen([str(executable), '-NoLogo', '-NoProfile', '-NonInteractive', '-MTA',
                                     '-EncodedCommand', encoded_worker],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0), env=env)
-        timeout_sec = timeout or (15.0 if payload.get('operation') in ('inspect', 'scrape_app', 'read_content') else UIA_TIMEOUT_SECONDS)
-        deadline = time.monotonic() + timeout_sec
         input_bytes = request.encode('utf-8')
         first_communicate = True
         while True:
@@ -716,25 +737,7 @@ def _uia(payload, cancelled=None, timeout=None):
         raise error_type('UI Automation devolvió una respuesta inválida.') from exc
     if not isinstance(response, dict) or response.get('success') is not True:
         raise error_type(str(response.get('error', 'UI Automation no confirmó el resultado.'))[:1000])
-    if observing:
-        after = observe_geometry(payload['window_id'])
-        if any(after[k] != geometry[k] for k in ('window_bounds', 'monitors', 'minimized')):
-            raise ValueError('STALE_OBSERVATION: la ventana o los monitores cambiaron durante la observación.')
-        response['observation'] = {'schema_version': 1, 'observation_id': str(uuid.uuid4()),
-                                   'context_id': 'host', 'session_id': OBSERVATION_SESSION_ID,
-                                   'window_id': payload['window_id'], 'pid': payload['pid'],
-                                   'process_started': response.get('process_started'),
-                                   'process_time_format': 'windows_filetime_100ns',
-                                   'started_at': started_at, 'completed_at': time.time(),
-                                   'completed_monotonic': time.monotonic(),
-                                   **after,
-                                   'coordinate_epoch': hashlib.sha256(json.dumps([after['window_bounds'], after['monitors']], sort_keys=True).encode()).hexdigest(),
-                                   'duration_ms': round((time.monotonic() - started_monotonic) * 1000, 2),
-                                   'coordinate_system': 'physical_virtual_desktop_pixels',
-                                   'source': 'windows_uia', 'screenshot': None,
-                                   'screenshot_unavailable_reason': 'Esta ruta observa accesibilidad, no captura imagen.'}
-        _remember_observation(response)
-    return response
+    return finish(response, 'windows_uia')
 
 
 def _normalize(value):

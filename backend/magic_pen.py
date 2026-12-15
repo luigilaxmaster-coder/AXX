@@ -537,17 +537,30 @@ class MagicPenService:
             return im.convert('RGB')
 
     def capture(self, body):
+        im, source = self.capture_pixels(body.get('monitor'))
+        return self.acquire(im, source)
+
+    def capture_pixels(self, monitor_id, *, crop=None):
+        """Read physical pixels without creating a document during OCR/vision verification."""
+        with self.lock:
+            self._open()
         with physical_dpi_context():
-            source = next((m for m in monitors() if m['id'] == body.get('monitor')), None)
+            source = next((m for m in monitors() if m['id'] == monitor_id), None)
             if not source:
                 raise ValueError('SOURCE_UNAVAILABLE: la pantalla cambió o se desconectó. Selecciónala otra vez.')
             x, y, w, h = (source[k] for k in ('x', 'y', 'width', 'height'))
             if w*h > 34000000:
                 raise ValueError('CAPTURE_UNSUPPORTED: máximo 34 megapíxeles.')
-            im = ImageGrab.grab(bbox=(x, y, x+w, y+h), all_screens=True)
-            if im.size != (w, h) or source not in monitors():
+            if crop is None:
+                crop = (0, 0, w, h)
+            if (not isinstance(crop, tuple) or len(crop) != 4 or any(type(c) is not int for c in crop)
+                    or not 0 <= crop[0] < crop[2] <= w or not 0 <= crop[1] < crop[3] <= h):
+                raise ValueError('Recorte fuera del monitor autorizado.')
+            left, top, right, bottom = crop
+            im = ImageGrab.grab(bbox=(x+left, y+top, x+right, y+bottom), all_screens=True)
+            if im.size != (right-left, bottom-top) or source not in monitors():
                 raise ValueError('SOURCE_UNAVAILABLE: la pantalla cambió durante la captura.')
-        return self.acquire(im, source)
+        return im, source
 
     def acquire(self, im, source, *, image=False):
         with self.lock:

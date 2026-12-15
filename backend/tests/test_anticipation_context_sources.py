@@ -129,6 +129,26 @@ class ContextSourceTests(unittest.TestCase):
             ('plan-one', request_id, 'plan', 'consumed', 2, 1, self.now, self.now, json.dumps(value)))
         self.service.db.commit()
 
+    def test_shadow_never_retains_provider_content_or_leaks_target_across_tasks(self):
+        self.configure(retain=True, provider=True)
+        self.service.configure({'profiles': {'copiloto': {'mode': 'SHADOW'}},
+                                'scopes': [{'task_id': 'source-task', 'profile': 'copiloto'}]})
+        self.advance()
+        status = self.service.status('source-task')
+        self.assertEqual(status['source_runtime'][0]['samples'], 1)
+        for key in ('derived_plans_allowed', 'provider_allowed', 'context_ready'):
+            self.assertFalse(status['source_runtime'][0][key])
+        self.assertNotIn('raw', self.service.source_state['fixture-source'])
+        self.assertEqual(self.service.provider_context_for_task('source-task')['observations'], [])
+        other = self.service.status('another-task')
+        self.assertEqual(other['scopes'], [])
+        self.assertEqual(other['observation_targets'], [])
+        self.assertNotIn('fixture-source', json.dumps(other))
+        self.service.configure({'profiles': {'copiloto': {'mode': 'SUGGEST'}}})
+        self.assertEqual(self.service.provider_context_for_task('source-task')['observations'], [])
+        self.advance()
+        self.assertEqual(len(self.service.provider_context_for_task('source-task')['observations']), 1)
+
     def test_dispatch_projection_uses_receipts_instead_of_attempt_counts(self):
         self.configure(retain=True, provider=True); self.service.tick()
         ref = self.service.provider_context_for_task('source-task')['refs'][0]

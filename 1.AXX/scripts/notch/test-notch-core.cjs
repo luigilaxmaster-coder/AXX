@@ -294,6 +294,21 @@ const {
   assert.equal(chat.progress.kind, 'indeterminate');
 }
 
+{
+  const activity = {runId:'actpc-01', conversationId:'active', gestures:2, revision:3, stopping:false,
+    instruction:'private-instruction', label:'private-window', updatedAt:123};
+  const app = {acts:{computerActivity:activity}, chatWorkspace:{active:{id:'active'}}};
+  const rows = () => projMod.collectAgentProjections(app, 456);
+  assert.equal(rows().length, 1);
+  assert.equal(rows()[0].privacy, 'private');
+  assert.match(rows()[0].subtitle, /2 gestos/);
+  assert.doesNotMatch(JSON.stringify(rows()), /private-/);
+  activity.stopping = true;
+  assert.equal(rows()[0].status, 'pending');
+  app.chatWorkspace.active.id = 'other';
+  assert.deepEqual(rows(), []);
+}
+
 console.log('PASS: notch-state (500 cycles + interruptions + epochs), zero-tendril guard, 864x identity matrix, C0/C1 motion retargeting, layout bounds, and honest projections');
 
 // A paused local track remains controllable and seeking stays available.

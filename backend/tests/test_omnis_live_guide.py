@@ -1,5 +1,6 @@
 """Guide progression and geometry fixtures, not native overlay acceptance."""
 import copy
+import threading
 from types import SimpleNamespace
 import unittest
 from backend.agents.live_guide import LiveGuide
@@ -69,6 +70,37 @@ class LiveGuideTests(unittest.TestCase):
     def test_expired_geometry_hidden(self):
         self.current['age_ms'] = 2001
         self.assertIsNone(self.tick()['bounds'])
+
+    def test_stale_or_background_change_cannot_confirm_step(self):
+        self.tick()
+        self.raw['controls'][1]['name'] = 'Confirmado'
+        self.new_scene()
+        self.current['age_ms'] = 2001
+        self.assertEqual(self.tick()['verified_step_ids'], [])
+        self.new_scene()
+        self.current['window']['foreground'] = False
+        self.assertEqual(self.tick()['verified_step_ids'], [])
+
+    def test_stop_does_not_wait_for_a_capture_and_discards_late_geometry(self):
+        entered, release = threading.Event(), threading.Event()
+        def capture(*args, **kwargs):
+            entered.set()
+            release.wait(5)
+            return copy.deepcopy(self.current)
+        self.guide.sentinel.scene = capture
+        result = []
+        worker = threading.Thread(target=lambda: result.append(self.tick()))
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(2))
+            done = threading.Event()
+            stopper = threading.Thread(target=lambda: (self.guide.stop('chat', self.gid), done.set()))
+            stopper.start()
+            self.assertTrue(done.wait(.5))
+        finally:
+            release.set()
+            worker.join(3)
+        self.assertEqual(result, [{'state': 'STOPPED', 'bounds': None}])
 
     def test_invalidated_read_keeps_session_but_revoked_context_retires_it(self):
         self.tick(); reader = self.guide.sentinel.scene
