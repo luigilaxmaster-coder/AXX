@@ -662,6 +662,33 @@ class EvolutionHTTP:
                 'active_computer_runs': active_runs,
             })
             return True
+        if path in ('/axx-api/agents/v1/omega/runs', '/axx-api/agents/v1/omega/status'):
+            runs_dir = Path(__file__).resolve().parents[2] / 'build' / 'omega' / 'runs'
+            items = []
+            if runs_dir.is_dir():
+                for child in sorted(runs_dir.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)[:20]:
+                    if not child.is_dir():
+                        continue
+                    manifest_f = child / 'manifest.json'
+                    acc_f = child / 'acceptance.json'
+                    report_f = child / 'REPORT.html'
+                    info = {'run_id': child.name, 'path': str(child), 'report_html': str(report_f) if report_f.is_file() else None}
+                    if manifest_f.is_file():
+                        try:
+                            m = json.loads(manifest_f.read_text(encoding='utf-8'))
+                            info.update(profile=m.get('profile'), version=m.get('version'), commit=m.get('commit'),
+                                        started_utc=m.get('started_utc'), finished_utc=m.get('finished_utc'))
+                        except Exception:
+                            pass
+                    if acc_f.is_file():
+                        try:
+                            a = json.loads(acc_f.read_text(encoding='utf-8'))
+                            info['summary'] = a.get('summary')
+                        except Exception:
+                            pass
+                    items.append(info)
+            self.handler._send_json(200, {'runs': items, 'latest': items[0] if items else None})
+            return True
         if path == '/axx-api/agents/v1/routines/preview':
             spec = query.get('schedule_spec', [''])[0]
             self.handler._send_json(200, {'schedule_spec': spec, 'next_runs_ms': self.rt.routines.preview_schedule(spec)})
@@ -1909,10 +1936,20 @@ class EvolutionHTTP:
             )
             self.handler._send_json(200, {'results': results, 'agent_id': body['agent_id']})
             return True
-        if path == '/axx-api/agents/v1/profiles/syndicate':
-            from .syndicate import compose, provision
+        if path in ('/axx-api/agents/v1/profiles/syndicate', '/axx-api/agents/v1/syndicate/authorize'):
+            from .syndicate import authorize_operational_syndicate, compose, provision
             if body == {'operation':'provision'}:
                 result = provision(self.rt.registry, getattr(self.rt.inference_adapter,'config',{}) or {})
+            elif isinstance(body, dict) and (body.get('operation') == 'authorize_operational' or path == '/axx-api/agents/v1/syndicate/authorize'):
+                ws_root = body.get('workspace_root')
+                if not isinstance(ws_root, str) or not ws_root.strip():
+                    raise ValueError('workspace_root explícito requerido para autorizar SYNDICATE.')
+                result = authorize_operational_syndicate(
+                    self.rt.registry,
+                    getattr(self.rt.inference_adapter, 'config', {}) or {},
+                    ws_root.strip(),
+                    allow_escalation=bool(body.get('allow_escalation', True)),
+                )
             elif set(body) == {'instruction','conversation_id'}:
                 result = compose(self.rt,body['instruction'],body['conversation_id'])
             else:

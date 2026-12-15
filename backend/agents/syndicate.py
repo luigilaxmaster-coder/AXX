@@ -8,7 +8,17 @@ import unicodedata
 from pathlib import Path
 
 from .profiles import CANONICAL_AXX_FORMS, AgentProfileValidationError, ID_RE
-from .syndicate_catalog import PACKS, ROUTINES, TEAMS
+from .syndicate_catalog import (
+    AVOID_UNIVERSAL_MODELS,
+    CLOUD_PREFERRED_MODELS,
+    LOCAL_PREFERRED_MODELS,
+    OPERATIONAL_SPECS,
+    PACKS,
+    ROUTINES,
+    TEAM_COLLABORATION_MODES,
+    TEAMS,
+    build_team_graph,
+)
 
 CHECKS = {
     'ATLAS':'Ordena hitos por dependencia. Señala responsable, plazo y bloqueos de cada entrega.',
@@ -36,22 +46,55 @@ def agent_id(name):
     return 'syndicate-' + name.lower()
 
 
-def _models(config):
+def _models(config, *, cloud_catalog: list[str] | tuple[str, ...] | None = None):
+    catalog_set = set(cloud_catalog) if cloud_catalog else set()
     for p in config.get('providers', []):
         ref = p.get('name') or ''
-        if not p.get('enabled') or p.get('candidate_only') or not ID_RE.fullmatch(ref) or not p.get('model'):
+        if not p.get('enabled') or p.get('candidate_only') or not ID_RE.fullmatch(ref):
             continue
-        if p.get('kind') == 'ollama_cloud' or p.get('kind') == 'ollama' or ref == 'ollama-local':
-            yield ref, p['model']
+        kind = p.get('kind')
+        if kind == 'ollama_cloud':
+            # Prefer explicit catalog / supported_models if discovered, plus configured model.
+            listed = list(p.get('models') or p.get('supported_models') or [])
+            if catalog_set:
+                listed.extend(sorted(catalog_set))
+            if p.get('model'):
+                listed.append(p['model'])
+            seen = set()
+            for m in listed:
+                if m and m not in seen:
+                    seen.add(m)
+                    yield ref, m, 'ollama_cloud'
+        elif (kind == 'ollama' or ref == 'ollama-local') and p.get('model'):
+            yield ref, p['model'], 'ollama'
+
+
+def _select_model_for_specialist(name, candidates):
+    """Select the best available authorized model, prioritizing verified cloud specialist models."""
+    if not candidates:
+        return ('ollama-local', PACKS[name]['primary'])
+    pack = PACKS[name]
+    ranking = [pack['primary'], pack['secondary'], *CLOUD_PREFERRED_MODELS, *LOCAL_PREFERRED_MODELS]
+
+    def rank(triple):
+        _ref, model, kind = triple
+        cloud_pri = 0 if kind == 'ollama_cloud' else 1
+        if model in ranking:
+            return (cloud_pri, 0, ranking.index(model))
+        if model in AVOID_UNIVERSAL_MODELS:
+            return (cloud_pri, 2, 0)
+        return (cloud_pri, 1, 0)
+
+    ordered = sorted(candidates, key=rank)
+    ref, model, _kind = ordered[0]
+    return ref, model
 
 
 def profile(name, config):
     index = list(PACKS).index(name)
     pack = PACKS[name]
     candidates = list(_models(config))
-    ranking = [pack['primary'],pack['secondary']]
-    candidates.sort(key=lambda pair:ranking.index(pair[1]) if pair[1] in ranking else 2)
-    ref, model = candidates[0] if candidates else ('ollama-local', pack['primary'])
+    ref, model = _select_model_for_specialist(name, candidates)
     return dict(schema_version='1.0', revision=1, agent_id=agent_id(name), name=name,
                 role=pack['role'], description=pack['skills'], enabled=bool(candidates),
                 instructions=f"{CHECKS[name]} Entrega {pack['deliver']}. Verifica efectos con evidencia. "
@@ -63,6 +106,137 @@ def profile(name, config):
                 permissions=dict(tool_grant_refs=[],delegation_enabled=False),
                 collaboration=dict(mention=name),
                 limits=dict(max_concurrent_jobs=1,max_retries=0,max_cost_usd=.25))
+
+
+def authorize_operational_syndicate(
+    registry,
+    config,
+    workspace_root: str | Path,
+    *,
+    owner_actor: str = 'owner',
+    allow_escalation: bool = True,
+    cloud_catalog: list[str] | tuple[str, ...] | None = None,
+) -> dict:
+    """Configure the 12 Syndicate Acts and 10 teams for operational work within one scoped workspace.
+
+    Preserves all personal non-`syndicate-*` Acts untouched, never grants global filesystem
+    access, prioritizes verified Ollama Cloud specialist models when available, and uses owner-explicit scoped grants via AgentRegistry.
+    """
+    ws_path = Path(workspace_root).resolve()
+    ws_str = str(ws_path)
+    provision(registry, config)
+    candidates = list(_models(config, cloud_catalog=cloud_catalog))
+    fallback_mode = 'authorized_profiles' if (allow_escalation or len(candidates) > 1) else 'none'
+    configured_acts = []
+    grants_created = []
+    with registry.lock:
+        for name in PACKS:
+            aid = agent_id(name)
+            current = registry.get_profile(aid)
+            if identity(current.get('name')) != identity(name):
+                continue
+            spec = OPERATIONAL_SPECS[name]
+            ref, model = _select_model_for_specialist(name, candidates)
+            existing_grants = {g['grant_id']: g for g in registry.list_permissions(aid)}
+            grant_refs = []
+            for idx, grant_spec in enumerate(spec['tool_grants']):
+                scope_kind = grant_spec['resource_scope']
+                if scope_kind == 'workspace':
+                    pattern = ws_str.rstrip('\\/') + '\\*' if '\\' in ws_str else ws_str.rstrip('/') + '/*'
+                else:
+                    pattern = str(scope_kind)
+                grant_id = f'syndicate-{name.lower()}-{idx + 1}'
+                registry.grant_permission(
+                    grant_id=grant_id,
+                    agent_id=aid,
+                    tool_id=grant_spec['tool_id'],
+                    resource_pattern=pattern,
+                    operation_kinds=list(grant_spec['operation_kinds']),
+                    approval_mode=grant_spec['approval_mode'],
+                    granted_by=owner_actor,
+                )
+                grant_refs.append(grant_id)
+                if grant_id not in existing_grants or existing_grants[grant_id]['resource_pattern'] != pattern:
+                    grants_created.append(grant_id)
+            patch = {
+                'enabled': True if candidates else current.get('enabled', False),
+                'intelligence': {
+                    'route': 'manual',
+                    'fallback': fallback_mode,
+                    'provider_profile_ref': ref,
+                    'model_id': model,
+                },
+                'workspace': {
+                    'runtime': spec['runtime'],
+                    'foreground_policy': spec['foreground_policy'],
+                    'allowed_roots': [ws_str],
+                },
+                'memory_scope': spec['memory_scope'],
+                'permissions': {
+                    'tool_grant_refs': grant_refs,
+                    'delegation_enabled': bool(spec['delegation_enabled']),
+                    'max_delegate_depth': int(spec['max_delegate_depth']) if spec['delegation_enabled'] else 0,
+                },
+                'personality': {
+                    **(current.get('personality') or {}),
+                    'quality_criteria': spec['quality_criteria'],
+                },
+                'limits': {
+                    **(current.get('limits') or {}),
+                    'max_concurrent_jobs': 1,
+                    'max_retries': 1 if name in ('FORGE', 'OPERATOR', 'FLOW') else 0,
+                    'max_cost_usd': float(spec['max_cost_usd']),
+                },
+            }
+            registry.update_profile(aid, patch, expected_revision=int(current['revision']))
+            configured_acts.append({'agent_id': aid, 'model': model, 'provider': ref, 'grants': grant_refs})
+
+        configured_teams = []
+        teams_by_title = {identity(t.get('title')): t for t in registry.list_teams(include_disabled=True)}
+        for title, names in TEAMS.items():
+            team = teams_by_title.get(identity(title))
+            if not team or team.get('disabled'):
+                continue
+            graph = build_team_graph(title, names)
+            collab_mode = TEAM_COLLABORATION_MODES.get(title, 'parallel')
+            council = title == 'AXX Command Council'
+            members = [
+                {
+                    'agent_id': agent_id(n),
+                    'role': 'lead' if not council and i == 0 else ('reviewer' if n == 'SENTINEL' else 'member'),
+                }
+                for i, n in enumerate(names)
+            ]
+            updated_team = registry.update_team(
+                team_id=team['team_id'],
+                expected_revision=int(team['revision']),
+                title=team['title'],
+                members=members,
+                purpose=team.get('purpose') or '',
+                coordinator_agent_id=team.get('coordinator_agent_id'),
+                budget_usd=float(team.get('budget_usd', 0.5)),
+                max_concurrency=3 if title in ('Architectural Atelier', 'AXX Command Council', 'Genesis Engineering') else 2,
+                delegation_rules=f'collaboration_mode={collab_mode};scoped_workspace_only=true',
+                shared_memory_policy=team.get('shared_memory_policy') or 'explicit_shared',
+                workspace_scope=ws_str,
+                review_criteria=team.get('review_criteria') or '',
+                graph=graph,
+            )
+            configured_teams.append({
+                'team_id': updated_team['team_id'],
+                'title': updated_team['title'],
+                'mode': collab_mode,
+                'nodes': len(graph['nodes']),
+                'edges': len(graph['edges']),
+            })
+    return {
+        'workspace_root': ws_str,
+        'acts_configured': len(configured_acts),
+        'teams_configured': len(configured_teams),
+        'grants_updated': len(grants_created),
+        'acts': configured_acts,
+        'teams': configured_teams,
+    }
 
 
 def create_team(registry, title, names, *, template=False):
@@ -119,7 +293,7 @@ def refresh_bindings(registry, config):
     available = list(_models(config))
     if not available:
         return {'updated': [], 'skipped': []}
-    available_set = set(available)
+    available_pairs = {(ref, model) for ref, model, _kind in available}
     updated, skipped = [], []
     with registry.lock:
         for p in registry.list_profiles(include_disabled=True):
@@ -134,12 +308,9 @@ def refresh_bindings(registry, config):
             if p.get('revision', 1) != 1:
                 skipped.append(aid)
                 continue
-            if p.get('enabled') and current_pair in available_set:
+            if p.get('enabled') and current_pair in available_pairs:
                 continue
-            pack = PACKS[name]
-            ranking = [pack['primary'], pack['secondary']]
-            candidates = sorted(available, key=lambda pair: ranking.index(pair[1]) if pair[1] in ranking else 2)
-            ref, model = candidates[0]
+            ref, model = _select_model_for_specialist(name, available)
             registry.update_profile(
                 aid,
                 {

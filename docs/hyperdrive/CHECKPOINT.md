@@ -1,8 +1,8 @@
 # AXX HYPERDRIVE Convergence Checkpoint
 
 - Branch: `codex/axx-hyperdrive`
-- Base release preserved: `0.25.0` (`c2bfed101719b84c2fdea3753b54a6ed79a45bc6`)
-- Current candidate base commit: `72bf1f721bb2e3629e1804e62a9ab742611d10d7`
+- Base releases preserved: `0.25.0` (`c2bfed101719b84c2fdea3753b54a6ed79a45bc6`), `0.26.0` (`b63f1d7`)
+- Candidate target: `0.27.0` (SYNDICATE Cloud Edition + Intelligent Routine Composer + PROJECT OMEGA Acceptance Suite)
 - Reference host hardware (measured): `Intel64 Family 6 Model 154 Stepping 4` (i7-1255U, 12 logical CPUs, 16 GB RAM, Intel Iris Xe Graphics; no dedicated NVIDIA GPU)
 
 ## Gate Commits
@@ -40,3 +40,13 @@
 - **Hardware & Scope Notes**:
   - Dedicated RTX 4060 Ti (8 GB) GPU/VRAM tests were not executed on this laptop host (i7-1255U / Iris Xe).
   - Android APK build and physical device acceptance remain independent.
+
+## 0.27.0 Candidate — SYNDICATE Cloud Edition + PROJECT OMEGA
+
+- **Ollama Cloud Vault Recovery**: Verified valid key `AXX_API_72B24B6857FDD7EEDD8728D3` (`HTTP 200` on `https://ollama.com/v1/chat/completions`, 28 catalog models, SSE streaming `mimo-v2.6-flash`, tool calling `minimax-m3.1-flash`, vision `glm-5.3-flash`). Expired key `axxx3` returns `401` and triggers single-probe circuit breaker.
+- **SYNDICATE Operational Cloud Catalog**: `syndicate_catalog.py` & `syndicate.py` mapped 12 Acts + AXX coordinator to live Ollama Cloud IDs, added `authorize_operational_syndicate`, `build_team_graph`, and `/axx-api/agents/v1/syndicate/authorize` + `/axx-api/agents/v1/omega/{runs,status}`.
+- **Intelligent Routine Composer**: `routine_composer.py` added `compile_routine_spec_intelligent`, `check_file_trigger_and_dispatch` with SQLite `routine_file_triggers` SHA-256 deduplication and restart recovery.
+- **PROJECT OMEGA Verification**:
+  - Targeted unittest suite (`test_syndicate`, `test_syndicate_operational`, `test_hyperdrive_g7_routines`, `test_routine_composer_intelligent`, `test_omega_pipeline`): `15 tests OK` (0 failures).
+  - `OMEGA QUICK` (`omega-quick-20261215-195232-ddd8ea`): `26 PASS, 0 FAIL, 0 BLOCKED, 1 NOT_VERIFIED` (`OMEGA-10` deferred to `profile=live`); decodable `full-recording.mp4` (`9.0 s`, `3,928,600` bytes) + `highlight.mp4` (`4,201,315` bytes) + 45 SHA-256 checksums. Fixed `recorder.snap()` tuple unpacking before `0.27.0` build & `OMEGA LIVE`.
+
