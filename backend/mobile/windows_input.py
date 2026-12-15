@@ -170,11 +170,18 @@ class WindowsInput:
         if 'error' in item:raise ValueError(item['error'])
         return item.get('result')
 
+    def _takeover(self):
+        tracker = getattr(self, 'takeover', None)
+        if tracker is None:
+            tracker = TakeoverTracker('standard')
+            self.takeover = tracker
+        return tracker
+
     def status(self):
         with self.snapshot_lock:return dict(self.snapshot)
     def set_takeover_mode(self,mode):return self._call('takeover_mode',mode)
     def last_cancel_metrics(self):
-        with self.snapshot_lock:return {'reason':self.reason,'cancelled_at_monotonic':self.cancelled_at_monotonic,'cancel_latency_ms':self.cancel_latency_ms,'takeover_mode':self.takeover.mode}
+        with self.snapshot_lock:return {'reason':self.reason,'cancelled_at_monotonic':getattr(self,'cancelled_at_monotonic',0.0),'cancel_latency_ms':getattr(self,'cancel_latency_ms',0.0),'takeover_mode':self._takeover().mode}
     def grant(self,lease,ttl,source='remote'):return self._call('grant',lease,ttl,source)
     def focus(self,lease,window_id,pid):return self._call('focus',lease,window_id,pid)
     def move_absolute(self,lease,x,y):return self._call('move_absolute',lease,x,y)
@@ -251,15 +258,16 @@ class WindowsInput:
             self.material_at=now;self.reduced=body['reduced'] or not animation.value;self.size=body['size'];self.intensity=body['intensity'];self.glow=body['glow'];return
         if operation=='cancel':self._cancel(args[0]);return
         if operation=='takeover_mode':
-            limit=self.takeover.set_mode(args[0])
-            return {'mode':self.takeover.mode,'threshold_px':limit}
+            takeover=self._takeover()
+            limit=takeover.set_mode(args[0])
+            return {'mode':takeover.mode,'threshold_px':limit}
         if operation=='grant':
             if self.active:raise ValueError('Ya existe control nativo')
             # Phone control may cache appearance; desktop automation still needs its live heartbeat.
             if self.table is None:raise ValueError('Abre Axx en la PC para sincronizar su indicador')
             if args[2]!='remote' and now-self.material_at>5:raise ValueError('Abre Axx en la PC para sincronizar su indicador')
             if any(self.user.GetAsyncKeyState(k)<0 for k in (1,2,4,0x10,0x11,0x12,0x5b,0x5c)):raise ValueError('Suelta los botones y modificadores físicos antes de conceder control')
-            self.takeover.task_started(now)
+            self._takeover().task_started(now)
             self._set_hooks(True)
             self.abort.clear();self.abort_reason='expired_or_revoked';self.lease=args[0];self.deadline=now+args[1];self.active=True;self.source=args[2];self.reason='granted';self.granted_at=now;self.release_at=0;return
         self._check(args[0])
@@ -367,7 +375,7 @@ class WindowsInput:
 
     def _publish(self):
         point=W.POINT();self.user.GetCursorPos(C.byref(point))
-        with self.snapshot_lock:self.snapshot={'active':self.active,'source':getattr(self,'source','remote') if self.active else 'physical','reason':self.reason,'keys':sorted(self.held_keys),'buttons':sorted(self.held_buttons),'cursor':{'x':point.x,'y':point.y},'overlay_visible':bool(self.active or self.release_at),'material_key':self.material_key,'monitors':self.monitors,'takeover_mode':self.takeover.mode,'cancel_latency_ms':self.cancel_latency_ms}
+        with self.snapshot_lock:self.snapshot={'active':self.active,'source':getattr(self,'source','remote') if self.active else 'physical','reason':self.reason,'keys':sorted(self.held_keys),'buttons':sorted(self.held_buttons),'cursor':{'x':point.x,'y':point.y},'overlay_visible':bool(self.active or self.release_at),'material_key':self.material_key,'monitors':self.monitors,'takeover_mode':self._takeover().mode,'cancel_latency_ms':getattr(self,'cancel_latency_ms',0.0)}
 
     def _run(self):
         try:
@@ -386,7 +394,7 @@ class WindowsInput:
                     event=C.cast(lparam,C.POINTER(MouseHook)).contents
                     if event.extra!=MARKER:
                         if wparam==0x200:
-                            if self.takeover.moved(event.point.x,event.point.y,time.monotonic()):
+                            if self._takeover().moved(event.point.x,event.point.y,time.monotonic()):
                                 self._cancel('local_mouse_move')
                         else:
                             physical={0x201:'left',0x204:'right',0x207:'middle'}.get(wparam)

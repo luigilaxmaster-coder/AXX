@@ -58,6 +58,7 @@ from backend.agents.profiles import validate_agent_profile
 from backend.agents.recovery import MultiAgentRecoveryService
 from backend.agents.registry import AgentNotFoundError, AgentRegistry
 from backend.agents.resource_governor import ResourceGovernor
+from backend.agents.hyperdrive_session import HyperdriveSession
 from backend.agents.routines import AutonomousRoutineService
 from backend.agents.superpowers import IndependentVerifierService
 from backend.agents.task_graph import TaskGraphEngine, TaskGraphError, TERMINAL_TASK_STATES
@@ -194,6 +195,7 @@ class EvolutionHttpRuntime:
         if self.magic_pen is not None:
             self.magic_pen.live_guide = self.live_guide
         self.governor = ResourceGovernor(self.db_path)
+        self.hyperdrive = HyperdriveSession(event_hub=self.event_hub)
         self.leases = ResourceLeaseManager(self.db_path)
         self.focus_guard = AttentionGuardian(self.leases)
         context_enabled = lambda: self.flags.is_enabled('omnis_core_v1')
@@ -354,6 +356,7 @@ class EvolutionHttpRuntime:
                 'omnis_overseer_v1': self.flags.is_enabled('omnis_overseer_v1'),
                 'omnis_continuity_v1': self.flags.is_enabled('omnis_continuity_v1'),
             },
+            'hyperdrive': self.hyperdrive.status_payload(),
         }
 
     def _dispatch_routine(self, routine: dict[str, Any], run_id: str) -> dict[str, Any]:
@@ -643,8 +646,20 @@ class EvolutionHTTP:
             self.handler._send_json(200, {
                 'routine_presets': [{'title':title,'owner':owner} for title,owner in zip(ROUTINES,OWNERS)],
                 'profile': self.rt.governor.profile_name,
+                'hardware_profile': self.rt.governor.hardware_profile,
                 'telemetry': dict(self.rt.governor.telemetry),
                 'active_by_act': self.rt.acts.active_counts(),
+                'hyperdrive': self.rt.hyperdrive.status_payload(),
+            })
+            return True
+        if path == '/axx-api/agents/v1/hyperdrive/status':
+            runner = getattr(self.rt, 'act_computer', None)
+            active_runs = sum(1 for r in runner.runs.values() if r.get('state') == 'running') if runner else 0
+            self.handler._send_json(200, {
+                **self.rt.hyperdrive.status_payload(),
+                'governor_profile': self.rt.governor.profile_name,
+                'hardware_profile': self.rt.governor.hardware_profile,
+                'active_computer_runs': active_runs,
             })
             return True
         if path == '/axx-api/agents/v1/routines/preview':
@@ -2201,6 +2216,23 @@ class EvolutionHTTP:
                 self.rt.governor.update_host_telemetry(**body['telemetry'])
             decision = self.rt.governor.evaluate_job_admission(body['job_class'])
             self.handler._send_json(200, decision)
+            return True
+        if path == '/axx-api/agents/v1/hyperdrive/interrupt':
+            reason = str(body.get('reason') or 'escape')
+            if reason not in ('escape', 'mouse', 'typing', 'voice_barge_in'):
+                self.handler._send_json(400, {'error': {'code': 'INVALID_INPUT', 'message': 'Motivo de interrupción inválido.'}})
+                return True
+            receipt = self.rt.hyperdrive.halt(reason)
+            cancelled = self.rt.interrupt_active_runs()
+            self.handler._send_json(200, {**self.rt.hyperdrive.status_payload(), 'receipt': receipt, 'cancelled_runs': cancelled})
+            return True
+        if path == '/axx-api/agents/v1/hyperdrive/correct':
+            instruction = str(body.get('instruction') or '').strip()
+            if not instruction:
+                self.handler._send_json(400, {'error': {'code': 'INVALID_INPUT', 'message': 'Indica la instrucción corregida.'}})
+                return True
+            corr = self.rt.hyperdrive.barge_in_correction(instruction)
+            self.handler._send_json(200, {**self.rt.hyperdrive.status_payload(), 'correction': corr})
             return True
         if path == '/axx-api/agents/v1/governor/budget':
             budget_res = self.rt.governor.record_usage_and_check_budget(

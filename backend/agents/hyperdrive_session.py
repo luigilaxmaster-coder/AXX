@@ -29,6 +29,21 @@ RUNTIME_STATES = (
 )
 RUNTIME_STATE_SET = frozenset(RUNTIME_STATES)
 
+RUNTIME_STATE_LABELS_ES = {
+    'idle': 'En espera',
+    'listening': 'Escuchando',
+    'observing': 'Observando',
+    'interpreting': 'Interpretando',
+    'executing': 'Ejecutando',
+    'verifying': 'Verificando',
+    'waiting_app': 'Esperando aplicación',
+    'escalating_model': 'Escalando modelo',
+    'awaiting_permission': 'Requiriendo permiso',
+    'paused': 'Pausado',
+    'recovering': 'Recuperando',
+    'completed': 'Completado',
+}
+
 HALT_REASONS = {
     'escape': {
         'message': 'El usuario presionó Escape para detener la operación.',
@@ -293,3 +308,16 @@ class HyperdriveSession:
             if prior_state in ('executing', 'waiting_app', 'escalating_model'):
                 self.transition('paused', detail={'reason': 'reconnected_requires_recheck'}, now=now)
             return self.snapshot()
+
+    def status_payload(self) -> dict[str, Any]:
+        with self.lock:
+            return {
+                'session_id': self.session_id,
+                'state': self.state,
+                'label_es': RUNTIME_STATE_LABELS_ES.get(self.state, self.state),
+                'goal': self.goal,
+                'pending_calls': len(self._pending_calls),
+                'corrections_count': len(self.corrections),
+                'halt_reason': self.halt_controller.reason,
+                'reconnect_count': self.reconnect_count,
+            }

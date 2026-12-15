@@ -391,9 +391,49 @@
       actions:[{capabilityId:'chat.open',label:'Abrir chat',available:true,requiresApproval:false}]};
   }
 
+  const HYPERDRIVE_STATE_LABELS = {
+    idle: 'En espera',
+    listening: 'Escuchando',
+    observing: 'Observando',
+    interpreting: 'Interpretando',
+    executing: 'Ejecutando',
+    verifying: 'Verificando',
+    waiting_app: 'Esperando aplicación',
+    escalating_model: 'Escalando modelo',
+    awaiting_permission: 'Requiriendo permiso',
+    paused: 'Pausado',
+    recovering: 'Recuperando',
+    completed: 'Completado'
+  };
+
+  function collectHyperdriveProjection(Axx, now) {
+    const hd = Axx?.hyperdrive?.snapshot?.();
+    if (!hd || !hd.state || hd.state === 'idle') return null;
+    const label = hd.label_es || HYPERDRIVE_STATE_LABELS[hd.state] || hd.state;
+    const active = ['listening', 'observing', 'interpreting', 'executing', 'verifying', 'waiting_app', 'escalating_model', 'recovering'].includes(hd.state);
+    return {
+      id: 'hyperdrive:' + (hd.session_id || 'runtime'),
+      sessionId: hd.session_id || 'runtime',
+      source: 'hyperdrive',
+      sourceEpoch: 'backend',
+      revision: (Number(hd.corrections_count) || 0) + 1,
+      status: hd.state === 'awaiting_permission' ? 'awaiting_user' : hd.state === 'paused' ? 'pending' : active ? 'running' : 'completed',
+      kind: 'agent',
+      supportedLevels: ['L1', 'L2', 'L3', 'L4'],
+      title: 'HYPERDRIVE · ' + label,
+      subtitle: hd.goal ? String(hd.goal).slice(0, 120) : label,
+      privacy: 'private',
+      updatedAt: now,
+      actions: [
+        { capabilityId: 'hyperdrive.interrupt', label: 'Pausar', available: active, requiresApproval: false }
+      ]
+    };
+  }
+
   function collectAllProjections(Axx, now = Date.now()) {
     const items = [
       collectApprovalProjection(Axx, now),
+      collectHyperdriveProjection(Axx, now),
       ...collectAgentProjections(Axx, now),
       collectTimerProjection(Axx, now),
       collectVoiceProjection(Axx, now),
@@ -415,6 +455,8 @@
   }
 
   return {
+    HYPERDRIVE_STATE_LABELS,
+    collectHyperdriveProjection,
     collectSentinelProjection,
     formatRemaining,
     formatSeconds,
