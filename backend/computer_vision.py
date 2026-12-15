@@ -154,7 +154,18 @@ def capture(grant, identity, event, *, overview=False, hidden=(), captured=None)
             ImageDraw.Draw(im).rectangle((box['x']-x,box['y']-y,box['x']+box['width']-x,box['y']+box['height']-y),fill='black')
         im.thumbnail((1280,1280),Image.Resampling.LANCZOS);buffer=io.BytesIO();im.convert('RGB').save(buffer,format='JPEG',quality=80);jpeg=buffer.getvalue()
     else:
-        if captured is None: captured=uia.capture_window(grant['window_id'],grant['pid'],grant['birth'],cancelled=event)
+        if captured is None:
+            try:
+                from .actions.native_capture import capture_window_fast
+                captured = capture_window_fast(
+                    grant['window_id'], grant['pid'], grant['birth'], expected_bounds=bounds, cancelled=event
+                )
+            except Exception as exc:
+                if event.is_set():
+                    raise ValueError('Captura cancelada.') from exc
+                captured = uia.capture_window(grant['window_id'], grant['pid'], grant['birth'], cancelled=event)
+                if isinstance(captured, dict):
+                    captured.setdefault('capture_engine', 'uia_worker_fallback')
         if (not isinstance(captured, dict)
                 or type(captured.get('window_id')) is not int
                 or type(captured.get('pid')) is not int
@@ -172,7 +183,8 @@ def capture(grant, identity, event, *, overview=False, hidden=(), captured=None)
         frame.load();width,height=frame.size
         if frame.convert('L').getextrema()==(0,0):raise ValueError('La captura está negra; no se enviará como una pantalla observable.')
     if len(jpeg)>350000 or max(width,height)>1280:raise ValueError('La captura excede el límite de envío; enfoca una aplicación.')
-    return {'jpeg':jpeg,'width':width,'height':height,'image_bounds':bounds,'hash':hashlib.sha256(jpeg).hexdigest(),'at':time.monotonic()}
+    return {'jpeg':jpeg,'width':width,'height':height,'image_bounds':bounds,'hash':hashlib.sha256(jpeg).hexdigest(),'at':time.monotonic(),
+            'capture_engine': 'desktop_overview' if overview else (captured.get('capture_engine') or 'uia_worker')}
 
 
 def button_role(row):

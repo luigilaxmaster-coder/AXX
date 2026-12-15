@@ -22,6 +22,12 @@ from typing import Any
 from backend.commands import TERMINAL
 from backend.computer_use import predicate
 from backend.actions.command_language import observable_clicks
+from backend.actions.verification_engine import (
+    VERDICT_CONFIRMED,
+    VERDICT_CONTRADICTED,
+    VERDICT_UNCERTAIN,
+    VerificationEngine,
+)
 from backend.computer_vision import unique_button
 
 ACTIONS = ('click', 'double_click', 'right_click', 'scroll', 'hotkey', 'type_text', 'move')
@@ -218,6 +224,14 @@ class ActComputerRunner:
                             error=(result.get('error') or {}).get('message') if isinstance(result.get('error'), dict) else result.get('error'))
                 if step['state'] == 'succeeded' and result.get('postconditions_passed') is not True:
                     step.update(state='unknown', error='Falta la comprobación posterior.')
+                step['verification_verdict'] = VerificationEngine.verify(
+                    uia_check=lambda: (
+                        VERDICT_CONFIRMED if step['state'] == 'succeeded' and step.get('verification') == 'computer_expected_control'
+                        else VERDICT_CONTRADICTED if step['state'] == 'failed'
+                        else VERDICT_UNCERTAIN,
+                        step.get('verification') or step['state'] or 'unknown',
+                    ),
+                )
                 run['steps'].append(step)
                 receipt = {key: step[key] for key in ('step', 'operation_id', 'elapsed_ms', 'action', 'dispatched')}
                 if step['dispatched']:

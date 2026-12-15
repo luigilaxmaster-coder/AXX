@@ -16,6 +16,9 @@ use tauri::{AppHandle, Emitter, Manager, State};
 mod resident;
 mod system_media;
 mod capture;
+#[cfg(windows)]
+#[allow(dead_code)]
+mod native_capture;
 mod magic_pen;
 mod realtime_chat;
 mod dictation;
