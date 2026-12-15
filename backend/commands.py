@@ -22,7 +22,8 @@ import unicodedata
 import uuid
 
 from .actions.desktop import APPS, ENGINES, resolve_desktop, validate_inputs as validate_desktop_inputs
-from .actions.command_language import command_text, command_sequence, voice_suggestion
+from .actions.command_language import LocalFollowUpState, command_text, command_sequence, voice_suggestion
+from .actions.fast_path import resolve_fast_path
 from .actions.executor import ActionExecutionError
 from .actions.execution_contract import delivery_policy, resolve_mode
 from .actions.computer_tools import ADAPTERS as COMPUTER_ADAPTERS
@@ -131,6 +132,12 @@ ADAPTERS = {
         'description': 'Mueve el cursor a un punto físico explícito de una pantalla activa, sin hacer clic; comprueba la posición final.',
         'aliases': [], 'parameters': {'x': {'type': 'integer', 'required': True, 'minimum': -32768, 'maximum': 32767},
                                     'y': {'type': 'integer', 'required': True, 'minimum': -32768, 'maximum': 32767}}},
+    'axx.desktop.media_key': {
+        'title': 'Controlar volumen o reproducción multimedia', 'tool': 'desktop_media_key', 'risk': 'local_state', 'requires_approval': False,
+        'description': 'Envía una tecla multimedia tipada (VolumeUp, VolumeDown, VolumeMute o MediaPlayPause) mediante el dueño único de entrada.',
+        'aliases': [], 'parameters': {
+            'key': {'type': 'string', 'required': True, 'enum': ['VolumeUp', 'VolumeDown', 'VolumeMute', 'MediaPlayPause']},
+            'repeat': {'type': 'integer', 'required': True, 'minimum': 1, 'maximum': 8}}},
     'axx.desktop.pointer.first_video': {
         'title': 'Poner mouse sobre el primer video de YouTube', 'tool': 'desktop_first_video_pointer', 'risk': 'local_state', 'requires_approval': False,
         'description': 'Observa el primer video visible en una ventana única de YouTube en Chrome, la enfoca y mueve el cursor sin hacer clic.',
@@ -387,6 +394,7 @@ class CommandService:
         self.executor = executor
         self.adapters = dict(ADAPTERS)
         self.learning = None
+        self.followup_state = LocalFollowUpState()
         self.dispatch_guard = None
         self.channel_guard = None
         self.mission_guard = None
@@ -651,6 +659,22 @@ class CommandService:
                    if phrase in [normalized(s) for s in adapter['aliases']] or phrase == normalized(command_id)]
         if len(matches) == 1:
             return understood({'match': 'exact', 'command_id': matches[0], 'inputs': {}, 'parameters': self.commands[matches[0]]['parameters']})
+        fast = resolve_fast_path(
+            text,
+            source,
+            followup_state=self.followup_state,
+            workspace_root=str(self.executor.workspace_root),
+            procedure_library=self.procedures,
+            learning=self.learning,
+            project_id=project_id,
+        )
+        if fast and fast.get('match') == 'exact':
+            cmd_id = fast['command_id']
+            if cmd_id in self.commands:
+                fast['parameters'] = self.commands[cmd_id]['parameters']
+            return understood(fast)
+        if fast and fast.get('match') in ('learned', 'procedure_found'):
+            return understood(fast)
         desktop = resolve_desktop(text, source, context)
         if desktop and desktop.get('match') == 'exact':
             return understood(desktop)

@@ -1,5 +1,6 @@
 """Spanish command carriers and slot aliases; never rewrite arbitrary payloads."""
 import re
+import time
 import unicodedata
 from difflib import SequenceMatcher
 
@@ -168,3 +169,142 @@ def voice_suggestion(text):
     ranked = sorted(scores.items(),key=lambda item:item[1],reverse=True)
     if ranked[0][1] < .85 or ranked[0][1]-ranked[1][1] < .12:return None
     return ranked[0][0]+' '+head[2]
+
+
+class LocalFollowUpState:
+    """Bounded follow-up context for zero-inference local commands (e.g. 'otro chin')."""
+
+    def __init__(self, ttl_s: float = 8.0, clock=time.monotonic):
+        self.ttl_s = float(ttl_s)
+        self.clock = clock
+        self._last: dict | None = None
+
+    def record_scroll(self, direction: str, delta_y: int) -> None:
+        self._last = {
+            'kind': 'scroll',
+            'direction': direction,
+            'delta_y': int(delta_y),
+            'expires': self.clock() + self.ttl_s,
+        }
+
+    def clear(self) -> None:
+        self._last = None
+
+    def active_scroll(self, now: float | None = None) -> dict | None:
+        if not self._last or self._last.get('kind') != 'scroll':
+            return None
+        current = self.clock() if now is None else float(now)
+        if current > self._last['expires']:
+            self._last = None
+            return None
+        return dict(self._last)
+
+
+_SCROLL_DOWN_RE = re.compile(
+    r'^(?:baja|bajar|desplaza(?:te)?(?:\s+hacia)?\s+abajo|scrollea(?:\s+hacia)?\s+abajo)'
+    r'(?:\s+(?:la\s+pantalla|la\s+p[aá]gina|el\s+contenido))?'
+    r'(?:\s+(un\s+chin|un\s+poco|un\s+poquito|bastante|mucho|m[aá]s))?$'
+)
+_SCROLL_UP_RE = re.compile(
+    r'^(?:sube|subir|desplaza(?:te)?(?:\s+hacia)?\s+arriba|scrollea(?:\s+hacia)?\s+arriba)'
+    r'(?:\s+(?:la\s+pantalla|la\s+p[aá]gina|el\s+contenido))?'
+    r'(?:\s+(un\s+chin|un\s+poco|un\s+poquito|bastante|mucho|m[aá]s))?$'
+)
+_SCROLL_FOLLOWUP_RE = re.compile(
+    r'^(?:(m[aá]s\s+abajo|otro\s+chin(?:\s+(?:m[aá]s|abajo|arriba))?|un\s+chin\s+m[aá]s|un\s+poco\s+m[aá]s|dale\s+m[aá]s|sigue\s+(?:bajando|subiendo))|(m[aá]s\s+arriba))$'
+)
+
+
+def _scroll_amount(modifier: str | None) -> tuple[str, int]:
+    mod = plain(modifier or '').strip()
+    if mod in ('un chin', 'un poco', 'un poquito'):
+        return 'small', 240
+    if mod in ('bastante', 'mucho'):
+        return 'large', 720
+    return 'normal', 480
+
+
+def resolve_zero_inference_intent(
+    text: str,
+    source: str = 'text',
+    *,
+    followup_state: LocalFollowUpState | None = None,
+    now: float | None = None,
+) -> dict | None:
+    """Resolve unambiguous local OS/UI commands without model inference.
+
+    Complex or ambiguous instructions return None so they escalate cleanly.
+    """
+    if not isinstance(text, str) or not 1 <= len(text.strip()) <= 240:
+        return None
+    cleaned = plain(command_carrier(text)).strip(' .!?')
+    if not cleaned:
+        return None
+
+    # 1. Scroll & Dominican / short follow-up expressions
+    if m := _SCROLL_DOWN_RE.fullmatch(cleaned):
+        amount, mag = _scroll_amount(m.group(1))
+        if followup_state is not None:
+            followup_state.record_scroll('down', -mag)
+        return {'intent': 'scroll', 'direction': 'down', 'amount': amount, 'delta_y': -mag, 'model_calls': 0}
+    if m := _SCROLL_UP_RE.fullmatch(cleaned):
+        amount, mag = _scroll_amount(m.group(1))
+        if followup_state is not None:
+            followup_state.record_scroll('up', mag)
+        return {'intent': 'scroll', 'direction': 'up', 'amount': amount, 'delta_y': mag, 'model_calls': 0}
+
+    if followup_state is not None and (active := followup_state.active_scroll(now=now)):
+        if m := _SCROLL_FOLLOWUP_RE.fullmatch(cleaned):
+            if m.group(2) or 'arriba' in cleaned or 'subiendo' in cleaned:
+                direction = 'up'
+            elif 'abajo' in cleaned or 'bajando' in cleaned:
+                direction = 'down'
+            else:
+                direction = active['direction']
+            mag = 240 if 'chin' in cleaned else 480
+            delta_y = mag if direction == 'up' else -mag
+            followup_state.record_scroll(direction, delta_y)
+            return {'intent': 'scroll', 'direction': direction, 'amount': 'followup', 'delta_y': delta_y, 'model_calls': 0}
+
+    # 2. Volume & playback media keys (including Dominican variants)
+    if re.fullmatch(r'(?:sube|subir|aumenta)(?:\s+(un\s+chin|un\s+poco))?\s+(?:el\s+)?volumen(?:\s+(un\s+chin|un\s+poco))?', cleaned):
+        small = 'chin' in cleaned or 'poco' in cleaned
+        return {'intent': 'media_key', 'key': 'VolumeUp', 'repeat': 1 if small else 2, 'model_calls': 0}
+    if re.fullmatch(r'(?:baja|bajar|reduce)(?:\s+(un\s+chin|un\s+poco))?\s+(?:el\s+)?volumen(?:\s+(un\s+chin|un\s+poco))?', cleaned):
+        small = 'chin' in cleaned or 'poco' in cleaned
+        return {'intent': 'media_key', 'key': 'VolumeDown', 'repeat': 1 if small else 2, 'model_calls': 0}
+    if cleaned in (
+        'silencia', 'silenciar', 'silencia el audio', 'ponlo en silencio', 'pon en silencio',
+        'mutea', 'mutealo', 'mutear', 'quita el silencio', 'desmutea', 'desmutealo', 'quita el mute',
+    ):
+        return {'intent': 'media_key', 'key': 'VolumeMute', 'repeat': 1, 'model_calls': 0}
+    if cleaned in ('pausa', 'pausa la musica', 'pausa el audio', 'reanuda', 'reanuda la musica'):
+        return {'intent': 'media_key', 'key': 'MediaPlayPause', 'repeat': 1, 'model_calls': 0}
+
+    # 3. Window management (explicitly bounded to window targets, never abstract words like "minimiza riesgos")
+    if cleaned in ('minimiza', 'minimiza la ventana', 'minimizame la ventana', 'minimizar ventana'):
+        return {'intent': 'window_state', 'action': 'minimize', 'model_calls': 0}
+    if cleaned in ('maximiza', 'maximiza la ventana', 'maximizame la ventana', 'maximizar ventana'):
+        return {'intent': 'window_state', 'action': 'maximize', 'model_calls': 0}
+    if cleaned in ('restaura la ventana', 'restaurar ventana', 'restaura'):
+        return {'intent': 'window_state', 'action': 'restore', 'model_calls': 0}
+    if m := re.fullmatch(r'(?:mueve|pon|coloca|lleva)\s+la\s+ventana\s+a\s+la\s+(izquierda|derecha)', cleaned):
+        return {'intent': 'window_state', 'action': 'snap_left' if m.group(1) == 'izquierda' else 'snap_right', 'model_calls': 0}
+
+    # 4. Smart pointing (bounded single target; rejects conjunctions like "y corrígelos")
+    if m := re.fullmatch(r'(?:senala|senalame|muestra|muestrame|donde esta|apunta a)\s+(?:(?:el|la)\s+)?(?:boton\s+|enlace\s+|campo\s+)?([^,;\n]{2,80})', cleaned):
+        target = m.group(1).strip()
+        if not re.search(r'\b(?:y|luego|despues)\b', target):
+            return {'intent': 'point_control', 'query': target, 'model_calls': 0}
+
+    # 5. Local file search
+    if m := re.fullmatch(r'(?:busca|encuentra|localiza)\s+(?:el\s+)?archivo\s+([^\n]{1,100})', cleaned):
+        pattern = m.group(1).strip(' "\'«»')
+        if pattern and not re.search(r'\b(?:en\s+internet|en\s+google|en\s+youtube)\b', pattern):
+            return {'intent': 'file_find', 'pattern': pattern, 'model_calls': 0}
+
+    # 6. Verified skill execution
+    if m := re.fullmatch(r'(?:ejecuta|usa|corre)\s+(?:la\s+)?habilidad\s+([a-z0-9_.-]{2,120})', cleaned):
+        return {'intent': 'run_skill', 'name': m.group(1), 'model_calls': 0}
+
+    return None

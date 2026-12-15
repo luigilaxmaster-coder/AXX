@@ -83,6 +83,11 @@ def validate_inputs(kind, inputs):
     elif kind == 'move_pointer':
         if set(inputs) != {'x','y'} or any(type(inputs[k]) is not int or not -32768 <= inputs[k] <= 32767 for k in ('x','y')):
             raise ValueError('Indica coordenadas enteras x e y dentro del escritorio.')
+    elif kind == 'media_key':
+        if (set(inputs) != {'key', 'repeat'}
+                or inputs['key'] not in ('VolumeUp', 'VolumeDown', 'VolumeMute', 'MediaPlayPause')
+                or type(inputs['repeat']) is not int or not 1 <= inputs['repeat'] <= 8):
+            raise ValueError('Tecla multimedia o repetición inválida.')
     elif kind == 'first_video_pointer':
         if set(inputs) != {'window_id','pid','expected_title'}:
             raise ValueError('Indica la ventana de YouTube observada.')
@@ -413,6 +418,15 @@ def open_target(kind, inputs, cancelled=None, control=None):
         output=control.move_absolute(inputs['x'],inputs['y'])
         return {'success':bool(output['confirmed']),'output':output,
                 'evidence':{'verification':'cursor_readback','accepted':bool(output['confirmed'])}}
+    elif kind == 'media_key':
+        if control is None: raise ValueError('El dueño de entrada de Windows no está conectado.')
+        events = []
+        for _ in range(inputs['repeat']):
+            events.append({'type': 'key', 'key': inputs['key'], 'down': True})
+            events.append({'type': 'key', 'key': inputs['key'], 'down': False})
+        control.events(events)
+        return {'success': True, 'output': {'key': inputs['key'], 'repeat': inputs['repeat']},
+                'evidence': {'verification': 'input_delivery_only', 'accepted': True, 'effect_uncertain': True}}
     elif kind == 'spotify_play':
         if control is None: raise ValueError('El dueño de entrada de Windows no está conectado.')
         from .windows_automation import UncertainEffect, focus_window, inspect_controls, invoke_control, list_windows, process_name

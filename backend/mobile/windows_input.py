@@ -29,6 +29,66 @@ KEYS={'Control':0x11,'Alt':0x12,'Shift':0x10,'Meta':0x5b,'Escape':0x1b,'Enter':0
 EXTENDED={'MediaPlayPause','MediaNext','MediaPrevious','VolumeUp','VolumeDown','VolumeMute','Meta','Delete','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'}
 BUTTONS={'left':(2,4),'right':(8,16),'middle':(32,64)}
 MARKER=0x41585804
+TAKEOVER_LIMITS={'sensitive':5.0,'standard':10.0,'controller':16.0}
+
+
+class TakeoverTracker:
+    """Distinguish intentional physical user mouse takeover from minor desk jitter.
+
+    Combines Opensky's mode tolerances (5/10/16 px) with Spacedive's net-displacement
+    window (300 ms pause reset) and optional task-start grace window.
+    """
+
+    def __init__(self, mode='standard', *, pause_s=0.3, grace_s=1.0):
+        self.pause_s = float(pause_s)
+        self.grace_s = float(grace_s)
+        self.mode = 'standard'
+        self.set_mode(mode)
+        self.anchor = None
+        self.last_move = float('-inf')
+        self.counts_from = float('-inf')
+
+    def set_mode(self, mode):
+        if mode not in TAKEOVER_LIMITS:
+            raise ValueError('Modo de tolerancia inválido')
+        self.mode = mode
+        return TAKEOVER_LIMITS[mode]
+
+    @property
+    def threshold_px(self):
+        return TAKEOVER_LIMITS[self.mode]
+
+    def task_started(self, now):
+        self.anchor = None
+        self.counts_from = (now + self.grace_s) if (now - self.last_move < self.pause_s) else now
+
+    def moved(self, x, y, now):
+        if now - self.last_move > self.pause_s or self.anchor is None:
+            self.anchor = (float(x), float(y))
+        self.last_move = now
+        if now < self.counts_from:
+            return False
+        dx = float(x) - self.anchor[0]
+        dy = float(y) - self.anchor[1]
+        return math.hypot(dx, dy) >= self.threshold_px
+
+
+def align_pointer_checked(target_x, target_y, get_pos, move_fn, mode='standard'):
+    """Opensky pointer guard: retry once within tolerance, never click off-target."""
+    limit = TAKEOVER_LIMITS[mode if mode in TAKEOVER_LIMITS else 'standard']
+    cur = get_pos()
+    if cur == (target_x, target_y):
+        return {'x': cur[0], 'y': cur[1], 'confirmed': True, 'retried': False}
+    move_fn(target_x, target_y)
+    obs = get_pos()
+    if obs == (target_x, target_y):
+        return {'x': obs[0], 'y': obs[1], 'confirmed': True, 'retried': False}
+    if math.hypot(target_x - obs[0], target_y - obs[1]) <= limit:
+        move_fn(target_x, target_y)
+        obs2 = get_pos()
+        if obs2 == (target_x, target_y):
+            return {'x': obs2[0], 'y': obs2[1], 'confirmed': True, 'retried': True}
+    raise ValueError('Paused · The pointer moved off target')
 
 
 def desktop_motion(x,y,dx,dy,monitors):
@@ -65,7 +125,8 @@ class WindowsInput:
         self.user=C.WinDLL('user32',use_last_error=True);self.gdi=C.WinDLL('gdi32',use_last_error=True);self.kernel=C.WinDLL('kernel32',use_last_error=True)
         self._prototypes();self.commands=queue.Queue(32);self.stopping=threading.Event();self.abort=threading.Event();self.ready=threading.Event();self.error=None
         self.active=False;self.lease='';self.deadline=0.;self.reason='idle';self.abort_reason='expired_or_revoked';self.held_keys=set();self.held_buttons=set();self.table=None;self.material_at=0.;self.material_key='';self.reduced=False;self.intensity=.9;self.size=48;self.glow=.12
-        self.snapshot={'active':False,'reason':'idle','keys':[],'buttons':[]};self.snapshot_lock=threading.Lock();self.hwnd=None;self.dc=None;self.bitmap=None;self.old_bitmap=None;self.bits=C.c_void_p();self.bitmap_size=0;self.last_frame=0.;self.last_point=None;self.velocity=(0.,0.);self.pulse_at=0.;self.granted_at=0.;self.release_at=0.
+        self.takeover=TakeoverTracker('standard');self.cancelled_at_monotonic=0.0;self.cancel_latency_ms=0.0
+        self.snapshot={'active':False,'reason':'idle','keys':[],'buttons':[],'takeover_mode':'standard','cancel_latency_ms':0.0};self.snapshot_lock=threading.Lock();self.hwnd=None;self.dc=None;self.bitmap=None;self.old_bitmap=None;self.bits=C.c_void_p();self.bitmap_size=0;self.last_frame=0.;self.last_point=None;self.velocity=(0.,0.);self.pulse_at=0.;self.granted_at=0.;self.release_at=0.
         self.hooks=[];self.thread_id=0
         self.thread=threading.Thread(target=self._run,name='axx-input-owner',daemon=True);self.thread.start()
         if not self.ready.wait(3) or self.error:raise ValueError('No se pudo iniciar el árbitro de Windows: '+str(self.error or 'timeout'))
@@ -111,6 +172,9 @@ class WindowsInput:
 
     def status(self):
         with self.snapshot_lock:return dict(self.snapshot)
+    def set_takeover_mode(self,mode):return self._call('takeover_mode',mode)
+    def last_cancel_metrics(self):
+        with self.snapshot_lock:return {'reason':self.reason,'cancelled_at_monotonic':self.cancelled_at_monotonic,'cancel_latency_ms':self.cancel_latency_ms,'takeover_mode':self.takeover.mode}
     def grant(self,lease,ttl,source='remote'):return self._call('grant',lease,ttl,source)
     def focus(self,lease,window_id,pid):return self._call('focus',lease,window_id,pid)
     def move_absolute(self,lease,x,y):return self._call('move_absolute',lease,x,y)
@@ -153,6 +217,7 @@ class WindowsInput:
         if events and self.user.SendInput(len(events),(Input*len(events))(*events),C.sizeof(Input))!=len(events):raise ValueError('Windows rechazó la entrada. No se controlan ventanas elevadas ni el escritorio seguro.')
 
     def _cancel(self,reason,physical_key=None,physical_button=None):
+        started=time.perf_counter()
         was_active=self.active
         self.abort.set()
         self.active=False;self.reason=reason;self.lease='';self.deadline=0
@@ -165,6 +230,8 @@ class WindowsInput:
         except Exception as exc:self.reason=reason+'; '+str(exc)
         self.release_at=(self.release_at or time.monotonic()) if (was_active or self.release_at) and reason=='released' and not self.reduced else 0.
         if self.hwnd and not self.release_at:self.user.ShowWindow(self.hwnd,0)
+        self.cancelled_at_monotonic=time.monotonic()
+        self.cancel_latency_ms=round((time.perf_counter()-started)*1000.0,3)
 
     def _expired(self,now):
         return self.abort.is_set() or now>=self.deadline or (getattr(self,'source','')!='remote' and now-self.material_at>5)
@@ -183,12 +250,16 @@ class WindowsInput:
             self.user.SystemParametersInfoW(0x1042,0,C.byref(animation),0)
             self.material_at=now;self.reduced=body['reduced'] or not animation.value;self.size=body['size'];self.intensity=body['intensity'];self.glow=body['glow'];return
         if operation=='cancel':self._cancel(args[0]);return
+        if operation=='takeover_mode':
+            limit=self.takeover.set_mode(args[0])
+            return {'mode':self.takeover.mode,'threshold_px':limit}
         if operation=='grant':
             if self.active:raise ValueError('Ya existe control nativo')
             # Phone control may cache appearance; desktop automation still needs its live heartbeat.
             if self.table is None:raise ValueError('Abre Axx en la PC para sincronizar su indicador')
             if args[2]!='remote' and now-self.material_at>5:raise ValueError('Abre Axx en la PC para sincronizar su indicador')
             if any(self.user.GetAsyncKeyState(k)<0 for k in (1,2,4,0x10,0x11,0x12,0x5b,0x5c)):raise ValueError('Suelta los botones y modificadores físicos antes de conceder control')
+            self.takeover.task_started(now)
             self._set_hooks(True)
             self.abort.clear();self.abort_reason='expired_or_revoked';self.lease=args[0];self.deadline=now+args[1];self.active=True;self.source=args[2];self.reason='granted';self.granted_at=now;self.release_at=0;return
         self._check(args[0])
@@ -296,7 +367,7 @@ class WindowsInput:
 
     def _publish(self):
         point=W.POINT();self.user.GetCursorPos(C.byref(point))
-        with self.snapshot_lock:self.snapshot={'active':self.active,'source':getattr(self,'source','remote') if self.active else 'physical','reason':self.reason,'keys':sorted(self.held_keys),'buttons':sorted(self.held_buttons),'cursor':{'x':point.x,'y':point.y},'overlay_visible':bool(self.active or self.release_at),'material_key':self.material_key,'monitors':self.monitors}
+        with self.snapshot_lock:self.snapshot={'active':self.active,'source':getattr(self,'source','remote') if self.active else 'physical','reason':self.reason,'keys':sorted(self.held_keys),'buttons':sorted(self.held_buttons),'cursor':{'x':point.x,'y':point.y},'overlay_visible':bool(self.active or self.release_at),'material_key':self.material_key,'monitors':self.monitors,'takeover_mode':self.takeover.mode,'cancel_latency_ms':self.cancel_latency_ms}
 
     def _run(self):
         try:
@@ -314,8 +385,12 @@ class WindowsInput:
                 if code>=0 and self.active:
                     event=C.cast(lparam,C.POINTER(MouseHook)).contents
                     if event.extra!=MARKER:
-                        physical={0x201:'left',0x204:'right',0x207:'middle'}.get(wparam)
-                        self._cancel('local_mouse',physical_button=physical)
+                        if wparam==0x200:
+                            if self.takeover.moved(event.point.x,event.point.y,time.monotonic()):
+                                self._cancel('local_mouse_move')
+                        else:
+                            physical={0x201:'left',0x204:'right',0x207:'middle'}.get(wparam)
+                            self._cancel('local_mouse',physical_button=physical)
                 return self.user.CallNextHookEx(None,code,wparam,lparam)
             @HOOKPROC
             def key_hook(code,wparam,lparam):
