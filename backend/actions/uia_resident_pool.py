@@ -21,7 +21,7 @@ from typing import Any
 MAX_POOL_SIZE = 2
 MAX_REQUESTS_PER_WORKER = 200
 IDLE_TTL_SECONDS = 120.0
-READ_ONLY_RESIDENT_OPS = frozenset({'ping', 'capture', 'read_content'})
+READ_ONLY_RESIDENT_OPS = frozenset({'ping', 'capture', 'read_content', 'inspect'})
 MAX_RESPONSE_BYTES = 512 * 1024
 
 

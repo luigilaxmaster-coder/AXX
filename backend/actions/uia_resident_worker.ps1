@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -16,7 +16,7 @@ while ($true) {
     try {
         $request = $line | ConvertFrom-Json -ErrorAction Stop
         if ($null -eq $request -or $request.operation -isnot [string] -or
-            $request.operation -cnotin @('ping','capture','read_content')) {
+            $request.operation -cnotin @('ping','capture','read_content','inspect')) {
             throw 'Operación no permitida en el lector residente.'
         }
         $response = & $reader -ResidentRequest $request

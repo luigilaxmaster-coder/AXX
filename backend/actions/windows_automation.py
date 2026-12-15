@@ -639,7 +639,7 @@ def _uia(payload, cancelled=None, timeout=None):
     deadline = time.monotonic() + timeout_sec
 
     def finish(response, source):
-        if payload['operation'] in ('capture', 'read_content'):
+        if payload['operation'] in ('capture', 'read_content', 'inspect'):
             if cancelled is not None and cancelled.is_set():
                 raise ValueError('UI Automation cancelada durante la observación.')
             if (response.get('window_id') != payload['window_id'] or response.get('pid') != payload['pid']
@@ -666,7 +666,7 @@ def _uia(payload, cancelled=None, timeout=None):
             _remember_observation(response)
         return response
 
-    if os.environ.get('AXX_UIA_RESIDENT_POOL', '1') != '0' and payload['operation'] in ('capture', 'read_content'):
+    if os.environ.get('AXX_UIA_RESIDENT_POOL', '1') != '0' and payload['operation'] in ('capture', 'read_content', 'inspect'):
         try:
             from backend.actions.uia_resident_pool import get_resident_uia_pool
             res = get_resident_uia_pool().execute(payload, timeout_s=timeout_sec, cancelled=cancelled)

@@ -1,4 +1,4 @@
-param($ResidentRequest = $null)
+﻿param($ResidentRequest = $null)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 if ($null -eq $ResidentRequest) {
@@ -16,7 +16,7 @@ try {
     Add-Type -AssemblyName UIAutomationTypes
     if ($null -ne $ResidentRequest) {
         # Resident processes may only execute the exact same read-only code paths as one-shot workers.
-        if ($ResidentRequest.operation -isnot [string] -or $ResidentRequest.operation -cnotin @('ping','read_content','capture')) {
+        if ($ResidentRequest.operation -isnot [string] -or $ResidentRequest.operation -cnotin @('ping','read_content','capture','inspect')) {
             throw 'Operación no permitida en el lector residente.'
         }
         if ($ResidentRequest.operation -ceq 'ping') { return @{success=$true;pong=$true} }
