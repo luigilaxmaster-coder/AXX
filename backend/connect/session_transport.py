@@ -37,12 +37,54 @@ def quota_window(value, *, minutes=None):
 
 
 def codex_usage(result):
-    buckets = result.get('rateLimitsByLimitId') or {}
-    bucket = buckets.get('codex') or result.get('rateLimits') or {}
+    result = result if isinstance(result, dict) else {}
+    buckets = result.get('rateLimitsByLimitId')
+    malformed = buckets is not None and not isinstance(buckets, dict)
+    buckets = dict(buckets) if isinstance(buckets, dict) else {}
+    primary = result.get('rateLimits')
+    if primary is not None and not isinstance(primary, dict):
+        malformed = True
+    if isinstance(primary, dict) and primary and primary not in buckets.values():
+        buckets['default' if 'codex' in buckets else 'codex'] = primary
+    bucket = buckets.get('codex') or primary or {}
+    bucket = bucket if isinstance(bucket, dict) else {}
     windows = [w for w in (quota_window(bucket.get('primary')), quota_window(bucket.get('secondary'))) if w]
+    groups = []
+    for key, entry in buckets.items():
+        if not isinstance(entry, dict):
+            malformed = True
+            continue
+        values = [quota_window(entry[k]) for k in ('primary','secondary') if entry.get(k) is not None]
+        groups.append({'id': str(key)[:128], 'model': entry.get('normalModelSlug'),
+                       'blocked': bool(entry.get('rateLimitReachedType') or entry.get('spendControlReached')),
+                       'complete': bool(values) and None not in values,
+                       'windows': [v for v in values if v is not None]})
     return {'provider': 'codex', 'source': 'account/rateLimits/read', 'checked_at': time.time(),
+            'groups': groups, 'malformed': malformed,
             'available': bool(windows), 'windows': windows,
             'ordinary_usage_allowed': result.get('ordinaryUsageAllowed')}
+
+
+def escalation_capacity(snapshot, model, reserve=30, *, now=None):
+    """Only a fresh, complete account reading may authorize use of a shared plan."""
+    now = time.time() if now is None else now
+    groups = [g for g in snapshot.get('groups', []) if g['id'] in ('codex','default') or g['model'] in (None, '', model)]
+    ordinary = snapshot.get('ordinary_usage_allowed')
+    if ordinary is False or any(g['blocked'] for g in groups):
+        return 'blocked', None
+    if (ordinary is not True or snapshot.get('malformed') or not groups
+            or not 0 <= now - snapshot.get('checked_at', 0) <= 60
+            or not all(g['complete'] for g in groups)):
+        return 'unknown', None
+    windows = [w for group in groups for w in group['windows']]
+    if not windows or any(w['resets_at'] is not None and w['resets_at'] <= now for w in windows):
+        return 'unknown', None
+    left = min(w['remaining_percent'] for w in windows)
+    if left <= reserve:
+        return 'protected', left
+    if left <= 50:
+        return 'critical_only', left
+    return ('prefer_ollama' if left <= 70 else 'selective'), left
 
 
 def claude_usage(payload):

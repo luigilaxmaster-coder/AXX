@@ -208,6 +208,9 @@ class CodexProvider:
         self.subscription_directory = Path(db_path).parent / 'connect' / 'subscription-status'
         self.subscription_locks = {name: threading.Lock() for name in ('codex', 'claude', 'antigravity')}
         self.subscription_cache = {}
+        self._act_reservation = None
+        self._quota_revision = 0
+        self._quota_snapshot = None
         self.lock = threading.RLock()
         self.start_lock = threading.RLock()
         self.rpc_context = threading.local()
@@ -669,8 +672,18 @@ class CodexProvider:
     def _notification(self, message):
         method = message.get('method', '')
         params = message.get('params') or {}
+        if method == 'account/rateLimits/updated':
+            # A delta need not include all model windows. Invalidate rather
+            # than inferring a reset or issuing another RPC on this reader.
+            with self.lock:
+                self._quota_revision += 1
+                self._quota_snapshot = None
+                self.subscription_cache.pop('codex', None)
+            return
         if method == 'account/updated':
             with self.lock:
+                self._quota_revision += 1
+                self._quota_snapshot = None
                 self.account = self.account_fingerprint = None
                 self.account_epoch += 1
                 self.verified_model = self.verified_at = None
@@ -1083,10 +1096,43 @@ class CodexProvider:
             return supported[0] if supported else None
         return 'low'
 
-    def _included_usage(self, model):
+    def set_personal_reserve(self, percent):
+        if type(percent) is not int or not 0 <= percent <= 100:
+            raise ProviderError('INVALID_INPUT', 'Reserva personal fuera del intervalo de 0 a 100.')
+        with self.lock, self.db:
+            self.db.execute("INSERT OR REPLACE INTO connect_settings VALUES ('personal_reserve_percent',?)",
+                            (json.dumps(percent),))
+            self._quota_revision += 1
+            return {'personal_reserve_percent': percent}
+
+    def _personal_reserve(self):
+        row = self.db.execute("SELECT value_json FROM connect_settings WHERE key='personal_reserve_percent'").fetchone()
+        value = json.loads(row[0]) if row else 30
+        return value if type(value) is int and 0 <= value <= 100 else 30
+
+    def _included_usage(self, model, *, act_run=None):
         """Read only; never consume reset credits or trigger a purchase RPC."""
+        from .session_transport import codex_usage, escalation_capacity
+        with self.lock:
+            revision = self._quota_revision
+            if act_run is not None:
+                if self._act_reservation is not None:
+                    raise ProviderError('ACT_BUSY', 'Otro Act ya está usando la reserva compartida.')
+                self._act_reservation = act_run
         result = self._rpc('account/rateLimits/read')
+        if act_run is not None:
+            with self.lock:
+                if revision != self._quota_revision or act_run['_cancel'].is_set():
+                    raise ProviderError('COST_UNKNOWN', 'Cambió la disponibilidad durante la admisión.')
+                snapshot = codex_usage(result)
+                self._quota_snapshot = snapshot
+                tier, _ = escalation_capacity(snapshot, model, self._personal_reserve())
+                if tier not in ('selective', 'prefer_ollama'):
+                    code = 'COST_UNKNOWN' if tier == 'unknown' else 'LIMIT_REACHED'
+                    raise ProviderError(code, 'Escalamiento suspendido por la reserva personal o los límites del plan.')
         snapshots = result.get('rateLimitsByLimitId') or {}
+        if not isinstance(snapshots, dict) or not all(isinstance(v, dict) for v in snapshots.values()):
+            raise ProviderError('COST_UNKNOWN', 'El plan no devolvió ventanas de uso válidas.')
         relevant = [value for key, value in snapshots.items()
                     if key == 'codex' or value.get('normalModelSlug') == model]
         if not relevant:
@@ -1167,9 +1213,15 @@ class CodexProvider:
         if not health.get('authenticated'):
             return {'provider': 'codex', 'available': False, 'windows': [], 'checked_at': None, 'reason': 'Conecta Codex para consultar tu plan.'}
         epoch = self.account_epoch
+        revision = self._quota_revision
         snapshot = codex_usage(self._rpc('account/rateLimits/read'))
-        if epoch != self.account_epoch:
-            raise ProviderError('ACCOUNT_CHANGED', 'La cuenta cambió durante la consulta de uso.')
+        with self.lock:
+            if epoch != self.account_epoch or revision != self._quota_revision:
+                raise ProviderError('ACCOUNT_CHANGED', 'La cuenta cambió durante la consulta de uso.')
+            self._quota_snapshot = snapshot
+            snapshot['personal_reserve_percent'] = self._personal_reserve()
+            snapshot['active_act_requests'] = int(self._act_reservation is not None)
+            snapshot['models'] = [m['model'] for m in self.model_catalog if m.get('model')]
         return snapshot
 
     def desktop_sessions(self, provider='codex', cursor=None):
@@ -1441,7 +1493,8 @@ class CodexProvider:
             with self.lock:
                 run['account_fingerprint'] = health.get('account_fingerprint')
                 run['account_epoch'] = health.get('account_epoch')
-            usage_permission = self._included_usage(run['model'])
+            is_act = run.get('act_thread') or run.get('purpose') == 'act_inference'
+            usage_permission = self._included_usage(run['model'], act_run=run if is_act else None)
             self._remaining()
             self._assert_binding(run)
             with self.lock:
@@ -1589,6 +1642,8 @@ class CodexProvider:
             self.rpc_context.deadline = None
             self.rpc_context.run = None
             with self.lock:
+                if self._act_reservation is run:
+                    self._act_reservation = None
                 run.pop('_source_images', None)
                 run.pop('_source_cancel', None)
                 run.pop('_notifications', None)

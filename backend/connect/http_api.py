@@ -129,7 +129,11 @@ class ConnectHTTP:
             return False
         if not self.service or not self.provider:
             raise ValueError('Axx Connect is unavailable')
-        if path == '/axx-api/connect/session/start':
+        if path == '/axx-api/connect/usage/reserve':
+            if not isinstance(body, dict) or set(body) != {'percent'}:
+                raise ValueError('Indica únicamente el porcentaje de reserva.')
+            result = self.provider.set_personal_reserve(body['percent'])
+        elif path == '/axx-api/connect/session/start':
             result = self.provider.start_desktop_session(body)
         elif path == '/axx-api/connect/client/login':
             from .client_login import start
