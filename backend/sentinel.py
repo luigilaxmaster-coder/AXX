@@ -145,7 +145,7 @@ class SentinelService:
                 raise ValueError('Límite de cuatro fuentes concurrentes alcanzado.')
             grant = {**copy.deepcopy(body), 'birth': birth, 'binding': binding, 'id': uuid.uuid4().hex,
                      'recipient': recipient, 'destination': destination, 'cancel': threading.Event(),
-                     'expires': self.clock() + 900, 'next': float('inf') if body['mode'] == 'ON_DEMAND' else self.clock(),
+                     'expires': self.clock() + 900, 'next': float('inf') if body['mode'] == 'ON_DEMAND' else self.clock() + .15,
                      'state': 'READY', 'evidence': None, 'count': 0, 'changes': 0, 'failures': 0,
                      'leases': {}, 'error': None, 'last_fingerprint': None}
             grant['capture_inflight'] = None
@@ -153,6 +153,7 @@ class SentinelService:
             if self.event_factory is not None and grant['mode'] != 'ON_DEMAND':
                 grant['event_watch'] = self.event_factory(grant['window_id'], grant['pid'], self.wakeup)
             self.grants[cid] = grant
+            self.wakeup.set()
             if self.worker is None:
                 self.worker = threading.Thread(target=self._loop, name='axx-sentinel', daemon=True)
                 self.worker.start()
@@ -336,7 +337,14 @@ class SentinelService:
         acquired = False
         pipeline_started = time.perf_counter()
         try:
-            acquired = self.capture_lock.acquire(timeout=5)
+            deadline = pipeline_started + 5
+            while not acquired:
+                if grant['cancel'].is_set() or self.stopping.is_set():
+                    raise ValueError('SOURCE_CONTEXT_STALE: observación cancelada en espera.')
+                remaining = deadline - time.perf_counter()
+                if remaining <= 0:
+                    break
+                acquired = self.capture_lock.acquire(timeout=min(.025, remaining))
             timings = {'queue_wait_ms': round((time.perf_counter() - pipeline_started) * 1000, 3)}
             if not acquired: raise ValueError('SOURCE_BUSY: hay otra fuente en observación.')
             with self.lock:
@@ -396,7 +404,14 @@ class SentinelService:
                 grant['changes'] += int(changed)
                 interval = MODES[grant['mode']]
                 if interval is not None:
-                    grant['next'] = self.clock() + (2. if changed and grant['mode'] == 'ADAPTIVE' else interval)
+                    if grant['mode'] == 'ADAPTIVE':
+                        grant['still_count'] = 0 if changed else min(4, grant.get('still_count', 0) + 1)
+                        # No slower than the old eight-second fallback without an event source.
+                        if changed:
+                            interval = 2.
+                        elif grant['event_watch'] and grant['event_watch'].snapshot().get('state') == 'active':
+                            interval = (8., 8., 12., 16., 20.)[grant['still_count']]
+                    grant['next'] = self.clock() + interval
                     if grant['source_dirty']: grant['next'] = min(grant['next'], max(self.clock() + .15, grant['capture_started'] + 1.))
                 return {'status': self._status(grant), 'capture_ms': round((self.clock() - started) * 1000)}
         except Exception:
@@ -414,6 +429,7 @@ class SentinelService:
             with self.lock:
                 if grant.get('capture_inflight') is done: grant['capture_inflight'] = None
                 done.set()
+                self.wakeup.set()
 
     def assemble(self, cid, grant_id, envelope):
         """Fresh, non-tool chat input plus existing adapter dispatch authority."""
@@ -511,13 +527,31 @@ class SentinelService:
         with self.lock:
             grant['leases'].pop(lease_id, None)
 
+    def _next_wake(self):
+        """Called under lock. Native events and new or finished captures wake us early."""
+        if not self.grants:
+            return None
+        now = self.clock()
+        delay = 1.
+        for grant in self.grants.values():
+            delay = min(delay, grant['expires'] - now)
+            if grant['leases']:
+                delay = min(delay, .25)
+            if grant.get('capture_inflight') is None:
+                delay = min(delay, grant['next'] - now)
+        return max(.01, delay)
+
     def _loop(self):
         while not self.stopping.is_set():
-            self.wakeup.wait(.25); self.wakeup.clear()
+            with self.lock:
+                delay = self._next_wake()
+            self.wakeup.wait(delay)
+            self.wakeup.clear()
             if self.stopping.is_set(): break
             with self.lock:
                 self._sweep()
-                due = [(cid, g['id']) for cid, g in self.grants.items() if self.clock() >= g['next']]
+                due = [(cid, g['id']) for cid, g in self.grants.items()
+                       if not g.get('capture_inflight') and self.clock() >= g['next']]
             for cid, gid in due:
                 try:
                     self.observe(cid, gid)

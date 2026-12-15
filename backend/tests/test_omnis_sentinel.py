@@ -47,6 +47,46 @@ class SentinelTests(unittest.TestCase):
     def begin(self):
         return self.svc.begin(self.body)['grant_id']
 
+    def test_idle_scheduler_and_queued_capture_revocation(self):
+        self.assertIsNone(self.svc._next_wake())
+        gid = self.begin()
+        errors = []
+        def read():
+            try:
+                self.svc.observe(self.cid, gid)
+            except ValueError as exc:
+                errors.append(str(exc))
+        with self.svc.capture_lock:
+            worker = threading.Thread(target=read)
+            worker.start()
+            for _ in range(100):
+                if self.svc.grants[self.cid].get('capture_inflight'):
+                    break
+                threading.Event().wait(.01)
+            self.assertIsNotNone(self.svc.grants[self.cid].get('capture_inflight'))
+            self.svc.stop(self.cid, gid)
+            worker.join(.5)
+            self.assertFalse(worker.is_alive())
+        self.assertIn('SOURCE_CONTEXT_STALE', errors[0])
+        self.assertIsNone(self.svc._next_wake())
+
+    def test_adaptive_idle_schedule_resets_on_native_event(self):
+        from types import SimpleNamespace
+        watch = SimpleNamespace(revision=0, close=lambda: None)
+        watch.snapshot = lambda: {'state':'active', 'revision':watch.revision, 'last_event_monotonic':self.now}
+        self.svc.event_factory = lambda *_: watch
+        self.body['mode'] = 'ADAPTIVE'
+        with self.svc.lock:
+            gid = self.begin()
+            grant = self.svc.grants[self.cid]
+            grant['next'] = float('inf')
+        for _ in range(6):
+            self.svc.observe(self.cid, gid)
+        self.assertEqual(grant['next'] - self.now, 20.)
+        watch.revision += 1
+        self.svc.status(self.cid)
+        self.assertLessEqual(grant['next'] - self.now, 1.)
+
     def envelope(self):
         return {'provider_name': 'fixture', 'model': 'test-model', 'task': 'chat',
             'selection_mode': 'manual', 'generation': {}, 'messages': [{'role': 'user', 'content': '¿Qué ocurre?'}]}
