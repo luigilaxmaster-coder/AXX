@@ -46,6 +46,32 @@ HEAVY_BACKGROUND_JOBS = frozenset({
     'multiagent_background_batch',
 })
 
+HARDWARE_PROFILES: dict[str, dict[str, Any]] = {
+    'laptop_iris_xe': {
+        'label': 'i7-1255U / 16 GB RAM / Intel Iris Xe',
+        'cuda_available': False,
+        'vram_budget_mb': 0,
+        'max_concurrent_heavy_vlm': 0,
+        'ram_gb': 16,
+    },
+    'desktop_rtx_8gb': {
+        'label': 'i7-14700K / 32 GB RAM / RTX 4060 Ti 8 GB',
+        'cuda_available': True,
+        # Keep ~1 GB headroom out of 8192 MiB for Windows WDDM + WebView2 3D avatar.
+        'vram_budget_mb': 7168,
+        'max_concurrent_heavy_vlm': 1,
+        'ram_gb': 32,
+    },
+}
+
+
+def detect_hardware_profile() -> str:
+    """Detect whether NVIDIA CUDA tooling is present locally; default safely to laptop_iris_xe."""
+    import shutil
+    if shutil.which('nvidia-smi'):
+        return 'desktop_rtx_8gb'
+    return 'laptop_iris_xe'
+
 
 class _NullClosing:
     def __init__(self, conn: sqlite3.Connection):
@@ -72,6 +98,7 @@ class ResourceGovernor:
             raise ValueError(f'Unknown resource profile: {profile_name!r}')
         self.db_path = str(db_path)
         self.profile_name = profile_name
+        self.hardware_profile = detect_hardware_profile()
         self.clock = clock or (lambda: int(time.time() * 1000))
         self.lock = threading.RLock()
         self._persistent_conn: sqlite3.Connection | None = None
@@ -126,6 +153,60 @@ class ResourceGovernor:
             raise ValueError(f'Unknown resource profile: {profile_name!r}')
         self.profile_name = profile_name
         return dict(RESOURCE_PROFILES[profile_name], profile_name=profile_name)
+
+    def set_hardware_profile(self, hw_name: str) -> dict[str, Any]:
+        if hw_name not in HARDWARE_PROFILES:
+            raise ValueError(f'Unknown hardware profile: {hw_name!r}')
+        self.hardware_profile = hw_name
+        return dict(HARDWARE_PROFILES[hw_name], hardware_profile=hw_name)
+
+    def evaluate_vram_admission(
+        self,
+        required_vram_mb: int,
+        *,
+        requires_cuda: bool = False,
+        active_models: tuple[dict[str, Any] | str, ...] = (),
+    ) -> dict[str, Any]:
+        """Enforce single-heavy-VLM residency on 8 GB GPUs and block CUDA-only loads on iGPUs."""
+        hw = HARDWARE_PROFILES[self.hardware_profile]
+        req = max(0, int(required_vram_mb))
+        if requires_cuda and not hw['cuda_available']:
+            return {
+                'allowed': False,
+                'reason': 'CUDA_UNAVAILABLE_ON_IGPU',
+                'hardware_profile': self.hardware_profile,
+                'required_vram_mb': req,
+                'vram_budget_mb': hw['vram_budget_mb'],
+            }
+        used_vram = sum(
+            int(m.get('vram_mb', 0)) if isinstance(m, dict) else 3078
+            for m in active_models
+        )
+        if req > 0 and hw['max_concurrent_heavy_vlm'] > 0 and len(active_models) >= hw['max_concurrent_heavy_vlm']:
+            return {
+                'allowed': False,
+                'reason': 'MAX_CONCURRENT_VLM_RESIDENT',
+                'hardware_profile': self.hardware_profile,
+                'active_models': len(active_models),
+                'vram_budget_mb': hw['vram_budget_mb'],
+            }
+        if req > 0 and used_vram + req > hw['vram_budget_mb']:
+            return {
+                'allowed': False,
+                'reason': 'VRAM_BUDGET_EXCEEDED',
+                'hardware_profile': self.hardware_profile,
+                'used_vram_mb': used_vram,
+                'required_vram_mb': req,
+                'vram_budget_mb': hw['vram_budget_mb'],
+            }
+        return {
+            'allowed': True,
+            'reason': 'ok',
+            'hardware_profile': self.hardware_profile,
+            'used_vram_mb': used_vram,
+            'required_vram_mb': req,
+            'vram_budget_mb': hw['vram_budget_mb'],
+        }
 
     def update_host_telemetry(
         self,
