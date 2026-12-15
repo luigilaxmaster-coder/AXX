@@ -364,16 +364,15 @@ class ConnectService:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0 or (cancel is not None and cancel.is_set()):
                     return current
-                # Cancellation originates outside Connect. Check its event without
-                # reading SQLite on every tick while the worker is still running.
-                while remaining > 0:
-                    if self.receipt_changed.wait(min(remaining, .025 if cancel is not None else 1.)):
+                # Notifications are process-local. A durable transition can be
+                # committed by a different executor without waking this waiter.
+                # Bound reconciliation independently of the cancellation tick.
+                reconcile = min(deadline, time.monotonic() + .25)
+                while (delay := reconcile - time.monotonic()) > 0:
+                    if self.receipt_changed.wait(min(delay, .025) if cancel is not None else delay):
                         break
                     if cancel is not None and cancel.is_set():
                         return current
-                    if cancel is None:
-                        break
-                    remaining = deadline - time.monotonic()
         raise ValueError('Connect cerrado mientras se esperaba el recibo.')
 
     def get_task(self, operation_id):

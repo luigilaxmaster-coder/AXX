@@ -352,6 +352,18 @@ class ConnectServiceTests(unittest.TestCase):
         self.assertEqual(result['state'], 'succeeded', result)
         self.assertEqual(len(self.executor.list_operations()), 1)
 
+    def test_waiter_recovers_durable_result_without_local_notification(self):
+        stale = self.service.execute(self.body(op='silent-commit'))
+        self.service.workers['silent-commit'].join(5)
+        pending = dict(stale, state='running')
+        committed = self.service.get_task('silent-commit')
+        with patch.object(self.service, 'get_task', side_effect=[pending, committed]):
+            start = time.monotonic()
+            result = self.service.wait_receipt(pending, start + 3, cancel=threading.Event())
+            self.assertLess(time.monotonic() - start, 1.5)
+        self.assertEqual(result['state'], 'succeeded')
+        self.assertEqual(len(self.executor.list_operations()), 1)
+
     def test_overlapping_backend_reads_wait_for_admission_then_execute_once(self):
         entered, release = threading.Event(), threading.Event()
         original = self.executor.execute_action
