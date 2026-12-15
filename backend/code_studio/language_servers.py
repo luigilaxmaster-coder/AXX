@@ -62,7 +62,15 @@ class LspProcess:
         self.changed = threading.Condition()
         self.proc = subprocess.Popen(command, cwd=str(root), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-        threading.Thread(target=self._read, daemon=True).start()
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
+        try:
+            self._initialize(root, timeout)
+        except Exception:
+            self._dispose()
+            raise
+
+    def _initialize(self, root: Path, timeout: float) -> None:
         self.capabilities = self.request('initialize', {
             'processId': None, 'rootUri': root.as_uri(), 'workspaceFolders': [{'uri': root.as_uri(), 'name': root.name}],
             'capabilities': {'textDocument': {'publishDiagnostics': {}, 'synchronization': {'didSave': False},
@@ -161,8 +169,16 @@ class LspProcess:
                 self.proc.wait(timeout=3)
         except (OSError, TimeoutError, RuntimeError, subprocess.TimeoutExpired):
             pass
+        self._dispose()
+
+    def _dispose(self) -> None:
         if self.alive:
             self.proc.kill()
+        self.proc.wait(timeout=3)
+        self.reader.join(timeout=1)
+        self.proc.stdin.close()
+        if not self.reader.is_alive():
+            self.proc.stdout.close()
 
 
 class LanguageServerManager:
@@ -173,6 +189,9 @@ class LanguageServerManager:
         self.indexer = indexer
         self.sessions: dict[tuple[str, str], dict[str, Any]] = {}
         self.processes: dict[tuple[str, str], LspProcess] = {}
+        self._starting: set[tuple[str, str]] = set()
+        self._lifecycle = threading.Condition()
+        self._closed = False
         self.commands: dict[str, list[str]] = {}  # binary → command override (tests, absolute paths)
 
     def probe_available_servers(self) -> dict[str, Any]:
@@ -240,9 +259,34 @@ class LanguageServerManager:
 
     def _process(self, project_id: str, lang: str) -> LspProcess | None:
         key = (project_id, lang)
-        proc = self.processes.get(key)
-        if proc is not None and proc.alive:
-            return proc
+        # Editor open, diagnostics and completion can request the same cold
+        # server concurrently. Share one handshake, including a failed attempt.
+        with self._lifecycle:
+            if self._closed:
+                return None
+            if key in self._starting:
+                self._lifecycle.wait_for(lambda: key not in self._starting or self._closed)
+                proc = self.processes.get(key)
+                return proc if not self._closed and proc and proc.alive else None
+            self._starting.add(key)
+        try:
+            return self._start_process(project_id, lang)
+        finally:
+            with self._lifecycle:
+                self._starting.remove(key)
+                self._lifecycle.notify_all()
+
+    def _start_process(self, project_id: str, lang: str) -> LspProcess | None:
+        key = (project_id, lang)
+        with self._lifecycle:
+            if self._closed:
+                return None
+            proc = self.processes.get(key)
+            if proc is not None and proc.alive:
+                return proc
+            self.processes.pop(key, None)
+        if proc is not None:
+            proc.close()
         root = self.projects.get_project_root(project_id)
         for binary in ALLOWED_LSP_SERVERS[lang]:
             command = self.commands.get(binary)
@@ -254,13 +298,17 @@ class LanguageServerManager:
             if command is None:
                 continue
             try:
-                proc = LspProcess(command, root)
+                proc = LspProcess(command, root, timeout=30.0 if binary == 'pylsp' else 15.0)
             except (OSError, TimeoutError, RuntimeError, ValueError) as exc:
                 self.sessions[key] = {'project_id': project_id, 'language': lang, 'project_root': str(root), 'binary': binary,
                                       'status': 'degraded_syntax_only', 'degraded': True,
                                       'degraded_reason': f'{binary} no arrancó: {exc}'[:300]}
                 continue
-            self.processes[key] = proc
+            with self._lifecycle:
+                if self._closed:
+                    proc.close()
+                    return None
+                self.processes[key] = proc
             self.sessions[key] = {'project_id': project_id, 'language': lang, 'project_root': str(root), 'binary': binary,
                                   'status': 'live', 'degraded': False, 'degraded_reason': ''}
             return proc
@@ -339,9 +387,13 @@ class LanguageServerManager:
         return {'lsp_status': 'live', 'result': kept}
 
     def close(self) -> None:
-        for proc in self.processes.values():
+        with self._lifecycle:
+            self._closed = True
+            processes = list(self.processes.values())
+            self.processes.clear()
+            self._lifecycle.notify_all()
+        for proc in processes:
             proc.close()
-        self.processes.clear()
 
     def simulate_crash_or_disconnect(self, project_id: str, language: str, reason: str = 'LSP process exited unexpectedly') -> dict[str, Any]:
         """Handle an unexpected LSP crash by transitioning cleanly to degraded_syntax_only mode (CODE-04)."""

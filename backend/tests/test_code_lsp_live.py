@@ -3,8 +3,11 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
+import subprocess
 
-from backend.code_studio.language_servers import _works
+from backend.code_studio.language_servers import _works, LspProcess
 from backend.tests.test_acts_inference import _Server
 
 FIXTURE = [sys.executable, '-I', str(Path(__file__).with_name('lsp_fixture_server.py'))]
@@ -24,6 +27,25 @@ class LiveLspTests(unittest.TestCase):
     def tearDown(self):
         self.srv.close()
         self.tmp.cleanup()
+
+    def test_concurrent_cold_requests_share_one_process(self):
+        self.lsp.commands['pyright-langserver'] = FIXTURE
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            servers = list(pool.map(lambda _: self.lsp._process('proj', 'python'), range(4)))
+        self.assertTrue(servers[0].alive)
+        self.assertTrue(all(server is servers[0] for server in servers))
+
+    def test_failed_handshake_reaps_owned_child(self):
+        children = []
+        spawn = subprocess.Popen
+        def capture(*args, **kwargs):
+            children.append(spawn(*args, **kwargs))
+            return children[-1]
+        with patch.object(subprocess, 'Popen', side_effect=capture), self.assertRaises(TimeoutError):
+            LspProcess([sys.executable, '-I', '-c', 'import time;time.sleep(60)'],
+                       Path(self.tmp.name), timeout=.1)
+        self.assertIsNotNone(children[0].poll())
+        self.assertTrue(children[0].stdin.closed and children[0].stdout.closed)
 
     def sync(self, content, path='main.py'):
         return self.srv.api.request('POST', '/axx-api/code/v1/lsp/sync',
