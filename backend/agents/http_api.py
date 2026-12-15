@@ -384,7 +384,18 @@ class EvolutionHttpRuntime:
         if routine['routine_id'].startswith('flow-'):
             from .syndicate import verified_summary
             verified_summary(prompt,result['consolidated_text'])
-        return {'run_id':run_id, 'summary':result['consolidated_text'], 'artifacts':result['artifacts']}
+        budget_exceeded = False
+        budget_limit = float(routine.get('budget_usd') or 0.0)
+        if self.governor is not None and budget_limit > 0:
+            with self.governor.lock, self.governor._connect() as db:
+                row = db.execute(
+                    'SELECT COALESCE(SUM(cost_usd), 0.0) AS total_usd FROM cost_ledger WHERE run_id=? OR run_id LIKE ?',
+                    (run_id, f'{run_id}-req-%'),
+                ).fetchone()
+                total_usd = float(row['total_usd']) if row else 0.0
+            if total_usd > budget_limit:
+                budget_exceeded = True
+        return {'run_id':run_id, 'summary':result['consolidated_text'], 'artifacts':result['artifacts'], 'budget_exceeded': budget_exceeded}
 
     def _cancel_conversation_teams(self, conversation_id: str) -> None:
         runner = getattr(self, 'act_computer', None)

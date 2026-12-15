@@ -114,16 +114,68 @@ def provision(registry, config):
     return {'created':created,'conflicts':conflicts,'specialists':len(ready)}
 
 
+def refresh_bindings(registry, config):
+    """Re-bind untouched revision-1 Syndicate profiles when configured providers change."""
+    available = list(_models(config))
+    if not available:
+        return {'updated': [], 'skipped': []}
+    available_set = set(available)
+    updated, skipped = [], []
+    with registry.lock:
+        for p in registry.list_profiles(include_disabled=True):
+            aid = p['agent_id']
+            if not aid.startswith('syndicate-'):
+                continue
+            name = p['name']
+            if name not in PACKS:
+                continue
+            intel = p.get('intelligence') or {}
+            current_pair = (intel.get('provider_profile_ref'), intel.get('model_id'))
+            if p.get('revision', 1) != 1:
+                skipped.append(aid)
+                continue
+            if p.get('enabled') and current_pair in available_set:
+                continue
+            pack = PACKS[name]
+            ranking = [pack['primary'], pack['secondary']]
+            candidates = sorted(available, key=lambda pair: ranking.index(pair[1]) if pair[1] in ranking else 2)
+            ref, model = candidates[0]
+            registry.update_profile(
+                aid,
+                {
+                    'enabled': True,
+                    'intelligence': {
+                        'route': 'manual',
+                        'fallback': 'none',
+                        'provider_profile_ref': ref,
+                        'model_id': model,
+                    },
+                },
+                expected_revision=1,
+            )
+            updated.append(aid)
+    return {'updated': updated, 'skipped': skipped}
+
+
 def provision_once(runtime):
     marker = Path(runtime.base_dir) / 'syndicate-v1.ready'
-    if marker.exists():
-        return
     config = getattr(runtime.inference_adapter,'config',{}) or {}
     if not list(_models(config)):
+        return
+    if marker.exists():
+        refresh_bindings(runtime.registry, config)
         return
     outcome = provision(runtime.registry, config)
     if not outcome['conflicts']:
         marker.touch()
+
+
+def _parse_schedule_match(minutes_or_hours_count, unit, hh, mm):
+    if minutes_or_hours_count:
+        if int(minutes_or_hours_count) < 1:
+            raise ValueError('El intervalo debe ser positivo.')
+        return 'every:' + str(int(minutes_or_hours_count)) + unit[0].lower()
+    return f'{int(mm)} {int(hh)} * * *'
 
 
 def compose(runtime, text, conversation_id):
@@ -137,7 +189,32 @@ def compose(runtime, text, conversation_id):
         if not all(n in PACKS for n in names):
             raise ValueError('Usa nombres de especialistas del catálogo.')
         return {'team':create_team(runtime.registry,team[1].strip(),names)}
-    match = re.fullmatch(r'crea (?:una )?rutina (?:cada (\d{1,3}) (minutos?|horas?)|(?:diaria|todos los días) a las ([01]?\d|2[0-3]):([0-5]\d)) con ([a-z]+)\s*[:,-]\s*(.{1,800})',text,re.I)
+    sched_pat = r'(?:cada (\d{1,3}) (minutos?|horas?)|(?:diaria|todos los días) a las ([01]?\d|2[0-3]):([0-5]\d))'
+    team_match = re.fullmatch(rf'crea (?:una )?rutina {sched_pat} con (?:el )?equipo ([^:,\r\n-]{{1,80}}?)\s*[:,-]\s*(.{{1,800}})', text, re.I)
+    if team_match:
+        if not runtime.chat_store or not conversation_id:
+            raise ValueError('Abre el chat del proyecto para crear la rutina.')
+        chat = runtime.chat_store.get(conversation_id)
+        if not chat or chat['id'] != conversation_id:
+            raise ValueError('El chat ya no está disponible.')
+        schedule = _parse_schedule_match(team_match[1], team_match[2], team_match[3], team_match[4])
+        team_title = identity(team_match[5])
+        matched_team = next((t for t in runtime.registry.list_teams() if identity(t.get('title')) == team_title and not t.get('disabled')), None)
+        if not matched_team or not matched_team.get('members'):
+            raise ValueError('El equipo solicitado no existe o está deshabilitado.')
+        lead_id = matched_team.get('coordinator_agent_id') or matched_team['members'][0]['agent_id']
+        owner = runtime.registry.get_profile(lead_id)
+        if not owner['enabled']:
+            raise ValueError('El responsable del equipo no está disponible.')
+        prompt = team_match[6].strip()
+        if not prompt:
+            raise ValueError('Falta la tarea.')
+        key = hashlib.sha256('\0'.join([conversation_id, matched_team['team_id'], schedule, prompt]).encode()).hexdigest()[:24]
+        return {'routine': runtime.routines.register_routine(
+            routine_id='flow-' + key, agent_id=owner['agent_id'], team_id=matched_team['team_id'],
+            conversation_id=conversation_id, schedule_spec=schedule, enabled=False, requires_approval=True,
+            prompt_text=prompt, max_retries=0, budget_usd=.5, create_only=True)}
+    match = re.fullmatch(rf'crea (?:una )?rutina {sched_pat} con ([a-z]+)\s*[:,-]\s*(.{{1,800}})',text,re.I)
     if not match or match[5].upper() not in PACKS:
         raise ValueError('Indica un equipo con sus miembros o una rutina con horario, especialista y tarea.')
     if not runtime.chat_store or not conversation_id:
@@ -145,12 +222,7 @@ def compose(runtime, text, conversation_id):
     chat = runtime.chat_store.get(conversation_id)
     if not chat or chat['id'] != conversation_id:
         raise ValueError('El chat ya no está disponible.')
-    if match[1]:
-        if int(match[1]) < 1:
-            raise ValueError('El intervalo debe ser positivo.')
-        schedule = 'every:'+str(int(match[1]))+match[2][0].lower()
-    else:
-        schedule = f'{int(match[4])} {int(match[3])} * * *'
+    schedule = _parse_schedule_match(match[1], match[2], match[3], match[4])
     name = match[5].upper()
     owner = runtime.registry.get_profile(agent_id(name))
     if identity(owner['name']) != identity(name) or not owner['enabled']:
@@ -169,6 +241,8 @@ def verified_summary(prompt, summary):
     value = re.sub(r'^〔[^〕]*〕\s*', '', summary.strip())
     if not value or re.match(r"(?i)^(?:lo siento[,.]?\s*(?:pero\s*)?|sorry[, ]*)?(?:no puedo|no tengo acceso|i cannot|i can't)\b",value):
         raise ValueError('El especialista no pudo producir el entregable. Revisa la tarea.')
+    if len(value) < 120 and re.fullmatch(r'(?i)(?:todo|tbd|placeholder|por implementar|no implementado)\.?', value):
+        raise ValueError('El especialista devolvió un marcador incompleto.')
     if re.search(r'(?i)\bextrae el código\b',prompt):
         codes = set(re.findall(r'\b[A-Z]{2,12}-[0-9]{2,10}\b', prompt))
         if len(codes)==1 and set(re.findall(r'\b[A-Z]{2,12}-[0-9]{2,10}\b', value)) != codes:

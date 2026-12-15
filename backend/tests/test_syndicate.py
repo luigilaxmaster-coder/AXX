@@ -84,4 +84,59 @@ class SyndicateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             verified_summary('tarea','〔ATLAS〕 Lo siento, pero no puedo hacerlo.')
         with self.assertRaises(ValueError):
+            verified_summary('tarea','〔ATLAS〕 TBD')
+        with self.assertRaises(ValueError):
             verified_summary('Extrae el código de «ABC-42»','ABC-24')
+
+    def test_refresh_bindings_preserves_customized_and_personal(self):
+        from backend.agents.syndicate import refresh_bindings
+        stale = {'providers': [dict(name='ollama-local', kind='ollama', model='missing:model', enabled=True)]}
+        provision(self.registry, stale)
+        self.registry.create_profile(dict(profile('ATLAS', stale), agent_id='personal', name='Personal', collaboration={'mention': 'personal'}))
+        # Customize FORGE (revision becomes 2)
+        forge = self.registry.get_profile('syndicate-forge')
+        self.registry.update_profile('syndicate-forge', {'instructions': 'Custom Forge instructions'}, expected_revision=forge['revision'])
+        # Refresh with new config
+        outcome = refresh_bindings(self.registry, self.config)
+        self.assertIn('syndicate-atlas', outcome['updated'])
+        self.assertIn('syndicate-forge', outcome['skipped'])
+        self.assertEqual(self.registry.get_profile('syndicate-atlas')['intelligence']['model_id'], 'llama3.2:1b')
+        self.assertEqual(self.registry.get_profile('syndicate-forge')['intelligence']['model_id'], 'missing:model')
+        self.assertEqual(self.registry.get_profile('personal')['intelligence']['model_id'], 'missing:model')
+
+    def test_team_routine_governor_pressure_budget_and_recovery(self):
+        from backend.agents.http_api import EvolutionHttpRuntime
+        chats = ChatStore(self.db)
+        self.addCleanup(chats.close)
+        runtime = EvolutionHttpRuntime(db_path=self.db, chat_store=chats)
+        self.addCleanup(runtime.close)
+        runtime.flags.set_flag('agent_profiles_v1', True, reason='g1 syndicate')
+        runtime.flags.set_flag('team_chat_v1', True, reason='g1 syndicate')
+        provision(runtime.registry, self.config)
+        chat = chats.mutate('create', {'title': 'Equipo Faro'})['id']
+        team = compose(runtime, 'Crea un equipo Faro con PRISM, LEDGER y FLOW', chat)['team']
+        routine = compose(runtime, 'Crea una rutina diaria a las 08:30 con el equipo Faro: consolidar cotas', chat)['routine']
+        rid = routine['routine_id']
+        self.assertEqual(routine['team_id'], team['team_id'])
+        self.assertFalse(routine['enabled'])
+        self.assertTrue(routine['requires_approval'])
+        service = runtime.routines
+        due = service.resume_routine(rid)['next_run_at_ms']
+        # Governor voice_active queues routine due to resource pressure
+        runtime.governor.update_host_telemetry(voice_active=True)
+        service.tick_due_routines(now_ms=due)
+        self.assertEqual(service.get_routine(rid)['status'], 'awaiting_approval')
+        denied_or_queued = service.resolve_approval(rid, True)
+        self.assertEqual(denied_or_queued['status'], 'queued_for_pressure')
+        self.assertFalse(denied_or_queued['executed'])
+        # Release voice pressure and verify budget enforcement pauses routine when exceeded
+        runtime.governor.update_host_telemetry(voice_active=False)
+        service.dispatcher = lambda r, run_id: {'summary': 'ok', 'budget_exceeded': True}
+        service.resume_routine(rid)
+        res = service.trigger_routine(rid, proposes_mutation=False, approved=True)
+        self.assertTrue(res['executed'])
+        self.assertEqual(res['status'], 'paused_budget_exceeded')
+        self.assertFalse(service.get_routine(rid)['enabled'])
+        # Startup reconciliation preserves state cleanly
+        rec = service.reconcile_on_startup(recover_running=True)
+        self.assertEqual(rec['total'], 1)

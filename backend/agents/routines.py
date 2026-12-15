@@ -421,27 +421,36 @@ class AutonomousRoutineService:
         try:
             dispatch_res = self.dispatcher(routine, run_id)
             summary = str((dispatch_res or {}).get('summary', 'ok'))[:1000]
+            budget_exceeded = bool((dispatch_res or {}).get('budget_exceeded'))
             finished = self.clock()
             nxt = self._compute_next_run_ms(routine['schedule_spec'], finished)
-            if routine['schedule_spec'].lower().startswith('at:'):
+            if routine['schedule_spec'].lower().startswith('at:') or budget_exceeded:
                 nxt=None
+            next_status = 'paused_budget_exceeded' if budget_exceeded else ('scheduled' if nxt is not None else 'completed')
+            next_enabled = 0 if budget_exceeded else None
             with self.lock, self._connect() as db:
                 with db:
                     db.execute(
                         "UPDATE routine_runs SET status=?, result_summary=?, finished_at_ms=? WHERE run_id=? AND status='running'",
                         ('completed', summary, finished, run_id),
                     )
-                    db.execute(
-                        "UPDATE autonomous_routines SET last_run_at_ms=?, next_run_at_ms=?, retry_count=0, status=? WHERE routine_id=? AND status='running'",
-                        (now, nxt, 'scheduled' if nxt is not None else 'completed', routine_id),
-                    )
+                    if budget_exceeded:
+                        db.execute(
+                            "UPDATE autonomous_routines SET enabled=0, last_run_at_ms=?, next_run_at_ms=?, retry_count=0, status=? WHERE routine_id=? AND status='running'",
+                            (now, nxt, next_status, routine_id),
+                        )
+                    else:
+                        db.execute(
+                            "UPDATE autonomous_routines SET last_run_at_ms=?, next_run_at_ms=?, retry_count=0, status=? WHERE routine_id=? AND status='running'",
+                            (now, nxt, next_status, routine_id),
+                        )
             if self.event_hub is not None:
                 self.event_hub.publish_event(
                     conversation_id=routine['conversation_id'],
                     run_id=run_id,
                     agent_id=routine['agent_id'],
                     event_type='run.completed',
-                    payload={'kind': 'routine', 'routine_id': routine_id, 'summary': summary},
+                    payload={'kind': 'routine', 'routine_id': routine_id, 'summary': summary, 'budget_exceeded': budget_exceeded},
                     correlation_id=run_id,
                     operation_id=run_id,
                     channel='routine',
@@ -450,7 +459,8 @@ class AutonomousRoutineService:
                 'routine_id': routine_id,
                 'run_id': run_id,
                 'executed': True,
-                'status': 'completed',
+                'status': 'paused_budget_exceeded' if budget_exceeded else 'completed',
+                'budget_exceeded': budget_exceeded,
                 'summary': summary,
                 'next_run_at_ms': nxt,
                 'approval_card_created': False,
