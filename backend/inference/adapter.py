@@ -36,7 +36,9 @@ def worker_environment(config, request):
         if provider.get('enabled') is not True: continue
         if request.get('selection_mode') != 'automatic_free':
             if request.get('provider_name') and provider['name'] != request['provider_name']: continue
-            if request.get('model') and provider['model'] != request['model']: continue
+            if request.get('model') and provider['model'] != request['model']:
+                if not (provider.get('kind') == 'ollama_cloud' and request.get('provider_name') == provider['name']):
+                    continue
         else:
             from .router import automatic_free
             if not automatic_free(provider): continue

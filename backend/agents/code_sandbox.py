@@ -162,13 +162,82 @@ def _attach_win32_job(proc: subprocess.Popen, *, memory_limit_mb: int) -> tuple[
     return (k32, job), None
 
 
+def sandbox_worker_main(argv: list[str]) -> int:
+    """In-process sandbox entrypoint used by frozen axx-backend.exe --sandbox-python <ws> <script> [args]."""
+    import runpy
+
+    if len(argv) < 2:
+        raise SystemExit(2)
+    ws_root = Path(argv[0]).resolve()
+    script_path = Path(argv[1]).resolve()
+    try:
+        script_path.relative_to(ws_root)
+    except ValueError as exc:
+        raise PermissionError(f'SANDBOX_SCRIPT_OUTSIDE_WORKSPACE: {script_path}') from exc
+    if not script_path.is_file():
+        raise FileNotFoundError(f'No existe el script en workspace: {script_path}')
+
+    sys.argv = [str(script_path)] + [str(a) for a in argv[2:]]
+    if str(script_path.parent) not in sys.path:
+        sys.path.insert(0, str(script_path.parent))
+    os.chdir(str(ws_root))
+
+    stdlib_roots = {Path(sys.prefix).resolve(), Path(sys.base_prefix).resolve()}
+    meipass = getattr(sys, '_MEIPASS', None)
+    if meipass:
+        stdlib_roots.add(Path(meipass).resolve())
+    for p in sys.path:
+        if p:
+            try:
+                rp = Path(p).resolve()
+                if 'Lib' in rp.parts or 'DLLs' in rp.parts or rp in stdlib_roots:
+                    stdlib_roots.add(rp)
+            except Exception:
+                pass
+
+    def _in_root(target: Path, root: Path) -> bool:
+        try:
+            target.relative_to(root)
+            return True
+        except ValueError:
+            return False
+
+    def _audit(event, args):
+        if event in ('subprocess.Popen', 'os.system', 'os.startfile', 'os.posix_spawn', 'os.exec', 'os.spawn', 'ctypes.dlopen'):
+            raise PermissionError(f'SANDBOX_PROCESS_DENIED: {event}')
+        if event.startswith(('socket.', 'urllib.', 'http.client.', 'ftplib.', 'smtplib.', 'winreg.')):
+            if event not in ('socket.gethostname',):
+                raise PermissionError(f'SANDBOX_NETWORK_DENIED: {event}')
+        if event in ('open', 'os.remove', 'os.unlink', 'os.rename', 'os.replace', 'os.mkdir', 'os.rmdir', 'shutil.rmtree'):
+            raw = args[0] if args else None
+            if isinstance(raw, (str, bytes, os.PathLike)):
+                try:
+                    p = Path(os.fsdecode(raw))
+                    rp = (Path.cwd() / p).resolve() if not p.is_absolute() else p.resolve()
+                except Exception:
+                    raise PermissionError('SANDBOX_PATH_DENIED')
+                if _in_root(rp, ws_root):
+                    return
+                if event == 'open':
+                    mode = str(args[1]) if len(args) > 1 else 'r'
+                    if any(m in mode for m in ('w', 'a', 'x', '+')):
+                        raise PermissionError(f'SANDBOX_WRITE_DENIED: {rp}')
+                    if any(_in_root(rp, sr) for sr in stdlib_roots) or script_path == rp:
+                        return
+                raise PermissionError(f'SANDBOX_PATH_DENIED: {rp}')
+
+    sys.addaudithook(_audit)
+    runpy.run_path(str(script_path), run_name='__main__')
+    return 0
+
+
 def run_sandboxed_python(
     script_path: str | Path,
     args: list[str] | tuple[str, ...] = (),
     *,
     workspace_root: str | Path,
     timeout_sec: float = 20.0,
-    memory_limit_mb: int = 256,
+    memory_limit_mb: int = 512,
 ) -> dict[str, Any]:
     """Execute generated or skill Python code confined to `workspace_root` with zero network/process/credential access."""
     ws = Path(workspace_root).resolve()
@@ -191,7 +260,12 @@ def run_sandboxed_python(
         'PYTHONDONTWRITEBYTECODE': '1',
         'PYTHONIOENCODING': 'utf-8',
     }
-    cmd = [sys.executable, '-I', '-c', _AUDIT_BOOTSTRAP, str(ws), str(sp), *[str(a) for a in args]]
+    if getattr(sys, 'frozen', False):
+        cmd = [sys.executable, '--sandbox-python', str(ws), str(sp), *[str(a) for a in args]]
+        mode_tag = 'frozen_sandbox_worker'
+    else:
+        cmd = [sys.executable, '-I', '-c', _AUDIT_BOOTSTRAP, str(ws), str(sp), *[str(a) for a in args]]
+        mode_tag = 'isolated_interpreter_-I'
     t0 = time.perf_counter()
     creationflags = 0x08000000 if os.name == 'nt' else 0  # CREATE_NO_WINDOW
     proc = subprocess.Popen(
@@ -204,7 +278,7 @@ def run_sandboxed_python(
         creationflags=creationflags,
     )
     job_handle = None
-    controls = ['isolated_interpreter_-I', 'scrubbed_env', 'audit_hook_fs_net_proc', f'timeout_{int(timeout_sec)}s']
+    controls = [mode_tag, 'scrubbed_env', 'audit_hook_fs_net_proc', f'timeout_{int(timeout_sec)}s']
     try:
         job_handle, warn = _attach_win32_job(proc, memory_limit_mb=memory_limit_mb)
         if job_handle is not None:

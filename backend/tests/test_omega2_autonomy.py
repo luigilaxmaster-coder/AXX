@@ -181,6 +181,28 @@ class Omega2AutonomyTests(unittest.TestCase):
             rt.close()
             ad.close()
 
+    def test_worker_environment_keeps_ollama_cloud_key_on_model_override(self):
+        import os
+        from backend.inference.adapter import worker_environment
+        cfg = {
+            'providers': [
+                {'name': 'axx 11', 'kind': 'ollama_cloud', 'enabled': True, 'model': 'gemma4:31b', 'api_key_env': 'TEST_O2_CLOUD_KEY'},
+                {'name': 'other', 'kind': 'openai', 'enabled': True, 'model': 'gpt-x', 'api_key_env': 'TEST_O2_OTHER_KEY'},
+            ]
+        }
+        old_c, old_o = os.environ.get('TEST_O2_CLOUD_KEY'), os.environ.get('TEST_O2_OTHER_KEY')
+        os.environ['TEST_O2_CLOUD_KEY'] = 'dummy-cloud-val'
+        os.environ['TEST_O2_OTHER_KEY'] = 'dummy-other-val'
+        try:
+            env = worker_environment(cfg, {'selection_mode': 'manual', 'provider_name': 'axx 11', 'model': 'mimo-v2.6-flash'})
+            self.assertEqual(env.get('TEST_O2_CLOUD_KEY'), 'dummy-cloud-val')
+            self.assertNotIn('TEST_O2_OTHER_KEY', env)
+        finally:
+            if old_c is None: os.environ.pop('TEST_O2_CLOUD_KEY', None)
+            else: os.environ['TEST_O2_CLOUD_KEY'] = old_c
+            if old_o is None: os.environ.pop('TEST_O2_OTHER_KEY', None)
+            else: os.environ['TEST_O2_OTHER_KEY'] = old_o
+
 
 if __name__ == '__main__':
     unittest.main()

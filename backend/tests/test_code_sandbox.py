@@ -48,6 +48,35 @@ class CodeSandboxTests(unittest.TestCase):
             self.assertTrue(r['ok'], r.get('stderr'))
             self.assertEqual(json.loads(out.read_text(encoding='utf-8'))['sum'], 40)
 
+    def test_sandbox_python_worker_cli_blocks_hostile_and_runs_safe(self):
+        import subprocess, sys
+        with TemporaryDirectory() as tmp:
+            ws = Path(tmp) / 'ws'
+            ws.mkdir()
+            outside = Path(tmp) / 'outside.txt'
+            outside.write_text('SECRET', encoding='utf-8')
+            safe = ws / 'safe.py'
+            safe.write_text(
+                "import json, sys\nfrom pathlib import Path\n"
+                "Path(sys.argv[1]).write_text(json.dumps({'ok': True}), encoding='utf-8')\n",
+                encoding='utf-8',
+            )
+            out = ws / 'out.json'
+            p_ok = subprocess.run([sys.executable, '-m', 'backend.server', '--sandbox-python', str(ws), str(safe), str(out)], capture_output=True, text=True, timeout=15)
+            self.assertEqual(p_ok.returncode, 0, p_ok.stderr)
+            self.assertEqual(json.loads(out.read_text(encoding='utf-8')), {'ok': True})
+
+            hostile = ws / 'hostile2.py'
+            hostile.write_text(
+                "import socket\n"
+                f"blocked_fs = False\ntry:\n    open(r'{outside}', 'r').read()\nexcept PermissionError:\n    blocked_fs = True\n"
+                "blocked_net = False\ntry:\n    socket.socket()\nexcept PermissionError:\n    blocked_net = True\n"
+                "assert blocked_fs and blocked_net\n",
+                encoding='utf-8',
+            )
+            p_bad = subprocess.run([sys.executable, '-m', 'backend.server', '--sandbox-python', str(ws), str(hostile)], capture_output=True, text=True, timeout=15)
+            self.assertEqual(p_bad.returncode, 0, p_bad.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

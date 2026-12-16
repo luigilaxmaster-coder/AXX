@@ -518,8 +518,27 @@ class AutonomousMissionEngine:
 
             nodes = plan_obj['nodes']
             valid_ids = {str(n.get('task_id')) for n in nodes if n.get('task_id')}
+            act_to_tids: dict[str, list[str]] = {}
             for n in nodes:
-                n['depends_on'] = [d for d in (n.get('depends_on') or []) if d in valid_ids and d != n.get('task_id')]
+                if n.get('task_id') and n.get('act'):
+                    act_to_tids.setdefault(str(n['act']).strip().lower(), []).append(str(n['task_id']))
+            for n in nodes:
+                tid = str(n.get('task_id') or '')
+                resolved_deps: list[str] = []
+                for d in (n.get('depends_on') or []):
+                    ds = str(d)
+                    if ds in valid_ids and ds != tid:
+                        resolved_deps.append(ds)
+                    elif ds.strip().lower() in act_to_tids:
+                        for mapped in act_to_tids[ds.strip().lower()]:
+                            if mapped != tid and mapped not in resolved_deps:
+                                resolved_deps.append(mapped)
+                if str(n.get('act') or '').strip().upper() == 'SENTINEL' and not resolved_deps:
+                    for prod_act in ('forge', 'prism', 'ledger'):
+                        for mapped in act_to_tids.get(prod_act, []):
+                            if mapped != tid and mapped not in resolved_deps:
+                                resolved_deps.append(mapped)
+                n['depends_on'] = resolved_deps
             team = {'team_name': str(plan_obj.get('team_name') or 'SYNDICATE Team'), 'selected_acts': list(plan_obj.get('selected_acts') or []), 'rationale': str(plan_obj.get('rationale') or ''), 'model': p_res.get('model')}
             task_graph = {'nodes': nodes, 'generated_by': 'ATLAS', 'provenance': 'autonomous_cloud'}
             (artifacts_dir / 'project_plan.json').write_text(json.dumps({'team': team, 'task_graph': task_graph}, indent=2, ensure_ascii=False), encoding='utf-8')
@@ -889,8 +908,15 @@ class AutonomousMissionEngine:
         self._log_event(mission_id=mission_id, trace_id=trace_id, act_id='OPERATOR', event_type='magic_pen.anchor', provenance='runtime', verification_status='CONFIRMED', details={'bounds': b, 'point': {'x': cx, 'y': cy}})
 
         from backend.mobile.windows_input import WindowsInput
-        ctrl = self.mobile_control or WindowsInput()
-        own_ctrl = (self.mobile_control is None)
+        if self.mobile_control is not None and hasattr(self.mobile_control, '_native'):
+            ctrl = self.mobile_control._native()
+            own_ctrl = False
+        elif self.mobile_control is not None and hasattr(self.mobile_control, 'grant'):
+            ctrl = self.mobile_control
+            own_ctrl = False
+        else:
+            ctrl = WindowsInput()
+            own_ctrl = True
         cancel_e2e_ms = None
         late_reclaim_blocked = False
         try:
