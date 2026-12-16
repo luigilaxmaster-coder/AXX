@@ -244,6 +244,9 @@ class EvolutionHttpRuntime:
         self.space_desktops = DesktopSpaces(self.spaces, self.leases, self.base_dir / 'spaces-x11.json',
                                             self.base_dir / 'spaces-remote.json')
         self.spaces.desktop_bindings = self.space_desktops
+        from backend.workspaces.window_spaces import WindowSpaceBindings
+        self.space_windows = WindowSpaceBindings(self.spaces, self.leases)
+        self.spaces.window_bindings = self.space_windows
         if self.action_executor is not None:
             self.action_executor.runtime_services['spaces_browser_manager'] = self.browsers
             self.action_executor.runtime_services['spaces_desktop_manager'] = self.space_desktops
@@ -723,6 +726,7 @@ class EvolutionHttpRuntime:
             self.governor,
             self.space_browsers,
             self.space_desktops,
+            self.space_windows,
             self.viewers,
             self.spaces,
             self.leases,
@@ -2242,6 +2246,15 @@ class EvolutionHTTP:
                 result = self.rt.space_desktops.reconcile(sid)
             elif operation == 'desktop-release' and not body:
                 self.rt.space_desktops.release(sid)
+                result = {'released': True}
+            elif operation == 'window-bind':
+                result = self.rt.space_windows.bind(sid, body)
+            elif operation == 'window-observe' and not body:
+                result = self.rt.space_windows.observe(sid)
+            elif operation == 'window-operation' and set(body) == {'operation', 'parameters'}:
+                result = {'inputs': self.rt.space_windows.operation(sid, body['operation'], body['parameters'])}
+            elif operation == 'window-release' and not body:
+                self.rt.space_windows.release(sid)
                 result = {'released': True}
             elif operation == 'viewer-open':
                 result = {'viewer': self.rt.viewers.open(sid, body)}

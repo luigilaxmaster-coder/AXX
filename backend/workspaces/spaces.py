@@ -86,6 +86,7 @@ class SpacesService:
         self.missions = None
         self.browser_bindings = None
         self.desktop_bindings = None
+        self.window_bindings = None
         self.lock = threading.RLock()
         self._active_transfers = set()
         self._cancel_flags = set()
@@ -133,9 +134,10 @@ class SpacesService:
     def capabilities():
         return {
             'types': {
-                t: {'status': 'AVAILABLE' if t == 'LIGHT' else 'CONDITIONAL' if t in ('BROWSER','DESKTOP','REMOTE') else 'NOT_SUPPORTED',
+                t: {'status': 'AVAILABLE' if t == 'LIGHT' else 'CONDITIONAL' if t in ('BROWSER','DESKTOP','REMOTE','WINDOW') else 'NOT_SUPPORTED',
                     'operations': ['metadata', 'lifecycle', 'resource_intake', 'file_handoff', 'project_handoff'] if t == 'LIGHT'
                     else ['metadata', 'lifecycle', 'browser_control', 'browser_preview'] if t == 'BROWSER'
+                    else ['metadata', 'lifecycle', 'window_binding', 'window_observation', 'window_invoke'] if t == 'WINDOW'
                     else ['metadata', 'lifecycle', 'desktop_control', 'desktop_preview'] if t in ('DESKTOP','REMOTE') else []}
                 for t in TYPES
             },
@@ -195,7 +197,8 @@ class SpacesService:
         if owner not in ACTS:
             raise ValueError('Unknown Act')
         space_type = body.get('space_type', 'LIGHT')
-        if space_type not in ('LIGHT', 'BROWSER') and not (space_type in ('DESKTOP','REMOTE') and self.desktop_bindings):
+        window_supported = space_type == 'WINDOW' and self.window_bindings is not None
+        if space_type not in ('LIGHT', 'BROWSER') and not (space_type in ('DESKTOP','REMOTE') and self.desktop_bindings) and not window_supported:
             raise ValueError('Space type NOT_SUPPORTED')
         host = body.get('host_device_id', 'local')
         if space_type == 'REMOTE':
