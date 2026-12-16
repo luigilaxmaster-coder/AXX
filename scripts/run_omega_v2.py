@@ -130,9 +130,9 @@ def main() -> int:
     }
     (ws / 'materials_input.json').write_text(json.dumps(dataset1, indent=2, ensure_ascii=False), encoding='utf-8')
 
-    telemetry = OmegaTelemetry(run_dir)
+    telemetry = OmegaTelemetry(run_dir, mission_id=run_id)
     recorder = OmegaEvidenceRecorder(run_dir, telemetry, enabled=(not args.no_record), fps=30)
-    sampler = ResourceSampler(run_dir / 'resource-metrics.csv', interval_sec=0.4)
+    sampler = ResourceSampler(telemetry, interval_sec=0.4)
     all_events: list[dict] = []
     manifest: dict = {'run_id': run_id, 'black_box_boundary': True, 'started_utc': dt.datetime.now(dt.timezone.utc).isoformat()}
     fixture_app: OmegaMaterialsFixtureApp | None = None
@@ -159,7 +159,7 @@ def main() -> int:
 
         # UX & Conversational Preferences verification via live HTTP API
         telemetry.add_chapter('UX · Ambient Modes & Prefs', 'AXX')
-        ux_t0 = time.monotonic() - telemetry.recording_t0 if telemetry.recording_t0 else 0.0
+        ux_t0 = telemetry.video_offset_ms() / 1000.0
         pref_res = _http_json(port, token, 'POST', '/axx-api/agents/v1/ambient/command', {'text': 'Pon el perimetro mas tenue'})
         _http_json(port, token, 'POST', '/axx-api/agents/v1/ambient/mode', {'visual_mode': 'immersive'})
         _http_json(port, token, 'POST', '/axx-api/agents/v1/ambient/mode', {'visual_mode': 'focus'})
@@ -311,7 +311,7 @@ def main() -> int:
         manifest['mission4'] = m4_det
         all_events.extend(m4_det.get('events') or [])
         recorder.snap('05_nexus_reflex_completed', act_id='AXX')
-        ux_t1 = time.monotonic() - telemetry.recording_t0 if telemetry.recording_t0 else 12.0
+        ux_t1 = telemetry.video_offset_ms() / 1000.0
     finally:
         if fixture_app is not None:
             fixture_app.close()
