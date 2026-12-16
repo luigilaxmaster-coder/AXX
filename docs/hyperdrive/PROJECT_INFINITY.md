@@ -43,7 +43,7 @@ HYPERDRIVE/OMEGA/Spaces execution state.
 | M — Desktop/Remote compatible | PARTIAL | WSL X11 fixture; SSH loopback fixture |
 | N — Performance & personalization | PENDING | Targets defined |
 | O — Companion | PENDING | `/v1` compatibility to be preserved |
-| P — OMEGA IV | PENDING | Run real acceptance on installed binary `0B0EAC...` |
+| P — OMEGA IV | BLOCKED | Installed binary `0B0EAC...` (source `ed12830`) lacks Spaces HTTP API; rebuild from `9316969` required |
 | Q — Regression & release | PENDING | |
 
 ## Critical Open Items
@@ -66,9 +66,11 @@ HYPERDRIVE/OMEGA/Spaces execution state.
    - `release.json` root is still `0.28.0`.
    - `v0.29.0` is not published on GitHub.
 
-4. **OMEGA IV acceptance:**
-   - Latest run `omega4-visual-71e09a5` is `PARTIAL` (run against source commit `71e09a5`, not the installed binary).
-   - Next action: run real OMEGA IV acceptance on the currently installed binary `0B0EAC...`.
+4. **OMEGA IV acceptance on installed binary:**
+   - Probe `omega4-installed-0b0eac...` against the installed binary `0B0EAC...` (source `ed12830`) **FAIL**: endpoint `/axx-api/workspaces/v1/spaces` returns `HTTP 404 NOT_FOUND`.
+   - Conclusion: the installed binary predates the Spaces HTTP API. Real OMEGA IV acceptance is **not possible on the currently installed binary**.
+   - Required next step: rebuild and reinstall from current HEAD (`9316969`) before OMEGA IV can run against the installed binary.
+   - Latest source fixture run `omega4-visual-71e09a5` remains `PARTIAL` (source commit `71e09a5`).
 
 ## References
 
