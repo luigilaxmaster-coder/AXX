@@ -52,3 +52,12 @@
 - Publicación: `release.py publish` PASS desde `main`; `v0.29.0` publicado como prerelease en GitHub (target `93531aa`, instalador SHA-256 `91157845F2E14E4BD1EF74A79B900451A6D26815B284A43197E58353430F20E5` verificado por GitHub). `release.json` y README actualizados y enviados (`fe8d22b`). El commit de publicación reutiliza los bytes exactos de build verificados; no se alteró el instalador.
 - OMEGA IV completo uild/omega4/runs/omega4-installed-277c4cd3-complete/acceptance.json: PARTIAL con probe instalado aislado PASS, fixture de navegador PASS, Cua 0.76.3 nativo PASS y evidencias cloud historicas FORGE/PRISM/SCOUT verificadas sin inferencia nueva; 15 PARTIAL, 18 NOT_VERIFIED, 1 BLOCKED. Recibos WSL/SSH de 1396dce rechazados por hashes de scripts de prueba obsoletos; requieren regeneracion.
 - 16 dic (post-publicacion): manifiestos de bloques SHA-256, limites acotados 4096 entradas / 512 MiB por archivo / 512 MiB por proyecto, verificacion de espacio libre, copia reanudable por bloques y compatibilidad con manifiestos previos en ackend/workspaces/resource_manifest.py + spaces.py; 35 pruebas dirigidas PASS (7 nuevas de transferencia). Pendiente integrarlo en el proximo build/instalacion (0.30.0).
+
+## 0.30.0 - Spaces transfer manifests (publicado)
+
+- Build desde 6a4774 en uild/release-0.30.0/: instalador SHA-256 CEB4032DC4B6583C8CF281B71E296E3DB84308D5150FD1D6C1D8FFD6EE093A50; Axx.exe instalado SHA-256 62B51EFE758A9A001CDDC72C5277C9AF3DEE0FEF2F419B96B0AF0274E975A431; installed-runtime.json 0.30.0 verificado.
+- Companion PASS en fuente 0.30.0: 15 contrato, 155 backend (1 omitida), 89 navegador, 8 selector.
+- OMEGA III FULL sobre binario instalado 0.30.0 (uild/omega3/runs/omega3-full-20261216-164050-ed7c82): 21/22 PASS, 0 FAIL, 1 BLOCKED (G2 ChatGPT AX Connect por cuota; reserva 30 % preservada). erify_omega_v3.py confirma el resumen.
+- Probe Spaces aislado sobre binario instalado 0.30.0 PASS (uild/omega4/runs/omega4-installed-62b51efe/spaces-probe.json); OMEGA IV completo PARTIAL (uild/omega4/runs/omega4-installed-62b51efe-complete/acceptance.json): navegador PASS, Cua 0.76.3 nativo PASS, evidencias cloud historicas verificadas; 15 PARTIAL, 18 NOT_VERIFIED, 1 BLOCKED.
+- v0.30.0 publicado como prerelease en GitHub (target 6a4774, asset sha256:ceb4032dc4b6583c8cf281b71e296e3db84308d5150fd1d6c1d8ffd6ee093a50 verificado); 
+elease.json y README apuntan a 0.30.0 (4951b4e).

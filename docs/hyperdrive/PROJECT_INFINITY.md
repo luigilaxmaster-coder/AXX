@@ -9,12 +9,12 @@ HYPERDRIVE/OMEGA/Spaces execution state.
 - **Repository:** https://github.com/luigilaxmaster-coder/AXX
 - **Primary workspace:** `C:/Users/luigi/Desktop/axx2-graphics-evolution`
 - **Branch:** `codex/axx-luna-convergence`
-- **Build source commit:** `978510998ed4ee9ecfd73e0364f05b92d8347ebe`
-- **Previous reference commit:** `9316969a309e9508708d1ddddc8bd1584ff32156`
+- **Latest published release:** `0.30.0` — AXX Spaces transfer manifests (`b6a4774`; publication docs commit `4951b4e`)
+- **Previous published release:** `0.29.0` — AXX Human Experience + PROJECT OMEGA III Universal Autonomy (build source `9785109`, target `93531aa`)
+- **Build source commit (0.30.0):** `b6a4774405899ebc2126743a060b6787a07ab183`
 - **Evidence tooling:** `scripts/probe_spaces_installed.py`, `scripts/run-omega-v4.py`
-- **Base releases preserved:** `0.25.0`, `0.26.0`, `0.27.0`, `0.28.0`
-- **Candidate:** `0.29.0` — AXX Human Experience + PROJECT OMEGA III Universal Autonomy
-- **Next candidate:** `0.30.0` — AXX Spaces
+- **Base releases preserved:** `0.25.0`, `0.26.0`, `0.27.0`, `0.28.0`, `0.29.0`
+- **Next candidate:** `0.31.0` — Spaces convergence / OMEGA IV completion
 
 ## Host & Budget
 
@@ -74,6 +74,15 @@ HYPERDRIVE/OMEGA/Spaces execution state.
    - GitHub reports `Axx_0.29.0_x64-setup.exe` size `576877489`, digest `sha256:91157845f2e14e4bd1ef74a79b900451a6d26815b284a43197e58353430f20e5`; `SHA256SUMS.txt` present.
    - `release.json` updated to `0.29.0`; README download badge/pushed by `release.py` in commit `fe8d22b`.
    - G2 remains the only BLOCKED gate (provider quota); reserved 30 % untouched.
+
+## 0.30.0 — AXX Spaces Transfer Manifests (Published)
+
+- Build from `b6a4774` in `build/release-0.30.0/`; installer SHA-256 `CEB4032DC4B6583C8CF281B71E296E3DB84308D5150FD1D6C1D8FFD6EE093A50`; installed `Axx.exe` SHA-256 `62B51EFE758A9A001CDDC72C5277C9AF3DEE0FEF2F419B96B0AF0274E975A431`; installed runtime `0.30.0` verified (`installed-runtime.json`, authenticated backend, 401 without token).
+- Companion validation PASS (`build/companion-validation.json`) on final 0.30.0 source: contract 15, backend 155 (1 skipped), browser 89, selector 8.
+- OMEGA III FULL on installed 0.30.0 (`build/omega3/runs/omega3-full-20261216-164050-ed7c82`): `21/22 PASS`, `0 FAIL`, `1 BLOCKED`; only G2 ChatGPT AX Connect blocked by provider quota (`BLOCKED_PROVIDER_QUOTA`), 30 % reserve preserved without inference. `verify_omega_v3.py` confirms.
+- Installed Spaces probe (isolated profile) PASS: `build/omega4/runs/omega4-installed-62b51efe/spaces-probe.json`; OMEGA IV complete run `build/omega4/runs/omega4-installed-62b51efe-complete/acceptance.json` PARTIAL (15 PARTIAL / 18 NOT_VERIFIED / 1 BLOCKED) with browser fixture PASS, Cua 0.76.3 native PASS and historical cloud artifacts verified.
+- Feature: block manifests (4 MiB blocks, SHA-256 per block + whole file), bounded limits 4096 entries / 512 MiB file / 512 MiB project, disk-space admission with 256 MiB reserve, resumable verified copy, legacy manifest compatibility; 35 Spaces/transfer tests PASS.
+- Published on GitHub as prerelease `v0.30.0` (`https://github.com/luigilaxmaster-coder/AXX/releases/tag/v0.30.0`); asset digest verified `sha256:ceb4032dc4b6583c8cf281b71e296e3db84308d5150fd1d6c1d8ffd6ee093a50`; `release.json` and README point to 0.30.0.
 
 ## References
 

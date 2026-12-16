@@ -16,6 +16,8 @@ import tempfile
 import time
 from pathlib import Path
 
+import psutil
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -202,6 +204,18 @@ def main() -> int:
         finally:
             if launched is not None:
                 _stop_installed_axx()
+                try:
+                    session_pid = int((launched.get('session') or {}).get('pid'))
+                    proc = psutil.Process(session_pid)
+                    if (proc.name().lower() == 'axx.exe'
+                            and Path(proc.exe()).resolve() == args.executable.resolve()):
+                        children = proc.children(recursive=True)
+                        for child in children:
+                            child.terminate()
+                        proc.terminate()
+                        psutil.wait_procs([*children, proc], timeout=5)
+                except (psutil.Error, ValueError, TypeError):
+                    pass
             session_file.unlink(missing_ok=True)
             if previous_local is None:
                 os.environ.pop('LOCALAPPDATA', None)
