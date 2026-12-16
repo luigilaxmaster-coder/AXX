@@ -676,14 +676,15 @@ class AutonomousMissionEngine:
             'Return ONLY pure executable Python 3 stdlib code (no markdown fences). Must define: '
             '1) compute_budget(data: dict) -> dict reading data["materials"] (each {name,quantity,unit_cost}), data["contingency_rate"], data.get("currency","RD$"), data.get("taxes_excluded",True), '
             'returning {currency, taxes_excluded, contingency_rate, items:[{name,quantity,unit_cost,total}], subtotal, contingency, total} rounded to 2 decimals; '
-            '2) main(argv=None) reading sys.argv[1] JSON path and writing sys.argv[2] JSON path (if __name__=="__main__": main()). Never hardcode fixed items.'
+            '2) main(argv=None) reading sys.argv[1] JSON path and writing sys.argv[2] JSON path (if __name__=="__main__": main()). Never hardcode fixed items. '
+            'Be concise; output code immediately.'
         )
         usr_msg = build_compact_act_context(mission_goal=goal, act_name='FORGE', role_brief='Implementa materials_app.py generalizado.', upstream_handoffs=handoffs)
         r1 = self._route_cloud(
             mission_id=mission_id, trace_id=trace_id, act_id='FORGE',
             primary_model=PACKS['FORGE']['primary'], fallback_model=PACKS['FORGE']['secondary'],
             messages=[{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': usr_msg}],
-            max_tokens=2048, temperature=0.0, budget_state=budget_state,
+            max_tokens=3072, temperature=0.0, budget_state=budget_state,
         )
         if not r1.get('ok'):
             return {'ok': False, 'provenance': 'failed', 'error': r1.get('error')}
@@ -698,7 +699,7 @@ class AutonomousMissionEngine:
                 mission_id=mission_id, trace_id=trace_id, act_id='FORGE',
                 primary_model=PACKS['FORGE']['secondary'],
                 messages=[{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': f'Fix failing tests ({sb["stderr"][-500:]}):\n{code}'}],
-                max_tokens=2048, temperature=0.0, budget_state=budget_state,
+                max_tokens=3072, temperature=0.0, budget_state=budget_state,
             )
             if r2.get('ok'):
                 app_file.write_text(_strip_fences(r2['content'], 'python') + '\n', encoding='utf-8')
@@ -717,14 +718,15 @@ class AutonomousMissionEngine:
             'Return ONLY valid JSON matching GeometryTask: '
             '{"task_id":"' + task_id + '","units":"mm","tolerance_mm":0.5,"parts":['
             '{"part_id":"base_slab","name":"Losa","kind":"box","dimensions":{"width":5000,"height":200,"depth":4000},"measured_source":"documented","position":[0,0,100],"rotation":[0,0,0],"material":"concrete","color":"#94a3b8"},'
-            '... (6 distinct box parts forming a pavilion/center: slab, 4 columns, canopy)]}. All parts must have kind "box" and positive numeric dimensions/positions.'
+            '... (6 distinct box parts forming a pavilion/center: slab, 4 columns, canopy)]}. All parts must have kind "box" and positive numeric dimensions/positions. '
+            'Be concise; output JSON immediately.'
         )
         usr_msg = build_compact_act_context(mission_goal=goal, act_name='PRISM', role_brief='Diseña modelo 3D paramétrico con 6 sólidos en mm.', upstream_handoffs=handoffs)
         r1 = self._route_cloud(
             mission_id=mission_id, trace_id=trace_id, act_id='PRISM',
             primary_model=PACKS['PRISM']['primary'], fallback_model=PACKS['PRISM']['secondary'],
             messages=[{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': usr_msg}],
-            max_tokens=2048, temperature=0.1, budget_state=budget_state,
+            max_tokens=3072, temperature=0.1, budget_state=budget_state,
         )
         if not r1.get('ok'):
             return {'ok': False, 'provenance': 'failed', 'error': r1.get('error')}
@@ -743,7 +745,7 @@ class AutonomousMissionEngine:
                     mission_id=mission_id, trace_id=trace_id, act_id='PRISM',
                     primary_model=PACKS['PRISM']['secondary'],
                     messages=[{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': f'Repair JSON ({exc}):\n{attempt_res["content"][:700]}'}],
-                    max_tokens=2048, temperature=0.0, budget_state=budget_state,
+                    max_tokens=3072, temperature=0.0, budget_state=budget_state,
                 )
                 if r2.get('ok'):
                     try:
@@ -978,7 +980,7 @@ class AutonomousMissionEngine:
                 {'type': 'text', 'text': 'What exact status text appears below the text box? Reply with exact text.'},
                 {'type': 'image_url', 'image_url': {'url': f'data:image/jpeg;base64,{b64_img}'}},
             ]}],
-            task='vision', max_tokens=512, temperature=0.0, budget_state=budget_state,
+            task='vision', max_tokens=1024, temperature=0.0, budget_state=budget_state,
         )
 
         op_ok = save_path.is_file() and uia_ok and verdict['goal_status'] == VERDICT_CONFIRMED

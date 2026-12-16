@@ -203,6 +203,52 @@ class Omega2AutonomyTests(unittest.TestCase):
             if old_o is None: os.environ.pop('TEST_O2_OTHER_KEY', None)
             else: os.environ['TEST_O2_OTHER_KEY'] = old_o
 
+    def test_ollama_cloud_router_max_tokens_4096_and_no_cooldown_on_length(self):
+        import os
+        from backend.inference.router import Router, UpstreamError
+        seen_max_tokens = []
+        calls = {'n': 0}
+
+        def fake_transport(provider, payload, timeout=10, **kwargs):
+            calls['n'] += 1
+            seen_max_tokens.append(payload.get('max_tokens'))
+            if calls['n'] == 1:
+                return {'choices': [{'index': 0, 'finish_reason': 'length', 'message': {'role': 'assistant', 'content': ''}}]}
+            return {'choices': [{'index': 0, 'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': 'OK_AFTER_LENGTH'}}],
+                    'usage': {'prompt_tokens': 5, 'completion_tokens': 2}}
+
+        cfg = {
+            'allow_paid': False,
+            'max_attempts': 1,
+            'providers': [{
+                'name': 'axx-cloud-test',
+                'kind': 'ollama_cloud',
+                'base_url': 'https://ollama.com/v1',
+                'model': 'gemma4:31b',
+                'api_key_env': 'TEST_O2_ROUTER_KEY',
+                'daily_attempt_limit': 100,
+                'capabilities': ['text', 'vision', 'tools'],
+                'billing_allowed': True,
+                'enabled': True,
+            }],
+        }
+        old_k = os.environ.get('TEST_O2_ROUTER_KEY')
+        os.environ['TEST_O2_ROUTER_KEY'] = 'dummy-key'
+        try:
+            r = Router(cfg, transport=fake_transport)
+            with self.assertRaises(UpstreamError):
+                r.chat({'selection_mode': 'manual', 'provider_name': 'axx-cloud-test', 'model': 'kimi-k2.7-code',
+                        'messages': [{'role': 'user', 'content': 'code'}], 'max_tokens': 3072})
+            self.assertEqual(seen_max_tokens[0], 3072)
+            # Second call immediately succeeds (no 30s cooldown from finish_reason=length)
+            ok = r.chat({'selection_mode': 'manual', 'provider_name': 'axx-cloud-test', 'model': 'deepseek-v4.1-flash',
+                         'messages': [{'role': 'user', 'content': 'hi'}], 'max_tokens': 1024})
+            self.assertEqual(ok['choices'][0]['message']['content'], 'OK_AFTER_LENGTH')
+            r.close()
+        finally:
+            if old_k is None: os.environ.pop('TEST_O2_ROUTER_KEY', None)
+            else: os.environ['TEST_O2_ROUTER_KEY'] = old_k
+
 
 if __name__ == '__main__':
     unittest.main()

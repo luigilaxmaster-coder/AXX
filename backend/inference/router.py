@@ -1549,6 +1549,8 @@ class Router:
                 call_timeout = min(max(self.timeout, 60) if p.get('protocol') == 'anthropic' else self.timeout, time_left)
             if req_task == 'vision' or request.get('max_tokens', 0) > 4096:  # visual plans and aptitude probes use their bounded request deadline
                 call_timeout = time_left
+            elif p.get('kind') == 'ollama_cloud' and request.get('max_tokens', 0) >= 2048:
+                call_timeout = min(max(self.timeout, 45.0), time_left)
             if gateway:
                 call_timeout = min(call_timeout, p.get('gateway_timeout_ms', 20000) / 1000)
             call_start = time.monotonic()
@@ -1562,10 +1564,11 @@ class Router:
                 }
                 if 'temperature' in request:
                     payload['temperature'] = request['temperature']
+                default_max_out = 4096 if p.get('kind') == 'ollama_cloud' else 1024
                 if 'max_tokens' in request:
-                    payload['max_tokens'] = min(request['max_tokens'], p.get('max_output_tokens', 1024))
+                    payload['max_tokens'] = min(request['max_tokens'], p.get('max_output_tokens', default_max_out))
                 elif automatic:
-                    payload['max_tokens'] = p.get('max_output_tokens', 1024)
+                    payload['max_tokens'] = p.get('max_output_tokens', default_max_out)
                 if 'tools' in request and 'tools' in p.get('capabilities', []):
                     payload['tools'] = request['tools']
                 if 'output_schema' in request:
@@ -1651,7 +1654,8 @@ class Router:
                     cooldown_time = err.retry_after if err.retry_after > 0 else 60.0
                     self._cool(p, cooldown_time)
                 elif err.status in (500, 502, 503, 504):
-                    self._cool(p, 30.0)
+                    if getattr(err, 'finish_reason', None) != 'length':
+                        self._cool(p, 30.0)
 
                 # Check max attempts limit
                 if attempt_budget_used >= attempt_limit:
