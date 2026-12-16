@@ -157,7 +157,7 @@ def main():
     gates = {f'SPC-{n:02}': 'NOT_VERIFIED' for n in range(1, 35)}
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp); spaces = exercise_spaces(root)
-        for n in (1, 2, 3, 12, 15, 16, 17, 21, 22, 23, 25):
+        for n in (1, 2, 3, 12, 15, 16, 17, 21, 25):
             gates[f'SPC-{n:02}'] = 'PASS_SOURCE_FIXTURE'
         fixture_ms = round((time.perf_counter() - started) * 1000, 2)
         browser = exercise_browser(root) if args.browser else 'NOT_RUN'
