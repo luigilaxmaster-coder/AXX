@@ -11,7 +11,7 @@ import tempfile
 import threading
 import time
 from datetime import datetime, timezone
-from spaces_evidence import verify_evidence, verify_cloud_evidence
+from spaces_evidence import verify_evidence, verify_cloud_evidence, verify_desktop_cloud
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -160,6 +160,8 @@ def main():
     parser.add_argument('--browser', action='store_true')
     parser.add_argument('--desktop-receipt', type=Path)
     parser.add_argument('--remote-receipt', type=Path)
+    parser.add_argument('--desktop-mission-receipt', type=Path)
+    parser.add_argument('--desktop-cloud-receipt', type=Path)
     parser.add_argument('--cloud-evidence', nargs=2, action='append', default=[], metavar=('RECEIPT','VERIFICATION'))
     args = parser.parse_args()
     if args.output.exists() or any((args.output.parent / name).exists() for name in
@@ -172,9 +174,11 @@ def main():
     native_evidence = {}
     for label, path, scope in (
         ('desktop',args.desktop_receipt,'native WSL X11 via CommandService and ActionExecutor'),
-        ('remote',args.remote_receipt,'pinned SSH loopback, paired authority and WSL X11')):
+        ('remote',args.remote_receipt,'pinned SSH loopback, paired authority and WSL X11'),
+        ('desktop_mission',args.desktop_mission_receipt,'native WSL, deterministic planner and test approval'),
+        ('desktop_cloud',args.desktop_cloud_receipt,'source runtime, real Ollama vision, synthetic WSL editor workflow')):
         if path:
-            receipt = verify_evidence(path,scope)
+            receipt = verify_desktop_cloud(path) if label == 'desktop_cloud' else verify_evidence(path,scope)
             native_evidence[label] = {'source_commit':receipt['source']['commit'],
                 'receipt_sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'scope':scope}
     started_utc = datetime.now(timezone.utc).isoformat()
@@ -216,6 +220,8 @@ def main():
             label = 'desktop' if n == 28 else 'remote'
             if label in native_evidence:
                 status, scope = 'PARTIAL', ('WSL X11 nativo con aprobación' if n == 28 else 'SSH fijado en bucle local')
+                if n == 28 and 'desktop_cloud' in native_evidence:
+                    scope += '. Editor con visión Ollama y exportación verificadas en runtime de fuente'
             else:
                 status, scope = 'NOT_VERIFIED', 'Sin recibo nativo coincidente'
         criteria.append({'id': key, 'name': name, 'status': status, 'scope': scope})

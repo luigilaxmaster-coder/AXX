@@ -32,6 +32,20 @@ def verify_evidence(path, expected_scope):
     return receipt
 
 
+def verify_desktop_cloud(path):
+    receipt = verify_evidence(path, 'source runtime, real Ollama vision, synthetic WSL editor workflow')
+    source = receipt['source']
+    subprocess.run(['git', 'merge-base', '--is-ancestor', source['commit'], 'HEAD'], cwd=ROOT, check=True)
+    runner = ROOT / 'scripts/run-spaces-desktop-cloud.py'
+    events = receipt.get('model_events') or []
+    if (receipt.get('runner_sha256') != hashlib.sha256(runner.read_bytes()).hexdigest()
+            or receipt.get('approved_steps') != 4 or not events
+            or any(e.get('provider') != 'ollama_cloud' or not e.get('model_id') for e in events)
+            or receipt.get('export_sha256') != hashlib.sha256(b'AXX desktop mission fixture').hexdigest()):
+        raise ValueError('Invalid cloud desktop acceptance receipt')
+    return receipt
+
+
 def verify_cloud_evidence(receipt_path, verification_path):
     """Check historical runtime receipts and current artifact bytes without inference."""
     import json
