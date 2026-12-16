@@ -9,6 +9,7 @@ with sync_playwright() as p:
     page.set_content('<main id="portal"></main>')
     page.evaluate("""() => {
       window.calls = [];
+      if (!crypto.randomUUID) crypto.randomUUID = () => 'fixture-operation';
       const space = {space_id:'s1', owner_act_id:'FORGE', display_name:'FORGE', lifecycle_state:'READY', revision:1};
       window.Axx = {backendRequest: async (method, path, body) => {
         calls.push({method,path,body});
@@ -16,7 +17,11 @@ with sync_playwright() as p:
         if (path.endsWith('/resources')) return {space:{...space,revision:2},resource:{resource_id:'r1'}};
         if (path.endsWith('/prepare-resource')) return {space:{...space,revision:3},resource:{path:'C:/space/copy.txt',prepared:true}};
         if (path.endsWith('/run')) return {mission:{mission_id:'m1'}};
-        if (path.endsWith('/spaces')) return {spaces:[space]};
+        if (path.endsWith('/browser-bind')) return {inputs:{session_id:'s',owner_run_id:'r',fencing_token:1,operation:'start'}};
+        if (path.endsWith('/commands/prepare')) return {operation_id:'op'};
+        if (path.endsWith('/commands/execute')) return {state:'succeeded'};
+        if (path.endsWith('/browser-preview')) return {jpeg_base64:'AA=='};
+        if (path.endsWith('/spaces')) return {spaces:[space, {...space,space_id:'s2',space_type:'BROWSER',display_name:'SCOUT'}]};
         throw Error('Unexpected request');
       }};
     }""")
@@ -31,5 +36,15 @@ with sync_playwright() as p:
     assert [c['path'].split('/')[-1] for c in calls if c['method'] == 'POST'] == ['resources','prepare-resource','run']
     assert calls[-3]['body']['revision'] == 3
     assert 'C:/space/copy.txt' in calls[-3]['body']['instruction']
+    page.get_by_label('Espacio y especialista').select_option('s2')
+    page.once('dialog', lambda dialog: dialog.accept())
+    page.get_by_role('button', name='Iniciar navegador').click()
+    try:
+        page.get_by_alt_text('Vista del navegador aislado').wait_for(timeout=5000)
+    except Exception:
+        print(page.locator('body').inner_text(), page.evaluate('calls'))
+        raise
+    calls = page.evaluate('calls')
+    assert any(c['path'].endswith('/commands/execute') and c['body']['approved'] is True for c in calls)
     browser.close()
 print('PASS: portal browser contract with fixture backend')

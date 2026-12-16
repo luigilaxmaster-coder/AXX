@@ -72,7 +72,7 @@ a = Analysis(
         'cli_anything.blender.core.lighting', 'cli_anything.blender.core.render',
         'cli_anything.blender.utils.bpy_gen', 'faster_whisper', 'ctranslate2',
         'av', 'numpy', 'tokenizers', 'huggingface_hub', 'pypdf', 'qrcode', 'qrcode.image.svg', 'websocket',
-        'win32com.client', 'win32api', 'win32security', 'pythoncom', 'pywintypes', 'playwright.async_api', 'psutil', 'jsonschema', 'httpx', 'anyio',
+        'win32com.client', 'win32api', 'win32security', 'pythoncom', 'pywintypes', 'playwright.async_api', 'playwright.sync_api', 'psutil', 'jsonschema', 'httpx', 'anyio',
         'ifcopenshell', 'ifcopenshell.util.unit', 'rapidocr_onnxruntime', 'onnxruntime', 'ntgcalls', 'tkinter'],
     hookspath=[],
     hooksconfig={},

@@ -7,6 +7,8 @@
 - Los archivos y proyectos se copian a un directorio propio con verificación SHA-256. Los proyectos tienen límites de 512 entradas y 64 MiB. Se excluyen entradas ocultas, dependencias, directorios de credenciales y extensiones de claves conocidas. El recibo indica cuántas entradas se excluyeron. Revise el contenido antes de delegarlo.
 - La actividad del visor procede de los eventos reales de las misiones y se actualiza mientras está abierta. La vista de vídeo de escritorio sigue pendiente.
 - El navegador aislado usa Playwright y arrendamientos. Su disponibilidad depende de la instalación de Chromium y de Playwright. La restricción de origen HTTP no constituye un aislamiento de red a nivel de sistema operativo.
+- Los Browser Spaces conservan un perfil dedicado. El portal permite iniciar, abrir una URL HTTPS pública, detener y ver capturas periódicas del navegador con arrendamiento vigente. Las operaciones de control requieren aprobación. Cerrar la vista detiene las capturas y conserva el navegador. La sesión se libera al detenerla o al cerrar AXX. Si vence el arrendamiento, se puede liberar desde el portal. Las capturas se mantienen en memoria y no se guardan como evidencia.
+- La vista se verificó con Chromium en una prueba controlada. La instalación de Chromium, su disponibilidad en el paquete Windows y la aceptación visual nativa requieren verificación independiente.
 - Cua admite invocación semántica en una ventana identificada y arrendada. La aprobación pasa por CommandService y ActionExecutor. No hay sustitución automática por entrada física.
 
 ## Cua Driver externo

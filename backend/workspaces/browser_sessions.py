@@ -59,6 +59,8 @@ class BrowserSessionManager:
         agent_id: str,
         custom_profile_dir: str | Path | None = None,
     ) -> dict[str, Any]:
+        if session_id in self.sessions:
+            raise ValueError('Browser session identity already exists')
         if not isinstance(profile_id, str) or not PROFILE_ID_RE.fullmatch(profile_id) or profile_id in ('.', '..'):
             raise ValueError(f'Invalid profile_id: {profile_id!r}')
         if profile_id.lower() in ('default', 'personal', 'system-default'):
@@ -167,7 +169,27 @@ class BrowserSessionManager:
             'action_receipt': record,
         }
 
+    def preview(self, session_id, owner_run_id, fencing_token):
+        """Read only the dedicated browser page under its current lease."""
+        result = self._run_admitted(dict(session_id=session_id, owner_run_id=owner_run_id,
+            fencing_token=fencing_token, operation='preview'), threading.Event())
+        return result['jpeg_base64']
+
+    def retire(self, session_id):
+        """Close only the worker owned by this manager, including after lease expiry."""
+        with self._actor_lock:
+            actor = self._actors.get(session_id)
+            if actor:
+                actor.call({'operation': '_retire'}, lambda: None, threading.Event())
+                self._actors.pop(session_id, None)
+            self.sessions.pop(session_id, None)
+
+    def is_running(self, session_id):
+        with self._actor_lock:
+            return session_id in self._actors
+
 import concurrent.futures
+import base64
 import ipaddress
 import queue
 import socket
@@ -234,7 +256,8 @@ class _BrowserActor:
                         try:
                             context = pw.chromium.launch_persistent_context(
                                 str(self.profile), headless=True, accept_downloads=False,
-                                service_workers='block', timeout=15000)
+                                service_workers='block', timeout=15000,
+                                viewport={'width': 960, 'height': 600})
                             def route_request(route):
                                 u = urlsplit(route.request.url)
                                 if origin and (u.scheme, (u.hostname or '').lower(), u.port or 443) == origin:
@@ -253,7 +276,7 @@ class _BrowserActor:
                             pw = context = page = None
                             raise
                     result = {'state': 'ready', 'url': page.url}
-                elif op in ('suspend', 'stop'):
+                elif op in ('suspend', 'stop', '_retire'):
                     if context:
                         context.close()
                     if pw:
@@ -275,6 +298,9 @@ class _BrowserActor:
                     elif op == 'observe':
                         result = {'state': 'observed', 'url': page.url, 'title': page.title()[:512],
                                   'text': page.locator('body').inner_text(timeout=3000)[:12000]}
+                    elif op == 'preview':
+                        image = page.screenshot(type='jpeg', quality=55, timeout=3000, animations='disabled')
+                        result = {'state': 'observed', 'jpeg_base64': base64.b64encode(image).decode('ascii')}
                     elif op in ('click', 'fill'):
                         loc = page.locator(css_id(inputs['selector']))
                         if loc.count() != 1:
@@ -315,7 +341,7 @@ class _BrowserActor:
                             pw.stop()
                     finally:
                         return
-                if inputs.get('operation') == 'stop' and context is None:
+                if inputs.get('operation') in ('stop', '_retire') and context is None:
                     return
 
 

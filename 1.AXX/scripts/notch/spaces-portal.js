@@ -15,6 +15,29 @@
   };
   let expanded = false, selected = '', instruction = '', message = '', spaces = null;
   let profiles = [], detail = null, host, items = [], busy = false, creating = false, name = '';
+  let previewSpace = '', previewImage = '';
+  async function browserCommand(inputs) {
+    if (!window.confirm('Autorizar esta operación del navegador aislado\n' + JSON.stringify(inputs, null, 2))) return false;
+    const pending = await api('POST', '/axx-api/commands/prepare', {
+      command_id: 'axx.spaces.browser.control', inputs, operation_id: crypto.randomUUID(), delivery_mode: 'background'
+    });
+    if (pending.error) throw Error(pending.error.message || 'No se preparó la operación.');
+    let result = await api('POST', '/axx-api/commands/execute', {operation_id: pending.operation_id, approved: true});
+    for (let i = 0; i < 160 && ['prepared','running','queued'].includes(result.state); i++) {
+      await new Promise(resolve => setTimeout(resolve, 250));
+      result = (await api('GET', '/axx-api/commands/operations?operation_id=' + encodeURIComponent(pending.operation_id))).operation;
+    }
+    if (result?.state !== 'succeeded') throw Error('La operación requiere revisión · ' + (result?.state || 'sin confirmación'));
+    return true;
+  }
+  async function refreshPreview(sid) {
+    const result = await api('GET', base + '/' + sid + '/browser-preview');
+    if (previewSpace === sid && selected === sid) {
+      previewImage = 'data:image/jpeg;base64,' + result.jpeg_base64;
+      const img = host?.querySelector('.axx-space-browser-preview');
+      if (img) img.src = previewImage;
+    }
+  }
   const redraw = () => { if (host?.isConnected) render(host, items); };
   async function perform(fn) {
     if (busy) return;
@@ -53,7 +76,7 @@
         const opt = el('option', s.display_name + ' · ' + s.lifecycle_state);
         opt.value = s.space_id; opt.selected = s.space_id === selected; select.append(opt);
       }
-      select.addEventListener('change', () => { selected = select.value; detail = null; redraw(); });
+      select.addEventListener('change', () => { selected = select.value; detail = null; previewSpace = previewImage = ''; redraw(); });
       const current = spaces.find(s => s.space_id === selected);
       const row = el('div', '', 'axx-space-heading');
       const face = current && portrait(current.owner_act_id);
@@ -92,6 +115,50 @@
       });
       start.disabled = busy || current?.lifecycle_state !== 'READY'; section.append(start);
       if (current) {
+        if (current.space_type === 'BROWSER') {
+          const sid = current.space_id;
+          const browserApi = (action, body = {}) => api('POST', base + '/' + sid + '/' + action, body);
+          section.append(button('Iniciar navegador', () => void perform(async () => {
+            const result = await browserApi('browser-bind');
+            if (await browserCommand(result.inputs)) {
+              previewSpace = sid; await refreshPreview(sid);
+            }
+          })));
+          section.append(button(previewSpace === sid ? 'Cerrar vista' : 'Ver navegador', () => void perform(async () => {
+            if (previewSpace === sid) { previewSpace = previewImage = ''; return; }
+            previewSpace = sid;
+            try { await refreshPreview(sid); } catch (e) { previewSpace = ''; throw e; }
+          })));
+          const address = el('input', '', 'notch-field');
+          address.type = 'url'; address.placeholder = 'https://'; address.setAttribute('aria-label', 'URL del navegador');
+          section.append(address, button('Abrir URL', () => {
+            const url = address.value;
+            void perform(async () => {
+              const result = await browserApi('browser-operation', {operation: 'navigate', url});
+              if (await browserCommand(result.inputs)) {
+                previewSpace = sid; await refreshPreview(sid);
+              }
+            });
+          }));
+          section.append(button('Detener navegador', () => void perform(async () => {
+            const result = await browserApi('browser-operation', {operation: 'stop'});
+            if (await browserCommand(result.inputs)) {
+              previewSpace = previewImage = '';
+              await browserApi('browser-release');
+            }
+          })));
+          section.append(button('Liberar sesión inactiva o vencida', () => void perform(async () => {
+            if (!window.confirm('¿Liberar la sesión del navegador de este espacio?')) return;
+            await browserApi('browser-release');
+            previewSpace = previewImage = '';
+          })));
+          if (previewSpace === sid && previewImage) {
+            const img = el('img', '', 'axx-space-browser-preview');
+            img.alt = 'Vista del navegador aislado'; img.src = previewImage;
+            img.style.cssText = 'width:100%;height:auto;border-radius:8px';
+            section.append(img);
+          }
+        }
         const next = current.lifecycle_state === 'READY' ? 'PAUSED' : 'READY';
         if (current.lifecycle_state !== 'ARCHIVED') section.append(button(next === 'READY' ? 'Reanudar espacio' : 'Pausar espacio',
           () => void perform(async () => {
@@ -128,6 +195,10 @@
         const owners = [...new Set(spaces.map(s => s.owner_act_id))];
         for (const id of owners) { const option = el('option', id); option.value = id; owner.append(option); }
         section.append(owner);
+        const type = el('select', '', 'notch-field');
+        type.setAttribute('aria-label', 'Tipo de espacio');
+        for (const id of ['LIGHT', 'BROWSER']) { const opt = el('option', id); opt.value = id; type.append(opt); }
+        section.append(type);
         const members = el('select', '', 'notch-field'); members.multiple = true;
         members.setAttribute('aria-label', 'Acts adicionales del equipo');
         for (const id of owners) { const option = el('option', id); option.value = id; members.append(option); }
@@ -137,7 +208,7 @@
           void perform(async () => {
             if (!name.trim()) throw Error('Escribe un nombre.');
             const result = await api('POST', base, {owner_act_id: ownerId, display_name: name.trim(),
-              member_act_ids: [ownerId, ...ids], idempotency_key: crypto.randomUUID()});
+              member_act_ids: [ownerId, ...ids], space_type: type.value, idempotency_key: crypto.randomUUID()});
             selected = result.space.space_id; detail = null; creating = false; name = ''; await load();
           });
         }));
@@ -148,6 +219,9 @@
   }
   // Refresh only the selected, visible activity viewer while work is running.
   setInterval(async () => {
+    if (expanded && host?.isConnected && previewSpace && previewSpace === selected && !busy && !document.hidden) {
+      try { await refreshPreview(previewSpace); } catch (_) { previewSpace = previewImage = ''; redraw(); }
+    }
     if (!expanded || !host?.isConnected || !detail?.missions?.some(m => m.status === 'RUNNING') || busy) return;
     const sid = selected;
     try {

@@ -121,25 +121,34 @@ def exercise_spaces(root):
 
 
 def exercise_browser(root):
+    import base64
     from backend.workspaces.leases import ResourceLeaseManager
     from backend.workspaces.browser_sessions import BrowserSessionManager
+    from backend.workspaces.space_browser import SpaceBrowserBindings
+    from backend.workspaces.spaces import SpacesService
     from backend.actions.executor import ActionExecutor
     from backend.commands import CommandService
     db = root / 'browser.db'; leases = ResourceLeaseManager(db)
     manager = BrowserSessionManager(leases, profiles_root=root / 'profiles')
-    manager.create_isolated_session(session_id='fixture', profile_id='fixture', agent_id='SCOUT')
-    lease = leases.acquire_lease(lease_id='fixture', owner_run_id='fixture', resource_type='browser_profile', resource_key='fixture')
+    spaces = SpacesService(db, root / 'browser-spaces', leases)
+    bindings = SpaceBrowserBindings(spaces, manager, leases)
+    space = spaces.create({'owner_act_id': 'SCOUT', 'space_type': 'BROWSER', 'idempotency_key': 'fixture'})
+    sid = space['space_id']
+    start = bindings.provision(sid)
     executor = ActionExecutor(db, root / 'artifacts'); executor.runtime_services['spaces_browser_manager'] = manager
     service = CommandService(executor)
     try:
         for operation in ('start', 'observe', 'stop'):
-            inputs = dict(session_id='fixture', owner_run_id='fixture', fencing_token=lease['fencing_token'], operation=operation)
+            inputs = start | {'operation': operation} if operation != 'stop' else bindings.operation(sid, 'stop')
             pending = service.prepare('axx.spaces.browser.control', inputs)
             result = service.execute(pending['operation_id'], approved=True)
             if result['state'] != 'succeeded':
                 raise RuntimeError('Browser fixture failed at ' + operation)
+            if operation == 'start':
+                assert base64.b64decode(bindings.preview(sid), validate=True).startswith(bytes.fromhex('ffd8'))
+        bindings.release(sid)
     finally:
-        service.close(); executor.close(); leases.close()
+        bindings.close(); service.close(); executor.close(); spaces.close(); leases.close()
     return 'PASS_NATIVE_FIXTURE'
 
 
@@ -161,6 +170,8 @@ def main():
             gates[f'SPC-{n:02}'] = 'PASS_SOURCE_FIXTURE'
         fixture_ms = round((time.perf_counter() - started) * 1000, 2)
         browser = exercise_browser(root) if args.browser else 'NOT_RUN'
+        if browser == 'PASS_NATIVE_FIXTURE':
+            gates['SPC-08'] = gates['SPC-09'] = 'PASS_NATIVE_BROWSER_FIXTURE'
         cua = 'NOT_RUN'
         if args.driver:
             receipt = root / 'cua.json'
@@ -178,6 +189,8 @@ def main():
             scope, status = 'Fixture de fuente', 'PARTIAL'
         elif status == 'PASS_NATIVE_FIXTURE':
             scope, status = 'Cua nativo en ventana de prueba', 'PARTIAL'
+        elif status == 'PASS_NATIVE_BROWSER_FIXTURE':
+            scope, status = 'Captura real de Chromium aislado en prueba', 'PARTIAL'
         if n in (26, 27):
             status, scope = 'BLOCKED', 'Inferencia real no ejecutada en Spaces'
         elif n in (28, 29):

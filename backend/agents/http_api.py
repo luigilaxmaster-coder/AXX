@@ -237,6 +237,8 @@ class EvolutionHttpRuntime:
         )
 
         self.browsers = BrowserSessionManager(self.leases, profiles_root=self.base_dir / 'browser_profiles')
+        from backend.workspaces.space_browser import SpaceBrowserBindings
+        self.space_browsers = SpaceBrowserBindings(self.spaces, self.browsers, self.leases)
         if self.action_executor is not None:
             self.action_executor.runtime_services['spaces_browser_manager'] = self.browsers
         self.vms = IsolatedVMProvider(self.leases, allow_simulated_sandbox=allow_simulated_sandbox)
@@ -705,6 +707,8 @@ class EvolutionHttpRuntime:
             self.task_graph,
             self.event_hub,
             self.governor,
+            self.space_browsers,
+            self.spaces,
             self.leases,
             self.code_projects,
             self.assets,
@@ -770,10 +774,16 @@ class EvolutionHTTP:
             return True
         prefix = '/axx-api/workspaces/v1/spaces/'
         if path.startswith(prefix):
-            sid = path[len(prefix):]
+            parts = path[len(prefix):].split('/')
+            sid = parts[0]
             if len(sid) != 32 or any(c not in '0123456789abcdef' for c in sid):
                 raise ValueError('Invalid space ID')
-            self.handler._send_json(200, self.rt.spaces.detail(sid))
+            if parts[1:] == ['browser-preview']:
+                self.handler._send_json(200, {'jpeg_base64': self.rt.space_browsers.preview(sid)})
+            elif len(parts) == 1:
+                self.handler._send_json(200, self.rt.spaces.detail(sid))
+            else:
+                raise ValueError('Invalid space operation')
             return True
         if path == '/axx-api/agents/v1/intelligence/status':
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
@@ -2147,6 +2157,13 @@ class EvolutionHTTP:
                 result = {'space': self.rt.spaces.lifecycle(sid, body)}
             elif operation == 'handoff':
                 result = {'resource': self.rt.spaces.handoff(sid, body)}
+            elif operation == 'browser-bind' and not body:
+                result = {'inputs': self.rt.space_browsers.provision(sid)}
+            elif operation == 'browser-operation' and set(body) <= {'operation', 'url'} and 'operation' in body:
+                result = {'inputs': self.rt.space_browsers.operation(sid, body['operation'], body.get('url'))}
+            elif operation == 'browser-release' and not body:
+                self.rt.space_browsers.release(sid)
+                result = {'released': True}
             else:
                 raise ValueError('Invalid space operation')
             self.handler._send_json(200, result)

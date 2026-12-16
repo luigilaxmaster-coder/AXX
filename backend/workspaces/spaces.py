@@ -71,6 +71,7 @@ class SpacesService:
             CREATE TABLE IF NOT EXISTS space_handoffs_v1 (
                 source_resource TEXT NOT NULL, target_space TEXT NOT NULL,
                 target_resource TEXT NOT NULL, PRIMARY KEY(source_resource,target_space));
+            CREATE TABLE IF NOT EXISTS space_browser_v1 (space_id TEXT PRIMARY KEY, binding TEXT NOT NULL);
             """)
         self.seed()
 
@@ -85,12 +86,13 @@ class SpacesService:
     def capabilities():
         return {
             'types': {
-                t: {'status': 'AVAILABLE' if t == 'LIGHT' else 'NOT_SUPPORTED',
-                    'operations': ['metadata', 'lifecycle', 'resource_intake', 'file_handoff', 'project_handoff'] if t == 'LIGHT' else []}
+                t: {'status': 'AVAILABLE' if t == 'LIGHT' else 'CONDITIONAL' if t == 'BROWSER' else 'NOT_SUPPORTED',
+                    'operations': ['metadata', 'lifecycle', 'resource_intake', 'file_handoff', 'project_handoff'] if t == 'LIGHT'
+                    else ['metadata', 'lifecycle', 'browser_control', 'browser_preview'] if t == 'BROWSER' else []}
                 for t in TYPES
             },
             'execution': 'EXISTING_AUTHORITIES',
-            'live_preview': 'NOT_SUPPORTED',
+            'live_preview': 'ISOLATED_BROWSER_CONDITIONAL',
         }
 
     def _event(self, sid, kind, data):
@@ -107,12 +109,12 @@ class SpacesService:
         self.db.execute('UPDATE spaces_v1 SET data=? WHERE id=?',
                         (json.dumps(space), space['space_id']))
 
-    def _create(self, owner, project, name, key, members=None, team=None):
+    def _create(self, owner, project, name, key, members=None, team=None, space_type='LIGHT'):
         members = members or [owner]
         row = self.db.execute('SELECT data FROM spaces_v1 WHERE creation_key=?', (key,)).fetchone()
         if row:
             existing = json.loads(row['data'])
-            if (existing['owner_act_id'], existing['project_id'], existing['display_name'], existing['member_act_ids'], existing['team_id']) != (owner, project, name, members, team):
+            if (existing['owner_act_id'], existing['project_id'], existing['display_name'], existing['member_act_ids'], existing['team_id'], existing['space_type']) != (owner, project, name, members, team, space_type):
                 raise ValueError('Idempotency key already used for another space')
             return existing
         sid = uuid.uuid4().hex
@@ -120,7 +122,7 @@ class SpacesService:
         root.mkdir(exist_ok=False)
         space = dict(space_id=sid, schema_version='1.0', owner_act_id=owner,
                      member_act_ids=members, project_id=project, team_id=team,
-                     display_name=name, space_type='LIGHT', provider_id='local',
+                     display_name=name, space_type=space_type, provider_id='local',
                      runtime_instance_id=None, host_device_id='local',
                      isolation_level='workspace', permissions=[], workspace_root=str(root),
                      resource_refs=[], memory_scope='space:' + sid, application_bindings=[],
@@ -144,7 +146,8 @@ class SpacesService:
         owner = body.get('owner_act_id')
         if owner not in ACTS:
             raise ValueError('Unknown Act')
-        if body.get('space_type', 'LIGHT') != 'LIGHT':
+        space_type = body.get('space_type', 'LIGHT')
+        if space_type not in ('LIGHT', 'BROWSER'):
             raise ValueError('Space type NOT_SUPPORTED')
         members = body.get('member_act_ids', [owner])
         team = body.get('team_id')
@@ -162,7 +165,7 @@ class SpacesService:
             raise ValueError('Invalid project')
         with self.lock, self.db:
             self.db.execute('BEGIN IMMEDIATE')
-            return self._create(owner, project, name, 'custom:' + key, members, team)
+            return self._create(owner, project, name, 'custom:' + key, members, team, space_type)
 
     def listing(self):
         with self.lock:
@@ -201,6 +204,9 @@ class SpacesService:
                 raise ValueError('Space revision conflict')
             if space['lifecycle_state'] == 'ARCHIVED' and body['state'] != 'ARCHIVED':
                 raise ValueError('Archived space cannot be resumed')
+            if body['state'] != 'READY' and self.db.execute(
+                    'SELECT 1 FROM space_browser_v1 WHERE space_id=?', (sid,)).fetchone():
+                raise ValueError('Stop and release the browser before suspending the space')
             if body['state'] != 'READY' and self.db.execute(
                     "SELECT 1 FROM space_runs_v1 WHERE space_id=? AND status IN ('STARTING','RUNNING','UNCERTAIN')",
                     (sid,)).fetchone():
