@@ -109,8 +109,9 @@ def verify_omega_v3(run_dir: Path) -> dict[str, Any]:
         restored_ok = bool(g2.get('reserve_restored_to_30'))
         add_gate('G2', 'ChatGPT AX Connect (02.2 directo, 02.3 Act, 02.4 reserva 30%, 02.5 comparativa)',
                  reserve_blocked_ok and direct_ok and act_ok and cmp_ok and restored_ok,
-                 f"reserve30_block={reserve_blocked_ok} direct={direct_ok}({g2.get('direct_model')}) act={act_ok} cmp={cmp_ok} restored30={restored_ok}")
-        add_cap('ChatGPT AX Connect Real Inference', 'live_black_box', 'PASS' if (direct_ok and act_ok and restored_ok) else 'FAIL', 'FORGE/SCOUT',
+                 f"reserve30_block={reserve_blocked_ok} direct={direct_ok}({g2.get('direct_model')}) act={act_ok} cmp={cmp_ok} restored30={restored_ok}",
+                 blocked=g2.get('status') == 'BLOCKED_PROVIDER_QUOTA')
+        add_cap('ChatGPT AX Connect Real Inference', 'live_black_box', 'PASS' if (direct_ok and act_ok and restored_ok) else ('BLOCKED' if g2.get('status') == 'BLOCKED_PROVIDER_QUOTA' else 'FAIL'), 'FORGE/SCOUT',
                 f"model={g2.get('direct_model')} receipts={len(ax_receipts)} reserve_restored={restored_ok}")
     else:
         add_gate('G2', 'ChatGPT AX Connect (no incluido en perfil quick)', None, 'skipped_in_quick')

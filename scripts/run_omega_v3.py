@@ -69,21 +69,36 @@ def _http_json(port: int, token: str, method: str, path: str, body: dict | None 
         raise RuntimeError(f'{method} {path} -> HTTP {exc.code}: {raw}') from exc
 
 
+_owned_axx_process = None
+
+
 def _stop_installed_axx() -> None:
-    for p in psutil.process_iter(['pid', 'name']):
-        try:
-            if (p.info.get('name') or '').lower() in ('axx.exe', 'axx-backend.exe'):
-                p.kill()
-        except Exception:
-            pass
-    time.sleep(0.9)
+    """Stop only the process launched by this evaluator."""
+    global _owned_axx_process
+    proc = _owned_axx_process
+    _owned_axx_process = None
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        parent = psutil.Process(proc.pid)
+        children = parent.children(recursive=True)
+        for child in children:
+            child.terminate()
+        parent.terminate()
+        psutil.wait_procs([*children, parent], timeout=5)
+    except psutil.NoSuchProcess:
+        pass
 
 
 def _launch_installed_axx(exe_path: Path, session_file: Path, *, timeout_s: float = 50.0) -> dict:
+    global _owned_axx_process
+    if any((p.info.get('name') or '').lower() == 'axx.exe' for p in psutil.process_iter(['name'])):
+        raise RuntimeError('An unrelated Axx instance is running; close it before native acceptance')
     session_file.unlink(missing_ok=True)
     env = os.environ.copy()
     env['AXX_OWNER_SESSION_FILE'] = str(session_file)
     proc = subprocess.Popen([str(exe_path)], cwd=str(exe_path.parent), env=env)
+    _owned_axx_process = proc
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         if session_file.is_file():
@@ -245,175 +260,32 @@ def _create_buggy_module(ws: Path, *, kind: str = 'discount') -> Path:
 
 
 def _run_connect_acceptance(port: int, token: str, run_dir: Path, all_events: list[dict]) -> dict[str, Any]:
-    """Run Section 02 ChatGPT AX Connect acceptance (max 3 short turns; ALWAYS restores reserve to 30% in finally)."""
-    receipts_f = run_dir / 'ax-connect-receipts.jsonl'
-    receipts: list[dict[str, Any]] = []
-
-    def _rec(entry: dict[str, Any]):
-        receipts.append(entry)
-        with receipts_f.open('a', encoding='utf-8') as f:
-            f.write(json.dumps(entry, ensure_ascii=False) + '\n')
-
-    # 02.1 Official discovery & quota read
-    c_status = _http_json(port, token, 'GET', '/axx-api/connect/status?engine=1', timeout=30.0)
-    c_usage = _http_json(port, token, 'GET', '/axx-api/connect/usage?provider=codex', timeout=30.0)
-    catalog = list(c_usage.get('models') or c_status.get('models') or [])
-    chosen_model = 'gpt-6.1-sol' if 'gpt-6.1-sol' in catalog else (catalog[0] if catalog else 'gpt-6.1-sol')
-    orig_reserve = int(c_usage.get('personal_reserve_percent', 30))
-    _rec({'step': '02.1_discovery', 'state': c_status.get('state'), 'plan': c_status.get('planType'), 'models': catalog, 'windows': c_usage.get('windows'), 'reserve': orig_reserve})
-
-    # 02.4 Verify 30% personal reserve blocks autonomous escalation when weekly remaining <= 30%
-    ws_block = run_dir / 'ws_connect_reserve_check'
-    _create_buggy_module(ws_block, kind='discount')
-    _http_json(port, token, 'POST', '/axx-api/connect/usage/reserve', {'percent': 30}, timeout=15.0)
-    blk_res = _http_json(port, token, 'POST', '/axx-api/agents/v1/missions/run', {
-        'instruction': 'Analiza este módulo Python pricing_calc.py, encuentra el defecto lógico y corrígelo con pruebas.',
-        'workspace_root': str(ws_block),
-        'provider_preference': 'axx-connect',
-        'preferred_model': chosen_model,
-        'enforce_reserve': True,
-        'allow_skill_reuse': False,
-    }, timeout=45.0)
-    all_events.extend(blk_res.get('events') or [])
-    reserve_blocked_ok = (blk_res.get('status') == 'blocked_provider_quota')
-    _rec({'step': '02.4_reserve_30_block', 'status': blk_res.get('status'), 'blocked_ok': reserve_blocked_ok})
-
-    direct_ok = False
-    direct_provider = None
-    direct_model = None
-    act_ok = False
-    act_provider = None
-    cmp_payload: dict[str, Any] = {}
-    orig_scout_intel = None
-
-    try:
-        # Owner-authorized temporary exception (A1): temporarily allow 3 short turns while preserving reserve restoration in finally!
-        _http_json(port, token, 'POST', '/axx-api/connect/usage/reserve', {'percent': 1}, timeout=15.0)
-
-        # Turn 1 (02.2): Direct ChatGPT AX Connect engineering bugfix
-        ws_direct = run_dir / 'ws_connect_02_2_direct'
-        _create_buggy_module(ws_direct, kind='discount')
-        t0 = time.perf_counter()
-        d_res = _http_json(port, token, 'POST', '/axx-api/agents/v1/missions/run', {
-            'instruction': 'AXX, analiza este módulo Python pricing_calc.py, encuentra el defecto lógico, corrígelo y comprueba mediante pruebas que pasa.',
-            'workspace_root': str(ws_direct),
-            'provider_preference': 'axx-connect',
-            'preferred_model': chosen_model,
-            'enforce_reserve': False,
-            'allow_skill_reuse': False,
-        }, timeout=90.0)
-        d_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-        all_events.extend(d_res.get('events') or [])
-        bf_art = (d_res.get('artifacts') or {}).get('forge') or {}
-        direct_provider = bf_art.get('provider')
-        direct_model = bf_art.get('model')
-        direct_ok = bool(d_res.get('status') == 'completed' and direct_provider == 'axx-connect')
-        _rec({'step': '02.2_direct_chatgpt', 'ok': direct_ok, 'provider': direct_provider, 'model': direct_model, 'latency_ms': d_ms, 'mission_id': d_res.get('mission_id')})
-
-        # Turn 2 (02.3): ChatGPT bound to a canonical SYNDICATE Act in registry (syndicate-forge)
-        prof_resp = _http_json(port, token, 'GET', '/axx-api/agents/v1/profiles?agent_id=syndicate-forge', timeout=15.0)
-        forge_prof = prof_resp.get('profile') or {}
-        orig_scout_intel = dict(forge_prof.get('intelligence') or {})
-        orig_rev = int(forge_prof.get('revision', 1))
-        upd_resp = _http_json(port, token, 'POST', '/axx-api/agents/v1/profiles/update', {
-            'agent_id': 'syndicate-forge',
-            'patch': {'intelligence': {**orig_scout_intel, 'provider_profile_ref': 'axx-connect', 'model_id': chosen_model, 'route': 'manual'}},
-            'expected_revision': orig_rev,
-        }, timeout=15.0)
-        updated_rev = int((upd_resp.get('profile') or {}).get('revision', orig_rev + 1))
-        try:
-            ws_act = run_dir / 'ws_connect_02_3_act'
-            _create_buggy_module(ws_act, kind='discount')
-            # Do NOT pass provider_preference -> runtime resolves syndicate-forge's canonical axx-connect binding!
-            a_res = _http_json(port, token, 'POST', '/axx-api/agents/v1/missions/run', {
-                'instruction': 'Analiza este módulo Python pricing_calc.py, encuentra el defecto lógico y corrígelo con pruebas.',
-                'workspace_root': str(ws_act),
-                'enforce_reserve': False,
-                'allow_skill_reuse': False,
-            }, timeout=90.0)
-            all_events.extend(a_res.get('events') or [])
-            a_art = (a_res.get('artifacts') or {}).get('forge') or {}
-            act_provider = a_art.get('provider')
-            act_ok = bool(a_res.get('status') == 'completed' and act_provider == 'axx-connect')
-            _rec({'step': '02.3_act_bound_chatgpt', 'act': 'syndicate-forge', 'ok': act_ok, 'provider': act_provider, 'model': a_art.get('model'), 'mission_id': a_res.get('mission_id')})
-        finally:
-            # Always restore syndicate-forge profile back to Ollama Cloud using latest revision!
-            cur_p = _http_json(port, token, 'GET', '/axx-api/agents/v1/profiles?agent_id=syndicate-forge', timeout=15.0).get('profile') or {}
-            _http_json(port, token, 'POST', '/axx-api/agents/v1/profiles/update', {
-                'agent_id': 'syndicate-forge',
-                'patch': {'intelligence': orig_scout_intel},
-                'expected_revision': int(cur_p.get('revision', updated_rev)),
-            }, timeout=15.0)
-
-        # Turn 3 (02.5): Controlled Comparison (Ollama Cloud vs ChatGPT AX Connect on identical inventory_calc.py)
-        ws_cmp_ol = run_dir / 'ws_cmp_ollama'
-        ws_cmp_ax = run_dir / 'ws_cmp_axconnect'
-        _create_buggy_module(ws_cmp_ol, kind='inventory')
-        _create_buggy_module(ws_cmp_ax, kind='inventory')
-
-        t_ol = time.perf_counter()
-        ol_res = _http_json(port, token, 'POST', '/axx-api/agents/v1/missions/run', {
-            'instruction': 'Analiza el defecto lógico en inventory_calc.py, corrígelo y verifícalo con las pruebas.',
-            'workspace_root': str(ws_cmp_ol),
-            'provider_preference': 'ollama_cloud',
-            'allow_skill_reuse': False,
-        }, timeout=90.0)
-        ol_ms = round((time.perf_counter() - t_ol) * 1000.0, 2)
-        all_events.extend(ol_res.get('events') or [])
-
-        t_ax = time.perf_counter()
-        ax_res = _http_json(port, token, 'POST', '/axx-api/agents/v1/missions/run', {
-            'instruction': 'Analiza el defecto lógico en inventory_calc.py, corrígelo y verifícalo con las pruebas.',
-            'workspace_root': str(ws_cmp_ax),
-            'provider_preference': 'axx-connect',
-            'preferred_model': chosen_model,
-            'enforce_reserve': False,
-            'allow_skill_reuse': False,
-        }, timeout=90.0)
-        ax_ms = round((time.perf_counter() - t_ax) * 1000.0, 2)
-        all_events.extend(ax_res.get('events') or [])
-
-        def _sum_tok(evts):
-            return sum(int(e.get('input_tokens') or 0) + int(e.get('output_tokens') or 0) for e in evts if e.get('event_type') == 'act.model_called')
-
-        cmp_payload = {
-            'task': 'inventory_calc.py ceiling-pack logic bugfix + unit tests in sandbox',
-            'ollama_cloud': {
-                'ok': ol_res.get('status') == 'completed',
-                'model': ((ol_res.get('artifacts') or {}).get('forge') or {}).get('model'),
-                'total_ms': ol_ms,
-                'tokens': _sum_tok(ol_res.get('events') or []),
-                'repairs': ((ol_res.get('artifacts') or {}).get('forge') or {}).get('repair_attempts', 0),
-            },
-            'axx_connect': {
-                'ok': ax_res.get('status') == 'completed',
-                'model': ((ax_res.get('artifacts') or {}).get('forge') or {}).get('model'),
-                'total_ms': ax_ms,
-                'tokens': _sum_tok(ax_res.get('events') or []),
-                'repairs': ((ax_res.get('artifacts') or {}).get('forge') or {}).get('repair_attempts', 0),
-            },
-        }
-        (run_dir / 'provider-comparison.json').write_text(json.dumps(cmp_payload, indent=2, ensure_ascii=False), encoding='utf-8')
-        _rec({'step': '02.5_controlled_comparison', **cmp_payload})
-    finally:
-        # MANDATORY: ALWAYS restore personal reserve back to 30%!
-        _http_json(port, token, 'POST', '/axx-api/connect/usage/reserve', {'percent': 30}, timeout=15.0)
-        verify_u = _http_json(port, token, 'GET', '/axx-api/connect/usage?provider=codex', timeout=25.0)
-        restored_val = int(verify_u.get('personal_reserve_percent', 0))
-        _rec({'step': 'reserve_restored', 'personal_reserve_percent': restored_val, 'windows_after': verify_u.get('windows')})
-
-    return {
-        'ax_connect_authenticated': bool(c_usage.get('windows')) or c_status.get('state') == 'authenticated' or bool((c_status.get('account') or {}).get('authenticated')),
-        'ax_connect_windows': c_usage.get('windows') or [],
-        'reserve_30_blocked_verified': reserve_blocked_ok,
-        'direct_bugfix_ok': direct_ok,
-        'direct_provider': direct_provider,
-        'direct_model': direct_model,
-        'act_bound_ok': act_ok,
-        'act_provider': act_provider,
-        'reserve_restored_to_30': restored_val == 30,
-        'provider_comparison': cmp_payload,
-    }
+    """Selectively validate the changed router without changing settings or repeating comparisons."""
+    usage = _http_json(port, token, 'GET', '/axx-api/connect/usage?provider=codex', timeout=30)
+    reserve = int(usage.get('personal_reserve_percent', 0))
+    windows = usage.get('windows') or []
+    remaining = [w.get('remaining_percent') for w in windows if isinstance(w, dict)]
+    allowed = (reserve >= 30 and bool(remaining)
+               and all(isinstance(v, (int, float)) and v > reserve for v in remaining)
+               and usage.get('ordinary_usage_allowed') is not False)
+    evidence = {'status': 'BLOCKED_PROVIDER_QUOTA' if not allowed else 'SELECTIVE',
+                'reserve_30_blocked_verified': False, 'reserve_restored_to_30': reserve == 30,
+                'ax_connect_authenticated': bool(windows), 'ax_connect_windows': windows,
+                'direct_bugfix_ok': False, 'act_bound_ok': False}
+    if not allowed:
+        return evidence
+    workspace = run_dir / 'ws_connect_selective'
+    _create_buggy_module(workspace, kind='discount')
+    result = _http_json(port, token, 'POST', '/axx-api/agents/v1/missions/run', {
+        'instruction': 'Analiza este módulo Python pricing_calc.py, encuentra el defecto lógico, corrígelo y comprueba mediante pruebas que pasa.',
+        'workspace_root': str(workspace), 'provider_preference': 'axx-connect',
+        'enforce_reserve': True, 'allow_skill_reuse': False}, timeout=90)
+    all_events.extend(result.get('events') or [])
+    artifact = (result.get('artifacts') or {}).get('forge') or {}
+    evidence.update(direct_bugfix_ok=result.get('status') == 'completed' and artifact.get('provider') == 'axx-connect',
+                    direct_provider=artifact.get('provider'), direct_model=artifact.get('model'),
+                    mission_id=result.get('mission_id'))
+    return evidence
 
 
 def _find_notepad_window(pid: int, timeout_s: float = 12.0) -> tuple[int, int] | None:
@@ -435,7 +307,7 @@ def _find_notepad_window(pid: int, timeout_s: float = 12.0) -> tuple[int, int] |
         title = buf.value
         wpid = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(wpid))
-        if 'omega3_note' in title.lower():
+        if wpid.value == pid and 'omega3_note' in title.lower():
             found.append((int(hwnd), int(wpid.value)))
         return True
 
@@ -695,19 +567,15 @@ def main() -> int:
 
             telemetry.add_chapter('S07 Windows Control', 'OPERATOR')
             # --- SCENARIO 07: Real Windows Control (OPERATOR: Real Notepad + Win32 Fixture + Cancel) ---
-            for p in psutil.process_iter(['name']):
-                try:
-                    if (p.info.get('name') or '').lower() == 'notepad.exe':
-                        p.kill()
-                except Exception:
-                    pass
-            time.sleep(0.4)
+            existing_notepad = any((p.info.get('name') or '').lower() == 'notepad.exe'
+                                   for p in psutil.process_iter(['name']))
             ws_s7 = run_dir / 'ws_s07_windows'
             ws_s7.mkdir(parents=True, exist_ok=True)
             note_file = ws_s7 / 'omega3_note.txt'
             note_file.write_text('', encoding='utf-8')
-            notepad_proc = subprocess.Popen(['notepad.exe', str(note_file)])
-            np_win = _find_notepad_window(notepad_proc.pid, timeout_s=10.0)
+            # Do not terminate or reuse the owner's existing Notepad windows.
+            notepad_proc = None if existing_notepad else subprocess.Popen(['notepad.exe', str(note_file)])
+            np_win = _find_notepad_window(notepad_proc.pid, timeout_s=10.0) if notepad_proc else None
             np_ok = False
             if np_win:
                 notepad_win_pid = int(np_win[1])
