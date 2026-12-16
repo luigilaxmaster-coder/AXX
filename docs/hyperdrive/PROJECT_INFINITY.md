@@ -36,7 +36,7 @@ HYPERDRIVE/OMEGA/Spaces execution state.
 | E — Build/install/publish v0.29.0 | PUBLISHED | Build from `9785109` + install to `%LOCALAPPDATA%\Programs\Axx` PASS; installed exe SHA256 `277C4CD3A8FFA61C40380524E8EA4A6CE48A3D2229100D030E91B5CC7CF1B60C`; GitHub prerelease `v0.29.0` published at target `93531aa`, installer SHA256 `91157845F2E14E4BD1EF74A79B900451A6D26815B284A43197E58353430F20E5` |
 | F — Spaces contracts | PARTIAL | `backend/workspaces/spaces.py`, `desktop_spaces.py`, `desktop_mission.py`; 28/28 Spaces backend tests PASS |
 | G — Light/Browser Spaces | PARTIAL | Installed binary LIGHT create/list/detail/lifecycle PASS; Browser fixture PASS; Desktop/Window/Remote not accepted |
-| H — Cua Driver | PARTIAL | Native Cua fixture passed in `omega4-visual-71e09a5` |
+| H — Cua Driver | PARTIAL | Native Cua 0.76.3 fixture PASS (`build/spaces-cua-native.json`, `omega4-installed-277c4cd3-complete`) |
 | I — Notch Drag & Delegate | PENDING | `1.AXX/scripts/notch/spaces-portal.js` updated |
 | J — Gallery & Viewer | PENDING | Viewer fixture with Chromium capture exists |
 | K — 12 personal Spaces | PASS_INSTALLED_API | Installed binary (isolated profile) lists 12 seeded spaces with 12 distinct owner Acts |
@@ -44,7 +44,7 @@ HYPERDRIVE/OMEGA/Spaces execution state.
 | M — Desktop/Remote compatible | PARTIAL | WSL X11 fixture; SSH loopback fixture |
 | N — Performance & personalization | PENDING | Targets defined |
 | O — Companion | PENDING | `/v1` compatibility to be preserved |
-| P — OMEGA IV | PARTIAL | Installed Spaces API probe PASS on `277C...` (isolated profile): 12 seeded spaces, team, resource intake/prepare/handoff, SUSPENDED/READY/ARCHIVED; source browser fixture PASS; Cua native NOT_RUN; UI drag/cursors/remote pending |
+| P — OMEGA IV | PARTIAL | `build/omega4/runs/omega4-installed-277c4cd3-complete/acceptance.json`: PARTIAL (15 PARTIAL, 18 NOT_VERIFIED, 1 BLOCKED); installed Spaces API probe PASS; browser fixture PASS; Cua native 0.76.3 PASS; historical cloud FORGE/PRISM/SCOUT artifacts verified; UI drag/cursor/remote/physical pending |
 | Q — Regression & release | PASS_PUBLISHED_0_29_0 | `release.py publish` PASS from `main`; release `v0.29.0` prerelease verified; assets hash confirmed by GitHub; `release.json`/README updated and pushed (`fe8d22b`) |
 
 ## Critical Open Items
@@ -66,7 +66,8 @@ HYPERDRIVE/OMEGA/Spaces execution state.
    - Probe `build/omega4/runs/omega4-installed-277c4cd3-isolated/spaces-probe.json`: PASS.
    - Verified on installed runtime: 12 seeded personal Spaces with 12 distinct owner Acts, LIGHT type available, create/list/detail, Team Space creation (`ATLAS` + `SENTINEL`), resource intake/prepare, verified SHA-256 handoff with `.env` exclusion, lifecycle `SUSPENDED -> READY -> ARCHIVED`.
    - `build/omega4/runs/omega4-installed-277c4cd3-isolated/acceptance.json`: PARTIAL (installed API + browser fixture; Cua NOT_RUN; Notch drag, native cursor correlation, remote hosts, physical Companion remain unverified).
-   - Earlier real-profile probes left archived test Spaces in `%LOCALAPPDATA%\Axx`; production data not modified in the final isolated run.
+   - `build/omega4/runs/omega4-installed-277c4cd3-complete/acceptance.json`: PARTIAL — browser fixture PASS, Cua 0.76.3 native fixture PASS, historical FORGE/PRISM/SCOUT cloud artifacts verified without new inference; 15 PARTIAL, 18 NOT_VERIFIED, 1 BLOCKED. Stale 1396dce desktop/remote receipts were rejected because three test-script hashes changed after that revision; fresh WSL/SSH acceptance required.
+   - Earlier real-profile probes left two archived test Spaces in `%LOCALAPPDATA%\Axx`; both were archived and the final isolated run did not touch user data.
 
 4. **Release state:**
    - `v0.29.0` **PUBLISHED** on GitHub as prerelease (`https://github.com/luigilaxmaster-coder/AXX/releases/tag/v0.29.0`) at target `93531aa`.
