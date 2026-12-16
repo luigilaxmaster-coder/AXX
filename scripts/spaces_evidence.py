@@ -28,3 +28,37 @@ def verify_evidence(path, expected_scope):
             or source.get('files_sha256')!=source_evidence()['files_sha256']):
         raise ValueError('Native receipt does not match the current source and expected scope')
     return receipt
+
+
+def verify_cloud_evidence(receipt_path, verification_path):
+    """Check historical runtime receipts and current artifact bytes without inference."""
+    import json
+    import sqlite3
+    from contextlib import closing
+    receipt_path=Path(receipt_path); raw=receipt_path.read_bytes()
+    receipt=json.loads(raw); verification=json.loads(Path(verification_path).read_text(encoding='utf-8'))
+    digest=hashlib.sha256(raw).hexdigest()
+    if receipt.get('source_dirty') is not False or verification.get('source_receipt_sha256')!=digest:
+        raise ValueError('Cloud receipt provenance mismatch')
+    subprocess.run(['git','merge-base','--is-ancestor',receipt['source_commit'],'HEAD'],cwd=ROOT,check=True)
+    verified={}
+    db_path=(receipt_path.parent/'state.db').resolve()
+    with closing(sqlite3.connect(f'file:{db_path.as_posix()}?mode=ro',uri=True)) as db:
+        for act,mission in receipt['missions'].items():
+            if act not in ('FORGE','PRISM','SCOUT') or mission['status']!='completed': continue
+            check=verification['checks'].get(act,{})
+            required={'FORGE':['independent_test_ok'],'PRISM':['geometry_valid','glb_header_valid','step_header_valid'],
+                      'SCOUT':['sources_exist','report_exists']}[act]
+            if not check.get('hashes_ok') or not all(check.get(k) is True for k in required): continue
+            if not any(e.get('provider')=='ollama_cloud' and e.get('verification_status')=='CONFIRMED'
+                       for e in mission['model_events']): continue
+            row=db.execute('SELECT workspace_root FROM autonomous_missions WHERE mission_id=?',(mission['mission_id'],)).fetchone()
+            if not row: raise ValueError('Missing mission workspace')
+            root=Path(row[0]).resolve()
+            if not root.is_relative_to((receipt_path.parent/'spaces').resolve()): raise ValueError('Invalid workspace')
+            for name,sha in mission['files_sha256'].items():
+                path=(root/name).resolve()
+                if not path.is_relative_to(root) or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest()!=sha:
+                    raise ValueError('Cloud artifact changed: '+name)
+            verified[act]={'source_commit':receipt['source_commit'],'receipt_sha256':digest}
+    return verified

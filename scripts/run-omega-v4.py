@@ -11,7 +11,7 @@ import tempfile
 import threading
 import time
 from datetime import datetime, timezone
-from spaces_evidence import verify_evidence
+from spaces_evidence import verify_evidence, verify_cloud_evidence
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -160,11 +160,15 @@ def main():
     parser.add_argument('--browser', action='store_true')
     parser.add_argument('--desktop-receipt', type=Path)
     parser.add_argument('--remote-receipt', type=Path)
+    parser.add_argument('--cloud-evidence', nargs=2, action='append', default=[], metavar=('RECEIPT','VERIFICATION'))
     args = parser.parse_args()
     if args.output.exists() or any((args.output.parent / name).exists() for name in
             ('manifest.json', 'checksums.sha256', 'REPORT_SPACES.html', 'SUMMARY_SPACES.md')):
         parser.error('Use a new run directory to preserve existing evidence')
     started = time.perf_counter()
+    cloud_evidence = {}
+    for receipt, verification in args.cloud_evidence:
+        cloud_evidence.update(verify_cloud_evidence(receipt, verification))
     native_evidence = {}
     for label, path, scope in (
         ('desktop',args.desktop_receipt,'native WSL X11 via CommandService and ActionExecutor'),
@@ -206,6 +210,8 @@ def main():
             scope, status = 'Captura real de Chromium aislado en prueba', 'PARTIAL'
         if n in (26, 27):
             status, scope = 'BLOCKED', 'Inferencia real no ejecutada en Spaces'
+            if n == 26 and cloud_evidence:
+                status, scope = 'PARTIAL', 'Misiones reales verificadas en revisiones anteriores'
         elif n in (28, 29):
             label = 'desktop' if n == 28 else 'remote'
             if label in native_evidence:
@@ -217,6 +223,7 @@ def main():
               'runner_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
               'spaces_fixture': spaces, 'browser': browser, 'cua': cua, 'gates': gates,
               'native_evidence':native_evidence,
+              'historical_cloud_evidence':cloud_evidence,
               'criteria': criteria,
               'benchmark': {'started_utc': started_utc, 'source_fixture_ms': fixture_ms,
                             'total_ms': round((time.perf_counter() - started) * 1000, 2),
