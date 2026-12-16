@@ -1,4 +1,4 @@
-"""Canonical Nexus Skill Registry, sandbox validation, promotion, and post-restart REFLEX recovery."""
+"""Canonical Nexus Skill Registry, autonomous procedure extraction, sandbox holdout validation, promotion, rollback, and post-restart REFLEX recovery."""
 from __future__ import annotations
 
 import hashlib
@@ -14,7 +14,7 @@ from .profiles import ID_RE
 
 
 class NexusSkillStore:
-    """Persists promoted procedural skills in state.db so AXX recovers and executes them via REFLEX after restarts."""
+    """Persists promoted procedural skills in state.db so AXX learns, validates on holdouts, and executes via REFLEX after restarts."""
 
     def __init__(self, db_path: str | Path = ':memory:', *, event_hub=None, workshop=None, clock=None):
         self.db_path = Path(db_path) if str(db_path) != ':memory:' else db_path
@@ -60,6 +60,14 @@ class NexusSkillStore:
                     'created_at REAL NOT NULL, '
                     'updated_at REAL NOT NULL)'
                 )
+                cols = {r[1] for r in conn.execute('PRAGMA table_info(nexus_promoted_skills)').fetchall()}
+                for col, ddl in (
+                    ('validator_kind', "TEXT NOT NULL DEFAULT 'materials_budget'"),
+                    ('input_glob', "TEXT NOT NULL DEFAULT 'materials_input*.json'"),
+                    ('previous_version_json', "TEXT NOT NULL DEFAULT '{}'"),
+                ):
+                    if col not in cols:
+                        conn.execute(f'ALTER TABLE nexus_promoted_skills ADD COLUMN {col} {ddl}')
                 conn.commit()
             finally:
                 if str(self.db_path) != ':memory:':
@@ -72,7 +80,7 @@ class NexusSkillStore:
                 self._conn = None
 
     def _emit(self, topic: str, payload: dict[str, Any]) -> None:
-        if self.event_hub is not None:
+        if self.event_hub is not None and hasattr(self.event_hub, 'publish'):
             try:
                 self.event_hub.publish(topic, payload)
             except Exception:
@@ -80,6 +88,7 @@ class NexusSkillStore:
 
     @staticmethod
     def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
+        keys = set(row.keys())
         return {
             'skill_id': row['skill_id'],
             'name': row['name'],
@@ -96,6 +105,8 @@ class NexusSkillStore:
             'provenance': json.loads(row['provenance_json']),
             'validation_receipt': json.loads(row['validation_receipt_json']),
             'use_count': int(row['use_count']),
+            'validator_kind': row['validator_kind'] if 'validator_kind' in keys else 'materials_budget',
+            'input_glob': row['input_glob'] if 'input_glob' in keys else 'materials_input*.json',
             'created_at': float(row['created_at']),
             'updated_at': float(row['updated_at']),
         }
@@ -114,9 +125,16 @@ class NexusSkillStore:
         required_permissions: list[str] | tuple[str, ...] = ('workspace:read', 'workspace:write'),
         provenance: dict[str, Any] | None = None,
         version: int = 1,
+        validator_kind: str = 'materials_budget',
+        input_glob: str = 'materials_input*.json',
     ) -> dict[str, Any]:
         if not ID_RE.fullmatch(str(skill_id or '')):
             raise ValueError('skill_id inválido.')
+        # Never allow a learned skill to escalate permissions beyond scoped workspace I/O.
+        allowed_perms = {'workspace:read', 'workspace:write'}
+        clean_perms = [str(p).strip() for p in required_permissions if str(p).strip()]
+        if any(p not in allowed_perms for p in clean_perms):
+            raise PermissionError(f'Una habilidad no puede ampliar permisos fuera del workspace: {clean_perms}')
         ws = Path(workspace_root).resolve()
         sp = Path(script_path).resolve()
         try:
@@ -131,7 +149,6 @@ class NexusSkillStore:
         if not clean_kw:
             raise ValueError('Se requieren keywords para indexar la habilidad.')
 
-        # Mirror metadata in canonical CapabilityWorkshop when available (no secret/credential state).
         if self.workshop is not None:
             try:
                 self.workshop.create(
@@ -146,22 +163,29 @@ class NexusSkillStore:
             except Exception:
                 pass
 
+        prev_snapshot = '{}'
         with self.lock:
             conn = self._connect()
             try:
+                existing = conn.execute('SELECT * FROM nexus_promoted_skills WHERE skill_id=?', (skill_id,)).fetchone()
+                if existing is not None:
+                    prev_snapshot = json.dumps(self._row_to_dict(existing), ensure_ascii=False)
+                    if version <= int(existing['version']):
+                        version = int(existing['version']) + 1
                 conn.execute(
                     'INSERT INTO nexus_promoted_skills '
                     '(skill_id, name, version, status, description, keywords_json, input_schema_json, '
                     'output_schema_json, script_path, script_sha256, workspace_root, required_permissions_json, '
-                    'provenance_json, validation_receipt_json, use_count, created_at, updated_at) '
-                    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?) '
+                    'provenance_json, validation_receipt_json, use_count, validator_kind, input_glob, previous_version_json, created_at, updated_at) '
+                    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?) '
                     'ON CONFLICT(skill_id) DO UPDATE SET '
                     'name=excluded.name, version=excluded.version, status=excluded.status, '
                     'description=excluded.description, keywords_json=excluded.keywords_json, '
                     'input_schema_json=excluded.input_schema_json, output_schema_json=excluded.output_schema_json, '
                     'script_path=excluded.script_path, script_sha256=excluded.script_sha256, '
                     'workspace_root=excluded.workspace_root, required_permissions_json=excluded.required_permissions_json, '
-                    'provenance_json=excluded.provenance_json, updated_at=excluded.updated_at',
+                    'provenance_json=excluded.provenance_json, validator_kind=excluded.validator_kind, '
+                    'input_glob=excluded.input_glob, previous_version_json=excluded.previous_version_json, updated_at=excluded.updated_at',
                     (
                         skill_id,
                         str(name)[:120],
@@ -174,9 +198,12 @@ class NexusSkillStore:
                         str(sp),
                         script_sha,
                         str(ws),
-                        json.dumps(list(required_permissions)),
+                        json.dumps(clean_perms),
                         json.dumps(dict(provenance or {})),
                         json.dumps({'verified': False}),
+                        str(validator_kind or 'materials_budget'),
+                        str(input_glob or 'materials_input*.json'),
+                        prev_snapshot,
                         now,
                         now,
                     ),
@@ -211,6 +238,32 @@ class NexusSkillStore:
                 if str(self.db_path) != ':memory:':
                     conn.close()
 
+    def rollback_skill(self, skill_id: str) -> dict[str, Any]:
+        """Roll back an active skill to its prior persisted version or demote to rolled_back."""
+        with self.lock:
+            conn = self._connect()
+            try:
+                row = conn.execute('SELECT * FROM nexus_promoted_skills WHERE skill_id=?', (skill_id,)).fetchone()
+                if row is None:
+                    raise KeyError(f'Habilidad no encontrada: {skill_id}')
+                prev = json.loads(row['previous_version_json'] or '{}')
+                now = float(self.clock())
+                if prev and prev.get('script_path') and Path(prev['script_path']).is_file():
+                    conn.execute(
+                        "UPDATE nexus_promoted_skills SET version=?, status='active', script_path=?, script_sha256=?, updated_at=? WHERE skill_id=?",
+                        (int(prev['version']), str(prev['script_path']), str(prev['script_sha256']), now, skill_id),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE nexus_promoted_skills SET status='rolled_back', updated_at=? WHERE skill_id=?",
+                        (now, skill_id),
+                    )
+                conn.commit()
+            finally:
+                if str(self.db_path) != ':memory:':
+                    conn.close()
+        return self.get_skill(skill_id)
+
     def validate_and_promote(
         self,
         skill_id: str,
@@ -224,75 +277,172 @@ class NexusSkillStore:
         if actual_sha != skill['script_sha256']:
             raise ValueError('La integridad SHA-256 de la habilidad cambió antes de promoverla.')
 
-        # Mandatory sandbox trial on synthetic input before promotion.
-        sample = test_input or {
-            'currency': 'RD$',
-            'taxes_excluded': True,
-            'contingency_rate': 0.15,
-            'materials': [
-                {'name': 'Trial-A', 'quantity': 4, 'unit_cost': 500},
-                {'name': 'Trial-B', 'quantity': 3, 'unit_cost': 200},
-            ],
-        }
-        expected_sub = round(sum(float(m['quantity']) * float(m['unit_cost']) for m in sample['materials']), 2)
-        expected_tot = round(expected_sub * (1.0 + float(sample['contingency_rate'])), 2)
+        vkind = skill.get('validator_kind', 'materials_budget')
+        holdout_receipt: dict[str, Any] = {}
 
-        t_in = ws / f'_skill_val_{skill_id}_in.json'
-        t_out = ws / f'_skill_val_{skill_id}_out.json'
-        try:
-            t_in.write_text(json.dumps(sample, ensure_ascii=False), encoding='utf-8')
-            sb = run_sandboxed_python(sp, [str(t_in), str(t_out)], workspace_root=ws, timeout_sec=15.0)
-            if not sb['ok'] or not t_out.is_file():
-                raise ValueError(f'Validación en sandbox falló: {sb.get("stderr")}')
-            out_data = json.loads(t_out.read_text(encoding='utf-8'))
-            req_keys = set(skill['output_schema'].get('required', ['subtotal', 'contingency', 'total']))
-            if not req_keys <= set(out_data.keys()):
-                raise ValueError(f'Salida incompleta respecto a output_schema: faltan {sorted(req_keys - set(out_data.keys()))}')
-            if abs(float(out_data['total']) - expected_tot) >= 0.01:
-                raise ValueError(f'Cálculo incorrecto durante promoción: esperado {expected_tot}, obtenido {out_data["total"]}')
-        finally:
-            t_in.unlink(missing_ok=True)
-            t_out.unlink(missing_ok=True)
+        if vkind == 'csv_analyzer':
+            # Two independent unseen CSV holdout trials (duplicates + invalid rows + clean rows)
+            cases = [
+                ('id,name,amount,email\n1,Ana,120.5,ana@ex.com\n1,Ana,120.5,ana@ex.com\n2,Luis,-5,bad\n3,Eva,80,eva@ex.com\n', 4, 1, 1),
+                ('id,name,amount,email\n10,Sol,50,s@ex.com\n11,Mar,75.25,m@ex.com\n10,Sol,50,s@ex.com\n12,,0,noemail\n13,Luz,200,l@ex.com\n', 5, 1, 1),
+            ]
+            last_sb = None
+            for idx, (csv_txt, exp_rows, min_dups, min_inv) in enumerate(cases):
+                t_in = ws / f'_skill_val_{skill_id}_{idx}.csv'
+                t_out = ws / f'_skill_val_{skill_id}_{idx}_out.json'
+                try:
+                    t_in.write_text(csv_txt, encoding='utf-8')
+                    sb = run_sandboxed_python(sp, [str(t_in), str(t_out)], workspace_root=ws, timeout_sec=15.0)
+                    last_sb = sb
+                    if not sb['ok'] or not t_out.is_file():
+                        raise ValueError(f'Validación CSV en sandbox falló (caso {idx}): {sb.get("stderr")}')
+                    out_data = json.loads(t_out.read_text(encoding='utf-8'))
+                    if int(out_data.get('total_rows', -1)) != exp_rows:
+                        raise ValueError(f'CSV holdout {idx}: total_rows esperado {exp_rows}, obtenido {out_data.get("total_rows")}')
+                    if int(out_data.get('duplicate_count', -1)) < min_dups:
+                        raise ValueError(f'CSV holdout {idx}: duplicate_count insuficiente ({out_data.get("duplicate_count")})')
+                    if int(out_data.get('invalid_count', -1)) < min_inv:
+                        raise ValueError(f'CSV holdout {idx}: invalid_count insuficiente ({out_data.get("invalid_count")})')
+                finally:
+                    t_in.unlink(missing_ok=True)
+                    t_out.unlink(missing_ok=True)
+            holdout_receipt = {
+                'verified': True,
+                'verified_at': float(self.clock()),
+                'script_sha256': actual_sha,
+                'validator_kind': 'csv_analyzer',
+                'holdout_cases_passed': len(cases),
+                'sandbox_controls': (last_sb or {}).get('sandbox_controls', []),
+                'elapsed_ms': (last_sb or {}).get('elapsed_ms', 0.0),
+            }
+        else:
+            # Mandatory sandbox holdout trial on synthetic materials/budget input before promotion.
+            sample = test_input or {
+                'currency': 'RD$',
+                'taxes_excluded': True,
+                'contingency_rate': 0.15,
+                'materials': [
+                    {'name': 'Trial-A', 'quantity': 4, 'unit_cost': 500},
+                    {'name': 'Trial-B', 'quantity': 3, 'unit_cost': 200},
+                ],
+            }
+            expected_sub = round(sum(float(m['quantity']) * float(m['unit_cost']) for m in sample['materials']), 2)
+            expected_tot = round(expected_sub * (1.0 + float(sample['contingency_rate'])), 2)
 
-        receipt = {
-            'verified': True,
-            'verified_at': float(self.clock()),
-            'script_sha256': actual_sha,
-            'sandbox_controls': sb['sandbox_controls'],
-            'elapsed_ms': sb['elapsed_ms'],
-            'trial_total_verified': expected_tot,
-        }
+            t_in = ws / f'_skill_val_{skill_id}_in.json'
+            t_out = ws / f'_skill_val_{skill_id}_out.json'
+            try:
+                t_in.write_text(json.dumps(sample, ensure_ascii=False), encoding='utf-8')
+                sb = run_sandboxed_python(sp, [str(t_in), str(t_out)], workspace_root=ws, timeout_sec=15.0)
+                if not sb['ok'] or not t_out.is_file():
+                    raise ValueError(f'Validación en sandbox falló: {sb.get("stderr")}')
+                out_data = json.loads(t_out.read_text(encoding='utf-8'))
+                req_keys = set(skill['output_schema'].get('required', ['subtotal', 'contingency', 'total']))
+                if not req_keys <= set(out_data.keys()):
+                    raise ValueError(f'Salida incompleta respecto a output_schema: faltan {sorted(req_keys - set(out_data.keys()))}')
+                if abs(float(out_data['total']) - expected_tot) >= 0.01:
+                    raise ValueError(f'Cálculo incorrecto durante promoción: esperado {expected_tot}, obtenido {out_data["total"]}')
+            finally:
+                t_in.unlink(missing_ok=True)
+                t_out.unlink(missing_ok=True)
+            holdout_receipt = {
+                'verified': True,
+                'verified_at': float(self.clock()),
+                'script_sha256': actual_sha,
+                'validator_kind': 'materials_budget',
+                'holdout_cases_passed': 1,
+                'sandbox_controls': sb['sandbox_controls'],
+                'elapsed_ms': sb['elapsed_ms'],
+                'trial_total_verified': expected_tot,
+            }
+
         with self.lock:
             conn = self._connect()
             try:
                 conn.execute(
                     "UPDATE nexus_promoted_skills SET status='active', validation_receipt_json=?, updated_at=? WHERE skill_id=?",
-                    (json.dumps(receipt), float(self.clock()), skill_id),
+                    (json.dumps(holdout_receipt), float(self.clock()), skill_id),
                 )
                 conn.commit()
             finally:
                 if str(self.db_path) != ':memory:':
                     conn.close()
         updated = self.get_skill(skill_id)
-        self._emit('skill.verified', {'skill_id': skill_id, 'version': updated['version'], 'receipt': receipt})
+        self._emit('skill.verified', {'skill_id': skill_id, 'version': updated['version'], 'receipt': holdout_receipt})
         self._emit('skill.promoted', {'skill_id': skill_id, 'version': updated['version'], 'status': 'active'})
         return updated
 
+    def propose_and_promote_from_mission(
+        self,
+        *,
+        mission_id: str,
+        domain: str,
+        script_path: str | Path,
+        workspace_root: str | Path,
+        model_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Autonomously detect, register, holdout-validate, and promote a reusable skill from a verified mission."""
+        sp = Path(script_path).resolve()
+        ws = Path(workspace_root).resolve()
+        if not sp.is_file():
+            return None
+        if domain == 'csv_analyzer':
+            spec = {
+                'skill_id': f'auto-csv-analyzer-{hashlib.sha256(str(ws).encode()).hexdigest()[:8]}',
+                'name': 'CSV Duplicate & Validation Analyzer (Auto-Learned)',
+                'description': 'Analiza archivos CSV, detecta duplicados, valida filas y genera informe JSON.',
+                'keywords': ['csv', 'duplicados', 'valida', 'analiza', 'informe', 'registros'],
+                'input_schema': {'type': 'file', 'format': 'csv'},
+                'output_schema': {'type': 'object', 'required': ['total_rows', 'duplicate_count', 'invalid_count', 'valid_count']},
+                'validator_kind': 'csv_analyzer',
+                'input_glob': '*.csv',
+            }
+        elif domain == 'materials_budget':
+            spec = {
+                'skill_id': f'auto-budget-calc-{hashlib.sha256(str(ws).encode()).hexdigest()[:8]}',
+                'name': 'Materials Budget Calculator (Auto-Learned)',
+                'description': 'Calcula subtotal, contingencia y total de presupuestos de materiales en sandbox.',
+                'keywords': ['presupuesto', 'materiales', 'recalcula', 'caribe', 'contingencia'],
+                'input_schema': {'type': 'object', 'required': ['materials', 'contingency_rate']},
+                'output_schema': {'type': 'object', 'required': ['subtotal', 'contingency', 'total']},
+                'validator_kind': 'materials_budget',
+                'input_glob': 'materials_input*.json',
+            }
+        else:
+            return None
+
+        self.register_skill(
+            skill_id=spec['skill_id'],
+            name=spec['name'],
+            description=spec['description'],
+            keywords=spec['keywords'],
+            input_schema=spec['input_schema'],
+            output_schema=spec['output_schema'],
+            script_path=sp,
+            workspace_root=ws,
+            required_permissions=('workspace:read', 'workspace:write'),
+            provenance={'auto_learned': True, 'source_mission_id': mission_id, 'source_model': model_id, 'domain': domain},
+            validator_kind=spec['validator_kind'],
+            input_glob=spec['input_glob'],
+        )
+        return self.validate_and_promote(spec['skill_id'])
+
     def match_active_skill(self, instruction: str, workspace_root: str | Path) -> dict[str, Any] | None:
         text = str(instruction or '').casefold()
-        ws = str(Path(workspace_root).resolve())
+        ws = Path(workspace_root).resolve()
+        best: tuple[int, dict[str, Any]] | None = None
         for s in self.list_skills():
             if s['status'] != 'active':
                 continue
-            if Path(s['workspace_root']).resolve() != Path(ws):
+            if Path(s['workspace_root']).resolve() != ws:
                 continue
             sp = Path(s['script_path'])
             if not sp.is_file() or hashlib.sha256(sp.read_bytes()).hexdigest() != s['script_sha256']:
                 continue
             hits = sum(1 for kw in s['keywords'] if kw in text)
-            if hits >= 2:
-                return s
-        return None
+            if hits >= 2 and (best is None or hits > best[0]):
+                best = (hits, s)
+        return best[1] if best is not None else None
 
     def execute_skill_via_reflex(
         self,
@@ -325,6 +475,8 @@ class NexusSkillStore:
             'skill_id': updated['skill_id'],
             'version': updated['version'],
             'script_sha256': updated['script_sha256'],
+            'validator_kind': updated.get('validator_kind', 'materials_budget'),
+            'auto_learned': bool((updated.get('provenance') or {}).get('auto_learned')),
             'input_path': str(in_p),
             'output_path': str(out_p),
             'use_count': updated['use_count'],

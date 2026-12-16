@@ -336,11 +336,22 @@ def resolve_preference_intent(text: str) -> dict | None:
         target_mode = mode_map.get(m.group(1), m.group(1))
         return {'intent': 'set_preference', 'domain': 'ambient', 'patch': {'visual_mode': target_mode}, 'summary': f'Modo visual cambiado a {target_mode}', 'model_calls': 0}
 
-    # Unify Act materials
-    if re.fullmatch(r'(?:haz\s+que\s+)?todos\s+los\s+acts\s+(?:utilicen|usen|tengan)\s+(?:el\s+)?mismo\s+material(?:\s+([a-z0-9_-]{3,40}))?', cleaned):
+    # Unify Act materials ("Haz que todos los Acts utilicen el mismo material" / "Cambia todos los Acts a este material")
+    if re.fullmatch(r'(?:(?:haz\s+que\s+)?todos\s+los\s+acts\s+(?:utilicen|usen|tengan)\s+(?:el\s+)?mismo\s+material(?:\s+([a-z0-9_-]{3,40}))?|cambia\s+todos\s+los\s+acts\s+(?:a\s+este\s+material|al\s+material\s+([a-z0-9_-]{3,40}))(?:\s+([a-z0-9_-]{3,40}))?)', cleaned):
         m_mat = re.search(r'material\s+([a-z0-9_-]{3,40})$', cleaned)
         material = m_mat.group(1) if m_mat else 'optical_glass'
-        return {'intent': 'set_preference', 'domain': 'acts', 'patch': {'same_act_material': material}, 'summary': f'Material unificado para Acts: {material}', 'model_calls': 0}
+        return {'intent': 'set_preference', 'domain': 'ambient', 'patch': {'same_act_material': material}, 'summary': f'Material unificado para Acts: {material}', 'model_calls': 0}
+
+    # Preserve individual Act config ("Deja a PRISM con su configuración individual")
+    if m := re.fullmatch(r'deja\s+a\s+([a-z0-9_-]{2,32})\s+con\s+su\s+configuracion\s+individual', cleaned):
+        act_name = m.group(1).strip().upper()
+        return {'intent': 'set_preference', 'domain': 'ambient', 'patch': {'preserve_act_individual': act_name}, 'summary': f'{act_name} mantiene su configuración individual', 'model_calls': 0}
+
+    # Undo / Redo visual preset ("Vuelve al preset anterior", "Deshaz el cambio visual")
+    if re.fullmatch(r'(?:vuelve\s+al\s+preset\s+anterior|deshaz(?:\s+el)?(?:\s+ultimo)?\s+cambio\s+visual|restaura\s+el\s+preset\s+anterior)', cleaned):
+        return {'intent': 'undo_preference', 'domain': 'ambient', 'action': 'undo', 'patch': {}, 'summary': 'Preset anterior restaurado', 'model_calls': 0}
+    if re.fullmatch(r'(?:rehaz(?:\s+el)?\s+cambio\s+visual|vuelve\s+al\s+preset\s+siguiente)', cleaned):
+        return {'intent': 'redo_preference', 'domain': 'ambient', 'action': 'redo', 'patch': {}, 'summary': 'Cambio visual rehecho', 'model_calls': 0}
 
     # Ollama-first routing preference
     if re.fullmatch(r'usa\s+ollama\s+para\s+todo\s+excepto\s+problemas\s+complejos', cleaned):

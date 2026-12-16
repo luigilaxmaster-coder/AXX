@@ -1,13 +1,28 @@
 //! Non-activating, click-through Ambient Perimeter overlay window managed by Tauri.
+//! Multi-monitor & mixed-DPI aware, per-app quiet suppression, and zero paint cost at idle.
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
 const PERIMETER_LABEL: &str = "ambient-perimeter";
 
+#[derive(Debug, Deserialize, Default)]
+pub struct SpatialAnchorPayload {
+    pub x: Option<f64>,
+    pub y: Option<f64>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct AmbientPrefsPayload {
+    pub fullscreen_respect: Option<bool>,
+    pub quiet_apps: Option<Vec<String>>,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct AmbientPayload {
     pub state: Option<String>,
     pub visual_mode: Option<String>,
+    pub spatial_anchor: Option<SpatialAnchorPayload>,
+    pub preferences: Option<AmbientPrefsPayload>,
 }
 
 #[cfg(windows)]
@@ -42,6 +57,92 @@ fn configure_passthrough_window(w: &tauri::WebviewWindow) {
 }
 
 #[cfg(windows)]
+fn foreground_process_name() -> Option<String> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_null() {
+            return None;
+        }
+        let mut pid: u32 = 0;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid == 0 {
+            return None;
+        }
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return None;
+        }
+        let mut buf = [0u16; 512];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut len);
+        CloseHandle(handle);
+        if ok == 0 || len == 0 {
+            return None;
+        }
+        let full = String::from_utf16_lossy(&buf[..len as usize]);
+        full.rsplit(['\\', '/']).next().map(|s| s.to_lowercase())
+    }
+}
+
+#[cfg(not(windows))]
+fn foreground_process_name() -> Option<String> {
+    None
+}
+
+fn is_quiet_app_foreground(quiet_apps: &[String]) -> bool {
+    if quiet_apps.is_empty() {
+        return false;
+    }
+    let Some(fg) = foreground_process_name() else {
+        return false;
+    };
+    let fg_stem = fg.strip_suffix(".exe").unwrap_or(&fg);
+    quiet_apps.iter().any(|q| {
+        let low = q.trim().to_lowercase();
+        let stem = low.strip_suffix(".exe").unwrap_or(&low);
+        !stem.is_empty() && (fg_stem == stem || fg.contains(stem))
+    })
+}
+
+fn target_monitor_bounds(app: &AppHandle, anchor: Option<&SpatialAnchorPayload>) -> (i32, i32, u32, u32) {
+    if let Ok(monitors) = app.available_monitors() {
+        if let Some(a) = anchor {
+            if let (Some(ax), Some(ay)) = (a.x, a.y) {
+                let px = ax.round() as i32;
+                let py = ay.round() as i32;
+                for m in &monitors {
+                    let pos = m.position();
+                    let sz = m.size();
+                    if px >= pos.x
+                        && px < pos.x + sz.width as i32
+                        && py >= pos.y
+                        && py < pos.y + sz.height as i32
+                    {
+                        return (pos.x, pos.y, sz.width.max(640), sz.height.max(480));
+                    }
+                }
+            }
+        }
+        if let Ok(Some(primary)) = app.primary_monitor() {
+            let pos = primary.position();
+            let sz = primary.size();
+            return (pos.x, pos.y, sz.width.max(640), sz.height.max(480));
+        }
+        if let Some(first) = monitors.first() {
+            let pos = first.position();
+            let sz = first.size();
+            return (pos.x, pos.y, sz.width.max(640), sz.height.max(480));
+        }
+    }
+    primary_work_bounds()
+}
+
+#[cfg(windows)]
 fn primary_work_bounds() -> (i32, i32, u32, u32) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
     unsafe {
@@ -69,16 +170,23 @@ pub fn ambient_perimeter_sync(app: AppHandle, state_json: String) -> Result<bool
     let parsed: AmbientPayload = serde_json::from_str(&state_json).map_err(|e| e.to_string())?;
     let state_name = parsed.state.as_deref().unwrap_or("idle");
     let mode_name = parsed.visual_mode.as_deref().unwrap_or("ambient");
+    let prefs = parsed.preferences.unwrap_or_default();
+    let respect_fs = prefs.fullscreen_respect.unwrap_or(true);
+    let quiet_list = prefs.quiet_apps.unwrap_or_default();
+    let suppressed_fs = respect_fs && crate::foreground_fullscreen_state(&app).0;
+    let suppressed_quiet = is_quiet_app_foreground(&quiet_list);
 
-    if state_name == "idle" || mode_name == "minimal" || crate::foreground_fullscreen_state(&app).0 {
+    if state_name == "idle" || mode_name == "minimal" || suppressed_fs || suppressed_quiet {
         if let Some(w) = app.get_webview_window(PERIMETER_LABEL) {
             let _ = w.hide();
         }
         return Ok(false);
     }
 
-    let (x, y, width, height) = primary_work_bounds();
+    let (x, y, width, height) = target_monitor_bounds(&app, parsed.spatial_anchor.as_ref());
     let win = if let Some(existing) = app.get_webview_window(PERIMETER_LABEL) {
+        let _ = existing.set_position(PhysicalPosition::new(x, y));
+        let _ = existing.set_size(PhysicalSize::new(width, height));
         existing
     } else {
         let created = WebviewWindowBuilder::new(
@@ -108,4 +216,18 @@ pub fn ambient_perimeter_sync(app: AppHandle, state_json: String) -> Result<bool
     let payload: serde_json::Value = serde_json::from_str(&state_json).map_err(|e| e.to_string())?;
     let _ = win.emit("axx-ambient-state", payload);
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ambient_payload_parses_anchor_and_quiet_apps() {
+        let raw = r#"{"state":"executing","visual_mode":"ambient","spatial_anchor":{"x":420,"y":180},"preferences":{"fullscreen_respect":true,"quiet_apps":["SketchUp","notepad.exe"]}}"#;
+        let parsed: AmbientPayload = serde_json::from_str(raw).unwrap();
+        assert_eq!(parsed.state.as_deref(), Some("executing"));
+        assert_eq!(parsed.spatial_anchor.unwrap().x, Some(420.0));
+        assert_eq!(parsed.preferences.unwrap().quiet_apps.unwrap().len(), 2);
+    }
 }

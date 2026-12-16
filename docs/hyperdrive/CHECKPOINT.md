@@ -1,8 +1,8 @@
 # AXX HYPERDRIVE Convergence Checkpoint
 
 - Branch: `codex/axx-hyperdrive`
-- Base releases preserved: `0.25.0` (`c2bfed101719b84c2fdea3753b54a6ed79a45bc6`), `0.26.0` (`b63f1d7`), `0.27.0` (`fe66ff5`)
-- Candidate target: `0.28.0` (AXX Ambient Experience + PROJECT OMEGA II True Native Autonomy)
+- Base releases preserved: `0.25.0` (`c2bfed101719b84c2fdea3753b54a6ed79a45bc6`), `0.26.0` (`b63f1d7`), `0.27.0` (`fe66ff5`), `0.28.0` (`8c9bb3e`)
+- Candidate target: `0.29.0` (AXX Human Experience + PROJECT OMEGA III Universal Autonomy)
 - Reference host hardware (measured): `Intel64 Family 6 Model 154 Stepping 4` (i7-1255U, 12 logical CPUs, 16 GB RAM, Intel Iris Xe Graphics; no dedicated NVIDIA GPU)
 
 ## Gate Commits
@@ -61,5 +61,18 @@
   - Rust (`cargo test --manifest-path src-tauri/Cargo.toml`): `49 passed, 0 failed, 2 ignored`.
   - Python 5-module targeted suite (`test_code_sandbox`, `test_ambient_experience`, `test_omega2_autonomy`, `test_syndicate_operational`, `test_routine_composer_intelligent`): `14 tests OK`.
   - Node UI checks (`test-graphics-perf.cjs` 4/4, `test-interface-theme.cjs` 11 palettes, `test-notch-agent-widgets.cjs`): `PASS`.
+  - Published `v0.28.0` (`8c9bb3e`) after `omega2-live-20261215-235157-8b47f7` (`20/20 PASS`, `9,797` tokens / `$0.013133`).
+
+## 0.29.0 Candidate — AXX Human Experience & PROJECT OMEGA III Universal Autonomy
+
+- **Universal Mission Engine & 12 Operational Acts (`mission_engine.py`, `specialist_executors.py`, `context_compactor.py`, `http_api.py`)**:
+  - Workspace-scoped plan cache, in-mission prompt deduplication, `pause`/`resume`/`cancel`/`correct` mission controls, universal `FORGE` (bugfix + CSV + Code Studio), `PRISM` (8+ piece modular furniture + partial single-part edit + BOM + Blender 4.5 verification), `LEDGER` (discounts/taxes/warnings + 0-LLM delta), `CHRONOS` (priorities + 0-LLM single-task move), `SCOUT` (contradictions + prompt-injection defense), `MUSE` (brand kit + SVG + HTML), `PULSE` (full AXX process-tree telemetry + safe cleanup), `OPERATOR` (real Notepad + Win32 fixture), `ARCHIVE` (isolated index), `SENTINEL` (0-LLM deterministic audit), and `FLOW` (universal folder-watch triage across full restart).
+- **ChatGPT AX Connect + Autonomous Nexus Learning (`nexus_skills.py`, `mission_engine.py`)**:
+  - Canonical `CodexProvider` integration with official quota read, 30% reserve enforcement (`BLOCKED_PROVIDER_QUOTA`), Act-level binding, controlled Ollama Cloud vs ChatGPT comparison, plus autonomous holdout-validated Nexus skill promotion & rollback with zero manual evaluator registration.
+- **Multi-Monitor Ambient, Organic Motion & Telemetry (`src-tauri/src/ambient.rs`, `ambient-perimeter.html`, `ambient_state.py`, `command_language.py`, `acts-studio.js`, `adaptive-performance-engine.js`, `axx-prefs.js`)**:
+  - Monitor-targeted Ambient Perimeter, foreground `quiet_apps` suppression, damped spring Act avatar motion, RAF frame-time telemetry (`p50/p95/p99`, dropped frames, long tasks), searchable settings catalog, global/group/individual Act override precedence, and conversational Undo/Redo.
+- **PROJECT OMEGA III Suite (`run_omega_v3.py`, `verify_omega_v3.py`, `omega_v3_report.py`)**:
+  - Profiles `quick`, `connect`, and `full`, gates `G0..G21`, `capability-matrix.json`, immutable SHA-256 verification, `REPORT_V3.html`, and `SUMMARY_V3.md`.
+
 
 

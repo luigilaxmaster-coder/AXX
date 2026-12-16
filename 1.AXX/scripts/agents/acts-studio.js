@@ -1995,8 +1995,10 @@
           if (!liveCursor) liveCursor = actCursor(primaryAct);
           Axx.inputMaterialOverride = () => AV?.material(primaryAct.appearance) || null;
           placeCursor(liveCursor, primaryAct, {x: anchor.x, y: anchor.y, action: anchor.action || 'click', label: anchor.label || 'control', state: anchor.status || 'dispatched'});
+          springMoveCursor(liveCursor, Number(anchor.x), Number(anchor.y));
         }
       } else if (liveCursor) {
+        stopCursorSpring();
         liveCursor.hidden = true;
         Axx.inputMaterialOverride = null;
         lastAnchorKey = '';
@@ -2007,15 +2009,65 @@
           if (state.actStates[aid] !== (it.state || 'working')) { state.actStates[aid] = it.state || 'working'; markCard(aid, state.actStates[aid]); }
         }
       }
+      const nextIdle = !snap.state || snap.state === 'idle';
+      if (nextIdle !== lastPollWasIdle) {
+        lastPollWasIdle = nextIdle;
+        scheduleAmbientPoll();
+      }
     } catch {}
   }
+  // Time-delta damped spring for spatial Act avatar motion; stops RAF completely when settled or reducedMotion.
+  let springRaf = 0, springState = {x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, lastTs: 0};
+  function stopCursorSpring() {
+    if (springRaf) { cancelAnimationFrame(springRaf); springRaf = 0; }
+  }
+  function springMoveCursor(node, targetX, targetY) {
+    if (!node || reducedMotion || typeof requestAnimationFrame !== 'function') {
+      stopCursorSpring();
+      return;
+    }
+    const dpr = Math.max(1, Number(window.devicePixelRatio || 1));
+    const tx = Math.max(16, Math.min((window.innerWidth || 1280) - 48, targetX / dpr));
+    const ty = Math.max(16, Math.min((window.innerHeight || 720) - 48, targetY / dpr));
+    if (!springRaf) {
+      springState.x = tx - 24;
+      springState.y = ty - 16;
+      springState.vx = 0;
+      springState.vy = 0;
+      springState.lastTs = performance.now();
+    }
+    springState.tx = tx;
+    springState.ty = ty;
+    const step = ts => {
+      const dt = Math.min(0.05, Math.max(0.004, (ts - springState.lastTs) / 1000));
+      springState.lastTs = ts;
+      const k = 180, cDamp = 24;
+      const ax = k * (springState.tx - springState.x) - cDamp * springState.vx;
+      const ay = k * (springState.ty - springState.y) - cDamp * springState.vy;
+      springState.vx += ax * dt;
+      springState.vy += ay * dt;
+      springState.x += springState.vx * dt;
+      springState.y += springState.vy * dt;
+      node.style.transform = `translate3d(${Math.round(springState.x)}px, ${Math.round(springState.y)}px, 0)`;
+      const dist = Math.hypot(springState.tx - springState.x, springState.ty - springState.y);
+      const speed = Math.hypot(springState.vx, springState.vy);
+      if (dist < 0.8 && speed < 0.8) {
+        node.style.transform = `translate3d(${Math.round(springState.tx)}px, ${Math.round(springState.ty)}px, 0)`;
+        springRaf = 0;
+        return;
+      }
+      springRaf = requestAnimationFrame(step);
+    };
+    if (!springRaf) springRaf = requestAnimationFrame(step);
+  }
   let ambientTimer = null;
+  let lastPollWasIdle = true;
   function scheduleAmbientPoll() {
     if (ambientTimer) clearInterval(ambientTimer);
     if (typeof window !== 'undefined' && typeof Axx?.backendRequest === 'function') {
       ambientTimer = setInterval(() => {
         if (!document.hidden) void pollAmbientRuntime();
-      }, ambientSnapshot.state === 'idle' ? 1400 : 450);
+      }, lastPollWasIdle ? 2000 : 450);
     }
   }
   document.addEventListener?.('visibilitychange', scheduleAmbientPoll);
@@ -2028,6 +2080,9 @@
       if (window.__TAURI__?.core?.invoke) void window.__TAURI__.core.invoke('ambient_perimeter_sync', {stateJson: JSON.stringify(res)}).catch(() => {});
       return res;
     },
+    undo: () => api('POST', 'ambient/undo', {}),
+    redo: () => api('POST', 'ambient/redo', {}),
+    batchActs: payload => api('POST', 'ambient/batch-acts', payload || {}),
     command: text => api('POST', 'ambient/command', {text}),
     pollNow: pollAmbientRuntime,
   };

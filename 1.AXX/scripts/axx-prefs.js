@@ -429,13 +429,53 @@
     return clone(store);
   }
 
+  const SETTINGS_CATALOG = Object.freeze([
+    { path: 'appearance.theme', label: 'Tema visual', tier: 'basic', performanceImpact: 'low', recommended: 'dark', description: 'Alterna entre tema oscuro y claro para toda la interfaz.' },
+    { path: 'appearance.density', label: 'Densidad de interfaz', tier: 'basic', performanceImpact: 'low', recommended: 'comfortable', description: 'Ajusta el espaciado en paneles, listas y controles.' },
+    { path: 'ambient.mode', label: 'Modo ambiental', tier: 'basic', performanceImpact: 'low', recommended: 'ambient', description: 'Controla la presencia del perímetro y telemetría (Minimal, Ambient, Immersive, Focus, Diagnostic).' },
+    { path: 'ambient.perimeterOpacity', label: 'Intensidad del perímetro', tier: 'basic', performanceImpact: 'low', recommended: 0.30, description: 'Opacidad del borde ambiental activo (0% en reposo).' },
+    { path: 'ambient.quietApps', label: 'Aplicaciones silenciosas', tier: 'basic', performanceImpact: 'low', recommended: [], description: 'Suprime overlays e interrupciones mientras usas estas aplicaciones.' },
+    { path: 'motion.reduced', label: 'Reducir animaciones', tier: 'basic', performanceImpact: 'low', recommended: false, description: 'Desactiva transiciones y resortes para máxima respuesta y menor consumo.' },
+    { path: 'materials.buttonMaterial', label: 'Material de controles', tier: 'advanced', performanceImpact: 'medium', recommended: 'optical-glass', description: 'Acabado visual aplicado globalmente a botones y superficies.' },
+    { path: 'radial.radius', label: 'Radio del menú radial', tier: 'advanced', performanceImpact: 'low', recommended: 96, description: 'Distancia orbital del menú radial de herramientas.' },
+    { path: 'profiles.hysteresisMs', label: 'Histéresis de perfiles contextuales', tier: 'advanced', performanceImpact: 'low', recommended: 1200, description: 'Evita cambios bruscos de perfil al alternar ventanas.' },
+  ]);
+
+  function searchSettings(query = '') {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return SETTINGS_CATALOG.slice();
+    return SETTINGS_CATALOG.filter(item =>
+      item.path.toLowerCase().includes(q) ||
+      item.label.toLowerCase().includes(q) ||
+      item.description.toLowerCase().includes(q) ||
+      item.tier.toLowerCase().includes(q)
+    );
+  }
+
+  function resolveForAct(actId, groupId = null) {
+    const cur = activeStore();
+    const aid = String(actId || '').trim().toUpperCase();
+    const actOv = cur.surfaces?.[`act:${aid}`];
+    if (actOv && typeof actOv === 'object' && Object.keys(actOv).length) {
+      return { scope: 'individual', actId: aid, ...actOv };
+    }
+    const grpOv = groupId ? cur.groups?.[String(groupId).trim().toLowerCase()] : null;
+    if (grpOv && typeof grpOv === 'object' && Object.keys(grpOv).length) {
+      return { scope: 'group', actId: aid, ...grpOv };
+    }
+    return { scope: 'global', actId: aid, material: cur.materials?.buttonMaterial || 'optical-glass', motion: cur.motion?.preset || 'spring' };
+  }
+
   return {
     KEY,
     SCHEMA_VERSION,
     DEFAULTS,
+    SETTINGS_CATALOG,
     get,
     set,
     batch,
+    searchSettings,
+    resolveForAct,
     get revision() { return store.revision; },
     exportConfig,
     importConfig,

@@ -93,6 +93,68 @@
     const listeners = new Set();
     const managedIntervals = new Map();
 
+    // Lightweight RAF frame-time sampler (ring buffer, zero cost when idle/background).
+    const frameTimes = [];
+    const MAX_FRAME_SAMPLES = 240;
+    let droppedFrames = 0;
+    let longTasks = 0;
+    let samplerHandle = 0;
+    let lastFrameTs = 0;
+
+    function recordFrameDelta(dtMs) {
+      if (!Number.isFinite(dtMs) || dtMs <= 0 || dtMs > 2000) return;
+      frameTimes.push(dtMs);
+      if (frameTimes.length > MAX_FRAME_SAMPLES) frameTimes.shift();
+      if (dtMs > 20.0) droppedFrames++;
+      if (dtMs > 50.0) longTasks++;
+    }
+
+    function startFrameSampler() {
+      if (samplerHandle || typeof root.requestAnimationFrame !== 'function') return;
+      lastFrameTs = nowFn();
+      const tick = ts => {
+        const prof = evaluate();
+        if (prof.pauseRender || prof.name === 'IDLE' || prof.name === 'BACKGROUND') {
+          samplerHandle = 0;
+          return;
+        }
+        const cur = Number.isFinite(ts) ? ts : nowFn();
+        const dt = cur - lastFrameTs;
+        lastFrameTs = cur;
+        if (dt > 0) recordFrameDelta(dt);
+        samplerHandle = root.requestAnimationFrame(tick);
+      };
+      samplerHandle = root.requestAnimationFrame(tick);
+    }
+
+    function stopFrameSampler() {
+      if (samplerHandle && typeof root.cancelAnimationFrame === 'function') {
+        root.cancelAnimationFrame(samplerHandle);
+      }
+      samplerHandle = 0;
+    }
+
+    function percentile(sorted, p) {
+      if (!sorted.length) return 0;
+      const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+      return Math.round(sorted[idx] * 100) / 100;
+    }
+
+    function getFrameMetrics() {
+      const sorted = [...frameTimes].sort((a, b) => a - b);
+      const mean = sorted.length ? sorted.reduce((s, v) => s + v, 0) / sorted.length : 0;
+      return {
+        samples: sorted.length,
+        p50_ms: percentile(sorted, 50),
+        p95_ms: percentile(sorted, 95),
+        p99_ms: percentile(sorted, 99),
+        effective_fps: mean > 0 ? Math.round((1000 / mean) * 10) / 10 : 0,
+        dropped_frames: droppedFrames,
+        long_tasks: longTasks,
+        sampler_active: Boolean(samplerHandle),
+      };
+    }
+
     const RANK = { BACKGROUND: 0, IDLE: 1, RECOVERY: 2, AMBIENT: 3, ACTIVE: 4 };
 
     function setProfile(next, forceImmediate = false) {
@@ -302,6 +364,7 @@
         transitionsCount,
         activeMotionLocks: [...activeMotionLocks],
         managedIntervals: managedIntervals.size,
+        frameMetrics: getFrameMetrics(),
       };
     }
 
@@ -323,6 +386,10 @@
       clearManagedInterval,
       clearOwnerIntervals,
       subscribe,
+      recordFrameDelta,
+      startFrameSampler,
+      stopFrameSampler,
+      getFrameMetrics,
       getStatus,
     };
   }

@@ -62,13 +62,28 @@
       --axx-peri-color: rgba(248, 113, 113, 0.58);
       --axx-peri-glow: rgba(248, 113, 113, 0.20);
     }
+    #anchor-halo {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 140px;
+      height: 4px;
+      border-radius: 999px;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle, var(--axx-peri-color, rgba(121, 184, 255, 0.72)), transparent 72%);
+      transform: translate3d(var(--anchor-x, 50vw), 0, 0) translateX(-50%);
+      transition: opacity var(--axx-peri-ms, 200ms) ease, transform var(--axx-peri-ms, 200ms) ease;
+    }
+    html[data-active="true"][data-has-anchor="true"] #anchor-halo { opacity: 0.9; }
     @media (prefers-reduced-motion: reduce) {
-      #perimeter, #segments { transition: none; }
+      #perimeter, #segments, #anchor-halo { transition: none; }
     }
   </style>
 </head>
 <body>
   <div id="perimeter" aria-hidden="true"></div>
+  <div id="anchor-halo" aria-hidden="true"></div>
   <div id="segments" aria-hidden="true"></div>
   <script>
     const root = document.documentElement;
@@ -78,15 +93,18 @@
       LEDGER: '#fbbf24', CHRONOS: '#818cf8', SENTINEL: '#f472b6', ARCHIVE: '#94a3b8',
       OPERATOR: '#22d3ee', PULSE: '#fb923c', MUSE: '#e879f9', FLOW: '#4ade80', AXX: '#79b8ff'
     };
+    let lastSig = '';
     window.__AXX_AMBIENT_APPLY = function (payload) {
       if (!payload || typeof payload !== 'object') return;
       const st = String(payload.state || 'idle');
       const mode = String(payload.visual_mode || 'ambient');
       const prefs = payload.preferences || {};
       const active = st !== 'idle' && mode !== 'minimal';
+      if (!active && root.dataset.active === 'false') return; // Zero DOM work at rest
       root.dataset.state = st;
       root.dataset.mode = mode;
       root.dataset.active = active ? 'true' : 'false';
+      const dpr = Math.max(1, Number(window.devicePixelRatio || 1));
       const thickness = Math.max(1, Math.min(6, Number(prefs.perimeter_thickness_px || 2)));
       const baseOpacity = Math.max(0.05, Math.min(0.85, Number(prefs.perimeter_opacity ?? 0.30)));
       const modeScale = mode === 'immersive' ? 1.45 : mode === 'focus' ? 0.55 : mode === 'diagnostic' ? 1.25 : 1.0;
@@ -94,15 +112,26 @@
       root.style.setProperty('--axx-peri-width', thickness + 'px');
       root.style.setProperty('--axx-peri-alpha', String(Math.min(0.85, baseOpacity * modeScale)));
       root.style.setProperty('--axx-peri-ms', transMs + 'ms');
+      const anchor = payload.spatial_anchor;
+      if (active && anchor && Number.isFinite(anchor.x)) {
+        root.dataset.hasAnchor = 'true';
+        root.style.setProperty('--anchor-x', Math.round(anchor.x / dpr) + 'px');
+      } else {
+        root.dataset.hasAnchor = 'false';
+      }
       const acts = Array.isArray(payload.active_acts) ? payload.active_acts.slice(0, 6) : [];
+      const sig = acts.map(a => typeof a === 'string' ? a : String(a.act_id || 'AXX')).join(',');
       root.dataset.hasActs = acts.length ? 'true' : 'false';
-      segments.replaceChildren(...acts.map(a => {
-        const s = document.createElement('span');
-        s.className = 'seg';
-        const id = typeof a === 'string' ? a : String(a.act_id || 'AXX');
-        s.style.setProperty('--seg-color', COLORS[id] || '#79b8ff');
-        return s;
-      }));
+      if (sig !== lastSig) {
+        lastSig = sig;
+        segments.replaceChildren(...acts.map(a => {
+          const s = document.createElement('span');
+          s.className = 'seg';
+          const id = typeof a === 'string' ? a : String(a.act_id || 'AXX');
+          s.style.setProperty('--seg-color', COLORS[id] || '#79b8ff');
+          return s;
+        }));
+      }
     };
     if (window.__TAURI__?.event?.listen) {
       window.__TAURI__.event.listen('axx-ambient-state', e => window.__AXX_AMBIENT_APPLY(e.payload));

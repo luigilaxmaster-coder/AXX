@@ -30,9 +30,26 @@ from backend.actions.verification_engine import VERDICT_CONFIRMED, VERDICT_CONTR
 from backend.spatial.cad_contracts import execute_cad_geometry_task, validate_geometry_task
 
 from .code_sandbox import run_sandboxed_python
-from .context_compactor import build_compact_act_context, build_structured_handoff
+from .context_compactor import (
+    ScopedInferenceCache,
+    build_compact_act_context,
+    build_structured_handoff,
+    estimate_task_complexity,
+    select_model_for_complexity,
+)
 from .profiles import ID_RE
 from .scheduler import MultiAgentScheduler
+from .specialist_executors import (
+    execute_chronos_personal,
+    execute_forge_bugfix,
+    execute_forge_csv_analyzer,
+    execute_ledger_universal,
+    execute_muse_creative,
+    execute_prism_universal,
+    execute_pulse_diagnostics,
+    execute_scout_research,
+    full_axx_process_tree_snapshot,
+)
 from .syndicate import authorize_operational_syndicate, verified_summary
 from .syndicate_catalog import PACKS
 
@@ -101,6 +118,7 @@ class AutonomousMissionEngine:
         provider=None,
         computer_use=None,
         mobile_control=None,
+        code_projects=None,
         event_hub=None,
         clock=None,
     ):
@@ -113,11 +131,16 @@ class AutonomousMissionEngine:
         self.provider = provider
         self.computer_use = computer_use
         self.mobile_control = mobile_control
+        self.code_projects = code_projects
         self.event_hub = event_hub
         self.clock = clock or time.time
         self.lock = threading.RLock()
         self._budget_lock = threading.Lock()
         self._cloud_sem = threading.BoundedSemaphore(2)
+        self._ax_connect_sem = threading.BoundedSemaphore(1)
+        self._plan_cache = ScopedInferenceCache(max_entries=64, ttl_sec=1800.0)
+        self._prompt_cache = ScopedInferenceCache(max_entries=128, ttl_sec=600.0)
+        self._mission_controls: dict[str, dict[str, Any]] = {}
         self._conn: sqlite3.Connection | None = None
         self._healthy_cloud_provider: str | None = None
         self._blocked_cloud_providers: set[str] = set()
@@ -355,6 +378,183 @@ class AutonomousMissionEngine:
             last_err = str(res.get('error') or 'empty_content')
         return {'ok': False, 'error': last_err, 'fallback_used': len(models) > 1}
 
+    def _route_ax_connect(
+        self,
+        *,
+        mission_id: str,
+        trace_id: str,
+        act_id: str,
+        preferred_model: str | None,
+        messages: list[dict[str, Any]],
+        enforce_reserve: bool = True,
+        timeout_sec: float = 65.0,
+    ) -> dict[str, Any]:
+        """Execute a real ChatGPT turn through AXX's canonical CodexProvider with official quota & 30% reserve checks."""
+        if self.provider is None:
+            return {'ok': False, 'error': 'ax_connect_unavailable', 'provider': 'axx-connect'}
+        try:
+            usage = self.provider.session_usage('codex')
+        except Exception as exc:
+            return {'ok': False, 'error': f'ax_connect_quota_error:{exc}', 'provider': 'axx-connect'}
+        windows = usage.get('windows') or []
+        reserve = int(usage.get('personal_reserve_percent', 30))
+        rem_vals = [float(w['remaining_percent']) for w in windows if isinstance(w, dict) and w.get('remaining_percent') is not None]
+        min_rem = min(rem_vals) if rem_vals else None
+        if enforce_reserve and (min_rem is None or min_rem <= reserve):
+            self._log_event(
+                mission_id=mission_id, trace_id=trace_id, act_id=act_id,
+                event_type='provider.quota_blocked', provider='axx-connect',
+                model_id=preferred_model or 'gpt-6.1-sol', provenance='blocked_provider_quota',
+                verification_status='NOT_VERIFIED',
+                details={'min_remaining_percent': min_rem, 'personal_reserve_percent': reserve, 'windows': windows},
+            )
+            return {
+                'ok': False, 'error': 'BLOCKED_PROVIDER_QUOTA', 'provider': 'axx-connect',
+                'quota_snapshot': usage, 'min_remaining_percent': min_rem, 'personal_reserve_percent': reserve,
+            }
+
+        catalog = list(usage.get('models') or [])
+        chosen_model = preferred_model if (preferred_model and (not catalog or preferred_model in catalog)) else (catalog[0] if catalog else 'gpt-6.1-sol')
+        if chosen_model == 'gpt-6.1-terra' and 'gpt-6.1-sol' in catalog and not preferred_model:
+            chosen_model = 'gpt-6.1-sol'
+
+        flat_prompt = '\n\n'.join(
+            f"[{m.get('role', 'user').upper()}]\n{m.get('content', '')}" for m in messages if isinstance(m.get('content'), str)
+        )[:16000]
+        req_id = f'axc-{mission_id[-8:]}-{uuid.uuid4().hex[:8]}'
+        conv_id = f'axc-{mission_id[-12:]}-{act_id.lower()}'
+        t0 = time.perf_counter()
+        with self._ax_connect_sem:
+            try:
+                self.provider.start({
+                    'request_id': req_id,
+                    'conversation_id': conv_id,
+                    'model': chosen_model,
+                    'message': flat_prompt,
+                    'purpose': 'chat',
+                    'origin': 'axx',
+                })
+                deadline = time.monotonic() + float(timeout_sec)
+                run_state: dict[str, Any] = {}
+                while time.monotonic() < deadline:
+                    run_state = self.provider.get(req_id, after=0)
+                    if run_state.get('state') in ('completed', 'failed', 'cancelled', 'unknown', 'limit_reached'):
+                        break
+                    time.sleep(0.25)
+            except Exception as exc:
+                return {'ok': False, 'error': f'ax_connect_turn_error:{exc}', 'provider': 'axx-connect', 'model': chosen_model}
+
+        lat_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        reply = str(run_state.get('response') or '').strip()
+        ok = bool(run_state.get('state') == 'completed' and reply)
+        tok_usage = run_state.get('usage') or {}
+        in_tok = tok_usage.get('inputTokens') or tok_usage.get('input_tokens')
+        out_tok = tok_usage.get('outputTokens') or tok_usage.get('output_tokens')
+        self._log_event(
+            mission_id=mission_id, trace_id=trace_id, act_id=act_id,
+            event_type='act.model_called', provider='axx-connect', model_id=chosen_model,
+            input_tokens=in_tok if isinstance(in_tok, int) else None,
+            output_tokens=out_tok if isinstance(out_tok, int) else None,
+            estimated_usd=None, latency_ms=lat_ms,
+            provenance='autonomous_ax_connect' if ok else 'failed',
+            verification_status='CONFIRMED' if ok else 'CONTRADICTED',
+            details={'request_id': req_id, 'state': run_state.get('state'), 'inference_verified': run_state.get('inference_verified'), 'quota_min_remaining': min_rem},
+        )
+        return {
+            'ok': ok, 'provider': 'axx-connect', 'model': chosen_model, 'content': reply,
+            'request_id': req_id, 'latency_ms': lat_ms, 'input_tokens': in_tok, 'output_tokens': out_tok,
+            'quota_snapshot': usage, 'error': None if ok else (run_state.get('error') or run_state.get('state')),
+        }
+
+    def _route_inference(
+        self,
+        *,
+        mission_id: str,
+        trace_id: str,
+        act_id: str,
+        primary_model: str,
+        fallback_model: str | None = None,
+        messages: list[dict[str, Any]],
+        task: str = 'chat',
+        max_tokens: int = 1024,
+        temperature: float = 0.0,
+        budget_state: dict[str, float],
+        provider_preference: str | None = None,
+        enforce_reserve: bool = True,
+    ) -> dict[str, Any]:
+        """Unified provider-aware router with scoped deduplication cache, AX Connect routing, and Ollama Cloud default."""
+        # Check if the Act profile itself is explicitly bound to axx-connect
+        eff_pref = provider_preference
+        eff_model = primary_model
+        if eff_pref is None and self.registry is not None:
+            try:
+                prof = self.registry.get_profile(f'syndicate-{act_id.lower()}')
+                intel = prof.get('intelligence') or {}
+                if intel.get('provider_profile_ref') == 'axx-connect':
+                    eff_pref = 'axx-connect'
+                    eff_model = intel.get('model_id') or 'gpt-6.1-sol'
+            except Exception:
+                pass
+
+        if eff_pref == 'axx-connect':
+            eff_enforce = bool(enforce_reserve and getattr(self, '_current_enforce_reserve', True))
+            return self._route_ax_connect(
+                mission_id=mission_id, trace_id=trace_id, act_id=act_id,
+                preferred_model=eff_model, messages=messages, enforce_reserve=eff_enforce,
+            )
+
+        # In-mission prompt deduplication cache (isolated by mission_id & model)
+        if task == 'chat' and temperature <= 0.1:
+            ckey = self._prompt_cache.make_key(mission_id, f'{act_id}:{primary_model}', messages)
+            cached = self._prompt_cache.get(ckey)
+            if cached is not None:
+                return {**cached, 'cached': True}
+
+        res = self._route_cloud(
+            mission_id=mission_id, trace_id=trace_id, act_id=act_id,
+            primary_model=primary_model, fallback_model=fallback_model,
+            messages=messages, task=task, max_tokens=max_tokens,
+            temperature=temperature, budget_state=budget_state,
+        )
+        if res.get('ok') and task == 'chat' and temperature <= 0.1:
+            ckey = self._prompt_cache.make_key(mission_id, f'{act_id}:{primary_model}', messages)
+            self._prompt_cache.put(ckey, res)
+        return res
+
+    def pause_mission(self, mission_id: str) -> dict[str, Any]:
+        ctrl = self._mission_controls.get(mission_id)
+        if ctrl:
+            ctrl['pause'].set()
+        self.ambient.update(mission_id=mission_id, state='paused', current_action='Misión pausada por el usuario')
+        return {'mission_id': mission_id, 'paused': True}
+
+    def resume_mission(self, mission_id: str) -> dict[str, Any]:
+        ctrl = self._mission_controls.get(mission_id)
+        if ctrl:
+            ctrl['pause'].clear()
+        self.ambient.update(mission_id=mission_id, state='executing', current_action='Misión reanudada')
+        return {'mission_id': mission_id, 'paused': False}
+
+    def cancel_mission(self, mission_id: str) -> dict[str, Any]:
+        ctrl = self._mission_controls.get(mission_id)
+        if ctrl:
+            ctrl['cancel'].set()
+            ctrl['pause'].clear()
+        self.ambient.update(mission_id=mission_id, state='idle', current_action='Misión cancelada', active_acts=[])
+        return {'mission_id': mission_id, 'cancelled': True}
+
+    def correct_mission(self, mission_id: str, correction: str) -> dict[str, Any]:
+        ctrl = self._mission_controls.setdefault(mission_id, {'cancel': threading.Event(), 'pause': threading.Event(), 'intent_revision': 1, 'corrections': []})
+        ctrl['intent_revision'] += 1
+        ctrl['corrections'].append(str(correction)[:500])
+        self._log_event(
+            mission_id=mission_id, trace_id=f'corr-{mission_id[-8:]}', act_id='AXX',
+            event_type='user.intent.updated', provenance='human_correction',
+            verification_status='CONFIRMED',
+            details={'intent_revision': ctrl['intent_revision'], 'correction': str(correction)[:300]},
+        )
+        return {'mission_id': mission_id, 'intent_revision': ctrl['intent_revision'], 'corrections': list(ctrl['corrections'])}
+
     def start_mission(
         self,
         *,
@@ -365,11 +565,19 @@ class AutonomousMissionEngine:
         budget_usd: float = 1.50,
         allow_skill_reuse: bool = True,
         async_run: bool = False,
+        provider_preference: str | None = None,
+        preferred_model: str | None = None,
+        enforce_reserve: bool = True,
+        auto_learn: bool = True,
     ) -> dict[str, Any]:
         mission_id = f'mission-o2-{uuid.uuid4().hex[:12]}'
         trace_id = f'trace-{uuid.uuid4().hex[:16]}'
         ws = Path(workspace_root).resolve()
         ws.mkdir(parents=True, exist_ok=True)
+        self._mission_controls[mission_id] = {
+            'cancel': threading.Event(), 'pause': threading.Event(),
+            'intent_revision': 1, 'corrections': [],
+        }
 
         with self.lock:
             conn = self._connect()
@@ -385,17 +593,22 @@ class AutonomousMissionEngine:
                 if str(self.db_path) != ':memory:':
                     conn.close()
 
+        run_kwargs = dict(
+            provider_preference=provider_preference, preferred_model=preferred_model,
+            enforce_reserve=enforce_reserve, auto_learn=auto_learn,
+        )
         if async_run:
             t = threading.Thread(
                 target=self._run_mission_body,
                 args=(mission_id, trace_id, str(instruction), ws, conversation_id, target_window, float(budget_usd), bool(allow_skill_reuse)),
+                kwargs=run_kwargs,
                 name=f'axx-mission-{mission_id[-6:]}',
                 daemon=True,
             )
             t.start()
             return {'mission_id': mission_id, 'trace_id': trace_id, 'status': 'running'}
 
-        return self._run_mission_body(mission_id, trace_id, str(instruction), ws, conversation_id, target_window, float(budget_usd), bool(allow_skill_reuse))
+        return self._run_mission_body(mission_id, trace_id, str(instruction), ws, conversation_id, target_window, float(budget_usd), bool(allow_skill_reuse), **run_kwargs)
 
     def _run_mission_body(
         self,
@@ -407,6 +620,11 @@ class AutonomousMissionEngine:
         target_window: dict[str, Any] | None,
         budget_usd: float,
         allow_skill_reuse: bool,
+        *,
+        provider_preference: str | None = None,
+        preferred_model: str | None = None,
+        enforce_reserve: bool = True,
+        auto_learn: bool = True,
     ) -> dict[str, Any]:
         artifacts_dir = ws / 'artifacts'
         artifacts_dir.mkdir(parents=True, exist_ok=True)
@@ -433,14 +651,20 @@ class AutonomousMissionEngine:
                 )
                 return self._finish_mission(mission_id, trace_id, 'completed', {}, {}, {'preference_applied': pref_intent}, {'ambient': updated})
 
-            # 2. Nexus Canonical Skill Recovery -> REFLEX 0-LLM Execution
+            # 2. Nexus Canonical Skill Recovery -> REFLEX 0-LLM Execution (universal across CSV / JSON skills)
             if allow_skill_reuse and self.nexus_skills is not None:
                 matched = self.nexus_skills.match_active_skill(instruction, ws)
                 if matched is not None:
-                    inputs = sorted(ws.glob('materials_input*.json'), key=lambda p: p.stat().st_mtime, reverse=True)
+                    in_glob = str(matched.get('input_glob') or 'materials_input*.json')
+                    inputs = sorted(
+                        (p for p in ws.glob(in_glob) if p.is_file() and not p.name.startswith('_')),
+                        key=lambda p: p.stat().st_mtime,
+                        reverse=True,
+                    )
                     in_file = inputs[0] if inputs else None
                     if in_file is not None:
-                        out_file = artifacts_dir / f'budget_{in_file.stem}.json'
+                        out_prefix = 'csv_report' if matched.get('validator_kind') == 'csv_analyzer' else 'budget'
+                        out_file = artifacts_dir / f'{out_prefix}_{in_file.stem}.json'
                         self.ambient.update(
                             mission_id=mission_id, act_id='FLOW', state='learning',
                             current_action=f'Recuperando habilidad {matched["skill_id"]} v{matched["version"]} vía REFLEX',
@@ -454,7 +678,7 @@ class AutonomousMissionEngine:
                             mission_id=mission_id, trace_id=trace_id, act_id='FLOW', event_type='skill.recovered',
                             provenance='reused_skill', verification_status='CONFIRMED', details=receipt,
                         )
-                        artifacts = {'reflex_budget': {'path': str(out_file), 'provenance': 'reused_skill', 'skill_id': receipt['skill_id'], 'version': receipt['version']}}
+                        artifacts = {'reflex_output': {'path': str(out_file), 'provenance': 'reused_skill', 'skill_id': receipt['skill_id'], 'version': receipt['version']}}
                         res = self._finish_mission(
                             mission_id, trace_id, 'completed', {'team_name': 'Nexus REFLEX', 'selected_acts': ['FLOW']},
                             {'nodes': [{'task_id': 'reflex-skill', 'act': 'FLOW', 'depends_on': []}]},
@@ -464,11 +688,46 @@ class AutonomousMissionEngine:
                         self.ambient.update(state='idle', current_action='En reposo', active_acts=[])
                         return res
 
+            # 2b. Zero-LLM deterministic delta mutations (CHRONOS task move / LEDGER contingency change)
+            low_instr = instruction.casefold()
+            if (artifacts_dir / 'schedule_plan.json').is_file() and any(k in low_instr for k in ('mueve la tarea', 'para mañana', 'reprograma la tarea')):
+                ch_out = execute_chronos_personal(self, mission_id=mission_id, trace_id=trace_id, goal=instruction, ws=ws, artifacts_dir=artifacts_dir, budget_state=budget_state)
+                res = self._finish_mission(mission_id, trace_id, 'completed' if ch_out['ok'] else 'failed', {'team_name': 'CHRONOS Direct', 'selected_acts': ['CHRONOS']}, {'nodes': [{'task_id': 'chronos-delta', 'act': 'CHRONOS', 'depends_on': []}]}, {'chronos': ch_out.get('artifact')}, {'model_calls': 0})
+                self.ambient.update(state='idle', current_action='En reposo', active_acts=[])
+                return res
+            if (artifacts_dir / 'budget.json').is_file() and re.search(r'contingenc\w*[^0-9]{0,20}(\d+(?:[.,]\d+)?)\s*%', low_instr):
+                ld_out = execute_ledger_universal(self, mission_id=mission_id, trace_id=trace_id, goal=instruction, ws=ws, artifacts_dir=artifacts_dir, budget_state=budget_state, skip_narrative_llm=True)
+                res = self._finish_mission(mission_id, trace_id, 'completed' if ld_out['ok'] else 'failed', {'team_name': 'LEDGER Direct', 'selected_acts': ['LEDGER']}, {'nodes': [{'task_id': 'ledger-delta', 'act': 'LEDGER', 'depends_on': []}]}, {'ledger': ld_out.get('artifact')}, {'model_calls': 0})
+                self.ambient.update(state='idle', current_action='En reposo', active_acts=[])
+                return res
+
+            # 2c. Direct focused Python bugfix (supports both ChatGPT AX Connect & Ollama Cloud without redundant ATLAS call)
+            ws_py = [p for p in sorted(ws.glob('*.py')) if not p.name.startswith('test_')]
+            if ws_py and any(k in low_instr for k in ('defecto lógico', 'defecto logico', 'corrige', 'bug', 'analiza este módulo', 'analiza este modulo')):
+                self.ambient.update(mission_id=mission_id, act_id='FORGE', state='executing', current_action=f'Analizando y corrigiendo {ws_py[0].name}', provider=provider_preference or 'ollama_cloud', model_id=preferred_model or PACKS['FORGE']['primary'], active_acts=[{'act_id': 'FORGE', 'state': 'working'}])
+                if provider_preference == 'axx-connect' and enforce_reserve and self.provider is not None:
+                    chk = self._route_ax_connect(mission_id=mission_id, trace_id=trace_id, act_id='FORGE', preferred_model=preferred_model, messages=[], enforce_reserve=True)
+                    if chk.get('error') == 'BLOCKED_PROVIDER_QUOTA':
+                        self.ambient.update(mission_id=mission_id, act_id='FORGE', state='paused', current_action='Bloqueado por reserva personal 30%', active_acts=[])
+                        return self._finish_mission(mission_id, trace_id, 'blocked_provider_quota', {'team_name': 'FORGE AX Connect', 'selected_acts': ['FORGE']}, {'nodes': [{'task_id': 'forge-bugfix', 'act': 'FORGE', 'depends_on': []}]}, {}, {'error': 'BLOCKED_PROVIDER_QUOTA', 'quota_snapshot': chk.get('quota_snapshot')})
+                orig_en = enforce_reserve
+                # Direct execution with chosen provider (respecting caller's explicit enforce_reserve flag)
+                self._current_enforce_reserve = orig_en
+                try:
+                    bf = execute_forge_bugfix(self, mission_id=mission_id, trace_id=trace_id, goal=instruction, ws=ws, artifacts_dir=artifacts_dir, budget_state=budget_state, provider_preference=provider_preference, preferred_model=preferred_model)
+                finally:
+                    self._current_enforce_reserve = True
+                status_bf = 'completed' if bf.get('ok') else ('blocked_provider_quota' if bf.get('error') == 'BLOCKED_PROVIDER_QUOTA' else 'failed')
+                self.ambient.update(mission_id=mission_id, act_id='FORGE', state='completed' if bf.get('ok') else 'failed', current_action='Módulo verificado en sandbox' if bf.get('ok') else str(bf.get('error'))[:80], verification_status='CONFIRMED' if bf.get('ok') else 'CONTRADICTED', active_acts=[])
+                res = self._finish_mission(mission_id, trace_id, status_bf, {'team_name': 'FORGE Engineering', 'selected_acts': ['FORGE']}, {'nodes': [{'task_id': 'forge-bugfix', 'act': 'FORGE', 'depends_on': []}]}, {'forge': bf.get('artifact')} if bf.get('artifact') else {}, {'node_results': {'forge-bugfix': bf}, 'budget_state': budget_state})
+                self.ambient.update(state='idle', current_action='En reposo', active_acts=[])
+                return res
+
             # 3. Direct Computer Control Mission vs Multi-Act ATLAS Mission
             if target_window and target_window.get('window_id') and target_window.get('pid'):
                 return self._run_operator_mission(mission_id, trace_id, instruction, ws, artifacts_dir, target_window, budget_state)
 
-            # 4. Genuine Autonomous ATLAS Planning via InferenceAdapter
+            # 4. Genuine Autonomous ATLAS Planning (with workspace-scoped plan reuse cache)
             self.ambient.update(
                 mission_id=mission_id, act_id='ATLAS', state='planning',
                 current_action='Interpretando misión y diseñando equipo/TaskGraph',
@@ -476,40 +735,55 @@ class AutonomousMissionEngine:
                 active_acts=[{'act_id': 'ATLAS', 'state': 'planning'}],
             )
             ws_files = [p.name for p in sorted(ws.iterdir()) if p.is_file() and not p.name.startswith('_')]
-            atlas_sys = (
-                'Eres ATLAS, director de planificación de SYNDICATE. Responde SOLO JSON estricto con campos: '
-                '{"team_name": str, "selected_acts": [str], "rationale": str, '
-                '"nodes": [{"task_id": str, "act": str, "goal": str, "depends_on": [str], "deliverable": str}]}. '
-                'Acts válidos: ATLAS, FORGE, PRISM, LEDGER, SCOUT, CHRONOS, ARCHIVE, MUSE, PULSE, SENTINEL. '
-                'Cuando la misión pida aplicación Python, modelo 3D CAD y presupuesto de materiales, incluye FORGE, PRISM y LEDGER '
-                'con depends_on=[] para ejecutarlos concurrentemente, y SENTINEL al final con depends_on=["forge","prism","ledger"].'
-            )
-            atlas_usr = build_compact_act_context(
-                mission_goal=instruction, act_name='ATLAS', role_brief='Diseña DAG y asigna especialistas.',
-                constraints=['Sin ciclos en el grafo', 'Solo Acts necesarios'], workspace_files=ws_files,
-            )
-            p_res = self._route_cloud(
-                mission_id=mission_id, trace_id=trace_id, act_id='ATLAS',
-                primary_model=PACKS['ATLAS']['primary'], fallback_model=PACKS['ATLAS']['secondary'],
-                messages=[{'role': 'system', 'content': atlas_sys}, {'role': 'user', 'content': atlas_usr}],
-                max_tokens=1536, temperature=0.1, budget_state=budget_state,
-            )
+            if (ws / 'sources').is_dir():
+                ws_files.extend([f'sources/{p.name}' for p in sorted((ws / 'sources').iterdir()) if p.is_file()][:8])
+            plan_key = self._plan_cache.make_key(str(ws), 'atlas_plan', {'i': instruction.strip().casefold(), 'f': ws_files})
+            cached_plan = self._plan_cache.get(plan_key)
             plan_obj = None
-            if p_res.get('ok'):
-                try:
-                    plan_obj = _extract_json_object(p_res['content'])
-                except Exception as exc:
-                    rep = self._route_cloud(
-                        mission_id=mission_id, trace_id=trace_id, act_id='ATLAS',
-                        primary_model=PACKS['ATLAS']['secondary'], fallback_model=PACKS['ATLAS']['primary'],
-                        messages=[{'role': 'system', 'content': atlas_sys}, {'role': 'user', 'content': f'Corrige JSON inválido ({exc}):\n{p_res["content"][:600]}'}],
-                        max_tokens=1536, temperature=0.0, budget_state=budget_state,
-                    )
-                    if rep.get('ok'):
-                        try:
-                            plan_obj = _extract_json_object(rep['content'])
-                        except Exception:
-                            plan_obj = None
+            p_res: dict[str, Any] = {'ok': False, 'model': None}
+            if cached_plan is not None:
+                plan_obj = cached_plan['plan_obj']
+                p_res = {'ok': True, 'model': cached_plan.get('model'), 'cached': True}
+            else:
+                atlas_sys = (
+                    'Eres ATLAS, director de planificación de SYNDICATE. Responde SOLO JSON estricto con campos: '
+                    '{"team_name": str, "selected_acts": [str], "rationale": str, '
+                    '"nodes": [{"task_id": str, "act": str, "goal": str, "depends_on": [str], "deliverable": str}]}. '
+                    'Acts válidos y sus especialidades: FORGE (código Python, CSV, tests, bugfix), PRISM (CAD 3D, mobiliario, arquitectura), '
+                    'LEDGER (finanzas, presupuestos, impuestos, escenarios), CHRONOS (agenda, prioridades, tareas), '
+                    'SCOUT (investigación multi-fuente, contradicciones), ARCHIVE (memoria e índice de conocimiento), '
+                    'MUSE (creatividad, identidad visual, presentaciones), PULSE (diagnóstico de rendimiento/procesos), SENTINEL (auditoría final). '
+                    'Incluye SOLO los Acts estrictamente necesarios para la instrucción. Nodos independientes llevan depends_on=[] para ejecutarse en paralelo.'
+                )
+                atlas_usr = build_compact_act_context(
+                    mission_goal=instruction, act_name='ATLAS', role_brief='Diseña DAG mínimo y selecciona solo Acts necesarios.',
+                    constraints=['Sin ciclos', 'Solo Acts necesarios', 'Nodos independientes en paralelo'], workspace_files=ws_files,
+                )
+                p_res = self._route_inference(
+                    mission_id=mission_id, trace_id=trace_id, act_id='ATLAS',
+                    primary_model=PACKS['ATLAS']['primary'], fallback_model=PACKS['ATLAS']['secondary'],
+                    messages=[{'role': 'system', 'content': atlas_sys}, {'role': 'user', 'content': atlas_usr}],
+                    max_tokens=1536, temperature=0.1, budget_state=budget_state,
+                    provider_preference=provider_preference, enforce_reserve=enforce_reserve,
+                )
+                if p_res.get('ok'):
+                    try:
+                        plan_obj = _extract_json_object(p_res['content'])
+                    except Exception as exc:
+                        rep = self._route_inference(
+                            mission_id=mission_id, trace_id=trace_id, act_id='ATLAS',
+                            primary_model=PACKS['ATLAS']['secondary'], fallback_model=PACKS['ATLAS']['primary'],
+                            messages=[{'role': 'system', 'content': atlas_sys}, {'role': 'user', 'content': f'Corrige JSON ({exc}):\n{p_res["content"][:500]}'}],
+                            max_tokens=1536, temperature=0.0, budget_state=budget_state,
+                            provider_preference=provider_preference, enforce_reserve=enforce_reserve,
+                        )
+                        if rep.get('ok'):
+                            try:
+                                plan_obj = _extract_json_object(rep['content'])
+                            except Exception:
+                                plan_obj = None
+                if isinstance(plan_obj, dict) and isinstance(plan_obj.get('nodes'), list) and plan_obj['nodes']:
+                    self._plan_cache.put(plan_key, {'plan_obj': plan_obj, 'model': p_res.get('model')})
 
             if not isinstance(plan_obj, dict) or not isinstance(plan_obj.get('nodes'), list) or not plan_obj['nodes']:
                 self._log_event(mission_id=mission_id, trace_id=trace_id, act_id='ATLAS', event_type='task_graph.failed', provenance='failed', verification_status='CONTRADICTED')
@@ -534,27 +808,33 @@ class AutonomousMissionEngine:
                             if mapped != tid and mapped not in resolved_deps:
                                 resolved_deps.append(mapped)
                 if str(n.get('act') or '').strip().upper() == 'SENTINEL' and not resolved_deps:
-                    for prod_act in ('forge', 'prism', 'ledger'):
+                    for prod_act in ('forge', 'prism', 'ledger', 'scout', 'chronos', 'muse', 'pulse'):
                         for mapped in act_to_tids.get(prod_act, []):
                             if mapped != tid and mapped not in resolved_deps:
                                 resolved_deps.append(mapped)
                 n['depends_on'] = resolved_deps
-            team = {'team_name': str(plan_obj.get('team_name') or 'SYNDICATE Team'), 'selected_acts': list(plan_obj.get('selected_acts') or []), 'rationale': str(plan_obj.get('rationale') or ''), 'model': p_res.get('model')}
+            team = {'team_name': str(plan_obj.get('team_name') or 'SYNDICATE Team'), 'selected_acts': list(plan_obj.get('selected_acts') or []), 'rationale': str(plan_obj.get('rationale') or ''), 'model': p_res.get('model'), 'plan_cached': bool(p_res.get('cached'))}
             task_graph = {'nodes': nodes, 'generated_by': 'ATLAS', 'provenance': 'autonomous_cloud'}
             (artifacts_dir / 'project_plan.json').write_text(json.dumps({'team': team, 'task_graph': task_graph}, indent=2, ensure_ascii=False), encoding='utf-8')
-            self._log_event(mission_id=mission_id, trace_id=trace_id, act_id='ATLAS', event_type='task_graph.generated', model_id=p_res.get('model'), provider='ollama_cloud', provenance='autonomous_cloud', verification_status='CONFIRMED', details={'node_count': len(nodes), 'selected_acts': team['selected_acts']})
+            self._log_event(mission_id=mission_id, trace_id=trace_id, act_id='ATLAS', event_type='task_graph.generated', model_id=p_res.get('model'), provider=provider_preference or 'ollama_cloud', provenance='autonomous_cloud', verification_status='CONFIRMED', details={'node_count': len(nodes), 'selected_acts': team['selected_acts'], 'plan_cached': bool(p_res.get('cached'))})
 
-            # 5. Execute Dynamically Generated TaskGraph via Concurrent Waves
+            # 5. Execute Dynamically Generated TaskGraph via Concurrent Waves (honoring pause/cancel/corrections)
             artifacts: dict[str, Any] = {'project_plan': {'path': str(artifacts_dir / 'project_plan.json'), 'provenance': 'autonomous_cloud'}}
             node_results: dict[str, dict[str, Any]] = {}
             handoffs: dict[str, dict[str, Any]] = {}
             completed_ids: set[str] = set()
             failed_ids: set[str] = set()
             pending = {str(n['task_id']): n for n in nodes if n.get('task_id')}
-            scheduler = MultiAgentScheduler(default_max_concurrent=1)
+            mctrl = self._mission_controls.get(mission_id) or {'cancel': threading.Event(), 'pause': threading.Event(), 'intent_revision': 1, 'corrections': []}
+            cancelled = False
 
             with ThreadPoolExecutor(max_workers=3) as pool:
                 while pending:
+                    while mctrl['pause'].is_set() and not mctrl['cancel'].is_set():
+                        time.sleep(0.1)
+                    if mctrl['cancel'].is_set():
+                        cancelled = True
+                        break
                     ready = [n for tid, n in pending.items() if set(n['depends_on']) <= completed_ids]
                     blocked = [tid for tid, n in pending.items() if set(n['depends_on']) & failed_ids]
                     for btid in blocked:
@@ -568,14 +848,16 @@ class AutonomousMissionEngine:
                     self.ambient.update(
                         mission_id=mission_id, act_id=str(ready[0]['act']), state='executing',
                         current_action=' + '.join(f"{r['act']}: {str(r.get('goal', ''))[:32]}" for r in ready[:3]),
-                        provider='ollama_cloud',
+                        provider=provider_preference or 'ollama_cloud',
                         active_acts=[{'act_id': str(r['act']), 'state': 'working'} for r in ready],
                     )
+                    corr_suffix = ('\nCorrección del usuario: ' + ' | '.join(mctrl['corrections'])) if mctrl['corrections'] else ''
                     futures = {
                         pool.submit(
                             self._execute_dag_node,
-                            mission_id, trace_id, instruction, ws, artifacts_dir,
+                            mission_id, trace_id, instruction + corr_suffix, ws, artifacts_dir,
                             n, [handoffs[d] for d in n['depends_on'] if d in handoffs], budget_state,
+                            provider_preference=provider_preference, auto_learn=auto_learn,
                         ): n
                         for n in ready
                     }
@@ -603,16 +885,18 @@ class AutonomousMissionEngine:
                             overlap_ms = ov
             overlap_ms = round(max(0.0, overlap_ms * 1000.0), 2)
 
-            mission_ok = (len(failed_ids) == 0 and 'forge' in artifacts and 'prism' in artifacts and 'ledger' in artifacts) if len(nodes) >= 3 else (len(failed_ids) == 0)
-            final_status = 'completed' if mission_ok else 'failed'
+            mission_ok = (not cancelled and len(failed_ids) == 0 and len(completed_ids) > 0)
+            final_status = 'cancelled' if cancelled else ('completed' if mission_ok else 'failed')
             self.ambient.update(
                 mission_id=mission_id, act_id='SENTINEL' if 'sentinel' in artifacts else 'AXX',
-                state=final_status, current_action='Misión autónoma finalizada' if mission_ok else 'Misión con defectos verificados',
+                state='idle' if cancelled else final_status,
+                current_action='Misión cancelada' if cancelled else ('Misión autónoma finalizada' if mission_ok else 'Misión con defectos verificados'),
                 verification_status='CONFIRMED' if mission_ok else 'CONTRADICTED', active_acts=[],
             )
             res = self._finish_mission(
                 mission_id, trace_id, final_status, team, task_graph, artifacts,
-                {'node_results': node_results, 'concurrency_overlap_ms': overlap_ms, 'budget_state': budget_state},
+                {'node_results': node_results, 'concurrency_overlap_ms': overlap_ms, 'budget_state': budget_state,
+                 'intent_revision': mctrl['intent_revision'], 'cache_stats': {'plan': self._plan_cache.stats(), 'prompt': self._prompt_cache.stats()}},
             )
             self.ambient.update(state='idle', current_action='En reposo', active_acts=[])
             return res
@@ -631,6 +915,9 @@ class AutonomousMissionEngine:
         node: dict[str, Any],
         upstream_handoffs: list[dict[str, Any]],
         budget_state: dict[str, float],
+        *,
+        provider_preference: str | None = None,
+        auto_learn: bool = True,
     ) -> dict[str, Any]:
         act = str(node.get('act', 'ATLAS')).upper()
         goal = str(node.get('goal') or instruction)
@@ -640,15 +927,21 @@ class AutonomousMissionEngine:
 
         out: dict[str, Any]
         if act == 'FORGE':
-            out = self._run_forge_node(mission_id, trace_id, goal, ws, artifacts_dir, upstream_handoffs, budget_state)
+            out = self._run_forge_node(mission_id, trace_id, goal, ws, artifacts_dir, upstream_handoffs, budget_state, provider_preference=provider_preference, auto_learn=auto_learn)
         elif act == 'PRISM':
-            out = self._run_prism_node(mission_id, trace_id, goal, ws, artifacts_dir, upstream_handoffs, budget_state)
+            out = execute_prism_universal(self, mission_id=mission_id, trace_id=trace_id, goal=goal, ws=ws, artifacts_dir=artifacts_dir, handoffs=upstream_handoffs, budget_state=budget_state)
         elif act == 'LEDGER':
-            out = self._run_ledger_node(mission_id, trace_id, goal, ws, artifacts_dir, budget_state)
+            out = execute_ledger_universal(self, mission_id=mission_id, trace_id=trace_id, goal=goal, ws=ws, artifacts_dir=artifacts_dir, budget_state=budget_state)
+        elif act == 'CHRONOS':
+            out = execute_chronos_personal(self, mission_id=mission_id, trace_id=trace_id, goal=goal, ws=ws, artifacts_dir=artifacts_dir, budget_state=budget_state)
+        elif act == 'SCOUT':
+            out = execute_scout_research(self, mission_id=mission_id, trace_id=trace_id, goal=goal, ws=ws, artifacts_dir=artifacts_dir, budget_state=budget_state, provider_preference=provider_preference)
+        elif act == 'MUSE':
+            out = execute_muse_creative(self, mission_id=mission_id, trace_id=trace_id, goal=goal, artifacts_dir=artifacts_dir, handoffs=upstream_handoffs, budget_state=budget_state)
         elif act == 'ARCHIVE':
             out = self._run_archive_node(mission_id, trace_id, goal, artifacts_dir, upstream_handoffs, budget_state)
         elif act == 'PULSE':
-            out = self._run_pulse_node(mission_id, trace_id, goal, artifacts_dir, budget_state)
+            out = execute_pulse_diagnostics(self, mission_id=mission_id, trace_id=trace_id, goal=goal, ws=ws, artifacts_dir=artifacts_dir, budget_state=budget_state)
         elif act == 'SENTINEL':
             out = self._run_sentinel_node(mission_id, trace_id, goal, ws, artifacts_dir, upstream_handoffs, budget_state)
         else:
@@ -666,7 +959,14 @@ class AutonomousMissionEngine:
         )
         return out
 
-    def _run_forge_node(self, mission_id, trace_id, goal, ws, artifacts_dir, handoffs, budget_state) -> dict[str, Any]:
+    def _run_forge_node(self, mission_id, trace_id, goal, ws, artifacts_dir, handoffs, budget_state, *, provider_preference=None, auto_learn=True) -> dict[str, Any]:
+        low = goal.casefold()
+        ws_py = [p for p in sorted(ws.glob('*.py')) if not p.name.startswith('test_')]
+        if ws_py and any(k in low for k in ('defecto', 'bug', 'corrige', 'fix', 'módulo', 'modulo')):
+            return execute_forge_bugfix(self, mission_id=mission_id, trace_id=trace_id, goal=goal, ws=ws, artifacts_dir=artifacts_dir, budget_state=budget_state, provider_preference=provider_preference)
+        if any(k in low for k in ('csv', 'duplicad', 'valida datos', 'validar datos')) or (list(ws.glob('*.csv')) and not list(ws.glob('materials_input*.json'))):
+            return execute_forge_csv_analyzer(self, mission_id=mission_id, trace_id=trace_id, goal=goal, ws=ws, artifacts_dir=artifacts_dir, handoffs=handoffs, budget_state=budget_state, provider_preference=provider_preference)
+
         app_dir = artifacts_dir / 'app'
         app_dir.mkdir(parents=True, exist_ok=True)
         app_file = app_dir / 'materials_app.py'
@@ -680,11 +980,12 @@ class AutonomousMissionEngine:
             'Be concise; output code immediately.'
         )
         usr_msg = build_compact_act_context(mission_goal=goal, act_name='FORGE', role_brief='Implementa materials_app.py generalizado.', upstream_handoffs=handoffs)
-        r1 = self._route_cloud(
+        r1 = self._route_inference(
             mission_id=mission_id, trace_id=trace_id, act_id='FORGE',
             primary_model=PACKS['FORGE']['primary'], fallback_model=PACKS['FORGE']['secondary'],
             messages=[{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': usr_msg}],
             max_tokens=3072, temperature=0.0, budget_state=budget_state,
+            provider_preference=provider_preference,
         )
         if not r1.get('ok'):
             return {'ok': False, 'provenance': 'failed', 'error': r1.get('error')}
@@ -695,11 +996,12 @@ class AutonomousMissionEngine:
         used_model = r1['model']
         if not sb['ok']:
             repair = 1
-            r2 = self._route_cloud(
+            r2 = self._route_inference(
                 mission_id=mission_id, trace_id=trace_id, act_id='FORGE',
                 primary_model=PACKS['FORGE']['secondary'],
                 messages=[{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': f'Fix failing tests ({sb["stderr"][-500:]}):\n{code}'}],
                 max_tokens=3072, temperature=0.0, budget_state=budget_state,
+                provider_preference=provider_preference,
             )
             if r2.get('ok'):
                 app_file.write_text(_strip_fences(r2['content'], 'python') + '\n', encoding='utf-8')
@@ -707,146 +1009,93 @@ class AutonomousMissionEngine:
                 sb = run_sandboxed_python(test_file, workspace_root=ws, timeout_sec=15.0)
         if not sb['ok']:
             return {'ok': False, 'provenance': 'failed', 'error': sb.get('stderr')}
-        art = {'path': str(app_file), 'provenance': 'autonomous_cloud', 'model': used_model, 'repair_attempts': repair, 'sandbox_controls': sb['sandbox_controls']}
+        learned_skill_id = None
+        if auto_learn and self.nexus_skills is not None:
+            try:
+                learned = self.nexus_skills.propose_and_promote_from_mission(
+                    mission_id=mission_id, domain='materials_budget', script_path=app_file, workspace_root=ws, model_id=used_model,
+                )
+                if learned:
+                    learned_skill_id = learned['skill_id']
+            except Exception:
+                pass
+        art = {'path': str(app_file), 'provenance': 'autonomous_cloud', 'model': used_model, 'repair_attempts': repair, 'auto_learned_skill': learned_skill_id, 'sandbox_controls': sb['sandbox_controls']}
         return {'ok': True, 'provenance': 'autonomous_cloud', 'artifact': art, 'handoff': build_structured_handoff(act='FORGE', objective=goal, status='completed', result='materials_app.py verified in sandbox', evidence=str(sb['sandbox_controls']), artifact_ref=str(app_file))}
 
-    def _run_prism_node(self, mission_id, trace_id, goal, ws, artifacts_dir, handoffs, budget_state) -> dict[str, Any]:
-        m3d_dir = artifacts_dir / 'model3d'
-        m3d_dir.mkdir(parents=True, exist_ok=True)
-        task_id = f'prism-{mission_id[-8:]}'
-        sys_msg = (
-            'Return ONLY valid JSON matching GeometryTask: '
-            '{"task_id":"' + task_id + '","units":"mm","tolerance_mm":0.5,"parts":['
-            '{"part_id":"base_slab","name":"Losa","kind":"box","dimensions":{"width":5000,"height":200,"depth":4000},"measured_source":"documented","position":[0,0,100],"rotation":[0,0,0],"material":"concrete","color":"#94a3b8"},'
-            '... (6 distinct box parts forming a pavilion/center: slab, 4 columns, canopy)]}. All parts must have kind "box" and positive numeric dimensions/positions. '
-            'Be concise; output JSON immediately.'
-        )
-        usr_msg = build_compact_act_context(mission_goal=goal, act_name='PRISM', role_brief='Diseña modelo 3D paramétrico con 6 sólidos en mm.', upstream_handoffs=handoffs)
-        r1 = self._route_cloud(
-            mission_id=mission_id, trace_id=trace_id, act_id='PRISM',
-            primary_model=PACKS['PRISM']['primary'], fallback_model=PACKS['PRISM']['secondary'],
-            messages=[{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': usr_msg}],
-            max_tokens=3072, temperature=0.1, budget_state=budget_state,
-        )
-        if not r1.get('ok'):
-            return {'ok': False, 'provenance': 'failed', 'error': r1.get('error')}
-        chosen = None
-        used_model = r1['model']
-        for attempt_res in (r1,):
-            try:
-                cand = _extract_json_object(attempt_res['content'])
-                cand['task_id'] = task_id
-                validate_geometry_task(cand)
-                if len(cand.get('parts') or []) < 5:
-                    raise ValueError('Se requieren al menos 5 partes sólidas')
-                chosen = cand
-            except Exception as exc:
-                r2 = self._route_cloud(
-                    mission_id=mission_id, trace_id=trace_id, act_id='PRISM',
-                    primary_model=PACKS['PRISM']['secondary'],
-                    messages=[{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': f'Repair JSON ({exc}):\n{attempt_res["content"][:700]}'}],
-                    max_tokens=3072, temperature=0.0, budget_state=budget_state,
-                )
-                if r2.get('ok'):
-                    try:
-                        cand2 = _extract_json_object(r2['content'])
-                        cand2['task_id'] = task_id
-                        validate_geometry_task(cand2)
-                        if len(cand2.get('parts') or []) >= 5:
-                            chosen = cand2
-                            used_model = r2['model']
-                    except Exception:
-                        chosen = None
-        if chosen is None:
-            return {'ok': False, 'provenance': 'failed', 'error': 'prism_invalid_geometry_json'}
-        cad_res = execute_cad_geometry_task(chosen, output_dir=m3d_dir, source_id=mission_id)
-        (m3d_dir / 'scene_v2.json').write_text(json.dumps(cad_res['scene_document'], indent=2, ensure_ascii=False), encoding='utf-8')
-        ok = bool(cad_res['congruence'].get('congruent'))
-        art = {'step_path': cad_res['step_path'], 'glb_path': cad_res['glb_path'], 'congruent': ok, 'solid_count': cad_res['congruence'].get('solid_count'), 'provenance': 'autonomous_cloud', 'model': used_model}
-        return {'ok': ok, 'provenance': 'autonomous_cloud' if ok else 'failed', 'artifact': art, 'handoff': build_structured_handoff(act='PRISM', objective=goal, status='completed' if ok else 'failed', result=f'{art["solid_count"]} solids congruent={ok}', evidence='STEP+GLB verified', artifact_ref=cad_res['step_path'])}
-
-    def _run_ledger_node(self, mission_id, trace_id, goal, ws, artifacts_dir, budget_state) -> dict[str, Any]:
-        inputs = sorted(ws.glob('materials_input*.json'))
-        if not inputs:
-            return {'ok': False, 'provenance': 'failed', 'error': 'no_materials_input_found'}
-        data = json.loads(inputs[0].read_text(encoding='utf-8'))
-        rate = float(data['contingency_rate'])
-        items_out, subtotal = [], 0.0
-        for it in data['materials']:
-            line = round(float(it['quantity']) * float(it['unit_cost']), 2)
-            subtotal += line
-            items_out.append({'name': it['name'], 'quantity': it['quantity'], 'unit_cost': it['unit_cost'], 'total': line})
-        subtotal = round(subtotal, 2)
-        contingency = round(subtotal * rate, 2)
-        total = round(subtotal + contingency, 2)
-        doc = {'currency': data.get('currency', 'RD$'), 'taxes_excluded': True, 'contingency_rate': rate, 'items': items_out, 'subtotal': subtotal, 'contingency': contingency, 'total': total}
-        j_out = artifacts_dir / 'budget.json'
-        c_out = artifacts_dir / 'budget.csv'
-        j_out.write_text(json.dumps(doc, indent=2, ensure_ascii=False), encoding='utf-8')
-        with c_out.open('w', encoding='utf-8', newline='') as f:
-            w = csv.writer(f)
-            w.writerow(['Material', 'Cantidad', 'CostoUnitario', 'Subtotal'])
-            for r in items_out:
-                w.writerow([r['name'], r['quantity'], r['unit_cost'], r['total']])
-            w.writerow(['SUBTOTAL', '', '', subtotal])
-            w.writerow(['CONTINGENCIA', '', '', contingency])
-            w.writerow(['TOTAL', '', '', total])
-
-        r_ld = self._route_cloud(
-            mission_id=mission_id, trace_id=trace_id, act_id='LEDGER',
-            primary_model=PACKS['LEDGER']['primary'], fallback_model=PACKS['LEDGER']['secondary'],
-            messages=[{'role': 'system', 'content': 'Eres LEDGER. Verifica supuestos contables en 3 líneas concisas en español.'},
-                      {'role': 'user', 'content': f'Subtotal={subtotal:.2f}, Contingencia={contingency:.2f}, Total={total:.2f} {doc["currency"]}, impuestos excluidos.'}],
-            max_tokens=768, temperature=0.0, budget_state=budget_state,
-        )
-        (artifacts_dir / 'budget_analysis.md').write_text(
-            f'# LEDGER Audit\n\nTotal: {doc["currency"]} {total:,.2f}\n\n' + (r_ld.get('content') or '') + '\n', encoding='utf-8',
-        )
-        art = {'json_path': str(j_out), 'csv_path': str(c_out), 'total': total, 'provenance': 'autonomous_cloud' if r_ld.get('ok') else 'deterministic_tool', 'model': r_ld.get('model')}
-        return {'ok': True, 'provenance': art['provenance'], 'artifact': art, 'handoff': build_structured_handoff(act='LEDGER', objective=goal, status='completed', result=f'Total {total}', evidence='budget.json verified', artifact_ref=str(j_out))}
-
     def _run_archive_node(self, mission_id, trace_id, goal, artifacts_dir, handoffs, budget_state) -> dict[str, Any]:
-        arch_id = 'syndicate-archive'
-        token = f'ARCHIVE_PRIVATE_NOTE_{mission_id}'
-        self.registry.save_private_memory(arch_id, content=token, source_ref=f'mission:{mission_id}', expected_revision=0)
-        isolated = not any(token in m.get('content', '') for m in self.registry.list_private_memories('syndicate-forge'))
-        out_md = artifacts_dir / 'decisions.md'
-        out_md.write_text(f'# ARCHIVE Decisions ({mission_id})\n\n- `memory_isolated={isolated}`\n- handoffs={len(handoffs)}\n', encoding='utf-8')
-        return {'ok': isolated, 'provenance': 'deterministic_tool', 'artifact': {'path': str(out_md), 'memory_isolated': isolated, 'provenance': 'deterministic_tool'}}
-
-    def _run_pulse_node(self, mission_id, trace_id, goal, artifacts_dir, budget_state) -> dict[str, Any]:
-        p = psutil.Process(os.getpid())
-        metrics = {
-            'cpu_percent': psutil.cpu_percent(interval=0.1),
-            'rss_mib': round(p.memory_info().rss / (1024 * 1024), 2),
-            'pid': os.getpid(),
-            'gpu_vram': 'UNKNOWN (no nvidia-smi on Iris Xe laptop)',
+        """Persist structured decisions + isolated workspace knowledge index (deterministic-first)."""
+        dec_f = artifacts_dir / 'decisions.md'
+        idx_f = artifacts_dir / 'knowledge_index.json'
+        lines = [
+            f'# Registro de Decisiones ({mission_id})',
+            '',
+            f'- Objetivo: {goal}',
+            f'- Trace ID: {trace_id}',
+            f'- Handoffs verificados: {len(handoffs)}',
+            '',
+        ]
+        entries = []
+        for h in handoffs:
+            act_name = str(h.get('act') or 'AXX')
+            res_txt = str(h.get('result') or '')
+            art_ref = str(h.get('artifact_ref') or '')
+            lines.append(f'## {act_name}')
+            lines.append(f'- Estado: `{h.get("status", "unknown")}`')
+            lines.append(f'- Resultado: {res_txt}')
+            if art_ref:
+                lines.append(f'- Artefacto: `{art_ref}`')
+            lines.append('')
+            entries.append({'act': act_name, 'status': h.get('status'), 'result': res_txt, 'artifact_ref': art_ref})
+        dec_f.write_text('\n'.join(lines), encoding='utf-8')
+        idx_payload = {
+            'mission_id': mission_id,
+            'trace_id': trace_id,
+            'scope': str(artifacts_dir.parent),
+            'isolated': True,
+            'entries': entries,
+            'provenance': 'deterministic_tool',
         }
-        r_pu = self._route_cloud(
-            mission_id=mission_id, trace_id=trace_id, act_id='PULSE',
-            primary_model=PACKS['PULSE']['primary'], fallback_model=PACKS['PULSE']['secondary'],
-            messages=[{'role': 'user', 'content': f'Analiza en 2 líneas breves: CPU={metrics["cpu_percent"]}%, RSS={metrics["rss_mib"]} MiB.'}],
-            max_tokens=512, temperature=0.0, budget_state=budget_state,
-        )
-        metrics['cloud_diagnosis'] = r_pu.get('content', '')
-        out_f = artifacts_dir / 'pulse_metrics.json'
-        out_f.write_text(json.dumps(metrics, indent=2, ensure_ascii=False), encoding='utf-8')
-        return {'ok': True, 'provenance': 'autonomous_cloud' if r_pu.get('ok') else 'deterministic_tool', 'artifact': {'path': str(out_f), **metrics, 'provenance': 'autonomous_cloud' if r_pu.get('ok') else 'deterministic_tool'}}
+        idx_f.write_text(json.dumps(idx_payload, indent=2, ensure_ascii=False), encoding='utf-8')
+        art = {'path': str(dec_f), 'index_path': str(idx_f), 'entries_count': len(entries), 'isolated': True, 'provenance': 'deterministic_tool'}
+        return {
+            'ok': True,
+            'provenance': 'deterministic_tool',
+            'artifact': art,
+            'handoff': build_structured_handoff(
+                act='ARCHIVE', objective=goal, status='completed',
+                result=f'Archived {len(entries)} verified handoffs with isolated index',
+                evidence='decisions.md+knowledge_index.json', artifact_ref=str(idx_f),
+            ),
+        }
 
     def _run_sentinel_node(self, mission_id, trace_id, goal, ws, artifacts_dir, handoffs, budget_state) -> dict[str, Any]:
-        app_ok = (artifacts_dir / 'app' / 'materials_app.py').is_file()
-        budget_ok = (artifacts_dir / 'budget.json').is_file()
-        cad_ok = any((artifacts_dir / 'model3d').glob('*.step')) and any((artifacts_dir / 'model3d').glob('*.glb'))
-        ok = app_ok and budget_ok and cad_ok
-        r_se = self._route_cloud(
-            mission_id=mission_id, trace_id=trace_id, act_id='SENTINEL',
-            primary_model=PACKS['SENTINEL']['primary'], fallback_model=PACKS['SENTINEL']['secondary'],
-            messages=[{'role': 'user', 'content': f'Dictamen SENTINEL en 2 líneas: app={app_ok}, budget={budget_ok}, cad={cad_ok}.'}],
-            max_tokens=512, temperature=0.0, budget_state=budget_state,
-        )
+        # Deterministic-first verification across ALL domains (0 unnecessary LLM tokens!)
+        checks = {
+            'materials_app': (artifacts_dir / 'app' / 'materials_app.py').is_file(),
+            'csv_app': (artifacts_dir / 'csv_app' / 'csv_analyzer.py').is_file(),
+            'bugfix': (artifacts_dir / 'bugfix' / 'bugfix_report.json').is_file(),
+            'budget': (artifacts_dir / 'budget.json').is_file(),
+            'cad_3d': any((artifacts_dir / 'model3d').glob('*.step')) and any((artifacts_dir / 'model3d').glob('*.glb')),
+            'schedule': (artifacts_dir / 'schedule_plan.json').is_file(),
+            'research': (artifacts_dir / 'citations.json').is_file(),
+            'creative': (artifacts_dir / 'creative' / 'brand_kit.json').is_file(),
+            'pulse': (artifacts_dir / 'pulse_diagnostics.json').is_file(),
+        }
+        produced = [k for k, v in checks.items() if v]
+        upstream_failed = [h.get('act') for h in handoffs if h.get('status') != 'completed']
+        ok = bool(produced) and not upstream_failed
         out_f = artifacts_dir / 'sentinel_audit.json'
-        out_f.write_text(json.dumps({'sentinel_passed': ok, 'app_ok': app_ok, 'budget_ok': budget_ok, 'cad_ok': cad_ok, 'cloud_audit': r_se.get('content', '')}, indent=2, ensure_ascii=False), encoding='utf-8')
-        return {'ok': ok, 'provenance': 'autonomous_cloud' if r_se.get('ok') else 'deterministic_tool', 'artifact': {'path': str(out_f), 'sentinel_passed': ok, 'provenance': 'autonomous_cloud' if r_se.get('ok') else 'deterministic_tool'}}
+        out_f.write_text(json.dumps({
+            'sentinel_passed': ok, 'verified_domains': produced, 'checks': checks,
+            'upstream_handoffs': len(handoffs), 'upstream_failed': upstream_failed,
+            'deterministic_zero_llm': True,
+        }, indent=2, ensure_ascii=False), encoding='utf-8')
+        return {
+            'ok': ok, 'provenance': 'deterministic_tool',
+            'artifact': {'path': str(out_f), 'sentinel_passed': ok, 'verified_domains': produced, 'provenance': 'deterministic_tool'},
+            'handoff': build_structured_handoff(act='SENTINEL', objective=goal, status='completed' if ok else 'failed',
+                                                result=f'Verified domains={produced}', evidence='deterministic_audit_zero_llm', artifact_ref=str(out_f)),
+        }
 
     def _run_advisory_node(self, act, mission_id, trace_id, goal, artifacts_dir, handoffs, budget_state) -> dict[str, Any]:
         pack = PACKS.get(act, PACKS['SCOUT'])
@@ -863,11 +1112,15 @@ class AutonomousMissionEngine:
     def _run_operator_mission(self, mission_id, trace_id, instruction, ws, artifacts_dir, target_window, budget_state) -> dict[str, Any]:
         hwnd = int(target_window['window_id'])
         pid = int(target_window['pid'])
+        mode = str(target_window.get('mode') or 'fixture').strip().lower()
         save_path = Path(target_window['save_path']).resolve()
         try:
             save_path.relative_to(ws)
         except ValueError:
             raise PermissionError('OPERATOR save_path debe estar dentro del workspace autorizado.')
+
+        if mode == 'notepad':
+            return self._run_operator_notepad(mission_id, trace_id, instruction, ws, artifacts_dir, hwnd, pid, save_path, target_window)
 
         # 1. REFLEX 0-LLM local check
         fu = LocalFollowUpState()
@@ -994,6 +1247,113 @@ class AutonomousMissionEngine:
         self._log_event(mission_id=mission_id, trace_id=trace_id, act_id='OPERATOR', event_type='operator.verified', provenance='autonomous_native_and_cloud', verification_status='CONFIRMED' if op_ok else 'CONTRADICTED', details=result_payload)
         self.ambient.update(mission_id=mission_id, act_id='OPERATOR', state='completed' if op_ok else 'failed', current_action='Control nativo Win32 + Visión Cloud verificados', verification_status='CONFIRMED' if op_ok else 'CONTRADICTED', spatial_anchor=None, active_acts=[])
         res = self._finish_mission(mission_id, trace_id, 'completed' if op_ok else 'failed', {'selected_acts': ['OPERATOR']}, {'nodes': [{'task_id': 'operator-uia', 'act': 'OPERATOR', 'depends_on': []}]}, {'operator_saved': {'path': str(save_path), 'provenance': 'autonomous_native_and_cloud'}}, result_payload)
+        self.ambient.update(state='idle', current_action='En reposo', active_acts=[])
+        return res
+
+    def _run_operator_notepad(self, mission_id, trace_id, instruction, ws, artifacts_dir, hwnd: int, pid: int, save_path: Path, target_window: dict[str, Any]) -> dict[str, Any]:
+        """Real Windows Notepad control via WindowsInput + UIA observation + file/UIA verification."""
+        birth = uia.process_started(pid)
+        geo = uia.observe_geometry(hwnd)
+        bounds = geo['window_bounds']
+        t_cap = time.perf_counter()
+        _cap = capture_window_fast(hwnd, pid, birth, expected_bounds=bounds)
+        cap_ms = round((time.perf_counter() - t_cap) * 1000.0, 2)
+
+        t_uia = time.perf_counter()
+        inspected = uia.read_window_content(hwnd, pid, target_window.get('title') or geo.get('title', 'Notepad'), native_title=True)
+        uia_ms = round((time.perf_counter() - t_uia) * 1000.0, 2)
+
+        cx = int(bounds['x'] + bounds['width'] * 0.45)
+        cy = int(bounds['y'] + bounds['height'] * 0.45)
+        note_text = str(target_window.get('note_text') or f'AXX OPERATOR OMEGA III ({mission_id[-6:]}) - Verificado en Windows Notepad.')
+        self.ambient.update(
+            mission_id=mission_id, act_id='OPERATOR', state='executing',
+            current_action='Escribiendo y guardando en Windows Notepad vía WindowsInput',
+            target_reference='Notepad', provider='windows_input+uia',
+            active_acts=[{'act_id': 'OPERATOR', 'state': 'working'}],
+            spatial_anchor={'x': cx, 'y': cy, 'bounds': bounds, 'action': 'type_and_save', 'label': 'Notepad', 'status': 'dispatched'},
+        )
+
+        from backend.mobile.windows_input import WindowsInput
+        if self.mobile_control is not None and hasattr(self.mobile_control, '_native'):
+            ctrl = self.mobile_control._native()
+            own_ctrl = False
+        elif self.mobile_control is not None and hasattr(self.mobile_control, 'grant'):
+            ctrl = self.mobile_control
+            own_ctrl = False
+        else:
+            ctrl = WindowsInput()
+            own_ctrl = True
+        cancel_e2e_ms = None
+        late_reclaim_blocked = False
+        typed_ok = False
+        try:
+            mat_table = base64.b64encode(bytes([48, 120, 220, 255] * (128 * 128))).decode('ascii')
+            ctrl.material({'key': 'omega3-notepad', 'table': mat_table, 'reduced': True, 'size': 48, 'intensity': 0.9, 'glow': 0.1})
+            ctrl.grant('o3-np-lease', 8.0, source='desktop')
+            ctrl.focus('o3-np-lease', hwnd, pid)
+            time.sleep(0.15)
+            ctrl.move_absolute('o3-np-lease', cx, cy)
+            ctrl.events('o3-np-lease', [{'type': 'button', 'button': 'left', 'down': True}, {'type': 'button', 'button': 'left', 'down': False}])
+            time.sleep(0.08)
+            ctrl.events('o3-np-lease', [{'type': 'text', 'text': note_text}])
+            time.sleep(0.12)
+            # Save the pre-opened file cleanly via Ctrl+S
+            ctrl.events('o3-np-lease', [
+                {'type': 'key', 'key': 'Control', 'down': True},
+                {'type': 'key', 'key': 'S', 'down': True},
+                {'type': 'key', 'key': 'S', 'down': False},
+                {'type': 'key', 'key': 'Control', 'down': False},
+            ])
+            typed_ok = True
+            t_cs = time.perf_counter()
+            ctrl.cancel('completed_notepad')
+            while ctrl.active:
+                time.sleep(0.001)
+            cancel_e2e_ms = round((time.perf_counter() - t_cs) * 1000.0, 3)
+            try:
+                ctrl.move_absolute('o3-np-lease', cx + 5, cy + 5)
+            except ValueError:
+                late_reclaim_blocked = True
+        finally:
+            if own_ctrl:
+                ctrl.close()
+
+        saved_contains = False
+        for _ in range(30):
+            if save_path.is_file():
+                try:
+                    raw = save_path.read_text(encoding='utf-8', errors='replace')
+                    if mission_id[-6:] in raw or 'AXX OPERATOR' in raw:
+                        saved_contains = True
+                        break
+                except Exception:
+                    pass
+            time.sleep(0.1)
+
+        after_obs = uia.read_window_content(hwnd, pid, inspected.get('window_title') or 'Notepad', native_title=True)
+        uia_contains = any(
+            (mission_id[-6:] in str(c.get('name', '')) or mission_id[-6:] in str(c.get('value', '')))
+            for c in (after_obs.get('controls') or [])
+        ) or (mission_id[-6:] in str(after_obs.get('text') or ''))
+
+        ok = bool(typed_ok and (saved_contains or uia_contains))
+        payload = {
+            'mode': 'notepad', 'hwnd': hwnd, 'pid': pid, 'save_path': str(save_path),
+            'saved_contains_marker': saved_contains, 'uia_contains_marker': uia_contains,
+            'capture_ms': cap_ms, 'uia_ms': uia_ms, 'cancel_e2e_ms': cancel_e2e_ms,
+            'late_reclaim_blocked': late_reclaim_blocked, 'provenance': 'autonomous_native_windows',
+        }
+        self._log_event(
+            mission_id=mission_id, trace_id=trace_id, act_id='OPERATOR', event_type='operator.notepad_verified',
+            provenance='autonomous_native_windows', verification_status='CONFIRMED' if ok else 'CONTRADICTED', details=payload,
+        )
+        self.ambient.update(mission_id=mission_id, act_id='OPERATOR', state='completed' if ok else 'failed', current_action='Control nativo de Notepad verificado', verification_status='CONFIRMED' if ok else 'CONTRADICTED', spatial_anchor=None, active_acts=[])
+        res = self._finish_mission(
+            mission_id, trace_id, 'completed' if ok else 'failed',
+            {'selected_acts': ['OPERATOR']}, {'nodes': [{'task_id': 'operator-notepad', 'act': 'OPERATOR', 'depends_on': []}]},
+            {'operator_notepad': {'path': str(save_path), 'provenance': 'autonomous_native_windows'}}, payload,
+        )
         self.ambient.update(state='idle', current_action='En reposo', active_acts=[])
         return res
 

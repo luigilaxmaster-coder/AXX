@@ -63,6 +63,8 @@ DEFAULT_AMBIENT_PREFS: dict[str, Any] = {
     'reduced_motion': False,
     'performance_profile': 'adaptive',
     'same_act_material': None,
+    'group_overrides': {},
+    'act_overrides': {},
 }
 
 
@@ -76,6 +78,8 @@ class AmbientStateManager:
         self._conn: sqlite3.Connection | None = None
         self._revision = 0
         self._prefs = json.loads(json.dumps(DEFAULT_AMBIENT_PREFS))
+        self._undo_stack: list[dict[str, Any]] = []
+        self._redo_stack: list[dict[str, Any]] = []
         self._projection: dict[str, Any] = self._build_projection(
             mission_id=None,
             act_id='AXX',
@@ -265,25 +269,110 @@ class AmbientStateManager:
                 updated['same_act_material'] = str(patch['same_act_material']).strip() if patch['same_act_material'] else None
             if 'per_monitor' in patch and isinstance(patch['per_monitor'], dict):
                 updated['per_monitor'] = dict(patch['per_monitor'])
+            if 'group_overrides' in patch and isinstance(patch['group_overrides'], dict):
+                updated['group_overrides'] = dict(patch['group_overrides'])
+            if 'act_overrides' in patch and isinstance(patch['act_overrides'], dict):
+                updated['act_overrides'] = dict(patch['act_overrides'])
+            if 'preserve_act_individual' in patch and str(patch['preserve_act_individual']).strip():
+                aid = str(patch['preserve_act_individual']).strip().upper()
+                ov = dict(updated.get('act_overrides') or {})
+                cur_act = dict(ov.get(aid) or {})
+                cur_act['individual_locked'] = True
+                cur_act.setdefault('material', cur_act.get('material') or f'{aid.lower()}_signature')
+                ov[aid] = cur_act
+                updated['act_overrides'] = ov
 
-            self._prefs = updated
-            conn = self._connect()
-            try:
-                conn.execute(
-                    "INSERT INTO ambient_preferences(pref_key, value_json, updated_at) VALUES('global', ?, ?) "
-                    "ON CONFLICT(pref_key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at",
-                    (json.dumps(self._prefs), float(self.clock())),
-                )
-                conn.commit()
-            finally:
-                if str(self.db_path) != ':memory:':
-                    conn.close()
+            self._undo_stack.append(json.loads(json.dumps(self._prefs)))
+            if len(self._undo_stack) > 32:
+                self._undo_stack.pop(0)
+            self._redo_stack.clear()
+            return self._commit_prefs(updated)
 
-            self._revision += 1
-            self._projection['state_revision'] = self._revision
-            self._projection['visual_mode'] = self._prefs['visual_mode']
-            self._projection['preferences'] = dict(self._prefs)
-            self._projection['visibility_policy'] = self._visibility_for(
-                self._projection['state'], self._prefs['visual_mode']
+    def _commit_prefs(self, updated: dict[str, Any]) -> dict[str, Any]:
+        self._prefs = updated
+        conn = self._connect()
+        try:
+            conn.execute(
+                "INSERT INTO ambient_preferences(pref_key, value_json, updated_at) VALUES('global', ?, ?) "
+                "ON CONFLICT(pref_key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at",
+                (json.dumps(self._prefs), float(self.clock())),
             )
-            return json.loads(json.dumps(self._projection))
+            conn.commit()
+        finally:
+            if str(self.db_path) != ':memory:':
+                conn.close()
+
+        self._revision += 1
+        self._projection['state_revision'] = self._revision
+        self._projection['visual_mode'] = self._prefs['visual_mode']
+        self._projection['preferences'] = dict(self._prefs)
+        self._projection['visibility_policy'] = self._visibility_for(
+            self._projection['state'], self._prefs['visual_mode']
+        )
+        return json.loads(json.dumps(self._projection))
+
+    def undo(self) -> dict[str, Any]:
+        with self.lock:
+            if not self._undo_stack:
+                return {'undone': False, 'ambient': self.snapshot()}
+            self._redo_stack.append(json.loads(json.dumps(self._prefs)))
+            prev = self._undo_stack.pop()
+            snap = self._commit_prefs(prev)
+            return {'undone': True, 'ambient': snap}
+
+    def redo(self) -> dict[str, Any]:
+        with self.lock:
+            if not self._redo_stack:
+                return {'redone': False, 'ambient': self.snapshot()}
+            self._undo_stack.append(json.loads(json.dumps(self._prefs)))
+            nxt = self._redo_stack.pop()
+            snap = self._commit_prefs(nxt)
+            return {'redone': True, 'ambient': snap}
+
+    def batch_update_acts(
+        self,
+        *,
+        material: str | None = None,
+        group: str | None = None,
+        preserve_individual: list[str] | None = None,
+        act_overrides: dict[str, dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Apply global/group material across Acts while preserving explicit individual overrides."""
+        with self.lock:
+            patch: dict[str, Any] = {}
+            if material is not None:
+                if group:
+                    go = dict(self._prefs.get('group_overrides') or {})
+                    go[str(group).strip().lower()] = {'material': str(material).strip()}
+                    patch['group_overrides'] = go
+                else:
+                    patch['same_act_material'] = str(material).strip() if material else None
+            ov = dict(self._prefs.get('act_overrides') or {})
+            for aid in (preserve_individual or []):
+                key = str(aid).strip().upper()
+                if key:
+                    entry = dict(ov.get(key) or {})
+                    entry['individual_locked'] = True
+                    entry.setdefault('material', f'{key.lower()}_signature')
+                    ov[key] = entry
+            if isinstance(act_overrides, dict):
+                for aid, cfg in act_overrides.items():
+                    if isinstance(cfg, dict):
+                        ov[str(aid).strip().upper()] = dict(cfg)
+            patch['act_overrides'] = ov
+            return self.set_preferences(patch)
+
+    def resolve_for_act(self, act_id: str, group: str | None = None) -> dict[str, Any]:
+        """Precedence: individual act override > group override > global same_act_material > default."""
+        with self.lock:
+            key = str(act_id or '').strip().upper()
+            ov = (self._prefs.get('act_overrides') or {}).get(key)
+            if isinstance(ov, dict) and (ov.get('individual_locked') or ov.get('material')):
+                return {'act_id': key, 'scope': 'individual', 'material': ov.get('material') or f'{key.lower()}_signature', 'locked': bool(ov.get('individual_locked'))}
+            if group:
+                gv = (self._prefs.get('group_overrides') or {}).get(str(group).strip().lower())
+                if isinstance(gv, dict) and gv.get('material'):
+                    return {'act_id': key, 'scope': 'group', 'material': gv['material'], 'locked': False}
+            if self._prefs.get('same_act_material'):
+                return {'act_id': key, 'scope': 'global', 'material': self._prefs['same_act_material'], 'locked': False}
+            return {'act_id': key, 'scope': 'default', 'material': f'{key.lower()}_signature', 'locked': False}

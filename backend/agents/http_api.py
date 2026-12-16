@@ -333,6 +333,7 @@ class EvolutionHttpRuntime:
             provider=self.inference_provider,
             computer_use=self.computer_use,
             event_hub=self.event_hub,
+            code_projects=self.code_projects,
         )
         self.routines.due_observer = self._on_scheduler_tick
         if self.chat_store is not None and hasattr(self.chat_store, 'register_forget_hook'):
@@ -353,6 +354,9 @@ class EvolutionHttpRuntime:
             if not r.get('enabled') or r.get('status') != 'scheduled':
                 continue
             tm = r.get('trigger_meta') or {}
+            if tm.get('kind') == 'folder_watch':
+                self._tick_folder_watch_routine(r, tm)
+                continue
             if tm.get('kind') != 'file_change':
                 continue
             ws_raw = tm.get('workspace_root')
@@ -426,6 +430,136 @@ class EvolutionHttpRuntime:
                 check_file_trigger_and_dispatch(self, r['routine_id'], watch_file, executor_fn=_run_watched)
             except Exception:
                 pass
+
+    def _tick_folder_watch_routine(self, r: dict[str, Any], tm: dict[str, Any]) -> None:
+        """Universal folder-watch document triage routine surviving full restarts with SHA-256 deduplication."""
+        import shutil
+        import time as _time
+        ws_raw = tm.get('workspace_root')
+        watch_raw = tm.get('watch_dir')
+        if not ws_raw or not watch_raw:
+            return
+        ws = Path(ws_raw).resolve()
+        wd = (Path(watch_raw).resolve() if Path(watch_raw).is_absolute() else (ws / watch_raw).resolve())
+        try:
+            wd.relative_to(ws)
+        except ValueError:
+            return
+        if not wd.is_dir():
+            return
+
+        org_dir = ws / 'organized'
+        idx_file = ws / 'index.json'
+        org_dir.mkdir(parents=True, exist_ok=True)
+
+        with self.routines.lock, self.routines._connect() as db:
+            db.execute(
+                'CREATE TABLE IF NOT EXISTS routine_folder_watch_state ('
+                'routine_id TEXT NOT NULL, rel_path TEXT NOT NULL, content_sha256 TEXT NOT NULL, '
+                'category TEXT NOT NULL, processed_at_ms INTEGER NOT NULL, PRIMARY KEY (routine_id, rel_path))'
+            )
+            seen_rows = db.execute(
+                'SELECT rel_path, content_sha256, category FROM routine_folder_watch_state WHERE routine_id=?',
+                (r['routine_id'],),
+            ).fetchall()
+            seen_by_path = {row['rel_path']: row['content_sha256'] for row in seen_rows}
+            seen_hashes = {row['content_sha256'] for row in seen_rows}
+
+        candidates = sorted(p for p in wd.iterdir() if p.is_file() and not p.name.startswith('.'))
+        processed_now: list[dict[str, Any]] = []
+        for fpath in candidates:
+            rel = fpath.name
+            try:
+                raw_bytes = fpath.read_bytes()
+            except Exception:
+                continue
+            sha = hashlib.sha256(raw_bytes).hexdigest()
+            if seen_by_path.get(rel) == sha:
+                continue  # Already processed exact version (idempotent!)
+
+            is_duplicate = (sha in seen_hashes) and (rel not in seen_by_path)
+            ext = fpath.suffix.lower()
+            category = 'invalid'
+            summary = ''
+            if is_duplicate:
+                category = 'duplicates'
+                summary = f'Archivo duplicado por hash SHA-256 ({sha[:12]})'
+            elif ext in ('.txt', '.md', '.csv', '.json'):
+                try:
+                    txt = raw_bytes.decode('utf-8')
+                    if ext == '.json':
+                        json.loads(txt)
+                    low = (rel + ' ' + txt[:400]).casefold()
+                    if any(k in low for k in ('factura', 'invoice', 'pago', 'monto', 'rd$', 'usd')):
+                        category = 'finance'
+                    elif any(k in low for k in ('acta', 'reunion', 'reunión', 'agenda', 'compromiso')):
+                        category = 'meetings'
+                    elif any(k in low for k in ('plan', 'arquitectura', 'diseno', 'diseño', 'spec', 'manual')):
+                        category = 'technical'
+                    else:
+                        category = 'general'
+                    first_line = next((ln.strip() for ln in txt.splitlines() if ln.strip()), rel)
+                    summary = first_line[:160]
+                except Exception as exc:
+                    category = 'invalid'
+                    summary = f'Contenido inválido/corrupto: {exc}'
+            else:
+                category = 'invalid'
+                summary = f'Tipo no soportado o binario ({ext or "sin extensión"})'
+
+            dest_cat = org_dir / category
+            dest_cat.mkdir(parents=True, exist_ok=True)
+            dest_file = dest_cat / rel
+            shutil.copy2(fpath, dest_file)
+            now_ms_val = int(_time.time() * 1000)
+            with self.routines.lock, self.routines._connect() as db:
+                with db:
+                    db.execute(
+                        'INSERT INTO routine_folder_watch_state(routine_id, rel_path, content_sha256, category, processed_at_ms) '
+                        'VALUES (?, ?, ?, ?, ?) ON CONFLICT(routine_id, rel_path) DO UPDATE SET '
+                        'content_sha256=excluded.content_sha256, category=excluded.category, processed_at_ms=excluded.processed_at_ms',
+                        (r['routine_id'], rel, sha, category, now_ms_val),
+                    )
+            seen_by_path[rel] = sha
+            seen_hashes.add(sha)
+            processed_now.append({'file': rel, 'sha256': sha, 'category': category, 'duplicate': is_duplicate, 'summary': summary, 'organized_path': str(dest_file), 'ts_ms': now_ms_val})
+
+        if not processed_now:
+            return
+
+        # Update persistent index.json cleanly
+        index_data = {'routine_id': r['routine_id'], 'watch_dir': str(wd), 'entries': []}
+        if idx_file.is_file():
+            try:
+                old = json.loads(idx_file.read_text(encoding='utf-8'))
+                if isinstance(old, dict) and isinstance(old.get('entries'), list):
+                    index_data['entries'] = old['entries']
+            except Exception:
+                pass
+        by_file = {e['file']: e for e in index_data['entries'] if isinstance(e, dict) and e.get('file')}
+        for rec in processed_now:
+            by_file[rec['file']] = rec
+        index_data['entries'] = list(by_file.values())
+        index_data['updated_at_ms'] = int(_time.time() * 1000)
+        idx_file.write_text(json.dumps(index_data, indent=2, ensure_ascii=False), encoding='utf-8')
+
+        run_rec_id = f'fwatch-{r["routine_id"][-8:]}-{uuid.uuid4().hex[:8]}'
+        now_ms_val = int(_time.time() * 1000)
+        summary_txt = json.dumps({'trigger': 'folder_watch', 'processed_count': len(processed_now), 'files': processed_now, 'index_path': str(idx_file)}, ensure_ascii=False)
+        with self.routines.lock, self.routines._connect() as db:
+            with db:
+                db.execute(
+                    "INSERT OR IGNORE INTO routine_runs(run_id, routine_id, agent_id, status, result_summary, started_at_ms, finished_at_ms) "
+                    "VALUES (?, ?, ?, 'completed', ?, ?, ?)",
+                    (run_rec_id, r['routine_id'], r['agent_id'], summary_txt, now_ms_val, now_ms_val),
+                )
+        if hasattr(self.event_hub, 'publish'):
+            try:
+                self.event_hub.publish('routine.triggered', {'routine_id': r['routine_id'], 'trigger': 'folder_watch', 'processed': processed_now, 'source': 'background_scheduler'})
+            except Exception:
+                pass
+        self.ambient.update(mission_id=r['routine_id'], act_id='FLOW', state='completed', current_action=f'Triage automático ({len(processed_now)} archivos)', verification_status='CONFIRMED', active_acts=[])
+        self.ambient.update(state='idle', current_action='En reposo', active_acts=[])
 
     def omnis_overview(self) -> dict[str, Any]:
         """Unified live snapshot of OMNIS cognitive state for Desktop, Notch, Avatar, and Mobile."""
@@ -1173,6 +1307,10 @@ class EvolutionHTTP:
             return True
         if path == '/axx-api/agents/v1/skills':
             self.handler._send_json(200, {'skills': self.rt.nexus_skills.list_skills()})
+            return True
+        if path == '/axx-api/agents/v1/telemetry/process-tree':
+            from backend.agents.specialist_executors import full_axx_process_tree_snapshot
+            self.handler._send_json(200, full_axx_process_tree_snapshot())
             return True
         if path == '/axx-api/agents/v1/routines/runs':
             q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
@@ -3927,10 +4065,28 @@ class EvolutionHTTP:
             return True
         if path == '/axx-api/agents/v1/ambient/mode':
             try:
-                patch = {k: v for k, v in body.items() if k in ('visual_mode', 'perimeter_thickness_px', 'perimeter_opacity', 'transition_ms', 'fullscreen_respect', 'reduced_motion', 'performance_profile', 'quiet_apps', 'add_quiet_app', 'same_act_material')}
+                patch = {k: v for k, v in body.items() if k in ('visual_mode', 'perimeter_thickness_px', 'perimeter_opacity', 'transition_ms', 'fullscreen_respect', 'reduced_motion', 'performance_profile', 'quiet_apps', 'add_quiet_app', 'same_act_material', 'per_monitor', 'group_overrides', 'act_overrides', 'preserve_act_individual')}
                 self.handler._send_json(200, self.rt.ambient.set_preferences(patch))
             except ValueError as exc:
                 self.handler._send_json(400, {'error': {'code': 'AMBIENT_ERROR', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/ambient/undo':
+            self.handler._send_json(200, self.rt.ambient.undo())
+            return True
+        if path == '/axx-api/agents/v1/ambient/redo':
+            self.handler._send_json(200, self.rt.ambient.redo())
+            return True
+        if path == '/axx-api/agents/v1/ambient/batch-acts':
+            try:
+                snap = self.rt.ambient.batch_update_acts(
+                    material=body.get('material'),
+                    group=body.get('group'),
+                    preserve_individual=body.get('preserve_individual'),
+                    act_overrides=body.get('act_overrides'),
+                )
+                self.handler._send_json(200, {'ok': True, 'ambient': snap})
+            except Exception as exc:
+                self.handler._send_json(400, {'error': {'code': 'AMBIENT_BATCH_ERROR', 'message': str(exc)}})
             return True
         if path == '/axx-api/agents/v1/ambient/command':
             from backend.actions.command_language import resolve_preference_intent
@@ -3938,7 +4094,13 @@ class EvolutionHTTP:
             if intent is None:
                 self.handler._send_json(400, {'error': {'code': 'UNRECOGNIZED_PREFERENCE', 'message': 'No se reconoció preferencia conversacional.'}})
                 return True
-            if intent['domain'] == 'ambient':
+            if intent.get('action') == 'undo':
+                res_u = self.rt.ambient.undo()
+                self.handler._send_json(200, {'ok': True, 'intent': intent, **res_u})
+            elif intent.get('action') == 'redo':
+                res_r = self.rt.ambient.redo()
+                self.handler._send_json(200, {'ok': True, 'intent': intent, **res_r})
+            elif intent['domain'] == 'ambient':
                 snap = self.rt.ambient.set_preferences(intent['patch'])
                 self.handler._send_json(200, {'ok': True, 'intent': intent, 'ambient': snap})
             else:
@@ -3954,10 +4116,26 @@ class EvolutionHTTP:
                     budget_usd=float(body.get('budget_usd', 1.50)),
                     allow_skill_reuse=bool(body.get('allow_skill_reuse', True)),
                     async_run=bool(body.get('async', False)),
+                    provider_preference=body.get('provider_preference'),
+                    preferred_model=body.get('preferred_model'),
+                    enforce_reserve=bool(body.get('enforce_reserve', True)),
+                    auto_learn=bool(body.get('auto_learn', True)),
                 )
                 self.handler._send_json(200, res)
             except Exception as exc:
                 self.handler._send_json(400, {'error': {'code': 'MISSION_ERROR', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/missions/pause':
+            self.handler._send_json(200, self.rt.missions.pause_mission(str(body.get('mission_id') or '')))
+            return True
+        if path == '/axx-api/agents/v1/missions/resume':
+            self.handler._send_json(200, self.rt.missions.resume_mission(str(body.get('mission_id') or '')))
+            return True
+        if path == '/axx-api/agents/v1/missions/cancel':
+            self.handler._send_json(200, self.rt.missions.cancel_mission(str(body.get('mission_id') or '')))
+            return True
+        if path == '/axx-api/agents/v1/missions/correct':
+            self.handler._send_json(200, self.rt.missions.correct_mission(str(body.get('mission_id') or ''), str(body.get('correction') or '')))
             return True
         if path == '/axx-api/agents/v1/routines/compose':
             from backend.agents.routine_composer import compose_routine_draft, simulate_routine
@@ -3975,8 +4153,12 @@ class EvolutionHTTP:
                     with self.rt.routines.lock, self.rt.routines._connect() as db:
                         r_row = self.rt.routines.get_routine(rid)
                         tm = dict(r_row.get('trigger_meta') or {})
-                        tm['kind'] = 'file_change'
                         tm['workspace_root'] = str(Path(ws_raw).resolve())
+                        if body.get('watch_dir'):
+                            tm['kind'] = 'folder_watch'
+                            tm['watch_dir'] = str(body['watch_dir'])
+                        else:
+                            tm['kind'] = 'file_change'
                         if body.get('watch_path'):
                             tm['watch_path'] = str(body['watch_path'])
                         if body.get('script_path'):
@@ -3994,6 +4176,35 @@ class EvolutionHTTP:
                 self.handler._send_json(200, {'routine': self.rt.routines.get_routine(rid), 'simulation': sim, 'compilation_mode': draft.get('compilation_mode')})
             except Exception as exc:
                 self.handler._send_json(400, {'error': {'code': 'ROUTINE_COMPOSE_ERROR', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/routines/modify':
+            try:
+                rid = str(body.get('routine_id') or '').strip()
+                if not rid:
+                    raise ValueError('routine_id is required')
+                status_req = body.get('status')
+                if status_req in ('paused', 'cancelled'):
+                    self.rt.routines.pause_routine(rid)
+                    if status_req == 'cancelled':
+                        with self.rt.routines.lock, self.rt.routines._connect() as db:
+                            with db:
+                                db.execute("UPDATE autonomous_routines SET enabled=0, status='cancelled' WHERE routine_id=?", (rid,))
+                elif status_req == 'scheduled':
+                    self.rt.routines.resume_routine(rid)
+                if body.get('prompt_text'):
+                    with self.rt.routines.lock, self.rt.routines._connect() as db:
+                        with db:
+                            db.execute('UPDATE autonomous_routines SET prompt_text=? WHERE routine_id=?', (str(body['prompt_text']), rid))
+                self.handler._send_json(200, {'routine': self.rt.routines.get_routine(rid)})
+            except Exception as exc:
+                self.handler._send_json(400, {'error': {'code': 'ROUTINE_MODIFY_ERROR', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/skills/rollback':
+            try:
+                rec = self.rt.nexus_skills.rollback_skill(str(body.get('skill_id') or ''))
+                self.handler._send_json(200, rec)
+            except Exception as exc:
+                self.handler._send_json(400, {'error': {'code': 'SKILL_ROLLBACK_ERROR', 'message': str(exc)}})
             return True
         if path == '/axx-api/agents/v1/skills/register':
             try:
