@@ -23,6 +23,7 @@ VALID_TRIGGER_KINDS = frozenset({
     'schedule',
     'app_event',
     'file_change',
+    'folder_watch',
     'system_condition',
     'provider_available',
 })

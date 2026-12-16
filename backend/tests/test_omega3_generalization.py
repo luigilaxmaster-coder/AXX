@@ -308,3 +308,26 @@ def test_nexus_cross_workspace_auto_learned_skill_reuse(tmp_path: Path):
         assert parsed['total_rows'] == 3 and parsed['duplicate_count'] == 1
     finally:
         store.close()
+
+
+def test_folder_watch_trigger_validation_and_taskgraph_dedup():
+    from backend.agents.mission_engine import _normalize_task_graph_nodes
+    from backend.agents.routine_composer import validate_routine_draft
+
+    draft = validate_routine_draft({
+        'prompt_text': 'Clasificar documentos en inbox/',
+        'capabilities': ['workspace_read', 'workspace_write'],
+        'trigger_meta': {'kind': 'folder_watch'},
+        'budget_usd': 0.25,
+    })
+    assert draft['trigger_meta']['kind'] == 'folder_watch'
+
+    dedup = _normalize_task_graph_nodes([
+        {'task_id': 't1', 'act': 'PRISM', 'goal': 'Diseñar CAD', 'depends_on': []},
+        {'task_id': 't2', 'act': 'PRISM', 'goal': 'Exportar BOM', 'depends_on': ['t1']},
+        {'task_id': 't3', 'act': 'FORGE', 'goal': 'Script extra no pedido', 'depends_on': []},
+        {'task_id': 't4', 'act': 'SENTINEL', 'goal': 'Auditar', 'depends_on': ['t2']},
+    ], 'Diseña en 3D con PRISM un escritorio modular.')
+    acts = [n['act'] for n in dedup]
+    assert acts == ['PRISM', 'SENTINEL']
+    assert dedup[1]['depends_on'] == ['t1']

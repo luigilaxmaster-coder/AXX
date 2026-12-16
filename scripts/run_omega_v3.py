@@ -416,8 +416,8 @@ def _run_connect_acceptance(port: int, token: str, run_dir: Path, all_events: li
     }
 
 
-def _find_notepad_window(pid: int, timeout_s: float = 10.0) -> tuple[int, int] | None:
-    """Locate visible Notepad top-level window HWND (supports Win11 modern Notepad tab host)."""
+def _find_notepad_window(pid: int, timeout_s: float = 12.0) -> tuple[int, int] | None:
+    """Locate visible Notepad top-level window HWND strictly matching omega3_note tab title."""
     import ctypes
     from ctypes import wintypes
     user32 = ctypes.windll.user32
@@ -435,7 +435,7 @@ def _find_notepad_window(pid: int, timeout_s: float = 10.0) -> tuple[int, int] |
         title = buf.value
         wpid = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(wpid))
-        if 'omega3_note' in title.lower() or wpid.value == pid:
+        if 'omega3_note' in title.lower():
             found.append((int(hwnd), int(wpid.value)))
         return True
 
@@ -444,6 +444,7 @@ def _find_notepad_window(pid: int, timeout_s: float = 10.0) -> tuple[int, int] |
         found.clear()
         user32.EnumWindows(_cb, 0)
         if found:
+            time.sleep(0.5)
             return found[0]
         time.sleep(0.25)
     return None
@@ -474,10 +475,12 @@ def main() -> int:
     telemetry = OmegaTelemetry(run_dir, mission_id=run_id)
     record_enabled = (args.profile == 'full') and (not args.no_record)
     recorder = OmegaEvidenceRecorder(run_dir, telemetry, enabled=record_enabled, fps=30)
+    rec_finalized = False
     tree_sampler = _TreeResourceSampler(run_dir / 'resource-metrics.csv', interval_sec=1.0)
     launched = None
     fixture_app: OmegaMaterialsFixtureApp | None = None
     notepad_proc = None
+    notepad_win_pid: int | None = None
     zero_llm_ops = 0
 
     try:
@@ -567,6 +570,7 @@ def main() -> int:
                 'correction_zero_llm': (m_s1_corr.get('result') or {}).get('model_calls') == 0,
             }
 
+            telemetry.add_chapter('S02 Software Engineering + Auto-Learn', 'FORGE')
             # --- SCENARIO 02: Software Engineering (FORGE CSV Analyzer + Code Studio + Autonomous Nexus Skill Learning) ---
             ws_s2 = run_dir / 'ws_s02_software'
             ws_s2.mkdir(parents=True, exist_ok=True)
@@ -575,7 +579,7 @@ def main() -> int:
                 encoding='utf-8',
             )
             m_s2 = _http_json(port, token, 'POST', '/axx-api/agents/v1/missions/run', {
-                'instruction': 'Crea un analizador Python para CSV que detecte duplicados y filas inválidas, calcule métricas, pase pruebas y regístralo en Code Studio.',
+                'instruction': 'Crea con un único nodo FORGE y auditoría SENTINEL un analizador Python para sales_unseen_1.csv que detecte duplicados y filas inválidas, ejecute pruebas en sandbox y regístralo en Code Studio.',
                 'workspace_root': str(ws_s2), 'allow_skill_reuse': False, 'auto_learn': True,
             }, timeout=150.0)
             all_events.extend(m_s2.get('events') or [])
@@ -590,6 +594,7 @@ def main() -> int:
             }
             recorder.snap('02_forge_csv_and_codestudio', act_id='FORGE')
 
+            telemetry.add_chapter('S03 PRISM CAD & Blender', 'PRISM')
             # --- SCENARIO 03: Architecture & Modular Furniture CAD (PRISM 8+ parts + partial edit + Blender 4.5 verification) ---
             ws_s3 = run_dir / 'ws_s03_cad'
             ws_s3.mkdir(parents=True, exist_ok=True)
@@ -688,7 +693,15 @@ def main() -> int:
                 'html_path': str(html_p or ''),
             }
 
+            telemetry.add_chapter('S07 Windows Control', 'OPERATOR')
             # --- SCENARIO 07: Real Windows Control (OPERATOR: Real Notepad + Win32 Fixture + Cancel) ---
+            for p in psutil.process_iter(['name']):
+                try:
+                    if (p.info.get('name') or '').lower() == 'notepad.exe':
+                        p.kill()
+                except Exception:
+                    pass
+            time.sleep(0.4)
             ws_s7 = run_dir / 'ws_s07_windows'
             ws_s7.mkdir(parents=True, exist_ok=True)
             note_file = ws_s7 / 'omega3_note.txt'
@@ -697,34 +710,39 @@ def main() -> int:
             np_win = _find_notepad_window(notepad_proc.pid, timeout_s=10.0)
             np_ok = False
             if np_win:
+                notepad_win_pid = int(np_win[1])
+                time.sleep(0.8)
                 m_s7_np = _http_json(port, token, 'POST', '/axx-api/agents/v1/missions/run', {
                     'instruction': 'Escribe una nota técnica en Windows Notepad y guárdala.',
                     'workspace_root': str(ws_s7),
-                    'target_window': {'mode': 'notepad', 'window_id': np_win[0], 'pid': np_win[1], 'save_path': str(note_file), 'title': 'omega3_note'},
+                    'target_window': {'mode': 'notepad', 'window_id': np_win[0], 'pid': np_win[1], 'save_path': str(note_file)},
                     'allow_skill_reuse': False,
                 }, timeout=60.0)
                 all_events.extend(m_s7_np.get('events') or [])
                 np_ok = (m_s7_np.get('status') == 'completed')
                 recorder.snap('04_operator_real_notepad', act_id='OPERATOR')
-            try:
-                notepad_proc.terminate()
-            except Exception:
-                pass
+            for _pid in {getattr(notepad_proc, 'pid', None), notepad_win_pid}:
+                if _pid:
+                    try:
+                        psutil.Process(_pid).terminate()
+                    except Exception:
+                        pass
             notepad_proc = None
+            notepad_win_pid = None
 
             # Win32 fixture + Cloud Vision + Ambiguity abstention + Cancel latency
             fix_save = ws_s7 / 'fixture_saved.json'
-            fixture_app = OmegaMaterialsFixtureApp(fix_save)
-            finfo = fixture_app.start()
+            fixture_app = OmegaMaterialsFixtureApp(run_dir, fix_save, seed=random.randint(1000, 99999))
+            finfo = fixture_app.launch(timeout_s=10.0)
             m_s7_fix = _http_json(port, token, 'POST', '/axx-api/agents/v1/missions/run', {
                 'instruction': 'Valida UIA, abstención de ambigüedad, clic en Guardar registro y visión Cloud.',
                 'workspace_root': str(ws_s7),
-                'target_window': {'mode': 'fixture', 'window_id': finfo['hwnd'], 'pid': finfo['pid'], 'save_path': str(fix_save), 'title': finfo['title']},
+                'target_window': {'mode': 'fixture', 'window_id': finfo['window_id'], 'pid': finfo['pid'], 'save_path': str(fix_save), 'title': finfo['title']},
                 'allow_skill_reuse': False,
             }, timeout=90.0)
             all_events.extend(m_s7_fix.get('events') or [])
             f_res_extra = m_s7_fix.get('result') or {}
-            fixture_app.stop()
+            fixture_app.close()
             fixture_app = None
             scenarios['s07_windows_control'] = {
                 'ok': np_ok and m_s7_fix.get('status') == 'completed',
@@ -931,8 +949,9 @@ def main() -> int:
         # Collect frame metrics & stop samplers/recorders
         frame_metrics = _collect_renderer_frame_metrics(run_dir / 'frame-metrics.csv')
         tree_stats = tree_sampler.stop()
-        if record_enabled:
-            recorder.stop()
+        if record_enabled and not rec_finalized:
+            recorder.stop_and_finalize()
+            rec_finalized = True
 
         # Token / cost summary across all runtime events
         model_events = [e for e in all_events if e.get('event_type') == 'act.model_called']
@@ -988,21 +1007,22 @@ def main() -> int:
     finally:
         if fixture_app is not None:
             try:
-                fixture_app.stop()
+                fixture_app.close()
             except Exception:
                 pass
-        if notepad_proc is not None:
-            try:
-                notepad_proc.terminate()
-            except Exception:
-                pass
+        for _pid in {getattr(notepad_proc, 'pid', None), notepad_win_pid}:
+            if _pid:
+                try:
+                    psutil.Process(_pid).terminate()
+                except Exception:
+                    pass
         try:
             tree_sampler.stop()
         except Exception:
             pass
-        if record_enabled:
+        if record_enabled and not rec_finalized:
             try:
-                recorder.stop()
+                recorder.stop_and_finalize()
             except Exception:
                 pass
         _stop_installed_axx()

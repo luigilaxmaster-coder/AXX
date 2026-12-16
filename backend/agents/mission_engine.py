@@ -78,6 +78,65 @@ def _extract_json_object(raw: str) -> dict[str, Any]:
     return json.loads(txt[start:end + 1])
 
 
+def _normalize_task_graph_nodes(raw_nodes: list[dict[str, Any]], instruction: str) -> list[dict[str, Any]]:
+    """Deduplicate redundant same-Act nodes and drop stray FORGE nodes on non-coding missions."""
+    low = str(instruction or '').casefold()
+    wants_code = any(k in low for k in ('python', 'csv', 'código', 'codigo', 'script', 'bug', 'defecto', 'programa', 'módulo', 'modulo', 'app', 'calcul', 'material'))
+    has_non_code_lead = any(str(n.get('act') or '').strip().upper() in ('PULSE', 'PRISM', 'SCOUT', 'CHRONOS', 'MUSE') for n in raw_nodes)
+
+    kept_by_act: dict[str, dict[str, Any]] = {}
+    id_remap: dict[str, str] = {}
+    ordered: list[dict[str, Any]] = []
+    for raw in raw_nodes:
+        if not isinstance(raw, dict) or not raw.get('task_id') or not raw.get('act'):
+            continue
+        act_up = str(raw['act']).strip().upper()
+        tid = str(raw['task_id']).strip()
+        if act_up == 'FORGE' and has_non_code_lead and not wants_code:
+            continue
+        if act_up in kept_by_act:
+            id_remap[tid] = str(kept_by_act[act_up]['task_id'])
+            # Merge richer goal context onto the canonical node if helpful
+            existing_goal = str(kept_by_act[act_up].get('goal') or '')
+            extra_goal = str(raw.get('goal') or '')
+            if extra_goal and extra_goal not in existing_goal and len(existing_goal) < 420:
+                kept_by_act[act_up]['goal'] = f'{existing_goal} | {extra_goal}'
+            continue
+        node_copy = dict(raw)
+        node_copy['act'] = act_up
+        node_copy['task_id'] = tid
+        kept_by_act[act_up] = node_copy
+        id_remap[tid] = tid
+        ordered.append(node_copy)
+
+    if not ordered:
+        for raw in raw_nodes:
+            if isinstance(raw, dict) and raw.get('task_id') and raw.get('act'):
+                ordered.append(dict(raw))
+                break
+
+    valid_ids = {str(n['task_id']) for n in ordered}
+    act_to_tid = {str(n['act']).lower(): str(n['task_id']) for n in ordered}
+    for n in ordered:
+        tid = str(n['task_id'])
+        deps: list[str] = []
+        for d in (n.get('depends_on') or []):
+            ds = id_remap.get(str(d), str(d))
+            if ds in valid_ids and ds != tid and ds not in deps:
+                deps.append(ds)
+            elif str(d).strip().lower() in act_to_tid:
+                mapped = act_to_tid[str(d).strip().lower()]
+                if mapped != tid and mapped not in deps:
+                    deps.append(mapped)
+        if str(n['act']).upper() == 'SENTINEL':
+            for prod_act in ('forge', 'prism', 'ledger', 'scout', 'chronos', 'muse', 'pulse'):
+                mapped = act_to_tid.get(prod_act)
+                if mapped and mapped != tid and mapped not in deps:
+                    deps.append(mapped)
+        n['depends_on'] = deps
+    return ordered
+
+
 def _default_app_tests() -> str:
     return (
         "import json, tempfile, unittest\n"
@@ -754,17 +813,17 @@ class AutonomousMissionEngine:
                     'LEDGER (finanzas, presupuestos, impuestos, escenarios), CHRONOS (agenda, prioridades, tareas), '
                     'SCOUT (investigación multi-fuente, contradicciones), ARCHIVE (memoria e índice de conocimiento), '
                     'MUSE (creatividad, identidad visual, presentaciones), PULSE (diagnóstico de rendimiento/procesos), SENTINEL (auditoría final). '
-                    'Incluye SOLO los Acts estrictamente necesarios para la instrucción. Nodos independientes llevan depends_on=[] para ejecutarse en paralelo.'
+                    'Regla estricta: máximo UN nodo por cada Act necesario; NUNCA dividas PRISM/SCOUT/FORGE en múltiples nodos ni añadas FORGE si solo pidieron PULSE/PRISM/SCOUT/LEDGER/CHRONOS/MUSE.'
                 )
                 atlas_usr = build_compact_act_context(
-                    mission_goal=instruction, act_name='ATLAS', role_brief='Diseña DAG mínimo y selecciona solo Acts necesarios.',
-                    constraints=['Sin ciclos', 'Solo Acts necesarios', 'Nodos independientes en paralelo'], workspace_files=ws_files,
+                    mission_goal=instruction, act_name='ATLAS', role_brief='Diseña DAG mínimo: máximo un nodo por Act necesario.',
+                    constraints=['Sin ciclos', 'Máximo 1 nodo por Act', 'Solo Acts estrictamente necesarios'], workspace_files=ws_files,
                 )
                 p_res = self._route_inference(
                     mission_id=mission_id, trace_id=trace_id, act_id='ATLAS',
                     primary_model=PACKS['ATLAS']['primary'], fallback_model=PACKS['ATLAS']['secondary'],
                     messages=[{'role': 'system', 'content': atlas_sys}, {'role': 'user', 'content': atlas_usr}],
-                    max_tokens=1536, temperature=0.1, budget_state=budget_state,
+                    max_tokens=4096, temperature=0.1, budget_state=budget_state,
                     provider_preference=provider_preference, enforce_reserve=enforce_reserve,
                 )
                 if p_res.get('ok'):
@@ -791,30 +850,8 @@ class AutonomousMissionEngine:
                 self.ambient.update(mission_id=mission_id, act_id='ATLAS', state='failed', current_action='ATLAS no generó un TaskGraph válido', verification_status='CONTRADICTED', active_acts=[])
                 return self._finish_mission(mission_id, trace_id, 'failed', {}, {}, {}, {'error': 'atlas_planning_failed'})
 
-            nodes = plan_obj['nodes']
-            valid_ids = {str(n.get('task_id')) for n in nodes if n.get('task_id')}
-            act_to_tids: dict[str, list[str]] = {}
-            for n in nodes:
-                if n.get('task_id') and n.get('act'):
-                    act_to_tids.setdefault(str(n['act']).strip().lower(), []).append(str(n['task_id']))
-            for n in nodes:
-                tid = str(n.get('task_id') or '')
-                resolved_deps: list[str] = []
-                for d in (n.get('depends_on') or []):
-                    ds = str(d)
-                    if ds in valid_ids and ds != tid:
-                        resolved_deps.append(ds)
-                    elif ds.strip().lower() in act_to_tids:
-                        for mapped in act_to_tids[ds.strip().lower()]:
-                            if mapped != tid and mapped not in resolved_deps:
-                                resolved_deps.append(mapped)
-                if str(n.get('act') or '').strip().upper() == 'SENTINEL' and not resolved_deps:
-                    for prod_act in ('forge', 'prism', 'ledger', 'scout', 'chronos', 'muse', 'pulse'):
-                        for mapped in act_to_tids.get(prod_act, []):
-                            if mapped != tid and mapped not in resolved_deps:
-                                resolved_deps.append(mapped)
-                n['depends_on'] = resolved_deps
-            team = {'team_name': str(plan_obj.get('team_name') or 'SYNDICATE Team'), 'selected_acts': list(plan_obj.get('selected_acts') or []), 'rationale': str(plan_obj.get('rationale') or ''), 'model': p_res.get('model'), 'plan_cached': bool(p_res.get('cached'))}
+            nodes = _normalize_task_graph_nodes(plan_obj['nodes'], instruction)
+            team = {'team_name': str(plan_obj.get('team_name') or 'SYNDICATE Team'), 'selected_acts': list(dict.fromkeys(str(n.get('act', '')).upper() for n in nodes if n.get('act'))), 'rationale': str(plan_obj.get('rationale') or ''), 'model': p_res.get('model'), 'plan_cached': bool(p_res.get('cached'))}
             task_graph = {'nodes': nodes, 'generated_by': 'ATLAS', 'provenance': 'autonomous_cloud'}
             (artifacts_dir / 'project_plan.json').write_text(json.dumps({'team': team, 'task_graph': task_graph}, indent=2, ensure_ascii=False), encoding='utf-8')
             self._log_event(mission_id=mission_id, trace_id=trace_id, act_id='ATLAS', event_type='task_graph.generated', model_id=p_res.get('model'), provider=provider_preference or 'ollama_cloud', provenance='autonomous_cloud', verification_status='CONFIRMED', details={'node_count': len(nodes), 'selected_acts': team['selected_acts'], 'plan_cached': bool(p_res.get('cached'))})
@@ -1332,7 +1369,8 @@ class AutonomousMissionEngine:
                     pass
             time.sleep(0.1)
 
-        after_obs = uia.read_window_content(hwnd, pid, inspected.get('window_title') or 'Notepad', native_title=True)
+        after_geo = uia.observe_geometry(hwnd)
+        after_obs = uia.read_window_content(hwnd, pid, after_geo.get('title') or inspected.get('window_title') or 'Notepad', native_title=True)
         uia_contains = any(
             (mission_id[-6:] in str(c.get('name', '')) or mission_id[-6:] in str(c.get('value', '')))
             for c in (after_obs.get('controls') or [])

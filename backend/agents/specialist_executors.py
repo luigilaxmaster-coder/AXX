@@ -269,7 +269,7 @@ def execute_forge_csv_analyzer(
         mission_id=mission_id, trace_id=trace_id, act_id='FORGE',
         primary_model=PACKS['FORGE']['primary'], fallback_model=PACKS['FORGE']['secondary'],
         messages=[{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': usr_msg}],
-        max_tokens=3072, temperature=0.0, budget_state=budget_state,
+        max_tokens=4096, temperature=0.0, budget_state=budget_state,
         provider_preference=provider_preference,
     )
     if not r1.get('ok'):
@@ -432,7 +432,7 @@ def execute_prism_universal(
             mission_id=mission_id, trace_id=trace_id, act_id='PRISM',
             primary_model=PACKS['PRISM']['primary'], fallback_model=PACKS['PRISM']['secondary'],
             messages=[{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': usr_msg}],
-            max_tokens=3072, temperature=0.1, budget_state=budget_state,
+            max_tokens=4096, temperature=0.1, budget_state=budget_state,
         )
         if not r1.get('ok'):
             return {'ok': False, 'provenance': 'failed', 'error': r1.get('error')}
@@ -783,7 +783,7 @@ def execute_scout_research(
         mission_id=mission_id, trace_id=trace_id, act_id='SCOUT',
         primary_model=PACKS['SCOUT']['primary'], fallback_model=PACKS['SCOUT']['secondary'],
         messages=[{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': usr_msg}],
-        max_tokens=1536, temperature=0.0, budget_state=budget_state,
+        max_tokens=4096, temperature=0.0, budget_state=budget_state,
         provider_preference=provider_preference,
     )
     if not r_sc.get('ok'):
