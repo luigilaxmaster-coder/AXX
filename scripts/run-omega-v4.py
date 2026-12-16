@@ -213,6 +213,8 @@ def main():
             receipt = verify_desktop_cloud(path) if label == 'desktop_cloud' else verify_evidence(path,scope)
             native_evidence[label] = {'source_commit':receipt['source']['commit'],
                 'receipt_sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'scope':scope}
+            if label == 'remote':
+                native_evidence[label]['external_host_verified'] = receipt.get('external_host_verified') is True
     started_utc = datetime.now(timezone.utc).isoformat()
     gates = {f'SPC-{n:02}': 'NOT_VERIFIED' for n in range(1, 35)}
     if 'desktop' in native_evidence: gates['SPC-28'] = 'PASS_NATIVE_DESKTOP_FIXTURE'
@@ -251,9 +253,15 @@ def main():
         elif n in (28, 29):
             label = 'desktop' if n == 28 else 'remote'
             if label in native_evidence:
-                status, scope = 'PARTIAL', ('WSL X11 nativo con aprobación' if n == 28 else 'SSH fijado en bucle local')
-                if n == 28 and 'desktop_cloud' in native_evidence:
-                    scope += '. Editor con visión Ollama y exportación verificadas en runtime de fuente'
+                if label == 'remote':
+                    external = native_evidence[label].get('external_host_verified') is True
+                    status = 'PARTIAL' if external else 'BLOCKED'
+                    scope = ('SSH fijado en host externo autorizado' if external else
+                             'Remote físico BLOCKED: solo SSH loopback fixture, no acredita computadora remota independiente')
+                else:
+                    status, scope = 'PARTIAL', 'WSL X11 nativo con aprobación'
+                    if 'desktop_cloud' in native_evidence:
+                        scope += '. Editor con visión Ollama y exportación verificadas en runtime de fuente'
             else:
                 status, scope = 'NOT_VERIFIED', 'Sin recibo nativo coincidente'
         if installed_probe and n in (1, 19, 20):
@@ -276,7 +284,8 @@ def main():
                             'total_ms': round((time.perf_counter() - started) * 1000, 2),
                             'measurement_scope': 'Evaluator elapsed time, not application performance'},
               'limitations': ['Cloud mission receipts from earlier revisions require separate review.',
-                              'Installed UI drag, native cursor correlation, physical remote hosts and packaged acceptance remain unverified.']}
+                              'Installed UI drag, native cursor correlation, physical remote hosts and packaged acceptance remain unverified.',
+                              'Remote físico y Android físico permanecen BLOCKED sin host/dispositivo autorizado; el recibo SSH loopback no acredita una computadora remota independiente.']}
     write_reports(args.output, report)
     print(json.dumps({'verdict': report['verdict'], 'output': str(args.output), 'browser': browser, 'cua': cua if isinstance(cua, str) else cua.get('result')}))
     return 0
