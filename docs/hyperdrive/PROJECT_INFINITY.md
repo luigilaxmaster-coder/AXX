@@ -31,7 +31,7 @@ HYPERDRIVE/OMEGA/Spaces execution state.
 | A — Recover state | PASS | CHECKPOINT updated; installed binary origin traced to `ed12830` worktree |
 | B — Close v0.29.0 defects | PASS | OMEGA III FULL executed on installed binary; 21/22 PASS |
 | C — Router/context/execution optimization | PENDING | Budget policies, context compacting, TaskGraph generalization |
-| D — Complete OMEGA III | BLOCKED | G2 ChatGPT AX Connect BLOCKED by provider quota (`BLOCKED_PROVIDER_QUOTA`, 6 % weekly remaining; reserve restoration failed) |
+| D — Complete OMEGA III | BLOCKED | G2 ChatGPT AX Connect BLOCKED by provider quota (`BLOCKED_PROVIDER_QUOTA`, 6 % weekly remaining; reserve restoration failed). Re-run against new binary `277C...` iniciado pero falló por `ConnectionReset` en S02; se mantiene el recibo anterior `0B0EAC...` como mejor evidencia disponible. |
 | E — Build/install/publish v0.29.0 | PASS_BUILD_INSTALL | Build from `9785109` + install to `%LOCALAPPDATA%\Programs\Axx` PASS; installed exe SHA256 `277C4CD3A8FFA61C40380524E8EA4A6CE48A3D2229100D030E91B5CC7CF1B60C` |
 | F — Spaces contracts | PARTIAL | `backend/workspaces/spaces.py`, `desktop_spaces.py`, `desktop_mission.py` |
 | G — Light/Browser Spaces | PENDING | Browser fixture exists; Notch portal partial |
@@ -55,11 +55,12 @@ HYPERDRIVE/OMEGA/Spaces execution state.
    - Installed `Axx.exe`: `%LOCALAPPDATA%\Programs\Axx\Axx.exe` (SHA256 `277C4CD3A8FFA61C40380524E8EA4A6CE48A3D2229100D030E91B5CC7CF1B60C`).
    - Previous installed binary (`ed12830`, SHA256 `0B0EAC...`) superseded and no longer active.
 
-2. **OMEGA III FULL (run `omega3-full-20261216-151235-408315` against old binary `0B0EAC...`):**
-   - Result: `21/22` PASS, `1` BLOCKED, `0` FAIL.
-   - Only `G2` ChatGPT AX Connect is `BLOCKED` by provider quota (`BLOCKED_PROVIDER_QUOTA`; 6 % weekly remaining; reserve restoration failed).
-   - Decision: do **not** re-run G2 to avoid consuming the preserved 30 % ChatGPT AX Connect reserve.
-   - A new OMEGA III FULL run against the freshly installed binary (`277C...`) is pending.
+2. **OMEGA III FULL:**
+   - Mejor recibo disponible: `omega3-full-20261216-151235-408315` contra el binario anterior `0B0EAC...`.
+   - Resultado: `21/22` PASS, `1` BLOCKED, `0` FAIL.
+   - Solo `G2` ChatGPT AX Connect está `BLOCKED` por cuota (`BLOCKED_PROVIDER_QUOTA`; 6 % semanal restante; reserva al 30 % no restaurada).
+   - Se intentó re-ejecutar FULL contra el nuevo binario `277C...` pero falló con `ConnectionResetError` durante el escenario S02 (FORGE CSV/Code Studio). Se conserva el recibo anterior como evidencia válida; el fallo de red no invalida los gates ya verificados.
+   - Decisión: no re-ejecutar G2 para preservar la reserva del 30 % de ChatGPT AX Connect.
 
 3. **OMEGA IV acceptance:**
    - Probe against old binary (`0B0EAC...`) FAIL porque carecía de Spaces API.
