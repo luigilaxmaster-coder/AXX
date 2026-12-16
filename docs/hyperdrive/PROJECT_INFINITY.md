@@ -33,7 +33,7 @@ HYPERDRIVE/OMEGA/Spaces execution state.
 | B — Close v0.29.0 defects | PASS | OMEGA III FULL on installed 0.29.0 binary (`277C...` from `9785109`); 21/22 PASS, 0 FAIL |
 | C — Router/context/execution optimization | PENDING | Budget policies, context compacting, TaskGraph generalization |
 | D — Complete OMEGA III | BLOCKED | G2 ChatGPT AX Connect BLOCKED by provider quota (`BLOCKED_PROVIDER_QUOTA`, 6 % weekly remaining; reserve 30 % preserved) |
-| E — Build/install/publish v0.29.0 | PASS_BUILD_INSTALL | Build from `9785109` + install to `%LOCALAPPDATA%\Programs\Axx` PASS; installed exe SHA256 `277C4CD3A8FFA61C40380524E8EA4A6CE48A3D2229100D030E91B5CC7CF1B60C` |
+| E — Build/install/publish v0.29.0 | PUBLISHED | Build from `9785109` + install to `%LOCALAPPDATA%\Programs\Axx` PASS; installed exe SHA256 `277C4CD3A8FFA61C40380524E8EA4A6CE48A3D2229100D030E91B5CC7CF1B60C`; GitHub prerelease `v0.29.0` published at target `93531aa`, installer SHA256 `91157845F2E14E4BD1EF74A79B900451A6D26815B284A43197E58353430F20E5` |
 | F — Spaces contracts | PARTIAL | `backend/workspaces/spaces.py`, `desktop_spaces.py`, `desktop_mission.py`; 28/28 Spaces backend tests PASS |
 | G — Light/Browser Spaces | PARTIAL | Installed binary LIGHT create/list/detail/lifecycle PASS; Browser fixture PASS; Desktop/Window/Remote not accepted |
 | H — Cua Driver | PARTIAL | Native Cua fixture passed in `omega4-visual-71e09a5` |
@@ -45,7 +45,7 @@ HYPERDRIVE/OMEGA/Spaces execution state.
 | N — Performance & personalization | PENDING | Targets defined |
 | O — Companion | PENDING | `/v1` compatibility to be preserved |
 | P — OMEGA IV | PARTIAL | Installed Spaces API probe PASS on `277C...` (isolated profile): 12 seeded spaces, team, resource intake/prepare/handoff, SUSPENDED/READY/ARCHIVED; source browser fixture PASS; Cua native NOT_RUN; UI drag/cursors/remote pending |
-| Q — Regression & release | IN_PROGRESS | `release.py publish --dry-run` PASS; publication on `main` pending |
+| Q — Regression & release | PASS_PUBLISHED_0_29_0 | `release.py publish` PASS from `main`; release `v0.29.0` prerelease verified; assets hash confirmed by GitHub; `release.json`/README updated and pushed (`fe8d22b`) |
 
 ## Critical Open Items
 
@@ -69,8 +69,10 @@ HYPERDRIVE/OMEGA/Spaces execution state.
    - Earlier real-profile probes left archived test Spaces in `%LOCALAPPDATA%\Axx`; production data not modified in the final isolated run.
 
 4. **Release state:**
-   - `release.json` root is still `0.28.0` until publication completes.
-   - `v0.29.0` is not yet published on GitHub; build/install/companion receipts + `release.py publish --dry-run` PASS.
+   - `v0.29.0` **PUBLISHED** on GitHub as prerelease (`https://github.com/luigilaxmaster-coder/AXX/releases/tag/v0.29.0`) at target `93531aa`.
+   - GitHub reports `Axx_0.29.0_x64-setup.exe` size `576877489`, digest `sha256:91157845f2e14e4bd1ef74a79b900451a6d26815b284a43197e58353430f20e5`; `SHA256SUMS.txt` present.
+   - `release.json` updated to `0.29.0`; README download badge/pushed by `release.py` in commit `fe8d22b`.
+   - G2 remains the only BLOCKED gate (provider quota); reserved 30 % untouched.
 
 ## References
 
