@@ -364,7 +364,9 @@ def main() -> int:
     run_id = f'omega3-{args.profile}-{dt.datetime.now().strftime("%Y%m%d-%H%M%S")}-{uuid.uuid4().hex[:6]}'
     run_dir = (ROOT / 'build' / 'omega3' / 'runs' / run_id).resolve()
     run_dir.mkdir(parents=True, exist_ok=True)
-    session_file = run_dir / '.owner_session.json'
+    session_dir = ROOT / 'build' / 'omega3' / 'private-sessions'
+    session_dir.mkdir(parents=True, exist_ok=True)
+    session_file = session_dir / (run_id + '.json')
 
     all_events: list[dict] = []
     scenarios: dict[str, Any] = {}
@@ -914,6 +916,7 @@ def main() -> int:
             except Exception:
                 pass
         _stop_installed_axx()
+        session_file.unlink(missing_ok=True)
 
 
 if __name__ == '__main__':
