@@ -2,15 +2,58 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import html
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import threading
+import time
+from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+
+CRITERIA = (
+    'Space persistente', 'Provisionamiento idempotente', 'Asignación de Act',
+    'Arrastre nativo', 'Smart Intake', 'Delegación natural', 'Space Gallery',
+    'Preview real', 'Viewer funcional', 'Cua Driver real', 'Ejecución en segundo plano',
+    'Concurrencia', 'Preservación del foco', 'Cursores auténticos', 'Aislamiento de recursos',
+    'Preservación de originales', 'Handoff', 'Team Spaces', 'Hibernación', 'Reanudación',
+    'Recuperación tras reinicio', 'Fencing', 'Control humano', 'Cancelación', 'Deduplicación',
+    'Ollama Cloud', 'ChatGPT AX Connect', 'Desktop Space real', 'Remote Space real',
+    'Companion', 'Configuración global', 'Rendimiento', 'Seguridad', 'Grabaciones verificadas',
+)
+
+
+def write_reports(output, report):
+    """Write derived reports beside the receipt without changing prior run directories."""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    def write_json(name, data):
+        (output.parent / name).write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    write_json('capability_matrix.json', report['criteria'])
+    write_json('benchmark_spaces.json', report['benchmark'])
+    summary = [f"# PROJECT OMEGA IV — {report['verdict']}", '',
+               f"Fuente `{report['source_commit']}`", '',
+               'Las pruebas de fixtures no acreditan aceptación del binario instalado.', '']
+    summary += [f"- {c['id']} {c['name']} — {c['status']} ({c['scope']})" for c in report['criteria']]
+    summary += ['', '## Limitaciones', *['- ' + x for x in report['limitations']]]
+    (output.parent / 'SUMMARY_SPACES.md').write_text('\n'.join(summary) + '\n', encoding='utf-8')
+    rows = ''.join('<tr>' + ''.join('<td>' + html.escape(str(c[k])) + '</td>' for k in ('id', 'name', 'status', 'scope')) + '</tr>' for c in report['criteria'])
+    page = ('<!doctype html><html lang="es"><meta charset="utf-8"><title>OMEGA IV</title>'
+            '<style>body{font:16px system-ui;max-width:1000px;margin:2rem auto}td,th{padding:.4rem;border-bottom:1px solid #ccc;text-align:left}</style>'
+            '<h1>PROJECT OMEGA IV — PARTIAL</h1><p>Fuente ' + html.escape(report['source_commit']) +
+            '</p><p>Los fixtures no acreditan aceptación del binario instalado.</p>'
+            '<table><tr><th>Gate</th><th>Criterio</th><th>Estado</th><th>Alcance</th></tr>' + rows + '</table></html>')
+    (output.parent / 'REPORT_SPACES.html').write_text(page, encoding='utf-8')
+    names = [output.name, 'capability_matrix.json', 'benchmark_spaces.json', 'SUMMARY_SPACES.md', 'REPORT_SPACES.html']
+    hashes = {name: hashlib.sha256((output.parent / name).read_bytes()).hexdigest() for name in names}
+    write_json('manifest.json', {'source_commit': report['source_commit'], 'files_sha256': hashes,
+                                 'scope': 'source and native fixtures; no installed-binary acceptance'})
+    hashes['manifest.json'] = hashlib.sha256((output.parent / 'manifest.json').read_bytes()).hexdigest()
+    (output.parent / 'checksums.sha256').write_text(''.join(f'{digest}  {name}\n' for name, digest in hashes.items()), encoding='utf-8')
 
 
 class FixtureMissions:
@@ -106,11 +149,17 @@ def main():
     parser.add_argument('--driver', type=Path)
     parser.add_argument('--browser', action='store_true')
     args = parser.parse_args()
-    gates = {f'SPC-{n:02}': 'BLOCKED' for n in range(1, 30)}
+    if args.output.exists() or any((args.output.parent / name).exists() for name in
+            ('manifest.json', 'checksums.sha256', 'REPORT_SPACES.html', 'SUMMARY_SPACES.md')):
+        parser.error('Use a new run directory to preserve existing evidence')
+    started = time.perf_counter()
+    started_utc = datetime.now(timezone.utc).isoformat()
+    gates = {f'SPC-{n:02}': 'NOT_VERIFIED' for n in range(1, 35)}
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp); spaces = exercise_spaces(root)
         for n in (1, 2, 3, 12, 15, 16, 17, 21, 22, 23, 25):
             gates[f'SPC-{n:02}'] = 'PASS_SOURCE_FIXTURE'
+        fixture_ms = round((time.perf_counter() - started) * 1000, 2)
         browser = exercise_browser(root) if args.browser else 'NOT_RUN'
         cua = 'NOT_RUN'
         if args.driver:
@@ -120,12 +169,29 @@ def main():
             cua = json.loads(receipt.read_text(encoding='utf-8')) if receipt.is_file() else {'result': 'FAIL', 'exit_code': proc.returncode}
             if cua.get('result') == 'PASS': gates['SPC-10'] = 'PASS_NATIVE_FIXTURE'
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    criteria = []
+    for n, name in enumerate(CRITERIA, 1):
+        key = f'SPC-{n:02}'
+        status = gates[key]
+        scope = 'Sin prueba de aceptación'
+        if status == 'PASS_SOURCE_FIXTURE':
+            scope, status = 'Fixture de fuente', 'PARTIAL'
+        elif status == 'PASS_NATIVE_FIXTURE':
+            scope, status = 'Cua nativo en ventana de prueba', 'PARTIAL'
+        if n in (26, 27):
+            status, scope = 'BLOCKED', 'Inferencia real no ejecutada en Spaces'
+        elif n in (28, 29):
+            status, scope = 'NOT_SUPPORTED', 'Sin runtime gráfico o remoto integrado'
+        criteria.append({'id': key, 'name': name, 'status': status, 'scope': scope})
     report = {'challenge': 'PROJECT OMEGA IV', 'verdict': 'PARTIAL', 'source_commit': commit,
               'runner_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
               'spaces_fixture': spaces, 'browser': browser, 'cua': cua, 'gates': gates,
+              'criteria': criteria,
+              'benchmark': {'started_utc': started_utc, 'source_fixture_ms': fixture_ms,
+                            'total_ms': round((time.perf_counter() - started) * 1000, 2),
+                            'measurement_scope': 'Evaluator elapsed time, not application performance'},
               'limitations': ['Real cloud missions, installed UI drag and visual viewer, remote and desktop spaces remain unverified.']}
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2), encoding='utf-8')
+    write_reports(args.output, report)
     print(json.dumps({'verdict': report['verdict'], 'output': str(args.output), 'browser': browser, 'cua': cua if isinstance(cua, str) else cua.get('result')}))
     return 0
 

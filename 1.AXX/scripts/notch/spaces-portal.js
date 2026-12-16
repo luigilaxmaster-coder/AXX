@@ -137,7 +137,7 @@
           void perform(async () => {
             if (!name.trim()) throw Error('Escribe un nombre.');
             const result = await api('POST', base, {owner_act_id: ownerId, display_name: name.trim(),
-              member_act_ids: ids, idempotency_key: crypto.randomUUID()});
+              member_act_ids: [ownerId, ...ids], idempotency_key: crypto.randomUUID()});
             selected = result.space.space_id; detail = null; creating = false; name = ''; await load();
           });
         }));
