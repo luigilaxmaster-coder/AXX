@@ -54,6 +54,28 @@ def test_owner_approval_and_independent_window_readback():
     assert events == ['desktop.step_pending','desktop.step_resolved'] and not commands.cancelled
 
 
+def test_rejected_step_without_effect_replans_with_error_context():
+    desktop, commands = Desktop(), Commands()
+    prompts, steps = [], []
+    def emit(kind, data):
+        steps.append(kind)
+        if kind == 'desktop.step_pending':
+            if steps.count('desktop.step_pending') == 1:
+                commands.receipt.update(state='failed', evidence={'effect_uncertain': False}, output=None)
+            else:
+                desktop.opened = True
+                commands.receipt.update(state='succeeded', output={'state': 'confirmed'}, evidence={})
+    def infer(prompt, image):
+        prompts.append(prompt)
+        return {'ok': True, 'content': '{"operation":"launch","parameters":{"app":"message"}}'}
+    result = run(sid='s', instruction='Abrir editor', goal={'window_title': 'Editor'}, desktop=desktop,
+                 commands=commands, infer=infer,
+                 control={'cancel': threading.Event(), 'pause': threading.Event()}, emit=emit)
+    assert result['verified'] and len(result['steps']) == 2
+    assert result['steps'][0].get('replanned') is True
+    assert 'errores' in prompts[1] and 'launch' in prompts[1]
+
+
 def test_cancellation_revokes_unapproved_step():
     desktop, commands = Desktop(), Commands()
     control = {'cancel':threading.Event(),'pause':threading.Event()}

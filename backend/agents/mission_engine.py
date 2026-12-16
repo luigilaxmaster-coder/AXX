@@ -950,7 +950,8 @@ class AutonomousMissionEngine:
                     'Cada nodo representa una operación distinta con su entregable y dependencias. Evita duplicados semánticos; un Act puede ejecutar varias tareas distintas.'
                 )
                 atlas_usr = build_compact_act_context(
-                    mission_goal=instruction, act_name='ATLAS', role_brief='Diseña DAG mínimo: máximo un nodo por Act necesario.',
+                    mission_goal=instruction, act_name='ATLAS',
+                    role_brief='Diseña un DAG mínimo con tareas distintas: un Act puede tener varias tareas con entregables diferentes; evita solo duplicados semánticos.',
                     constraints=(['Sin ciclos', 'Acts autorizados: ' + ','.join(space_context['member_act_ids'] + ['ATLAS', 'SENTINEL']),
                                   'Incluye al Act responsable: ' + space_context['owner_act_id']] if space_context else
                                  ['Sin ciclos', 'Solo Acts estrictamente necesarios']), workspace_files=ws_files,

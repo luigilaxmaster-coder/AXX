@@ -53,7 +53,7 @@ def parse_step(raw, frame, files):
 def run(*, sid, instruction, goal, desktop, commands, infer, control, emit, max_steps=8, approval_timeout=90):
     """Only the owner can execute prepared commands. Never retry an uncertain effect."""
     validate_goal(goal)
-    exports, steps = set(), []
+    exports, steps, errors = set(), [], []
 
     def check_control():
         if control['cancel'].is_set(): raise InterruptedError('Misión cancelada')
@@ -82,10 +82,12 @@ def run(*, sid, instruction, goal, desktop, commands, infer, control, emit, max_
                   'operation y parameters. Operaciones launch {app:terminal|message|editor} (editor admite filename), click {x,y}, '
                   'type {text}, key {key:Return|Tab|Escape|BackSpace|Up|Down|Left|Right|ctrl+c|ctrl+d|ctrl+a|ctrl+s|ctrl+l}, '
                   'export {name,sha256}. Las coordenadas corresponden a 1024x768. '
-                  'Cada paso requiere aprobación del propietario. No inventes resultados.\n' +
+                  'Cada paso requiere aprobación del propietario. No inventes resultados. '
+                  'Si un paso anterior fue rechazado o no produjo cambio observable, replanifica con una alternativa distinta; '
+                  'nunca repitas un efecto incierto.\n' +
                   json.dumps({'objetivo':instruction, 'condicion':goal, 'ventanas':status.get('windows', []),
                               'arbol':status.get('window_tree', '')[:6000], 'puntero':status.get('pointer'),
-                              'archivos':files[:30], 'pasos':steps[-4:]}, ensure_ascii=False))
+                              'archivos':files[:30], 'pasos':steps[-4:], 'errores':errors[-3:]}, ensure_ascii=False))
         response = infer(prompt, jpeg_view(view['png_base64']))
         if not response.get('ok'): raise ValueError(response.get('error') or 'Inferencia no disponible')
         op, params = parse_step(response.get('content'), frame, files)
@@ -111,17 +113,28 @@ def run(*, sid, instruction, goal, desktop, commands, infer, control, emit, max_
             if current and current['state'] in ('awaiting_approval','prepared'): commands.cancel(oid)
             emit('desktop.step_resolved', {'operation_id':oid, 'step':number})
         output = receipt.get('output') or {}
-        dispatched = (receipt.get('evidence') or {}).get('effect_uncertain') and output.get('dispatched') is True
-        if receipt['state'] != 'succeeded' and not (op in ('click','type','key') and dispatched):
-            raise ValueError('Operación rechazada o sin efecto confirmado: ' + receipt['state'])
+        evidence = receipt.get('evidence') or {}
+        dispatched = evidence.get('effect_uncertain') and output.get('dispatched') is True
         if op == 'export':
+            if receipt['state'] != 'succeeded':
+                raise ValueError('Operación rechazada o sin efecto confirmado: ' + receipt['state'])
             if output.get('sha256') != params['sha256']: raise ValueError('Exportación sin verificación')
             exports.add(params['name'])
+            steps.append({'operation':op, 'operation_id':oid, 'state':receipt['state']})
+            continue
+        if receipt['state'] != 'succeeded' and not (op in ('click','type','key') and dispatched):
+            if receipt['state'] in ('failed', 'rejected', 'cancelled') and not evidence.get('effect_uncertain'):
+                steps.append({'operation':op, 'operation_id':oid, 'state':receipt['state'], 'replanned': True})
+                errors.append(f'{op}: {receipt["state"]}')
+                continue
+            raise ValueError('Operación rechazada o sin efecto confirmado: ' + receipt['state'])
         steps.append({'operation':op, 'operation_id':oid, 'state':receipt['state']})
         if dispatched:
             after_status, after, _ = observe()
             pointer = dict(re.findall(r'^(X|Y)=(\d+)$', after_status.get('pointer', ''), re.M))
             moved = op == 'click' and pointer.get('X') == str(params['x']) and pointer.get('Y') == str(params['y'])
             if after['frame_sha256'] == frame and not moved:
-                raise ValueError('Entrada sin cambio observable; revisa el escritorio antes de continuar')
+                steps[-1]['replanned'] = True
+                errors.append(f'{op}: sin cambio observable')
+                continue
     raise ValueError('Se agotó el límite de pasos sin verificar el objetivo')

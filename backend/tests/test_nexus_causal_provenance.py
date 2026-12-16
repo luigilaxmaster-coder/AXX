@@ -97,13 +97,14 @@ class NexusCausalProvenanceTests(unittest.TestCase):
     def test_changed_csv_after_revision_forces_reconciliation_without_new_effects(self):
         plan, csv = self.data_plan()
         self.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True)
+        before = self.executor.db.execute('SELECT COUNT(*) FROM operations').fetchone()[0]
         self.nexus.revise_plan(plan_id=plan['plan_id'], new_instruction='Concilia datos y prepara informe',
             hints={'required_families': ['data.reconcile', 'doc.studio']})
         csv.write_text('item,amount,currency\nDifferent,999,USD\n', encoding='utf-8')
         result = self.nexus.execute(plan_id=plan['plan_id'], confirm_sensitive=True)
         self.assertEqual(result['status'], 'unknown', result)
         self.assertEqual(result['dispatched_operations'], 0)
-        self.assertEqual(self.executor.db.execute('SELECT COUNT(*) FROM operations').fetchone()[0], 1)
+        self.assertEqual(self.executor.db.execute('SELECT COUNT(*) FROM operations').fetchone()[0], before)
 
     def test_changed_reviewed_contract_invalidates_preserved_family(self):
         plan, _ = self.data_plan()

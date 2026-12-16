@@ -259,6 +259,8 @@ class EvolutionHttpRuntime:
         )
         if self.action_executor is not None:
             self.action_executor.runtime_services['spaces_interaction_router'] = self.router
+        from backend.workspaces.live_viewer import LiveViewerService
+        self.viewers = LiveViewerService(self.spaces, self.space_desktops, self.space_browsers)
         omnis_db = self.base_dir / 'omnis_cognitive.db'
         self.remote = RemoteWorkerContinuityService(omnis_db)
         self.space_desktops.remote_authority = self.remote
@@ -696,6 +698,9 @@ class EvolutionHttpRuntime:
             return {'teams': len(pending), 'computer': runner.cancel_all() if runner else 0}
 
     def close(self) -> None:
+        if getattr(self, '_closed', False):
+            return
+        self._closed = True
         self.interrupt_active_runs()
         try:
             self.clipboard_listener.stop()
@@ -718,6 +723,7 @@ class EvolutionHttpRuntime:
             self.governor,
             self.space_browsers,
             self.space_desktops,
+            self.viewers,
             self.spaces,
             self.leases,
             self.code_projects,
@@ -796,6 +802,29 @@ class EvolutionHTTP:
                 self.handler._send_json(200, self.rt.space_desktops.files(sid))
             elif parts[1:] == ['transfers']:
                 self.handler._send_json(200, {'transfers': self.rt.spaces.list_transfers(sid)})
+            elif parts[1:] == ['viewer']:
+                self.handler._send_json(200, {'viewer': self.rt.viewers.status(sid)})
+            elif parts[1:] == ['viewer-frame']:
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query,
+                                              keep_blank_values=False)
+                if (set(query) - {'session_id', 'since_frame_id', 'ack_frame_id', 'max_width', 'force'}
+                        or 'session_id' not in query or len(query['session_id']) != 1):
+                    raise ValueError('Invalid viewer query')
+                def _optional_int(name):
+                    if name not in query:
+                        return None
+                    if len(query[name]) != 1:
+                        raise ValueError('Invalid viewer query')
+                    try:
+                        return int(query[name][0])
+                    except ValueError as exc:
+                        raise ValueError('Invalid viewer query') from exc
+                since = _optional_int('since_frame_id')
+                force = query.get('force', ['0'])[0] in ('1', 'true')
+                self.handler._send_json(200, self.rt.viewers.capture(
+                    sid, query['session_id'][0], since_frame_id=since if since is not None else 0,
+                    ack_frame_id=_optional_int('ack_frame_id'), force=force,
+                    max_width=_optional_int('max_width')))
             elif (len(parts) == 3 and parts[1] == 'transfers' and len(parts[2]) == 32
                     and all(c in '0123456789abcdef' for c in parts[2])):
                 detail = self.rt.spaces.transfer_detail(parts[2])
@@ -2214,6 +2243,19 @@ class EvolutionHTTP:
             elif operation == 'desktop-release' and not body:
                 self.rt.space_desktops.release(sid)
                 result = {'released': True}
+            elif operation == 'viewer-open':
+                result = {'viewer': self.rt.viewers.open(sid, body)}
+            elif operation == 'viewer-takeover':
+                result = {'viewer': self.rt.viewers.takeover(sid, body)}
+            elif operation == 'viewer-input':
+                result = self.rt.viewers.input(sid, body)
+            elif operation in ('viewer-disconnect', 'viewer-reconnect', 'viewer-close'):
+                if set(body) != {'session_id'} or not isinstance(body['session_id'], str):
+                    raise ValueError('Invalid viewer session operation')
+                method = {'viewer-disconnect': self.rt.viewers.disconnect,
+                          'viewer-reconnect': self.rt.viewers.reconnect,
+                          'viewer-close': self.rt.viewers.close_session}[operation]
+                result = {'viewer': method(sid, body['session_id'])}
             else:
                 raise ValueError('Invalid space operation')
             self.handler._send_json(200, result)

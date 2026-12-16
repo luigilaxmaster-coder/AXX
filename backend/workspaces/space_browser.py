@@ -1,5 +1,6 @@
 """Bind isolated browser profiles to Spaces. Effects still require CommandService approval."""
 import json
+import sqlite3
 import threading
 import uuid
 
@@ -117,10 +118,16 @@ class SpaceBrowserBindings:
     def close(self):
         """Release only sessions owned by these Space bindings on shutdown."""
         with self.spaces.lock:
-            rows = self.spaces.db.execute('SELECT binding FROM space_browser_v1').fetchall()
+            try:
+                rows = self.spaces.db.execute('SELECT binding FROM space_browser_v1').fetchall()
+            except sqlite3.ProgrammingError:
+                return
             for row in rows:
                 binding = json.loads(row[0])
                 self.browsers.retire(binding['session_id'])
                 self.leases.release_lease(binding['lease_id'])
-            with self.spaces.db:
-                self.spaces.db.execute('DELETE FROM space_browser_v1')
+            try:
+                with self.spaces.db:
+                    self.spaces.db.execute('DELETE FROM space_browser_v1')
+            except sqlite3.ProgrammingError:
+                pass
