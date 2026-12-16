@@ -308,3 +308,47 @@ def resolve_zero_inference_intent(
         return {'intent': 'run_skill', 'name': m.group(1), 'model_calls': 0}
 
     return None
+
+
+def resolve_preference_intent(text: str) -> dict | None:
+    """Resolve conversational UI/performance/provider/quiet-app settings with zero LLM calls."""
+    if not isinstance(text, str) or not 2 <= len(text.strip()) <= 240:
+        return None
+    cleaned = plain(text).strip(' .!?')
+    if not cleaned:
+        return None
+
+    # Animation / reduced-motion adjustment
+    if re.fullmatch(r'(?:reduce|baja|disminuye|suaviza|quita)\s+(?:las\s+)?animaciones', cleaned):
+        return {'intent': 'set_preference', 'domain': 'ambient', 'patch': {'reduced_motion': True, 'transition_ms': 0}, 'summary': 'Animaciones reducidas', 'model_calls': 0}
+    if re.fullmatch(r'(?:activa|restaura|sube)\s+(?:las\s+)?animaciones', cleaned):
+        return {'intent': 'set_preference', 'domain': 'ambient', 'patch': {'reduced_motion': False, 'transition_ms': 200}, 'summary': 'Animaciones restauradas', 'model_calls': 0}
+
+    # Perimeter dimming / intensity
+    if re.fullmatch(r'(?:pon|haz|baja|deja)\s+(?:el\s+)?perimetro\s+(?:mas\s+)?(?:tenue|suave|sutil|bajo)', cleaned):
+        return {'intent': 'set_preference', 'domain': 'ambient', 'patch': {'perimeter_opacity': 0.18, 'perimeter_thickness_px': 2}, 'summary': 'Perímetro ambiental atenuado al 18%', 'model_calls': 0}
+    if re.fullmatch(r'(?:sube|aumenta|pon)\s+(?:el\s+)?perimetro\s+(?:mas\s+)?(?:visible|alto|fuerte)', cleaned):
+        return {'intent': 'set_preference', 'domain': 'ambient', 'patch': {'perimeter_opacity': 0.42}, 'summary': 'Perímetro ambiental al 42%', 'model_calls': 0}
+
+    # Five visual modes
+    if m := re.fullmatch(r'(?:cambia(?:\s+a)?|pon|activa|usa)(?:\s+el)?\s+modo\s+(minimal|ambient|immersive|focus|diagnostic|minimalista|ambiental|inmersivo|enfoque|diagnostico)', cleaned):
+        mode_map = {'minimalista': 'minimal', 'ambiental': 'ambient', 'inmersivo': 'immersive', 'enfoque': 'focus', 'diagnostico': 'diagnostic'}
+        target_mode = mode_map.get(m.group(1), m.group(1))
+        return {'intent': 'set_preference', 'domain': 'ambient', 'patch': {'visual_mode': target_mode}, 'summary': f'Modo visual cambiado a {target_mode}', 'model_calls': 0}
+
+    # Unify Act materials
+    if re.fullmatch(r'(?:haz\s+que\s+)?todos\s+los\s+acts\s+(?:utilicen|usen|tengan)\s+(?:el\s+)?mismo\s+material(?:\s+([a-z0-9_-]{3,40}))?', cleaned):
+        m_mat = re.search(r'material\s+([a-z0-9_-]{3,40})$', cleaned)
+        material = m_mat.group(1) if m_mat else 'optical_glass'
+        return {'intent': 'set_preference', 'domain': 'acts', 'patch': {'same_act_material': material}, 'summary': f'Material unificado para Acts: {material}', 'model_calls': 0}
+
+    # Ollama-first routing preference
+    if re.fullmatch(r'usa\s+ollama\s+para\s+todo\s+excepto\s+problemas\s+complejos', cleaned):
+        return {'intent': 'set_preference', 'domain': 'routing', 'patch': {'prefer_ollama_except_complex': True}, 'summary': 'Política activa: Ollama Cloud prioritario, escalamiento ChatGPT solo en alta complejidad', 'model_calls': 0}
+
+    # Quiet app exclusion ("no me interrumpas mientras estoy en SketchUp")
+    if m := re.fullmatch(r'no\s+me\s+interrumpas\s+(?:mientras\s+estoy|cuando\s+uso|en)\s+(?:en\s+)?([a-z0-9_ .-]{2,60})', cleaned):
+        app_name = m.group(1).strip()
+        return {'intent': 'set_preference', 'domain': 'ambient', 'patch': {'add_quiet_app': app_name}, 'summary': f'Modo silencioso añadido para {app_name}', 'model_calls': 0}
+
+    return None

@@ -407,6 +407,28 @@
   };
 
   function collectHyperdriveProjection(Axx, now) {
+    const amb = Axx?.ambient?.snapshot?.();
+    if (amb && amb.state && amb.state !== 'idle') {
+      const active = ['listening', 'observing', 'understanding', 'planning', 'delegating', 'executing', 'waiting', 'verifying', 'learning', 'escalating', 'recovering'].includes(amb.state);
+      const actNames = (amb.active_acts || []).map(a => typeof a === 'string' ? a : (a.act_id || 'AXX')).filter(Boolean);
+      const actsText = actNames.length ? ' · ' + actNames.join(', ') : '';
+      return {
+        id: 'hyperdrive:' + (amb.mission_id || 'ambient'),
+        sessionId: amb.mission_id || 'ambient',
+        source: 'hyperdrive',
+        sourceEpoch: 'backend',
+        revision: Number(amb.state_revision) || 1,
+        status: amb.state === 'awaiting_approval' ? 'awaiting_user' : amb.state === 'paused' ? 'pending' : amb.state === 'failed' ? 'error' : active ? 'running' : 'completed',
+        kind: 'agent',
+        supportedLevels: ['L1', 'L2', 'L3', 'L4'],
+        title: (amb.act_id || 'AXX') + ' · ' + (amb.state_label_es || amb.state) + actsText,
+        subtitle: String(amb.current_action || amb.state_label_es || '').slice(0, 120),
+        details: { model: amb.model_id || null, provider: amb.provider || null, verification: amb.verification_status || 'NOT_VERIFIED', visual_mode: amb.visual_mode || 'ambient' },
+        privacy: 'private',
+        updatedAt: now,
+        actions: [{ capabilityId: 'hyperdrive.interrupt', label: 'Pausar', available: active, requiresApproval: false }]
+      };
+    }
     const hd = Axx?.hyperdrive?.snapshot?.();
     if (!hd || !hd.state || hd.state === 'idle') return null;
     const label = hd.label_es || HYPERDRIVE_STATE_LABELS[hd.state] || hd.state;

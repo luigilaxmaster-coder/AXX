@@ -83,8 +83,15 @@
   document.getElementById('view-agent').append(entry, host);
   document.head.append(el('link', {rel: 'stylesheet', href: 'scripts/agents/acts-studio.css'}));
   const seenCards = new Set();
-  // Re-trigger a short highlight so each new status is noticed.
-  const say = text => { status.textContent = text; status.classList.remove('axx-acts-flash'); void status.offsetWidth; status.classList.add('axx-acts-flash'); };
+  const flashNode = (node, cls) => {
+    node.classList.remove(cls);
+    if (!reducedMotion && typeof node.animate === 'function') {
+      node.animate([{opacity: 0.65}, {opacity: 1}], {duration: 180, easing: 'ease-out'});
+    }
+    requestAnimationFrame(() => node.classList.add(cls));
+  };
+  const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  const say = text => { status.textContent = text; flashNode(status, 'axx-acts-flash'); };
   const attempt = task => async (...args) => { try { await task(...args); } catch (e) { say(e?.message || String(e)); } };
   const dirty = () => !!state.draft && JSON.stringify(state.draft) !== state.base;
 
@@ -1782,7 +1789,10 @@
     cursor.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     cursor.dataset.state = step.state || 'dispatched';
     cursor.querySelector('.axx-act-cursor-label').textContent = act.name + ' · ' + (ACTION_LABEL[step.action] || step.action) + ' «' + step.label + '»';
-    if (step.state === 'succeeded') { cursor.classList.remove('axx-act-click'); void cursor.offsetWidth; cursor.classList.add('axx-act-click'); }
+    if (step.state === 'succeeded') {
+      cursor.classList.remove('axx-act-click');
+      requestAnimationFrame(() => cursor.classList.add('axx-act-click'));
+    }
   }
   async function computerTask(act, instruction, {box = chatPresence, signal = null, maxSteps = 8, goalCondition = null} = {}) {
     signal?.throwIfAborted();
@@ -1934,6 +1944,93 @@
     card.dataset.state = live;
     const badge = card.querySelector('.axx-acts-state'); if (badge) { badge.dataset.state = live; badge.textContent = STATE_LABEL[live] || live; }
   }
+  // ---- Ambient Experience & Live Mission Subscriber (no forced reflows, original Act avatar renderer) ----
+  let ambientSnapshot = {state: 'idle', visual_mode: 'ambient', state_revision: 0, active_acts: []};
+  let liveDock = null, liveDockStage = null, liveDockLabel = null, liveDockBadges = null, liveCursor = null, lastAnchorKey = '';
+  function ensureLiveDock() {
+    if (liveDock) return liveDock;
+    liveDockStage = el('div', {className: 'axx-act-presence-stage axx-ambient-stage'});
+    liveDockLabel = el('span', {className: 'axx-ambient-label'});
+    liveDockBadges = el('div', {className: 'axx-ambient-badges'});
+    liveDock = el('div', {className: 'axx-ambient-dock', hidden: true}, liveDockStage,
+      el('div', {className: 'axx-ambient-copy'}, liveDockLabel, liveDockBadges));
+    document.body.append(liveDock);
+    return liveDock;
+  }
+  async function pollAmbientRuntime() {
+    if (document.hidden || Axx.designLabPreview) return;
+    try {
+      const snap = await api('GET', 'ambient/state');
+      if (!snap || (Number(snap.state_revision || 0) < Number(ambientSnapshot.state_revision || 0) && snap.state === ambientSnapshot.state)) return;
+      ambientSnapshot = snap;
+      if (window.__TAURI__?.core?.invoke) {
+        void window.__TAURI__.core.invoke('ambient_perimeter_sync', {stateJson: JSON.stringify(snap)}).catch(() => {});
+      }
+      const mode = snap.visual_mode || 'ambient';
+      const dock = ensureLiveDock();
+      const active = snap.state && snap.state !== 'idle' && mode !== 'minimal';
+      dock.hidden = !active;
+      dock.dataset.state = snap.state || 'idle';
+      dock.dataset.mode = mode;
+      const primaryAct = state.acts.find(a => a.agent_id === 'syndicate-' + String(snap.act_id || '').toLowerCase() || a.name === snap.act_id) || state.acts[0];
+      if (active && primaryAct && AV?.show) {
+        const avState = snap.state === 'executing' ? 'working' : snap.state === 'verifying' ? 'completed' : snap.state === 'planning' ? 'planning' : snap.state;
+        AV.show(liveDockStage, primaryAct.appearance, avState, 1.0);
+      } else if (!active && AV?.hide) {
+        AV.hide(liveDockStage);
+      }
+      if (active) {
+        liveDockLabel.textContent = `${snap.act_id || 'AXX'} · ${snap.state_label_es || snap.state} — ${String(snap.current_action || '').slice(0, 72)}`;
+        const acts = Array.isArray(snap.active_acts) ? snap.active_acts : [];
+        liveDockBadges.replaceChildren(...acts.slice(0, 5).map(it => {
+          const nm = typeof it === 'string' ? it : (it.act_id || 'AXX');
+          return el('span', {className: 'axx-ambient-pill', textContent: nm});
+        }));
+      }
+      const anchor = snap.spatial_anchor;
+      if (anchor && Number.isFinite(anchor.x) && Number.isFinite(anchor.y) && primaryAct) {
+        const aKey = `${anchor.x},${anchor.y},${anchor.label || ''},${primaryAct.agent_id}`;
+        if (aKey !== lastAnchorKey) {
+          lastAnchorKey = aKey;
+          if (!liveCursor) liveCursor = actCursor(primaryAct);
+          Axx.inputMaterialOverride = () => AV?.material(primaryAct.appearance) || null;
+          placeCursor(liveCursor, primaryAct, {x: anchor.x, y: anchor.y, action: anchor.action || 'click', label: anchor.label || 'control', state: anchor.status || 'dispatched'});
+        }
+      } else if (liveCursor) {
+        liveCursor.hidden = true;
+        Axx.inputMaterialOverride = null;
+        lastAnchorKey = '';
+      }
+      if (Array.isArray(snap.active_acts)) {
+        for (const it of snap.active_acts) {
+          const aid = typeof it === 'string' ? ('syndicate-' + it.toLowerCase()) : ('syndicate-' + String(it.act_id || '').toLowerCase());
+          if (state.actStates[aid] !== (it.state || 'working')) { state.actStates[aid] = it.state || 'working'; markCard(aid, state.actStates[aid]); }
+        }
+      }
+    } catch {}
+  }
+  let ambientTimer = null;
+  function scheduleAmbientPoll() {
+    if (ambientTimer) clearInterval(ambientTimer);
+    if (typeof window !== 'undefined' && typeof Axx?.backendRequest === 'function') {
+      ambientTimer = setInterval(() => {
+        if (!document.hidden) void pollAmbientRuntime();
+      }, ambientSnapshot.state === 'idle' ? 1400 : 450);
+    }
+  }
+  document.addEventListener?.('visibilitychange', scheduleAmbientPoll);
+  scheduleAmbientPoll();
+  Axx.ambient = {
+    snapshot: () => structuredClone(ambientSnapshot),
+    setMode: async visual_mode => {
+      const res = await api('POST', 'ambient/mode', {visual_mode});
+      ambientSnapshot = res;
+      if (window.__TAURI__?.core?.invoke) void window.__TAURI__.core.invoke('ambient_perimeter_sync', {stateJson: JSON.stringify(res)}).catch(() => {});
+      return res;
+    },
+    command: text => api('POST', 'ambient/command', {text}),
+    pollNow: pollAmbientRuntime,
+  };
   Axx.acts = {load, mentioned, findAllMentions, runTeamFromChat, chatAs, computerTask, presence, presenceBox, lookImg, get acts() { return state.acts; }, chooseForChat,
     get computerActivity() { return state.computerActivity ? {...state.computerActivity} : null; },
     open: () => toggleStudio(true), close: () => toggleStudio(false)};

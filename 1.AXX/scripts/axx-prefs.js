@@ -23,6 +23,7 @@
     radial: { radius: 96, startAngle: -90, spacing: 1.0, order: [], minHitPx: 44 },
     materials: { buttonMaterial: 'optical-glass', buttonShape: 'squircle', surfaceMaterial: 'smoked-glass' },
     motion: { preset: 'spring', speed: 1.0, reduced: false },
+    ambient: { mode: 'ambient', perimeterThicknessPx: 2, perimeterOpacity: 0.30, transitionMs: 200, fullscreenRespect: true, quietApps: [] },
     profiles: { active: 'default', manualOverride: false, hysteresisMs: 1200, rules: {} },
     groups: {}, surfaces: {}, revision: 0,
   });
@@ -60,7 +61,7 @@
   function deepMergeDefaults(input) {
     const base = clone(DEFAULTS);
     if (!input || typeof input !== 'object' || Array.isArray(input)) return base;
-    for (const domain of ['appearance', 'icons', 'radial', 'materials', 'motion', 'profiles', 'groups', 'surfaces']) {
+    for (const domain of ['appearance', 'icons', 'radial', 'materials', 'motion', 'ambient', 'profiles', 'groups', 'surfaces']) {
       if (input[domain] && typeof input[domain] === 'object' && !Array.isArray(input[domain])) {
         for (const [key, value] of Object.entries(input[domain])) {
           if (!unsafeKey(key)) base[domain][key] = value;

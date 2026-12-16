@@ -588,9 +588,17 @@ class InferenceAdapter:
         reservation = None
         request_id = envelope.get('request_id') or uuid.uuid4().hex
         try:
-            candidates = [p for p in self.config.get('providers', []) if p.get('enabled')
-                and (not envelope.get('provider_name') or p['name'] == envelope['provider_name'])
-                and (not envelope.get('model') or p['model'] == envelope['model'])]
+            candidates = []
+            for p in self.config.get('providers', []):
+                if not p.get('enabled'):
+                    continue
+                if envelope.get('provider_name') and p['name'] != envelope['provider_name']:
+                    continue
+                if envelope.get('model') and p['model'] != envelope['model']:
+                    if p.get('kind') == 'ollama_cloud' and envelope.get('provider_name') == p['name']:
+                        candidates.append({**p, 'model': envelope['model']})
+                    continue
+                candidates.append(p)
             if len(candidates) != 1:
                 raise RequestError('A budgeted request requires one exact selected provider/model')
             generation = envelope.get('generation', {})

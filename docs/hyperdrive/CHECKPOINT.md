@@ -1,8 +1,8 @@
 # AXX HYPERDRIVE Convergence Checkpoint
 
 - Branch: `codex/axx-hyperdrive`
-- Base releases preserved: `0.25.0` (`c2bfed101719b84c2fdea3753b54a6ed79a45bc6`), `0.26.0` (`b63f1d7`)
-- Candidate target: `0.27.0` (SYNDICATE Cloud Edition + Intelligent Routine Composer + PROJECT OMEGA Acceptance Suite)
+- Base releases preserved: `0.25.0` (`c2bfed101719b84c2fdea3753b54a6ed79a45bc6`), `0.26.0` (`b63f1d7`), `0.27.0` (`fe66ff5`)
+- Candidate target: `0.28.0` (AXX Ambient Experience + PROJECT OMEGA II True Native Autonomy)
 - Reference host hardware (measured): `Intel64 Family 6 Model 154 Stepping 4` (i7-1255U, 12 logical CPUs, 16 GB RAM, Intel Iris Xe Graphics; no dedicated NVIDIA GPU)
 
 ## Gate Commits
@@ -49,4 +49,17 @@
 - **PROJECT OMEGA Verification**:
   - Targeted unittest suite (`test_syndicate`, `test_syndicate_operational`, `test_hyperdrive_g7_routines`, `test_routine_composer_intelligent`, `test_omega_pipeline`): `15 tests OK` (0 failures).
   - `OMEGA QUICK` (`omega-quick-20261215-195232-ddd8ea`): `26 PASS, 0 FAIL, 0 BLOCKED, 1 NOT_VERIFIED` (`OMEGA-10` deferred to `profile=live`); decodable `full-recording.mp4` (`9.0 s`, `3,928,600` bytes) + `highlight.mp4` (`4,201,315` bytes) + 45 SHA-256 checksums. Fixed `recorder.snap()` tuple unpacking before `0.27.0` build & `OMEGA LIVE`.
+  - `OMEGA LIVE` (`build/omega/runs/omega-live-20261215-204959-1bf7c1`): `27/27 PASS, 0 FAIL, 0 BLOCKED`, 12/15 Ollama Cloud calls across 7 models, `48.4 s` / `24,472,541` bytes `full-recording.mp4`, `52` checksums, published `v0.27.0` (`fe66ff5`).
+
+## 0.28.0 Candidate — AXX Ambient Experience & PROJECT OMEGA II True Native Autonomy
+
+- **Ambient Perimeter & Native UX (`ambient_state.py`, `1.AXX/ambient-perimeter.html`, `src-tauri/src/ambient.rs`, `acts-studio.js`, `notch-projections.js`, `axx-prefs.js`, `adaptive-performance-engine.js`)**:
+  - Replaced default Tkinter corner HUD (`OmegaOverlayProcess` `diagnostic_hud=False`) with GPU-composited click-through `WS_EX_TRANSPARENT | WS_EX_NOACTIVATE` Ambient Perimeter, 5 visual modes (`minimal`, `ambient`, `immersive`, `focus`, `diagnostic`), 16 authentic runtime states + `disconnected`, zero forced `offsetWidth` reflows, live metamorphic 3D `Axx.actAvatar` bindings, and 0-LLM conversational preference resolution (`resolve_preference_intent`).
+- **True Native Autonomy & Isolation (`mission_engine.py`, `code_sandbox.py`, `nexus_skills.py`, `context_compactor.py`, `http_api.py`, `router.py`, `adapter.py`)**:
+  - `AutonomousMissionEngine` routes exclusively through `InferenceAdapter` (Ollama Cloud `axx 11`, HTTP 401 circuit breaker, max 2 concurrent calls, atomic budget reservation, zero hardcoded FORGE/PRISM fallbacks), hardened Win32 Job Object + `sys.addaudithook` sandbox, background `axx-routine-scheduler` file-change execution across restarts, and canonical Nexus skill promotion & post-restart REFLEX 0-LLM recovery.
+- **OMEGA II Gate G8 Pre-Build Verification**:
+  - Rust (`cargo test --manifest-path src-tauri/Cargo.toml`): `49 passed, 0 failed, 2 ignored`.
+  - Python 5-module targeted suite (`test_code_sandbox`, `test_ambient_experience`, `test_omega2_autonomy`, `test_syndicate_operational`, `test_routine_composer_intelligent`): `14 tests OK`.
+  - Node UI checks (`test-graphics-perf.cjs` 4/4, `test-interface-theme.cjs` 11 palettes, `test-notch-agent-widgets.cjs`): `PASS`.
+
 

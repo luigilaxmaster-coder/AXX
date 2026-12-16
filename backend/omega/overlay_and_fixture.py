@@ -193,9 +193,11 @@ ACT_ORDER = ['ATLAS', 'FORGE', 'PRISM', 'SCOUT', 'LEDGER', 'CHRONOS', 'SENTINEL'
 class OmegaOverlayProcess:
     """Real Win32 transparent telemetry HUD + Magic Pen highlight overlay driven strictly by runtime events."""
 
-    def __init__(self, run_dir: Path, run_id: str, mission_id: str, version: str, commit: str, *, enabled: bool = True):
+    def __init__(self, run_dir: Path, run_id: str, mission_id: str, version: str, commit: str, *, enabled: bool = False, diagnostic_hud: bool | None = None):
         self.run_dir = Path(run_dir).resolve()
-        self.enabled = bool(enabled and os.name == 'nt')
+        diag = diagnostic_hud if diagnostic_hud is not None else (os.environ.get('AXX_OMEGA_DIAGNOSTIC_HUD') == '1')
+        # Keep the legacy Tkinter corner HUD strictly opt-in for explicit diagnostic mode.
+        self.enabled = bool(enabled and diag and os.name == 'nt')
         self.state_file = self.run_dir / '_overlay_state.json'
         self.script_file = self.run_dir / '_omega_hud.py'
         self.proc: subprocess.Popen | None = None

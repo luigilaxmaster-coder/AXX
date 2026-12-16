@@ -15,6 +15,7 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager, State};
 mod resident;
 mod system_media;
+mod ambient;
 mod capture;
 #[cfg(windows)]
 #[allow(dead_code)]
@@ -1018,6 +1019,32 @@ fn spawn_backend(app: &AppHandle) -> Result<(), String> {
                                 == Some(launch_instance.as_str())
                             {
                                 *state.backend.lock().unwrap() = Some(connection);
+                                if let Ok(session_path) = std::env::var("AXX_OWNER_SESSION_FILE") {
+                                    if !session_path.trim().is_empty() {
+                                        let backend_pid = state
+                                            .backend_child
+                                            .lock()
+                                            .unwrap()
+                                            .as_ref()
+                                            .map(|c| c.id());
+                                        let session_doc = json!({
+                                            "port": port as u16,
+                                            "token": token,
+                                            "instance_id": instance,
+                                            "pid": std::process::id(),
+                                            "backend_pid": backend_pid,
+                                            "version": env!("CARGO_PKG_VERSION"),
+                                            "executable": std::env::current_exe().ok().map(|p| p.display().to_string()),
+                                            "data_dir": data.display().to_string(),
+                                        });
+                                        if let Ok(bytes) = serde_json::to_vec_pretty(&session_doc) {
+                                            let tmp = format!("{session_path}.tmp");
+                                            if fs::write(&tmp, &bytes).is_ok() {
+                                                let _ = fs::rename(&tmp, &session_path);
+                                            }
+                                        }
+                                    }
+                                }
                                 break Ok(());
                             }
                         }
@@ -1151,6 +1178,11 @@ fn supervise_backend(app: &AppHandle) {
 
 fn terminate_backend(state: &HostState) {
     *state.backend.lock().unwrap() = None;
+    if let Ok(session_path) = std::env::var("AXX_OWNER_SESSION_FILE") {
+        if !session_path.trim().is_empty() {
+            let _ = fs::remove_file(session_path);
+        }
+    }
     #[cfg(windows)]
     {
         state.job.lock().unwrap().take();
@@ -1555,7 +1587,9 @@ pub fn run() {
             resident::notch_pointer_monitor,
             resident::desktop_layout,
             resident::desktop_move_body,
-            resident::desktop_activity
+            resident::desktop_activity,
+            ambient::ambient_perimeter_sync,
+            ambient::ambient_perimeter_hide
         ])
         .setup(|app| {
             let handle = app.handle().clone();

@@ -1468,7 +1468,15 @@ class Router:
             attempt_cost = p['gateway_attempt_limit'] if gateway else 1
             if attempt_budget_used + attempt_cost > attempt_limit:
                 continue
-            if not automatic and request.get('model'):
+            if (
+                not automatic
+                and p.get('kind') == 'ollama_cloud'
+                and request.get('provider_name') == p['name']
+                and request.get('model')
+                and re.fullmatch(r'[A-Za-z0-9_.:/-]{2,120}', str(request['model']))
+            ):
+                p = {**p, 'model': str(request['model'])}
+            elif not automatic and request.get('model'):
                 clean_req = request['model'].removeprefix('models/')
                 clean_p = p['model'].removeprefix('models/')
                 if request['model'] != p['model'] and clean_req != clean_p:

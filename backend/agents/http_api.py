@@ -57,6 +57,10 @@ from backend.agents.orchestrator import MultiAgentOrchestrator
 from backend.agents.profiles import validate_agent_profile
 from backend.agents.recovery import MultiAgentRecoveryService
 from backend.agents.registry import AgentNotFoundError, AgentRegistry
+from backend.agents.ambient_state import AmbientStateManager
+from backend.agents.code_sandbox import run_sandboxed_python
+from backend.agents.mission_engine import AutonomousMissionEngine
+from backend.agents.nexus_skills import NexusSkillStore
 from backend.agents.resource_governor import ResourceGovernor
 from backend.agents.hyperdrive_session import HyperdriveSession
 from backend.agents.routines import AutonomousRoutineService
@@ -137,6 +141,9 @@ class EvolutionHttpRuntime:
         allow_simulated_sandbox: bool = False,
         inference_adapter=None,
         inference_provider=None,
+        workshop=None,
+        learning=None,
+        computer_use=None,
     ):
         self.db_path = str(db_path)
         if storage_dir is not None:
@@ -155,6 +162,9 @@ class EvolutionHttpRuntime:
         self.identity_store = identity_store
         self.inference_adapter = inference_adapter
         self.inference_provider = inference_provider
+        self.workshop = workshop
+        self.learning = learning
+        self.computer_use = computer_use
 
         self.flags = EvolutionFeatureFlags(self.db_path)
         if self.magic_pen is not None:
@@ -311,9 +321,111 @@ class EvolutionHttpRuntime:
             close_cb = getattr(svc, 'close', None)
             self.lifecycle.register_worker(wid, kind='runtime_service', stop_fn=close_cb if callable(close_cb) else None)
         self.nexus.maturity.initialize_reminder_delivery(self.event_hub)
-        self.routines.due_observer = self.nexus.maturity.tick_reminders
+        self.ambient = AmbientStateManager(self.db_path)
+        self.nexus_skills = NexusSkillStore(self.db_path, event_hub=self.event_hub, workshop=self.workshop)
+        self.missions = AutonomousMissionEngine(
+            db_path=self.db_path,
+            registry=self.registry,
+            routines=self.routines,
+            ambient=self.ambient,
+            nexus_skills=self.nexus_skills,
+            adapter=self.inference_adapter,
+            provider=self.inference_provider,
+            computer_use=self.computer_use,
+            event_hub=self.event_hub,
+        )
+        self.routines.due_observer = self._on_scheduler_tick
         if self.chat_store is not None and hasattr(self.chat_store, 'register_forget_hook'):
             self.chat_store.register_forget_hook(self.nexus.forget_conversation)
+
+    def _on_scheduler_tick(self, *, now_ms: int | None = None) -> None:
+        try:
+            self.nexus.maturity.tick_reminders(now_ms=now_ms)
+        except Exception:
+            pass
+        self._tick_file_change_routines(now_ms=now_ms)
+
+    def _tick_file_change_routines(self, *, now_ms: int | None = None) -> None:
+        import shutil
+        import time as _time
+        from backend.agents.routine_composer import check_file_trigger_and_dispatch
+        for r in self.routines.list_routines():
+            if not r.get('enabled') or r.get('status') != 'scheduled':
+                continue
+            tm = r.get('trigger_meta') or {}
+            if tm.get('kind') != 'file_change':
+                continue
+            ws_raw = tm.get('workspace_root')
+            watch_raw = tm.get('watch_path')
+            script_raw = tm.get('script_path')
+            if not ws_raw or not watch_raw or not script_raw:
+                continue
+            ws = Path(ws_raw).resolve()
+            wp = Path(watch_raw)
+            watch_file = wp.resolve() if wp.is_absolute() else (ws / wp).resolve()
+            sp = Path(script_raw)
+            script_file = sp.resolve() if sp.is_absolute() else (ws / sp).resolve()
+            try:
+                watch_file.relative_to(ws)
+                script_file.relative_to(ws)
+            except ValueError:
+                continue
+            if not watch_file.is_file() or not script_file.is_file():
+                continue
+            out_raw = tm.get('output_path') or str(ws / 'artifacts' / 'budget_v2.json')
+            out_file = (Path(out_raw).resolve() if Path(out_raw).is_absolute() else (ws / out_raw).resolve())
+            try:
+                out_file.relative_to(ws)
+            except ValueError:
+                continue
+            backups_dir = ws / 'artifacts' / 'backups'
+            backups_dir.mkdir(parents=True, exist_ok=True)
+            out_file.parent.mkdir(parents=True, exist_ok=True)
+
+            def _run_watched(_routine, path: Path, file_hash: str) -> dict[str, Any]:
+                t0 = _time.perf_counter()
+                self.ambient.update(
+                    mission_id=r['routine_id'], act_id='FLOW', state='executing',
+                    current_action=f'Scheduler ejecutando rutina automática sobre {path.name}',
+                    provider='scheduler', model_id='zero_inference',
+                    active_acts=[{'act_id': 'FLOW', 'state': 'working'}],
+                )
+                sb = run_sandboxed_python(script_file, [str(path), str(out_file)], workspace_root=ws, timeout_sec=15.0)
+                if not sb['ok'] or not out_file.is_file():
+                    self.ambient.update(mission_id=r['routine_id'], act_id='FLOW', state='failed', current_action='Rutina falló en sandbox', verification_status='CONTRADICTED', active_acts=[])
+                    return {'executed': False, 'status': 'failed', 'stderr': sb.get('stderr')}
+                backup = backups_dir / f'{out_file.stem}_{file_hash[:10]}.json'
+                shutil.copy2(out_file, backup)
+                run_rec_id = f'sched-{r["routine_id"][-8:]}-{file_hash[:8]}'
+                now_ms_val = int(_time.time() * 1000)
+                summary_txt = json.dumps({
+                    'trigger': 'file_change',
+                    'file': path.name,
+                    'sha256': file_hash,
+                    'output_path': str(out_file),
+                    'backup': str(backup),
+                    'sandbox_controls': sb['sandbox_controls'],
+                }, ensure_ascii=False)
+                with self.routines.lock, self.routines._connect() as db:
+                    with db:
+                        db.execute(
+                            "INSERT OR IGNORE INTO routine_runs(run_id, routine_id, agent_id, status, result_summary, started_at_ms, finished_at_ms) "
+                            "VALUES (?, ?, ?, 'completed', ?, ?, ?)",
+                            (run_rec_id, r['routine_id'], r['agent_id'], summary_txt, now_ms_val, now_ms_val),
+                        )
+                if hasattr(self.event_hub, 'publish'):
+                    try:
+                        self.event_hub.publish('routine.triggered', {'routine_id': r['routine_id'], 'trigger': 'file_change', 'sha256': file_hash, 'output_path': str(out_file), 'backup': str(backup), 'source': 'background_scheduler'})
+                    except Exception:
+                        pass
+                self.ambient.update(mission_id=r['routine_id'], act_id='FLOW', state='completed', current_action=f'Rutina completada ({path.name})', verification_status='CONFIRMED', active_acts=[])
+                self.ambient.update(state='idle', current_action='En reposo', active_acts=[])
+                return {'executed': True, 'status': 'completed', 'elapsed_ms': round((_time.perf_counter() - t0) * 1000, 2), 'backup': str(backup), 'output_path': str(out_file)}
+
+            try:
+                check_file_trigger_and_dispatch(self, r['routine_id'], watch_file, executor_fn=_run_watched)
+            except Exception:
+                pass
 
     def omnis_overview(self) -> dict[str, Any]:
         """Unified live snapshot of OMNIS cognitive state for Desktop, Notch, Avatar, and Mobile."""
@@ -454,6 +566,9 @@ class EvolutionHttpRuntime:
             self.leases,
             self.code_projects,
             self.assets,
+            self.missions,
+            self.nexus_skills,
+            self.ambient,
             *([self.scenes] if self.magic_pen is None else []),
         ):
             close_fn = getattr(svc, 'close', None)
@@ -1033,6 +1148,46 @@ class EvolutionHTTP:
         if path == '/axx-api/agents/v1/evolution-center/archive':
             exp_id = query.get('experiment_id', [None])[0] if 'query' in locals() else None
             self.handler._send_json(200, {'archive': self.rt.genesis_evolution.get_map_elites_archive(exp_id)})
+            return True
+        if path == '/axx-api/agents/v1/ambient/state':
+            self.handler._send_json(200, self.rt.ambient.snapshot())
+            return True
+        if path == '/axx-api/agents/v1/missions/live':
+            self.handler._send_json(200, self.rt.ambient.snapshot())
+            return True
+        if path == '/axx-api/agents/v1/missions/detail':
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
+            mid = (q.get('mission_id', [''])[0] or '').strip()
+            try:
+                self.handler._send_json(200, self.rt.missions.get_mission(mid))
+            except KeyError as exc:
+                self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/missions/events':
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
+            mid = (q.get('mission_id', [''])[0] or '').strip()
+            try:
+                self.handler._send_json(200, {'mission_id': mid, 'events': self.rt.missions.get_events(mid)})
+            except KeyError as exc:
+                self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/skills':
+            self.handler._send_json(200, {'skills': self.rt.nexus_skills.list_skills()})
+            return True
+        if path == '/axx-api/agents/v1/routines/runs':
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
+            rid = (q.get('routine_id', [None])[0] or None)
+            triggers = []
+            with self.rt.routines.lock, self.rt.routines._connect() as db:
+                try:
+                    rows = db.execute(
+                        'SELECT * FROM routine_file_triggers' + (' WHERE routine_id=?' if rid else ''),
+                        (rid,) if rid else (),
+                    ).fetchall()
+                    triggers = [dict(r) for r in rows]
+                except Exception:
+                    triggers = []
+            self.handler._send_json(200, {'runs': self.rt.routines.list_runs(rid), 'file_triggers': triggers})
             return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution GET endpoint: {path}'}})
@@ -3769,6 +3924,101 @@ class EvolutionHTTP:
                 self.handler._send_json(200, res)
             except ValueError as exc:
                 self.handler._send_json(400, {'error': {'code': 'PROFILE_ERROR', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/ambient/mode':
+            try:
+                patch = {k: v for k, v in body.items() if k in ('visual_mode', 'perimeter_thickness_px', 'perimeter_opacity', 'transition_ms', 'fullscreen_respect', 'reduced_motion', 'performance_profile', 'quiet_apps', 'add_quiet_app', 'same_act_material')}
+                self.handler._send_json(200, self.rt.ambient.set_preferences(patch))
+            except ValueError as exc:
+                self.handler._send_json(400, {'error': {'code': 'AMBIENT_ERROR', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/ambient/command':
+            from backend.actions.command_language import resolve_preference_intent
+            intent = resolve_preference_intent(str(body.get('text') or ''))
+            if intent is None:
+                self.handler._send_json(400, {'error': {'code': 'UNRECOGNIZED_PREFERENCE', 'message': 'No se reconoció preferencia conversacional.'}})
+                return True
+            if intent['domain'] == 'ambient':
+                snap = self.rt.ambient.set_preferences(intent['patch'])
+                self.handler._send_json(200, {'ok': True, 'intent': intent, 'ambient': snap})
+            else:
+                self.handler._send_json(200, {'ok': True, 'intent': intent})
+            return True
+        if path == '/axx-api/agents/v1/missions/run':
+            try:
+                res = self.rt.missions.start_mission(
+                    instruction=str(body.get('instruction') or ''),
+                    workspace_root=str(body.get('workspace_root') or self.rt.base_dir),
+                    conversation_id=body.get('conversation_id'),
+                    target_window=body.get('target_window'),
+                    budget_usd=float(body.get('budget_usd', 1.50)),
+                    allow_skill_reuse=bool(body.get('allow_skill_reuse', True)),
+                    async_run=bool(body.get('async', False)),
+                )
+                self.handler._send_json(200, res)
+            except Exception as exc:
+                self.handler._send_json(400, {'error': {'code': 'MISSION_ERROR', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/routines/compose':
+            from backend.agents.routine_composer import compose_routine_draft, simulate_routine
+            try:
+                conv_id = body.get('conversation_id')
+                if not conv_id and self.rt.chat_store is not None:
+                    conv_id = self.rt.chat_store.mutate('create', {'title': 'Rutina OMEGA'})['id']
+                draft = compose_routine_draft(
+                    self.rt, str(body.get('instruction') or ''), str(conv_id),
+                    allow_intelligent=bool(body.get('allow_intelligent', True)),
+                )
+                rid = draft['routine']['routine_id']
+                ws_raw = body.get('workspace_root')
+                if ws_raw:
+                    with self.rt.routines.lock, self.rt.routines._connect() as db:
+                        r_row = self.rt.routines.get_routine(rid)
+                        tm = dict(r_row.get('trigger_meta') or {})
+                        tm['kind'] = 'file_change'
+                        tm['workspace_root'] = str(Path(ws_raw).resolve())
+                        if body.get('watch_path'):
+                            tm['watch_path'] = str(body['watch_path'])
+                        if body.get('script_path'):
+                            tm['script_path'] = str(body['script_path'])
+                        if body.get('output_path'):
+                            tm['output_path'] = str(body['output_path'])
+                        with db:
+                            db.execute('UPDATE autonomous_routines SET trigger_meta_json=? WHERE routine_id=?', (json.dumps(tm), rid))
+                sim = simulate_routine(self.rt, rid)
+                if body.get('approve_in_workspace'):
+                    with self.rt.routines.lock, self.rt.routines._connect() as db:
+                        with db:
+                            db.execute('UPDATE autonomous_routines SET requires_approval=0 WHERE routine_id=?', (rid,))
+                    self.rt.routines.resume_routine(rid)
+                self.handler._send_json(200, {'routine': self.rt.routines.get_routine(rid), 'simulation': sim, 'compilation_mode': draft.get('compilation_mode')})
+            except Exception as exc:
+                self.handler._send_json(400, {'error': {'code': 'ROUTINE_COMPOSE_ERROR', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/skills/register':
+            try:
+                rec = self.rt.nexus_skills.register_skill(
+                    skill_id=str(body.get('skill_id') or ''),
+                    name=str(body.get('name') or ''),
+                    description=str(body.get('description') or ''),
+                    keywords=list(body.get('keywords') or []),
+                    input_schema=dict(body.get('input_schema') or {'type': 'object'}),
+                    output_schema=dict(body.get('output_schema') or {'type': 'object', 'required': ['subtotal', 'contingency', 'total']}),
+                    script_path=str(body.get('script_path') or ''),
+                    workspace_root=str(body.get('workspace_root') or ''),
+                    provenance=dict(body.get('provenance') or {}),
+                    version=int(body.get('version', 1)),
+                )
+                self.handler._send_json(200, rec)
+            except Exception as exc:
+                self.handler._send_json(400, {'error': {'code': 'SKILL_REGISTER_ERROR', 'message': str(exc)}})
+            return True
+        if path == '/axx-api/agents/v1/skills/promote':
+            try:
+                rec = self.rt.nexus_skills.validate_and_promote(str(body.get('skill_id') or ''), test_input=body.get('test_input'))
+                self.handler._send_json(200, rec)
+            except Exception as exc:
+                self.handler._send_json(400, {'error': {'code': 'SKILL_PROMOTE_ERROR', 'message': str(exc)}})
             return True
 
         self.handler._send_json(404, {'error': {'code': 'NOT_FOUND', 'message': f'Unknown Evolution POST endpoint: {path}'}})

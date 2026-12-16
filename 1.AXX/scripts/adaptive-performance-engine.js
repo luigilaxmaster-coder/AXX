@@ -273,6 +273,17 @@
       return () => listeners.delete(fn);
     }
 
+    function getAmbientBudget() {
+      const profile = evaluate();
+      const scale = profile.name === 'ACTIVE' ? 1.0 : profile.name === 'AMBIENT' ? 0.78 : profile.name === 'IDLE' ? 0.35 : 0.0;
+      return {
+        profile: profile.name,
+        perimeterOpacityMultiplier: scale,
+        avatarFps: getTargetFps(),
+        allowPerimeter: !profile.pauseRender && profile.name !== 'BACKGROUND',
+      };
+    }
+
     function getStatus() {
       const profile = evaluate();
       return {
@@ -305,6 +316,7 @@
       evaluate,
       getProfile: () => evaluate(),
       getTargetFps,
+      getAmbientBudget,
       getPolicy,
       shouldPoll,
       registerInterval,

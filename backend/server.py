@@ -2161,6 +2161,9 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
             identity_store=identity,
             inference_adapter=adapter,
             inference_provider=provider,
+            workshop=workshop,
+            learning=learning,
+            computer_use=computer_use,
         )
         services.append(server.evolution_runtime)
         from backend.agents.syndicate import provision_once
@@ -2169,11 +2172,12 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
         except (ValueError, OSError, sqlite3.Error) as exc:
             print('Syndicate provisioning deferred:', type(exc).__name__, file=sys.stderr)
         server.evolution_runtime.routines.reconcile_on_startup(recover_running=True)
-        server.evolution_runtime.routines.start_scheduler()
+        server.evolution_runtime.routines.start_scheduler(poll_interval_sec=1.0)
         server.evolution_runtime.autopilot.start_resident()
         from backend.mobile.gateway import MobileGateway
         server.mobile = MobileGateway.for_backend(server, state_path, state_dir)
         executor.input_control = server.mobile.control
+        server.evolution_runtime.missions.mobile_control = server.mobile.control
         services.append(server.mobile)
         server.mobile.resume()
         publish_endpoint(state_dir, server)
