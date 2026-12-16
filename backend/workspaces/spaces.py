@@ -13,12 +13,14 @@ import time
 import uuid
 
 from backend.agents.syndicate_catalog import PACKS
-from backend.workspaces.resource_manifest import snapshot, copy_snapshot, remove_created_directory
+from backend.workspaces.resource_manifest import (
+    snapshot, copy_snapshot, remove_created_directory, ensure_free_space,
+)
 
 ACTS = tuple(PACKS)
 TYPES = ('LIGHT', 'BROWSER', 'WINDOW', 'DESKTOP', 'REMOTE')
 STATES = ('READY', 'PAUSED', 'SUSPENDED', 'ARCHIVED')
-MAX_FILE_BYTES = 64 * 1024 * 1024
+MAX_FILE_BYTES = 512 * 1024 * 1024
 PREVIEW_BYTES = 256 * 1024
 
 
@@ -489,6 +491,7 @@ class SpacesService:
                     copy_snapshot(source, output, resource['manifest'])
                     created = True
                 else:
+                    ensure_free_space(root, int(resource.get('size', 0)))
                     with source.open('rb') as inp, output.open('xb') as out:
                         created = True
                         total = 0
@@ -561,6 +564,7 @@ class SpacesService:
                     copy_snapshot(path, output, resource['manifest'])
                     created = True
                 else:
+                    ensure_free_space(root, int(resource.get('size', 0)))
                     with path.open('rb') as inp, output.open('xb') as out:
                         created = True
                         total = 0
