@@ -51,8 +51,11 @@ def validate_operation(operation, parameters):
     if operation not in OPERATIONS or not isinstance(parameters, dict):
         raise ValueError('Operación de escritorio inválida')
     if operation in ('start', 'stop') and parameters: raise ValueError('Parámetros inesperados')
-    if operation == 'launch' and (set(parameters) != {'app'} or parameters['app'] not in ('terminal','message','editor')):
-        raise ValueError('Aplicación no admitida')
+    if operation == 'launch':
+        if (set(parameters) not in ({'app'}, {'app','filename'}) or parameters['app'] not in ('terminal','message','editor')
+                or ('filename' in parameters and (parameters['app'] != 'editor' or not isinstance(parameters['filename'],str)
+                    or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,119}',parameters['filename'])))):
+            raise ValueError('Aplicación o archivo no admitido')
     if operation in ('click','type','key') and (not isinstance(parameters.get('frame_sha256'),str)
             or not re.fullmatch(r'[0-9a-f]{64}',parameters['frame_sha256'])):
         raise ValueError('Se requiere el hash de la vista actual')
@@ -63,7 +66,7 @@ def validate_operation(operation, parameters):
             or not 1 <= len(parameters['text']) <= 2000 or any(ord(c)<32 for c in parameters['text'])):
         raise ValueError('Texto inválido')
     if operation == 'key' and (set(parameters) != {'key','frame_sha256'} or parameters['key'] not in
-            ('Return','Tab','Escape','BackSpace','Up','Down','Left','Right','ctrl+c','ctrl+d','ctrl+a')):
+            ('Return','Tab','Escape','BackSpace','Up','Down','Left','Right','ctrl+c','ctrl+d','ctrl+a','ctrl+s','ctrl+l')):
         raise ValueError('Tecla inválida')
     if operation == 'transfer' and (set(parameters) != {'resource_id','sha256'}
             or not isinstance(parameters['resource_id'],str) or not re.fullmatch(r'[0-9a-f]{32}',parameters['resource_id'])

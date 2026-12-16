@@ -45,6 +45,32 @@ def png_frame(path):
         return struct.pack('>I', len(value)) + tag + value + struct.pack('>I', zlib.crc32(tag+value)&0xffffffff)
     return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width,height,8,2,0,0,0)) + chunk(b'IDAT',zlib.compress(b''.join(rows),3)) + chunk(b'IEND',b'')
 
+def frame_pixels(png):
+    # png_frame emits RGB8, non-interlaced rows with filter 0.
+    pos, compressed = 8, bytearray()
+    while pos < len(png):
+        size = struct.unpack_from('>I', png, pos)[0]; tag = png[pos+4:pos+8]
+        if tag == b'IDAT': compressed.extend(png[pos+8:pos+8+size])
+        pos += size + 12
+    raw = zlib.decompress(compressed)
+    stride = 1024*3 + 1
+    if len(raw) != stride*768 or any(raw[y*stride] for y in range(768)): raise ValueError('Invalid frame')
+    return raw, stride
+
+def caret_only(before, after, point=None):
+    a, stride = frame_pixels(before); b, _ = frame_pixels(after)
+    changed = []
+    for y in range(768):
+        start = y*stride + 1
+        if a[start:start+3072] == b[start:start+3072]: continue
+        for x in range(1024):
+            i = start+x*3
+            if a[i:i+3] != b[i:i+3]:
+                if point and abs(x-point[0]) <= 12 and abs(y-point[1]) <= 12: return False
+                changed.append((x,y))
+                if len(changed)>128: return False
+    return bool(changed) and max(x for x,y in changed)-min(x for x,y in changed)<=3 and max(y for x,y in changed)-min(y for x,y in changed)<=32
+
 def serve():
     import signal
     def terminate(signum, frame): raise SystemExit(1)
@@ -72,6 +98,9 @@ def serve():
             f'lowerdir=/usr/bin,upperdir={directory}/upper,workdir={directory}/work','/usr/bin'], check=True)
         pathlib.Path('/usr/bin/xkbcomp').symlink_to(root / 'usr/bin/xkbcomp')
     processes = []
+    frames = {}
+    def active_window():
+        return run(['xprop','-root','_NET_ACTIVE_WINDOW']).strip()
     expires = time.monotonic() + json.loads((directory/'session.json').read_text())['ttl_seconds']
     log = (directory / 'session.log').open('ab', buffering=0)
     def launch(args):
@@ -85,7 +114,8 @@ def serve():
         for wid in re.findall(r'0x[0-9a-fA-F]+', clients)[:20]:
             try:
                 title = run(['xdotool','getwindowname',wid]).strip()[:300]
-                if title: result.append({'id':wid,'title':title})
+                pid = run(['xdotool','getwindowpid',wid]).strip()
+                if title: result.append({'id':wid,'title':title,'pid':int(pid) if pid.isdigit() else None})
             except (subprocess.SubprocessError, OSError):
                 continue
         return result
@@ -127,24 +157,40 @@ def serve():
                         msg=json.loads(raw); action=msg.get('action')
                         if server.poll() is not None: raise RuntimeError('Xvfb stopped')
                         if action in ('click','type','key'):
-                            actual=hashlib.sha256(png_frame(directory/'Xvfb_screen0')).hexdigest()
-                            if msg.get('frame_sha256') != actual: raise ValueError('Desktop view changed; refresh before input')
+                            current = png_frame(directory/'Xvfb_screen0'); actual=hashlib.sha256(current).hexdigest()
+                            requested = msg.get('frame_sha256')
+                            if requested != actual:
+                                old = frames.get(requested)
+                                point = (msg.get('x'),msg.get('y')) if action == 'click' else None
+                                if (not old or time.monotonic()-old[2]>120 or old[1]!=active_window()
+                                        or not caret_only(old[0],current,point)):
+                                    raise ValueError('Desktop view changed; refresh before input')
                         if action == 'status': result={'running':True,'width':1024,'height':768,'windows':windows(),
                             'window_tree':run(['xwininfo','-root','-tree'])[-12000:],
                             'pointer':run(['xdotool','getmouselocation','--shell'])[:500]}
-                        elif action == 'preview': result={'png_base64':base64.b64encode(png_frame(directory/'Xvfb_screen0')).decode()}
+                        elif action == 'preview':
+                            frame = png_frame(directory/'Xvfb_screen0'); digest=hashlib.sha256(frame).hexdigest()
+                            frames[digest] = (frame,active_window(),time.monotonic())
+                            while len(frames)>32: frames.pop(next(iter(frames)))
+                            result={'png_base64':base64.b64encode(frame).decode()}
                         elif action == 'launch':
                             app=msg.get('app')
                             if app == 'terminal': p=launch(['xterm','-title','AXX Space Terminal'])
                             elif app == 'message': p=launch(['xmessage','-title','AXX Space Message','-buttons','OK:0','-default','OK','AXX Space ready'])
-                            elif app == 'editor': p=launch(['mousepad','--disable-server'])
+                            elif app == 'editor':
+                                filename = msg.get('filename')
+                                if filename is not None and (not isinstance(filename,str) or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,119}',filename)):
+                                    raise ValueError('Invalid editor filename')
+                                target = directory/'workspace'/filename if filename else None
+                                if target and target.is_symlink(): raise ValueError('Invalid editor target')
+                                p=launch(['mousepad','--disable-server'] + ([str(target)] if target else []))
                             else: raise ValueError('Unsupported application')
                             time.sleep(.4)
                             if p.poll() is not None: raise RuntimeError('Application exited')
                             title = {'terminal':'AXX Space Terminal','message':'AXX Space Message','editor':'Mousepad'}[app]
                             found = []
                             for _ in range(20):
-                                found = [w for w in windows() if title in w['title']]
+                                found = [w for w in windows() if title in w['title'] and w.get('pid') == p.pid]
                                 if found or p.poll() is not None: break
                                 time.sleep(.1)
                             if not found: raise RuntimeError('Window not observed')
@@ -161,7 +207,7 @@ def serve():
                             run(['xdotool','type','--clearmodifiers','--',text]); result={'state':'uncertain','dispatched':True}
                         elif action == 'key':
                             key=msg.get('key')
-                            if key not in ('Return','Tab','Escape','BackSpace','Up','Down','Left','Right','ctrl+c','ctrl+d','ctrl+a'): raise ValueError('Invalid key')
+                            if key not in ('Return','Tab','Escape','BackSpace','Up','Down','Left','Right','ctrl+c','ctrl+d','ctrl+a','ctrl+s','ctrl+l'): raise ValueError('Invalid key')
                             run(['xdotool','key','--clearmodifiers',key]); result={'state':'uncertain','dispatched':True}
                         elif action == 'transfer':
                             rid, name, digest = msg.get('resource_id'), msg.get('filename'), msg.get('sha256')

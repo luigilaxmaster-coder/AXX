@@ -278,7 +278,7 @@
             });
             const text = el('input', '', 'notch-field'); text.placeholder = 'Texto para el escritorio';
             const key = el('select', '', 'notch-field'); key.setAttribute('aria-label', 'Tecla del escritorio');
-            for (const value of ['Return','Tab','Escape','BackSpace','Up','Down','Left','Right','ctrl+c','ctrl+d','ctrl+a']) {
+            for (const value of ['Return','Tab','Escape','BackSpace','Up','Down','Left','Right','ctrl+c','ctrl+d','ctrl+a','ctrl+s','ctrl+l']) {
               const option = el('option', value); option.value = value; key.append(option);
             }
             section.append(img, text, button('Escribir texto', () => {

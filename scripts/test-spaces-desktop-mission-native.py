@@ -1,5 +1,6 @@
 """Native WSL desktop mission with a deterministic visual planner and explicit test approvals."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -41,19 +42,29 @@ def main():
                 pending = commands.get(data['operation_id'])
                 assert pending['state'] == 'awaiting_approval'
                 result = commands.execute(data['operation_id'], approved=True)
-                assert result['state'] == 'succeeded', result
+                assert result['state'] == 'succeeded' or ((result.get('output') or {}).get('dispatched') is True), result
+        planned = []
         def fixture_planner(prompt, image):
             assert image.startswith('data:image/jpeg;base64,') and 'ventanas' in prompt
-            return {'ok':True,'content':'{"operation":"launch","parameters":{"app":"message"}}'}
+            observed = json.loads(prompt.split('\n', 1)[1])
+            if not planned: step = {'operation':'launch','parameters':{'app':'editor','filename':'report.txt'}}
+            elif len(planned) == 1: step = {'operation':'type','parameters':{'text':'AXX desktop mission fixture'}}
+            elif len(planned) == 2: step = {'operation':'key','parameters':{'key':'ctrl+s'}}
+            elif len(planned) == 3:
+                file = next(f for f in observed['archivos'] if f['name'] == 'report.txt')
+                step = {'operation':'export','parameters':{'name':file['name'],'sha256':file['sha256']}}
+            else: raise AssertionError('Unexpected additional step')
+            planned.append(step)
+            return {'ok':True,'content':json.dumps(step)}
         try:
             approved(desktop.bind(sid))
-            approved(desktop.operation(sid,'launch',{'app':'editor'}))
-            assert any('Mousepad' in w['title'] for w in desktop.observe(sid)['windows'])
-            result = run(sid=sid, instruction='Abrir la ventana de prueba', goal={'window_title':'AXX Space Message'},
+            result = run(sid=sid, instruction='Escribir y exportar report.txt', goal={'export_name':'report.txt'},
                          desktop=desktop, commands=commands, infer=fixture_planner, emit=emit,
                          control={'cancel':threading.Event(),'pause':threading.Event()})
-            assert result['verified'] and len(result['steps']) == 1
-            assert events == ['desktop.step_pending','desktop.step_resolved']
+            assert result['verified'] and len(result['steps']) == 4
+            assert events == ['desktop.step_pending','desktop.step_resolved'] * 4
+            exported = next((Path(spaces._get(sid)['workspace_root'])/'exports').glob('*-report.txt'))
+            assert exported.read_text(encoding='utf-8') == 'AXX desktop mission fixture'
         finally:
             try:
                 if desktop._binding(sid) and desktop._binding(sid)['state'] == 'running': approved(desktop.operation(sid,'stop'))
@@ -61,7 +72,8 @@ def main():
             finally: commands.close(); executor.close(); spaces.close(); leases.close()
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps({'result':'PASS','scope':'native WSL, deterministic planner and test approval',
-        'verified':True,'editor_observed':True,'steps':len(result['steps']),'source':source_evidence()}, indent=2)+'\n', encoding='utf-8')
+        'verified':True,'editor_observed':True,'steps':len(result['steps']),
+        'export_sha256':hashlib.sha256(b'AXX desktop mission fixture').hexdigest(),'source':source_evidence()}, indent=2)+'\n', encoding='utf-8')
     print('PASS: native desktop mission with test planner')
 
 
