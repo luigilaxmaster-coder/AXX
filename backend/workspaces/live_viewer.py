@@ -279,6 +279,20 @@ class LiveViewerService:
             self.sessions.clear()
             self.by_space.clear()
 
+    def agent_control_allowed(self, sid):
+        with self.lock:
+            active = self.by_space.get(sid)
+            session = self.sessions.get(active) if active else None
+            return not (session and session['state'] == 'human')
+
+    def current_frame_sha(self, sid):
+        with self.lock:
+            active = self.by_space.get(sid)
+            session = self.sessions.get(active) if active else None
+            if not session or session['state'] != 'human':
+                return None
+            return (session.get('last_frame') or {}).get('frame_sha256')
+
     def status(self, sid=None):
         with self.lock:
             if sid is None:

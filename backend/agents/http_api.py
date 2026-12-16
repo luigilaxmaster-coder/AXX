@@ -264,6 +264,7 @@ class EvolutionHttpRuntime:
             self.action_executor.runtime_services['spaces_interaction_router'] = self.router
         from backend.workspaces.live_viewer import LiveViewerService
         self.viewers = LiveViewerService(self.spaces, self.space_desktops, self.space_browsers)
+        self.spaces.viewers = self.viewers
         omnis_db = self.base_dir / 'omnis_cognitive.db'
         self.remote = RemoteWorkerContinuityService(omnis_db)
         self.space_desktops.remote_authority = self.remote

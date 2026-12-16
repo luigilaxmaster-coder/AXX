@@ -146,6 +146,31 @@ def test_large_transfer_uses_verified_blocks(tmp_path, monkeypatch):
     spaces.close(); leases.close()
 
 
+def test_human_takeover_blocks_agent_desktop_actions_at_dispatch(tmp_path, monkeypatch):
+    spaces, leases, desktop, sid = _desktop_fixture(tmp_path)
+    monkeypatch.setattr(desktop, 'dispatch',
+                        lambda config, op, session, params=None:
+                        {'running': True, 'state': 'confirmed'} if op == 'start' else {'state': 'stopped', 'stopped': True})
+    desktop.execute(desktop.bind(sid))
+    pending_inputs = desktop.operation(sid, 'launch', {'app': 'message'})
+    spaces.viewers = type('V', (), {
+        'agent_control_allowed': lambda self, space_id: False,
+        'current_frame_sha': lambda self, space_id: 'a' * 64,
+    })()
+    with pytest.raises(PermissionError, match='HUMAN_TAKEOVER_ACTIVE'):
+        desktop.operation(sid, 'launch', {'app': 'message'})
+    with pytest.raises(PermissionError, match='HUMAN_TAKEOVER_ACTIVE'):
+        desktop.execute(pending_inputs)
+    allowed = desktop.operation(sid, 'click', {'x': 5, 'y': 6, 'frame_sha256': 'a' * 64})
+    assert allowed['parameters']['frame_sha256'] == 'a' * 64
+    with pytest.raises(PermissionError, match='HUMAN_TAKEOVER_ACTIVE'):
+        desktop.operation(sid, 'click', {'x': 5, 'y': 6, 'frame_sha256': 'b' * 64})
+    spaces.viewers = None
+    desktop.execute(desktop.operation(sid, 'stop'))
+    desktop.release(sid)
+    spaces.close(); leases.close()
+
+
 def test_large_export_uses_verified_blocks(tmp_path, monkeypatch):
     spaces, leases, desktop, sid = _desktop_fixture(tmp_path)
     payload = bytes(range(256)) * (9 * 4096)  # 9 MiB

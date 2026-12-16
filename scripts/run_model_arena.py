@@ -1,4 +1,5 @@
-"""Compact, equivalent Model Arena for AXX + Dive integrations.
+"""MODEL_CONNECTIVITY_SMOKE: compact connectivity smoke suite for AXX + Dive integrations.
+(Kept intact for historical comparison; hard capability evaluation is MODEL_ARENA_V2.)
 
 --catalog-only performs read-only model discovery (no model inference).
 Full runs issue bounded JSON-only chat completions against the configured
@@ -272,6 +273,7 @@ def main(argv=None):
         })
     report = {
         'schema': 'axx-model-arena-v1',
+        'suite': 'MODEL_CONNECTIVITY_SMOKE',
         'profile': profile,
         'blocked_profiles': blocked,
         'catalog_count': len(catalog),
