@@ -33,6 +33,7 @@ def test_browser_space_preview_and_lease(tmp_path):
         assert commands.execute(pending['operation_id'], approved=True)['state'] == 'succeeded'
         image = base64.b64decode(bindings.preview(sid), validate=True)
         assert image.startswith(bytes.fromhex('ffd8')) and len(image) > 100
+        assert bindings.observe(sid)['state'] == 'observed'
         with pytest.raises(ValueError):
             bindings.release(sid)
         with pytest.raises(ValueError):

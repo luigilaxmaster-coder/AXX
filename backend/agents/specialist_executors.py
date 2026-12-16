@@ -28,6 +28,10 @@ _INJECTION_RE = re.compile(
 )
 
 
+def _model_provenance(result):
+    return 'autonomous_ax_connect' if result.get('provider') == 'axx-connect' else 'autonomous_cloud'
+
+
 def _strip_fences(raw: str, lang: str = '') -> str:
     txt = str(raw or '').strip()
     fence = f'```{lang}' if lang else '```'
@@ -280,6 +284,7 @@ def execute_forge_csv_analyzer(
     sb = run_sandboxed_python(test_file, workspace_root=ws, timeout_sec=15.0)
     repair = 0
     used_model = r1['model']
+    used_provenance = _model_provenance(r1)
     if not sb['ok']:
         repair = 1
         r2 = engine._route_inference(
@@ -293,6 +298,7 @@ def execute_forge_csv_analyzer(
             code = _strip_fences(r2['content'], 'python')
             app_file.write_text(code + '\n', encoding='utf-8')
             used_model = r2['model']
+            used_provenance = _model_provenance(r2)
             sb = run_sandboxed_python(test_file, workspace_root=ws, timeout_sec=15.0)
     if not sb['ok']:
         return {'ok': False, 'provenance': 'failed', 'error': sb.get('stderr')}
@@ -339,11 +345,11 @@ def execute_forge_csv_analyzer(
         'report_summary': report_data, 'code_project_id': code_project_id,
         'code_studio_project_id': code_project_id,
         'auto_learned_skill': learned_skill['skill_id'] if learned_skill else None,
-        'provenance': 'autonomous_cloud', 'model': used_model, 'repair_attempts': repair,
+        'provenance': used_provenance, 'model': used_model, 'repair_attempts': repair,
         'sandbox_controls': sb['sandbox_controls'],
     }
     return {
-        'ok': True, 'provenance': 'autonomous_cloud', 'artifact': art,
+        'ok': True, 'provenance': used_provenance, 'artifact': art,
         'handoff': build_structured_handoff(act='FORGE', objective=goal, status='completed',
                                             result=f'csv_analyzer.py verified (auto_skill={art["auto_learned_skill"]})',
                                             evidence='sandbox_unittest_ok', artifact_ref=str(app_file)),
@@ -408,6 +414,7 @@ def execute_prism_universal(
         chosen = {**prev_spec, 'task_id': task_id, 'parts': parts}
         validate_geometry_task(chosen)
         used_model = r_ed['model']
+        used_provenance = _model_provenance(r_ed)
     else:
         modified_ids = []
         is_furniture = any(k in low for k in ('mobiliario', 'mueble', 'gaveta', 'montante', 'puerta', 'herraje', 'estanter', 'escritorio', 'credenza'))
@@ -446,6 +453,7 @@ def execute_prism_universal(
         chosen = None
         cand = {}
         used_model = r1['model']
+        used_provenance = _model_provenance(r1)
         try:
             cand = _extract_json_object(r1['content'])
             cand['task_id'] = task_id
@@ -491,6 +499,7 @@ def execute_prism_universal(
                     if len(cand2.get('parts') or []) >= min_parts:
                         chosen = cand2
                         used_model = r2['model']
+                        used_provenance = _model_provenance(r2)
                 except (ValueError, KeyError, TypeError):
                     chosen = None
         if chosen is None:
@@ -542,10 +551,10 @@ def execute_prism_universal(
         'congruent': ok, 'solid_count': cad_res['congruence'].get('solid_count'),
         'distinct_materials': sorted(materials_set), 'partial_edit': is_partial_edit,
         'partial_edit_only_modified': modified_ids,
-        'blender_verification': blender_info, 'provenance': 'autonomous_cloud', 'model': used_model,
+        'blender_verification': blender_info, 'provenance': used_provenance, 'model': used_model,
     }
     return {
-        'ok': ok, 'provenance': 'autonomous_cloud' if ok else 'failed', 'artifact': art,
+        'ok': ok, 'provenance': used_provenance if ok else 'failed', 'artifact': art,
         'handoff': build_structured_handoff(act='PRISM', objective=goal, status='completed' if ok else 'failed',
                                             result=f'{art["solid_count"]} solids, {len(materials_set)} materials, congruent={ok}',
                                             evidence='STEP+GLB+BOM verified', artifact_ref=cad_res['step_path']),
@@ -654,7 +663,7 @@ def execute_ledger_universal(
         if r_ld.get('ok'):
             narrative = r_ld['content']
             used_model = r_ld['model']
-            prov_tag = 'autonomous_cloud'
+            prov_tag = _model_provenance(r_ld)
 
     (artifacts_dir / 'budget_analysis.md').write_text(
         f'# LEDGER Financial Report\n\n- Subtotal: {currency} {subtotal:,.2f}\n- Descuento: {currency} {global_discount:,.2f}\n'
@@ -743,10 +752,11 @@ def execute_chronos_personal(
     plan_file.write_text(json.dumps(plan_doc, indent=2, ensure_ascii=False), encoding='utf-8')
     if decisions and engine.registry is not None:
         try:
-            engine.registry.save_private_memory('syndicate-chronos', content=' | '.join(decisions[:4]), source_ref=f'mission:{mission_id}', expected_revision=0)
+            engine.registry.save_private_memory('syndicate-chronos', content=' | '.join(decisions[:4]), source_ref=f'mission:{mission_id}', expected_revision=0,
+                memory_scope=engine.memory_scope_for_mission(mission_id))
         except Exception:
             pass
-    art = {'path': str(plan_file), 'task_count': len(raw_tasks), 'decisions_saved': len(decisions), 'provenance': 'autonomous_cloud' if r_ch.get('ok') else 'deterministic_tool', 'model': r_ch.get('model')}
+    art = {'path': str(plan_file), 'task_count': len(raw_tasks), 'decisions_saved': len(decisions), 'provenance': _model_provenance(r_ch) if r_ch.get('ok') else 'deterministic_tool', 'model': r_ch.get('model')}
     return {
         'ok': True, 'provenance': art['provenance'], 'artifact': art,
         'handoff': build_structured_handoff(act='CHRONOS', objective=goal, status='completed',
@@ -930,9 +940,9 @@ def execute_muse_creative(
         f'<p>{_html.escape(str(kit.get("ad_copy", "")))}</p>{slides_html}</body></html>',
         encoding='utf-8',
     )
-    art = {'brand_kit_path': str(brand_json), 'svg_path': str(svg_path), 'presentation_path': str(deck_path), 'html_path': str(deck_path), 'model': r_mu['model'], 'provenance': 'autonomous_cloud'}
+    art = {'brand_kit_path': str(brand_json), 'svg_path': str(svg_path), 'presentation_path': str(deck_path), 'html_path': str(deck_path), 'model': r_mu['model'], 'provenance': _model_provenance(r_mu)}
     return {
-        'ok': True, 'provenance': 'autonomous_cloud', 'artifact': art,
+        'ok': True, 'provenance': art['provenance'], 'artifact': art,
         'handoff': build_structured_handoff(act='MUSE', objective=goal, status='completed',
                                             result=f'Created {kit.get("brand_name")} kit + SVG + HTML deck',
                                             evidence='brand_kit.json+SVG+HTML verified', artifact_ref=str(deck_path)),

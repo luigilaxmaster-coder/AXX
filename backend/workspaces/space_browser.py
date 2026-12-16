@@ -1,5 +1,6 @@
 """Bind isolated browser profiles to Spaces. Effects still require CommandService approval."""
 import json
+import threading
 import uuid
 
 from backend.workspaces.leases import StaleFencingTokenError
@@ -83,6 +84,16 @@ class SpaceBrowserBindings:
                 raise ValueError('Browser is not provisioned')
             self._verify(binding)
             return self.browsers.preview(binding['session_id'], binding['owner_run_id'], binding['fencing_token'])
+
+    def observe(self, sid):
+        """Read a leased browser page for an explicitly requested mission handoff."""
+        with self.spaces.lock:
+            self._space(sid)
+            binding = self._binding(sid)
+            if not binding:
+                raise ValueError('Browser is not provisioned')
+            self._verify(binding)
+            return self.browsers._run_admitted(self.inputs(binding, 'observe'), threading.Event())
 
     def release(self, sid):
         with self.spaces.lock:

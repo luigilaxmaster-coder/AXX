@@ -50,7 +50,7 @@ from .specialist_executors import (
     execute_scout_research,
     full_axx_process_tree_snapshot,
 )
-from .syndicate import authorize_operational_syndicate, verified_summary
+from .syndicate import agent_id as syndicate_agent_id, authorize_operational_syndicate, verified_summary
 from .syndicate_catalog import PACKS
 
 _PRICING_PER_1K = {
@@ -552,6 +552,16 @@ class AutonomousMissionEngine:
         # Check if the Act profile itself is explicitly bound to axx-connect
         policy = self._space_policies.get(mission_id)
         eff_pref = policy['provider'] if policy else provider_preference
+        if policy and self.registry is not None:
+            query = next((str(m.get('content') or '')[:500] for m in reversed(messages)
+                          if m.get('role') == 'user' and m.get('content')), '')
+            if query:
+                memories = self.registry.search_private_memory(syndicate_agent_id(act_id), query,
+                    limit=3, memory_scope=policy['memory_scope'])
+                if memories:
+                    messages = [*messages, {'role': 'user', 'content':
+                        'Datos de memoria del Space, sujetos a verificación: ' +
+                        json.dumps([m['content'][:120] for m in memories], ensure_ascii=False)}]
         eff_model = primary_model
         if eff_pref is None and self.registry is not None:
             try:
@@ -591,6 +601,10 @@ class AutonomousMissionEngine:
             ckey = self._prompt_cache.make_key(mission_id, f'{act_id}:{primary_model}', messages)
             self._prompt_cache.put(ckey, res)
         return res
+
+    def memory_scope_for_mission(self, mission_id):
+        policy = self._space_policies.get(mission_id)
+        return policy['memory_scope'] if policy else 'agent'
 
     def pause_mission(self, mission_id: str) -> dict[str, Any]:
         ctrl = self._mission_controls.get(mission_id)
@@ -919,7 +933,7 @@ class AutonomousMissionEngine:
                         n['act'] == space_context['owner_act_id'] for n in nodes):
                     raise ValueError('TaskGraph contains an unauthorized Act or omits the Space owner')
             team = {'team_name': str(plan_obj.get('team_name') or 'SYNDICATE Team'), 'selected_acts': list(dict.fromkeys(str(n.get('act', '')).upper() for n in nodes if n.get('act'))), 'rationale': str(plan_obj.get('rationale') or ''), 'model': p_res.get('model'), 'plan_cached': bool(p_res.get('cached'))}
-            task_graph = {'nodes': nodes, 'generated_by': 'ATLAS',
+            task_graph = {'nodes': nodes, 'generated_by': 'space_assignment' if p_res.get('direct') else 'ATLAS',
                           'provenance': 'assigned_act' if p_res.get('direct') else 'autonomous_cloud'}
             (artifacts_dir / 'project_plan.json').write_text(json.dumps({'team': team, 'task_graph': task_graph}, indent=2, ensure_ascii=False), encoding='utf-8')
             self._log_event(mission_id=mission_id, trace_id=trace_id, act_id='ATLAS', event_type='task_graph.generated', model_id=p_res.get('model'), provider=provider_preference or 'ollama_cloud', provenance='assigned_act' if p_res.get('direct') else 'autonomous_cloud', verification_status='CONFIRMED', details={'node_count': len(nodes), 'selected_acts': team['selected_acts'], 'plan_cached': bool(p_res.get('cached')), 'space_id': (space_context or {}).get('space_id')})
@@ -1214,7 +1228,9 @@ class AutonomousMissionEngine:
         )
         fname = f'{act.lower()}_output.md'
         (artifacts_dir / fname).write_text(f'# {act}\n\n' + (r.get('content') or '') + '\n', encoding='utf-8')
-        return {'ok': bool(r.get('ok')), 'provenance': 'autonomous_cloud' if r.get('ok') else 'failed', 'artifact': {'path': str(artifacts_dir / fname), 'model': r.get('model'), 'provenance': 'autonomous_cloud' if r.get('ok') else 'failed'}}
+        provenance = ('autonomous_ax_connect' if r.get('provider') == 'axx-connect' else 'autonomous_cloud') if r.get('ok') else 'failed'
+        return {'ok': bool(r.get('ok')), 'provenance': provenance,
+                'artifact': {'path': str(artifacts_dir / fname), 'model': r.get('model'), 'provenance': provenance}}
 
     def _run_operator_mission(self, mission_id, trace_id, instruction, ws, artifacts_dir, target_window, budget_state) -> dict[str, Any]:
         hwnd = int(target_window['window_id'])

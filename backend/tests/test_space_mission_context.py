@@ -55,6 +55,7 @@ def test_spaces_dispatch_provider_and_scope(tmp_path):
         assert missions.kwargs['space_context']['owner_act_id'] == space['owner_act_id']
         assert missions.kwargs['space_context']['provider'] == 'ollama_cloud'
         assert missions.kwargs['enforce_reserve'] is True
+        assert missions.kwargs['auto_learn'] is False
     finally:
         spaces.close()
         leases.close()
@@ -76,6 +77,16 @@ def test_space_grants_do_not_replace_other_spaces(tmp_path):
             assert any(ref.startswith('space-' + sid) for ref in refs)
             assert str(tmp_path / sid) in profile['workspace']['allowed_roots']
         assert not any(g['grant_id'].startswith('space-') for g in registry.list_permissions('syndicate-scout'))
+        scope_a, scope_b = 'space:' + 'a' * 32, 'space:' + 'b' * 32
+        memory = registry.save_private_memory('syndicate-forge', content='Project alpha uses pytest',
+                                              memory_scope=scope_a)
+        assert registry.search_private_memory('syndicate-forge', 'alpha', memory_scope=scope_a)
+        assert not registry.search_private_memory('syndicate-forge', 'alpha', memory_scope=scope_b)
+        assert not registry.list_private_memories('syndicate-forge')
+        from backend.agents.registry import StaleAgentRevisionError
+        with pytest.raises(StaleAgentRevisionError):
+            registry.forget_private_memory('syndicate-forge', memory['memory_id'],
+                                           expected_revision=1, memory_scope=scope_b)
     finally:
         registry.close()
 
@@ -105,3 +116,38 @@ def test_parallel_spaces_share_cloud_health_probe(tmp_path):
         assert adapter.calls == 1
     finally:
         engine.close()
+
+
+def test_browser_context_requires_opt_in_and_is_idempotent(tmp_path):
+    leases = ResourceLeaseManager(tmp_path / 'state.db')
+    spaces = SpacesService(tmp_path / 'state.db', tmp_path / 'spaces', leases)
+    class Missions:
+        calls = []
+        def start_mission(self, **kwargs):
+            self.calls.append(kwargs)
+            return {'mission_id': 'mission-' + str(len(self.calls))}
+        def get_mission(self, mission_id):
+            return {'status': 'running', 'events': []}
+    class Browser:
+        calls = 0
+        def observe(self, sid):
+            self.calls += 1
+            return {'state': 'observed', 'text': 'Public document'}
+    missions, browser = Missions(), Browser()
+    spaces.bind_missions(missions)
+    spaces.browser_bindings = browser
+    try:
+        space = spaces.create({'owner_act_id': 'SCOUT', 'space_type': 'BROWSER'})
+        body = {'instruction': 'Review source', 'revision': space['revision'], 'include_browser_context': True}
+        first = spaces.run(space['space_id'], body)
+        assert spaces.run(space['space_id'], body)['mission'] == first['mission']
+        root = __import__('pathlib').Path(space['workspace_root'])
+        assert next((root / 'sources').glob('browser-*.txt')).read_text(encoding='utf-8').endswith('Public document')
+        assert browser.calls == len(missions.calls) == 1
+        assert 'sources/browser-' in missions.calls[0]['instruction']
+        light = spaces.create({'owner_act_id': 'FORGE'})
+        spaces.run(light['space_id'], {'instruction': 'Run tests', 'revision': light['revision']})
+        assert browser.calls == 1
+    finally:
+        spaces.close()
+        leases.close()

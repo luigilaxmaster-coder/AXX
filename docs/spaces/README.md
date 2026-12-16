@@ -9,6 +9,19 @@
 - El navegador aislado usa Playwright y arrendamientos. Su disponibilidad depende de la instalación de Chromium y de Playwright. La restricción de origen HTTP no constituye un aislamiento de red a nivel de sistema operativo.
 - Los Browser Spaces conservan un perfil dedicado. El portal permite iniciar, abrir una URL HTTPS pública, detener y ver capturas periódicas del navegador con arrendamiento vigente. Las operaciones de control requieren aprobación. Cerrar la vista detiene las capturas y conserva el navegador. La sesión se libera al detenerla o al cerrar AXX. Si vence el arrendamiento, se puede liberar desde el portal. Las capturas se mantienen en memoria y no se guardan como evidencia.
 - La vista se verificó con Chromium en una prueba controlada. La instalación de Chromium, su disponibilidad en el paquete Windows y la aceptación visual nativa requieren verificación independiente.
+- Las misiones respetan el Act responsable y los miembros seleccionados. El proveedor predeterminado es Ollama Cloud. AX Connect requiere selección explícita y mantiene la reserva mínima del 30%. La memoria privada del Act se consulta por ámbito de Space.
+- En un Browser Space se puede autorizar guardar el texto visible en `sources/` y compartirlo con el proveedor de la misión. El portal lo solicita mediante una casilla desactivada por defecto. El recibo registra el hash del texto.
+
+## Aceptación de misiones con nube
+
+El script utiliza un perfil Ollama Cloud existente y un directorio nuevo. Ejecuta FORGE, PRISM y SCOUT mediante el motor de misiones y limita cada misión a cuatro llamadas. No inicia AX Connect. Para repetir únicamente una prueba fallida, utilice `--acts SCOUT` o el Act correspondiente. La verificación de artefactos no repite inferencias.
+
+```powershell
+python scripts/run-spaces-cloud-acceptance.py --config <providers.json> --provider-name <perfil> --sources <fuentes-publicas> --output <directorio-nuevo>
+python scripts/verify-spaces-cloud-artifacts.py <directorio-nuevo>/cloud_missions.json --output <directorio-nuevo>/artifact-verification.json
+```
+
+Los resultados corresponden al runtime de fuente. La aceptación del binario instalado, las grabaciones y la calidad semántica requieren comprobaciones adicionales.
 - Cua admite invocación semántica en una ventana identificada y arrendada. La aprobación pasa por CommandService y ActionExecutor. No hay sustitución automática por entrada física.
 
 ## Cua Driver externo

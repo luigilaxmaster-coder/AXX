@@ -16,6 +16,7 @@
   let expanded = false, selected = '', instruction = '', message = '', spaces = null;
   let profiles = [], detail = null, host, items = [], busy = false, creating = false, name = '';
   let previewSpace = '', previewImage = '';
+  let shareBrowser = false, missionProvider = 'ollama_cloud';
   async function browserCommand(inputs) {
     if (!window.confirm('Autorizar esta operación del navegador aislado\n' + JSON.stringify(inputs, null, 2))) return false;
     const pending = await api('POST', '/axx-api/commands/prepare', {
@@ -76,7 +77,9 @@
         const opt = el('option', s.display_name + ' · ' + s.lifecycle_state);
         opt.value = s.space_id; opt.selected = s.space_id === selected; select.append(opt);
       }
-      select.addEventListener('change', () => { selected = select.value; detail = null; previewSpace = previewImage = ''; redraw(); });
+      select.addEventListener('change', () => {
+        selected = select.value; detail = null; previewSpace = previewImage = ''; shareBrowser = false; redraw();
+      });
       const current = spaces.find(s => s.space_id === selected);
       const row = el('div', '', 'axx-space-heading');
       const face = current && portrait(current.owner_act_id);
@@ -92,6 +95,8 @@
       for (const [id, label] of [['ollama_cloud', 'Ollama Cloud'], ['axx-connect', 'AX Connect · reserva del 30%']]) {
         const opt = el('option', label); opt.value = id; provider.append(opt);
       }
+      provider.value = missionProvider;
+      provider.addEventListener('change', () => { missionProvider = provider.value; });
       section.append(provider);
       const files = items.filter(i => i.path);
       const resourceSelect = el('select', '', 'notch-field');
@@ -102,7 +107,7 @@
       section.append(resourceSelect);
       const start = button('Iniciar misión', () => {
         const resource = files[Number(resourceSelect.value) - 1];
-        const selectedProvider = provider.value;
+        const selectedProvider = provider.value, includeBrowser = shareBrowser && current?.space_type === 'BROWSER';
         void perform(async () => {
           if (!current || !instruction.trim()) throw Error('Selecciona un espacio y escribe un objetivo.');
           let revision = current.revision, copy = '';
@@ -114,9 +119,11 @@
             if (!prepared.resource.prepared) throw Error('No se confirmó la copia.');
           }
           const goal = instruction.trim() + (copy ? '\nRecurso autorizado: ' + copy : '');
-          const result = await api('POST', base + '/' + selected + '/run', {instruction: goal, revision, provider: selectedProvider});
+          const result = await api('POST', base + '/' + selected + '/run', {
+            instruction: goal, revision, provider: selectedProvider, include_browser_context: includeBrowser
+          });
           if (!result.mission?.mission_id) throw Error('No se confirmó la misión.');
-          message = 'Misión · ' + result.mission.mission_id; instruction = '';
+          message = 'Misión · ' + result.mission.mission_id; instruction = ''; shareBrowser = false;
           await load();
         });
       });
@@ -124,6 +131,11 @@
       if (current) {
         if (current.space_type === 'BROWSER') {
           const sid = current.space_id;
+          const shareLabel = el('label', '', 'notch-muted');
+          const share = el('input'); share.type = 'checkbox'; share.checked = shareBrowser;
+          share.addEventListener('change', () => { shareBrowser = share.checked; });
+          shareLabel.append(share, document.createTextNode(' Guardar y compartir texto visible del navegador con el proveedor de la misión'));
+          section.append(shareLabel);
           const browserApi = (action, body = {}) => api('POST', base + '/' + sid + '/' + action, body);
           section.append(button('Iniciar navegador', () => void perform(async () => {
             const result = await browserApi('browser-bind');

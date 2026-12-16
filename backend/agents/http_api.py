@@ -239,6 +239,7 @@ class EvolutionHttpRuntime:
         self.browsers = BrowserSessionManager(self.leases, profiles_root=self.base_dir / 'browser_profiles')
         from backend.workspaces.space_browser import SpaceBrowserBindings
         self.space_browsers = SpaceBrowserBindings(self.spaces, self.browsers, self.leases)
+        self.spaces.browser_bindings = self.space_browsers
         if self.action_executor is not None:
             self.action_executor.runtime_services['spaces_browser_manager'] = self.browsers
         self.vms = IsolatedVMProvider(self.leases, allow_simulated_sandbox=allow_simulated_sandbox)

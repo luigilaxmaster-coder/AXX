@@ -242,6 +242,9 @@ class AgentRegistry:
                     db.execute("ALTER TABLE agent_profiles ADD COLUMN behavior_json TEXT NOT NULL DEFAULT '{}'")
                 if 'team_meta_json' not in {r[1] for r in db.execute('PRAGMA table_info(agent_teams)')}:
                     db.execute("ALTER TABLE agent_teams ADD COLUMN team_meta_json TEXT NOT NULL DEFAULT '{}'")
+                if 'memory_scope' not in {r[1] for r in db.execute('PRAGMA table_info(agent_memory_entries)')}:
+                    db.execute("ALTER TABLE agent_memory_entries ADD COLUMN memory_scope TEXT NOT NULL DEFAULT 'agent'")
+                db.execute('CREATE INDEX IF NOT EXISTS idx_agent_memory_scope ON agent_memory_entries(agent_id,memory_scope,expires_at_ms)')
 
     def close(self) -> None:
         with self.lock:
@@ -325,18 +328,27 @@ class AgentRegistry:
             rows = db.execute(query).fetchall()
             return [self._row_to_profile(r) for r in rows]
 
-    def list_private_memories(self, agent_id: str) -> list[dict[str, Any]]:
+    @staticmethod
+    def _memory_scope(scope):
+        if not isinstance(scope, str) or not re.fullmatch(r'agent|space:[0-9a-f]{32}', scope):
+            raise AgentProfileValidationError('Invalid memory scope')
+        return scope
+
+    def list_private_memories(self, agent_id: str, *, memory_scope='agent') -> list[dict[str, Any]]:
+        memory_scope = self._memory_scope(memory_scope)
         self.get_profile(agent_id)
         with self.lock, self._connect() as db:
             with db:
                 db.execute('DELETE FROM agent_memory_entries WHERE agent_id=? AND expires_at_ms<=?', (agent_id, self.clock()))
-                return [dict(r) for r in db.execute('SELECT * FROM agent_memory_entries WHERE agent_id=? '
-                                                   'ORDER BY created_at_ms, memory_id', (agent_id,))]
+                return [dict(r) for r in db.execute('SELECT * FROM agent_memory_entries WHERE agent_id=? AND memory_scope=? '
+                                                   'ORDER BY created_at_ms, memory_id', (agent_id, memory_scope))]
 
     def save_private_memory(self, agent_id: str, *, content: str, source_ref: str = 'owner_note',
-                            memory_id: str | None = None, expected_revision: int = 0, ttl_days: int = 90) -> dict[str, Any]:
+                            memory_id: str | None = None, expected_revision: int = 0, ttl_days: int = 90,
+                            memory_scope: str = 'agent') -> dict[str, Any]:
         from backend.agents.profiles import SECRET_LEAK_RE
         self.get_profile(agent_id)
+        memory_scope = self._memory_scope(memory_scope)
         if (not isinstance(content, str) or not 1 <= len(content.strip()) <= 2000
                 or not isinstance(source_ref, str) or not 1 <= len(source_ref) <= 160
                 or type(ttl_days) is not int or not 1 <= ttl_days <= 90 or type(expected_revision) is not int):
@@ -350,17 +362,19 @@ class AgentRegistry:
             try:
                 db.execute('DELETE FROM agent_memory_entries WHERE agent_id=? AND expires_at_ms<=?', (agent_id, now))
                 old = db.execute('SELECT * FROM agent_memory_entries WHERE memory_id=?', (memory_id,)).fetchone()
-                if old and old['agent_id'] != agent_id:
+                if old and (old['agent_id'] != agent_id or old['memory_scope'] != memory_scope):
                     raise PermissionError('This memory belongs to another Act')
                 if (old['revision'] if old else 0) != expected_revision:
                     raise StaleAgentRevisionError('The memory changed; reload it before editing')
-                if not old and db.execute('SELECT count(*) FROM agent_memory_entries WHERE agent_id=?', (agent_id,)).fetchone()[0] >= 32:
+                if not old and db.execute('SELECT count(*) FROM agent_memory_entries WHERE agent_id=? AND memory_scope=?',
+                                          (agent_id, memory_scope)).fetchone()[0] >= 32:
                     raise AgentProfileValidationError('Each Act supports up to 32 explicit private memories')
-                db.execute('INSERT INTO agent_memory_entries VALUES (?, ?, ?, ?, ?, ?, ?) '
+                db.execute('INSERT INTO agent_memory_entries (memory_id,agent_id,content,source_ref,revision,created_at_ms,expires_at_ms,memory_scope) '
+                           'VALUES (?, ?, ?, ?, ?, ?, ?, ?) '
                            'ON CONFLICT(memory_id) DO UPDATE SET content=excluded.content, source_ref=excluded.source_ref, '
                            'revision=excluded.revision, expires_at_ms=excluded.expires_at_ms',
                            (memory_id, agent_id, content.strip(), source_ref, expected_revision + 1,
-                            old['created_at_ms'] if old else now, now + ttl_days * 86400000))
+                            old['created_at_ms'] if old else now, now + ttl_days * 86400000, memory_scope))
                 result = dict(db.execute('SELECT * FROM agent_memory_entries WHERE memory_id=?', (memory_id,)).fetchone())
                 db.execute('COMMIT')
                 return result
@@ -368,24 +382,25 @@ class AgentRegistry:
                 db.execute('ROLLBACK')
                 raise
 
-    def forget_private_memory(self, agent_id: str, memory_id: str, *, expected_revision: int) -> dict[str, Any]:
+    def forget_private_memory(self, agent_id: str, memory_id: str, *, expected_revision: int, memory_scope='agent') -> dict[str, Any]:
+        memory_scope = self._memory_scope(memory_scope)
         self.get_profile(agent_id)
         _check_id(memory_id, 'memory_id')
         with self.lock, self._connect() as db:
             with db:
-                row = db.execute('SELECT agent_id, revision FROM agent_memory_entries WHERE memory_id=?', (memory_id,)).fetchone()
-                if row is not None and (row['agent_id'] != agent_id or row['revision'] != expected_revision):
+                row = db.execute('SELECT agent_id, revision, memory_scope FROM agent_memory_entries WHERE memory_id=?', (memory_id,)).fetchone()
+                if row is not None and (row['agent_id'] != agent_id or row['revision'] != expected_revision or row['memory_scope'] != memory_scope):
                     raise StaleAgentRevisionError('The memory changed or belongs to another Act')
                 db.execute('DELETE FROM agent_memory_entries WHERE memory_id=? AND agent_id=?', (memory_id, agent_id))
         return {'memory_id': memory_id, 'forgotten': True}
 
-    def search_private_memory(self, agent_id: str, query: str, *, limit: int = 16) -> list[dict[str, Any]]:
+    def search_private_memory(self, agent_id: str, query: str, *, limit: int = 16, memory_scope='agent') -> list[dict[str, Any]]:
         """Rank non-expired private Act memories lexically without cross-Act leakage."""
         if not isinstance(query, str) or not 1 <= len(query.strip()) <= 500:
             raise AgentProfileValidationError('Query must be 1..500 characters')
         if type(limit) is not int or not 1 <= limit <= 32:
             raise AgentProfileValidationError('limit must be 1..32')
-        entries = self.list_private_memories(agent_id)
+        entries = self.list_private_memories(agent_id, memory_scope=memory_scope)
         phrase = query.strip().lower()
         terms = [t for t in dict.fromkeys(re.findall(r'[a-z0-9_.-]+', phrase)) if t]
         scored = []
