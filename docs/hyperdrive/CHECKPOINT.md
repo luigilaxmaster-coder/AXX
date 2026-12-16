@@ -1,9 +1,12 @@
 # AXX HYPERDRIVE Convergence Checkpoint
 
-- Branch: `codex/axx-hyperdrive`
+- Branch: `codex/axx-luna-convergence`
+- HEAD: `71e09a5eaa2668a70bad17d1e278c2b81cb7243b` (7 commits ahead of `origin/codex/axx-luna-convergence`)
 - Base releases preserved: `0.25.0` (`c2bfed101719b84c2fdea3753b54a6ed79a45bc6`), `0.26.0` (`b63f1d7`), `0.27.0` (`fe66ff5`), `0.28.0` (`8c9bb3e`)
 - Candidate target: `0.29.0` (AXX Human Experience + PROJECT OMEGA III Universal Autonomy)
 - Reference host hardware (measured): `Intel64 Family 6 Model 154 Stepping 4` (i7-1255U, 12 logical CPUs, 16 GB RAM, Intel Iris Xe Graphics; no dedicated NVIDIA GPU)
+- Active continuity document: `docs/hyperdrive/PROJECT_INFINITY.md`
+- Previous branch reference: `codex/axx-hyperdrive` (superseded by `codex/axx-luna-convergence`)
 
 ## Gate Commits
 
@@ -74,5 +77,13 @@
 - **PROJECT OMEGA III Suite (`run_omega_v3.py`, `verify_omega_v3.py`, `omega_v3_report.py`)**:
   - Profiles `quick`, `connect`, and `full`, gates `G0..G21`, `capability-matrix.json`, immutable SHA-256 verification, `REPORT_V3.html`, and `SUMMARY_V3.md`.
 
+## Recovery State (2026-12-16)
 
+- Working tree clean on `codex/axx-luna-convergence` at `71e09a5`.
+- Installed `Axx.exe` currently at `%LOCALAPPDATA%\Programs\Axx\Axx.exe` with SHA256 `0B0EAC3590E2146C6E30A18200A3E88DB9E089EAFD03F8D97C3AC9A43E1366C8`.
+- Last local build receipt (`build/release-0.29.0/build-result.json`) points to source commit `d52ba72` and reports executable SHA256 `B29CE98117AFFAB86A4DD519489E788F77A84FD27DD49044765C9FE0071784EA`; installed-runtime receipt reports `6AA9923B0E22880EF9B7954AC868A8C932896BB0EB495B7543BF1AC6F7B25437`. These do not match the currently installed binary.
+- `release.json` root still shows `0.28.0`; `v0.29.0` has not been published to GitHub.
+- `build/omega4/runs/omega4-visual-71e09a5` contains the latest OMEGA IV partial acceptance (PARTIAL, many `NOT_VERIFIED` / `PASS_SOURCE_FIXTURE` SPC items).
+- OMEGA III FULL acceptance against the currently installed binary is pending.
+- Next work: reconcile installed binary origin, update `PROJECT_INFINITY.md`, run OMEGA III FULL, then proceed with AXX Spaces integration.
 
