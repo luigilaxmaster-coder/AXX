@@ -142,9 +142,15 @@ def serve():
                             time.sleep(.4)
                             if p.poll() is not None: raise RuntimeError('Application exited')
                             title = {'terminal':'AXX Space Terminal','message':'AXX Space Message','editor':'Mousepad'}[app]
-                            if title not in run(['xwininfo','-root','-tree']): raise RuntimeError('Window not observed')
-                            run(['xdotool','search','--name','^'+title+'$','windowactivate','--sync'])
-                            result={'state':'confirmed','launched':app,'pid':p.pid,'window_title':title}
+                            found = []
+                            for _ in range(20):
+                                found = [w for w in windows() if title in w['title']]
+                                if found or p.poll() is not None: break
+                                time.sleep(.1)
+                            if not found: raise RuntimeError('Window not observed')
+                            window = found[-1]
+                            run(['xdotool','windowactivate','--sync',window['id']])
+                            result={'state':'confirmed','launched':app,'pid':p.pid,'window_title':window['title']}
                         elif action == 'click':
                             x,y=msg.get('x'),msg.get('y')
                             if type(x) is not int or type(y) is not int or not (0<=x<1024 and 0<=y<768): raise ValueError('Invalid coordinates')
