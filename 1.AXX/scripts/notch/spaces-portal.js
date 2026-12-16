@@ -21,6 +21,7 @@
   let resourcePath = '', lastResourcePath = '', resourceView = null;
   let shareBrowser = false, shareDesktop = false, missionProvider = 'ollama_cloud';
   let delegateDesktop = false, goalKind = 'window_title', goalValue = '';
+  let activeTransfer = null;
   async function browserCommand(inputs, commandId = 'axx.spaces.browser.control') {
     if (!window.confirm('Autorizar esta operación de Space\n' + JSON.stringify(inputs, null, 2))) return false;
     const pending = await api('POST', '/axx-api/commands/prepare', {
@@ -62,6 +63,55 @@
     } finally { desktopRefreshing = false; }
   }
   const redraw = () => { if (host?.isConnected) render(host, items); };
+  const transferTerminal = state => ['COMPLETED','CANCELLED','FAILED','INTERRUPTED'].includes(state);
+  async function refreshTransfer(sid, tid) {
+    const detail = await api('GET', base + '/' + sid + '/transfers/' + encodeURIComponent(tid));
+    if (activeTransfer?.transfer_id === tid) {
+      activeTransfer = {...activeTransfer, ...detail};
+      redraw();
+    }
+    return detail;
+  }
+  async function waitForTransfer(sid, tid) {
+    let detail = await refreshTransfer(sid, tid);
+    for (let i = 0; i < 1200 && !transferTerminal(detail.state); i++) {
+      await new Promise(resolve => setTimeout(resolve, 250));
+      detail = await refreshTransfer(sid, tid);
+    }
+    return detail;
+  }
+  async function runTransfer(sid, body) {
+    const created = await api('POST', base + '/' + sid + '/transfers', body);
+    activeTransfer = {...created.transfer, result: undefined};
+    redraw();
+    const detail = await waitForTransfer(sid, created.transfer.transfer_id);
+    activeTransfer = {...activeTransfer, ...detail};
+    if (detail.state === 'COMPLETED') return detail.result;
+    if (detail.state === 'FAILED') throw Error(detail.error || 'La transferencia falló.');
+    if (['CANCELLED','INTERRUPTED'].includes(detail.state)) {
+      throw Error('Transferencia detenida. Usa Reanudar transferencia para continuar.');
+    }
+    throw Error('La transferencia sigue en curso.');
+  }
+  async function cancelActiveTransfer() {
+    if (!activeTransfer) return;
+    try {
+      const result = await api('POST', base + '/' + activeTransfer.space_id + '/transfers/' +
+        encodeURIComponent(activeTransfer.transfer_id) + '/cancel', {});
+      activeTransfer = {...activeTransfer, ...result.transfer};
+    } catch (e) { activeTransfer = {...activeTransfer, error: e.message || String(e)}; }
+    redraw();
+  }
+  async function resumeActiveTransfer() {
+    if (!activeTransfer) return;
+    await perform(async () => {
+      const sid = activeTransfer.space_id, tid = activeTransfer.transfer_id;
+      await api('POST', base + '/' + sid + '/transfers/' + encodeURIComponent(tid) + '/resume', {});
+      const detail = await waitForTransfer(sid, tid);
+      if (detail.state === 'FAILED') throw Error(detail.error || 'La transferencia falló.');
+      if (detail.state !== 'COMPLETED') throw Error('Transferencia pendiente de confirmación.');
+    });
+  }
   async function perform(fn) {
     if (busy) return;
     busy = true; message = ''; redraw();
@@ -185,10 +235,12 @@
           let revision = current.revision, copy = '';
           if (resource) {
             const intake = await api('POST', base + '/' + selected + '/resources', {path: resource.path});
-            const prepared = await api('POST', base + '/' + selected + '/prepare-resource',
-              {resource_id: intake.resource.resource_id, revision: intake.space.revision});
-            copy = prepared.resource.path; revision = prepared.space.revision;
-            if (!prepared.resource.prepared) throw Error('No se confirmó la copia.');
+            const prepared = await runTransfer(selected, {kind: 'prepare',
+              resource_id: intake.resource.resource_id, revision: intake.space.revision});
+            if (!prepared?.prepared) throw Error('No se confirmó la copia.');
+            copy = prepared.path;
+            const updated = await api('GET', base + '/' + selected);
+            revision = updated.space.revision;
           }
           const goal = instruction.trim() + (copy ? '\nRecurso autorizado: ' + copy : '');
           const result = await api('POST', base + '/' + selected + '/run', {
@@ -201,6 +253,20 @@
           if (desktopGoal) detail = await api('GET', base + '/' + selected);
         });
       });
+      if (activeTransfer?.space_id === selected) {
+        const p = activeTransfer.progress || {};
+        const done = Number(p.done || 0), total = Number(p.total || 0);
+        const pct = total ? Math.min(100, Math.floor(done * 100 / total)) : 0;
+        const label = (activeTransfer.kind === 'handoff' ? 'Traspaso' : 'Preparación') + ' · ' +
+          activeTransfer.state + ' · ' + pct + '% · ' + done + '/' + total + ' bytes · reutilizado ' +
+          (p.reused || 0) + ' · copiado ' + (p.copied || 0);
+        section.append(el('span', label, 'notch-muted'));
+        if (!transferTerminal(activeTransfer.state))
+          section.append(button('Cancelar transferencia', () => void cancelActiveTransfer()));
+        if (['CANCELLED','INTERRUPTED','FAILED'].includes(activeTransfer.state))
+          section.append(button('Reanudar transferencia', () => void resumeActiveTransfer()));
+        if (activeTransfer.error) section.append(el('span', activeTransfer.error, 'notch-muted'));
+      }
       start.disabled = busy || current?.lifecycle_state !== 'READY'; section.append(start);
       if (current) {
         if (['DESKTOP','REMOTE'].includes(current.space_type)) {
@@ -237,11 +303,11 @@
             if (!window.confirm('Transferir una copia de este archivo al escritorio ' + current.host_device_id + '\n' + path)) return;
             void perform(async () => {
               const intake = await api('POST', base + '/' + sid + '/resources', {path});
-              const prepared = await api('POST', base + '/' + sid + '/prepare-resource',
-                {resource_id:intake.resource.resource_id, revision:intake.space.revision});
-              if (!prepared.resource.prepared) throw Error('No se confirmó la copia.');
-              if (await operation('transfer', {resource_id:prepared.resource.resource_id, sha256:prepared.resource.sha256})) {
-                message = 'Recurso transferido y verificado · ' + prepared.resource.sha256; await load();
+              const prepared = await runTransfer(sid, {kind:'prepare',
+                resource_id:intake.resource.resource_id, revision:intake.space.revision});
+              if (!prepared?.prepared) throw Error('No se confirmó la copia.');
+              if (await operation('transfer', {resource_id:prepared.resource_id, sha256:prepared.sha256})) {
+                message = 'Recurso transferido y verificado · ' + prepared.sha256; await load();
               }
             });
           }));
@@ -370,6 +436,11 @@
           for (const event of (mission.activity || []).slice(-6)) {
             section.append(el('span', [event.act_id, event.event_type, event.verification_status].filter(Boolean).join(' · '), 'notch-muted'));
           }
+        }
+        for (const transfer of (detail.transfers || []).slice(0, 5)) {
+          const p = transfer.progress || {};
+          section.append(el('span', 'transfer ' + transfer.kind + ' · ' + transfer.state + ' · ' +
+            (p.done || 0) + '/' + (p.total || 0) + ' bytes', 'notch-muted'));
         }
         for (const event of (detail.events || []).slice(0, 5))
           section.append(el('span', event.kind + ' · ' + new Date(event.at_ms).toLocaleString(), 'notch-muted'));

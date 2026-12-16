@@ -14,7 +14,8 @@ import uuid
 
 from backend.agents.syndicate_catalog import PACKS
 from backend.workspaces.resource_manifest import (
-    snapshot, copy_snapshot, remove_created_directory, ensure_free_space,
+    snapshot, copy_snapshot, copy_file_verified, describe_file, validate_manifest,
+    remove_created_directory, ensure_free_space, TransferCancelled,
 )
 
 ACTS = tuple(PACKS)
@@ -86,6 +87,9 @@ class SpacesService:
         self.browser_bindings = None
         self.desktop_bindings = None
         self.lock = threading.RLock()
+        self._active_transfers = set()
+        self._cancel_flags = set()
+        self._transfer_progress = {}
         self.db = sqlite3.connect(str(db_path), timeout=15, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         with self.db:
@@ -105,7 +109,17 @@ class SpacesService:
                 source_resource TEXT NOT NULL, target_space TEXT NOT NULL,
                 target_resource TEXT NOT NULL, PRIMARY KEY(source_resource,target_space));
             CREATE TABLE IF NOT EXISTS space_browser_v1 (space_id TEXT PRIMARY KEY, binding TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS space_transfers_v1 (
+                id TEXT PRIMARY KEY, space_id TEXT NOT NULL, kind TEXT NOT NULL,
+                request_key TEXT UNIQUE, state TEXT NOT NULL, request TEXT NOT NULL,
+                progress TEXT NOT NULL, destination TEXT, result TEXT, error TEXT,
+                cancel_requested INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
             """)
+            now = int(time.time() * 1000)
+            self.db.execute(
+                "UPDATE space_transfers_v1 SET state='INTERRUPTED', updated_at=? "
+                "WHERE state IN ('QUEUED','RUNNING')", (now,))
         self.seed()
 
     def _database_path(self):
@@ -235,7 +249,10 @@ class SpacesService:
                     if run['status'] == 'RUNNING' and desktop_events and desktop_events[-1]['event_type'] == 'desktop.step_pending':
                         run['desktop_pending'] = desktop_events[-1]['details']['operation_id']
                     run['observed_status'] = mission.get('status')
-            return {'space': self._get(sid), 'events': events, 'resources': resources, 'missions': runs}
+            transfers = [self._public_transfer(r) for r in self.db.execute(
+                'SELECT * FROM space_transfers_v1 WHERE space_id=? ORDER BY created_at DESC LIMIT 50', (sid,))]
+            return {'space': self._get(sid), 'events': events, 'resources': resources,
+                    'missions': runs, 'transfers': transfers}
 
     def lifecycle(self, sid, body):
         if set(body) != {'state', 'revision'} or body['state'] not in STATES or type(body['revision']) is not int:
@@ -268,7 +285,8 @@ class SpacesService:
         if path.is_file() and path.stat().st_size > MAX_FILE_BYTES:
             raise ValueError('Resource exceeds file limit')
         manifest = snapshot(path) if path.is_dir() else None
-        sha = manifest['sha256'] if manifest else digest_file(path)
+        file_entry = describe_file(path, path.name) if path.is_file() else None
+        sha = manifest['sha256'] if manifest else file_entry['sha256']
         preview = resource_preview(path, sha, manifest)
         with self.lock, self.db:
             self.db.execute('BEGIN IMMEDIATE')
@@ -284,7 +302,8 @@ class SpacesService:
             resource = dict(resource_id=uuid.uuid4().hex, space_id=sid, path=str(path),
                             kind='file' if path.is_file() else 'directory', sha256=sha,
                             size=path.stat().st_size if path.is_file() else manifest['bytes'],
-                            **({'manifest': manifest} if manifest else {}))
+                            **({'manifest': manifest} if manifest else {}),
+                            **({'file_entry': file_entry} if file_entry else {}))
             self.db.execute('INSERT INTO space_resources_v1 VALUES(?,?,?,?)',
                             (resource['resource_id'], sid, str(path), json.dumps(resource)))
             space['resource_refs'].append(resource['resource_id'])
@@ -456,13 +475,459 @@ class SpacesService:
                 self._event(sid, 'mission.control_requested', {'mission_id': mid, 'action': body['action']})
             return {'mission_id': mid, 'control_request': body['action'], 'receipt': result}
 
+    @staticmethod
+    def _public_transfer(row):
+        return {'transfer_id': row['id'], 'space_id': row['space_id'], 'kind': row['kind'],
+                'state': row['state'], 'progress': json.loads(row['progress']),
+                'cancel_requested': bool(row['cancel_requested']), 'error': row['error'],
+                'has_result': bool(row['result']),
+                'created_at': row['created_at'], 'updated_at': row['updated_at']}
+
+    def _transfer_row(self, tid):
+        return self.db.execute('SELECT * FROM space_transfers_v1 WHERE id=?', (tid,)).fetchone()
+
+    def _set_transfer(self, tid, **fields):
+        if not fields:
+            return
+        fields['updated_at'] = int(time.time() * 1000)
+        columns = ', '.join(f'{key}=?' for key in fields)
+        with self.lock, self.db:
+            self.db.execute(f'UPDATE space_transfers_v1 SET {columns} WHERE id=?',
+                            (*fields.values(), tid))
+
+    def list_transfers(self, sid):
+        with self.lock:
+            self._get(sid)
+            return [self._public_transfer(row) for row in self.db.execute(
+                'SELECT * FROM space_transfers_v1 WHERE space_id=? ORDER BY created_at DESC LIMIT 100', (sid,))]
+
+    def transfer_detail(self, tid):
+        with self.lock:
+            row = self._transfer_row(tid)
+            if not row:
+                raise ValueError('Transfer not found')
+            result = self._public_transfer(row)
+            result['result'] = json.loads(row['result']) if row['result'] else None
+            return result
+
+    def _verify_resource_source(self, resource):
+        source = checked_path(resource['path'])
+        if source.is_dir():
+            manifest = resource.get('manifest')
+            if not manifest:
+                raise ValueError('Missing project manifest')
+            validate_manifest(manifest)
+            if snapshot(source)['sha256'] != resource['sha256']:
+                raise ValueError('Source resource changed')
+            return source, manifest, None
+        entry = resource.get('file_entry')
+        entry = dict(entry) if entry is not None else describe_file(source, source.name)
+        if entry.get('sha256') != resource['sha256'] or int(entry.get('size', -1)) != int(resource.get('size', -2)):
+            raise ValueError('Source resource changed')
+        return source, None, entry
+
+    def _insert_transfer(self, tid, sid, kind, request_key, state, request, progress,
+                         destination, result=None, error=None):
+        now = int(time.time() * 1000)
+        with self.db:
+            self.db.execute(
+                'INSERT INTO space_transfers_v1(id,space_id,kind,request_key,state,request,'
+                'progress,destination,result,error,cancel_requested,created_at,updated_at) '
+                'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                (tid, sid, kind, request_key, state, json.dumps(request), json.dumps(progress),
+                 str(destination) if destination is not None else None,
+                 json.dumps(result) if result is not None else None, error, 0, now, now))
+
+    def _ensure_transfer(self, sid, kind, body):
+        rid, revision = body['resource_id'], body['revision']
+        target = body.get('target_space_id') if kind == 'handoff' else None
+        key = f'{kind}:{sid}:{rid}:{revision}' + (f':{target}' if kind == 'handoff' else '')
+        with self.lock:
+            existing = self.db.execute(
+                'SELECT * FROM space_transfers_v1 WHERE request_key=?', (key,)).fetchone()
+            if existing:
+                return dict(existing)
+            space = self._get(sid)
+            row = self.db.execute(
+                'SELECT data FROM space_resources_v1 WHERE id=? AND space_id=?', (rid, sid)).fetchone()
+            if not row:
+                raise ValueError('Resource does not belong to space')
+            resource = json.loads(row['data'])
+            progress = {'done': 0, 'total': int(resource.get('size', 0)), 'reused': 0, 'copied': 0}
+            if kind == 'prepare' and resource.get('prepared'):
+                prepared = checked_path(resource['path'])
+                if (snapshot(prepared)['sha256'] if prepared.is_dir() else digest_file(prepared)) != resource['sha256']:
+                    raise ValueError('Prepared resource changed')
+                completed_key = f'prepare:{sid}:{rid}:prepared'
+                existing_done = self.db.execute(
+                    'SELECT * FROM space_transfers_v1 WHERE request_key=?', (completed_key,)).fetchone()
+                if existing_done:
+                    return dict(existing_done)
+                tid = uuid.uuid4().hex
+                progress['done'] = progress['total']
+                self._insert_transfer(tid, sid, kind, completed_key, 'COMPLETED',
+                                      {'kind': kind, 'resource_id': rid, 'revision': revision},
+                                      progress, None, result=resource)
+                return dict(self._transfer_row(tid))
+            if kind == 'handoff':
+                previous = self.db.execute(
+                    'SELECT target_resource FROM space_handoffs_v1 WHERE source_resource=? AND target_space=?',
+                    (rid, target)).fetchone()
+                if previous:
+                    copied = json.loads(self.db.execute(
+                        'SELECT data FROM space_resources_v1 WHERE id=?', (previous[0],)).fetchone()[0])
+                    completed_key = f'handoff:{sid}:{target}:{rid}'
+                    existing_done = self.db.execute(
+                        'SELECT * FROM space_transfers_v1 WHERE request_key=?', (completed_key,)).fetchone()
+                    if existing_done:
+                        return dict(existing_done)
+                    tid = uuid.uuid4().hex
+                    progress['done'] = progress['total']
+                    self._insert_transfer(tid, sid, kind, completed_key, 'COMPLETED',
+                                          {'kind': kind, 'resource_id': rid, 'revision': revision,
+                                           'target_space_id': target},
+                                          progress, None, result=copied)
+                    return dict(self._transfer_row(tid))
+            if space['revision'] != revision or space['lifecycle_state'] != 'READY':
+                raise ValueError('Space revision or lifecycle conflict')
+            if kind == 'handoff':
+                if target == sid:
+                    raise ValueError('Invalid handoff destination')
+                dest = self._get(target)
+                if dest['lifecycle_state'] != 'READY' or space['lifecycle_state'] == 'ARCHIVED':
+                    raise ValueError('Space revision or lifecycle conflict')
+                root = checked_path(dest['workspace_root'])
+            else:
+                root = checked_path(space['workspace_root'])
+            if root.parent != self.root:
+                raise ValueError('Invalid space root')
+            source = checked_path(resource['path'])
+            if (snapshot(source)['sha256'] if source.is_dir() else digest_file(source)) != resource['sha256']:
+                raise ValueError('Source resource changed')
+            destination = root / (uuid.uuid4().hex + '-' + source.name)
+            tid = uuid.uuid4().hex
+            request = {'kind': kind, 'resource_id': rid, 'revision': revision}
+            if kind == 'handoff':
+                request['target_space_id'] = target
+            self._insert_transfer(tid, sid, kind, key, 'QUEUED', request, progress, destination)
+            return dict(self._transfer_row(tid))
+
+    def start_transfer(self, sid, body, *, background=True):
+        if not isinstance(body, dict) or body.get('kind') not in ('prepare', 'handoff'):
+            raise ValueError('Invalid transfer request')
+        kind = body['kind']
+        required = {'kind', 'resource_id', 'revision'}
+        if kind == 'handoff':
+            required.add('target_space_id')
+        if (set(body) != required or type(body['revision']) is not int
+                or not isinstance(body['resource_id'], str)):
+            raise ValueError('Invalid transfer request')
+        if kind == 'handoff':
+            target = body.get('target_space_id')
+            if not isinstance(target, str) or target == sid:
+                raise ValueError('Invalid handoff destination')
+        payload = {'resource_id': body['resource_id'], 'revision': body['revision']}
+        if kind == 'handoff':
+            payload['target_space_id'] = body['target_space_id']
+        transfer = self._ensure_transfer(sid, kind, payload)
+        tid = transfer['id']
+        if transfer['state'] != 'COMPLETED':
+            if background:
+                def worker():
+                    try:
+                        self.run_transfer(tid)
+                    except Exception:
+                        pass
+                threading.Thread(target=worker, name='axx-transfer-' + tid[:8], daemon=True).start()
+            else:
+                self.run_transfer(tid)
+        with self.lock:
+            return self._public_transfer(self._transfer_row(tid))
+
+    def _reset_transfer(self, tid):
+        with self.lock:
+            row = self._transfer_row(tid)
+            if not row:
+                raise ValueError('Transfer not found')
+            if row['state'] == 'RUNNING':
+                raise ValueError('Transfer already running')
+            if row['state'] == 'COMPLETED':
+                return row
+            self._cancel_flags.discard(tid)
+            self._set_transfer(tid, state='QUEUED', cancel_requested=0, error=None)
+            return self._transfer_row(tid)
+
+    def cancel_transfer(self, tid):
+        with self.lock:
+            row = self._transfer_row(tid)
+            if not row:
+                raise ValueError('Transfer not found')
+            if row['state'] in ('COMPLETED', 'FAILED'):
+                return self._public_transfer(row)
+            self._cancel_flags.add(tid)
+            if row['state'] in ('QUEUED', 'INTERRUPTED'):
+                self._set_transfer(tid, state='CANCELLED', cancel_requested=1, error='cancelled')
+            elif row['state'] == 'RUNNING':
+                self._set_transfer(tid, cancel_requested=1)
+            return self._public_transfer(self._transfer_row(tid))
+
+    def resume_transfer(self, tid):
+        with self.lock:
+            row = self._transfer_row(tid)
+            if not row:
+                raise ValueError('Transfer not found')
+            if row['state'] == 'COMPLETED':
+                return self.transfer_detail(tid)
+            if row['state'] == 'RUNNING':
+                raise ValueError('Transfer already running')
+            self._cancel_flags.discard(tid)
+            self._set_transfer(tid, state='QUEUED', cancel_requested=0, error=None)
+        try:
+            self.run_transfer(tid)
+        except TransferCancelled:
+            pass
+        return self.transfer_detail(tid)
+
+    def _transfer_callbacks(self, tid):
+        last = [0.0]
+
+        def report(detail):
+            now = time.monotonic()
+            with self.lock:
+                self._transfer_progress[tid] = dict(detail)
+                if detail['done'] < detail['total'] and now - last[0] < 0.05:
+                    return
+                last[0] = now
+                with self.db:
+                    self.db.execute(
+                        'UPDATE space_transfers_v1 SET progress=?, updated_at=? WHERE id=?',
+                        (json.dumps(detail), int(time.time() * 1000), tid))
+
+        def cancel():
+            return tid in self._cancel_flags
+
+        return report, cancel
+
+    def _flush_transfer_progress(self, tid):
+        with self.lock:
+            detail = self._transfer_progress.get(tid)
+            if detail is None:
+                return
+            with self.db:
+                self.db.execute(
+                    'UPDATE space_transfers_v1 SET progress=?, updated_at=? WHERE id=?',
+                    (json.dumps(detail), int(time.time() * 1000), tid))
+
+    def _cleanup_output(self, output, root):
+        try:
+            output, root = Path(output), Path(root).resolve()
+            if not output.is_relative_to(root) or output.parent.resolve() != root:
+                return
+            if output.is_dir() and not output.is_symlink() and not getattr(output, 'is_junction', lambda: False)():
+                remove_created_directory(output, root)
+            elif output.is_file() and not output.is_symlink():
+                output.unlink()
+        except Exception:
+            pass
+
+    def run_transfer(self, tid):
+        with self.lock:
+            row = self._transfer_row(tid)
+            if not row:
+                raise ValueError('Transfer not found')
+            if row['state'] == 'COMPLETED':
+                return self._public_transfer(row)
+            if tid in self._active_transfers:
+                raise ValueError('Transfer already running')
+            self._active_transfers.add(tid)
+            request = json.loads(row['request'])
+            if row['cancel_requested'] and row['state'] in ('QUEUED', 'CANCELLED', 'INTERRUPTED'):
+                self._active_transfers.discard(tid)
+                self._set_transfer(tid, state='CANCELLED', error='cancelled')
+                raise TransferCancelled('Project transfer cancelled')
+            self._set_transfer(tid, state='RUNNING', error=None)
+        try:
+            if request['kind'] == 'prepare':
+                self._execute_prepare(tid, row, request)
+            else:
+                self._execute_handoff(tid, row, request)
+        except TransferCancelled:
+            self._flush_transfer_progress(tid)
+            self._set_transfer(tid, state='CANCELLED', error='cancelled')
+            raise
+        except Exception as exc:
+            self._flush_transfer_progress(tid)
+            self._set_transfer(tid, state='FAILED', error=str(exc)[:500])
+            raise
+        finally:
+            with self.lock:
+                self._active_transfers.discard(tid)
+                self._cancel_flags.discard(tid)
+                self._transfer_progress.pop(tid, None)
+        return self._public_transfer(self._transfer_row(tid))
+
+    def _execute_prepare(self, tid, row, request):
+        rid, revision = request['resource_id'], request['revision']
+        with self.lock:
+            space = self._get(row['space_id'])
+            resource_row = self.db.execute(
+                'SELECT data FROM space_resources_v1 WHERE id=? AND space_id=?',
+                (rid, row['space_id'])).fetchone()
+            if not resource_row:
+                raise ValueError('Resource does not belong to space')
+            resource = json.loads(resource_row['data'])
+            if resource.get('prepared'):
+                prepared = checked_path(resource['path'])
+                if (snapshot(prepared)['sha256'] if prepared.is_dir() else digest_file(prepared)) != resource['sha256']:
+                    raise ValueError('Prepared resource changed')
+                with self.db:
+                    self._complete_transfer_row(tid, resource, resource.get('size', 0))
+                return
+            if space['revision'] != revision or space['lifecycle_state'] != 'READY':
+                raise ValueError('Space revision or lifecycle conflict')
+            root = checked_path(space['workspace_root'])
+            if root.parent != self.root:
+                raise ValueError('Invalid space root')
+            source, manifest, entry = self._verify_resource_source(resource)
+        output = Path(row['destination'])
+        report, cancel = self._transfer_callbacks(tid)
+        try:
+            if manifest is not None:
+                copy_snapshot(source, output, manifest, progress_detail=report, resume=True,
+                              destination_root=root, cancel=cancel)
+            else:
+                copy_file_verified(source, output, entry, progress_detail=report, resume=True,
+                                   destination_root=root, cancel=cancel)
+            run = uuid.uuid4().hex
+            key = 'space:' + row['space_id']
+            lease = self.leases.acquire_lease(lease_id=run, owner_run_id=run,
+                                              resource_type='workspace_write', resource_key=key, ttl_ms=60000)
+            try:
+                with self.lock:
+                    with self.db:
+                        self.db.execute('BEGIN IMMEDIATE')
+                        space = self._get(row['space_id'])
+                        if space['revision'] != revision or space['lifecycle_state'] != 'READY':
+                            raise ValueError('Space changed during preparation')
+                        current = self.db.execute(
+                            'SELECT data FROM space_resources_v1 WHERE id=? AND space_id=?',
+                            (rid, row['space_id'])).fetchone()
+                        if not current:
+                            raise ValueError('Resource does not belong to space')
+                        prepared_resource = json.loads(current['data'])
+                        if prepared_resource.get('prepared'):
+                            raise ValueError('Resource already prepared')
+                        self.leases.verify_fencing_token(
+                            resource_type='workspace_write', resource_key=key,
+                            owner_run_id=run, fencing_token=lease['fencing_token'],
+                            transaction=self.db if self.leases.db_path == self._database_path() else None)
+                        prepared_resource.update(original_path=str(source), path=str(output), prepared=True)
+                        if entry is not None:
+                            prepared_resource['file_entry'] = entry
+                        self.db.execute('UPDATE space_resources_v1 SET data=? WHERE id=?',
+                                        (json.dumps(prepared_resource), rid))
+                        space['revision'] += 1
+                        self._save(space)
+                        self._event(row['space_id'], 'resource.prepared',
+                                    {'resource_id': rid, 'sha256': prepared_resource['sha256']})
+                        self._complete_transfer_row(tid, prepared_resource,
+                                                    prepared_resource.get('size', 0))
+            finally:
+                self.leases.release_lease(run)
+        except TransferCancelled:
+            raise
+        except Exception:
+            self._cleanup_output(output, root)
+            raise
+
+    def _execute_handoff(self, tid, row, request):
+        sid, target = row['space_id'], request['target_space_id']
+        rid, revision = request['resource_id'], request['revision']
+        with self.lock:
+            source_space = self._get(sid)
+            dest = self._get(target)
+            resource_row = self.db.execute(
+                'SELECT data FROM space_resources_v1 WHERE id=? AND space_id=?', (rid, sid)).fetchone()
+            if not resource_row:
+                raise ValueError('Resource does not belong to source space')
+            if (source_space['revision'] != revision or dest['lifecycle_state'] != 'READY'
+                    or source_space['lifecycle_state'] == 'ARCHIVED'):
+                raise ValueError('Space revision or lifecycle conflict')
+            resource = json.loads(resource_row['data'])
+            root = checked_path(dest['workspace_root'])
+            if root.parent != self.root:
+                raise ValueError('Invalid space root')
+            source, manifest, entry = self._verify_resource_source(resource)
+        output = Path(row['destination'])
+        report, cancel = self._transfer_callbacks(tid)
+        try:
+            if manifest is not None:
+                copy_snapshot(source, output, manifest, progress_detail=report, resume=True,
+                              destination_root=root, cancel=cancel)
+            else:
+                copy_file_verified(source, output, entry, progress_detail=report, resume=True,
+                                   destination_root=root, cancel=cancel)
+            run = uuid.uuid4().hex
+            key = 'space:' + target
+            lease = self.leases.acquire_lease(lease_id=run, owner_run_id=run,
+                                              resource_type='workspace_write', resource_key=key, ttl_ms=60000)
+            try:
+                with self.lock:
+                    with self.db:
+                        self.db.execute('BEGIN IMMEDIATE')
+                        current_source = self._get(sid)
+                        dest = self._get(target)
+                        if current_source['revision'] != revision or dest['lifecycle_state'] != 'READY':
+                            raise ValueError('Space changed during transfer')
+                        self.leases.verify_fencing_token(
+                            resource_type='workspace_write', resource_key=key,
+                            owner_run_id=run, fencing_token=lease['fencing_token'],
+                            transaction=self.db if self.leases.db_path == self._database_path() else None)
+                        copied = dict(resource, resource_id=uuid.uuid4().hex, space_id=target,
+                                      path=str(output), source_resource_id=rid,
+                                      verified_sha256=resource['sha256'])
+                        if entry is not None:
+                            copied['file_entry'] = entry
+                        self.db.execute('INSERT INTO space_resources_v1 VALUES(?,?,?,?)',
+                                        (copied['resource_id'], target, str(output), json.dumps(copied)))
+                        self.db.execute('INSERT INTO space_handoffs_v1 VALUES(?,?,?)',
+                                        (rid, target, copied['resource_id']))
+                        dest['resource_refs'].append(copied['resource_id'])
+                        dest['revision'] += 1
+                        self._save(dest)
+                        self._event(target, 'resource.handoff',
+                                    {'source_resource_id': rid, 'resource_id': copied['resource_id']})
+                        self._complete_transfer_row(tid, copied, copied.get('size', 0))
+            finally:
+                self.leases.release_lease(run)
+        except TransferCancelled:
+            raise
+        except Exception:
+            self._cleanup_output(output, root)
+            raise
+
+    def _complete_transfer_row(self, tid, result, total):
+        row = self.db.execute('SELECT progress FROM space_transfers_v1 WHERE id=?', (tid,)).fetchone()
+        if not row:
+            return
+        progress = json.loads(row['progress'])
+        progress['total'] = max(int(progress.get('total', 0)), int(total or 0))
+        progress['done'] = progress['total']
+        self.db.execute(
+            'UPDATE space_transfers_v1 SET state=?, progress=?, result=?, error=NULL, '
+            'cancel_requested=0, updated_at=? WHERE id=?',
+            ('COMPLETED', json.dumps(progress), json.dumps(result),
+             int(time.time() * 1000), tid))
+
     def prepare_resource(self, sid, body):
-        if set(body) != {'resource_id', 'revision'} or type(body['revision']) is not int or not isinstance(body['resource_id'], str):
+        if (set(body) != {'resource_id', 'revision'} or type(body['revision']) is not int
+                or not isinstance(body['resource_id'], str)):
             raise ValueError('Invalid prepare request')
         rid = body['resource_id']
         with self.lock:
             space = self._get(sid)
-            row = self.db.execute('SELECT data FROM space_resources_v1 WHERE id=? AND space_id=?', (rid, sid)).fetchone()
+            row = self.db.execute(
+                'SELECT data FROM space_resources_v1 WHERE id=? AND space_id=?', (rid, sid)).fetchone()
             if not row:
                 raise ValueError('Resource does not belong to space')
             resource = json.loads(row['data'])
@@ -471,60 +936,20 @@ class SpacesService:
                 if (snapshot(prepared)['sha256'] if prepared.is_dir() else digest_file(prepared)) != resource['sha256']:
                     raise ValueError('Prepared resource changed')
                 return space, resource
-            if space['revision'] != body['revision'] or space['lifecycle_state'] != 'READY':
-                raise ValueError('Space revision or lifecycle conflict')
-            source = checked_path(resource['path'])
-            if (snapshot(source)['sha256'] if source.is_dir() else digest_file(source)) != resource['sha256']:
-                raise ValueError('Source resource changed')
-            run = uuid.uuid4().hex
-            key = 'space:' + sid
-            lease = self.leases.acquire_lease(lease_id=run, owner_run_id=run, resource_type='workspace_write',
-                                              resource_key=key, ttl_ms=60000)
-            output = None
-            created = False
+        transfer = self._ensure_transfer(sid, 'prepare', body)
+        if transfer['state'] != 'COMPLETED':
+            self._reset_transfer(transfer['id'])
             try:
-                root = checked_path(space['workspace_root'])
-                if root.parent != self.root:
-                    raise ValueError('Invalid space root')
-                output = root / (uuid.uuid4().hex + '-' + source.name)
-                if source.is_dir():
-                    copy_snapshot(source, output, resource['manifest'])
-                    created = True
-                else:
-                    ensure_free_space(root, int(resource.get('size', 0)))
-                    with source.open('rb') as inp, output.open('xb') as out:
-                        created = True
-                        total = 0
-                        for chunk in iter(lambda: inp.read(1024 * 1024), b''):
-                            total += len(chunk)
-                            if total > MAX_FILE_BYTES:
-                                raise ValueError('Resource exceeds file limit')
-                            out.write(chunk)
-                    if digest_file(output) != resource['sha256']:
-                        raise ValueError('Prepared hash mismatch')
-                with self.db:
-                    self.db.execute('BEGIN IMMEDIATE')
-                    space = self._get(sid)
-                    if space['revision'] != body['revision'] or space['lifecycle_state'] != 'READY':
-                        raise ValueError('Space changed during preparation')
-                    self.leases.verify_fencing_token(resource_type='workspace_write', resource_key=key,
-                        owner_run_id=run, fencing_token=lease['fencing_token'],
-                        transaction=self.db if self.leases.db_path == self._database_path() else None)
-                    resource.update(original_path=str(source), path=str(output), prepared=True)
-                    self.db.execute('UPDATE space_resources_v1 SET data=? WHERE id=?', (json.dumps(resource), rid))
-                    space['revision'] += 1
-                    self._save(space)
-                    self._event(sid, 'resource.prepared', {'resource_id': rid, 'sha256': resource['sha256']})
-                return space, resource
-            except Exception:
-                if created and output is not None:
-                    if output.is_dir():
-                        remove_created_directory(output, output.parent)
-                    elif output.is_file():
-                        output.unlink()
-                raise
-            finally:
-                self.leases.release_lease(run)
+                self.run_transfer(transfer['id'])
+            except TransferCancelled as exc:
+                raise ValueError('Transfer cancelled') from exc
+        with self.lock:
+            space = self._get(sid)
+            row = self.db.execute(
+                'SELECT data FROM space_resources_v1 WHERE id=? AND space_id=?', (rid, sid)).fetchone()
+            if not row:
+                raise ValueError('Resource does not belong to space')
+            return space, json.loads(row['data'])
 
     def handoff(self, sid, body):
         if set(body) != {'target_space_id', 'resource_id', 'revision'} or type(body['revision']) is not int:
@@ -535,73 +960,25 @@ class SpacesService:
         with self.lock:
             source = self._get(sid)
             dest = self._get(target)
-            previous = self.db.execute('SELECT target_resource FROM space_handoffs_v1 WHERE source_resource=? AND target_space=?',
-                                       (rid, target)).fetchone()
-            row = self.db.execute('SELECT data FROM space_resources_v1 WHERE id=? AND space_id=?', (rid, sid)).fetchone()
+            previous = self.db.execute(
+                'SELECT target_resource FROM space_handoffs_v1 WHERE source_resource=? AND target_space=?',
+                (rid, target)).fetchone()
+            row = self.db.execute(
+                'SELECT data FROM space_resources_v1 WHERE id=? AND space_id=?', (rid, sid)).fetchone()
             if not row:
                 raise ValueError('Resource does not belong to source space')
             if previous:
-                return json.loads(self.db.execute('SELECT data FROM space_resources_v1 WHERE id=?', (previous[0],)).fetchone()[0])
-            if source['revision'] != body['revision'] or dest['lifecycle_state'] != 'READY' or source['lifecycle_state'] == 'ARCHIVED':
-                raise ValueError('Space revision or lifecycle conflict')
-            resource = json.loads(row['data'])
-            path = checked_path(resource['path'])
-            if (snapshot(path)['sha256'] if path.is_dir() else digest_file(path)) != resource['sha256']:
-                raise ValueError('Source resource changed')
-            run = uuid.uuid4().hex
-            lease = self.leases.acquire_lease(lease_id=run, owner_run_id=run, resource_type='workspace_write',
-                                              resource_key='space:' + target, ttl_ms=60000)
-            output = None
-            created = False
+                return json.loads(self.db.execute(
+                    'SELECT data FROM space_resources_v1 WHERE id=?', (previous[0],)).fetchone()[0])
+        transfer = self._ensure_transfer(sid, 'handoff', body)
+        if transfer['state'] != 'COMPLETED':
+            self._reset_transfer(transfer['id'])
             try:
-                self.leases.verify_fencing_token(resource_type='workspace_write', resource_key='space:' + target,
-                                                 owner_run_id=run, fencing_token=lease['fencing_token'])
-                root = checked_path(dest['workspace_root'])
-                if root.parent != self.root:
-                    raise ValueError('Invalid space root')
-                output = root / (uuid.uuid4().hex + '-' + path.name)
-                if path.is_dir():
-                    copy_snapshot(path, output, resource['manifest'])
-                    created = True
-                else:
-                    ensure_free_space(root, int(resource.get('size', 0)))
-                    with path.open('rb') as inp, output.open('xb') as out:
-                        created = True
-                        total = 0
-                        for chunk in iter(lambda: inp.read(1024 * 1024), b''):
-                            total += len(chunk)
-                            if total > MAX_FILE_BYTES:
-                                raise ValueError('Resource exceeds file limit')
-                            out.write(chunk)
-                    if digest_file(output) != resource['sha256']:
-                        raise ValueError('Transferred hash mismatch')
-                self.leases.verify_fencing_token(resource_type='workspace_write', resource_key='space:' + target,
-                                                 owner_run_id=run, fencing_token=lease['fencing_token'])
-                with self.db:
-                    self.db.execute('BEGIN IMMEDIATE')
-                    current_source = self._get(sid)
-                    dest = self._get(target)
-                    if current_source['revision'] != body['revision'] or dest['lifecycle_state'] != 'READY':
-                        raise ValueError('Space changed during transfer')
-                    self.leases.verify_fencing_token(resource_type='workspace_write', resource_key='space:' + target,
-                        owner_run_id=run, fencing_token=lease['fencing_token'],
-                        transaction=self.db if self.leases.db_path == self._database_path() else None)
-                    copied = dict(resource, resource_id=uuid.uuid4().hex, space_id=target, path=str(output),
-                                  source_resource_id=rid, verified_sha256=resource['sha256'])
-                    self.db.execute('INSERT INTO space_resources_v1 VALUES(?,?,?,?)',
-                                    (copied['resource_id'], target, str(output), json.dumps(copied)))
-                    self.db.execute('INSERT INTO space_handoffs_v1 VALUES(?,?,?)', (rid, target, copied['resource_id']))
-                    dest['resource_refs'].append(copied['resource_id'])
-                    dest['revision'] += 1
-                    self._save(dest)
-                    self._event(target, 'resource.handoff', {'source_resource_id': rid, 'resource_id': copied['resource_id']})
-                return copied
-            except Exception:
-                if created and output is not None:
-                    if output.is_dir():
-                        remove_created_directory(output, output.parent)
-                    elif output.is_file():
-                        output.unlink()
-                raise
-            finally:
-                self.leases.release_lease(run)
+                self.run_transfer(transfer['id'])
+            except TransferCancelled as exc:
+                raise ValueError('Transfer cancelled') from exc
+        with self.lock:
+            row = self._transfer_row(transfer['id'])
+            if not row or row['state'] != 'COMPLETED' or not row['result']:
+                raise ValueError('Transfer did not complete')
+            return json.loads(row['result'])

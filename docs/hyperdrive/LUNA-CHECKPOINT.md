@@ -61,3 +61,12 @@
 - Probe Spaces aislado sobre binario instalado 0.30.0 PASS (uild/omega4/runs/omega4-installed-62b51efe/spaces-probe.json); OMEGA IV completo PARTIAL (uild/omega4/runs/omega4-installed-62b51efe-complete/acceptance.json): navegador PASS, Cua 0.76.3 nativo PASS, evidencias cloud historicas verificadas; 15 PARTIAL, 18 NOT_VERIFIED, 1 BLOCKED.
 - v0.30.0 publicado como prerelease en GitHub (target 6a4774, asset sha256:ceb4032dc4b6583c8cf281b71e296e3db84308d5150fd1d6c1d8ffd6ee093a50 verificado); 
 elease.json y README apuntan a 0.30.0 (4951b4e).
+
+## 0.31.0 - GATE 0/1 checkpoint (sin build ni publicacion)
+
+- Rama `codex/axx-luna-convergence` sobre `9375d65`. No se genero build ni release 0.31.0.
+- GATE 0: `backend/workspaces/coordination.py`, `scripts/coordination.py`, `scripts/coordination.ps1`. Locks OS por recurso (`delivery`, `release`, `installed-app`, `runtime`), metadatos owner/run_id/PID/identidad/revision/heartbeat/recursos, TTL solo diagnostico: nunca se roba un lock cuyo proceso propietario sigue vivo; no se matan procesos ajenos. Integrado en release publish, build/install scripts, OMEGA III/IV runners y probe instalado. 5 tests PASS.
+- GATE 1: `resource_manifest.py` valida manifiestos, usa hashing incremental sin read_bytes, temporales propios `.axxpart`, truncado al ultimo bloque valido, publicacion atomica de archivos, proteccion symlink/junction y contencion `destination_root`; devuelve bytes reutilizados y copiados. `spaces.py` anade transferencias persistentes (`space_transfers_v1`) con estado, progreso, cancelacion, reanudacion tras reinicio y API HTTP; `prepare_resource`/`handoff` usan el motor; portal Notch muestra progreso, cancela y reanuda (fixture navegador PASS). 55 tests dirigidos PASS.
+- Companion PASS sobre fuente integrada: contrato 15, backend 155 (1 omitida), navegador 89, selector 8; recibo `build/companion-validation.json` SHA-256 `F3ED599A35EDCD8ABCB273AA80B0540070066F1332149AACD7F95244092BE5F1`.
+- Pendiente de GATE 1: transferencia Desktop/Remote grande por bloques verificados (sigue ruta 4 MiB) y aceptacion nativa/instalada del nuevo visor de progreso.
+- Evidencia resumida en `docs/hyperdrive/V0.31.0-LIVE-CONVERGENCE.md`. GATES 2-15 pendientes.

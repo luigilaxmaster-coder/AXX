@@ -794,6 +794,14 @@ class EvolutionHTTP:
                 self.handler._send_json(200, self.rt.space_desktops.preview_frame(sid))
             elif parts[1:] == ['desktop-files']:
                 self.handler._send_json(200, self.rt.space_desktops.files(sid))
+            elif parts[1:] == ['transfers']:
+                self.handler._send_json(200, {'transfers': self.rt.spaces.list_transfers(sid)})
+            elif (len(parts) == 3 and parts[1] == 'transfers' and len(parts[2]) == 32
+                    and all(c in '0123456789abcdef' for c in parts[2])):
+                detail = self.rt.spaces.transfer_detail(parts[2])
+                if detail['space_id'] != sid:
+                    raise ValueError('Transfer does not belong to space')
+                self.handler._send_json(200, detail)
             elif len(parts) == 1:
                 self.handler._send_json(200, self.rt.spaces.detail(sid))
             else:
@@ -2154,7 +2162,26 @@ class EvolutionHTTP:
         prefix = '/axx-api/workspaces/v1/spaces/'
         if path.startswith(prefix):
             parts = path[len(prefix):].split('/')
-            if len(parts) != 2 or len(parts[0]) != 32 or any(c not in '0123456789abcdef' for c in parts[0]):
+            if len(parts) < 2 or len(parts[0]) != 32 or any(c not in '0123456789abcdef' for c in parts[0]):
+                raise ValueError('Invalid space operation')
+            if len(parts) == 2 and parts[1] == 'transfers':
+                result = {'transfer': self.rt.spaces.start_transfer(parts[0], body)}
+                self.handler._send_json(200, result)
+                return True
+            if (len(parts) == 4 and parts[1] == 'transfers' and len(parts[2]) == 32
+                    and all(c in '0123456789abcdef' for c in parts[2])
+                    and parts[3] in ('cancel', 'resume')):
+                if body:
+                    raise ValueError('Invalid transfer operation')
+                sid, tid, action = parts[0], parts[2], parts[3]
+                detail = self.rt.spaces.transfer_detail(tid)
+                if detail['space_id'] != sid:
+                    raise ValueError('Transfer does not belong to space')
+                transfer = (self.rt.spaces.cancel_transfer(tid) if action == 'cancel'
+                            else self.rt.spaces.resume_transfer(tid))
+                self.handler._send_json(200, {'transfer': transfer})
+                return True
+            if len(parts) != 2:
                 raise ValueError('Invalid space operation')
             sid, operation = parts
             if operation == 'resources' and set(body) == {'path'}:

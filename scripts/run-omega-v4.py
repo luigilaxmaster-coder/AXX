@@ -193,6 +193,11 @@ def main():
     if args.output.exists() or any((args.output.parent / name).exists() for name in
             ('manifest.json', 'checksums.sha256', 'REPORT_SPACES.html', 'SUMMARY_SPACES.md')):
         parser.error('Use a new run directory to preserve existing evidence')
+    import atexit
+    from backend.workspaces.coordination import OperationLock
+    acceptance_lock = OperationLock(ROOT, 'acceptance', revision=None)
+    acceptance_lock.acquire()
+    atexit.register(acceptance_lock.release)
     started = time.perf_counter()
     cloud_evidence = {}
     for receipt, verification in args.cloud_evidence:

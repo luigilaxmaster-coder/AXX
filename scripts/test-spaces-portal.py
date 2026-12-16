@@ -16,7 +16,9 @@ with sync_playwright() as p:
         calls.push({method,path,body});
         if (path.endsWith('/profiles')) return {profiles:[]};
         if (path.endsWith('/resources')) return {space:{...space,revision:2},resource:{resource_id:'r1',preview:{kind:'text',text:'Contenido de prueba'}}};
-        if (path.endsWith('/prepare-resource')) return {space:{...space,revision:3},resource:{path:'C:/space/copy.txt',prepared:true}};
+        if (path.endsWith('/transfers')) return {transfer:{transfer_id:'t1',space_id:'s1',kind:body.kind,state:'RUNNING',progress:{done:0,total:10,reused:0,copied:0}}};
+        if (path.includes('/transfers/t1')) return {transfer_id:'t1',space_id:'s1',kind:body?.kind || 'prepare',state:'COMPLETED',progress:{done:10,total:10,reused:4,copied:6},result:{path:'C:/space/copy.txt',prepared:true,resource_id:'r1',sha256:'a'.repeat(64)}};
+        if (path.endsWith('/spaces/s1')) return {space:{...space,revision:3}};
         if (path.endsWith('/run')) { delegated = !!body.desktop_goal; return {mission:{mission_id:'m1'}}; }
         if (path.includes('/commands/operations?')) return {operation:{operation_id:'step1',state:'awaiting_approval',
           inputs:{operation:'launch',parameters:{app:'message'}}}};
@@ -45,9 +47,10 @@ with sync_playwright() as p:
     page.get_by_role('button', name='Iniciar misión').click()
     page.get_by_role('status').get_by_text('Misión · m1').wait_for()
     calls = page.evaluate('calls')
-    assert [c['path'].split('/')[-1] for c in calls if c['method'] == 'POST'] == ['resources','prepare-resource','run']
-    assert calls[-3]['body']['revision'] == 3
-    assert 'C:/space/copy.txt' in calls[-3]['body']['instruction']
+    assert [c['path'].split('/')[-1] for c in calls if c['method'] == 'POST'] == ['resources','transfers','run']
+    run_call = next(c for c in reversed(calls) if c['path'].endswith('/run'))
+    assert run_call['body']['revision'] == 3
+    assert 'C:/space/copy.txt' in run_call['body']['instruction']
     page.get_by_label('Espacio y especialista').select_option('s2')
     page.once('dialog', lambda dialog: dialog.accept())
     page.get_by_role('button', name='Iniciar navegador').click()

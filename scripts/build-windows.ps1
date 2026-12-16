@@ -3,14 +3,18 @@ param([string]$PythonExecutable = 'python', [switch]$SkipBackend, [switch]$Backe
       [string]$EvidenceDirectory = 'evidence\resident-20261019')
 $ErrorActionPreference = 'Stop'
 Import-Module Microsoft.PowerShell.Utility
+. (Join-Path $PSScriptRoot 'coordination.ps1')
 $projectRoot = Split-Path $PSScriptRoot -Parent
 $evidencePath = Join-Path $projectRoot $EvidenceDirectory
 New-Item -ItemType Directory -Path $evidencePath -Force | Out-Null
 $buildLockPath = Join-Path $projectRoot 'build\.windows-delivery.lock'
 New-Item -ItemType Directory -Path (Split-Path $buildLockPath) -Force | Out-Null
 $buildLock = [IO.File]::Open($buildLockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+$coordination = $null
 Push-Location $projectRoot
 try {
+    $coordination = Enter-AxxCoordination -Root $projectRoot -Operation 'build' -TtlSeconds 3600
+    Update-AxxCoordinationHeartbeat -Lock $coordination
     & $PythonExecutable (Join-Path $PSScriptRoot 'release.py') check
     if ($LASTEXITCODE -ne 0) { throw 'Desktop version or README is inconsistent; run scripts/release.py sync' }
     $sourceCommit = git rev-parse HEAD
@@ -166,6 +170,7 @@ try {
     @{source_commit=$sourceCommit; source_tree_clean=$sourceTreeClean; started=$started.ToString('o'); completed=[DateTimeOffset]::Now.ToString('o'); steps=$steps; artifacts=$artifacts; backend_bundle=$backendBundle; source_hashes=$before} | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $evidencePath 'build-result.json') -Encoding UTF8
     $artifacts | ConvertTo-Json -Depth 4
 } finally {
+    Exit-AxxCoordination -Lock $coordination
     Pop-Location
     $buildLock.Dispose()
 }

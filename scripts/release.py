@@ -17,6 +17,9 @@ from backend_bundle import verify as verify_backend_bundle
 from companion_contract import validate_receipt as validate_companion_receipt
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from backend.workspaces.coordination import OperationLock
 REPO = "luigilaxmaster-coder/AXX"
 BASE = f"https://github.com/{REPO}/releases"
 
@@ -299,50 +302,51 @@ def publish(args):
     commit = run("git", "rev-parse", "HEAD")
     if commit != run("git", "rev-parse", "origin/main"):
         raise ValueError("Push the verified source to origin/main before publishing")
-    tag = "v" + current
-    staging = ROOT / "build" / f"publish-{tag}"
-    staging.mkdir(parents=True, exist_ok=True)
-    sums = staging / "SHA256SUMS.txt"
-    sums.write_text(f"{digest(installer)}  {installer.name}\n", encoding="utf-8")
-    release = remote_release(tag)
-    if release is None:
-        run("gh", "release", "create", tag, "--repo", REPO, "--target", commit,
-            "--draft", "--prerelease", "--title", f"Axx {current} - Windows x64 test release",
-            "--notes-file", str(args.notes.resolve()))
+    with OperationLock(ROOT, "publish", revision=commit):
+        tag = "v" + current
+        staging = ROOT / "build" / f"publish-{tag}"
+        staging.mkdir(parents=True, exist_ok=True)
+        sums = staging / "SHA256SUMS.txt"
+        sums.write_text(f"{digest(installer)}  {installer.name}\n", encoding="utf-8")
         release = remote_release(tag)
-    if release is None:
-        raise RuntimeError("GitHub has not returned the new draft; retry after confirming it exists")
-    if release["draft"] and release["target_commitish"] != commit:
-        raise ValueError("Existing draft points to different source; inspect it before continuing")
-    if not release["draft"]:
-        resolved = json.loads(run("gh", "api", f"repos/{REPO}/commits/{tag}"))["sha"]
-        if resolved != commit:
-            raise ValueError("Existing release points to a different commit; use a new version")
-    for path in (installer, sums):
-        asset = next((a for a in release["assets"] if a["name"] == path.name), None)
-        if asset:
-            verify_asset(asset, path)
-        elif release["draft"]:
-            print(f"Uploading {path.name}", flush=True)
-            run("gh", "release", "upload", tag, str(path), "--repo", REPO)
-        else:
-            raise ValueError("Published release is missing an expected asset")
-    release = remote_release(tag)
-    for path in (installer, sums):
-        verify_asset(next(a for a in release["assets"] if a["name"] == path.name), path)
-    if release["draft"]:
-        run("gh", "release", "edit", tag, "--repo", REPO, "--draft=false", "--prerelease")
-    release = remote_release(tag)
-    if release["draft"]:
-        raise RuntimeError("GitHub still reports a draft; README was not changed")
-    write_json(ROOT / "release.json", {"version": current, "sha256": digest(installer),
-                                       "prerelease": True, "source_commit": commit})
-    (ROOT / "README.md").write_text(render_readme(ROOT, current), encoding="utf-8")
-    check(ROOT)
-    run("git", "add", "--", "README.md", "release.json")
-    run("git", "commit", "-m", f"docs: point Windows download to verified {tag} release")
-    run("git", "push", "origin", "main")
-    print(f"Published and README pushed: {release['html_url']}")
+        if release is None:
+            run("gh", "release", "create", tag, "--repo", REPO, "--target", commit,
+                "--draft", "--prerelease", "--title", f"Axx {current} - Windows x64 test release",
+                "--notes-file", str(args.notes.resolve()))
+            release = remote_release(tag)
+        if release is None:
+            raise RuntimeError("GitHub has not returned the new draft; retry after confirming it exists")
+        if release["draft"] and release["target_commitish"] != commit:
+            raise ValueError("Existing draft points to different source; inspect it before continuing")
+        if not release["draft"]:
+            resolved = json.loads(run("gh", "api", f"repos/{REPO}/commits/{tag}"))["sha"]
+            if resolved != commit:
+                raise ValueError("Existing release points to a different commit; use a new version")
+        for path in (installer, sums):
+            asset = next((a for a in release["assets"] if a["name"] == path.name), None)
+            if asset:
+                verify_asset(asset, path)
+            elif release["draft"]:
+                print(f"Uploading {path.name}", flush=True)
+                run("gh", "release", "upload", tag, str(path), "--repo", REPO)
+            else:
+                raise ValueError("Published release is missing an expected asset")
+        release = remote_release(tag)
+        for path in (installer, sums):
+            verify_asset(next(a for a in release["assets"] if a["name"] == path.name), path)
+        if release["draft"]:
+            run("gh", "release", "edit", tag, "--repo", REPO, "--draft=false", "--prerelease")
+        release = remote_release(tag)
+        if release["draft"]:
+            raise RuntimeError("GitHub still reports a draft; README was not changed")
+        write_json(ROOT / "release.json", {"version": current, "sha256": digest(installer),
+                                           "prerelease": True, "source_commit": commit})
+        (ROOT / "README.md").write_text(render_readme(ROOT, current), encoding="utf-8")
+        check(ROOT)
+        run("git", "add", "--", "README.md", "release.json")
+        run("git", "commit", "-m", f"docs: point Windows download to verified {tag} release")
+        run("git", "push", "origin", "main")
+        print(f"Published and README pushed: {release['html_url']}")
 
 
 def main():

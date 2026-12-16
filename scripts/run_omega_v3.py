@@ -386,6 +386,9 @@ def main() -> int:
     notepad_started = 0
     zero_llm_ops = 0
 
+    from backend.workspaces.coordination import OperationLock
+    acceptance_lock = OperationLock(ROOT, 'acceptance', revision=None)
+    acceptance_lock.acquire()
     try:
         _stop_installed_axx()
         tree_sampler.start()
@@ -917,6 +920,7 @@ def main() -> int:
                 pass
         _stop_installed_axx()
         session_file.unlink(missing_ok=True)
+        acceptance_lock.release()
 
 
 if __name__ == '__main__':

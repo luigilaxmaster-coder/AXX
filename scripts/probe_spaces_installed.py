@@ -46,6 +46,16 @@ def main() -> int:
         print(json.dumps({'result': 'FAIL', 'error': f'Executable not found: {args.executable}'}))
         return 1
 
+    import atexit
+    from backend.workspaces.coordination import OperationLock
+    try:
+        probe_lock = OperationLock(ROOT, 'acceptance', revision=None)
+        probe_lock.acquire()
+    except Exception as exc:
+        print(json.dumps({'result': 'BLOCKED', 'error': str(exc)}))
+        return 2
+    atexit.register(probe_lock.release)
+
     exe_sha = _sha256_file(args.executable)
     run_id = f'omega4-installed-{exe_sha[:16]}-{int(time.time())}'
     receipt = {
