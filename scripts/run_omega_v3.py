@@ -333,6 +333,22 @@ def _find_notepad_window(note_path: Path, started: float, timeout_s: float = 12.
     return None
 
 
+def _close_owned_notepad(pid, note_path, started):
+    if not pid or not note_path:
+        return
+    try:
+        import base64
+        proc = psutil.Process(pid)
+        if proc.name().casefold() != 'notepad.exe' or proc.create_time() < started:
+            return
+        args = proc.cmdline()
+        decoded = b' '.join(base64.b64decode(a.split(':', 1)[1] + '===') for a in args if a.startswith('/SESSION:'))
+        if any(str(note_path).casefold() in a.casefold() for a in args) or str(note_path).encode('utf-16-le') in decoded:
+            proc.terminate()
+    except (psutil.Error, ValueError):
+        pass
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description='PROJECT OMEGA III Black-Box Evaluator')
     ap.add_argument('--profile', choices=('quick', 'connect', 'full'), default='full')
@@ -364,6 +380,8 @@ def main() -> int:
     fixture_app: OmegaMaterialsFixtureApp | None = None
     notepad_proc = None
     notepad_win_pid: int | None = None
+    note_file = None
+    notepad_started = 0
     zero_llm_ops = 0
 
     try:
@@ -601,12 +619,7 @@ def main() -> int:
                 all_events.extend(m_s7_np.get('events') or [])
                 np_ok = (m_s7_np.get('status') == 'completed')
                 recorder.snap('04_operator_real_notepad', act_id='OPERATOR')
-            for _pid in {getattr(notepad_proc, 'pid', None), notepad_win_pid}:
-                if _pid:
-                    try:
-                        psutil.Process(_pid).terminate()
-                    except Exception:
-                        pass
+            _close_owned_notepad(notepad_win_pid, note_file, notepad_started)
             notepad_proc = None
             notepad_win_pid = None
 
@@ -890,12 +903,7 @@ def main() -> int:
                 fixture_app.close()
             except Exception:
                 pass
-        for _pid in {getattr(notepad_proc, 'pid', None), notepad_win_pid}:
-            if _pid:
-                try:
-                    psutil.Process(_pid).terminate()
-                except Exception:
-                    pass
+        _close_owned_notepad(notepad_win_pid, note_file, notepad_started)
         try:
             tree_sampler.stop()
         except Exception:
