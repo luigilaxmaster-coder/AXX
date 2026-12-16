@@ -78,3 +78,30 @@ def test_space_grants_do_not_replace_other_spaces(tmp_path):
         assert not any(g['grant_id'].startswith('space-') for g in registry.list_permissions('syndicate-scout'))
     finally:
         registry.close()
+
+
+def test_parallel_spaces_share_cloud_health_probe(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    import threading
+    import time
+    class Adapter:
+        config = {'providers': [{'name': 'cloud', 'kind': 'ollama_cloud', 'enabled': True,
+                                 'api_key_env': 'AXX_TEST_CLOUD_PROBE'}]}
+        lock = threading.RLock()
+        calls = 0
+        def route(self, request):
+            self.calls += 1
+            time.sleep(0.03)
+            return {'ok': True}
+    import os
+    from unittest.mock import patch
+    adapter = Adapter()
+    engine = AutonomousMissionEngine(db_path=tmp_path / 'state.db', registry=None,
+        routines=None, ambient=Ambient(), nexus_skills=None, adapter=adapter)
+    try:
+        with patch.dict(os.environ, {'AXX_TEST_CLOUD_PROBE': 'fixture'}):
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                assert list(pool.map(lambda _: engine._select_healthy_cloud_provider(), range(8))) == ['cloud'] * 8
+        assert adapter.calls == 1
+    finally:
+        engine.close()

@@ -194,6 +194,7 @@ class AutonomousMissionEngine:
         self._space_policies: dict[str, dict[str, Any]] = {}
         self._conn: sqlite3.Connection | None = None
         self._healthy_cloud_provider: str | None = None
+        self._cloud_probe_lock = threading.Lock()
         self._blocked_cloud_providers: set[str] = set()
         self._init_db()
 
@@ -296,6 +297,11 @@ class AutonomousMissionEngine:
         return rec
 
     def _select_healthy_cloud_provider(self) -> str | None:
+        """Share one health probe across concurrently starting Spaces."""
+        with self._cloud_probe_lock:
+            return self._select_healthy_cloud_provider_locked()
+
+    def _select_healthy_cloud_provider_locked(self) -> str | None:
         if self.adapter is None:
             return None
         if self._healthy_cloud_provider:
@@ -457,7 +463,7 @@ class AutonomousMissionEngine:
         except Exception as exc:
             return {'ok': False, 'error': f'ax_connect_quota_error:{exc}', 'provider': 'axx-connect'}
         windows = usage.get('windows') or []
-        reserve = int(usage.get('personal_reserve_percent', 30))
+        reserve = max(30, int(usage.get('personal_reserve_percent', 30)))
         rem_vals = [float(w['remaining_percent']) for w in windows if isinstance(w, dict) and w.get('remaining_percent') is not None]
         min_rem = min(rem_vals) if rem_vals else None
         if enforce_reserve and (min_rem is None or min_rem <= reserve):
@@ -558,7 +564,11 @@ class AutonomousMissionEngine:
                 pass
 
         if eff_pref == 'axx-connect':
-            eff_enforce = bool(enforce_reserve and getattr(self._mission_local, 'enforce_reserve', True))
+            eff_enforce = True if policy else bool(enforce_reserve and getattr(self._mission_local, 'enforce_reserve', True))
+            with self._budget_lock:
+                if budget_state['calls'] >= budget_state['max_calls']:
+                    return {'ok': False, 'error': 'MISSION_CALL_CAP_REACHED', 'provider': 'axx-connect'}
+                budget_state['calls'] += 1
             return self._route_ax_connect(
                 mission_id=mission_id, trace_id=trace_id, act_id=act_id,
                 preferred_model=eff_model, messages=messages, enforce_reserve=eff_enforce,

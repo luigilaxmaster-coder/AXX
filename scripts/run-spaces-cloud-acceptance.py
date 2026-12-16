@@ -22,9 +22,13 @@ def main():
     parser.add_argument('--provider-name', required=True)
     parser.add_argument('--sources', type=Path, required=True, help='Directory of public research input documents')
     parser.add_argument('--output', type=Path, required=True, help='New run directory')
+    parser.add_argument('--acts', nargs='+', choices=('FORGE', 'PRISM', 'SCOUT'),
+                        default=['FORGE', 'PRISM', 'SCOUT'])
     args = parser.parse_args()
     if args.output.exists():
         parser.error('Output must be a new directory')
+    if len(set(args.acts)) != len(args.acts):
+        parser.error('Acts must be unique')
     from backend.inference.provider_settings import load_credentials
     from backend.inference.adapter import InferenceAdapter
     from backend.agents.registry import AgentRegistry
@@ -58,7 +62,7 @@ def main():
     ids, results = {}, {}
     started = time.monotonic()
     try:
-        for act in ('FORGE', 'PRISM', 'SCOUT'):
+        for act in args.acts:
             space = spaces.create({'owner_act_id': act, 'display_name': act + ' acceptance',
                                    'idempotency_key': 'cloud-' + act})
             root = Path(space['workspace_root'])
