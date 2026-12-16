@@ -123,6 +123,20 @@ class OperationalSyndicateTests(unittest.TestCase):
             for a in res['acts']:
                 self.assertEqual(a['provider'], 'ollama-cloud-primary')
 
+    def test_spaced_provider_name_sanitized_for_profile_ref(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'spaced_ws'
+            root.mkdir()
+            reg = AgentRegistry(Path(tmp) / 'agents.db')
+            cfg = {
+                'providers': [
+                    {'name': 'axx 11', 'kind': 'ollama_cloud', 'model': 'mimo-v2.6-flash', 'enabled': True},
+                ]
+            }
+            res = authorize_operational_syndicate(reg, cfg, root, cloud_catalog=['mimo-v2.6-flash', 'deepseek-v4.1-flash'])
+            self.assertEqual(res['acts_configured'], 12)
+            self.assertTrue(all(a['provider'] == 'axx-11' for a in res['acts']))
+
 
 if __name__ == '__main__':
     unittest.main()

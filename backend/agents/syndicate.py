@@ -49,7 +49,7 @@ def agent_id(name):
 def _models(config, *, cloud_catalog: list[str] | tuple[str, ...] | None = None):
     catalog_set = set(cloud_catalog) if cloud_catalog else set()
     for p in config.get('providers', []):
-        ref = p.get('name') or ''
+        ref = re.sub(r'[^A-Za-z0-9_.:-]+', '-', (p.get('name') or '').strip()).strip('-')[:160]
         if not p.get('enabled') or p.get('candidate_only') or not ID_RE.fullmatch(ref):
             continue
         kind = p.get('kind')

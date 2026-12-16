@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import platform
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -52,6 +53,11 @@ def _git_head() -> str:
         return subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     except Exception:
         return 'unknown'
+
+
+def _provider_profile_ref(name: str | None) -> str:
+    slug = re.sub(r'[^A-Za-z0-9_.:-]+', '-', (name or '').strip()).strip('-')[:160]
+    return slug or 'ollama-cloud'
 
 
 def _app_version() -> str:
@@ -372,7 +378,7 @@ def run_omega(
         cloud_catalog = cloud.catalog if cloud_ok else [PACKS[n]['primary'] for n in PACKS]
         cfg = {
             'providers': [
-                {'name': cloud.provider_name if cloud_ok else 'ollama-cloud', 'kind': 'ollama_cloud',
+                {'name': _provider_profile_ref(cloud.provider_name) if cloud_ok else 'ollama-cloud', 'kind': 'ollama_cloud',
                  'model': AXX_PRIMARY_CLOUD_MODEL, 'enabled': True}
             ]
         }
@@ -449,14 +455,18 @@ def run_omega(
                     {'role': 'system', 'content': 'Eres ATLAS (CPO de AXX). Entrega en <= 5 líneas el plan estratégico coordinando FORGE (app), PRISM (3D), LEDGER (presupuesto RD$), OPERATOR (UIA) y FLOW (rutina).'},
                     {'role': 'user', 'content': mission_prompt},
                 ],
-                max_tokens=512,
+                max_tokens=768,
                 temperature=0.1,
                 stream=True,
             )
             if res.get('ok'):
                 overlay.inferences += 1
-                atlas_summary = verified_summary('Plan ATLAS', res['content'])
-                atlas_meta = {'model': res['model'], 'ttft_ms': res['ttft_ms'], 'total_ms': res['total_ms'], 'tokens': res['output_tokens']}
+                try:
+                    atlas_summary = verified_summary('Plan ATLAS', res['content'])
+                except ValueError:
+                    atlas_summary = ''
+                if atlas_summary:
+                    atlas_meta = {'model': res['model'], 'ttft_ms': res['ttft_ms'], 'total_ms': res['total_ms'], 'tokens': res['output_tokens']}
         if not atlas_summary:
             atlas_summary = 'Plan ATLAS: Wave concurrente FORGE (app), PRISM (pabellón 3D STEP/GLB), LEDGER (presupuesto RD$), seguido de OPERATOR UIA, FLOW rutina y SENTINEL auditoría.'
 
@@ -527,7 +537,7 @@ def run_omega(
                         )},
                         {'role': 'user', 'content': 'Implement materials_app.py cleanly using Python stdlib only.'},
                     ],
-                    max_tokens=1100,
+                    max_tokens=1600,
                     temperature=0.0,
                     stream=True,
                 )
@@ -551,7 +561,7 @@ def run_omega(
                                     {'role': 'system', 'content': 'Fix the Python code so unittest passes. Return ONLY Python 3 code.'},
                                     {'role': 'user', 'content': f'Code:\n{candidate}\n\nTest failure:\n{err_txt}'},
                                 ],
-                                max_tokens=1100,
+                                max_tokens=1600,
                                 temperature=0.0,
                                 stream=True,
                             )
@@ -601,7 +611,7 @@ def run_omega(
                     '{"task_id":"' + task_id + '","units":"mm","tolerance_mm":0.5,"parts":['
                     '{"part_id":"base_slab","name":"Losa","kind":"box","dimensions":{"width":4000,"height":180,"depth":3000},'
                     '"measured_source":"documented","position":[0,0,90],"rotation":[0,0,0],"material":"concrete","color":"#94a3b8"},'
-                    '... (at least 5 box parts: base slab, 4 steel columns, roof canopy)]}. All parts must have kind "box", positive width/height/depth.'
+                    '... (EXACTLY 6 box parts: base slab, 4 steel columns, roof canopy)]}. All parts must have kind "box", positive width/height/depth.'
                 )
                 resp = cloud.chat(
                     act_id='PRISM',
@@ -609,9 +619,9 @@ def run_omega(
                     fallback_model=PACKS['PRISM']['secondary'],
                     messages=[
                         {'role': 'system', 'content': schema_hint},
-                        {'role': 'user', 'content': 'Generate an architectural pavilion GeometryTask JSON with 6 solids in mm.'},
+                        {'role': 'user', 'content': 'Generate an architectural pavilion GeometryTask JSON with EXACTLY 6 solids in mm.'},
                     ],
-                    max_tokens=1100,
+                    max_tokens=1600,
                     temperature=0.1,
                     stream=True,
                 )
@@ -622,6 +632,8 @@ def run_omega(
                         cand_task = json.loads(_strip_fences(resp['content'], 'json'))
                         cand_task['task_id'] = task_id
                         validate_geometry_task(cand_task)
+                        if len(cand_task.get('parts') or []) != 6:
+                            raise ValueError('Expected exactly 6 parts')
                         chosen_task = cand_task
                         cloud_cad = True
                     except Exception as exc:
@@ -632,7 +644,7 @@ def run_omega(
                                 {'role': 'system', 'content': schema_hint},
                                 {'role': 'user', 'content': f'Repair JSON validation error: {exc}\nPrevious:\n{resp["content"][:700]}'},
                             ],
-                            max_tokens=1100,
+                            max_tokens=1600,
                             temperature=0.0,
                             stream=True,
                         )
@@ -642,6 +654,8 @@ def run_omega(
                                 cand2 = json.loads(_strip_fences(resp2['content'], 'json'))
                                 cand2['task_id'] = task_id
                                 validate_geometry_task(cand2)
+                                if len(cand2.get('parts') or []) != 6:
+                                    raise ValueError('Expected exactly 6 parts')
                                 chosen_task = cand2
                                 cloud_cad = True
                                 prism_model = resp2['model']
@@ -706,7 +720,7 @@ def run_omega(
                         {'role': 'system', 'content': 'Eres LEDGER. Verifica supuestos financieros brevemente en 3 líneas exactas en español.'},
                         {'role': 'user', 'content': f'Partidas verificadas determinísticamente: Subtotal RD${subtotal:,.2f}, Contingencia 10% RD${contingency:,.2f}, Total RD${total:,.2f} (impuestos excluidos). Resume la reconciliación.'},
                     ],
-                    max_tokens=384,
+                    max_tokens=512,
                     temperature=0.0,
                     stream=True,
                 )
@@ -757,7 +771,7 @@ def run_omega(
                 act_id='SCOUT', model=PACKS['SCOUT']['primary'], fallback_model=PACKS['SCOUT']['secondary'],
                 messages=[{'role': 'system', 'content': 'Eres SCOUT. Distingue en 4 viñetas qué son datos observados reales del sistema vs datos sintéticos de la prueba arquitectónica.'},
                           {'role': 'user', 'content': 'Proyecto OMEGA: host i7-1255U Iris Xe sin SketchUp/AutoCAD probados; CAD STEP/GLB ejecutado localmente; presupuesto RD$ ficticio sin impuestos.'}],
-                max_tokens=384, temperature=0.1, stream=True,
+                max_tokens=512, temperature=0.1, stream=True,
             )
             if r_sc.get('ok'):
                 overlay.inferences += 1
@@ -777,7 +791,7 @@ def run_omega(
                 act_id='CHRONOS', model=PACKS['CHRONOS']['primary'], fallback_model=PACKS['CHRONOS']['secondary'],
                 messages=[{'role': 'system', 'content': 'Eres CHRONOS. Resume 4 hitos breves en JSON o viñetas sin tocar calendarios personales.'},
                           {'role': 'user', 'content': 'Planificación de Pabellón Sur (Plan, Desarrollo+CAD+Presupuesto, Control Nativo UIA, Rutina Automática).'}],
-                max_tokens=384, temperature=0.1, stream=True,
+                max_tokens=512, temperature=0.1, stream=True,
             )
             if r_ch.get('ok'):
                 overlay.inferences += 1
@@ -1059,7 +1073,7 @@ def run_omega(
         if cloud_ok:
             r_ar = cloud.chat(act_id='ARCHIVE', model=PACKS['ARCHIVE']['primary'], fallback_model=PACKS['ARCHIVE']['secondary'],
                               messages=[{'role': 'user', 'content': 'Resume en 3 líneas las lecciones técnicas de OMEGA: aislamiento de memoria, Fast Path REFLEX y habilidad reutilizable v3.'}],
-                              max_tokens=320, temperature=0.1, stream=True)
+                              max_tokens=512, temperature=0.1, stream=True)
             if r_ar.get('ok'):
                 overlay.inferences += 1
                 arch_note = r_ar['content']
@@ -1075,7 +1089,7 @@ def run_omega(
         if cloud_ok:
             r_mu = cloud.chat(act_id='MUSE', model=PACKS['MUSE']['primary'], fallback_model=PACKS['MUSE']['secondary'],
                               messages=[{'role': 'user', 'content': f'Redacta una introducción ejecutiva de 3 líneas para el Pabellón Sur (Total RD${res_ledger["budget"]["total"]:,.2f}, 6 piezas CAD).'}],
-                              max_tokens=320, temperature=0.2, stream=True)
+                              max_tokens=512, temperature=0.2, stream=True)
             if r_mu.get('ok'):
                 overlay.inferences += 1
                 muse_copy = r_mu['content']
@@ -1098,7 +1112,7 @@ def run_omega(
         if cloud_ok:
             r_pu = cloud.chat(act_id='PULSE', model=PACKS['PULSE']['primary'], fallback_model=PACKS['PULSE']['secondary'],
                               messages=[{'role': 'user', 'content': f'Analiza en 2 líneas estas métricas reales: CPU avg={res_summary["cpu_avg_percent"]}%, peak={res_summary["cpu_peak_percent"]}%, RSS peak={res_summary["rss_peak_mib"]} MiB en i7-1255U Iris Xe.'}],
-                              max_tokens=256, temperature=0.0, stream=True)
+                              max_tokens=512, temperature=0.0, stream=True)
             if r_pu.get('ok'):
                 overlay.inferences += 1
                 pulse_note = r_pu['content']
@@ -1117,7 +1131,7 @@ def run_omega(
         if cloud_ok:
             r_se = cloud.chat(act_id='SENTINEL', model=PACKS['SENTINEL']['primary'], fallback_model=PACKS['SENTINEL']['secondary'],
                               messages=[{'role': 'user', 'content': f'Como SENTINEL, resume en 2 líneas el dictamen de auditoría OMEGA: artifacts_ok={sentinel_ok}, faults={manifest["faults"]}.'}],
-                              max_tokens=256, temperature=0.0, stream=True)
+                              max_tokens=512, temperature=0.0, stream=True)
             if r_se.get('ok'):
                 overlay.inferences += 1
                 sent_note = r_se['content']
@@ -1150,6 +1164,7 @@ def run_omega(
 
     cloud_calls = cloud.calls if cloud is not None else []
     ok_cloud = [c for c in cloud_calls if c.get('ok')]
+    ttfts = [c['ttft_ms'] for c in ok_cloud if c.get('ttft_ms') is not None]
     benchmark_doc = {
         'run_id': run_id,
         'profile': profile,
@@ -1167,7 +1182,7 @@ def run_omega(
             'total_output_tokens': sum(c.get('output_tokens', 0) for c in cloud_calls),
             'total_cached_tokens': sum(c.get('cached_tokens', 0) for c in cloud_calls),
             'total_estimated_usd': round(cloud.spent_usd, 6) if cloud is not None else 0.0,
-            'avg_ttft_ms': round(sum(c['ttft_ms'] for c in ok_cloud) / len(ok_cloud), 2) if ok_cloud else None,
+            'avg_ttft_ms': round(sum(ttfts) / len(ttfts), 2) if ttfts else None,
             'avg_inference_ms': round(sum(c['total_ms'] for c in ok_cloud) / len(ok_cloud), 2) if ok_cloud else None,
             'cost_confidence': 'reconciled_calibrated',
         },
