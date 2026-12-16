@@ -32,7 +32,7 @@ HYPERDRIVE/OMEGA/Spaces execution state.
 | B — Close v0.29.0 defects | PASS | OMEGA III FULL executed on installed binary; 21/22 PASS |
 | C — Router/context/execution optimization | PENDING | Budget policies, context compacting, TaskGraph generalization |
 | D — Complete OMEGA III | BLOCKED | G2 ChatGPT AX Connect BLOCKED by provider quota (`BLOCKED_PROVIDER_QUOTA`, 6 % weekly remaining; reserve restoration failed) |
-| E — Build/install/publish v0.29.0 | PENDING | Current installed binary predates HEAD; rebuild required before publication |
+| E — Build/install/publish v0.29.0 | IN_PROGRESS | Full Windows build started from HEAD `4e22fad` to `build/release-current` |
 | F — Spaces contracts | PARTIAL | `backend/workspaces/spaces.py`, `desktop_spaces.py`, `desktop_mission.py` |
 | G — Light/Browser Spaces | PENDING | Browser fixture exists; Notch portal partial |
 | H — Cua Driver | PARTIAL | Native Cua fixture passed in `omega4-visual-71e09a5` |
