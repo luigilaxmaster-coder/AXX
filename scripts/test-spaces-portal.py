@@ -14,7 +14,7 @@ with sync_playwright() as p:
       window.Axx = {backendRequest: async (method, path, body) => {
         calls.push({method,path,body});
         if (path.endsWith('/profiles')) return {profiles:[]};
-        if (path.endsWith('/resources')) return {space:{...space,revision:2},resource:{resource_id:'r1'}};
+        if (path.endsWith('/resources')) return {space:{...space,revision:2},resource:{resource_id:'r1',preview:{kind:'text',text:'Contenido de prueba'}}};
         if (path.endsWith('/prepare-resource')) return {space:{...space,revision:3},resource:{path:'C:/space/copy.txt',prepared:true}};
         if (path.endsWith('/run')) return {mission:{mission_id:'m1'}};
         if (path.endsWith('/browser-bind')) return {inputs:{session_id:'s',owner_run_id:'r',fencing_token:1,operation:'start'}};
@@ -30,6 +30,9 @@ with sync_playwright() as p:
     page.get_by_role('button', name='Spaces · Galería').click()
     page.get_by_label('Objetivo de la misión').fill('Revisar archivo')
     assert page.evaluate('calls.every(c => c.method === "GET")')
+    page.get_by_role('button', name='Vista previa del recurso').click()
+    page.get_by_text('Contenido de prueba').wait_for()
+    page.evaluate('calls.length = 0')
     page.get_by_role('button', name='Iniciar misión').click()
     page.get_by_role('status').get_by_text('Misión · m1').wait_for()
     calls = page.evaluate('calls')

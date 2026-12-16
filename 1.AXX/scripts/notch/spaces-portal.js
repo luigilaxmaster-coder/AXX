@@ -16,6 +16,7 @@
   let expanded = false, selected = '', instruction = '', message = '', spaces = null;
   let profiles = [], detail = null, host, items = [], busy = false, creating = false, name = '';
   let previewSpace = '', previewImage = '';
+  let resourcePath = '', lastResourcePath = '', resourceView = null;
   let shareBrowser = false, missionProvider = 'ollama_cloud';
   async function browserCommand(inputs) {
     if (!window.confirm('Autorizar esta operación del navegador aislado\n' + JSON.stringify(inputs, null, 2))) return false;
@@ -78,7 +79,8 @@
         opt.value = s.space_id; opt.selected = s.space_id === selected; select.append(opt);
       }
       select.addEventListener('change', () => {
-        selected = select.value; detail = null; previewSpace = previewImage = ''; shareBrowser = false; redraw();
+        selected = select.value; detail = null; previewSpace = previewImage = ''; shareBrowser = false;
+        resourcePath = ''; resourceView = null; redraw();
       });
       const current = spaces.find(s => s.space_id === selected);
       const row = el('div', '', 'axx-space-heading');
@@ -103,8 +105,34 @@
       resourceSelect.setAttribute('aria-label', 'Recurso para copiar');
       const none = el('option', 'Sin archivo'); none.value = ''; resourceSelect.append(none);
       files.forEach((f, i) => { const opt = el('option', f.name); opt.value = String(i + 1); resourceSelect.append(opt); });
-      if (files.length) resourceSelect.value = String(files.length);
+      const newestPath = files.at(-1)?.path || '';
+      if (newestPath !== lastResourcePath) { resourcePath = newestPath; lastResourcePath = newestPath; resourceView = null; }
+      if (resourcePath && !files.some(f => f.path === resourcePath)) { resourcePath = ''; resourceView = null; }
+      resourceSelect.value = resourcePath ? String(files.findIndex(f => f.path === resourcePath) + 1) : '';
+      resourceSelect.addEventListener('change', () => {
+        resourcePath = files[Number(resourceSelect.value) - 1]?.path || '';
+        resourceView = null; redraw();
+      });
       section.append(resourceSelect);
+      const viewResource = button('Vista previa del recurso', () => void perform(async () => {
+        if (!current || !resourcePath) return;
+        const path = resourcePath, sid = selected;
+        const result = await api('POST', base + '/' + sid + '/resources', {path});
+        if (selected === sid && resourcePath === path) resourceView = result.resource.preview || {kind: 'metadata'};
+        await load();
+      }));
+      viewResource.disabled = !resourcePath || !current || current.lifecycle_state !== 'READY';
+      section.append(viewResource);
+      if (resourceView) {
+        if (resourceView.kind === 'image' && ['image/png', 'image/jpeg'].includes(resourceView.mime)) {
+          const image = el('img', '', 'axx-space-browser-preview'); image.alt = 'Vista previa del recurso';
+          image.src = 'data:' + resourceView.mime + ';base64,' + resourceView.base64; section.append(image);
+        } else if (resourceView.kind === 'text') {
+          section.append(el('pre', resourceView.text + (resourceView.truncated ? '\n…' : ''), 'notch-muted'));
+        } else if (resourceView.kind === 'directory') {
+          section.append(el('pre', resourceView.entries.join('\n') + (resourceView.total > 20 ? '\n…' : ''), 'notch-muted'));
+        } else section.append(el('span', 'Vista previa no disponible para este formato o tamaño.', 'notch-muted'));
+      }
       const start = button('Iniciar misión', () => {
         const resource = files[Number(resourceSelect.value) - 1];
         const selectedProvider = provider.value, includeBrowser = shareBrowser && current?.space_type === 'BROWSER';

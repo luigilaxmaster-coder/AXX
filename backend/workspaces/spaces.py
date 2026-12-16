@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import base64
 import hashlib
 import json
 import os
@@ -18,6 +19,31 @@ ACTS = tuple(PACKS)
 TYPES = ('LIGHT', 'BROWSER', 'WINDOW', 'DESKTOP', 'REMOTE')
 STATES = ('READY', 'PAUSED', 'SUSPENDED', 'ARCHIVED')
 MAX_FILE_BYTES = 64 * 1024 * 1024
+PREVIEW_BYTES = 256 * 1024
+
+
+def resource_preview(path: Path, sha: str, manifest=None):
+    """Return a bounded local preview tied to the intake digest."""
+    if manifest is not None:
+        return {'kind': 'directory', 'entries': [e['path'] for e in manifest['entries'][:20]],
+                'total': len(manifest['entries'])}
+    if path.stat().st_size > PREVIEW_BYTES:
+        return {'kind': 'metadata'}
+    with path.open('rb') as stream:
+        data = stream.read(PREVIEW_BYTES + 1)
+    if len(data) > PREVIEW_BYTES or hashlib.sha256(data).hexdigest() != sha:
+        raise ValueError('Resource changed during preview')
+    for signature, mime in ((b'\x89PNG\r\n\x1a\n', 'image/png'), (b'\xff\xd8\xff', 'image/jpeg')):
+        if data.startswith(signature):
+            return {'kind': 'image', 'mime': mime, 'base64': base64.b64encode(data).decode('ascii')}
+    if path.suffix.lower() in {'.txt', '.md', '.py', '.js', '.ts', '.json', '.csv', '.html', '.css', '.rs', '.yaml', '.yml'}:
+        try:
+            value = data.decode('utf-8-sig')
+            if '\0' not in value:
+                return {'kind': 'text', 'text': value[:6000], 'truncated': len(value) > 6000}
+        except UnicodeDecodeError:
+            pass
+    return {'kind': 'metadata'}
 
 
 def digest_file(path: Path) -> str:
@@ -228,6 +254,7 @@ class SpacesService:
             raise ValueError('Resource exceeds file limit')
         manifest = snapshot(path) if path.is_dir() else None
         sha = manifest['sha256'] if manifest else digest_file(path)
+        preview = resource_preview(path, sha, manifest)
         with self.lock, self.db:
             self.db.execute('BEGIN IMMEDIATE')
             space = self._get(sid)
@@ -238,7 +265,7 @@ class SpacesService:
                 resource = json.loads(row['data'])
                 if resource['sha256'] != sha:
                     raise ValueError('Resource changed since intake')
-                return space, resource
+                return space, {**resource, 'preview': preview}
             resource = dict(resource_id=uuid.uuid4().hex, space_id=sid, path=str(path),
                             kind='file' if path.is_file() else 'directory', sha256=sha,
                             size=path.stat().st_size if path.is_file() else manifest['bytes'],
@@ -249,7 +276,7 @@ class SpacesService:
             space['revision'] += 1
             self._save(space)
             self._event(sid, 'resource.intake', {'resource_id': resource['resource_id']})
-            return space, resource
+            return space, {**resource, 'preview': preview}
 
     def bind_missions(self, missions):
         """Attach the existing engine. Interrupted dispatches require reconciliation."""
