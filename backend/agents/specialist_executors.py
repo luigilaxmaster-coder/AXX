@@ -432,8 +432,15 @@ def execute_prism_universal(
             mission_id=mission_id, trace_id=trace_id, act_id='PRISM',
             primary_model=PACKS['PRISM']['primary'], fallback_model=PACKS['PRISM']['secondary'],
             messages=[{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': usr_msg}],
-            max_tokens=4096, temperature=0.1, budget_state=budget_state,
+            max_tokens=8192, temperature=0.1, budget_state=budget_state,
         )
+        if not r1.get('ok'):
+            r1 = engine._route_inference(
+                mission_id=mission_id, trace_id=trace_id, act_id='PRISM',
+                primary_model='deepseek-v4.1-flash', fallback_model='kimi-k2.7-code',
+                messages=[{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': usr_msg}],
+                max_tokens=8192, temperature=0.1, budget_state=budget_state,
+            )
         if not r1.get('ok'):
             return {'ok': False, 'provenance': 'failed', 'error': r1.get('error')}
         chosen = None
@@ -449,8 +456,9 @@ def execute_prism_universal(
             r2 = engine._route_inference(
                 mission_id=mission_id, trace_id=trace_id, act_id='PRISM',
                 primary_model=PACKS['PRISM']['secondary'],
+                fallback_model='deepseek-v4.1-flash',
                 messages=[{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': f'Repair JSON ({exc}):\n{r1["content"][:700]}'}],
-                max_tokens=3072, temperature=0.0, budget_state=budget_state,
+                max_tokens=8192, temperature=0.0, budget_state=budget_state,
             )
             if r2.get('ok'):
                 try:

@@ -1298,7 +1298,7 @@ class AutonomousMissionEngine:
         cap_ms = round((time.perf_counter() - t_cap) * 1000.0, 2)
 
         t_uia = time.perf_counter()
-        inspected = uia.read_window_content(hwnd, pid, target_window.get('title') or geo.get('title', 'Notepad'), native_title=True)
+        inspected = uia.inspect_controls(hwnd, pid)
         uia_ms = round((time.perf_counter() - t_uia) * 1000.0, 2)
 
         cx = int(bounds['x'] + bounds['width'] * 0.45)
@@ -1334,15 +1334,20 @@ class AutonomousMissionEngine:
             ctrl.move_absolute('o3-np-lease', cx, cy)
             ctrl.events('o3-np-lease', [{'type': 'button', 'button': 'left', 'down': True}, {'type': 'button', 'button': 'left', 'down': False}])
             time.sleep(0.08)
-            ctrl.events('o3-np-lease', [{'type': 'text', 'text': note_text}])
-            time.sleep(0.12)
-            # Save the pre-opened file cleanly via Ctrl+S
+            for ch in note_text:
+                ctrl.events('o3-np-lease', [{'type': 'text', 'text': ch}])
+                time.sleep(0.008)
+            time.sleep(0.2)
+            # Save the pre-opened file cleanly (Ctrl+G in Spanish "Bloc de notas", Ctrl+S in English "Notepad")
+            win_title_now = str(inspected.get('window_title') or target_window.get('title') or '')
+            save_key = 'G' if 'bloc de notas' in win_title_now.lower() else 'S'
             ctrl.events('o3-np-lease', [
                 {'type': 'key', 'key': 'Control', 'down': True},
-                {'type': 'key', 'key': 'S', 'down': True},
-                {'type': 'key', 'key': 'S', 'down': False},
+                {'type': 'key', 'key': save_key, 'down': True},
+                {'type': 'key', 'key': save_key, 'down': False},
                 {'type': 'key', 'key': 'Control', 'down': False},
             ])
+            time.sleep(0.35)
             typed_ok = True
             t_cs = time.perf_counter()
             ctrl.cancel('completed_notepad')
@@ -1370,9 +1375,14 @@ class AutonomousMissionEngine:
             time.sleep(0.1)
 
         after_geo = uia.observe_geometry(hwnd)
-        after_obs = uia.read_window_content(hwnd, pid, after_geo.get('title') or inspected.get('window_title') or 'Notepad', native_title=True)
+        cur_ins = uia.inspect_controls(hwnd, pid)
+        cur_title = str(cur_ins.get('window_title') or inspected.get('window_title') or 'Notepad')
+        try:
+            after_obs = uia.read_window_content(hwnd, pid, cur_title, native_title=True)
+        except Exception:
+            after_obs = cur_ins
         uia_contains = any(
-            (mission_id[-6:] in str(c.get('name', '')) or mission_id[-6:] in str(c.get('value', '')))
+            (mission_id[-6:] in str(c.get('name', '')) or mission_id[-6:] in str(c.get('value', '')) or mission_id[-6:] in str(c.get('text', '')))
             for c in (after_obs.get('controls') or [])
         ) or (mission_id[-6:] in str(after_obs.get('text') or ''))
 

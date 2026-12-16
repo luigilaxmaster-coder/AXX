@@ -1564,11 +1564,15 @@ class Router:
                 }
                 if 'temperature' in request:
                     payload['temperature'] = request['temperature']
-                default_max_out = 4096 if p.get('kind') == 'ollama_cloud' else 1024
+                default_max_out = 8192 if p.get('kind') == 'ollama_cloud' else 1024
+                if p.get('kind') == 'ollama_cloud':
+                    max_cap = max(int(p.get('max_output_tokens') or 0), default_max_out)
+                else:
+                    max_cap = p.get('max_output_tokens', default_max_out)
                 if 'max_tokens' in request:
-                    payload['max_tokens'] = min(request['max_tokens'], p.get('max_output_tokens', default_max_out))
+                    payload['max_tokens'] = min(int(request['max_tokens']), max_cap)
                 elif automatic:
-                    payload['max_tokens'] = p.get('max_output_tokens', default_max_out)
+                    payload['max_tokens'] = max_cap
                 if 'tools' in request and 'tools' in p.get('capabilities', []):
                     payload['tools'] = request['tools']
                 if 'output_schema' in request:
