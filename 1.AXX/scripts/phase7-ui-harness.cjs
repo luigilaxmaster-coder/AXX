@@ -201,7 +201,8 @@ const inventory = () => {
       await open('timer');await page.waitForFunction(()=>!!Axx.localReminders);
       const form=page.locator('.local-reminders');
       const fill=async(title,seconds)=>{await form.locator('[data-reminder=title]').fill(title);
-        await form.locator('[data-reminder=due]').fill(await page.evaluate(seconds=>{const d=new Date(Date.now()+seconds*1000);const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;},seconds));
+        const due=await page.evaluate(seconds=>{const d=new Date(Date.now()+seconds*1000);const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;},seconds);
+        await form.locator('[data-reminder=due]').evaluate((el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));},due);
         await form.locator('button[type=submit]').click();
         await page.waitForFunction(()=>document.querySelector('[data-reminder=status]').textContent.includes('programado y comprobado'));};
       await fill('Real browser reminder',3);

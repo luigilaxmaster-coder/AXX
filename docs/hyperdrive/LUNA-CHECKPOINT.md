@@ -70,3 +70,15 @@ elease.json y README apuntan a 0.30.0 (4951b4e).
 - Companion PASS sobre fuente integrada: contrato 15, backend 155 (1 omitida), navegador 89, selector 8; recibo `build/companion-validation.json` SHA-256 `F3ED599A35EDCD8ABCB273AA80B0540070066F1332149AACD7F95244092BE5F1`.
 - Pendiente de GATE 1: transferencia Desktop/Remote grande por bloques verificados (sigue ruta 4 MiB) y aceptacion nativa/instalada del nuevo visor de progreso.
 - Evidencia resumida en `docs/hyperdrive/V0.31.0-LIVE-CONVERGENCE.md`. GATES 2-15 pendientes.
+
+## 0.31.0 - GATE 3-12 checkpoint
+
+- Commits `946e99f` y siguientes en `codex/axx-luna-convergence`. Sin build/instalacion/publicacion v0.31.0.
+- GATE 3: HYPERDRIVE G2/G3/G4/G5/G8 (20 PASS), Sentinel (22 PASS), Cua/Guardian/leases reutilizados sin motores alternativos.
+- GATE 4: `desktop_mission.py` replanifica tras rechazo sin efecto o entrada sin cambio observable; test dirigido PASS.
+- GATE 5: `backend/workspaces/live_viewer.py` + rutas HTTP viewer (frame_id, timestamp, backpressure latest-wins, resolucion adaptativa, takeover, transformacion de coordenadas, disconnect/reconnect); 3 tests PASS. UI/nativo pendiente.
+- GATE 7: ATLAS permite multiples tareas distintas por Act; dedupe por firma preserva tareas distintas; cierre runtime idempotente y cierre de space_browser tolerante a DB cerrada.
+- GATE 8: 59 tests Magic Pen PASS. GATE 9: Code Studio/Nexus PASS tras correcciones (78 background + 13 document admission + 8 reminder UI).
+- GATE 11: `scripts/run_model_arena.py`; 5 modelos Ollama Cloud x 10 casos reales; todos 10/10; sin ganador concluyente; latencia/tokens en `build/model-arena/arena-20261216-valid.json`; router sin cambio forzado.
+- GATE 12: `scripts/run_dive_ab.py`; fast path 5 casos medido; captura Win32 GDI/DIB p95 19.482 ms vs legacy UIA 1065.415 ms (49.74x); baseline LLM NO DISPONIBLE declarado; `build/model-arena/dive-ab-20261216.json`.
+- GATE 13 OMEGA V NOT_VERIFIED; GATE 14 PARTIAL; GATE 15 BLOQUEADO por criterios no cumplidos. Detalle en `docs/hyperdrive/V0.31.0-LIVE-CONVERGENCE.md`.
