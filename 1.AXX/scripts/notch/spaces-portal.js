@@ -255,12 +255,16 @@
               void perform(async () => { await operation('click', {x,y,frame_sha256}); await refreshDesktop(sid); });
             });
             const text = el('input', '', 'notch-field'); text.placeholder = 'Texto para el escritorio';
+            const key = el('select', '', 'notch-field'); key.setAttribute('aria-label', 'Tecla del escritorio');
+            for (const value of ['Return','Tab','Escape','BackSpace','Up','Down','Left','Right','ctrl+c','ctrl+d','ctrl+a']) {
+              const option = el('option', value); option.value = value; key.append(option);
+            }
             section.append(img, text, button('Escribir texto', () => {
               const value = text.value, frame_sha256 = desktopFrame;
               void perform(async () => { await operation('type', {text:value,frame_sha256}); await refreshDesktop(sid); });
-            }), button('Pulsar Enter', () => {
-              const frame_sha256 = desktopFrame;
-              void perform(async () => { await operation('key', {key:'Return',frame_sha256}); await refreshDesktop(sid); });
+            }), key, button('Pulsar tecla', () => {
+              const frame_sha256 = desktopFrame, value = key.value;
+              void perform(async () => { await operation('key', {key:value,frame_sha256}); await refreshDesktop(sid); });
             }));
           }
         }

@@ -22,6 +22,8 @@ with sync_playwright() as p:
         if (path.endsWith('/commands/execute')) return {state:'succeeded'};
         if (path.endsWith('/browser-preview')) return {jpeg_base64:'AA=='};
         if (path.endsWith('/desktop-bind')) return {inputs:{session_id:'s',owner_run_id:'r',fencing_token:1,operation:'start',parameters:{}}};
+        if (path.endsWith('/desktop-operation')) return {inputs:{session_id:'s',owner_run_id:'r',fencing_token:1,
+          operation:body.operation,parameters:body.parameters}};
         if (path.endsWith('/desktop-preview')) return {png_base64:'AA==',frame_sha256:'a'.repeat(64)};
         if (path.endsWith('/spaces')) return {spaces:[space, {...space,space_id:'s2',space_type:'BROWSER',display_name:'SCOUT'},
           {...space,space_id:'s3',space_type:'DESKTOP',display_name:'Desktop'}]};
@@ -56,6 +58,10 @@ with sync_playwright() as p:
     page.once('dialog', lambda dialog: dialog.accept())
     page.get_by_role('button', name='Iniciar escritorio').click()
     page.get_by_alt_text('Vista del escritorio de Space').wait_for()
+    page.get_by_label('Tecla del escritorio').select_option('Tab')
+    page.once('dialog', lambda dialog: dialog.accept())
+    page.get_by_role('button', name='Pulsar tecla').click()
+    page.wait_for_function("calls.some(c => c.path.endsWith('/desktop-operation') && c.body.parameters.key === 'Tab')")
     page.get_by_label(' Guardar y compartir la lista de ventanas con el proveedor de la misión').check()
     page.get_by_label('Objetivo de la misión').fill('Revisar ventanas')
     page.get_by_role('button', name='Iniciar misión').click()
