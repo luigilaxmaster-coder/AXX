@@ -40,7 +40,9 @@ def main():
     host_key, client_key = paramiko.RSAKey.generate(2048), paramiko.RSAKey.generate(2048)
     listener = socket.socket(); listener.bind(('127.0.0.1',0)); listener.listen(8); listener.settimeout(.3)
     port = listener.getsockname()[1]; finished = threading.Event()
-    program = "exec(__import__('base64').b64decode('" + base64.b64encode(SOURCE.encode()).decode() + "'))"
+    import zlib
+    program = ("import base64,zlib;exec(zlib.decompress(base64.b64decode('" +
+               base64.b64encode(zlib.compress(SOURCE.encode('utf-8'), 9)).decode('ascii') + "')))")
 
     class Server(paramiko.ServerInterface):
         def __init__(self): self.command = None; self.ready = threading.Event()

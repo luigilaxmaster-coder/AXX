@@ -11,6 +11,7 @@ import subprocess
 import threading
 import time
 import uuid
+import zlib
 
 from .x11_guest import SOURCE
 from .resource_manifest import BLOCK_SIZE as TRANSFER_BLOCK_BYTES, MAX_FILE_BYTES as MAX_TRANSFER_BYTES, describe_file
@@ -18,6 +19,11 @@ from .resource_manifest import BLOCK_SIZE as TRANSFER_BLOCK_BYTES, MAX_FILE_BYTE
 OPERATIONS = ('start', 'stop', 'launch', 'click', 'type', 'key', 'transfer', 'export')
 MAX_INLINE_TRANSFER_BYTES = 4 * 1024 * 1024
 MAX_TRANSFER_BLOCKS = MAX_TRANSFER_BYTES // TRANSFER_BLOCK_BYTES + 1
+
+
+def guest_program() -> str:
+    encoded = base64.b64encode(zlib.compress(SOURCE.encode('utf-8'), 9)).decode('ascii')
+    return "import base64,zlib;exec(zlib.decompress(base64.b64decode('" + encoded + "')))"
 
 
 def _file_sha256(path: Path) -> str:
@@ -148,8 +154,7 @@ class DesktopSpaces:
         if current != config: raise PermissionError('La configuración del host remoto cambió')
         ssh = shutil.which('ssh.exe')
         if not ssh: raise RuntimeError('OpenSSH no está disponible')
-        encoded = base64.b64encode(SOURCE.encode()).decode()
-        program = "exec(__import__('base64').b64decode('" + encoded + "'))"
+        program = guest_program()
         remote = ' '.join(shlex.quote(x) for x in ('python3','-c',program,operation,config['runtime'],session))
         known = str(Path(config['known_hosts'])).replace('\\','/')
         args = [ssh,'-F','NUL','-T','-p',str(config['port']),'-i',config['identity_file'],
@@ -164,8 +169,7 @@ class DesktopSpaces:
 
     @staticmethod
     def _call(config, operation, session, parameters=None):
-        encoded = base64.b64encode(SOURCE.encode()).decode()
-        command = "exec(__import__('base64').b64decode('" + encoded + "'))"
+        command = guest_program()
         payload = base64.b64encode(json.dumps(parameters or {}).encode()) + b'\n'
         proc = run_bounded(['wsl.exe','-d',config['distro'],'-u',config['user'],'--exec','python3','-c',
                                command,operation,config['runtime'],session],
