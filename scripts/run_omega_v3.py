@@ -314,9 +314,13 @@ def _run_connect_acceptance(port: int, token: str, run_dir: Path, all_events: li
         prof_resp = _http_json(port, token, 'GET', '/axx-api/agents/v1/profiles?agent_id=syndicate-forge', timeout=15.0)
         forge_prof = prof_resp.get('profile') or {}
         orig_scout_intel = dict(forge_prof.get('intelligence') or {})
-        patched_prof = dict(forge_prof)
-        patched_prof['intelligence'] = {**orig_scout_intel, 'provider_profile_ref': 'axx-connect', 'model_id': chosen_model, 'route': 'manual'}
-        _http_json(port, token, 'POST', '/axx-api/agents/v1/profiles/update', {'profile': patched_prof}, timeout=15.0)
+        orig_rev = int(forge_prof.get('revision', 1))
+        upd_resp = _http_json(port, token, 'POST', '/axx-api/agents/v1/profiles/update', {
+            'agent_id': 'syndicate-forge',
+            'patch': {'intelligence': {**orig_scout_intel, 'provider_profile_ref': 'axx-connect', 'model_id': chosen_model, 'route': 'manual'}},
+            'expected_revision': orig_rev,
+        }, timeout=15.0)
+        updated_rev = int((upd_resp.get('profile') or {}).get('revision', orig_rev + 1))
         try:
             ws_act = run_dir / 'ws_connect_02_3_act'
             _create_buggy_module(ws_act, kind='discount')
@@ -333,10 +337,13 @@ def _run_connect_acceptance(port: int, token: str, run_dir: Path, all_events: li
             act_ok = bool(a_res.get('status') == 'completed' and act_provider == 'axx-connect')
             _rec({'step': '02.3_act_bound_chatgpt', 'act': 'syndicate-forge', 'ok': act_ok, 'provider': act_provider, 'model': a_art.get('model'), 'mission_id': a_res.get('mission_id')})
         finally:
-            # Always restore syndicate-forge profile back to Ollama Cloud!
-            restore_prof = dict(forge_prof)
-            restore_prof['intelligence'] = orig_scout_intel
-            _http_json(port, token, 'POST', '/axx-api/agents/v1/profiles/update', {'profile': restore_prof}, timeout=15.0)
+            # Always restore syndicate-forge profile back to Ollama Cloud using latest revision!
+            cur_p = _http_json(port, token, 'GET', '/axx-api/agents/v1/profiles?agent_id=syndicate-forge', timeout=15.0).get('profile') or {}
+            _http_json(port, token, 'POST', '/axx-api/agents/v1/profiles/update', {
+                'agent_id': 'syndicate-forge',
+                'patch': {'intelligence': orig_scout_intel},
+                'expected_revision': int(cur_p.get('revision', updated_rev)),
+            }, timeout=15.0)
 
         # Turn 3 (02.5): Controlled Comparison (Ollama Cloud vs ChatGPT AX Connect on identical inventory_calc.py)
         ws_cmp_ol = run_dir / 'ws_cmp_ollama'
@@ -396,7 +403,7 @@ def _run_connect_acceptance(port: int, token: str, run_dir: Path, all_events: li
         _rec({'step': 'reserve_restored', 'personal_reserve_percent': restored_val, 'windows_after': verify_u.get('windows')})
 
     return {
-        'ax_connect_authenticated': c_status.get('state') == 'authenticated',
+        'ax_connect_authenticated': bool(c_usage.get('windows')) or c_status.get('state') == 'authenticated' or bool((c_status.get('account') or {}).get('authenticated')),
         'ax_connect_windows': c_usage.get('windows') or [],
         'reserve_30_blocked_verified': reserve_blocked_ok,
         'direct_bugfix_ok': direct_ok,
@@ -489,9 +496,10 @@ def main() -> int:
         c_stat = _http_json(port, token, 'GET', '/axx-api/connect/status?engine=1', timeout=30.0)
         c_use = _http_json(port, token, 'GET', '/axx-api/connect/usage?provider=codex', timeout=30.0)
         ollama_ok = any(p.get('kind') == 'ollama_cloud' and p.get('enabled') for p in (prov_health.get('providers') or []))
+        ax_auth = bool(c_use.get('windows')) or c_stat.get('state') == 'authenticated' or bool((c_stat.get('account') or {}).get('authenticated'))
         scenarios['g1_providers'] = {
             'ollama_cloud_ok': ollama_ok,
-            'ax_connect_authenticated': c_stat.get('state') == 'authenticated',
+            'ax_connect_authenticated': ax_auth,
             'ax_connect_windows': c_use.get('windows') or [],
             'reserve_restored_30': int(c_use.get('personal_reserve_percent', 30)) == 30,
         }

@@ -673,6 +673,7 @@ class AutonomousMissionEngine:
                         )
                         receipt = self.nexus_skills.execute_skill_via_reflex(
                             matched, input_path=in_file, output_path=out_file, mission_id=mission_id, trace_id=trace_id,
+                            target_workspace=ws,
                         )
                         self._log_event(
                             mission_id=mission_id, trace_id=trace_id, act_id='FLOW', event_type='skill.recovered',

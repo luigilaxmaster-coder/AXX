@@ -158,14 +158,20 @@ def authorize_operational_syndicate(
                 grant_refs.append(grant_id)
                 if grant_id not in existing_grants or existing_grants[grant_id]['resource_pattern'] != pattern:
                     grants_created.append(grant_id)
-            patch = {
-                'enabled': True if candidates else current.get('enabled', False),
-                'intelligence': {
+            cur_intel = current.get('intelligence') or {}
+            preserved_intel = (
+                dict(cur_intel)
+                if cur_intel.get('provider_profile_ref') == 'axx-connect'
+                else {
                     'route': 'manual',
                     'fallback': fallback_mode,
                     'provider_profile_ref': ref,
                     'model_id': model,
-                },
+                }
+            )
+            patch = {
+                'enabled': True if candidates else current.get('enabled', False),
+                'intelligence': preserved_intel,
                 'workspace': {
                     'runtime': spec['runtime'],
                     'foreground_policy': spec['foreground_policy'],

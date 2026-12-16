@@ -310,7 +310,7 @@ def execute_forge_csv_analyzer(
     code_project_id = None
     if getattr(engine, 'code_projects', None) is not None:
         try:
-            proj = engine.code_projects.register_project(root_path=str(app_dir), name=f'forge-csv-{mission_id[-6:]}')
+            proj = engine.code_projects.register_project(f'forge-csv-{mission_id[-6:]}', str(app_dir))
             code_project_id = proj.get('project_id')
         except Exception:
             pass
@@ -337,6 +337,7 @@ def execute_forge_csv_analyzer(
         'path': str(app_file), 'test_path': str(test_file),
         'report_path': str(report_path) if report_path.is_file() else None,
         'report_summary': report_data, 'code_project_id': code_project_id,
+        'code_studio_project_id': code_project_id,
         'auto_learned_skill': learned_skill['skill_id'] if learned_skill else None,
         'provenance': 'autonomous_cloud', 'model': used_model, 'repair_attempts': repair,
         'sandbox_controls': sb['sandbox_controls'],
@@ -369,7 +370,11 @@ def execute_prism_universal(
 
     # Case A: Partial single-component modification preserving all other parts!
     is_partial_edit = existing_spec_file.is_file() and any(
-        k in low for k in ('modifica solo', 'cambia solo', 'cambia únicamente', 'solo el componente', 'solo la puerta', 'solo el acabado', 'solo las gavetas', 'reemplaza solo')
+        k in low for k in (
+            'modifica solo', 'cambia solo', 'cambia únicamente', 'solo el componente',
+            'solo la puerta', 'solo el acabado', 'solo las gavetas', 'reemplaza solo',
+            'solo el', 'solo la', 'únicamente', 'unicamente', 'manteniendo el resto', 'sin cambiar', 'grosor',
+        )
     )
     if is_partial_edit:
         prev_spec = json.loads(existing_spec_file.read_text(encoding='utf-8'))

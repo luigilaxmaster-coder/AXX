@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import sqlite3
 import threading
 import time
@@ -434,14 +435,18 @@ class NexusSkillStore:
         for s in self.list_skills():
             if s['status'] != 'active':
                 continue
-            if Path(s['workspace_root']).resolve() != ws:
+            same_ws = Path(s['workspace_root']).resolve() == ws
+            auto_learned = bool((s.get('provenance') or {}).get('auto_learned'))
+            in_glob = str(s.get('input_glob') or 'materials_input*.json')
+            if not same_ws and not (auto_learned and any(ws.glob(in_glob))):
                 continue
             sp = Path(s['script_path'])
             if not sp.is_file() or hashlib.sha256(sp.read_bytes()).hexdigest() != s['script_sha256']:
                 continue
             hits = sum(1 for kw in s['keywords'] if kw in text)
-            if hits >= 2 and (best is None or hits > best[0]):
-                best = (hits, s)
+            score = hits + (10 if same_ws else 0)
+            if hits >= 2 and (best is None or score > best[0]):
+                best = (score, s)
         return best[1] if best is not None else None
 
     def execute_skill_via_reflex(
@@ -452,14 +457,25 @@ class NexusSkillStore:
         output_path: str | Path,
         mission_id: str,
         trace_id: str,
+        target_workspace: str | Path | None = None,
     ) -> dict[str, Any]:
-        ws = Path(skill['workspace_root']).resolve()
+        orig_ws = Path(skill['workspace_root']).resolve()
+        run_ws = Path(target_workspace).resolve() if target_workspace else orig_ws
+        sp = Path(skill['script_path']).resolve()
+        if not sp.is_file() or hashlib.sha256(sp.read_bytes()).hexdigest() != skill['script_sha256']:
+            raise RuntimeError(f'El script de habilidad {skill["skill_id"]} no coincide con su SHA-256 verificado')
         in_p = Path(input_path).resolve()
         out_p = Path(output_path).resolve()
         if not in_p.is_file():
             raise FileNotFoundError(f'Entrada de habilidad no encontrada: {in_p}')
+        exec_script = sp
+        if run_ws != orig_ws:
+            cache_dir = run_ws / '.reflex_cache'
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            exec_script = cache_dir / f'{skill["skill_id"]}.py'
+            shutil.copy2(sp, exec_script)
         self._emit('skill.recovered', {'mission_id': mission_id, 'trace_id': trace_id, 'skill_id': skill['skill_id'], 'version': skill['version']})
-        sb = run_sandboxed_python(skill['script_path'], [str(in_p), str(out_p)], workspace_root=ws, timeout_sec=15.0)
+        sb = run_sandboxed_python(exec_script, [str(in_p), str(out_p)], workspace_root=run_ws, timeout_sec=15.0)
         if not sb['ok'] or not out_p.is_file():
             raise RuntimeError(f'Ejecución REFLEX falló: {sb.get("stderr")}')
         with self.lock:

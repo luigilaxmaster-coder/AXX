@@ -233,3 +233,78 @@ def test_ax_connect_30pct_reserve_blocks_autonomous_escalation():
     finally:
         eng.close()
         amb.close()
+
+
+def test_authorize_operational_syndicate_preserves_axx_connect_binding(tmp_path: Path):
+    from backend.agents.registry import AgentRegistry
+    from backend.agents.syndicate import authorize_operational_syndicate
+
+    reg = AgentRegistry(tmp_path / 'reg.db')
+    cfg = {'providers': [{'name': 'axx-11', 'kind': 'ollama_cloud', 'model': 'mimo-v2.6-flash', 'enabled': True}]}
+    try:
+        authorize_operational_syndicate(reg, cfg, tmp_path)
+        prof = reg.get_profile('syndicate-forge')
+        reg.update_profile(
+            'syndicate-forge',
+            {'intelligence': {**(prof.get('intelligence') or {}), 'provider_profile_ref': 'axx-connect', 'model_id': 'gpt-6.1-sol'}},
+            expected_revision=int(prof['revision']),
+        )
+        # Re-authorizing at mission start MUST preserve explicit axx-connect Act binding!
+        authorize_operational_syndicate(reg, cfg, tmp_path)
+        after = reg.get_profile('syndicate-forge')
+        assert after['intelligence']['provider_profile_ref'] == 'axx-connect'
+        assert after['intelligence']['model_id'] == 'gpt-6.1-sol'
+    finally:
+        close_fn = getattr(reg, 'close', None)
+        if callable(close_fn):
+            close_fn()
+
+
+def test_nexus_cross_workspace_auto_learned_skill_reuse(tmp_path: Path):
+    ws1 = tmp_path / 'ws1'
+    ws2 = tmp_path / 'ws2'
+    ws1.mkdir()
+    ws2.mkdir()
+    store = NexusSkillStore(tmp_path / 'skills.db')
+    try:
+        script = ws1 / 'csv_analyzer.py'
+        script.write_text(
+            'import csv, json, sys\n'
+            'def analyze_csv(path):\n'
+            '    seen, dups, inv, rows = set(), 0, 0, 0\n'
+            '    with open(path, encoding="utf-8") as f:\n'
+            '        for row in csv.DictReader(f):\n'
+            '            rows += 1\n'
+            '            k = tuple(sorted(row.items()))\n'
+            '            if k in seen: dups += 1\n'
+            '            seen.add(k)\n'
+            '            try:\n'
+            '                v = float(row["amount"])\n'
+            '                if v <= 0 or not row.get("name") or "@" not in str(row.get("email", "")):\n'
+            '                    inv += 1\n'
+            '            except Exception:\n'
+            '                inv += 1\n'
+            '    return {"total_rows": rows, "valid_rows": rows - inv, "duplicate_count": dups, "invalid_count": inv}\n'
+            'def main(argv=None):\n'
+            '    a = argv or sys.argv[1:]\n'
+            '    with open(a[1], "w", encoding="utf-8") as f: json.dump(analyze_csv(a[0]), f)\n'
+            'if __name__ == "__main__": main()\n',
+            encoding='utf-8',
+        )
+        promoted = store.propose_and_promote_from_mission(
+            mission_id='m1', domain='csv_analyzer', script_path=script, workspace_root=ws1, model_id='kimi-k2.7',
+        )
+        assert promoted is not None and promoted['status'] == 'active'
+        unseen_csv = ws2 / 'orders_new.csv'
+        unseen_csv.write_text('id,name,amount,email\n1,Ana,50,a@x.com\n1,Ana,50,a@x.com\n2,Bob,bad,b@x.com\n', encoding='utf-8')
+        matched = store.match_active_skill('Analiza este CSV orders_new.csv para duplicados y registros', ws2)
+        assert matched is not None
+        out_json = ws2 / 'out.json'
+        receipt = store.execute_skill_via_reflex(
+            matched, input_path=unseen_csv, output_path=out_json, mission_id='m2', trace_id='t2', target_workspace=ws2,
+        )
+        assert receipt['model_calls'] == 0 and out_json.is_file()
+        parsed = json.loads(out_json.read_text(encoding='utf-8'))
+        assert parsed['total_rows'] == 3 and parsed['duplicate_count'] == 1
+    finally:
+        store.close()
