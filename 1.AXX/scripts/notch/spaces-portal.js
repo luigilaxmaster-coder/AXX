@@ -14,20 +14,26 @@
     b.type = 'button'; b.addEventListener('click', fn); return b;
   };
   let expanded = false, selected = '', instruction = '', message = '', spaces = null;
-  let profiles = [], detail = null, host, items = [], busy = false, creating = false, name = '';
+  let profiles = [], remoteHosts = [], detail = null, host, items = [], busy = false, creating = false, name = '';
   let previewSpace = '', previewImage = '';
+  let desktopSpace = '', desktopImage = '', desktopFrame = '', desktopRefreshing = false;
+  let desktopFiles = [];
   let resourcePath = '', lastResourcePath = '', resourceView = null;
-  let shareBrowser = false, missionProvider = 'ollama_cloud';
-  async function browserCommand(inputs) {
-    if (!window.confirm('Autorizar esta operación del navegador aislado\n' + JSON.stringify(inputs, null, 2))) return false;
+  let shareBrowser = false, shareDesktop = false, missionProvider = 'ollama_cloud';
+  async function browserCommand(inputs, commandId = 'axx.spaces.browser.control') {
+    if (!window.confirm('Autorizar esta operación de Space\n' + JSON.stringify(inputs, null, 2))) return false;
     const pending = await api('POST', '/axx-api/commands/prepare', {
-      command_id: 'axx.spaces.browser.control', inputs, operation_id: crypto.randomUUID(), delivery_mode: 'background'
+      command_id: commandId, inputs, operation_id: crypto.randomUUID(), delivery_mode: 'background'
     });
     if (pending.error) throw Error(pending.error.message || 'No se preparó la operación.');
     let result = await api('POST', '/axx-api/commands/execute', {operation_id: pending.operation_id, approved: true});
     for (let i = 0; i < 160 && ['prepared','running','queued'].includes(result.state); i++) {
       await new Promise(resolve => setTimeout(resolve, 250));
       result = (await api('GET', '/axx-api/commands/operations?operation_id=' + encodeURIComponent(pending.operation_id))).operation;
+    }
+    if (commandId === 'axx.spaces.desktop.control' && ['click','type','key'].includes(inputs.operation)
+        && ['unknown','failed'].includes(result?.state) && result?.result?.evidence?.effect_uncertain) {
+      message = 'Entrada enviada. Comprueba el resultado en la vista.'; return true;
     }
     if (result?.state !== 'succeeded') throw Error('La operación requiere revisión · ' + (result?.state || 'sin confirmación'));
     return true;
@@ -40,6 +46,19 @@
       if (img) img.src = previewImage;
     }
   }
+  async function refreshDesktop(sid) {
+    if (desktopRefreshing) return;
+    desktopRefreshing = true;
+    try {
+      const result = await api('GET', base + '/' + sid + '/desktop-preview');
+      if (desktopSpace === sid && selected === sid) {
+        desktopImage = 'data:image/png;base64,' + result.png_base64;
+        desktopFrame = result.frame_sha256;
+        const img = host?.querySelector('.axx-space-desktop-preview');
+        if (img) img.src = desktopImage;
+      }
+    } finally { desktopRefreshing = false; }
+  }
   const redraw = () => { if (host?.isConnected) render(host, items); };
   async function perform(fn) {
     if (busy) return;
@@ -50,6 +69,7 @@
   async function load() {
     const result = await api('GET', base);
     spaces = result.spaces || [];
+    remoteHosts = result.remote_hosts || [];
     if (!spaces.some(s => s.space_id === selected)) selected = spaces.find(s => s.owner_act_id === 'FORGE')?.space_id || spaces[0]?.space_id || '';
     const resultProfiles = await api('GET', '/axx-api/agents/v1/profiles').catch(() => ({}));
     profiles = resultProfiles.profiles || [];
@@ -80,7 +100,9 @@
       }
       select.addEventListener('change', () => {
         selected = select.value; detail = null; previewSpace = previewImage = ''; shareBrowser = false;
-        resourcePath = ''; resourceView = null; redraw();
+        resourcePath = ''; resourceView = null; shareDesktop = false; redraw();
+        desktopSpace = desktopImage = '';
+        desktopFiles = [];
       });
       const current = spaces.find(s => s.space_id === selected);
       const row = el('div', '', 'axx-space-heading');
@@ -136,6 +158,7 @@
       const start = button('Iniciar misión', () => {
         const resource = files[Number(resourceSelect.value) - 1];
         const selectedProvider = provider.value, includeBrowser = shareBrowser && current?.space_type === 'BROWSER';
+        const includeDesktop = shareDesktop && ['DESKTOP','REMOTE'].includes(current?.space_type);
         void perform(async () => {
           if (!current || !instruction.trim()) throw Error('Selecciona un espacio y escribe un objetivo.');
           let revision = current.revision, copy = '';
@@ -148,15 +171,99 @@
           }
           const goal = instruction.trim() + (copy ? '\nRecurso autorizado: ' + copy : '');
           const result = await api('POST', base + '/' + selected + '/run', {
-            instruction: goal, revision, provider: selectedProvider, include_browser_context: includeBrowser
+            instruction: goal, revision, provider: selectedProvider, include_browser_context: includeBrowser,
+            ...(includeDesktop ? {include_desktop_context:true} : {})
           });
           if (!result.mission?.mission_id) throw Error('No se confirmó la misión.');
-          message = 'Misión · ' + result.mission.mission_id; instruction = ''; shareBrowser = false;
+          message = 'Misión · ' + result.mission.mission_id; instruction = ''; shareBrowser = shareDesktop = false;
           await load();
         });
       });
       start.disabled = busy || current?.lifecycle_state !== 'READY'; section.append(start);
       if (current) {
+        if (['DESKTOP','REMOTE'].includes(current.space_type)) {
+          const sid = current.space_id;
+          const shareLabel = el('label', '', 'notch-muted'), share = el('input');
+          share.type = 'checkbox'; share.checked = shareDesktop;
+          share.addEventListener('change', () => { shareDesktop = share.checked; });
+          shareLabel.append(share, document.createTextNode(' Guardar y compartir la lista de ventanas con el proveedor de la misión'));
+          section.append(shareLabel);
+          const desktopApi = (action, body = {}) => api('POST', base + '/' + sid + '/' + action, body);
+          const command = inputs => browserCommand(inputs, 'axx.spaces.desktop.control');
+          const operation = async (operation, parameters = {}) => {
+            const result = await desktopApi('desktop-operation', {operation, parameters});
+            return command(result.inputs);
+          };
+          section.append(button('Iniciar escritorio', () => void perform(async () => {
+            const result = await desktopApi('desktop-bind');
+            if (await command(result.inputs)) { desktopSpace = sid; await refreshDesktop(sid); }
+          })));
+          section.append(button(desktopSpace === sid ? 'Cerrar vista de escritorio' : 'Ver escritorio', () => void perform(async () => {
+            if (desktopSpace === sid) { desktopSpace = desktopImage = ''; return; }
+            desktopSpace = sid;
+            try { await refreshDesktop(sid); } catch (e) { desktopSpace = ''; throw e; }
+          })));
+          for (const [app, label] of [['terminal','Abrir terminal'], ['message','Abrir ventana de prueba']])
+            section.append(button(label, () => void perform(async () => {
+              if (await operation('launch', {app})) { desktopSpace = sid; await refreshDesktop(sid); }
+            })));
+          section.append(button('Detener escritorio', () => void perform(async () => {
+            if (await operation('stop')) { desktopSpace = desktopImage = ''; await desktopApi('desktop-release'); }
+          })));
+          if (resourcePath) section.append(button('Transferir recurso al escritorio', () => {
+            const path = resourcePath;
+            if (!window.confirm('Transferir una copia de este archivo al escritorio ' + current.host_device_id + '\n' + path)) return;
+            void perform(async () => {
+              const intake = await api('POST', base + '/' + sid + '/resources', {path});
+              const prepared = await api('POST', base + '/' + sid + '/prepare-resource',
+                {resource_id:intake.resource.resource_id, revision:intake.space.revision});
+              if (!prepared.resource.prepared) throw Error('No se confirmó la copia.');
+              if (await operation('transfer', {resource_id:prepared.resource.resource_id, sha256:prepared.resource.sha256})) {
+                message = 'Recurso transferido y verificado · ' + prepared.resource.sha256; await load();
+              }
+            });
+          }));
+          section.append(button('Listar archivos del escritorio', () => void perform(async () => {
+            desktopFiles = (await api('GET', base + '/' + sid + '/desktop-files')).files || [];
+          })));
+          if (desktopFiles.length) {
+            const files = el('select', '', 'notch-field'); files.setAttribute('aria-label', 'Archivo del escritorio');
+            desktopFiles.forEach((f, i) => { const opt = el('option', f.name); opt.value = String(i); files.append(opt); });
+            section.append(files, button('Copiar archivo al Space', () => {
+              const file = desktopFiles[Number(files.value)];
+              if (!file || !window.confirm('Copiar al Space: ' + file.name)) return;
+              void perform(async () => {
+                if (await operation('export', {name:file.name, sha256:file.sha256})) {
+                  message = 'Archivo copiado y verificado · ' + file.sha256; await load();
+                }
+              });
+            }));
+          }
+          section.append(button('Reconciliar escritorio', () => void perform(async () => {
+            const state = await desktopApi('desktop-reconcile'); message = 'Escritorio · ' + state.state;
+            if (state.state === 'stopped') await desktopApi('desktop-release');
+          })));
+          if (desktopSpace === sid && desktopImage) {
+            const img = el('img', '', 'axx-space-desktop-preview');
+            img.alt = 'Vista del escritorio de Space'; img.src = desktopImage; img.style.cssText = 'width:100%;height:auto';
+            img.addEventListener('click', ev => {
+              const r = img.getBoundingClientRect();
+              if (!r.width || !r.height) return;
+              const x = Math.min(1023, Math.max(0, Math.floor((ev.clientX-r.left)*1024/r.width)));
+              const y = Math.min(767, Math.max(0, Math.floor((ev.clientY-r.top)*768/r.height)));
+              const frame_sha256 = desktopFrame;
+              void perform(async () => { await operation('click', {x,y,frame_sha256}); await refreshDesktop(sid); });
+            });
+            const text = el('input', '', 'notch-field'); text.placeholder = 'Texto para el escritorio';
+            section.append(img, text, button('Escribir texto', () => {
+              const value = text.value, frame_sha256 = desktopFrame;
+              void perform(async () => { await operation('type', {text:value,frame_sha256}); await refreshDesktop(sid); });
+            }), button('Pulsar Enter', () => {
+              const frame_sha256 = desktopFrame;
+              void perform(async () => { await operation('key', {key:'Return',frame_sha256}); await refreshDesktop(sid); });
+            }));
+          }
+        }
         if (current.space_type === 'BROWSER') {
           const sid = current.space_id;
           const shareLabel = el('label', '', 'notch-muted');
@@ -244,8 +351,12 @@
         section.append(owner);
         const type = el('select', '', 'notch-field');
         type.setAttribute('aria-label', 'Tipo de espacio');
-        for (const id of ['LIGHT', 'BROWSER']) { const opt = el('option', id); opt.value = id; type.append(opt); }
+        for (const id of ['LIGHT', 'BROWSER', 'DESKTOP', ...(remoteHosts.length ? ['REMOTE'] : [])]) { const opt = el('option', id); opt.value = id; type.append(opt); }
         section.append(type);
+        const remote = el('select', '', 'notch-field'); remote.setAttribute('aria-label', 'Host remoto autorizado');
+        for (const id of remoteHosts) { const opt = el('option', id); opt.value = id; remote.append(opt); }
+        remote.hidden = true; type.addEventListener('change', () => { remote.hidden = type.value !== 'REMOTE'; });
+        section.append(remote);
         const members = el('select', '', 'notch-field'); members.multiple = true;
         members.setAttribute('aria-label', 'Acts adicionales del equipo');
         for (const id of owners) { const option = el('option', id); option.value = id; members.append(option); }
@@ -255,7 +366,8 @@
           void perform(async () => {
             if (!name.trim()) throw Error('Escribe un nombre.');
             const result = await api('POST', base, {owner_act_id: ownerId, display_name: name.trim(),
-              member_act_ids: [ownerId, ...ids], space_type: type.value, idempotency_key: crypto.randomUUID()});
+              member_act_ids: [ownerId, ...ids], space_type: type.value,
+              ...(type.value === 'REMOTE' ? {host_device_id:remote.value} : {}), idempotency_key: crypto.randomUUID()});
             selected = result.space.space_id; detail = null; creating = false; name = ''; await load();
           });
         }));
@@ -266,6 +378,9 @@
   }
   // Refresh only the selected, visible activity viewer while work is running.
   setInterval(async () => {
+    if (expanded && host?.isConnected && desktopSpace === selected && desktopSpace && !busy && !document.hidden) {
+      try { await refreshDesktop(desktopSpace); } catch (_) { desktopSpace = desktopImage = ''; redraw(); }
+    }
     if (expanded && host?.isConnected && previewSpace && previewSpace === selected && !busy && !document.hidden) {
       try { await refreshPreview(previewSpace); } catch (_) { previewSpace = previewImage = ''; redraw(); }
     }

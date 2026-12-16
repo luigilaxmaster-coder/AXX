@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 from datetime import datetime, timezone
+from spaces_evidence import verify_evidence
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -157,13 +158,25 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--driver', type=Path)
     parser.add_argument('--browser', action='store_true')
+    parser.add_argument('--desktop-receipt', type=Path)
+    parser.add_argument('--remote-receipt', type=Path)
     args = parser.parse_args()
     if args.output.exists() or any((args.output.parent / name).exists() for name in
             ('manifest.json', 'checksums.sha256', 'REPORT_SPACES.html', 'SUMMARY_SPACES.md')):
         parser.error('Use a new run directory to preserve existing evidence')
     started = time.perf_counter()
+    native_evidence = {}
+    for label, path, scope in (
+        ('desktop',args.desktop_receipt,'native WSL X11 via CommandService and ActionExecutor'),
+        ('remote',args.remote_receipt,'pinned SSH loopback, paired authority and WSL X11')):
+        if path:
+            receipt = verify_evidence(path,scope)
+            native_evidence[label] = {'source_commit':receipt['source']['commit'],
+                'receipt_sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'scope':scope}
     started_utc = datetime.now(timezone.utc).isoformat()
     gates = {f'SPC-{n:02}': 'NOT_VERIFIED' for n in range(1, 35)}
+    if 'desktop' in native_evidence: gates['SPC-28'] = 'PASS_NATIVE_DESKTOP_FIXTURE'
+    if 'remote' in native_evidence: gates['SPC-29'] = 'PASS_SSH_LOOPBACK_FIXTURE'
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp); spaces = exercise_spaces(root)
         for n in (1, 2, 3, 12, 15, 16, 17, 21, 25):
@@ -194,16 +207,22 @@ def main():
         if n in (26, 27):
             status, scope = 'BLOCKED', 'Inferencia real no ejecutada en Spaces'
         elif n in (28, 29):
-            status, scope = 'NOT_SUPPORTED', 'Sin runtime gráfico o remoto integrado'
+            label = 'desktop' if n == 28 else 'remote'
+            if label in native_evidence:
+                status, scope = 'PARTIAL', ('WSL X11 nativo con aprobación' if n == 28 else 'SSH fijado en bucle local')
+            else:
+                status, scope = 'NOT_VERIFIED', 'Sin recibo nativo coincidente'
         criteria.append({'id': key, 'name': name, 'status': status, 'scope': scope})
     report = {'challenge': 'PROJECT OMEGA IV', 'verdict': 'PARTIAL', 'source_commit': commit,
               'runner_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
               'spaces_fixture': spaces, 'browser': browser, 'cua': cua, 'gates': gates,
+              'native_evidence':native_evidence,
               'criteria': criteria,
               'benchmark': {'started_utc': started_utc, 'source_fixture_ms': fixture_ms,
                             'total_ms': round((time.perf_counter() - started) * 1000, 2),
                             'measurement_scope': 'Evaluator elapsed time, not application performance'},
-              'limitations': ['Real cloud missions, installed UI drag and visual viewer, remote and desktop spaces remain unverified.']}
+              'limitations': ['Cloud mission receipts from earlier revisions require separate review.',
+                              'Installed UI drag, native cursor correlation, physical remote hosts and packaged acceptance remain unverified.']}
     write_reports(args.output, report)
     print(json.dumps({'verdict': report['verdict'], 'output': str(args.output), 'browser': browser, 'cua': cua if isinstance(cua, str) else cua.get('result')}))
     return 0

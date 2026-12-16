@@ -240,8 +240,13 @@ class EvolutionHttpRuntime:
         from backend.workspaces.space_browser import SpaceBrowserBindings
         self.space_browsers = SpaceBrowserBindings(self.spaces, self.browsers, self.leases)
         self.spaces.browser_bindings = self.space_browsers
+        from backend.workspaces.desktop_spaces import DesktopSpaces
+        self.space_desktops = DesktopSpaces(self.spaces, self.leases, self.base_dir / 'spaces-x11.json',
+                                            self.base_dir / 'spaces-remote.json')
+        self.spaces.desktop_bindings = self.space_desktops
         if self.action_executor is not None:
             self.action_executor.runtime_services['spaces_browser_manager'] = self.browsers
+            self.action_executor.runtime_services['spaces_desktop_manager'] = self.space_desktops
         self.vms = IsolatedVMProvider(self.leases, allow_simulated_sandbox=allow_simulated_sandbox)
         self.cursors = VirtualCursorTelemetryService()
         self.router = BackgroundInteractionRouter(
@@ -256,6 +261,7 @@ class EvolutionHttpRuntime:
             self.action_executor.runtime_services['spaces_interaction_router'] = self.router
         omnis_db = self.base_dir / 'omnis_cognitive.db'
         self.remote = RemoteWorkerContinuityService(omnis_db)
+        self.space_desktops.remote_authority = self.remote
 
         self.code_projects = CodeProjectService(self.db_path)
         self.code_patches = CodePatchEngine(self.code_projects)
@@ -709,6 +715,7 @@ class EvolutionHttpRuntime:
             self.event_hub,
             self.governor,
             self.space_browsers,
+            self.space_desktops,
             self.spaces,
             self.leases,
             self.code_projects,
@@ -781,6 +788,10 @@ class EvolutionHTTP:
                 raise ValueError('Invalid space ID')
             if parts[1:] == ['browser-preview']:
                 self.handler._send_json(200, {'jpeg_base64': self.rt.space_browsers.preview(sid)})
+            elif parts[1:] == ['desktop-preview']:
+                self.handler._send_json(200, self.rt.space_desktops.preview_frame(sid))
+            elif parts[1:] == ['desktop-files']:
+                self.handler._send_json(200, self.rt.space_desktops.files(sid))
             elif len(parts) == 1:
                 self.handler._send_json(200, self.rt.spaces.detail(sid))
             else:
@@ -2164,6 +2175,15 @@ class EvolutionHTTP:
                 result = {'inputs': self.rt.space_browsers.operation(sid, body['operation'], body.get('url'))}
             elif operation == 'browser-release' and not body:
                 self.rt.space_browsers.release(sid)
+                result = {'released': True}
+            elif operation == 'desktop-bind' and not body:
+                result = {'inputs': self.rt.space_desktops.bind(sid)}
+            elif operation == 'desktop-operation' and set(body) == {'operation', 'parameters'}:
+                result = {'inputs': self.rt.space_desktops.operation(sid, body['operation'], body['parameters'])}
+            elif operation == 'desktop-reconcile' and not body:
+                result = self.rt.space_desktops.reconcile(sid)
+            elif operation == 'desktop-release' and not body:
+                self.rt.space_desktops.release(sid)
                 result = {'released': True}
             else:
                 raise ValueError('Invalid space operation')

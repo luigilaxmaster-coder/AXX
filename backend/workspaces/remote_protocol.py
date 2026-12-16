@@ -146,6 +146,16 @@ class RemoteWorkerContinuityService:
                 for d in self.paired_devices.values()
             ]
 
+    def authorize_paired_space_host(self, device_id: str, epoch: int) -> dict[str, Any]:
+        """Authorize an outbound host selected locally. Transport must authenticate its pinned key."""
+        with self._lock:
+            device = self.paired_devices.get(device_id)
+            if (not device or device['device_kind'] != 'remote_worker' or device['fenced']
+                    or type(epoch) is not int or epoch != device['epoch']
+                    or 'spaces.desktop' not in device['granted_scopes']):
+                raise RemoteScopeEscalationError('Remote Space host is unpaired, fenced, or lacks its scope')
+            return {'device_id':device_id, 'epoch':epoch, 'scope':'spaces.desktop'}
+
     def authenticate_device(self, device_id: str, presented_token: str | None) -> dict[str, Any]:
         if not presented_token or device_id not in self.paired_devices:
             raise RemoteAuthenticationError(f'Unauthenticated or unknown remote device: {device_id!r}')

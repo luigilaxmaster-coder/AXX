@@ -1,0 +1,246 @@
+"""WSL guest program, sent to Python as source without installing an agent."""
+
+SOURCE = r'''
+import base64, hashlib, json, os, pathlib, re, secrets, socket, struct, subprocess, sys, time, zlib
+
+op, runtime, sid = sys.argv[1:4]
+if not re.fullmatch(r'/var/tmp/axx-spaces-x11-[A-Za-z0-9]{8}', runtime) or not re.fullmatch(r'[a-f0-9]{32}', sid):
+    raise ValueError('Invalid runtime or session')
+root = pathlib.Path(runtime) / 'root'
+directory = pathlib.Path('/var/tmp/axx-space-desktop-' + sid)
+sockpath = str(directory / 'control.sock')
+encoded_payload = sys.argv[4] if len(sys.argv) > 4 else sys.stdin.buffer.readline(12 * 1024 * 1024).decode().strip()
+payload = json.loads(base64.b64decode(encoded_payload)) if encoded_payload else {}
+
+def reply(value):
+    print(json.dumps(value, separators=(',', ':')), flush=True)
+
+def request(data):
+    if not directory.is_dir() or directory.is_symlink() or directory.stat().st_uid != os.getuid():
+        raise RuntimeError('Desktop session unavailable')
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(12); s.connect(sockpath)
+        s.sendall(json.dumps(data).encode() + b'\n')
+        stream = s.makefile('rb')
+        result = json.loads(stream.readline(12 * 1024 * 1024))
+        if 'error' in result: raise RuntimeError(result['error'])
+        return result
+
+def png_frame(path):
+    data = path.read_bytes()
+    header = struct.unpack('>25I', data[:100])
+    offset, version, fmt, depth, width, height, _, byte_order = header[:8]
+    bpp, stride, colors = header[11], header[12], header[19]
+    if version != 7 or fmt != 2 or depth != 24 or bpp != 32 or byte_order != 0 or width > 1920 or height > 1080:
+        raise ValueError('Unsupported framebuffer format')
+    offset += colors * 12
+    if len(data) < offset + stride * height: raise ValueError('Incomplete framebuffer')
+    rows = []
+    for y in range(height):
+        row = data[offset+y*stride:offset+y*stride+width*4]
+        rgb = bytearray(width*3)
+        rgb[0::3], rgb[1::3], rgb[2::3] = row[2::4], row[1::4], row[0::4]
+        rows.append(b'\0' + rgb)
+    def chunk(tag, value):
+        return struct.pack('>I', len(value)) + tag + value + struct.pack('>I', zlib.crc32(tag+value)&0xffffffff)
+    return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width,height,8,2,0,0,0)) + chunk(b'IDAT',zlib.compress(b''.join(rows),3)) + chunk(b'IEND',b'')
+
+def serve():
+    import signal
+    def terminate(signum, frame): raise SystemExit(1)
+    signal.signal(signal.SIGTERM, terminate)
+    env = {'PATH':'/usr/bin:/bin:/usr/sbin:/sbin', 'LANG':'C.UTF-8', 'LC_ALL':'C.UTF-8', 'SHELL':'/bin/sh'}
+    env['LD_LIBRARY_PATH'] = str(root / 'usr/lib/x86_64-linux-gnu')
+    env['PATH'] = str(root / 'usr/bin') + ':' + env['PATH']
+    env['XDG_CONFIG_HOME'] = str(directory / 'config')
+    env['XDG_DATA_DIRS'] = str(root / 'usr/share') + ':/usr/local/share:/usr/share'
+    env['XDG_CONFIG_DIRS'] = str(root / 'etc/xdg') + ':/etc/xdg'
+    env['HOME'] = str(directory / 'home')
+    for name in ('upper','work','config','home','workspace'): (directory / name).mkdir(exist_ok=True)
+    env['AXX_SPACE_WORKSPACE'] = str(directory / 'workspace')
+    # Hide host-mounted drives and other home directories in this private namespace.
+    for target in ('/mnt','/home'):
+        if pathlib.Path(target).is_dir():
+            subprocess.run(['mount','-t','tmpfs','-o','size=1m,nosuid,nodev,noexec','tmpfs',target],check=True)
+    # Ubuntu Xvfb uses a compiled-in /usr/bin/xkbcomp path. The overlay is private
+    # to this mount namespace and disappears when the supervisor exits.
+    if not pathlib.Path('/usr/bin/xkbcomp').exists():
+        subprocess.run(['mount','-t','overlay','overlay','-o',
+            f'lowerdir=/usr/bin,upperdir={directory}/upper,workdir={directory}/work','/usr/bin'], check=True)
+        pathlib.Path('/usr/bin/xkbcomp').symlink_to(root / 'usr/bin/xkbcomp')
+    processes = []
+    expires = time.monotonic() + json.loads((directory/'session.json').read_text())['ttl_seconds']
+    log = (directory / 'session.log').open('ab', buffering=0)
+    def launch(args):
+        p = subprocess.Popen(args, env=env, cwd=directory/'workspace', stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+        processes.append(p); return p
+    def run(args):
+        return subprocess.run(args, env=env, capture_output=True, text=True, timeout=6, check=True).stdout
+    try:
+        server = None
+        for number in range(100, 600):
+            if pathlib.Path(f'/tmp/.X{number}-lock').exists() or pathlib.Path(f'/tmp/.X11-unix/X{number}').exists(): continue
+            display = ':' + str(number)
+            auth = directory / 'auth'
+            run(['xauth','-f',str(auth),'add',display,'.',secrets.token_hex(16)])
+            env.update(DISPLAY=display, XAUTHORITY=str(auth))
+            server = launch(['Xvfb',display,'-screen','0','1024x768x24','-nolisten','tcp','-auth',str(auth),
+                             '-fbdir',str(directory),'-fp',str(root/'usr/share/fonts/X11/misc')])
+            for _ in range(40):
+                if server.poll() is not None: break
+                if subprocess.run(['xdpyinfo'],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode == 0: break
+                time.sleep(.1)
+            else: raise RuntimeError('Xvfb readiness timeout')
+            if server.poll() is None: break
+        if server is None or server.poll() is not None: raise RuntimeError('Xvfb failed')
+        config = root / 'etc/xdg/openbox/rc.xml'
+        wm = launch(['openbox','--sm-disable'] + (['--config-file',str(config)] if config.exists() else []))
+        for _ in range(40):
+            if wm.poll() is not None: raise RuntimeError('Openbox failed to start')
+            if 'window id #' in run(['xprop','-root','_NET_SUPPORTING_WM_CHECK']): break
+            time.sleep(.1)
+        else: raise RuntimeError('Openbox readiness timeout')
+        with socket.socket(socket.AF_UNIX) as listener:
+            listener.bind(sockpath); os.chmod(sockpath,0o600); listener.listen(4); listener.settimeout(1)
+            while True:
+                if time.monotonic() >= expires: break
+                try: conn,_ = listener.accept()
+                except socket.timeout: continue
+                with conn:
+                    conn.settimeout(10)
+                    try:
+                        raw = conn.makefile('rb').readline(12*1024*1024)
+                        if len(raw)>12*1024*1024: raise ValueError('Request too large')
+                        msg=json.loads(raw); action=msg.get('action')
+                        if server.poll() is not None: raise RuntimeError('Xvfb stopped')
+                        if action in ('click','type','key'):
+                            actual=hashlib.sha256(png_frame(directory/'Xvfb_screen0')).hexdigest()
+                            if msg.get('frame_sha256') != actual: raise ValueError('Desktop view changed; refresh before input')
+                        if action == 'status': result={'running':True,'width':1024,'height':768,
+                            'window_tree':run(['xwininfo','-root','-tree'])[-12000:],
+                            'pointer':run(['xdotool','getmouselocation','--shell'])[:500]}
+                        elif action == 'preview': result={'png_base64':base64.b64encode(png_frame(directory/'Xvfb_screen0')).decode()}
+                        elif action == 'launch':
+                            app=msg.get('app')
+                            if app == 'terminal': p=launch(['xterm','-title','AXX Space Terminal'])
+                            elif app == 'message': p=launch(['xmessage','-title','AXX Space Message','-buttons','OK:0','-default','OK','AXX Space ready'])
+                            else: raise ValueError('Unsupported application')
+                            time.sleep(.4)
+                            if p.poll() is not None: raise RuntimeError('Application exited')
+                            title = 'AXX Space Terminal' if app == 'terminal' else 'AXX Space Message'
+                            if title not in run(['xwininfo','-root','-tree']): raise RuntimeError('Window not observed')
+                            run(['xdotool','search','--name','^'+title+'$','windowactivate','--sync'])
+                            result={'state':'confirmed','launched':app,'pid':p.pid,'window_title':title}
+                        elif action == 'click':
+                            x,y=msg.get('x'),msg.get('y')
+                            if type(x) is not int or type(y) is not int or not (0<=x<1024 and 0<=y<768): raise ValueError('Invalid coordinates')
+                            run(['xdotool','mousemove',str(x),str(y),'click','1']); result={'state':'uncertain','dispatched':True}
+                        elif action == 'type':
+                            text=msg.get('text')
+                            if not isinstance(text,str) or not 1<=len(text)<=2000 or any(ord(c)<32 for c in text): raise ValueError('Invalid text')
+                            run(['xdotool','type','--clearmodifiers','--',text]); result={'state':'uncertain','dispatched':True}
+                        elif action == 'key':
+                            key=msg.get('key')
+                            if key not in ('Return','Tab','Escape','BackSpace','Up','Down','Left','Right','ctrl+c','ctrl+d','ctrl+a'): raise ValueError('Invalid key')
+                            run(['xdotool','key','--clearmodifiers',key]); result={'state':'uncertain','dispatched':True}
+                        elif action == 'transfer':
+                            rid, name, digest = msg.get('resource_id'), msg.get('filename'), msg.get('sha256')
+                            if (not isinstance(rid,str) or not re.fullmatch(r'[a-f0-9]{32}',rid)
+                                    or not isinstance(name,str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,120}',name)
+                                    or name in ('.','..') or not isinstance(digest,str) or not re.fullmatch(r'[a-f0-9]{64}',digest)):
+                                raise ValueError('Invalid resource identity')
+                            data=base64.b64decode(msg.get('data_base64',''),validate=True)
+                            if len(data)>4*1024*1024 or hashlib.sha256(data).hexdigest()!=digest: raise ValueError('Resource hash mismatch')
+                            filename=rid+'-'+name
+                            fd=os.open(directory/'workspace',os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+                            try:
+                                try:
+                                    target=os.open(filename,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600,dir_fd=fd)
+                                    with os.fdopen(target,'wb') as f: f.write(data)
+                                except FileExistsError: pass
+                                target=os.open(filename,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=fd)
+                                with os.fdopen(target,'rb') as f:
+                                    if hashlib.sha256(f.read(4*1024*1024+1)).hexdigest()!=digest: raise ValueError('Resource destination conflict')
+                            finally: os.close(fd)
+                            result={'state':'confirmed','sha256':digest,'path':'workspace/'+filename}
+                        elif action in ('files','export'):
+                            import stat
+                            fd=os.open(directory/'workspace',os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+                            def read_file(name):
+                                if not isinstance(name,str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,160}',name) or name in ('.','..'):
+                                    raise ValueError('Invalid file name')
+                                f=os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=fd)
+                                with os.fdopen(f,'rb') as stream:
+                                    info=os.fstat(stream.fileno())
+                                    if not stat.S_ISREG(info.st_mode) or info.st_size>4*1024*1024: raise ValueError('Unsupported file')
+                                    data=stream.read(4*1024*1024+1)
+                                if len(data)>4*1024*1024: raise ValueError('File too large')
+                                return data
+                            try:
+                                if action == 'files':
+                                    entries=[]
+                                    for name in sorted(os.listdir(fd))[:100]:
+                                        try:
+                                            data=read_file(name)
+                                            entries.append({'name':name,'size':len(data),'sha256':hashlib.sha256(data).hexdigest()})
+                                        except (OSError,ValueError): continue
+                                    result={'files':entries}
+                                else:
+                                    name=msg.get('name'); data=read_file(name); digest=hashlib.sha256(data).hexdigest()
+                                    if digest!=msg.get('sha256'): raise ValueError('Export hash mismatch')
+                                    result={'state':'confirmed','sha256':digest,'data_base64':base64.b64encode(data).decode()}
+                            finally: os.close(fd)
+                        elif action == 'stop': result={'state':'stopped','stopped':True}
+                        else: raise ValueError('Unsupported operation')
+                    except Exception as exc: result={'error':str(exc)[:500]}
+                    try: conn.sendall(json.dumps(result,separators=(',',':')).encode()+b'\n')
+                    except OSError: pass
+                    if 'result' in locals() and result.get('stopped'): break
+    finally:
+        for p in reversed(processes):
+            if p.poll() is None:
+                try: os.killpg(p.pid, signal.SIGTERM)
+                except ProcessLookupError: pass
+                try: p.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    try: os.killpg(p.pid, signal.SIGKILL)
+                    except ProcessLookupError: pass
+                    p.wait()
+        log.close()
+
+if op == 'serve':
+    serve()
+elif op == 'start':
+    if os.getuid() == 0: raise PermissionError('Use a non-root WSL account for desktop sessions')
+    directory.mkdir(mode=0o700, exist_ok=False)
+    ttl=payload.get('ttl_seconds')
+    if type(ttl) is not int or not 1 <= ttl <= 3600: raise ValueError('Invalid session lifetime')
+    (directory/'session.json').write_text(json.dumps({'ttl_seconds':ttl}))
+    log = (directory / 'supervisor.log').open('ab',buffering=0)
+    p = subprocess.Popen(['unshare','--user','--map-root-user','--mount','--propagation','private',sys.executable,'-c',sys.orig_argv[2],
+        'serve',runtime,sid], stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True)
+    ticks = pathlib.Path(f'/proc/{p.pid}/stat').read_text().rsplit(')',1)[1].split()[19]
+    (directory / 'supervisor.json').write_text(json.dumps({'pid':p.pid,'ticks':ticks}))
+    for _ in range(100):
+        if pathlib.Path(sockpath).exists(): break
+        if p.poll() is not None: raise RuntimeError('Desktop supervisor failed: ' + (directory/'supervisor.log').read_text()[-1500:])
+        time.sleep(.1)
+    try: reply(dict(request({'action':'status'}), state='confirmed'))
+    except Exception:
+        if p.poll() is None: p.terminate(); p.wait(timeout=8)
+        raise
+elif op == 'inspect':
+    if not directory.is_dir() or directory.is_symlink() or directory.stat().st_uid != os.getuid():
+        raise RuntimeError('No owned session record')
+    record=json.loads((directory/'supervisor.json').read_text())
+    try:
+        fields=pathlib.Path(f"/proc/{int(record['pid'])}/stat").read_text().rsplit(')',1)[1].split()
+        ticks=None if fields[0]=='Z' else fields[19]
+    except FileNotFoundError: ticks=None
+    if ticks != record['ticks']: reply({'state':'stopped'})
+    else:
+        try: reply({'state':'running','status':request({'action':'status'})})
+        except (OSError, RuntimeError): reply({'state':'uncertain'})
+else:
+    reply(request(dict(payload,action=op)))
+'''

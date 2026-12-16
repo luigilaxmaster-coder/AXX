@@ -44,6 +44,16 @@ class CommandPending(ValueError):
 class ApprovalRequired(ValueError):
     pass
 ADAPTERS = {
+    'axx.spaces.desktop.control': {
+        'title': 'Controlar escritorio de Space', 'tool': 'desktop_space_control',
+        'risk': 'workspace_write', 'requires_approval': True, 'aliases': [],
+        'description': 'Controla un escritorio WSL dedicado con aprobación por operación.',
+        'parameters': {
+            'session_id': {'type':'string','required':True,'maxLength':160},
+            'owner_run_id': {'type':'string','required':True,'maxLength':160},
+            'fencing_token': {'type':'integer','required':True,'minimum':1,'maximum':9007199254740991},
+            'operation': {'type':'string','required':True,'enum':['start','stop','launch','click','type','key','transfer','export']},
+            'parameters': {'type':'object','required':True}}},
     'axx.spaces.window.invoke': {
         'title': 'Invocar control de ventana con Cua', 'tool': 'spaces_cua_invoke',
         'risk': 'workspace_write', 'requires_approval': True, 'aliases': [],

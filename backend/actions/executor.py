@@ -274,6 +274,7 @@ class ActionExecutor:
         permitted['mobile_transfer_queue'] = {'transfer_id', 'device_id', 'artifact_path'}
         permitted['spaces_cua_invoke'] = {'owner_run_id', 'fencing_token', 'window_key', 'hwnd', 'pid', 'control_id', 'postcondition'}
         permitted['browser_space_control'] = {'session_id', 'owner_run_id', 'fencing_token', 'operation', 'url', 'selector', 'value', 'expect'}
+        permitted['desktop_space_control'] = {'session_id', 'owner_run_id', 'fencing_token', 'operation', 'parameters'}
         permitted.update({adapter['tool']: set(adapter['parameters']) for adapter in COMPUTER_ADAPTERS.values()})
         from .application_tools import ADAPTERS as APPLICATION_ADAPTERS
         permitted.update({adapter['tool']: set(adapter['parameters']) for adapter in APPLICATION_ADAPTERS.values()})

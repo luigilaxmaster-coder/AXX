@@ -721,6 +721,8 @@ from .spaces_cua_tool import SpacesCuaTool
 TOOL_REGISTRY[SpacesCuaTool.name] = SpacesCuaTool()
 from .spaces_browser_tool import SpacesBrowserTool
 TOOL_REGISTRY[SpacesBrowserTool.name] = SpacesBrowserTool()
+from .spaces_desktop_tool import SpacesDesktopTool
+TOOL_REGISTRY[SpacesDesktopTool.name] = SpacesDesktopTool()
 
 
 def list_tools() -> list[dict]:
