@@ -114,7 +114,8 @@ def serve():
         for wid in re.findall(r'0x[0-9a-fA-F]+', clients)[:20]:
             try:
                 title = run(['xdotool','getwindowname',wid]).strip()[:300]
-                pid = run(['xdotool','getwindowpid',wid]).strip()
+                try: pid = run(['xdotool','getwindowpid',wid]).strip()
+                except subprocess.SubprocessError: pid = ''
                 if title: result.append({'id':wid,'title':title,'pid':int(pid) if pid.isdigit() else None})
             except (subprocess.SubprocessError, OSError):
                 continue
@@ -175,6 +176,7 @@ def serve():
                             result={'png_base64':base64.b64encode(frame).decode()}
                         elif action == 'launch':
                             app=msg.get('app')
+                            previous = {w['id'] for w in windows()}
                             if app == 'terminal': p=launch(['xterm','-title','AXX Space Terminal'])
                             elif app == 'message': p=launch(['xmessage','-title','AXX Space Message','-buttons','OK:0','-default','OK','AXX Space ready'])
                             elif app == 'editor':
@@ -190,7 +192,8 @@ def serve():
                             title = {'terminal':'AXX Space Terminal','message':'AXX Space Message','editor':'Mousepad'}[app]
                             found = []
                             for _ in range(20):
-                                found = [w for w in windows() if title in w['title'] and w.get('pid') == p.pid]
+                                found = [w for w in windows() if title in w['title'] and w['id'] not in previous
+                                         and w.get('pid') in (None,p.pid)]
                                 if found or p.poll() is not None: break
                                 time.sleep(.1)
                             if not found: raise RuntimeError('Window not observed')
