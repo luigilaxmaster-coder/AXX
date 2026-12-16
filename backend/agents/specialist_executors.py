@@ -428,22 +428,23 @@ def execute_prism_universal(
                 '... (at least 6 distinct box parts matching the architectural brief)]}. All parts must have kind "box" and positive numeric dimensions. Be concise; output JSON immediately.'
             )
         usr_msg = build_compact_act_context(mission_goal=goal, act_name='PRISM', role_brief=f'Diseña modelo 3D paramétrico con >= {min_parts} componentes en mm.', upstream_handoffs=handoffs)
-        r1 = engine._route_inference(
-            mission_id=mission_id, trace_id=trace_id, act_id='PRISM',
-            primary_model=PACKS['PRISM']['primary'], fallback_model=PACKS['PRISM']['secondary'],
-            messages=[{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': usr_msg}],
-            max_tokens=8192, temperature=0.1, budget_state=budget_state,
-        )
-        if not r1.get('ok'):
+        # One attempt per distinct model. The engine shares the mission budget.
+        models = list(dict.fromkeys((PACKS['PRISM']['primary'], PACKS['PRISM']['secondary'])))
+        r1 = {}
+        for model in models:
             r1 = engine._route_inference(
                 mission_id=mission_id, trace_id=trace_id, act_id='PRISM',
-                primary_model='deepseek-v4.1-flash', fallback_model='kimi-k2.7-code',
+                primary_model=model, fallback_model=None,
                 messages=[{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': usr_msg}],
-                max_tokens=8192, temperature=0.1, budget_state=budget_state,
+                max_tokens=8192 if min_parts >= 8 or len(goal) > 300 else 4096,
+                temperature=0.1, budget_state=budget_state,
             )
+            if r1.get('ok') or r1.get('error') in ('MISSION_BUDGET_EXCEEDED', 'MISSION_CALL_CAP_REACHED', 'ollama_cloud_unavailable'):
+                break
         if not r1.get('ok'):
             return {'ok': False, 'provenance': 'failed', 'error': r1.get('error')}
         chosen = None
+        cand = {}
         used_model = r1['model']
         try:
             cand = _extract_json_object(r1['content'])
@@ -452,23 +453,45 @@ def execute_prism_universal(
             if len(cand.get('parts') or []) < min_parts:
                 raise ValueError(f'Se requieren al menos {min_parts} partes sólidas')
             chosen = cand
-        except Exception as exc:
+        except (ValueError, KeyError, TypeError) as exc:
+            # When validation identifies a single part, repair only that part.
+            parts = cand.get('parts') or []
+            if not isinstance(parts, list):
+                parts = []
+            affected = [i for i, part in enumerate(parts) if isinstance(part, dict)
+                        and isinstance(part.get('part_id'), str) and part['part_id']
+                        and re.search(r'(?<![\w-])' + re.escape(part['part_id']) + r'(?![\w-])', str(exc))]
+            local = len(affected) == 1
+            if local:
+                repair_system = 'Return ONLY the corrected JSON object for the supplied CAD part. Preserve part_id.'
+                repair_input = json.dumps(parts[affected[0]], ensure_ascii=False)
+            else:
+                repair_system = sys_msg
+                repair_input = r1['content']
             r2 = engine._route_inference(
                 mission_id=mission_id, trace_id=trace_id, act_id='PRISM',
-                primary_model=PACKS['PRISM']['secondary'],
-                fallback_model='deepseek-v4.1-flash',
-                messages=[{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': f'Repair JSON ({exc}):\n{r1["content"][:700]}'}],
-                max_tokens=8192, temperature=0.0, budget_state=budget_state,
+                primary_model=r1['model'], fallback_model=None,
+                messages=[{'role': 'system', 'content': repair_system},
+                          {'role': 'user', 'content': f'Repair JSON. Error: {exc}\n{repair_input}'}],
+                max_tokens=1024 if local else 8192, temperature=0.0, budget_state=budget_state,
             )
             if r2.get('ok'):
                 try:
-                    cand2 = _extract_json_object(r2['content'])
+                    repaired = _extract_json_object(r2['content'])
+                    if local:
+                        if repaired.get('part_id') != parts[affected[0]]['part_id']:
+                            raise ValueError('Repaired part identity changed')
+                        updated = list(parts)
+                        updated[affected[0]] = repaired
+                        cand2 = {**cand, 'parts': updated}
+                    else:
+                        cand2 = repaired
                     cand2['task_id'] = task_id
                     validate_geometry_task(cand2)
                     if len(cand2.get('parts') or []) >= min_parts:
                         chosen = cand2
                         used_model = r2['model']
-                except Exception:
+                except (ValueError, KeyError, TypeError):
                     chosen = None
         if chosen is None:
             return {'ok': False, 'provenance': 'failed', 'error': 'prism_invalid_geometry_json'}

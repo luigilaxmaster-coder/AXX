@@ -329,5 +329,13 @@ def test_folder_watch_trigger_validation_and_taskgraph_dedup():
         {'task_id': 't4', 'act': 'SENTINEL', 'goal': 'Auditar', 'depends_on': ['t2']},
     ], 'Diseña en 3D con PRISM un escritorio modular.')
     acts = [n['act'] for n in dedup]
-    assert acts == ['PRISM', 'SENTINEL']
+    assert acts == ['PRISM', 'PRISM', 'FORGE', 'SENTINEL']
     assert dedup[1]['depends_on'] == ['t1']
+    assert 't2' in dedup[3]['depends_on']
+    duplicate = _normalize_task_graph_nodes([
+        {'task_id': 'a', 'act': 'PRISM', 'goal': 'Diseñar CAD', 'depends_on': []},
+        {'task_id': 'b', 'act': 'PRISM', 'goal': 'Diseñar CAD', 'depends_on': []},
+        {'task_id': 'c', 'act': 'SENTINEL', 'goal': 'Verificar', 'depends_on': ['b']},
+    ], 'Diseñar CAD')
+    assert [n['task_id'] for n in duplicate] == ['a', 'c']
+    assert duplicate[1]['depends_on'] == ['a']

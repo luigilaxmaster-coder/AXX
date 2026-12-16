@@ -79,60 +79,50 @@ def _extract_json_object(raw: str) -> dict[str, Any]:
 
 
 def _normalize_task_graph_nodes(raw_nodes: list[dict[str, Any]], instruction: str) -> list[dict[str, Any]]:
-    """Deduplicate redundant same-Act nodes and drop stray FORGE nodes on non-coding missions."""
-    low = str(instruction or '').casefold()
-    wants_code = any(k in low for k in ('python', 'csv', 'código', 'codigo', 'script', 'bug', 'defecto', 'programa', 'módulo', 'modulo', 'app', 'calcul', 'material'))
-    has_non_code_lead = any(str(n.get('act') or '').strip().upper() in ('PULSE', 'PRISM', 'SCOUT', 'CHRONOS', 'MUSE') for n in raw_nodes)
-
-    kept_by_act: dict[str, dict[str, Any]] = {}
-    id_remap: dict[str, str] = {}
+    """Merge only equivalent operations, preserving distinct work by the same Act."""
     ordered: list[dict[str, Any]] = []
+    identities: dict[str, str] = {}
+    signatures: dict[str, str] = {}
     for raw in raw_nodes:
         if not isinstance(raw, dict) or not raw.get('task_id') or not raw.get('act'):
             continue
-        act_up = str(raw['act']).strip().upper()
         tid = str(raw['task_id']).strip()
-        if act_up == 'FORGE' and has_non_code_lead and not wants_code:
+        act = str(raw['act']).strip().upper()
+        if not tid or not act:
             continue
-        if act_up in kept_by_act:
-            id_remap[tid] = str(kept_by_act[act_up]['task_id'])
-            # Merge richer goal context onto the canonical node if helpful
-            existing_goal = str(kept_by_act[act_up].get('goal') or '')
-            extra_goal = str(raw.get('goal') or '')
-            if extra_goal and extra_goal not in existing_goal and len(existing_goal) < 420:
-                kept_by_act[act_up]['goal'] = f'{existing_goal} | {extra_goal}'
+        node = {**raw, 'task_id': tid, 'act': act}
+        # Every field except the scheduling identity participates in equivalence.
+        # Dependencies, permissions, effects and deliverables therefore remain distinct.
+        signature = json.dumps({k: v for k, v in node.items() if k != 'task_id'},
+                               sort_keys=True, ensure_ascii=False, separators=(',', ':'))
+        if tid in identities:
+            if signatures.get(signature) != identities[tid]:
+                raise ValueError(f'Conflicting task identity: {tid}')
             continue
-        node_copy = dict(raw)
-        node_copy['act'] = act_up
-        node_copy['task_id'] = tid
-        kept_by_act[act_up] = node_copy
-        id_remap[tid] = tid
-        ordered.append(node_copy)
+        canonical = signatures.get(signature, tid)
+        identities[tid] = canonical
+        if signature in signatures:
+            continue
+        signatures[signature] = tid
+        ordered.append(node)
 
-    if not ordered:
-        for raw in raw_nodes:
-            if isinstance(raw, dict) and raw.get('task_id') and raw.get('act'):
-                ordered.append(dict(raw))
-                break
-
-    valid_ids = {str(n['task_id']) for n in ordered}
-    act_to_tid = {str(n['act']).lower(): str(n['task_id']) for n in ordered}
+    valid_ids = {n['task_id'] for n in ordered}
+    acts: dict[str, list[str]] = {}
     for n in ordered:
-        tid = str(n['task_id'])
-        deps: list[str] = []
-        for d in (n.get('depends_on') or []):
-            ds = id_remap.get(str(d), str(d))
-            if ds in valid_ids and ds != tid and ds not in deps:
-                deps.append(ds)
-            elif str(d).strip().lower() in act_to_tid:
-                mapped = act_to_tid[str(d).strip().lower()]
-                if mapped != tid and mapped not in deps:
-                    deps.append(mapped)
-        if str(n['act']).upper() == 'SENTINEL':
-            for prod_act in ('forge', 'prism', 'ledger', 'scout', 'chronos', 'muse', 'pulse'):
-                mapped = act_to_tid.get(prod_act)
-                if mapped and mapped != tid and mapped not in deps:
-                    deps.append(mapped)
+        acts.setdefault(n['act'].lower(), []).append(n['task_id'])
+    for n in ordered:
+        deps = []
+        for dependency in n.get('depends_on') or []:
+            key = str(dependency)
+            resolved = identities.get(key, key)
+            if resolved not in valid_ids and len(acts.get(key.lower(), [])) == 1:
+                resolved = acts[key.lower()][0]
+            if resolved in valid_ids and resolved != n['task_id'] and resolved not in deps:
+                deps.append(resolved)
+        if n['act'] == 'SENTINEL':
+            for other in ordered:
+                if other['act'] in ('FORGE', 'PRISM', 'LEDGER', 'SCOUT', 'CHRONOS', 'MUSE', 'PULSE') and other['task_id'] not in deps:
+                    deps.append(other['task_id'])
         n['depends_on'] = deps
     return ordered
 
@@ -364,7 +354,10 @@ class AutonomousMissionEngine:
 
         last_err = ''
         for idx, model_id in enumerate(models):
-            est_reserve = 0.005
+            # Conservative planning estimate using the configured unit estimates.
+            # Provider usage remains authoritative when it is available.
+            input_bound = len(json.dumps(messages, ensure_ascii=False).encode('utf-8'))
+            est_reserve = (input_bound * _PRICING_PER_1K['input'] + max_tokens * _PRICING_PER_1K['output']) / 1000.0
             with self._budget_lock:
                 if budget_state['spent_usd'] + budget_state['reserved_usd'] + est_reserve > budget_state['limit_usd']:
                     return {'ok': False, 'error': 'MISSION_BUDGET_EXCEEDED', 'fallback_used': idx > 0}
@@ -377,21 +370,17 @@ class AutonomousMissionEngine:
             res: dict[str, Any] = {}
             try:
                 with self._cloud_sem:
-                    for _retry in range(4):
-                        res = self.adapter.route({
-                            'request_id': f'{mission_id[:12]}-{act_id.lower()}-{uuid.uuid4().hex[:8]}',
-                            'conversation_id': f'{mission_id[:16]}:{act_id}:{uuid.uuid4().hex[:8]}',
-                            'task': task,
-                            'selection_mode': 'manual',
-                            'provider_name': provider_name,
-                            'model': model_id,
-                            'messages': messages,
-                            'generation': {'max_tokens': int(max_tokens), 'temperature': float(temperature)},
-                            'deadline_ms': 60000,
-                        }, trace_id=trace_id)
-                        if res.get('code') != 'BUSY':
-                            break
-                        time.sleep(0.15)
+                    res = self.adapter.route({
+                        'request_id': f'{mission_id[:12]}-{act_id.lower()}-{uuid.uuid4().hex[:8]}',
+                        'conversation_id': f'{mission_id[:16]}:{act_id}:{uuid.uuid4().hex[:8]}',
+                        'task': task,
+                        'selection_mode': 'manual',
+                        'provider_name': provider_name,
+                        'model': model_id,
+                        'messages': messages,
+                        'generation': {'max_tokens': int(max_tokens), 'temperature': float(temperature)},
+                        'deadline_ms': 60000,
+                    }, trace_id=trace_id)
             finally:
                 lat_ms = round((time.perf_counter() - t0) * 1000.0, 2)
                 usage = res.get('usage') or {}
@@ -404,6 +393,10 @@ class AutonomousMissionEngine:
                     budget_state['reserved_usd'] = max(0.0, budget_state['reserved_usd'] - est_reserve)
                     if est_usd is not None:
                         budget_state['spent_usd'] += est_usd
+                    elif res.get('upstream_attempted') is not False:
+                        # Unknown usage must not release the entire budget reservation.
+                        budget_state['spent_usd'] += est_reserve
+                        budget_state['unknown_usage_reservations'] = budget_state.get('unknown_usage_reservations', 0) + 1
 
             content = str(((res.get('message') or {}).get('content')) or '').strip()
             ok = bool(res.get('ok') and content)
@@ -431,11 +424,15 @@ class AutonomousMissionEngine:
                     'input_tokens': in_tok,
                     'output_tokens': out_tok,
                     'estimated_usd': est_usd,
+                    'finish_reason': res.get('finish_reason'),
                     'latency_ms': lat_ms,
                     'fallback_used': idx > 0,
                 }
-            last_err = str(res.get('error') or 'empty_content')
-        return {'ok': False, 'error': last_err, 'fallback_used': len(models) > 1}
+            error = res.get('error') or {}
+            last_err = str(error.get('code') or error.get('message') or 'empty_content') if isinstance(error, dict) else str(error)
+            if last_err in ('BUSY', 'CANCELLED', 'DEADLINE_EXCEEDED'):
+                break
+        return {'ok': False, 'error': last_err, 'fallback_used': idx > 0}
 
     def _route_ax_connect(
         self,
@@ -813,7 +810,7 @@ class AutonomousMissionEngine:
                     'LEDGER (finanzas, presupuestos, impuestos, escenarios), CHRONOS (agenda, prioridades, tareas), '
                     'SCOUT (investigación multi-fuente, contradicciones), ARCHIVE (memoria e índice de conocimiento), '
                     'MUSE (creatividad, identidad visual, presentaciones), PULSE (diagnóstico de rendimiento/procesos), SENTINEL (auditoría final). '
-                    'Regla estricta: máximo UN nodo por cada Act necesario; NUNCA dividas PRISM/SCOUT/FORGE en múltiples nodos ni añadas FORGE si solo pidieron PULSE/PRISM/SCOUT/LEDGER/CHRONOS/MUSE.'
+                    'Cada nodo representa una operación distinta con su entregable y dependencias. Evita duplicados semánticos; un Act puede ejecutar varias tareas distintas.'
                 )
                 atlas_usr = build_compact_act_context(
                     mission_goal=instruction, act_name='ATLAS', role_brief='Diseña DAG mínimo: máximo un nodo por Act necesario.',
@@ -1331,23 +1328,49 @@ class AutonomousMissionEngine:
             ctrl.grant('o3-np-lease', 8.0, source='desktop')
             ctrl.focus('o3-np-lease', hwnd, pid)
             time.sleep(0.15)
-            ctrl.move_absolute('o3-np-lease', cx, cy)
-            ctrl.events('o3-np-lease', [{'type': 'button', 'button': 'left', 'down': True}, {'type': 'button', 'button': 'left', 'down': False}])
-            time.sleep(0.08)
-            for ch in note_text:
-                ctrl.events('o3-np-lease', [{'type': 'text', 'text': ch}])
-                time.sleep(0.008)
-            time.sleep(0.2)
-            # Save the pre-opened file cleanly (Ctrl+G in Spanish "Bloc de notas", Ctrl+S in English "Notepad")
-            win_title_now = str(inspected.get('window_title') or target_window.get('title') or '')
-            save_key = 'G' if 'bloc de notas' in win_title_now.lower() else 'S'
-            ctrl.events('o3-np-lease', [
-                {'type': 'key', 'key': 'Control', 'down': True},
-                {'type': 'key', 'key': save_key, 'down': True},
-                {'type': 'key', 'key': save_key, 'down': False},
-                {'type': 'key', 'key': 'Control', 'down': False},
-            ])
-            time.sleep(0.35)
+            edits = uia.locate_edit_controls(hwnd, pid).get('controls') or []
+            inserted = False
+            if len(edits) == 1 and len(note_text) <= uia.MAX_UITEXT:
+                try:
+                    receipt = uia.set_control_value(hwnd, pid, edits[0]['control_id'], note_text,
+                                                    expected_title=inspected['window_title'])
+                    inserted = receipt.get('verification') == 'uia_value_readback'
+                    if not inserted:
+                        raise RuntimeError('UI Automation no confirmó la escritura')
+                except uia.UncertainEffect:
+                    raise  # Never replay an action whose effect is unknown.
+                except ValueError:
+                    pass  # Explicit rejection before effect permits native input.
+            if not inserted:
+                ctrl.move_absolute('o3-np-lease', cx, cy)
+                ctrl.events('o3-np-lease', [{'type': 'button', 'button': 'left', 'down': True},
+                                             {'type': 'button', 'button': 'left', 'down': False}])
+                for offset in range(0, len(note_text), 512):
+                    ctrl.events('o3-np-lease', [{'type': 'text', 'text': note_text[offset:offset + 512]}])
+            fresh = uia.inspect_controls(hwnd, pid)
+            title = str(fresh.get('window_title') or inspected.get('window_title') or '')
+            save_names = {'save', 'guardar', 'save file', 'guardar archivo'}
+            candidates = [c for c in fresh.get('controls') or []
+                          if str(c.get('name') or '').replace('&', '').strip().casefold() in save_names
+                          and c.get('enabled', True) and not c.get('offscreen', False)]
+            saved = False
+            if len(candidates) == 1:
+                control = candidates[0]
+                try:
+                    uia.invoke_control(hwnd, pid, control['control_id'], title, control['name'])
+                    saved = True
+                except uia.UncertainEffect:
+                    raise
+                except ValueError:
+                    pass
+            if not saved:
+                save_key = 'G' if 'bloc de notas' in title.casefold() else 'S'
+                ctrl.events('o3-np-lease', [
+                    {'type': 'key', 'key': 'Control', 'down': True},
+                    {'type': 'key', 'key': save_key, 'down': True},
+                    {'type': 'key', 'key': save_key, 'down': False},
+                    {'type': 'key', 'key': 'Control', 'down': False},
+                ])
             typed_ok = True
             t_cs = time.perf_counter()
             ctrl.cancel('completed_notepad')
@@ -1359,6 +1382,8 @@ class AutonomousMissionEngine:
             except ValueError:
                 late_reclaim_blocked = True
         finally:
+            if ctrl.active:
+                ctrl.cancel('operator_finished')
             if own_ctrl:
                 ctrl.close()
 
@@ -1367,7 +1392,7 @@ class AutonomousMissionEngine:
             if save_path.is_file():
                 try:
                     raw = save_path.read_text(encoding='utf-8', errors='replace')
-                    if mission_id[-6:] in raw or 'AXX OPERATOR' in raw:
+                    if raw.replace('\r\n', '\n').strip() == note_text.replace('\r\n', '\n').strip():
                         saved_contains = True
                         break
                 except Exception:
@@ -1386,10 +1411,11 @@ class AutonomousMissionEngine:
             for c in (after_obs.get('controls') or [])
         ) or (mission_id[-6:] in str(after_obs.get('text') or ''))
 
-        ok = bool(typed_ok and (saved_contains or uia_contains))
+        ok = bool(typed_ok and saved_contains)
         payload = {
             'mode': 'notepad', 'hwnd': hwnd, 'pid': pid, 'save_path': str(save_path),
             'saved_contains_marker': saved_contains, 'uia_contains_marker': uia_contains,
+            'text_method': 'uia' if inserted else 'native_blocks',
             'capture_ms': cap_ms, 'uia_ms': uia_ms, 'cancel_e2e_ms': cancel_e2e_ms,
             'late_reclaim_blocked': late_reclaim_blocked, 'provenance': 'autonomous_native_windows',
         }

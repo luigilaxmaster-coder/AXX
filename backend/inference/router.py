@@ -90,6 +90,27 @@ def automatic_free(provider):
     return provider.get('cost_evidence') == 'free_tier' or direct_local(provider)
 
 
+def effective_output_tokens(request: dict, provider: dict, *, automatic: bool) -> int | None:
+    """Resolve an output target without expanding any configured ceiling."""
+    task = str(request.get('axx_task', 'chat')).casefold()
+    targets = {
+        'classification': 96, 'classify': 96, 'tools': 256,
+        'tool_selection': 256, 'delegation': 384, 'plan': 512,
+        'grounding': 192, 'summary': 384, 'summarization': 384,
+        'parameters': 256, 'repair': 1024, 'vision': 512,
+        'code': 2048, 'cad': 8192, 'geometry': 8192,
+    }
+    if 'max_tokens' not in request and not automatic:
+        return None
+    target = request.get('max_tokens', targets.get(task, 1024))
+    limits = [target]
+    for key in ('max_output_tokens', 'model_max_output_tokens', 'global_max_output_tokens'):
+        value = provider.get(key)
+        if type(value) is int and value > 0:
+            limits.append(value)
+    return min(limits)
+
+
 # Custom Exceptions with normalized error codes
 class RouterError(Exception):
     code = 'PROCESS_FAILURE'
@@ -1564,15 +1585,9 @@ class Router:
                 }
                 if 'temperature' in request:
                     payload['temperature'] = request['temperature']
-                default_max_out = 8192 if p.get('kind') == 'ollama_cloud' else 1024
-                if p.get('kind') == 'ollama_cloud':
-                    max_cap = max(int(p.get('max_output_tokens') or 0), default_max_out)
-                else:
-                    max_cap = p.get('max_output_tokens', default_max_out)
-                if 'max_tokens' in request:
-                    payload['max_tokens'] = min(int(request['max_tokens']), max_cap)
-                elif automatic:
-                    payload['max_tokens'] = max_cap
+                max_out = effective_output_tokens(request, p, automatic=automatic)
+                if max_out is not None:
+                    payload['max_tokens'] = max_out
                 if 'tools' in request and 'tools' in p.get('capabilities', []):
                     payload['tools'] = request['tools']
                 if 'output_schema' in request:
