@@ -27,6 +27,9 @@ import uuid
 root_dir = Path(__file__).resolve().parent.parent
 if str(root_dir) not in sys.path:
     sys.path.insert(0, str(root_dir))
+if __name__ == '__main__' and sys.argv[1:2] == ['--sandbox-python']:
+    from backend.agents.code_sandbox import sandbox_worker_main
+    raise SystemExit(sandbox_worker_main(sys.argv[2:]))
 from backend.inference.router import parse_strict_json
 from backend.prompts import public_compose
 from backend.inference.adapter import InferenceAdapter, worker_main

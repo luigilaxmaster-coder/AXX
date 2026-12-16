@@ -227,7 +227,11 @@ def sandbox_worker_main(argv: list[str]) -> int:
                 raise PermissionError(f'SANDBOX_PATH_DENIED: {rp}')
 
     sys.addaudithook(_audit)
-    runpy.run_path(str(script_path), run_name='__main__')
+    try:
+        runpy.run_path(str(script_path), run_name='__main__')
+    except SystemExit as exc:
+        code = exc.code
+        return int(code) if isinstance(code, int) else (0 if not code else 1)
     return 0
 
 
