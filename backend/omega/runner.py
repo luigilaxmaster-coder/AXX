@@ -863,7 +863,7 @@ def run_omega(
 
                 cx, cy = int(b['x'] + b['width'] / 2), int(b['y'] + b['height'] / 2)
                 win_input.material({'key': 'omega-op', 'reduced': True, 'size': 48, 'intensity': 0.9, 'glow': 0.1})
-                win_input.grant('omega-lease-1', 5.0, source='desktop')
+                win_input.grant('omega-lease-1', 30.0, source='desktop')
                 win_input.focus('omega-lease-1', hwnd, pid)
                 time.sleep(0.08)
                 win_input.move_absolute('omega-lease-1', cx, cy)
@@ -937,7 +937,7 @@ def run_omega(
 
             overlay.update(act_id='OPERATOR', exec_state='pausando', action='Midiendo cancelación end-to-end y liberación', magic_pen=None)
             win_input.material({'key': 'omega-op', 'reduced': True, 'size': 48, 'intensity': 0.9, 'glow': 0.1})
-            win_input.grant('omega-lease-cancel', 5.0, source='desktop')
+            win_input.grant('omega-lease-cancel', 30.0, source='desktop')
             t_cancel_start = time.perf_counter()
             win_input.cancel('user_stop_signal')
             while win_input.active:
