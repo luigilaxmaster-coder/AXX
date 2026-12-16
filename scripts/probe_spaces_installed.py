@@ -36,6 +36,8 @@ def main() -> int:
     parser.add_argument('--executable', type=Path, default=Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs' / 'Axx' / 'Axx.exe')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--timeout', type=float, default=60.0)
+    parser.add_argument('--user-data', action='store_true',
+                        help='Use the real LOCALAPPDATA profile instead of an isolated temporary data directory.')
     args = parser.parse_args()
 
     if not args.executable.is_file():
@@ -54,6 +56,12 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as tmp:
         session_file = Path(tmp) / 'axx-owner-session.json'
+        isolated_local = Path(tmp) / 'localappdata'
+        isolated_local.mkdir()
+        previous_local = os.environ.get('LOCALAPPDATA')
+        if not args.user_data:
+            os.environ['LOCALAPPDATA'] = str(isolated_local)
+        receipt['data_scope'] = 'user-profile' if args.user_data else 'isolated-temp-profile'
         launched = None
         try:
             launched = _launch_installed_axx(args.executable, session_file, timeout_s=args.timeout)
@@ -63,19 +71,25 @@ def main() -> int:
 
             # Basic status
             status = _http_json(port, token, 'GET', '/axx-api/status', timeout=10.0)
-            receipt['axx_version'] = status.get('version')
+            receipt['axx_version'] = (launched.get('session') or {}).get('version') or status.get('version')
             receipt['instance_id'] = status.get('instance_id')
 
             # List existing Spaces
             listing = _http_json(port, token, 'GET', '/axx-api/workspaces/v1/spaces', timeout=15.0)
             existing = listing.get('spaces') or []
             receipt['existing_spaces_count'] = len(existing)
+            owners = {s.get('owner_act_id') for s in existing if s.get('owner_act_id')}
+            receipt['existing_distinct_owner_acts'] = len(owners)
+            receipt['spaces_types_available'] = sorted(
+                t for t, cap in ((listing.get('capabilities') or {}).get('types') or {}).items()
+                if cap.get('status') == 'AVAILABLE')
 
             # Create a LIGHT Space
             body = {'owner_act_id': 'FORGE', 'space_type': 'LIGHT', 'idempotency_key': run_id}
             created = _http_json(port, token, 'POST', '/axx-api/workspaces/v1/spaces', body, timeout=15.0)
             space = created.get('space') or {}
             sid = space.get('space_id')
+            revision = space.get('revision')
             receipt['created_space_id'] = sid
             receipt['created_space_type'] = space.get('space_type')
 
@@ -84,28 +98,103 @@ def main() -> int:
             found = any(s.get('space_id') == sid for s in (listing2.get('spaces') or []))
             receipt['space_listed_after_create'] = found
 
-            # Get detail
+            # Get detail (detail wraps the space record under 'space')
             detail = _http_json(port, token, 'GET', f'/axx-api/workspaces/v1/spaces/{sid}', timeout=15.0)
-            receipt['space_detail_retrieved'] = bool(detail.get('space_id') == sid)
+            detail_space = detail.get('space') or {}
+            receipt['space_detail_retrieved'] = bool(detail_space.get('space_id') == sid)
 
-            # Lifecycle: hibernate then resume (bounded)
-            lifecycle = _http_json(port, token, 'POST', f'/axx-api/workspaces/v1/spaces/{sid}/lifecycle', {'action': 'hibernate'}, timeout=15.0)
-            receipt['hibernate_ok'] = lifecycle.get('space', {}).get('state') == 'hibernating'
+            # Create a second LIGHT space for handoff and a team space
+            second = _http_json(port, token, 'POST', '/axx-api/workspaces/v1/spaces', {
+                'owner_act_id': 'SCOUT', 'space_type': 'LIGHT', 'idempotency_key': run_id + '-scout',
+            }, timeout=15.0)
+            sid_b = (second.get('space') or {}).get('space_id')
+            team = _http_json(port, token, 'POST', '/axx-api/workspaces/v1/spaces', {
+                'owner_act_id': 'ATLAS', 'space_type': 'LIGHT',
+                'member_act_ids': ['ATLAS', 'SENTINEL'],
+                'team_id': 'omega4-team-' + run_id,
+                'display_name': 'OMEGA4 Team Probe',
+                'idempotency_key': run_id + '-team',
+            }, timeout=15.0)
+            team_space = team.get('space') or {}
+            receipt['team_space_created'] = (
+                team_space.get('team_id') == 'omega4-team-' + run_id
+                and set(team_space.get('member_act_ids') or []) == {'ATLAS', 'SENTINEL'}
+            )
 
-            lifecycle2 = _http_json(port, token, 'POST', f'/axx-api/workspaces/v1/spaces/{sid}/lifecycle', {'action': 'resume'}, timeout=15.0)
-            receipt['resume_ok'] = lifecycle2.get('space', {}).get('state') in ('idle', 'active', 'resumed')
+            # Resource intake, isolated preparation and verified handoff
+            project = Path(tmp) / 'omega4-project'
+            project.mkdir()
+            (project / 'readme.txt').write_text('omega4 installed probe\n', encoding='utf-8')
+            (project / '.env').write_text('OMEGA4_PROBE_SECRET=excluded\n', encoding='utf-8')
+            intake = _http_json(port, token, 'POST', f'/axx-api/workspaces/v1/spaces/{sid}/resources',
+                                {'path': str(project)}, timeout=15.0)
+            resource = intake.get('resource') or {}
+            intake_space = intake.get('space') or {}
+            receipt['resource_intake_ok'] = bool(resource.get('resource_id'))
+            prepared = _http_json(port, token, 'POST', f'/axx-api/workspaces/v1/spaces/{sid}/prepare-resource',
+                                  {'resource_id': resource.get('resource_id'), 'revision': intake_space.get('revision')},
+                                  timeout=15.0)
+            prepared_resource = prepared.get('resource') or {}
+            prepared_space = prepared.get('space') or {}
+            prepared_path = Path(prepared_resource.get('path', ''))
+            receipt['resource_prepare_ok'] = bool(
+                prepared_resource.get('prepared') and prepared_path.is_dir()
+                and (prepared_path / 'readme.txt').is_file()
+                and not (prepared_path / '.env').exists()
+            )
+            handoff = _http_json(port, token, 'POST', f'/axx-api/workspaces/v1/spaces/{sid}/handoff', {
+                'resource_id': prepared_resource.get('resource_id'),
+                'revision': prepared_space.get('revision'),
+                'target_space_id': sid_b,
+            }, timeout=15.0)
+            copied = handoff.get('resource') or {}
+            copied_path = Path(copied.get('path', ''))
+            receipt['handoff_verified_ok'] = bool(
+                copied.get('verified_sha256') == resource.get('sha256')
+                and copied_path.is_dir()
+                and (copied_path / 'readme.txt').is_file()
+                and not (copied_path / '.env').exists()
+            )
 
-            # Clean up: delete the created space
-            _http_json(port, token, 'POST', f'/axx-api/workspaces/v1/spaces/{sid}/lifecycle', {'action': 'delete'}, timeout=15.0)
-            receipt['deleted'] = True
+            # Lifecycle: suspend (hibernate) then resume; revision is optimistic concurrency
+            fresh = (_http_json(port, token, 'GET', f'/axx-api/workspaces/v1/spaces/{sid}', timeout=15.0).get('space') or {}).get('revision', revision)
+            lifecycle = _http_json(port, token, 'POST', f'/axx-api/workspaces/v1/spaces/{sid}/lifecycle',
+                                   {'state': 'SUSPENDED', 'revision': fresh}, timeout=15.0)
+            suspended = lifecycle.get('space') or {}
+            receipt['hibernate_ok'] = suspended.get('lifecycle_state') == 'SUSPENDED'
+            revision = suspended.get('revision', fresh)
+
+            lifecycle2 = _http_json(port, token, 'POST', f'/axx-api/workspaces/v1/spaces/{sid}/lifecycle',
+                                    {'state': 'READY', 'revision': revision}, timeout=15.0)
+            resumed = lifecycle2.get('space') or {}
+            receipt['resume_ok'] = resumed.get('lifecycle_state') == 'READY'
+            revision = resumed.get('revision', revision)
+
+            # Clean up: archive all created spaces (terminal state, preserves audit trail)
+            archived_ids = []
+            for cleanup_sid in (sid, sid_b, team_space.get('space_id')):
+                if not cleanup_sid:
+                    continue
+                current = _http_json(port, token, 'GET', f'/axx-api/workspaces/v1/spaces/{cleanup_sid}', timeout=15.0)
+                rev = (current.get('space') or {}).get('revision')
+                archived = _http_json(port, token, 'POST', f'/axx-api/workspaces/v1/spaces/{cleanup_sid}/lifecycle',
+                                      {'state': 'ARCHIVED', 'revision': rev}, timeout=15.0)
+                if (archived.get('space') or {}).get('lifecycle_state') == 'ARCHIVED':
+                    archived_ids.append(cleanup_sid)
+            receipt['deleted'] = len(archived_ids) == 3
 
             receipt['result'] = 'PASS' if all((
-                sid and len(sid) == 32,
+                bool(sid) and len(sid) == 32,
                 found,
                 receipt['space_detail_retrieved'],
+                receipt['team_space_created'],
+                receipt['resource_intake_ok'],
+                receipt['resource_prepare_ok'],
+                receipt['handoff_verified_ok'],
                 receipt['hibernate_ok'],
                 receipt['resume_ok'],
                 receipt['deleted'],
+                receipt['existing_distinct_owner_acts'] >= 12,
             )) else 'FAIL'
         except Exception as exc:
             receipt['result'] = 'FAIL'
@@ -114,6 +203,10 @@ def main() -> int:
             if launched is not None:
                 _stop_installed_axx()
             session_file.unlink(missing_ok=True)
+            if previous_local is None:
+                os.environ.pop('LOCALAPPDATA', None)
+            else:
+                os.environ['LOCALAPPDATA'] = previous_local
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(receipt, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')

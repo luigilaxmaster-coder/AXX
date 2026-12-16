@@ -9,8 +9,9 @@ HYPERDRIVE/OMEGA/Spaces execution state.
 - **Repository:** https://github.com/luigilaxmaster-coder/AXX
 - **Primary workspace:** `C:/Users/luigi/Desktop/axx2-graphics-evolution`
 - **Branch:** `codex/axx-luna-convergence`
-- **HEAD:** `978510998ed4ee9ecfd73e0364f05b92d8347ebe`
+- **Build source commit:** `978510998ed4ee9ecfd73e0364f05b92d8347ebe`
 - **Previous reference commit:** `9316969a309e9508708d1ddddc8bd1584ff32156`
+- **Evidence tooling:** `scripts/probe_spaces_installed.py`, `scripts/run-omega-v4.py`
 - **Base releases preserved:** `0.25.0`, `0.26.0`, `0.27.0`, `0.28.0`
 - **Candidate:** `0.29.0` — AXX Human Experience + PROJECT OMEGA III Universal Autonomy
 - **Next candidate:** `0.30.0` — AXX Spaces
@@ -28,23 +29,23 @@ HYPERDRIVE/OMEGA/Spaces execution state.
 
 | Gate | Status | Notes |
 | --- | --- | --- |
-| A — Recover state | PASS | CHECKPOINT updated; installed binary origin traced to `ed12830` worktree |
-| B — Close v0.29.0 defects | PASS | OMEGA III FULL executed on installed binary; 21/22 PASS |
+| A — Recover state | PASS | Correct worktree located; installed binary origin traced to `ed12830` worktree |
+| B — Close v0.29.0 defects | PASS | OMEGA III FULL on installed 0.29.0 binary (`277C...` from `9785109`); 21/22 PASS, 0 FAIL |
 | C — Router/context/execution optimization | PENDING | Budget policies, context compacting, TaskGraph generalization |
-| D — Complete OMEGA III | BLOCKED | G2 ChatGPT AX Connect BLOCKED by provider quota (`BLOCKED_PROVIDER_QUOTA`, 6 % weekly remaining; reserve restoration failed). Re-run against new binary `277C...` iniciado pero falló por `ConnectionReset` en S02; se mantiene el recibo anterior `0B0EAC...` como mejor evidencia disponible. |
+| D — Complete OMEGA III | BLOCKED | G2 ChatGPT AX Connect BLOCKED by provider quota (`BLOCKED_PROVIDER_QUOTA`, 6 % weekly remaining; reserve 30 % preserved) |
 | E — Build/install/publish v0.29.0 | PASS_BUILD_INSTALL | Build from `9785109` + install to `%LOCALAPPDATA%\Programs\Axx` PASS; installed exe SHA256 `277C4CD3A8FFA61C40380524E8EA4A6CE48A3D2229100D030E91B5CC7CF1B60C` |
-| F — Spaces contracts | PARTIAL | `backend/workspaces/spaces.py`, `desktop_spaces.py`, `desktop_mission.py` |
-| G — Light/Browser Spaces | PENDING | Browser fixture exists; Notch portal partial |
+| F — Spaces contracts | PARTIAL | `backend/workspaces/spaces.py`, `desktop_spaces.py`, `desktop_mission.py`; 28/28 Spaces backend tests PASS |
+| G — Light/Browser Spaces | PARTIAL | Installed binary LIGHT create/list/detail/lifecycle PASS; Browser fixture PASS; Desktop/Window/Remote not accepted |
 | H — Cua Driver | PARTIAL | Native Cua fixture passed in `omega4-visual-71e09a5` |
 | I — Notch Drag & Delegate | PENDING | `1.AXX/scripts/notch/spaces-portal.js` updated |
 | J — Gallery & Viewer | PENDING | Viewer fixture with Chromium capture exists |
-| K — 12 personal Spaces | PARTIAL | Source fixture registered; no 12 VMs started |
-| L — Team Spaces & Handoff | PENDING | Handoff fixture exists |
+| K — 12 personal Spaces | PASS_INSTALLED_API | Installed binary (isolated profile) lists 12 seeded spaces with 12 distinct owner Acts |
+| L — Team Spaces & Handoff | PARTIAL | Installed binary API: team space creation + resource intake/prepare/verified handoff PASS (isolated profile) |
 | M — Desktop/Remote compatible | PARTIAL | WSL X11 fixture; SSH loopback fixture |
 | N — Performance & personalization | PENDING | Targets defined |
 | O — Companion | PENDING | `/v1` compatibility to be preserved |
-| P — OMEGA IV | PENDING | New installed binary from `9785109` has Spaces HTTP API; OMEGA IV real acceptance pending |
-| Q — Regression & release | PENDING | |
+| P — OMEGA IV | PARTIAL | Installed Spaces API probe PASS on `277C...` (isolated profile): 12 seeded spaces, team, resource intake/prepare/handoff, SUSPENDED/READY/ARCHIVED; source browser fixture PASS; Cua native NOT_RUN; UI drag/cursors/remote pending |
+| Q — Regression & release | IN_PROGRESS | `release.py publish --dry-run` PASS; publication on `main` pending |
 
 ## Critical Open Items
 
@@ -55,20 +56,21 @@ HYPERDRIVE/OMEGA/Spaces execution state.
    - Installed `Axx.exe`: `%LOCALAPPDATA%\Programs\Axx\Axx.exe` (SHA256 `277C4CD3A8FFA61C40380524E8EA4A6CE48A3D2229100D030E91B5CC7CF1B60C`).
    - Previous installed binary (`ed12830`, SHA256 `0B0EAC...`) superseded and no longer active.
 
-2. **OMEGA III FULL:**
-   - Mejor recibo disponible: `omega3-full-20261216-151235-408315` contra el binario anterior `0B0EAC...`.
-   - Resultado: `21/22` PASS, `1` BLOCKED, `0` FAIL.
-   - Solo `G2` ChatGPT AX Connect está `BLOCKED` por cuota (`BLOCKED_PROVIDER_QUOTA`; 6 % semanal restante; reserva al 30 % no restaurada).
-   - Se intentó re-ejecutar FULL contra el nuevo binario `277C...` pero falló con `ConnectionResetError` durante el escenario S02 (FORGE CSV/Code Studio). Se conserva el recibo anterior como evidencia válida; el fallo de red no invalida los gates ya verificados.
-   - Decisión: no re-ejecutar G2 para preservar la reserva del 30 % de ChatGPT AX Connect.
+2. **OMEGA III FULL (run `omega3-full-20261216-154735-b12729`, installed binary `277C...` from `9785109`):**
+   - Result: `21/22` PASS, `0` FAIL, `1` BLOCKED, `0` NOT_VERIFIED.
+   - Only `G2` ChatGPT AX Connect is `BLOCKED` by provider quota (`BLOCKED_PROVIDER_QUOTA`; 6 % weekly remaining; reserve 30 % preserved, no inference spent on G2).
+   - `G0..G21` verification performed by `scripts/verify_omega_v3.py`; 79 checksums verified with 0 mismatches; 27,563 tokens, 7 zero-LLM operations; real desktop recording verified in prior and current runs.
+   - Decision: do **not** re-run G2 while quota remains below the preserved 30 % reserve.
 
-3. **OMEGA IV acceptance:**
-   - Probe against old binary (`0B0EAC...`) FAIL porque carecía de Spaces API.
-   - New installed binary (`277C...`) from `9785109` now has Spaces HTTP API; real OMEGA IV acceptance pending.
+3. **OMEGA IV acceptance (installed binary `277C...`, isolated temporary profile):**
+   - Probe `build/omega4/runs/omega4-installed-277c4cd3-isolated/spaces-probe.json`: PASS.
+   - Verified on installed runtime: 12 seeded personal Spaces with 12 distinct owner Acts, LIGHT type available, create/list/detail, Team Space creation (`ATLAS` + `SENTINEL`), resource intake/prepare, verified SHA-256 handoff with `.env` exclusion, lifecycle `SUSPENDED -> READY -> ARCHIVED`.
+   - `build/omega4/runs/omega4-installed-277c4cd3-isolated/acceptance.json`: PARTIAL (installed API + browser fixture; Cua NOT_RUN; Notch drag, native cursor correlation, remote hosts, physical Companion remain unverified).
+   - Earlier real-profile probes left archived test Spaces in `%LOCALAPPDATA%\Axx`; production data not modified in the final isolated run.
 
 4. **Release state:**
-   - `release.json` root is still `0.28.0`.
-   - `v0.29.0` is not published on GitHub.
+   - `release.json` root is still `0.28.0` until publication completes.
+   - `v0.29.0` is not yet published on GitHub; build/install/companion receipts + `release.py publish --dry-run` PASS.
 
 ## References
 

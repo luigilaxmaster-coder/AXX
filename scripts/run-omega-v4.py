@@ -153,6 +153,31 @@ def exercise_browser(root):
     return 'PASS_NATIVE_FIXTURE'
 
 
+def verify_installed_probe(path: Path):
+    """Validate a spaces probe receipt taken against the installed Axx.exe."""
+    receipt = json.loads(path.read_text(encoding='utf-8'))
+    if receipt.get('result') != 'PASS':
+        raise SystemExit(f'Installed probe did not PASS: {path}')
+    required = ('created_space_type', 'space_listed_after_create', 'space_detail_retrieved',
+                'hibernate_ok', 'resume_ok', 'deleted')
+    if not all(receipt.get(k) for k in required) or receipt.get('created_space_type') != 'LIGHT':
+        raise SystemExit(f'Installed probe receipt is incomplete: {path}')
+    installed_exe = Path(receipt.get('installed_exe', ''))
+    sha = receipt.get('installed_exe_sha256', '').lower()
+    if installed_exe.is_file():
+        actual = hashlib.sha256(installed_exe.read_bytes()).hexdigest().lower()
+        if actual != sha:
+            raise SystemExit('Installed probe executable hash differs from the installed Axx.exe')
+    return {
+        'receipt_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+        'installed_exe': str(installed_exe),
+        'installed_exe_sha256': sha,
+        'axx_version': receipt.get('axx_version'),
+        'existing_spaces_count': receipt.get('existing_spaces_count'),
+        'scope': receipt.get('scope'),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--output', type=Path, required=True)
@@ -162,6 +187,7 @@ def main():
     parser.add_argument('--remote-receipt', type=Path)
     parser.add_argument('--desktop-mission-receipt', type=Path)
     parser.add_argument('--desktop-cloud-receipt', type=Path)
+    parser.add_argument('--installed-probe', type=Path)
     parser.add_argument('--cloud-evidence', nargs=2, action='append', default=[], metavar=('RECEIPT','VERIFICATION'))
     args = parser.parse_args()
     if args.output.exists() or any((args.output.parent / name).exists() for name in
@@ -171,6 +197,7 @@ def main():
     cloud_evidence = {}
     for receipt, verification in args.cloud_evidence:
         cloud_evidence.update(verify_cloud_evidence(receipt, verification))
+    installed_probe = verify_installed_probe(args.installed_probe) if args.installed_probe else None
     native_evidence = {}
     for label, path, scope in (
         ('desktop',args.desktop_receipt,'native WSL X11 via CommandService and ActionExecutor'),
@@ -224,11 +251,20 @@ def main():
                     scope += '. Editor con visión Ollama y exportación verificadas en runtime de fuente'
             else:
                 status, scope = 'NOT_VERIFIED', 'Sin recibo nativo coincidente'
+        if installed_probe and n in (1, 19, 20):
+            status = 'PARTIAL'
+            label = {
+                1: 'API Spaces del binario instalado: crear/listar/detalle',
+                19: 'API Spaces del binario instalado: transición SUSPENDED',
+                20: 'API Spaces del binario instalado: transición READY',
+            }[n]
+            scope = label + '; sin persistencia tras reinicio ni UI nativa en este recibo'
         criteria.append({'id': key, 'name': name, 'status': status, 'scope': scope})
     report = {'challenge': 'PROJECT OMEGA IV', 'verdict': 'PARTIAL', 'source_commit': commit,
               'runner_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
               'spaces_fixture': spaces, 'browser': browser, 'cua': cua, 'gates': gates,
               'native_evidence':native_evidence,
+              'installed_runtime_probe': installed_probe,
               'historical_cloud_evidence':cloud_evidence,
               'criteria': criteria,
               'benchmark': {'started_utc': started_utc, 'source_fixture_ms': fixture_ms,
