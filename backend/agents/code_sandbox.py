@@ -23,6 +23,7 @@ if str(script_path.parent) not in sys.path:
     sys.path.insert(0, str(script_path.parent))
 
 stdlib_roots = {Path(sys.prefix).resolve(), Path(sys.base_prefix).resolve()}
+exe_path = Path(sys.executable).resolve()
 for p in sys.path:
     if p:
         try:
@@ -59,7 +60,7 @@ def _audit(event, args):
                 mode = str(args[1]) if len(args) > 1 else 'r'
                 if any(m in mode for m in ('w', 'a', 'x', '+')):
                     raise PermissionError(f'SANDBOX_WRITE_DENIED: {rp}')
-                if any(_in_root(rp, sr) for sr in stdlib_roots) or script_path == rp:
+                if any(_in_root(rp, sr) for sr in stdlib_roots) or rp in (script_path, exe_path):
                     return
             raise PermissionError(f'SANDBOX_PATH_DENIED: {rp}')
 
@@ -183,6 +184,7 @@ def sandbox_worker_main(argv: list[str]) -> int:
     os.chdir(str(ws_root))
 
     stdlib_roots = {Path(sys.prefix).resolve(), Path(sys.base_prefix).resolve()}
+    exe_path = Path(sys.executable).resolve()
     meipass = getattr(sys, '_MEIPASS', None)
     if meipass:
         stdlib_roots.add(Path(meipass).resolve())
@@ -222,10 +224,12 @@ def sandbox_worker_main(argv: list[str]) -> int:
                     mode = str(args[1]) if len(args) > 1 else 'r'
                     if any(m in mode for m in ('w', 'a', 'x', '+')):
                         raise PermissionError(f'SANDBOX_WRITE_DENIED: {rp}')
-                    if any(_in_root(rp, sr) for sr in stdlib_roots) or script_path == rp:
+                    if any(_in_root(rp, sr) for sr in stdlib_roots) or rp in (script_path, exe_path):
                         return
                 raise PermissionError(f'SANDBOX_PATH_DENIED: {rp}')
 
+    # Pre-import pure stdlib modules before installing audit hook so frozen PYZ lookup is fast.
+    import collections, csv, datetime, decimal, functools, itertools, json, math, re, statistics, tempfile, unittest  # noqa: F401
     sys.addaudithook(_audit)
     try:
         runpy.run_path(str(script_path), run_name='__main__')
