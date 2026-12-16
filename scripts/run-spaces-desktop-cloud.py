@@ -48,8 +48,9 @@ def main():
         executor = ActionExecutor(db, root/'artifacts'); executor.runtime_services['spaces_desktop_manager'] = desktop
         commands = CommandService(executor)
         adapter = InferenceAdapter(config, state_path=db)
+        ambient = AmbientStateManager(db)
         engine = AutonomousMissionEngine(db_path=db, registry=None, routines=None,
-            ambient=AmbientStateManager(db), nexus_skills=None, adapter=adapter)
+            ambient=ambient, nexus_skills=None, adapter=adapter)
         engine.space_desktops, engine.space_commands = desktop, commands
         spaces.bind_missions(engine)
         sid = spaces.create({'owner_act_id':'FORGE','space_type':'DESKTOP'})['space_id']
@@ -80,7 +81,9 @@ def main():
                         if len(approved)>=len(expected): raise PermissionError('Unexpected extra step')
                         want_op, want = expected[len(approved)]
                         if op != want_op or {k:v for k,v in params.items() if k != 'frame_sha256'} != want:
-                            raise PermissionError('Proposed step differs from the synthetic test contract')
+                            raise PermissionError(f'Step {len(approved)+1}: {op} ' +
+                                repr({k:v for k,v in params.items() if k != 'frame_sha256'})[:300] +
+                                f'; expected {want_op} ' + repr(want))
                         approved.append(pending_id)
                         commands.execute(pending_id, approved=True)
                 time.sleep(.5)
@@ -105,7 +108,8 @@ def main():
             try:
                 if desktop._binding(sid) and desktop._binding(sid)['state']=='running': host_approval(desktop.operation(sid,'stop'))
                 desktop.release(sid)
-            finally: engine.close(); commands.close(); executor.close(); spaces.close(); leases.close()
+            finally:
+                engine.close(); ambient.close(); adapter.close(); commands.close(); executor.close(); spaces.close(); leases.close()
 
 
 if __name__ == '__main__': main()
