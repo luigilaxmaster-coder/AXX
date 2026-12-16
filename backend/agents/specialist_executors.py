@@ -285,8 +285,8 @@ def execute_forge_csv_analyzer(
         r2 = engine._route_inference(
             mission_id=mission_id, trace_id=trace_id, act_id='FORGE',
             primary_model=PACKS['FORGE']['secondary'],
-            messages=[{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': f'Fix failing tests ({sb["stderr"][-500:]}):\n{code}'}],
-            max_tokens=3072, temperature=0.0, budget_state=budget_state,
+            messages=[{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': f'Fix failing tests. Return the complete concise Python file, including main(argv=None) and the __main__ entry point.\nFailure: {sb["stderr"][-1000:]}\nPrevious file:\n{code}'}],
+            max_tokens=4096, temperature=0.0, budget_state=budget_state,
             provider_preference=provider_preference,
         )
         if r2.get('ok'):

@@ -288,7 +288,7 @@ def _run_connect_acceptance(port: int, token: str, run_dir: Path, all_events: li
     return evidence
 
 
-def _find_notepad_window(pid: int, timeout_s: float = 12.0) -> tuple[int, int] | None:
+def _find_notepad_window(note_path: Path, started: float, timeout_s: float = 12.0) -> tuple[int, int] | None:
     """Locate visible Notepad top-level window HWND strictly matching omega3_note tab title."""
     import ctypes
     from ctypes import wintypes
@@ -307,8 +307,19 @@ def _find_notepad_window(pid: int, timeout_s: float = 12.0) -> tuple[int, int] |
         title = buf.value
         wpid = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(wpid))
-        if wpid.value == pid and 'omega3_note' in title.lower():
-            found.append((int(hwnd), int(wpid.value)))
+        if note_path.name.casefold() in title.casefold():
+            try:
+                proc = psutil.Process(wpid.value)
+                if proc.name().casefold() == 'notepad.exe' and proc.create_time() >= started:
+                    # Packaged Notepad may launch through a short-lived shell process.
+                    args = proc.cmdline()
+                    import base64
+                    decoded = b' '.join(base64.b64decode(a.split(':', 1)[1] + '===')
+                        for a in args if a.startswith('/SESSION:'))
+                    if any(str(note_path).casefold() in a.casefold() for a in args) or str(note_path).encode('utf-16-le') in decoded:
+                        found.append((int(hwnd), int(wpid.value)))
+            except (psutil.Error, ValueError):
+                pass
         return True
 
     deadline = time.monotonic() + timeout_s
@@ -571,11 +582,12 @@ def main() -> int:
                                    for p in psutil.process_iter(['name']))
             ws_s7 = run_dir / 'ws_s07_windows'
             ws_s7.mkdir(parents=True, exist_ok=True)
-            note_file = ws_s7 / 'omega3_note.txt'
+            note_file = ws_s7 / ('omega3_note_' + uuid.uuid4().hex[:8] + '.txt')
             note_file.write_text('', encoding='utf-8')
             # Do not terminate or reuse the owner's existing Notepad windows.
+            notepad_started = time.time()
             notepad_proc = None if existing_notepad else subprocess.Popen(['notepad.exe', str(note_file)])
-            np_win = _find_notepad_window(notepad_proc.pid, timeout_s=10.0) if notepad_proc else None
+            np_win = _find_notepad_window(note_file, notepad_started, timeout_s=15.0) if notepad_proc else None
             np_ok = False
             if np_win:
                 notepad_win_pid = int(np_win[1])

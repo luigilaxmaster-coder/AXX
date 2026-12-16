@@ -758,6 +758,21 @@ class AutonomousMissionEngine:
                 self.ambient.update(state='idle', current_action='En reposo', active_acts=[])
                 return res
 
+            # A supplied native target is an explicit operation and must precede planning.
+            if target_window and target_window.get('window_id') and target_window.get('pid'):
+                return self._run_operator_mission(mission_id, trace_id, instruction, ws, artifacts_dir, target_window, budget_state)
+
+            # Direct process diagnostics use the deterministic PULSE authority.
+            pulse_only = (any(k in low_instr for k in ('diagnostica con pulse', 'diagnóstico con pulse', 'diagnostico con pulse'))
+                          and not any(k in low_instr for k in ('equipo', 'coordina', 'syndicate', 'también', 'además')))
+            if pulse_only:
+                out = execute_pulse_diagnostics(self, mission_id=mission_id, trace_id=trace_id,
+                    goal=instruction, ws=ws, artifacts_dir=artifacts_dir, budget_state=budget_state)
+                return self._finish_mission(mission_id, trace_id, 'completed' if out['ok'] else 'failed',
+                    {'team_name': 'PULSE Direct', 'selected_acts': ['PULSE']},
+                    {'nodes': [{'task_id': 'pulse-direct', 'act': 'PULSE', 'depends_on': []}]},
+                    {'pulse': out.get('artifact')}, {'node_results': {'pulse-direct': out}, 'budget_state': budget_state})
+
             # 2c. Direct focused Python bugfix (supports both ChatGPT AX Connect & Ollama Cloud without redundant ATLAS call)
             ws_py = [p for p in sorted(ws.glob('*.py')) if not p.name.startswith('test_')]
             if ws_py and any(k in low_instr for k in ('defecto lógico', 'defecto logico', 'corrige', 'bug', 'analiza este módulo', 'analiza este modulo')):
@@ -779,10 +794,6 @@ class AutonomousMissionEngine:
                 res = self._finish_mission(mission_id, trace_id, status_bf, {'team_name': 'FORGE Engineering', 'selected_acts': ['FORGE']}, {'nodes': [{'task_id': 'forge-bugfix', 'act': 'FORGE', 'depends_on': []}]}, {'forge': bf.get('artifact')} if bf.get('artifact') else {}, {'node_results': {'forge-bugfix': bf}, 'budget_state': budget_state})
                 self.ambient.update(state='idle', current_action='En reposo', active_acts=[])
                 return res
-
-            # 3. Direct Computer Control Mission vs Multi-Act ATLAS Mission
-            if target_window and target_window.get('window_id') and target_window.get('pid'):
-                return self._run_operator_mission(mission_id, trace_id, instruction, ws, artifacts_dir, target_window, budget_state)
 
             # 4. Genuine Autonomous ATLAS Planning (with workspace-scoped plan reuse cache)
             self.ambient.update(
