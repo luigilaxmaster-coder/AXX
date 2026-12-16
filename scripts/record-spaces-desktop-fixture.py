@@ -13,7 +13,7 @@ import time
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from spaces_evidence import source_evidence
+from spaces_evidence import FILES, source_evidence
 from backend.actions.executor import ActionExecutor
 from backend.commands import CommandService
 from backend.workspaces.desktop_spaces import DesktopSpaces
@@ -25,10 +25,18 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--encode-existing',action='store_true')
+    parser.add_argument('--capture-commit')
     args=parser.parse_args()
-    if args.output.exists(): parser.error('Output must be a new directory')
     ffmpeg=shutil.which('ffmpeg')
     if not ffmpeg: parser.error('ffmpeg is required')
+    if args.encode_existing:
+        if not args.capture_commit: parser.error('Capture commit is required for existing frames')
+        subprocess.run(['git','merge-base','--is-ancestor',args.capture_commit,'HEAD'],cwd=ROOT,check=True)
+        subprocess.run(['git','diff','--exit-code',args.capture_commit,'--',*FILES],cwd=ROOT,check=True,stdout=subprocess.DEVNULL)
+        encode(args.output,ffmpeg,args.capture_commit)
+        return
+    if args.output.exists(): parser.error('Output must be a new directory')
     args.output.mkdir(parents=True)
     frames=args.output/'frames'; frames.mkdir()
     timestamps=[]; errors=[]; stop=threading.Event()
@@ -76,13 +84,19 @@ def main():
         if i+1<len(timestamps): lines.append(f'duration {max(.04,timestamps[i+1]-stamp):.3f}')
     lines.append(f"file '{len(timestamps)-1:04}.png'")
     manifest.write_text('\n'.join(lines)+'\n',encoding='utf-8')
-    video=args.output/'desktop-fixture.mp4'
+    encode(args.output,ffmpeg,source_evidence()['commit'])
+
+
+def encode(output,ffmpeg,capture_commit):
+    frames=output/'frames'; manifest=frames/'concat.txt'; video=output/'desktop-fixture.mp4'
+    if not manifest.is_file() or video.exists() or (output/'recording.json').exists():
+        raise ValueError('Missing frame manifest or output already exists')
     subprocess.run([ffmpeg,'-hide_banner','-loglevel','error','-f','concat','-safe','0','-i',str(manifest.resolve()),
-                    '-vf','format=yuv420p','-c:v','libx264','-vsync','vfr',str(video.resolve())],check=True)
-    receipt={'scope':'Synthetic WSL desktop recording, source runtime','source':source_evidence(),
-             'frames':len(timestamps),'video_sha256':hashlib.sha256(video.read_bytes()).hexdigest(),
+                    '-vf','format=yuv420p','-c:v','libx264','-fps_mode','vfr',str(video.resolve())],check=True)
+    receipt={'scope':'Synthetic WSL desktop recording, source runtime','source':source_evidence(),'capture_commit':capture_commit,
+             'frames':len(list(frames.glob('*.png'))),'video_sha256':hashlib.sha256(video.read_bytes()).hexdigest(),
              'frame_sha256':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(frames.glob('*.png'))}}
-    (args.output/'recording.json').write_text(json.dumps(receipt,indent=2)+'\n',encoding='utf-8')
+    (output/'recording.json').write_text(json.dumps(receipt,indent=2)+'\n',encoding='utf-8')
     print('PASS: synthetic desktop recording')
 
 if __name__=='__main__': main()

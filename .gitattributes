@@ -6,3 +6,6 @@ resources/models/faster-whisper-tiny/vocabulary.txt text eol=lf
 backend/tests/fixtures/goal-progress-holdout.json text eol=lf
 # Keep the master directive identical to the owner's verified download.
 docs/nexus/GENESIS_OBJECTIVE.md -text
+
+# WSL provisioning requires Unix line endings.
+scripts/provision-spaces-x11.sh text eol=lf
