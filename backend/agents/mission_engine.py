@@ -191,6 +191,7 @@ class AutonomousMissionEngine:
         self._plan_cache = ScopedInferenceCache(max_entries=64, ttl_sec=1800.0)
         self._prompt_cache = ScopedInferenceCache(max_entries=128, ttl_sec=600.0)
         self._mission_controls: dict[str, dict[str, Any]] = {}
+        self._space_policies: dict[str, dict[str, Any]] = {}
         self._conn: sqlite3.Connection | None = None
         self._healthy_cloud_provider: str | None = None
         self._blocked_cloud_providers: set[str] = set()
@@ -226,6 +227,8 @@ class AutonomousMissionEngine:
                     'estimated_usd REAL, latency_ms REAL, provenance TEXT NOT NULL, '
                     'verification_status TEXT NOT NULL, details_json TEXT NOT NULL, ts_mono REAL NOT NULL, ts_utc TEXT NOT NULL)'
                 )
+                conn.execute('CREATE TABLE IF NOT EXISTS autonomous_space_contexts '
+                             '(mission_id TEXT PRIMARY KEY, context_json TEXT NOT NULL)')
                 conn.commit()
             finally:
                 if str(self.db_path) != ':memory:':
@@ -541,7 +544,8 @@ class AutonomousMissionEngine:
     ) -> dict[str, Any]:
         """Unified provider-aware router with scoped deduplication cache, AX Connect routing, and Ollama Cloud default."""
         # Check if the Act profile itself is explicitly bound to axx-connect
-        eff_pref = provider_preference
+        policy = self._space_policies.get(mission_id)
+        eff_pref = policy['provider'] if policy else provider_preference
         eff_model = primary_model
         if eff_pref is None and self.registry is not None:
             try:
@@ -626,7 +630,28 @@ class AutonomousMissionEngine:
         preferred_model: str | None = None,
         enforce_reserve: bool = True,
         auto_learn: bool = True,
+        space_context: dict[str, Any] | None = None,
+        max_model_calls: int = 18,
     ) -> dict[str, Any]:
+        if type(max_model_calls) is not int or not 1 <= max_model_calls <= 18:
+            raise ValueError('Invalid mission model call limit')
+        if space_context is not None:
+            if (not isinstance(space_context, dict)
+                    or set(space_context) != {'space_id', 'owner_act_id', 'member_act_ids', 'memory_scope', 'provider'}
+                    or not isinstance(space_context['space_id'], str)
+                    or not re.fullmatch(r'[0-9a-f]{32}', space_context['space_id'])
+                    or not isinstance(space_context['owner_act_id'], str) or space_context['owner_act_id'] not in PACKS
+                    or not isinstance(space_context['member_act_ids'], list)
+                    or not space_context['member_act_ids']
+                    or any(not isinstance(a, str) or a not in PACKS for a in space_context['member_act_ids'])
+                    or len(set(space_context['member_act_ids'])) != len(space_context['member_act_ids'])
+                    or space_context['owner_act_id'] not in space_context['member_act_ids']
+                    or space_context['memory_scope'] != 'space:' + space_context['space_id']
+                    or space_context['provider'] not in ('ollama_cloud', 'axx-connect')):
+                raise ValueError('Invalid Space mission context')
+            space_context = json.loads(json.dumps(space_context))
+            provider_preference = space_context['provider']
+            enforce_reserve = True
         mission_id = f'mission-o2-{uuid.uuid4().hex[:12]}'
         trace_id = f'trace-{uuid.uuid4().hex[:16]}'
         ws = Path(workspace_root).resolve()
@@ -645,6 +670,10 @@ class AutonomousMissionEngine:
                     'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                     (mission_id, trace_id, 'running', str(instruction), str(ws), '{}', '{}', '{}', '{}', float(self.clock())),
                 )
+                if space_context is not None:
+                    conn.execute('INSERT INTO autonomous_space_contexts VALUES (?, ?)',
+                                 (mission_id, json.dumps(space_context)))
+                    self._space_policies[mission_id] = space_context
                 conn.commit()
             finally:
                 if str(self.db_path) != ':memory:':
@@ -653,6 +682,8 @@ class AutonomousMissionEngine:
         run_kwargs = dict(
             provider_preference=provider_preference, preferred_model=preferred_model,
             enforce_reserve=enforce_reserve, auto_learn=auto_learn,
+            space_context=space_context,
+            max_model_calls=max_model_calls,
         )
         if async_run:
             t = threading.Thread(
@@ -682,10 +713,12 @@ class AutonomousMissionEngine:
         preferred_model: str | None = None,
         enforce_reserve: bool = True,
         auto_learn: bool = True,
+        space_context: dict[str, Any] | None = None,
+        max_model_calls: int = 18,
     ) -> dict[str, Any]:
         artifacts_dir = ws / 'artifacts'
         artifacts_dir.mkdir(parents=True, exist_ok=True)
-        budget_state = {'limit_usd': float(budget_usd), 'spent_usd': 0.0, 'reserved_usd': 0.0, 'max_calls': 18, 'calls': 0}
+        budget_state = {'limit_usd': float(budget_usd), 'spent_usd': 0.0, 'reserved_usd': 0.0, 'max_calls': max_model_calls, 'calls': 0}
 
         try:
             # Ensure operational SYNDICATE acts are ready idempotently.
@@ -693,14 +726,17 @@ class AutonomousMissionEngine:
             if prov:
                 slug = re.sub(r'[^A-Za-z0-9_.:-]+', '-', prov.strip()).strip('-')[:160] or 'ollama-cloud'
                 cfg = {'providers': [{'name': slug, 'kind': 'ollama_cloud', 'model': 'mimo-v2.6-flash', 'enabled': True}]}
+                scope = ({'space_id': space_context['space_id'],
+                          'space_acts': set(space_context['member_act_ids']) | {'ATLAS', 'SENTINEL'}}
+                         if space_context else {})
                 authorize_operational_syndicate(self.registry, cfg, ws, allow_escalation=True, cloud_catalog=[
                     PACKS[k][s] for k in PACKS for s in ('primary', 'secondary')
-                ])
+                ], **scope)
 
             # 1. Zero-Inference Preference / Conversational Intent
             from backend.actions.command_language import resolve_preference_intent
             pref_intent = resolve_preference_intent(instruction)
-            if pref_intent is not None and pref_intent['domain'] == 'ambient':
+            if space_context is None and pref_intent is not None and pref_intent['domain'] == 'ambient':
                 updated = self.ambient.set_preferences(pref_intent['patch'])
                 self._log_event(
                     mission_id=mission_id, trace_id=trace_id, act_id='AXX', event_type='preference.applied',
@@ -709,7 +745,7 @@ class AutonomousMissionEngine:
                 return self._finish_mission(mission_id, trace_id, 'completed', {}, {}, {'preference_applied': pref_intent}, {'ambient': updated})
 
             # 2. Nexus Canonical Skill Recovery -> REFLEX 0-LLM Execution (universal across CSV / JSON skills)
-            if allow_skill_reuse and self.nexus_skills is not None:
+            if space_context is None and allow_skill_reuse and self.nexus_skills is not None:
                 matched = self.nexus_skills.match_active_skill(instruction, ws)
                 if matched is not None:
                     in_glob = str(matched.get('input_glob') or 'materials_input*.json')
@@ -748,25 +784,25 @@ class AutonomousMissionEngine:
 
             # 2b. Zero-LLM deterministic delta mutations (CHRONOS task move / LEDGER contingency change)
             low_instr = instruction.casefold()
-            if (artifacts_dir / 'schedule_plan.json').is_file() and any(k in low_instr for k in ('mueve la tarea', 'para mañana', 'reprograma la tarea')):
+            if space_context is None and (artifacts_dir / 'schedule_plan.json').is_file() and any(k in low_instr for k in ('mueve la tarea', 'para mañana', 'reprograma la tarea')):
                 ch_out = execute_chronos_personal(self, mission_id=mission_id, trace_id=trace_id, goal=instruction, ws=ws, artifacts_dir=artifacts_dir, budget_state=budget_state)
                 res = self._finish_mission(mission_id, trace_id, 'completed' if ch_out['ok'] else 'failed', {'team_name': 'CHRONOS Direct', 'selected_acts': ['CHRONOS']}, {'nodes': [{'task_id': 'chronos-delta', 'act': 'CHRONOS', 'depends_on': []}]}, {'chronos': ch_out.get('artifact')}, {'model_calls': 0})
                 self.ambient.update(state='idle', current_action='En reposo', active_acts=[])
                 return res
-            if (artifacts_dir / 'budget.json').is_file() and re.search(r'contingenc\w*[^0-9]{0,20}(\d+(?:[.,]\d+)?)\s*%', low_instr):
+            if space_context is None and (artifacts_dir / 'budget.json').is_file() and re.search(r'contingenc\w*[^0-9]{0,20}(\d+(?:[.,]\d+)?)\s*%', low_instr):
                 ld_out = execute_ledger_universal(self, mission_id=mission_id, trace_id=trace_id, goal=instruction, ws=ws, artifacts_dir=artifacts_dir, budget_state=budget_state, skip_narrative_llm=True)
                 res = self._finish_mission(mission_id, trace_id, 'completed' if ld_out['ok'] else 'failed', {'team_name': 'LEDGER Direct', 'selected_acts': ['LEDGER']}, {'nodes': [{'task_id': 'ledger-delta', 'act': 'LEDGER', 'depends_on': []}]}, {'ledger': ld_out.get('artifact')}, {'model_calls': 0})
                 self.ambient.update(state='idle', current_action='En reposo', active_acts=[])
                 return res
 
             # A supplied native target is an explicit operation and must precede planning.
-            if target_window and target_window.get('window_id') and target_window.get('pid'):
+            if space_context is None and target_window and target_window.get('window_id') and target_window.get('pid'):
                 return self._run_operator_mission(mission_id, trace_id, instruction, ws, artifacts_dir, target_window, budget_state)
 
             # Direct process diagnostics use the deterministic PULSE authority.
             pulse_only = (any(k in low_instr for k in ('diagnostica con pulse', 'diagnóstico con pulse', 'diagnostico con pulse'))
                           and not any(k in low_instr for k in ('equipo', 'coordina', 'syndicate', 'también', 'además')))
-            if pulse_only:
+            if space_context is None and pulse_only:
                 out = execute_pulse_diagnostics(self, mission_id=mission_id, trace_id=trace_id,
                     goal=instruction, ws=ws, artifacts_dir=artifacts_dir, budget_state=budget_state)
                 return self._finish_mission(mission_id, trace_id, 'completed' if out['ok'] else 'failed',
@@ -776,7 +812,7 @@ class AutonomousMissionEngine:
 
             # 2c. Direct focused Python bugfix (supports both ChatGPT AX Connect & Ollama Cloud without redundant ATLAS call)
             ws_py = [p for p in sorted(ws.glob('*.py')) if not p.name.startswith('test_')]
-            if ws_py and any(k in low_instr for k in ('defecto lógico', 'defecto logico', 'corrige', 'bug', 'analiza este módulo', 'analiza este modulo')):
+            if space_context is None and ws_py and any(k in low_instr for k in ('defecto lógico', 'defecto logico', 'corrige', 'bug', 'analiza este módulo', 'analiza este modulo')):
                 self.ambient.update(mission_id=mission_id, act_id='FORGE', state='executing', current_action=f'Analizando y corrigiendo {ws_py[0].name}', provider=provider_preference or 'ollama_cloud', model_id=preferred_model or PACKS['FORGE']['primary'], active_acts=[{'act_id': 'FORGE', 'state': 'working'}])
                 if provider_preference == 'axx-connect' and enforce_reserve and self.provider is not None:
                     chk = self._route_ax_connect(mission_id=mission_id, trace_id=trace_id, act_id='FORGE', preferred_model=preferred_model, messages=[], enforce_reserve=True)
@@ -806,11 +842,16 @@ class AutonomousMissionEngine:
             ws_files = [p.name for p in sorted(ws.iterdir()) if p.is_file() and not p.name.startswith('_')]
             if (ws / 'sources').is_dir():
                 ws_files.extend([f'sources/{p.name}' for p in sorted((ws / 'sources').iterdir()) if p.is_file()][:8])
-            plan_key = self._plan_cache.make_key(str(ws), 'atlas_plan', {'i': instruction.strip().casefold(), 'f': ws_files})
+            plan_key = self._plan_cache.make_key(str(ws), 'atlas_plan', {'i': instruction.strip().casefold(), 'f': ws_files, 'space': space_context})
             cached_plan = self._plan_cache.get(plan_key)
             plan_obj = None
             p_res: dict[str, Any] = {'ok': False, 'model': None}
-            if cached_plan is not None:
+            if space_context and len(space_context['member_act_ids']) == 1 and space_context['owner_act_id'] != 'ATLAS':
+                owner = space_context['owner_act_id']
+                plan_obj = {'team_name': owner, 'selected_acts': [owner], 'rationale': 'Act asignado al Space',
+                            'nodes': [{'task_id': 'space-owner', 'act': owner, 'goal': instruction, 'depends_on': []}]}
+                p_res = {'ok': True, 'model': None, 'direct': True}
+            elif cached_plan is not None:
                 plan_obj = cached_plan['plan_obj']
                 p_res = {'ok': True, 'model': cached_plan.get('model'), 'cached': True}
             else:
@@ -826,7 +867,9 @@ class AutonomousMissionEngine:
                 )
                 atlas_usr = build_compact_act_context(
                     mission_goal=instruction, act_name='ATLAS', role_brief='Diseña DAG mínimo: máximo un nodo por Act necesario.',
-                    constraints=['Sin ciclos', 'Máximo 1 nodo por Act', 'Solo Acts estrictamente necesarios'], workspace_files=ws_files,
+                    constraints=(['Sin ciclos', 'Acts autorizados: ' + ','.join(space_context['member_act_ids'] + ['ATLAS', 'SENTINEL']),
+                                  'Incluye al Act responsable: ' + space_context['owner_act_id']] if space_context else
+                                 ['Sin ciclos', 'Solo Acts estrictamente necesarios']), workspace_files=ws_files,
                 )
                 p_res = self._route_inference(
                     mission_id=mission_id, trace_id=trace_id, act_id='ATLAS',
@@ -860,10 +903,16 @@ class AutonomousMissionEngine:
                 return self._finish_mission(mission_id, trace_id, 'failed', {}, {}, {}, {'error': 'atlas_planning_failed'})
 
             nodes = _normalize_task_graph_nodes(plan_obj['nodes'], instruction)
+            if space_context:
+                allowed = set(space_context['member_act_ids']) | {'ATLAS', 'SENTINEL'}
+                if not nodes or any(n['act'] not in allowed for n in nodes) or not any(
+                        n['act'] == space_context['owner_act_id'] for n in nodes):
+                    raise ValueError('TaskGraph contains an unauthorized Act or omits the Space owner')
             team = {'team_name': str(plan_obj.get('team_name') or 'SYNDICATE Team'), 'selected_acts': list(dict.fromkeys(str(n.get('act', '')).upper() for n in nodes if n.get('act'))), 'rationale': str(plan_obj.get('rationale') or ''), 'model': p_res.get('model'), 'plan_cached': bool(p_res.get('cached'))}
-            task_graph = {'nodes': nodes, 'generated_by': 'ATLAS', 'provenance': 'autonomous_cloud'}
+            task_graph = {'nodes': nodes, 'generated_by': 'ATLAS',
+                          'provenance': 'assigned_act' if p_res.get('direct') else 'autonomous_cloud'}
             (artifacts_dir / 'project_plan.json').write_text(json.dumps({'team': team, 'task_graph': task_graph}, indent=2, ensure_ascii=False), encoding='utf-8')
-            self._log_event(mission_id=mission_id, trace_id=trace_id, act_id='ATLAS', event_type='task_graph.generated', model_id=p_res.get('model'), provider=provider_preference or 'ollama_cloud', provenance='autonomous_cloud', verification_status='CONFIRMED', details={'node_count': len(nodes), 'selected_acts': team['selected_acts'], 'plan_cached': bool(p_res.get('cached'))})
+            self._log_event(mission_id=mission_id, trace_id=trace_id, act_id='ATLAS', event_type='task_graph.generated', model_id=p_res.get('model'), provider=provider_preference or 'ollama_cloud', provenance='assigned_act' if p_res.get('direct') else 'autonomous_cloud', verification_status='CONFIRMED', details={'node_count': len(nodes), 'selected_acts': team['selected_acts'], 'plan_cached': bool(p_res.get('cached')), 'space_id': (space_context or {}).get('space_id')})
 
             # 5. Execute Dynamically Generated TaskGraph via Concurrent Waves (honoring pause/cancel/corrections)
             artifacts: dict[str, Any] = {'project_plan': {'path': str(artifacts_dir / 'project_plan.json'), 'provenance': 'autonomous_cloud'}}
@@ -1146,7 +1195,8 @@ class AutonomousMissionEngine:
 
     def _run_advisory_node(self, act, mission_id, trace_id, goal, artifacts_dir, handoffs, budget_state) -> dict[str, Any]:
         pack = PACKS.get(act, PACKS['SCOUT'])
-        r = self._route_cloud(
+        route = self._route_inference if mission_id in self._space_policies else self._route_cloud
+        r = route(
             mission_id=mission_id, trace_id=trace_id, act_id=act,
             primary_model=pack['primary'], fallback_model=pack['secondary'],
             messages=[{'role': 'user', 'content': build_compact_act_context(mission_goal=goal, act_name=act, role_brief='Entrega resumen breve <= 3 líneas en español.', upstream_handoffs=handoffs)}],
@@ -1458,6 +1508,7 @@ class AutonomousMissionEngine:
             finally:
                 if str(self.db_path) != ':memory:':
                     conn.close()
+        self._space_policies.pop(mission_id, None)
         return self.get_mission(mission_id)
 
     def get_mission(self, mission_id: str) -> dict[str, Any]:
@@ -1467,6 +1518,8 @@ class AutonomousMissionEngine:
                 row = conn.execute('SELECT * FROM autonomous_missions WHERE mission_id=?', (mission_id,)).fetchone()
                 if row is None:
                     raise KeyError(f'Misión no encontrada: {mission_id}')
+                context_row = conn.execute('SELECT context_json FROM autonomous_space_contexts WHERE mission_id=?',
+                                           (mission_id,)).fetchone()
                 events = [dict(e) for e in conn.execute('SELECT * FROM autonomous_mission_events WHERE mission_id=? ORDER BY seq ASC', (mission_id,)).fetchall()]
                 for e in events:
                     e['details'] = json.loads(e.pop('details_json', '{}'))
@@ -1476,6 +1529,7 @@ class AutonomousMissionEngine:
                     'status': row['status'],
                     'instruction': row['instruction'],
                     'workspace_root': row['workspace_root'],
+                    'space_context': json.loads(context_row[0]) if context_row else None,
                     'team': json.loads(row['team_json']),
                     'task_graph': json.loads(row['task_graph_json']),
                     'artifacts': json.loads(row['artifacts_json']),

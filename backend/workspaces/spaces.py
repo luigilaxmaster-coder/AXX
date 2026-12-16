@@ -47,7 +47,10 @@ def checked_path(raw: str) -> Path:
 
 
 class SpacesService:
-    def __init__(self, db_path, root, leases):
+    def __init__(self, db_path, root, leases, *, mission_budget_usd=1.5, mission_max_calls=18):
+        if not 0 < float(mission_budget_usd) <= 1.5 or type(mission_max_calls) is not int or not 1 <= mission_max_calls <= 18:
+            raise ValueError('Invalid Space mission budget')
+        self.mission_budget_usd, self.mission_max_calls = float(mission_budget_usd), mission_max_calls
         self.root = Path(root).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         self.leases = leases
@@ -277,13 +280,19 @@ class SpacesService:
                 self._event(sid, 'mission.finished', {'mission_id': row['mission_id'], 'status': status})
 
     def run(self, sid, body):
-        if (set(body) != {'instruction', 'revision'} or type(body['revision']) is not int
+        if (not {'instruction', 'revision'} <= set(body) or set(body) - {'instruction', 'revision', 'provider'}
+                or body.get('provider', 'ollama_cloud') not in ('ollama_cloud', 'axx-connect')
+                or type(body['revision']) is not int
                 or not isinstance(body['instruction'], str) or not 1 <= len(body['instruction'].strip()) <= 8000):
             raise ValueError('Invalid space mission request')
         if self.missions is None:
             raise ValueError('Mission engine unavailable')
         instruction = body['instruction'].strip()
-        key = hashlib.sha256(json.dumps([sid, body['revision'], instruction], ensure_ascii=False).encode()).hexdigest()
+        provider = body.get('provider', 'ollama_cloud')
+        identity = [sid, body['revision'], instruction]
+        if provider != 'ollama_cloud':
+            identity.append(provider)
+        key = hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()
         with self.lock:
             self._refresh_runs(sid)
             with self.db:
@@ -309,8 +318,11 @@ class SpacesService:
             # remains uncertain and is never automatically repeated.
             try:
                 result = self.missions.start_mission(
-                    instruction=f'Act asignado al Space: {space["owner_act_id"]}.\n{instruction}',
-                    workspace_root=str(root), budget_usd=1.5, async_run=True, enforce_reserve=True)
+                    instruction=instruction, conversation_id=space['memory_scope'],
+                    workspace_root=str(root), budget_usd=self.mission_budget_usd, max_model_calls=self.mission_max_calls,
+                    async_run=True, enforce_reserve=True,
+                    space_context={k: space[k] for k in ('space_id', 'owner_act_id', 'member_act_ids', 'memory_scope')}
+                    | {'provider': provider})
                 mid = result.get('mission_id')
                 if not isinstance(mid, str) or not mid:
                     raise ValueError('Mission engine did not return an identity')

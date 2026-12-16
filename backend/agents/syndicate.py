@@ -116,6 +116,8 @@ def authorize_operational_syndicate(
     owner_actor: str = 'owner',
     allow_escalation: bool = True,
     cloud_catalog: list[str] | tuple[str, ...] | None = None,
+    space_id: str | None = None,
+    space_acts: set[str] | None = None,
 ) -> dict:
     """Configure the 12 Syndicate Acts and 10 teams for operational work within one scoped workspace.
 
@@ -123,6 +125,9 @@ def authorize_operational_syndicate(
     access, prioritizes verified Ollama Cloud specialist models when available, and uses owner-explicit scoped grants via AgentRegistry.
     """
     ws_path = Path(workspace_root).resolve()
+    if space_id is not None and (not re.fullmatch(r'[0-9a-f]{32}', space_id)
+                                 or not space_acts or not space_acts <= set(PACKS)):
+        raise ValueError('Invalid Space permission scope')
     ws_str = str(ws_path)
     provision(registry, config)
     candidates = list(_models(config, cloud_catalog=cloud_catalog))
@@ -131,6 +136,8 @@ def authorize_operational_syndicate(
     grants_created = []
     with registry.lock:
         for name in PACKS:
+            if space_id is not None and name not in space_acts:
+                continue
             aid = agent_id(name)
             current = registry.get_profile(aid)
             if identity(current.get('name')) != identity(name):
@@ -138,6 +145,12 @@ def authorize_operational_syndicate(
             spec = OPERATIONAL_SPECS[name]
             ref, model = _select_model_for_specialist(name, candidates)
             existing_grants = {g['grant_id']: g for g in registry.list_permissions(aid)}
+            space_grants = [g for gid, g in existing_grants.items() if gid.startswith('space-')]
+            space_roots = [g['resource_pattern'][:-2] for g in space_grants
+                           if g['resource_pattern'].endswith(('\\*', '/*'))
+                           and Path(g['resource_pattern'][:-2]).is_absolute()]
+            previous_refs = (current.get('permissions') or {}).get('tool_grant_refs', [])
+            space_refs = [ref for ref in previous_refs if ref.startswith('space-')]
             grant_refs = []
             for idx, grant_spec in enumerate(spec['tool_grants']):
                 scope_kind = grant_spec['resource_scope']
@@ -145,7 +158,8 @@ def authorize_operational_syndicate(
                     pattern = ws_str.rstrip('\\/') + '\\*' if '\\' in ws_str else ws_str.rstrip('/') + '/*'
                 else:
                     pattern = str(scope_kind)
-                grant_id = f'syndicate-{name.lower()}-{idx + 1}'
+                grant_id = (f'space-{space_id}-{name.lower()}-{idx + 1}' if space_id
+                            else f'syndicate-{name.lower()}-{idx + 1}')
                 registry.grant_permission(
                     grant_id=grant_id,
                     agent_id=aid,
@@ -175,11 +189,13 @@ def authorize_operational_syndicate(
                 'workspace': {
                     'runtime': spec['runtime'],
                     'foreground_policy': spec['foreground_policy'],
-                    'allowed_roots': [ws_str],
+                    'allowed_roots': list(dict.fromkeys(
+                        ((current.get('workspace') or {}).get('allowed_roots', []) if space_id else space_roots) + [ws_str])),
                 },
-                'memory_scope': spec['memory_scope'],
+                'memory_scope': current.get('memory_scope', spec['memory_scope']) if space_id else spec['memory_scope'],
                 'permissions': {
-                    'tool_grant_refs': grant_refs,
+                    'tool_grant_refs': list(dict.fromkeys(
+                        (previous_refs if space_id else space_refs) + grant_refs)),
                     'delegation_enabled': bool(spec['delegation_enabled']),
                     'max_delegate_depth': int(spec['max_delegate_depth']) if spec['delegation_enabled'] else 0,
                 },

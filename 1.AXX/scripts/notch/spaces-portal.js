@@ -87,6 +87,12 @@
       input.setAttribute('aria-label', 'Objetivo de la misión');
       input.value = instruction; input.addEventListener('input', () => { instruction = input.value; });
       section.append(input);
+      const provider = el('select', '', 'notch-field');
+      provider.setAttribute('aria-label', 'Proveedor de la misión');
+      for (const [id, label] of [['ollama_cloud', 'Ollama Cloud'], ['axx-connect', 'AX Connect · reserva del 30%']]) {
+        const opt = el('option', label); opt.value = id; provider.append(opt);
+      }
+      section.append(provider);
       const files = items.filter(i => i.path);
       const resourceSelect = el('select', '', 'notch-field');
       resourceSelect.setAttribute('aria-label', 'Recurso para copiar');
@@ -96,6 +102,7 @@
       section.append(resourceSelect);
       const start = button('Iniciar misión', () => {
         const resource = files[Number(resourceSelect.value) - 1];
+        const selectedProvider = provider.value;
         void perform(async () => {
           if (!current || !instruction.trim()) throw Error('Selecciona un espacio y escribe un objetivo.');
           let revision = current.revision, copy = '';
@@ -107,7 +114,7 @@
             if (!prepared.resource.prepared) throw Error('No se confirmó la copia.');
           }
           const goal = instruction.trim() + (copy ? '\nRecurso autorizado: ' + copy : '');
-          const result = await api('POST', base + '/' + selected + '/run', {instruction: goal, revision});
+          const result = await api('POST', base + '/' + selected + '/run', {instruction: goal, revision, provider: selectedProvider});
           if (!result.mission?.mission_id) throw Error('No se confirmó la misión.');
           message = 'Misión · ' + result.mission.mission_id; instruction = '';
           await load();
