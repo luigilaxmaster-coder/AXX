@@ -1662,7 +1662,7 @@ class CodexProvider:
     @staticmethod
     def _planning_images(images, purpose):
         if images is None:return []
-        if purpose != 'planning' or not isinstance(images, list) or len(images) > 2:
+        if purpose not in ('planning', 'act_inference') or not isinstance(images, list) or len(images) > (1 if purpose == 'act_inference' else 2):
             raise ProviderError('INVALID_INPUT', 'La planificación admite hasta dos imágenes temporales autorizadas.')
         result = []
         from PIL import Image

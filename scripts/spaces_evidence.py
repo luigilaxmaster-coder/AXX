@@ -11,6 +11,8 @@ FILES = (
     'backend/actions/execution_contract.py', 'backend/actions/executor.py', 'backend/actions/tools.py',
     'backend/commands.py', 'backend/agents/http_api.py',
     'scripts/test-spaces-desktop-native.py', 'scripts/test-spaces-remote-loopback.py',
+    'backend/workspaces/desktop_mission.py', 'backend/agents/mission_engine.py', 'backend/connect/provider.py',
+    '1.AXX/scripts/notch/spaces-portal.js', 'scripts/test-spaces-desktop-mission-native.py',
 )
 
 

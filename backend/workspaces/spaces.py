@@ -228,6 +228,10 @@ class SpacesService:
                         continue
                     run['activity'] = [{k: event.get(k) for k in ('act_id', 'event_type', 'verification_status', 'ts_utc')}
                                        for event in (mission.get('events') or [])[-20:]]
+                    desktop_events = [e for e in mission.get('events', [])
+                                      if e.get('event_type') in ('desktop.step_pending','desktop.step_resolved')]
+                    if run['status'] == 'RUNNING' and desktop_events and desktop_events[-1]['event_type'] == 'desktop.step_pending':
+                        run['desktop_pending'] = desktop_events[-1]['details']['operation_id']
                     run['observed_status'] = mission.get('status')
             return {'space': self._get(sid), 'events': events, 'resources': resources, 'missions': runs}
 
@@ -317,7 +321,7 @@ class SpacesService:
                 self._event(sid, 'mission.finished', {'mission_id': row['mission_id'], 'status': status})
 
     def run(self, sid, body):
-        if (not {'instruction', 'revision'} <= set(body) or set(body) - {'instruction', 'revision', 'provider', 'include_browser_context', 'include_desktop_context'}
+        if (not {'instruction', 'revision'} <= set(body) or set(body) - {'instruction', 'revision', 'provider', 'include_browser_context', 'include_desktop_context', 'desktop_goal'}
                 or body.get('provider', 'ollama_cloud') not in ('ollama_cloud', 'axx-connect')
                 or type(body.get('include_browser_context', False)) is not bool
                 or type(body.get('include_desktop_context', False)) is not bool
@@ -330,6 +334,10 @@ class SpacesService:
         provider = body.get('provider', 'ollama_cloud')
         include_browser = body.get('include_browser_context', False)
         include_desktop = body.get('include_desktop_context', False)
+        desktop_goal = body.get('desktop_goal')
+        if desktop_goal is not None:
+            from .desktop_mission import validate_goal
+            validate_goal(desktop_goal)
         if include_browser and self.browser_bindings is None:
             raise ValueError('Browser context is unavailable')
         identity = [sid, body['revision'], instruction]
@@ -339,6 +347,8 @@ class SpacesService:
             identity.append('browser_context')
         if include_desktop:
             identity.append('desktop_context')
+        if desktop_goal is not None:
+            identity.append({'desktop_goal':desktop_goal})
         key = hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()
         with self.lock:
             self._refresh_runs(sid)
@@ -350,6 +360,10 @@ class SpacesService:
                     return {'space': space, 'mission': {k: existing[k] for k in ('mission_id', 'status', 'request_key')}}
                 if space['revision'] != body['revision'] or space['lifecycle_state'] != 'READY':
                     raise ValueError('Space revision or lifecycle conflict')
+                if desktop_goal is not None and (space['space_type'] not in ('DESKTOP','REMOTE') or space['active_missions']):
+                    raise ValueError('Se requiere un escritorio sin otra misión activa')
+                if desktop_goal is not None and (not self.desktop_bindings or not self.desktop_bindings.observe(sid).get('running')):
+                    raise ValueError('Inicia el escritorio antes de delegar su control')
                 pending = self.db.execute(
                     "SELECT 1 FROM space_runs_v1 WHERE space_id=? AND status IN ('STARTING','UNCERTAIN')", (sid,)).fetchone()
                 if pending:
@@ -402,7 +416,7 @@ class SpacesService:
                     workspace_root=str(root), budget_usd=self.mission_budget_usd, max_model_calls=self.mission_max_calls,
                     async_run=True, enforce_reserve=True, auto_learn=False,
                     space_context={k: space[k] for k in ('space_id', 'owner_act_id', 'member_act_ids', 'memory_scope')}
-                    | {'provider': provider})
+                    | {'provider': provider} | ({'desktop_goal':desktop_goal} if desktop_goal is not None else {}))
                 mid = result.get('mission_id')
                 if not isinstance(mid, str) or not mid:
                     raise ValueError('Mission engine did not return an identity')

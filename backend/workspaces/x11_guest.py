@@ -55,6 +55,9 @@ def serve():
     env['XDG_CONFIG_HOME'] = str(directory / 'config')
     env['XDG_DATA_DIRS'] = str(root / 'usr/share') + ':/usr/local/share:/usr/share'
     env['XDG_CONFIG_DIRS'] = str(root / 'etc/xdg') + ':/etc/xdg'
+    schemas = root / 'usr/share/glib-2.0/schemas'
+    if (schemas / 'gschemas.compiled').is_file(): env['GSETTINGS_SCHEMA_DIR'] = str(schemas)
+    env['GSETTINGS_BACKEND'] = 'memory'
     env['HOME'] = str(directory / 'home')
     for name in ('upper','work','config','home','workspace'): (directory / name).mkdir(exist_ok=True)
     env['AXX_SPACE_WORKSPACE'] = str(directory / 'workspace')
@@ -76,6 +79,16 @@ def serve():
         processes.append(p); return p
     def run(args):
         return subprocess.run(args, env=env, capture_output=True, text=True, timeout=6, check=True).stdout
+    def windows():
+        clients = run(['xprop','-root','_NET_CLIENT_LIST'])
+        result = []
+        for wid in re.findall(r'0x[0-9a-fA-F]+', clients)[:20]:
+            try:
+                title = run(['xdotool','getwindowname',wid]).strip()[:300]
+                if title: result.append({'id':wid,'title':title})
+            except (subprocess.SubprocessError, OSError):
+                continue
+        return result
     try:
         server = None
         for number in range(100, 600):
@@ -116,7 +129,7 @@ def serve():
                         if action in ('click','type','key'):
                             actual=hashlib.sha256(png_frame(directory/'Xvfb_screen0')).hexdigest()
                             if msg.get('frame_sha256') != actual: raise ValueError('Desktop view changed; refresh before input')
-                        if action == 'status': result={'running':True,'width':1024,'height':768,
+                        if action == 'status': result={'running':True,'width':1024,'height':768,'windows':windows(),
                             'window_tree':run(['xwininfo','-root','-tree'])[-12000:],
                             'pointer':run(['xdotool','getmouselocation','--shell'])[:500]}
                         elif action == 'preview': result={'png_base64':base64.b64encode(png_frame(directory/'Xvfb_screen0')).decode()}
@@ -124,10 +137,11 @@ def serve():
                             app=msg.get('app')
                             if app == 'terminal': p=launch(['xterm','-title','AXX Space Terminal'])
                             elif app == 'message': p=launch(['xmessage','-title','AXX Space Message','-buttons','OK:0','-default','OK','AXX Space ready'])
+                            elif app == 'editor': p=launch(['mousepad','--disable-server'])
                             else: raise ValueError('Unsupported application')
                             time.sleep(.4)
                             if p.poll() is not None: raise RuntimeError('Application exited')
-                            title = 'AXX Space Terminal' if app == 'terminal' else 'AXX Space Message'
+                            title = {'terminal':'AXX Space Terminal','message':'AXX Space Message','editor':'Mousepad'}[app]
                             if title not in run(['xwininfo','-root','-tree']): raise RuntimeError('Window not observed')
                             run(['xdotool','search','--name','^'+title+'$','windowactivate','--sync'])
                             result={'state':'confirmed','launched':app,'pid':p.pid,'window_title':title}

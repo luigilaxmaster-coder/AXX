@@ -9,6 +9,7 @@ with sync_playwright() as p:
     page.set_content('<main id="portal"></main>')
     page.evaluate("""() => {
       window.calls = [];
+      let delegated = false;
       if (!crypto.randomUUID) crypto.randomUUID = () => 'fixture-operation';
       const space = {space_id:'s1', owner_act_id:'FORGE', display_name:'FORGE', lifecycle_state:'READY', revision:1};
       window.Axx = {backendRequest: async (method, path, body) => {
@@ -16,7 +17,10 @@ with sync_playwright() as p:
         if (path.endsWith('/profiles')) return {profiles:[]};
         if (path.endsWith('/resources')) return {space:{...space,revision:2},resource:{resource_id:'r1',preview:{kind:'text',text:'Contenido de prueba'}}};
         if (path.endsWith('/prepare-resource')) return {space:{...space,revision:3},resource:{path:'C:/space/copy.txt',prepared:true}};
-        if (path.endsWith('/run')) return {mission:{mission_id:'m1'}};
+        if (path.endsWith('/run')) { delegated = !!body.desktop_goal; return {mission:{mission_id:'m1'}}; }
+        if (path.includes('/commands/operations?')) return {operation:{operation_id:'step1',state:'awaiting_approval',
+          inputs:{operation:'launch',parameters:{app:'message'}}}};
+        if (path.endsWith('/spaces/s3')) return {space:{...space,space_id:'s3'}, missions:delegated ? [{mission_id:'m1',status:'RUNNING',desktop_pending:'step1'}] : []};
         if (path.endsWith('/browser-bind')) return {inputs:{session_id:'s',owner_run_id:'r',fencing_token:1,operation:'start'}};
         if (path.endsWith('/commands/prepare')) return {operation_id:'op'};
         if (path.endsWith('/commands/execute')) return {state:'succeeded'};
@@ -69,5 +73,14 @@ with sync_playwright() as p:
     calls = page.evaluate('calls')
     assert any(c.get('body', {}).get('command_id') == 'axx.spaces.desktop.control' for c in calls if c.get('body'))
     assert next(c['body'] for c in reversed(calls) if c['path'].endswith('/run'))['include_desktop_context'] is True
+    page.get_by_label(' Delegar control del escritorio al Act y compartir su estado con el proveedor. Cada acción requiere aprobación.').check()
+    page.get_by_label('Resultado esperado del escritorio').fill('AXX Space Message')
+    page.get_by_label('Objetivo de la misión').fill('Abrir el mensaje')
+    page.get_by_role('button', name='Iniciar misión').click()
+    page.get_by_role('button', name='Revisar paso del Act').wait_for()
+    assert next(c['body'] for c in reversed(page.evaluate('calls')) if c['path'].endswith('/run'))['desktop_goal'] == {'window_title':'AXX Space Message'}
+    page.once('dialog', lambda dialog: dialog.accept())
+    page.get_by_role('button', name='Revisar paso del Act').click()
+    page.wait_for_function("calls.some(c => c.path.endsWith('/commands/execute') && c.body.operation_id === 'step1')")
     browser.close()
 print('PASS: portal browser contract with fixture backend')

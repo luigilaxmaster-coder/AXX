@@ -179,6 +179,8 @@ class AutonomousMissionEngine:
         self.adapter = adapter
         self.provider = provider
         self.computer_use = computer_use
+        self.space_desktops = None
+        self.space_commands = None
         self.mobile_control = mobile_control
         self.code_projects = code_projects
         self.event_hub = event_hub
@@ -353,8 +355,14 @@ class AutonomousMissionEngine:
         max_tokens: int = 1024,
         temperature: float = 0.0,
         budget_state: dict[str, float],
+        provider_name_override: str | None = None,
     ) -> dict[str, Any]:
-        provider_name = self._select_healthy_cloud_provider()
+        provider_name = provider_name_override or self._select_healthy_cloud_provider()
+        if provider_name_override:
+            with self.adapter.lock:
+                valid = any(p.get('name') == provider_name_override and p.get('enabled')
+                            and p.get('kind') == 'ollama_cloud' for p in self.adapter.config.get('providers', []))
+            if not valid: return {'ok':False, 'error':'ollama_cloud_unavailable'}
         if not provider_name or self.adapter is None:
             return {'ok': False, 'error': 'ollama_cloud_unavailable', 'fallback_used': False}
 
@@ -454,6 +462,7 @@ class AutonomousMissionEngine:
         messages: list[dict[str, Any]],
         enforce_reserve: bool = True,
         timeout_sec: float = 65.0,
+        images=None,
     ) -> dict[str, Any]:
         """Execute a real ChatGPT turn through AXX's canonical CodexProvider with official quota & 30% reserve checks."""
         if self.provider is None:
@@ -481,6 +490,12 @@ class AutonomousMissionEngine:
 
         catalog = list(usage.get('models') or [])
         chosen_model = preferred_model if (preferred_model and (not catalog or preferred_model in catalog)) else (catalog[0] if catalog else 'gpt-6.1-sol')
+        if images:
+            vision_models = [r['model'] for r in getattr(self.provider, 'model_catalog', [])
+                             if r.get('model') in catalog and 'image' in (r.get('input_modalities') or [])]
+            if not vision_models:
+                return {'ok':False, 'error':'MODEL_VISION_NOT_VERIFIED', 'provider':'axx-connect'}
+            chosen_model = preferred_model if preferred_model in vision_models else vision_models[0]
         if chosen_model == 'gpt-6.1-terra' and 'gpt-6.1-sol' in catalog and not preferred_model:
             chosen_model = 'gpt-6.1-sol'
 
@@ -492,14 +507,16 @@ class AutonomousMissionEngine:
         t0 = time.perf_counter()
         with self._ax_connect_sem:
             try:
-                self.provider.start({
+                body = {
                     'request_id': req_id,
                     'conversation_id': conv_id,
                     'model': chosen_model,
                     'message': flat_prompt,
-                    'purpose': 'chat',
+                    'purpose': 'act_inference' if images else 'chat',
                     'origin': 'axx',
-                })
+                }
+                if images: self.provider.start(body, images=images)
+                else: self.provider.start(body)
                 deadline = time.monotonic() + float(timeout_sec)
                 run_state: dict[str, Any] = {}
                 while time.monotonic() < deadline:
@@ -661,7 +678,7 @@ class AutonomousMissionEngine:
             raise ValueError('Invalid mission model call limit')
         if space_context is not None:
             if (not isinstance(space_context, dict)
-                    or set(space_context) != {'space_id', 'owner_act_id', 'member_act_ids', 'memory_scope', 'provider'}
+                    or set(space_context) - {'desktop_goal'} != {'space_id', 'owner_act_id', 'member_act_ids', 'memory_scope', 'provider'}
                     or not isinstance(space_context['space_id'], str)
                     or not re.fullmatch(r'[0-9a-f]{32}', space_context['space_id'])
                     or not isinstance(space_context['owner_act_id'], str) or space_context['owner_act_id'] not in PACKS
@@ -673,6 +690,9 @@ class AutonomousMissionEngine:
                     or space_context['memory_scope'] != 'space:' + space_context['space_id']
                     or space_context['provider'] not in ('ollama_cloud', 'axx-connect')):
                 raise ValueError('Invalid Space mission context')
+            if 'desktop_goal' in space_context:
+                from backend.workspaces.desktop_mission import validate_goal
+                validate_goal(space_context['desktop_goal'])
             space_context = json.loads(json.dumps(space_context))
             provider_preference = space_context['provider']
             enforce_reserve = True
@@ -745,6 +765,46 @@ class AutonomousMissionEngine:
         budget_state = {'limit_usd': float(budget_usd), 'spent_usd': 0.0, 'reserved_usd': 0.0, 'max_calls': max_model_calls, 'calls': 0}
 
         try:
+            if space_context and 'desktop_goal' in space_context:
+                from backend.workspaces.desktop_mission import run as run_desktop
+                if not self.space_desktops or not self.space_commands:
+                    raise ValueError('Control de escritorio no conectado')
+                act = space_context['owner_act_id']
+                pack = PACKS[act]
+                def infer_step(prompt, image):
+                    if space_context['provider'] == 'axx-connect':
+                        with self._budget_lock:
+                            if budget_state['calls'] >= budget_state['max_calls']:
+                                return {'ok':False, 'error':'MISSION_CALL_CAP_REACHED'}
+                            budget_state['calls'] += 1
+                        return self._route_ax_connect(mission_id=mission_id, trace_id=trace_id, act_id=act,
+                            preferred_model=pack['primary'], messages=[{'role':'user','content':prompt}],
+                            enforce_reserve=True, images=[image])
+                    if self.adapter is None:
+                        return {'ok':False, 'error':'ollama_cloud_unavailable'}
+                    with self.adapter.lock:
+                        config = next((p for p in self.adapter.config.get('providers', []) if p.get('enabled')
+                            and p.get('kind') == 'ollama_cloud' and p.get('model')
+                            and 'vision' in (p.get('capabilities') or [])), {})
+                    model, provider_name = config.get('model'), config.get('name')
+                    if not model or not provider_name: return {'ok':False, 'error':'MODEL_VISION_NOT_VERIFIED'}
+                    return self._route_cloud(mission_id=mission_id, trace_id=trace_id, act_id=act,
+                        primary_model=model, messages=[{'role':'user','content':[
+                            {'type':'text','text':prompt}, {'type':'image_url','image_url':{'url':image}}]}],
+                        task='vision', max_tokens=768, temperature=0.0, budget_state=budget_state,
+                        provider_name_override=provider_name)
+                def emit_step(kind, details):
+                    self._log_event(mission_id=mission_id, trace_id=trace_id, act_id=act, event_type=kind,
+                        provenance='desktop_space', verification_status='NOT_VERIFIED', details=details)
+                try:
+                    result = run_desktop(sid=space_context['space_id'], instruction=instruction,
+                        goal=space_context['desktop_goal'], desktop=self.space_desktops, commands=self.space_commands,
+                        infer=infer_step, control=self._mission_controls[mission_id], emit=emit_step)
+                    return self._finish_mission(mission_id, trace_id, 'completed', {'owner':act}, {}, {},
+                        {'desktop':result, 'budget_state':budget_state})
+                except InterruptedError:
+                    return self._finish_mission(mission_id, trace_id, 'cancelled', {'owner':act}, {}, {},
+                        {'budget_state':budget_state})
             # Ensure operational SYNDICATE acts are ready idempotently.
             prov = self._select_healthy_cloud_provider()
             if prov:

@@ -351,6 +351,8 @@ class EvolutionHttpRuntime:
             event_hub=self.event_hub,
             code_projects=self.code_projects,
         )
+        self.missions.space_desktops = self.space_desktops
+        self.missions.space_commands = self.command_service
         self.spaces.bind_missions(self.missions)
         self.routines.due_observer = self._on_scheduler_tick
         if self.chat_store is not None and hasattr(self.chat_store, 'register_forget_hook'):

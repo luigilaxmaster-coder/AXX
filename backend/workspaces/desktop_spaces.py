@@ -51,7 +51,7 @@ def validate_operation(operation, parameters):
     if operation not in OPERATIONS or not isinstance(parameters, dict):
         raise ValueError('Operación de escritorio inválida')
     if operation in ('start', 'stop') and parameters: raise ValueError('Parámetros inesperados')
-    if operation == 'launch' and (set(parameters) != {'app'} or parameters['app'] not in ('terminal','message')):
+    if operation == 'launch' and (set(parameters) != {'app'} or parameters['app'] not in ('terminal','message','editor')):
         raise ValueError('Aplicación no admitida')
     if operation in ('click','type','key') and (not isinstance(parameters.get('frame_sha256'),str)
             or not re.fullmatch(r'[0-9a-f]{64}',parameters['frame_sha256'])):
