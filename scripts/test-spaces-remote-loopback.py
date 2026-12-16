@@ -60,7 +60,7 @@ def main():
             if channel is None or not server.ready.wait(10): return
             words = shlex.split(server.command)
             if (len(words)!=6 or words[:3]!=['python3','-c',program]
-                    or words[3] not in ('start','stop','launch','click','type','key','transfer','export','files','preview','status','inspect')
+                    or words[3] not in ('start','stop','launch','click','type','key','transfer','export','files','preview','status','inspect','transfer-block','export-block')
                     or words[4] != args.runtime or len(words[5]) != 32):
                 channel.send_exit_status(1); return
             channel.settimeout(15); data = bytearray()

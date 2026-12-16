@@ -82,6 +82,106 @@ def test_remote_host_key_change_is_detected(tmp_path):
     finally: spaces.close(); leases.close(); authority.close()
 
 
+def _desktop_fixture(tmp_path):
+    key = tmp_path / 'key'; key.write_text('fixture')
+    known = tmp_path / 'known'; known.write_text('fixture')
+    config = tmp_path / 'local.json'
+    config.write_text(json.dumps({'runtime': '/var/tmp/axx-spaces-x11-Ab123456',
+                                  'distro': 'Ubuntu-24.04', 'user': 'worker'}))
+    leases = ResourceLeaseManager(tmp_path / 'db')
+    spaces = SpacesService(tmp_path / 'db', tmp_path / 'spaces', leases)
+    desktop = DesktopSpaces(spaces, leases, config)
+    spaces.desktop_bindings = desktop
+    sid = spaces.create({'owner_act_id': 'FORGE', 'space_type': 'DESKTOP'})['space_id']
+    return spaces, leases, desktop, sid
+
+
+def test_guest_source_compiles():
+    from backend.workspaces.x11_guest import SOURCE
+    compile(SOURCE, 'x11_guest.py', 'exec')
+
+
+def test_large_transfer_uses_verified_blocks(tmp_path, monkeypatch):
+    spaces, leases, desktop, sid = _desktop_fixture(tmp_path)
+    payload = bytes(range(256)) * (9 * 4096)  # 9 MiB
+    source = tmp_path / 'big.bin'
+    source.write_bytes(payload)
+    space, resource = spaces.intake(sid, str(source))
+    space, prepared = spaces.prepare_resource(sid, {
+        'resource_id': resource['resource_id'], 'revision': space['revision']})
+    remote = {'data': bytearray(), 'chunks': []}
+
+    def dispatch(config, operation, session, params=None):
+        if operation == 'start':
+            return {'running': True, 'state': 'confirmed'}
+        if operation == 'transfer-block':
+            data = __import__('base64').b64decode(params['data_base64'], validate=True)
+            import hashlib as _h
+            assert len(data) == params['length'] <= 4 * 1024 * 1024
+            assert _h.sha256(data).hexdigest() == params['block_sha256']
+            if params['offset'] == 0:
+                remote['data'] = bytearray()
+            assert params['offset'] == len(remote['data'])
+            remote['data'].extend(data)
+            remote['chunks'].append(len(data))
+            if params['last']:
+                assert len(remote['data']) == params['total_size']
+                assert _h.sha256(remote['data']).hexdigest() == params['sha256']
+                return {'state': 'confirmed', 'sha256': params['sha256'],
+                        'path': 'workspace/' + params['resource_id'] + '-' + params['filename']}
+            return {'state': 'continued', 'next_offset': len(remote['data'])}
+        raise AssertionError('Unexpected operation: ' + operation)
+
+    monkeypatch.setattr(desktop, 'dispatch', dispatch)
+    start = desktop.bind(sid)
+    assert desktop.execute(start)['running'] is True
+    monkeypatch.setattr(Path, 'read_bytes', lambda self: (_ for _ in ()).throw(AssertionError('read_bytes')))
+    inputs = desktop.operation(sid, 'transfer', {
+        'resource_id': prepared['resource_id'], 'sha256': prepared['sha256']})
+    result = desktop.execute(inputs)
+    assert result['state'] == 'confirmed'
+    assert result['sha256'] == prepared['sha256']
+    assert remote['chunks'] == [4 * 1024 * 1024, 4 * 1024 * 1024, 1024 * 1024]
+    assert bytes(remote['data']) == payload
+    spaces.close(); leases.close()
+
+
+def test_large_export_uses_verified_blocks(tmp_path, monkeypatch):
+    spaces, leases, desktop, sid = _desktop_fixture(tmp_path)
+    payload = bytes(range(256)) * (9 * 4096)  # 9 MiB
+    import hashlib as _h
+    digest = _h.sha256(payload).hexdigest()
+    calls = []
+
+    def dispatch(config, operation, session, params=None):
+        if operation == 'start':
+            return {'running': True, 'state': 'confirmed'}
+        if operation == 'export-block':
+            calls.append((params['offset'], params['length']))
+            offset, length = params['offset'], params['length']
+            chunk = payload[offset:offset + min(length, 4 * 1024 * 1024)]
+            return {'state': 'confirmed' if offset + len(chunk) >= len(payload) else 'continued',
+                    'offset': offset, 'length': len(chunk), 'size': len(payload),
+                    'eof': offset + len(chunk) >= len(payload),
+                    'data_base64': __import__('base64').b64encode(chunk).decode()}
+        raise AssertionError('Unexpected operation: ' + operation)
+
+    monkeypatch.setattr(desktop, 'dispatch', dispatch)
+    start = desktop.bind(sid)
+    assert desktop.execute(start)['running'] is True
+    inputs = desktop.operation(sid, 'export', {'name': 'big.bin', 'sha256': digest})
+    result = desktop.execute(inputs)
+    assert result['state'] == 'confirmed'
+    assert result['sha256'] == digest
+    assert result['path'].startswith('exports\\') or result['path'].startswith('exports/')
+    target = Path(spaces._get(sid)['workspace_root']) / result['path']
+    assert target.read_bytes() == payload
+    assert len(calls) == 3
+    assert [length for _, length in calls] == [4 * 1024 * 1024] * 3
+    assert not list(target.parent.glob('*.axxpart'))
+    spaces.close(); leases.close()
+
+
 def test_desktop_context_is_shared_only_with_consent(tmp_path):
     leases=ResourceLeaseManager(tmp_path/'db'); spaces=SpacesService(tmp_path/'db',tmp_path/'spaces',leases)
     class Desktop:

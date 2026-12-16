@@ -13,8 +13,19 @@ import time
 import uuid
 
 from .x11_guest import SOURCE
+from .resource_manifest import BLOCK_SIZE as TRANSFER_BLOCK_BYTES, MAX_FILE_BYTES as MAX_TRANSFER_BYTES, describe_file
 
 OPERATIONS = ('start', 'stop', 'launch', 'click', 'type', 'key', 'transfer', 'export')
+MAX_INLINE_TRANSFER_BYTES = 4 * 1024 * 1024
+MAX_TRANSFER_BLOCKS = MAX_TRANSFER_BYTES // TRANSFER_BLOCK_BYTES + 1
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def run_bounded(args, payload, timeout):
@@ -229,6 +240,7 @@ class DesktopSpaces:
                     with self.spaces.db:
                         self.spaces.db.execute('UPDATE space_desktop_v1 SET binding=? WHERE space_id=?', (json.dumps(binding),row['space_id']))
                 transport_params = params
+                result = None
                 if op == 'start':
                     transport_params = {'ttl_seconds':ttl}
                 if op == 'transfer':
@@ -238,31 +250,30 @@ class DesktopSpaces:
                         (params['resource_id'],row['space_id'])).fetchone()
                     if not resource: raise ValueError('Recurso ajeno al espacio')
                     resource = json.loads(resource[0]); path = checked_path(resource['path'])
-                    if (not resource.get('prepared') or not path.is_file() or not path.is_relative_to(Path(space['workspace_root']).resolve())
-                            or resource['sha256'] != params['sha256'] or path.stat().st_size > 4*1024*1024):
-                        raise ValueError('Se requiere un archivo preparado de hasta 4 MiB')
-                    data = path.read_bytes()
-                    if len(data) > 4*1024*1024 or hashlib.sha256(data).hexdigest() != params['sha256']:
-                        raise ValueError('El recurso cambió')
-                    name = re.sub(r'[^A-Za-z0-9_.-]','_',Path(resource.get('original_path',path)).name)[:120]
-                    transport_params = dict(params, filename=name or 'resource', data_base64=base64.b64encode(data).decode())
-                result = self.dispatch(binding['config'], op, binding['session_id'], transport_params)
+                    root = Path(space['workspace_root']).resolve(strict=True)
+                    size = path.stat().st_size if path.is_file() else -1
+                    if (not resource.get('prepared') or not path.is_file() or not path.is_relative_to(root)
+                            or resource['sha256'] != params['sha256'] or size > MAX_TRANSFER_BYTES
+                            or int(resource.get('size', -1)) != size):
+                        raise ValueError('Se requiere un archivo preparado del espacio')
+                    if size > MAX_INLINE_TRANSFER_BYTES:
+                        result = self._transfer_blocks(binding['config'], binding['session_id'],
+                                                       params, resource, path, size)
+                    else:
+                        data = path.read_bytes()
+                        if len(data) > MAX_INLINE_TRANSFER_BYTES or hashlib.sha256(data).hexdigest() != params['sha256']:
+                            raise ValueError('El recurso cambió')
+                        name = re.sub(r'[^A-Za-z0-9_.-]','_',Path(resource.get('original_path',path)).name)[:120]
+                        transport_params = dict(params, filename=name or 'resource', data_base64=base64.b64encode(data).decode())
                 if op == 'export':
-                    data = base64.b64decode(result.pop('data_base64'),validate=True)
-                    if len(data)>4*1024*1024 or hashlib.sha256(data).hexdigest()!=params['sha256']:
-                        raise ValueError('La exportación no coincide')
+                    result = {}
+                if result is None:
+                    result = self.dispatch(binding['config'], op, binding['session_id'], transport_params)
+                if op == 'export':
                     space = self.spaces._get(row['space_id'])
                     root = Path(space['workspace_root']).resolve(strict=True)
                     if root.parent != self.spaces.root: raise ValueError('Raíz de espacio inválida')
-                    folder = root/'exports'; folder.mkdir(exist_ok=True)
-                    if folder.resolve() != folder: raise ValueError('Destino de exportación inválido')
-                    target = folder/(params['sha256'][:16]+'-'+params['name'])
-                    try:
-                        with target.open('xb') as stream: stream.write(data)
-                    except FileExistsError:
-                        if target.is_symlink() or hashlib.sha256(target.read_bytes()).hexdigest()!=params['sha256']:
-                            raise ValueError('Conflicto de exportación')
-                    if hashlib.sha256(target.read_bytes()).hexdigest()!=params['sha256']: raise ValueError('Lectura de exportación inválida')
+                    target = self._write_export_blocks(binding['config'], binding['session_id'], params, root)
                     self._verify(binding)
                     _, resource = self.spaces.intake(row['space_id'],str(target))
                     result = {'state':'confirmed','sha256':params['sha256'],'resource_id':resource['resource_id'],
@@ -277,6 +288,126 @@ class DesktopSpaces:
                         self.spaces.db.execute('UPDATE space_desktop_v1 SET binding=? WHERE space_id=?', (json.dumps(binding),row['space_id']))
                 return result
             raise ValueError('Sesión de escritorio desconocida')
+
+    def _transfer_blocks(self, config, session, params, resource, path, size):
+        entry = resource.get('file_entry')
+        entry = dict(entry) if entry is not None else describe_file(path, path.name)
+        if entry.get('sha256') != params['sha256'] or int(entry.get('size', -1)) != size:
+            raise ValueError('El recurso cambió')
+        blocks = entry.get('blocks') or []
+        if not blocks or sum(block['length'] for block in blocks) != size:
+            raise ValueError('Manifiesto de bloques requerido')
+        filename = re.sub(r'[^A-Za-z0-9_.-]', '_',
+                          Path(resource.get('original_path', path)).name)[:120] or 'resource'
+        last_result = None
+        with path.open('rb') as stream:
+            for index, block in enumerate(blocks):
+                if block['offset'] + block['length'] > size or block['length'] > TRANSFER_BLOCK_BYTES:
+                    raise ValueError('Bloque de recurso inválido')
+                stream.seek(block['offset'])
+                data = stream.read(block['length'])
+                if len(data) != block['length'] or hashlib.sha256(data).hexdigest() != block['sha256']:
+                    raise ValueError('El recurso cambió')
+                chunk_params = {
+                    'resource_id': params['resource_id'], 'filename': filename,
+                    'sha256': params['sha256'], 'offset': block['offset'],
+                    'length': block['length'], 'block_sha256': block['sha256'],
+                    'data_base64': base64.b64encode(data).decode('ascii'),
+                    'total_size': size, 'last': index == len(blocks) - 1,
+                }
+                response = self.dispatch(config, 'transfer-block', session, chunk_params)
+                if not isinstance(response, dict) or response.get('error'):
+                    raise RuntimeError('Transferencia por bloques fallida: ' +
+                                       str((response or {}).get('error', 'respuesta inválida')))
+                if index < len(blocks) - 1:
+                    if response.get('state') != 'continued' or int(response.get('next_offset', -1)) != block['offset'] + block['length']:
+                        raise RuntimeError('El escritorio no confirmó el bloque')
+                else:
+                    last_result = response
+        if not last_result or last_result.get('sha256') != params['sha256']:
+            raise ValueError('Transferencia por bloques sin verificación final')
+        return {'state': 'confirmed', 'sha256': params['sha256'],
+                'path': last_result.get('path', 'workspace/' + params['resource_id'] + '-' + filename)}
+
+    def _write_export_blocks(self, config, session, params, root):
+        folder = root / 'exports'
+        if folder.exists() or folder.is_symlink():
+            if folder.is_symlink() or not folder.is_dir():
+                raise ValueError('Destino de exportación inválido')
+        else:
+            folder.mkdir()
+        if folder.resolve() != folder:
+            raise ValueError('Destino de exportación inválido')
+        target = folder / (params['sha256'][:16] + '-' + params['name'])
+        if target.is_symlink() or (target.exists() and not target.is_file()):
+            raise ValueError('Conflicto de exportación')
+        if target.exists():
+            if _file_sha256(target) != params['sha256']:
+                raise ValueError('Conflicto de exportación')
+            return target
+        part = target.with_name(target.name + '.axxpart')
+        if part.is_symlink() or (part.exists() and not part.is_file()):
+            raise ValueError('Destino de exportación inválido')
+        try:
+            if part.exists():
+                part.unlink()
+        except OSError as exc:
+            raise ValueError('Destino de exportación inválido') from exc
+        hasher = hashlib.sha256()
+        offset = 0
+        expected_size = None
+        created = False
+        try:
+            for _ in range(MAX_TRANSFER_BLOCKS):
+                request_length = min(MAX_INLINE_TRANSFER_BYTES, MAX_TRANSFER_BYTES - offset)
+                if request_length <= 0:
+                    raise ValueError('Exportación excede el límite')
+                response = self.dispatch(config, 'export-block', session, {
+                    'name': params['name'], 'offset': offset, 'length': request_length})
+                if not isinstance(response, dict) or 'data_base64' not in response:
+                    raise RuntimeError('Exportación por bloques inválida')
+                chunk = base64.b64decode(response['data_base64'], validate=True)
+                if len(chunk) > MAX_INLINE_TRANSFER_BYTES:
+                    raise ValueError('Bloque de exportación demasiado grande')
+                if int(response.get('offset', -1)) != offset or len(chunk) != int(response.get('length', len(chunk))):
+                    raise ValueError('Bloque de exportación inconsistente')
+                size = response.get('size')
+                if type(size) is not int or not 0 <= size <= MAX_TRANSFER_BYTES:
+                    raise ValueError('Tamaño de exportación inválido')
+                if expected_size is None:
+                    expected_size = size
+                elif expected_size != size:
+                    raise ValueError('El archivo remoto cambió')
+                if offset + len(chunk) > expected_size:
+                    raise ValueError('Bloque de exportación excede el archivo')
+                if not chunk and not response.get('eof'):
+                    raise ValueError('Bloque de exportación vacío')
+                with part.open('ab' if created else 'xb') as stream:
+                    created = True
+                    stream.write(chunk)
+                hasher.update(chunk)
+                offset += len(chunk)
+                if response.get('eof'):
+                    break
+                if not chunk:
+                    raise ValueError('Exportación incompleta')
+            else:
+                raise ValueError('Exportación excede el límite de bloques')
+            if expected_size is None or offset != expected_size:
+                raise ValueError('Exportación incompleta')
+            if hasher.hexdigest() != params['sha256']:
+                raise ValueError('La exportación no coincide')
+            os.replace(part, target)
+            if target.is_symlink() or not target.is_file() or _file_sha256(target) != params['sha256']:
+                raise ValueError('Lectura de exportación inválida')
+            return target
+        except Exception:
+            try:
+                if part.exists() and not part.is_symlink():
+                    part.unlink()
+            except OSError:
+                pass
+            raise
 
     def preview(self, sid):
         with self.spaces.lock:

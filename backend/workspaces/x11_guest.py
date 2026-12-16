@@ -1,7 +1,7 @@
 """WSL guest program, sent to Python as source without installing an agent."""
 
 SOURCE = r'''
-import base64, hashlib, json, os, pathlib, re, secrets, socket, struct, subprocess, sys, time, zlib
+import base64, hashlib, json, os, pathlib, re, secrets, socket, stat, struct, subprocess, sys, time, zlib
 
 op, runtime, sid = sys.argv[1:4]
 if not re.fullmatch(r'/var/tmp/axx-spaces-x11-[A-Za-z0-9]{8}', runtime) or not re.fullmatch(r'[a-f0-9]{32}', sid):
@@ -99,6 +99,16 @@ def serve():
         pathlib.Path('/usr/bin/xkbcomp').symlink_to(root / 'usr/bin/xkbcomp')
     processes = []
     frames = {}
+    MAX_BLOCK = 4*1024*1024
+    MAX_TRANSFER = 512*1024*1024
+    def digest_fd(fd):
+        h = hashlib.sha256(); size = 0
+        with os.fdopen(fd, 'rb') as stream:
+            for chunk in iter(lambda: stream.read(1024*1024), b''):
+                size += len(chunk)
+                if size > MAX_TRANSFER: raise ValueError('File too large')
+                h.update(chunk)
+        return size, h.hexdigest()
     def active_window():
         return run(['xprop','-root','_NET_ACTIVE_WINDOW']).strip()
     expires = time.monotonic() + json.loads((directory/'session.json').read_text())['ttl_seconds']
@@ -232,8 +242,97 @@ def serve():
                                     if hashlib.sha256(f.read(4*1024*1024+1)).hexdigest()!=digest: raise ValueError('Resource destination conflict')
                             finally: os.close(fd)
                             result={'state':'confirmed','sha256':digest,'path':'workspace/'+filename}
+                        elif action == 'transfer-block':
+                            rid, name = msg.get('resource_id'), msg.get('filename')
+                            digest, block_digest = msg.get('sha256'), msg.get('block_sha256')
+                            offset, length = msg.get('offset'), msg.get('length')
+                            total_size, last = msg.get('total_size'), msg.get('last')
+                            if (not isinstance(rid,str) or not re.fullmatch(r'[a-f0-9]{32}',rid)
+                                    or not isinstance(name,str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,120}',name)
+                                    or name in ('.','..') or not isinstance(digest,str) or not re.fullmatch(r'[a-f0-9]{64}',digest)
+                                    or not isinstance(block_digest,str) or not re.fullmatch(r'[a-f0-9]{64}',block_digest)
+                                    or type(offset) is not int or type(length) is not int or offset < 0
+                                    or not 1 <= length <= MAX_BLOCK or type(total_size) is not int
+                                    or not 0 <= total_size <= MAX_TRANSFER or not isinstance(last,bool)
+                                    or offset + length > total_size):
+                                raise ValueError('Invalid transfer block')
+                            data = base64.b64decode(msg.get('data_base64',''), validate=True)
+                            if len(data) != length or hashlib.sha256(data).hexdigest() != block_digest:
+                                raise ValueError('Transfer block mismatch')
+                            filename = rid + '-' + name
+                            part = '.' + filename + '.axxpart'
+                            wfd = os.open(directory/'workspace', os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+                            try:
+                                target_fd = os.open(part, os.O_WRONLY|os.O_CREAT|os.O_NOFOLLOW, 0o600, dir_fd=wfd)
+                                try:
+                                    current = os.fstat(target_fd).st_size
+                                    if offset == 0:
+                                        if current: os.ftruncate(target_fd, 0)
+                                    elif current != offset:
+                                        raise ValueError('Transfer offset mismatch')
+                                    os.lseek(target_fd, offset, os.SEEK_SET)
+                                    view = memoryview(data); written = 0
+                                    while written < len(view):
+                                        step = os.write(target_fd, view[written:])
+                                        if step <= 0: raise OSError('Short block write')
+                                        written += step
+                                finally:
+                                    os.close(target_fd)
+                                if not last:
+                                    result = {'state':'continued','next_offset': offset + length}
+                                else:
+                                    size, whole = digest_fd(os.open(part, os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK, dir_fd=wfd))
+                                    if size != total_size or whole != digest:
+                                        try: os.unlink(part, dir_fd=wfd)
+                                        except OSError: pass
+                                        raise ValueError('Resource hash mismatch')
+                                    try:
+                                        existing_fd = os.open(filename, os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK, dir_fd=wfd)
+                                    except FileNotFoundError:
+                                        existing_fd = None
+                                    if existing_fd is not None:
+                                        size2, whole2 = digest_fd(existing_fd)
+                                        if size2 != total_size or whole2 != digest:
+                                            raise ValueError('Resource destination conflict')
+                                        os.unlink(part, dir_fd=wfd)
+                                    else:
+                                        os.replace(part, filename, src_dir_fd=wfd, dst_dir_fd=wfd)
+                                    result = {'state':'confirmed','sha256':digest,'path':'workspace/'+filename,
+                                              'next_offset': size}
+                            finally:
+                                os.close(wfd)
+                        elif action == 'export-block':
+                            name, offset, length = msg.get('name'), msg.get('offset'), msg.get('length')
+                            if (not isinstance(name,str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,160}',name)
+                                    or name in ('.','..') or type(offset) is not int or type(length) is not int
+                                    or offset < 0 or not 1 <= length <= MAX_BLOCK):
+                                raise ValueError('Invalid export block')
+                            wfd = os.open(directory/'workspace', os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+                            try:
+                                f = os.open(name, os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK, dir_fd=wfd)
+                                try:
+                                    info = os.fstat(f)
+                                    if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_TRANSFER:
+                                        raise ValueError('Unsupported file')
+                                    if offset > info.st_size:
+                                        raise ValueError('Invalid export offset')
+                                    want = min(length, info.st_size - offset)
+                                    try:
+                                        chunk = os.pread(f, want, offset)
+                                    except AttributeError:
+                                        os.lseek(f, offset, os.SEEK_SET)
+                                        chunk = os.read(f, want)
+                                    if len(chunk) > length: raise ValueError('Export block too large')
+                                    size = info.st_size
+                                finally:
+                                    os.close(f)
+                            finally:
+                                os.close(wfd)
+                            result = {'state':'confirmed' if offset + len(chunk) >= size else 'continued',
+                                      'offset': offset, 'length': len(chunk), 'size': size,
+                                      'eof': offset + len(chunk) >= size,
+                                      'data_base64': base64.b64encode(chunk).decode()}
                         elif action in ('files','export'):
-                            import stat
                             fd=os.open(directory/'workspace',os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
                             def read_file(name):
                                 if not isinstance(name,str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,160}',name) or name in ('.','..'):
@@ -250,8 +349,25 @@ def serve():
                                     entries=[]
                                     for name in sorted(os.listdir(fd))[:100]:
                                         try:
-                                            data=read_file(name)
-                                            entries.append({'name':name,'size':len(data),'sha256':hashlib.sha256(data).hexdigest()})
+                                            if not re.fullmatch(r'[A-Za-z0-9_.-]{1,160}',name) or name in ('.','..'):
+                                                continue
+                                            f = os.open(name, os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK, dir_fd=fd)
+                                            try:
+                                                info = os.fstat(f)
+                                                if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_TRANSFER:
+                                                    continue
+                                                with os.fdopen(f, 'rb') as stream:
+                                                    f = None
+                                                    h = hashlib.sha256(); size = 0
+                                                    for chunk in iter(lambda: stream.read(1024*1024), b''):
+                                                        size += len(chunk)
+                                                        if size > MAX_TRANSFER: raise ValueError('File too large')
+                                                        h.update(chunk)
+                                                if size != info.st_size: continue
+                                                entries.append({'name':name,'size':size,'sha256':h.hexdigest()})
+                                            finally:
+                                                if f is not None:
+                                                    os.close(f)
                                         except (OSError,ValueError): continue
                                     result={'files':entries}
                                 else:
