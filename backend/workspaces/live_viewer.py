@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import io
+import json
 import threading
 import time
 import uuid
@@ -46,6 +49,8 @@ class LiveViewerService:
             'last_frame_at_ms': session.get('last_frame_at_ms'),
             'ack_frame_id': session['ack_frame_id'],
             'dropped_frames': session['dropped_frames'],
+            'control_generation': session['control_generation'],
+            'pending_human_actions': len(session['pending_tickets']),
             'last_error': session.get('last_error'),
         }
 
@@ -95,6 +100,8 @@ class LiveViewerService:
                 'viewport': viewport, 'source_size': None,
                 'frame_id': 0, 'last_frame': None, 'last_frame_at_ms': None,
                 'ack_frame_id': 0, 'dropped_frames': 0, 'last_error': None,
+                'control_generation': 0, 'control_token_hash': None,
+                'pending_tickets': set(), 'control_actor': None,
                 'opened_at_ms': int(time.time() * 1000),
             }
             self.sessions[session_id] = session
@@ -179,8 +186,16 @@ class LiveViewerService:
                                     'timestamp_ms': now_ms})
             return {'session': self._public(session), 'frame': frame}
 
+    def _check_control_token(self, session, token):
+        expected = session.get('control_token_hash')
+        if not isinstance(token, str) or not expected or not hmac.compare_digest(
+                hashlib.sha256(token.encode('utf-8')).hexdigest(), expected):
+            raise PermissionError('HUMAN_CONTROL_AUTHORIZATION_REQUIRED')
+
     def takeover(self, sid, body):
-        if (not isinstance(body, dict) or set(body) != {'session_id', 'actor', 'engaged'}
+        if (not isinstance(body, dict) or set(body) not in (
+                {'session_id', 'actor', 'engaged'},
+                {'session_id', 'actor', 'engaged', 'control_token'})
                 or not isinstance(body['actor'], str) or not 1 <= len(body['actor']) <= 120
                 or type(body['engaged']) is not bool):
             raise ValueError('Invalid takeover request')
@@ -189,14 +204,32 @@ class LiveViewerService:
             if session['state'] not in ('active', 'human'):
                 raise ValueError('Viewer session is not active')
             if body['engaged']:
+                if session['state'] == 'human':
+                    self._check_control_token(session, body.get('control_token'))
+                token = uuid.uuid4().hex + uuid.uuid4().hex
+                session['control_generation'] += 1
+                session['control_token_hash'] = hashlib.sha256(token.encode('utf-8')).hexdigest()
+                session['control_actor'] = body['actor']
+                session['pending_tickets'].clear()
                 session['state'], session['control'] = 'human', 'human'
                 kind = 'viewer.human.takeover'
+                public = dict(self._public(session), control_token=token)
             else:
+                if session['state'] != 'human':
+                    raise ValueError('Human control is not engaged')
+                self._check_control_token(session, body.get('control_token'))
+                if session['pending_tickets']:
+                    raise ValueError('RECONCILE_PENDING_HUMAN_ACTIONS')
+                session['control_generation'] += 1
+                session['control_token_hash'] = None
+                session['control_actor'] = None
                 session['state'], session['control'] = 'active', 'agent'
                 kind = 'viewer.human.returned'
+                public = self._public(session)
             with self.spaces.db:
-                self.spaces._event(sid, kind, {'session_id': session['session_id'], 'actor': body['actor']})
-            return self._public(session)
+                self.spaces._event(sid, kind, {'session_id': session['session_id'], 'actor': body['actor'],
+                                               'control_generation': session['control_generation']})
+            return public
 
     def input(self, sid, body):
         if not isinstance(body, dict) or 'session_id' not in body or 'frame_id' not in body:
@@ -208,6 +241,10 @@ class LiveViewerService:
             session = self._session(sid, body['session_id'])
             if session['state'] != 'human' or session['control'] != 'human':
                 raise PermissionError('HUMAN_TAKEOVER_REQUIRED')
+            self._check_control_token(session, body.get('control_token'))
+            if (body.get('control_generation') is not None
+                    and body.get('control_generation') != session['control_generation']):
+                raise PermissionError('STALE_CONTROL_GENERATION')
             if type(body['frame_id']) is not int or body['frame_id'] != session['frame_id']:
                 raise ValueError('Stale viewer frame; refresh before input')
             if session['mode'] != 'desktop':
@@ -229,7 +266,8 @@ class LiveViewerService:
                 params = {'x': mapped_x, 'y': mapped_y, 'frame_sha256': frame['frame_sha256']}
                 mapped = {'x': mapped_x, 'y': mapped_y}
             else:
-                if len(set(body) - {'session_id', 'frame_id', 'action', 'key', 'text'}) > 0:
+                if len(set(body) - {'session_id', 'frame_id', 'action', 'key', 'text',
+                                    'control_token', 'control_generation'}) > 0:
                     raise ValueError('Unexpected input parameters')
                 frame = session.get('last_frame') or {}
                 if not frame.get('frame_sha256'):
@@ -244,9 +282,27 @@ class LiveViewerService:
                 inputs = self.desktops.operation(sid, action, params)
             except Exception as exc:
                 raise ValueError('Input is not authorized for this Space: ' + str(exc)[:120]) from exc
+            signature = hashlib.sha256(json.dumps(
+                inputs, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode('utf-8')).hexdigest()
+            session['pending_tickets'].add((signature, session['control_generation']))
             return {'session_id': session['session_id'], 'frame_id': body['frame_id'],
                     'action': action, 'mapped': mapped, 'coordinate_space': 'source_native',
+                    'control_generation': session['control_generation'],
                     'inputs': inputs, 'dispatch': 'requires approved command execution'}
+
+    def consume_human_ticket(self, sid, inputs):
+        with self.lock:
+            active = self.by_space.get(sid)
+            session = self.sessions.get(active) if active else None
+            if not session or session['state'] != 'human':
+                return True
+            signature = hashlib.sha256(json.dumps(
+                inputs, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode('utf-8')).hexdigest()
+            ticket = (signature, session['control_generation'])
+            if ticket not in session['pending_tickets']:
+                return False
+            session['pending_tickets'].discard(ticket)
+            return True
 
     def disconnect(self, sid, session_id):
         with self.lock:

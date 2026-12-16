@@ -53,6 +53,20 @@ def test_window_space_bind_observe_invoke_and_release(tmp_path, monkeypatch):
     _close(spaces, leases)
 
 
+def test_window_space_blocks_agent_operation_during_human_takeover(tmp_path, monkeypatch):
+    db, leases, spaces, windows, live = _setup(tmp_path, monkeypatch)
+    space = spaces.create({'owner_act_id': 'FORGE', 'space_type': 'WINDOW'})
+    sid = space['space_id']
+    windows.bind(sid, {'hwnd': 123, 'pid': 456})
+    spaces.viewers = type('V', (), {'agent_control_allowed': lambda self, space_id: False})()
+    with pytest.raises(PermissionError, match='HUMAN_TAKEOVER_ACTIVE'):
+        windows.operation(sid, 'invoke', {
+            'control_id': 'c1',
+            'postcondition': {'automation_id': 'result', 'field': 'value', 'equals': 'done'}})
+    spaces.viewers = None
+    _close(spaces, leases)
+
+
 def test_window_space_invoke_uses_command_approval_guardian_and_lease(tmp_path, monkeypatch):
     db, leases, spaces, windows, live = _setup(tmp_path, monkeypatch)
     space = spaces.create({'owner_act_id': 'FORGE', 'space_type': 'WINDOW'})

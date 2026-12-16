@@ -17,6 +17,7 @@
   let profiles = [], remoteHosts = [], detail = null, host, items = [], busy = false, creating = false, name = '';
   let previewSpace = '', previewImage = '';
   let desktopSpace = '', desktopImage = '', desktopFrame = '', desktopRefreshing = false;
+  let desktopViewer = null, desktopViewerToken = '', desktopViewerLastFrame = 0;
   let desktopFiles = [];
   let resourcePath = '', lastResourcePath = '', resourceView = null;
   let shareBrowser = false, shareDesktop = false, missionProvider = 'ollama_cloud';
@@ -53,10 +54,25 @@
     if (desktopRefreshing) return;
     desktopRefreshing = true;
     try {
-      const result = await api('GET', base + '/' + sid + '/desktop-preview');
-      if (desktopSpace === sid && selected === sid) {
-        desktopImage = 'data:image/png;base64,' + result.png_base64;
-        desktopFrame = result.frame_sha256;
+      if (!desktopViewer || desktopViewer.space_id !== sid) {
+        const opened = await api('POST', base + '/' + sid + '/viewer-open',
+          {mode: 'desktop', viewport: {width: 1024, height: 768}, owner: 'notch'});
+        desktopViewer = opened.viewer;
+        desktopViewerToken = '';
+        desktopViewerLastFrame = 0;
+        desktopFrame = '';
+      }
+      if (!['active', 'human'].includes(desktopViewer.state)) return;
+      const ack = desktopViewer.frame_id || 0;
+      const maxWidth = Math.min(1024, Math.max(320, Math.floor(window.innerWidth || 1024)));
+      const result = await api('GET', base + '/' + sid + '/viewer-frame?session_id=' +
+        encodeURIComponent(desktopViewer.session_id) + '&since_frame_id=0&ack_frame_id=' + ack +
+        '&max_width=' + maxWidth);
+      desktopViewer = result.session || desktopViewer;
+      if (result.frame && desktopSpace === sid && selected === sid) {
+        desktopImage = 'data:' + result.frame.mime + ';base64,' + result.frame.base64;
+        if (result.frame.frame_sha256) desktopFrame = result.frame.frame_sha256;
+        desktopViewerLastFrame = Date.now();
         const img = host?.querySelector('.axx-space-desktop-preview');
         if (img) img.src = desktopImage;
       }
@@ -287,10 +303,59 @@
             if (await command(result.inputs)) { desktopSpace = sid; await refreshDesktop(sid); }
           })));
           section.append(button(desktopSpace === sid ? 'Cerrar vista de escritorio' : 'Ver escritorio', () => void perform(async () => {
-            if (desktopSpace === sid) { desktopSpace = desktopImage = ''; return; }
+            if (desktopSpace === sid) {
+              if (desktopViewer?.session_id) {
+                try { await desktopApi('viewer-close', {session_id: desktopViewer.session_id}); } catch (_) {}
+              }
+              desktopSpace = ''; desktopImage = ''; desktopViewer = null; desktopViewerToken = '';
+              return;
+            }
             desktopSpace = sid;
             try { await refreshDesktop(sid); } catch (e) { desktopSpace = ''; throw e; }
           })));
+          if (desktopViewer?.space_id === sid) {
+            const live = desktopViewer.state === 'human'
+              ? 'LIVE · CONTROL HUMANO'
+              : (desktopViewer.state === 'active' && desktopViewerLastFrame && Date.now() - desktopViewerLastFrame < 2500
+                ? 'LIVE' : (['disconnected', 'replaced', 'closed'].includes(desktopViewer.state) ? 'OFFLINE' : 'SNAPSHOT'));
+            section.append(el('span', 'Viewer · ' + live + ' · frame ' + (desktopViewer.frame_id || 0) +
+              ' · generación ' + (desktopViewer.control_generation || 0), 'notch-muted'));
+            if (['active', 'human'].includes(desktopViewer.state))
+              section.append(button('Pausar viewer', () => void perform(async () => {
+                const r = await desktopApi('viewer-disconnect', {session_id: desktopViewer.session_id});
+                desktopViewer = r.viewer;
+              })));
+            if (desktopViewer.state === 'disconnected')
+              section.append(button('Reanudar viewer', () => void perform(async () => {
+                const r = await desktopApi('viewer-reconnect', {session_id: desktopViewer.session_id});
+                desktopViewer = r.viewer;
+                await refreshDesktop(sid);
+              })));
+            if (desktopViewer.state === 'active')
+              section.append(button('Tomar control', () => void perform(async () => {
+                const r = await desktopApi('viewer-takeover',
+                  {session_id: desktopViewer.session_id, actor: 'owner', engaged: true});
+                desktopViewer = r.viewer;
+                desktopViewerToken = r.viewer.control_token || '';
+              })));
+            if (desktopViewer.state === 'human')
+              section.append(button('Devolver control', () => void perform(async () => {
+                const r = await desktopApi('viewer-takeover',
+                  {session_id: desktopViewer.session_id, actor: 'owner', engaged: false,
+                   control_token: desktopViewerToken});
+                desktopViewer = r.viewer;
+                desktopViewerToken = '';
+                await refreshDesktop(sid);
+              })));
+          }
+          const viewerInput = async (action, extra) => {
+            const mapped = await desktopApi('viewer-input', {
+              session_id: desktopViewer.session_id, frame_id: desktopViewer.frame_id, action,
+              control_token: desktopViewerToken,
+              control_generation: desktopViewer.control_generation, ...extra
+            });
+            return command(mapped.inputs);
+          };
           for (const [app, label] of [['terminal','Abrir terminal'], ['editor','Abrir editor'], ['message','Abrir ventana de prueba']])
             section.append(button(label, () => void perform(async () => {
               if (await operation('launch', {app})) { desktopSpace = sid; await refreshDesktop(sid); }
@@ -340,7 +405,11 @@
               const x = Math.min(1023, Math.max(0, Math.floor((ev.clientX-r.left)*1024/r.width)));
               const y = Math.min(767, Math.max(0, Math.floor((ev.clientY-r.top)*768/r.height)));
               const frame_sha256 = desktopFrame;
-              void perform(async () => { await operation('click', {x,y,frame_sha256}); await refreshDesktop(sid); });
+              void perform(async () => {
+                if (desktopViewer?.state === 'human') await viewerInput('click', {x, y});
+                else await operation('click', {x,y,frame_sha256});
+                await refreshDesktop(sid);
+              });
             });
             const text = el('input', '', 'notch-field'); text.placeholder = 'Texto para el escritorio';
             const key = el('select', '', 'notch-field'); key.setAttribute('aria-label', 'Tecla del escritorio');
@@ -349,10 +418,18 @@
             }
             section.append(img, text, button('Escribir texto', () => {
               const value = text.value, frame_sha256 = desktopFrame;
-              void perform(async () => { await operation('type', {text:value,frame_sha256}); await refreshDesktop(sid); });
+              void perform(async () => {
+                if (desktopViewer?.state === 'human') await viewerInput('type', {text: value});
+                else await operation('type', {text:value,frame_sha256});
+                await refreshDesktop(sid);
+              });
             }), key, button('Pulsar tecla', () => {
               const frame_sha256 = desktopFrame, value = key.value;
-              void perform(async () => { await operation('key', {key:value,frame_sha256}); await refreshDesktop(sid); });
+              void perform(async () => {
+                if (desktopViewer?.state === 'human') await viewerInput('key', {key: value});
+                else await operation('key', {key:value,frame_sha256});
+                await refreshDesktop(sid);
+              });
             }));
           }
         }
@@ -481,11 +558,13 @@
     if (message) { const status = el('div', message, 'notch-muted'); status.setAttribute('role', 'status'); section.append(status); }
     container.append(section);
   }
-  // Refresh only the selected, visible activity viewer while work is running.
+  // High-frequency viewer only for the selected visible desktop; other cards keep light previews.
   setInterval(async () => {
-    if (expanded && host?.isConnected && desktopSpace === selected && desktopSpace && !busy && !document.hidden) {
-      try { await refreshDesktop(desktopSpace); } catch (_) { desktopSpace = desktopImage = ''; redraw(); }
+    if (expanded && host?.isConnected && desktopSpace === selected && desktopSpace && desktopViewer && !busy && !document.hidden) {
+      try { await refreshDesktop(desktopSpace); } catch (_) { desktopViewer = null; desktopSpace = desktopImage = ''; redraw(); }
     }
+  }, 600);
+  setInterval(async () => {
     if (expanded && host?.isConnected && previewSpace && previewSpace === selected && !busy && !document.hidden) {
       try { await refreshPreview(previewSpace); } catch (_) { previewSpace = previewImage = ''; redraw(); }
     }

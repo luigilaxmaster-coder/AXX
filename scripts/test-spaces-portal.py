@@ -31,6 +31,12 @@ with sync_playwright() as p:
         if (path.endsWith('/desktop-operation')) return {inputs:{session_id:'s',owner_run_id:'r',fencing_token:1,
           operation:body.operation,parameters:body.parameters}};
         if (path.endsWith('/desktop-preview')) return {png_base64:'AA==',frame_sha256:'a'.repeat(64)};
+        if (path.endsWith('/viewer-open')) return {viewer:{session_id:'v1',space_id:'s3',mode:'desktop',state:'active',control:'agent',owner:'notch',viewport:{width:1024,height:768},frame_id:0,control_generation:0,pending_human_actions:0,ack_frame_id:0,dropped_frames:0}};
+        if (path.includes('/viewer-frame?')) return {session:{session_id:'v1',space_id:'s3',mode:'desktop',state:'active',control:'agent',owner:'notch',viewport:{width:1024,height:768},frame_id:1,control_generation:0,pending_human_actions:0,ack_frame_id:1,dropped_frames:0},frame:{frame_id:1,timestamp_ms:Date.now(),mime:'image/png',width:1024,height:768,base64:'AA==',frame_sha256:'a'.repeat(64),source:'desktop',session_id:'v1'}};
+        if (path.endsWith('/viewer-disconnect')) return {viewer:{session_id:'v1',space_id:'s3',mode:'desktop',state:'disconnected',control:'agent',owner:'notch',viewport:{width:1024,height:768},frame_id:1,control_generation:0,pending_human_actions:0,ack_frame_id:1,dropped_frames:0}};
+        if (path.endsWith('/viewer-reconnect')) return {viewer:{session_id:'v1',space_id:'s3',mode:'desktop',state:'active',control:'agent',owner:'notch',viewport:{width:1024,height:768},frame_id:1,control_generation:0,pending_human_actions:0,ack_frame_id:1,dropped_frames:0}};
+        if (path.endsWith('/viewer-takeover')) return {viewer:{session_id:'v1',space_id:'s3',mode:'desktop',state:body.engaged?'human':'active',control:body.engaged?'human':'agent',owner:'notch',viewport:{width:1024,height:768},frame_id:1,control_generation:body.engaged?1:1,pending_human_actions:0,ack_frame_id:1,dropped_frames:0,control_token:body.engaged?'tok':'missing'}};
+        if (path.endsWith('/viewer-input')) return {session_id:'v1',frame_id:body.frame_id,action:body.action,mapped:{},coordinate_space:'source_native',control_generation:body.control_generation,inputs:{session_id:'s',owner_run_id:'r',fencing_token:1,operation:body.action,parameters:{frame_sha256:'a'.repeat(64)}}};
         if (path.endsWith('/spaces')) return {spaces:[space, {...space,space_id:'s2',space_type:'BROWSER',display_name:'SCOUT'},
           {...space,space_id:'s3',space_type:'DESKTOP',display_name:'Desktop'}]};
         throw Error('Unexpected request');
@@ -65,6 +71,11 @@ with sync_playwright() as p:
     page.once('dialog', lambda dialog: dialog.accept())
     page.get_by_role('button', name='Iniciar escritorio').click()
     page.get_by_alt_text('Vista del escritorio de Space').wait_for()
+    page.get_by_role('button', name='Tomar control').click()
+    page.get_by_role('button', name='Devolver control').wait_for(timeout=5000)
+    page.get_by_role('button', name='Devolver control').click()
+    page.get_by_role('button', name='Tomar control').wait_for(timeout=5000)
+    assert sum(1 for c in page.evaluate('calls') if c['path'].endswith('/viewer-takeover')) >= 2
     page.get_by_label('Tecla del escritorio').select_option('Tab')
     page.once('dialog', lambda dialog: dialog.accept())
     page.get_by_role('button', name='Pulsar tecla').click()

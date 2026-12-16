@@ -111,6 +111,9 @@ class WindowSpaceBindings:
             raise ValueError('Invalid postcondition')
         with self.spaces.lock:
             self._space(sid)
+            viewers = getattr(self.spaces, 'viewers', None)
+            if viewers is not None and not viewers.agent_control_allowed(sid):
+                raise PermissionError('HUMAN_TAKEOVER_ACTIVE')
             binding = self._binding(sid)
             if not binding:
                 raise ValueError('Window Space is not bound')

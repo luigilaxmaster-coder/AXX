@@ -109,17 +109,53 @@ def test_viewer_adaptive_resolution_and_takeover_coordinate_mapping():
                             'action': 'click', 'x': 100, 'y': 75})
     taken = viewer.takeover('s1', {'session_id': session['session_id'], 'actor': 'owner', 'engaged': True})
     assert taken['state'] == 'human' and taken['control'] == 'human'
+    token = taken['control_token']
+    with pytest.raises(PermissionError, match='HUMAN_CONTROL_AUTHORIZATION_REQUIRED'):
+        viewer.input('s1', {'session_id': session['session_id'], 'frame_id': frame['frame_id'],
+                            'action': 'click', 'x': 100, 'y': 75})
     mapped = viewer.input('s1', {'session_id': session['session_id'], 'frame_id': frame['frame_id'],
-                                 'action': 'click', 'x': 100, 'y': 75})
+                                 'action': 'click', 'x': 100, 'y': 75, 'control_token': token,
+                                 'control_generation': taken['control_generation']})
     assert mapped['mapped'] == {'x': 50, 'y': 37}
     assert mapped['inputs']['operation'] == 'click'
     assert mapped['inputs']['parameters']['frame_sha256'] == desktops.frame_sha
-    returned = viewer.takeover('s1', {'session_id': session['session_id'], 'actor': 'owner', 'engaged': False})
+    with pytest.raises(ValueError, match='RECONCILE_PENDING_HUMAN_ACTIONS'):
+        viewer.takeover('s1', {'session_id': session['session_id'], 'actor': 'owner',
+                               'engaged': False, 'control_token': token})
+    assert viewer.consume_human_ticket('s1', mapped['inputs']) is True
+    assert viewer.consume_human_ticket('s1', mapped['inputs']) is False
+    returned = viewer.takeover('s1', {'session_id': session['session_id'], 'actor': 'owner',
+                                      'engaged': False, 'control_token': token})
     assert returned['state'] == 'active' and returned['control'] == 'agent'
+    assert returned['control_generation'] > taken['control_generation']
     with pytest.raises(PermissionError):
         viewer.input('s1', {'session_id': session['session_id'], 'frame_id': frame['frame_id'],
-                            'action': 'click', 'x': 100, 'y': 75})
+                            'action': 'click', 'x': 100, 'y': 75, 'control_token': token})
     assert any(kind == 'viewer.human.takeover' for _, kind, _ in spaces.events)
+
+
+def test_human_takeover_exclusive_token_and_generation():
+    viewer, _, _, _ = make_viewer('desktop')
+    session = viewer.open('s1', {'mode': 'desktop', 'viewport': {'width': 200, 'height': 150}})
+    frame = viewer.capture('s1', session['session_id'], since_frame_id=0)['frame']
+    taken = viewer.takeover('s1', {'session_id': session['session_id'], 'actor': 'owner1', 'engaged': True})
+    token = taken['control_token']
+    with pytest.raises(PermissionError, match='HUMAN_CONTROL_AUTHORIZATION_REQUIRED'):
+        viewer.takeover('s1', {'session_id': session['session_id'], 'actor': 'act', 'engaged': False})
+    with pytest.raises(PermissionError, match='HUMAN_CONTROL_AUTHORIZATION_REQUIRED'):
+        viewer.takeover('s1', {'session_id': session['session_id'], 'actor': 'owner1',
+                               'engaged': False, 'control_token': 'wrong'})
+    second = viewer.takeover('s1', {'session_id': session['session_id'], 'actor': 'owner2',
+                                    'engaged': True, 'control_token': token})
+    assert second['control_generation'] > taken['control_generation']
+    with pytest.raises(PermissionError, match='STALE_CONTROL_GENERATION'):
+        viewer.input('s1', {'session_id': session['session_id'], 'frame_id': frame['frame_id'],
+                            'action': 'key', 'key': 'Tab', 'control_token': second['control_token'],
+                            'control_generation': taken['control_generation']})
+    with pytest.raises(PermissionError, match='HUMAN_CONTROL_AUTHORIZATION_REQUIRED'):
+        viewer.input('s1', {'session_id': session['session_id'], 'frame_id': frame['frame_id'],
+                            'action': 'key', 'key': 'Tab', 'control_token': token,
+                            'control_generation': second['control_generation']})
 
 
 def test_viewer_disconnect_reconnect_and_browser_mode():
@@ -135,7 +171,7 @@ def test_viewer_disconnect_reconnect_and_browser_mode():
     bsession = browser_viewer.open('b1', {'mode': 'browser', 'viewport': {'width': 80, 'height': 60}})
     bframe = browser_viewer.capture('b1', bsession['session_id'], since_frame_id=0)['frame']
     assert bframe['mime'] == 'image/jpeg' and bframe['width'] == 80 and browsers.calls == 1
-    browser_viewer.takeover('b1', {'session_id': bsession['session_id'], 'actor': 'owner', 'engaged': True})
+    btaken = browser_viewer.takeover('b1', {'session_id': bsession['session_id'], 'actor': 'owner', 'engaged': True})
     with pytest.raises(ValueError, match='authorized browser operation'):
         browser_viewer.input('b1', {'session_id': bsession['session_id'], 'frame_id': bframe['frame_id'],
-                                    'action': 'click', 'x': 1, 'y': 1})
+                                    'action': 'click', 'x': 1, 'y': 1, 'control_token': btaken['control_token']})

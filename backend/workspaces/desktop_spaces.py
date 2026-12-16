@@ -217,10 +217,14 @@ class DesktopSpaces:
             return self.inputs(binding, 'start')
 
     @staticmethod
-    def _human_takeover_allows(space, sid, operation, parameters):
+    def _human_takeover_allows(space, sid, operation, parameters, *, inputs=None, consume=False):
         viewers = getattr(space, 'viewers', None)
         if viewers is None or viewers.agent_control_allowed(sid):
             return
+        if consume:
+            if inputs is not None and viewers.consume_human_ticket(sid, inputs):
+                return
+            raise PermissionError('HUMAN_TAKEOVER_ACTIVE')
         params = parameters or {}
         if (operation in ('click', 'type', 'key')
                 and params.get('frame_sha256') == viewers.current_frame_sha(sid)):
@@ -248,7 +252,8 @@ class DesktopSpaces:
                 op, params = inputs['operation'], inputs.get('parameters', {})
                 validate_operation(op, params)
                 if op not in ('start', 'stop'):
-                    self._human_takeover_allows(self.spaces, row['space_id'], op, params)
+                    self._human_takeover_allows(self.spaces, row['space_id'], op, params,
+                                                inputs=inputs, consume=True)
                 if op == 'start' and binding['state'] != 'bound': raise ValueError('Sesión ya iniciada o pendiente de revisión')
                 if op != 'start' and binding['state'] != 'running': raise ValueError('Sesión no activa')
                 ttl = min(3600,int(binding['expires_at']-time.time())) if op == 'start' else None

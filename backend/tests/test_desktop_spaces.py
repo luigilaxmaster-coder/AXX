@@ -156,6 +156,7 @@ def test_human_takeover_blocks_agent_desktop_actions_at_dispatch(tmp_path, monke
     spaces.viewers = type('V', (), {
         'agent_control_allowed': lambda self, space_id: False,
         'current_frame_sha': lambda self, space_id: 'a' * 64,
+        'consume_human_ticket': lambda self, space_id, inputs: False,
     })()
     with pytest.raises(PermissionError, match='HUMAN_TAKEOVER_ACTIVE'):
         desktop.operation(sid, 'launch', {'app': 'message'})
@@ -163,6 +164,8 @@ def test_human_takeover_blocks_agent_desktop_actions_at_dispatch(tmp_path, monke
         desktop.execute(pending_inputs)
     allowed = desktop.operation(sid, 'click', {'x': 5, 'y': 6, 'frame_sha256': 'a' * 64})
     assert allowed['parameters']['frame_sha256'] == 'a' * 64
+    with pytest.raises(PermissionError, match='HUMAN_TAKEOVER_ACTIVE'):
+        desktop.execute(allowed)
     with pytest.raises(PermissionError, match='HUMAN_TAKEOVER_ACTIVE'):
         desktop.operation(sid, 'click', {'x': 5, 'y': 6, 'frame_sha256': 'b' * 64})
     spaces.viewers = None
