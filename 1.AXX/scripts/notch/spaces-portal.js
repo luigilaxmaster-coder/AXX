@@ -32,7 +32,8 @@
       result = (await api('GET', '/axx-api/commands/operations?operation_id=' + encodeURIComponent(pending.operation_id))).operation;
     }
     if (commandId === 'axx.spaces.desktop.control' && ['click','type','key'].includes(inputs.operation)
-        && ['unknown','failed'].includes(result?.state) && result?.result?.evidence?.effect_uncertain) {
+        && ['unknown','failed'].includes(result?.state) && result?.evidence?.effect_uncertain
+        && result?.output?.dispatched === true) {
       message = 'Entrada enviada. Comprueba el resultado en la vista.'; return true;
     }
     if (result?.state !== 'succeeded') throw Error('La operación requiere revisión · ' + (result?.state || 'sin confirmación'));
@@ -100,9 +101,8 @@
       }
       select.addEventListener('change', () => {
         selected = select.value; detail = null; previewSpace = previewImage = ''; shareBrowser = false;
-        resourcePath = ''; resourceView = null; shareDesktop = false; redraw();
-        desktopSpace = desktopImage = '';
-        desktopFiles = [];
+        resourcePath = ''; resourceView = null; shareDesktop = false;
+        desktopSpace = desktopImage = desktopFrame = ''; desktopFiles = []; redraw();
       });
       const current = spaces.find(s => s.space_id === selected);
       const row = el('div', '', 'axx-space-heading');

@@ -21,7 +21,10 @@ with sync_playwright() as p:
         if (path.endsWith('/commands/prepare')) return {operation_id:'op'};
         if (path.endsWith('/commands/execute')) return {state:'succeeded'};
         if (path.endsWith('/browser-preview')) return {jpeg_base64:'AA=='};
-        if (path.endsWith('/spaces')) return {spaces:[space, {...space,space_id:'s2',space_type:'BROWSER',display_name:'SCOUT'}]};
+        if (path.endsWith('/desktop-bind')) return {inputs:{session_id:'s',owner_run_id:'r',fencing_token:1,operation:'start',parameters:{}}};
+        if (path.endsWith('/desktop-preview')) return {png_base64:'AA==',frame_sha256:'a'.repeat(64)};
+        if (path.endsWith('/spaces')) return {spaces:[space, {...space,space_id:'s2',space_type:'BROWSER',display_name:'SCOUT'},
+          {...space,space_id:'s3',space_type:'DESKTOP',display_name:'Desktop'}]};
         throw Error('Unexpected request');
       }};
     }""")
@@ -49,5 +52,16 @@ with sync_playwright() as p:
         raise
     calls = page.evaluate('calls')
     assert any(c['path'].endswith('/commands/execute') and c['body']['approved'] is True for c in calls)
+    page.get_by_label('Espacio y especialista').select_option('s3')
+    page.once('dialog', lambda dialog: dialog.accept())
+    page.get_by_role('button', name='Iniciar escritorio').click()
+    page.get_by_alt_text('Vista del escritorio de Space').wait_for()
+    page.get_by_label(' Guardar y compartir la lista de ventanas con el proveedor de la misión').check()
+    page.get_by_label('Objetivo de la misión').fill('Revisar ventanas')
+    page.get_by_role('button', name='Iniciar misión').click()
+    page.get_by_role('status').get_by_text('Misión · m1').wait_for()
+    calls = page.evaluate('calls')
+    assert any(c.get('body', {}).get('command_id') == 'axx.spaces.desktop.control' for c in calls if c.get('body'))
+    assert next(c['body'] for c in reversed(calls) if c['path'].endswith('/run'))['include_desktop_context'] is True
     browser.close()
 print('PASS: portal browser contract with fixture backend')
