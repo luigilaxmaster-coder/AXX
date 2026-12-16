@@ -185,6 +185,7 @@ class AutonomousMissionEngine:
         self.clock = clock or time.time
         self.lock = threading.RLock()
         self._budget_lock = threading.Lock()
+        self._mission_local = threading.local()
         self._cloud_sem = threading.BoundedSemaphore(2)
         self._ax_connect_sem = threading.BoundedSemaphore(1)
         self._plan_cache = ScopedInferenceCache(max_entries=64, ttl_sec=1800.0)
@@ -553,7 +554,7 @@ class AutonomousMissionEngine:
                 pass
 
         if eff_pref == 'axx-connect':
-            eff_enforce = bool(enforce_reserve and getattr(self, '_current_enforce_reserve', True))
+            eff_enforce = bool(enforce_reserve and getattr(self._mission_local, 'enforce_reserve', True))
             return self._route_ax_connect(
                 mission_id=mission_id, trace_id=trace_id, act_id=act_id,
                 preferred_model=eff_model, messages=messages, enforce_reserve=eff_enforce,
@@ -784,11 +785,11 @@ class AutonomousMissionEngine:
                         return self._finish_mission(mission_id, trace_id, 'blocked_provider_quota', {'team_name': 'FORGE AX Connect', 'selected_acts': ['FORGE']}, {'nodes': [{'task_id': 'forge-bugfix', 'act': 'FORGE', 'depends_on': []}]}, {}, {'error': 'BLOCKED_PROVIDER_QUOTA', 'quota_snapshot': chk.get('quota_snapshot')})
                 orig_en = enforce_reserve
                 # Direct execution with chosen provider (respecting caller's explicit enforce_reserve flag)
-                self._current_enforce_reserve = orig_en
+                self._mission_local.enforce_reserve = orig_en
                 try:
                     bf = execute_forge_bugfix(self, mission_id=mission_id, trace_id=trace_id, goal=instruction, ws=ws, artifacts_dir=artifacts_dir, budget_state=budget_state, provider_preference=provider_preference, preferred_model=preferred_model)
                 finally:
-                    self._current_enforce_reserve = True
+                    self._mission_local.enforce_reserve = True
                 status_bf = 'completed' if bf.get('ok') else ('blocked_provider_quota' if bf.get('error') == 'BLOCKED_PROVIDER_QUOTA' else 'failed')
                 self.ambient.update(mission_id=mission_id, act_id='FORGE', state='completed' if bf.get('ok') else 'failed', current_action='Módulo verificado en sandbox' if bf.get('ok') else str(bf.get('error'))[:80], verification_status='CONFIRMED' if bf.get('ok') else 'CONTRADICTED', active_acts=[])
                 res = self._finish_mission(mission_id, trace_id, status_bf, {'team_name': 'FORGE Engineering', 'selected_acts': ['FORGE']}, {'nodes': [{'task_id': 'forge-bugfix', 'act': 'FORGE', 'depends_on': []}]}, {'forge': bf.get('artifact')} if bf.get('artifact') else {}, {'node_results': {'forge-bugfix': bf}, 'budget_state': budget_state})

@@ -104,12 +104,30 @@ class BackgroundInteractionRouter:
         browser_manager: BrowserSessionManager,
         vm_provider: IsolatedVMProvider,
         cursor_telemetry: VirtualCursorTelemetryService | None = None,
+        cua_config_path=None,
     ):
+        from backend.workspaces.cua_driver import CuaDriver
+        self.cua_driver = CuaDriver(config_path=cua_config_path)
         self.lease_manager = lease_manager
         self.focus_guard = focus_guard
         self.browser_manager = browser_manager
         self.vm_provider = vm_provider
         self.cursor_telemetry = cursor_telemetry or VirtualCursorTelemetryService()
+
+    def invoke_cua_admitted(self, *, owner_run_id, fencing_token, window_key, hwnd, pid,
+                            control_id, postcondition, operation_id, cancelled):
+        from backend.workspaces.window_identity import read_window_identity
+        def validate():
+            if cancelled.is_set():
+                raise ValueError('Window operation cancelled')
+            live = read_window_identity(hwnd)
+            if live['pid'] != pid:
+                raise ValueError('Window process changed')
+            self.focus_guard.verify_background_window(owner_run_id=owner_run_id,
+                fencing_token=fencing_token, window_key=window_key, live_window_info=live)
+        validate()
+        return self.cua_driver.invoke(hwnd=hwnd, pid=pid, control_id=control_id,
+            postcondition=postcondition, operation_key=operation_id, validate=validate, cancelled=cancelled)
 
     def execute_uia_background_action(
         self,
@@ -162,10 +180,14 @@ class BackgroundInteractionRouter:
                 'stole_foreground_focus': False,
             }
 
+        # The legacy HTTP route accepts caller-supplied lease data and does not
+        # carry a reviewed ActionExecutor operation. Never dispatch mutations here.
+        # The Cua adapter remains unavailable for execution until that admission
+        # contract is registered and wired through CommandService.
         return {
             'status': 'unsupported_mode',
             'executed': False,
-            'reason': 'No semantic UIA driver is connected; no action was dispatched',
+            'reason': 'Cua mutation requires a reviewed ActionExecutor admission; no action was dispatched',
             'channel': 'uia_background',
             'window_key': leased_window_key,
             'uia_pattern': uia_pattern,

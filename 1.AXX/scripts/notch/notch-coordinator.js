@@ -930,8 +930,12 @@
       }
     }
 
-    function handlePortalDrop({ files = [], text = '' }) {
+    function handlePortalDrop({ files = [], paths = [], text = '' }) {
       const next = [];
+      for (const path of paths) {
+        if (typeof path !== 'string' || portalItems.some(i => i.path?.toLowerCase() === path.toLowerCase())) continue;
+        next.push({ id: crypto.randomUUID(), kind: 'file', name: path.split(/[\\/]/).pop() || 'Recurso', path });
+      }
       for (const f of files) {
         if (!f) continue;
         next.push({ id: `${Date.now()}-${next.length}`, kind: 'file', name: f.name || 'archivo', size: f.size || 0, type: f.type || '', file: f });
@@ -1470,6 +1474,27 @@
       } else if (typeof tauriListen === 'function') {
         tauriListen('axx-notch-toggle', () => guardedToggle('tray')).catch(() => {});
         tauriListen('axx-fullscreen-policy', (ev) => handleFullscreen(ev?.payload)).catch(() => {});
+      }
+
+      // Native file paths are accepted only over the Notch. No resource is executed on drop.
+      if (typeof tauriListen === 'function') {
+        const overNotch = position => {
+          const rect = document.getElementById('axx-notch-shell')?.getBoundingClientRect();
+          if (!rect || !position) return false;
+          const scale = window.devicePixelRatio || 1;
+          const x = position.x / scale, y = position.y / scale;
+          return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+        };
+        for (const event of ['tauri://drag-enter', 'tauri://drag-over']) {
+          tauriListen(event, ev => {
+            if (overNotch(ev.payload?.position)) dispatch({ type: 'PORTAL_DRAG_ENTER' });
+          }).catch(() => {});
+        }
+        tauriListen('tauri://drag-leave', () => dispatch({ type: 'PORTAL_DRAG_LEAVE' })).catch(() => {});
+        tauriListen('tauri://drag-drop', ev => {
+          if (overNotch(ev.payload?.position)) handlePortalDrop({ paths: ev.payload?.paths || [] });
+          else dispatch({ type: 'PORTAL_DRAG_LEAVE' });
+        }).catch(() => {});
       }
 
       const leftover = NK?.loadPersistedSnapshot();

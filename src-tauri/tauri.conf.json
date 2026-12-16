@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "dragDropEnabled": false,
+        "dragDropEnabled": true,
         "title": "Axx",
         "url": "Axx.html",
         "width": 400,

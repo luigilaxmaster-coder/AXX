@@ -1437,6 +1437,7 @@
         actions.append(clearBtn);
       }
       zone.append(actions);
+      window.Axx?.spacesPortal?.render(zone, ctx.portalItems);
       bodyEl.append(zone);
     }
 

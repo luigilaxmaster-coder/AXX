@@ -717,6 +717,12 @@ for _reminder_action in ('create', 'cancel'):
 from .mobile_delivery import TOOL as MOBILE_DELIVERY_TOOL
 TOOL_REGISTRY[MOBILE_DELIVERY_TOOL.name] = MOBILE_DELIVERY_TOOL
 
+from .spaces_cua_tool import SpacesCuaTool
+TOOL_REGISTRY[SpacesCuaTool.name] = SpacesCuaTool()
+from .spaces_browser_tool import SpacesBrowserTool
+TOOL_REGISTRY[SpacesBrowserTool.name] = SpacesBrowserTool()
+
+
 def list_tools() -> list[dict]:
     return [
         {

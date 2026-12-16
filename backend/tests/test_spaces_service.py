@@ -1,0 +1,133 @@
+from pathlib import Path
+import pytest
+from backend.workspaces.leases import ResourceLeaseManager
+from backend.workspaces.spaces import SpacesService, ACTS
+
+
+def test_persistent_spaces_and_handoff(tmp_path):
+    db = tmp_path / 'state.db'
+    leases = ResourceLeaseManager(db)
+    service = SpacesService(db, tmp_path / 'spaces', leases)
+    initial = service.listing()['spaces']
+    assert len(initial) == len(ACTS) == 12
+    source, target = initial[:2]
+    file = tmp_path / 'example.txt'
+    file.write_text('verified', encoding='utf-8')
+    source, resource = service.intake(source['space_id'], str(file))
+    body = dict(target_space_id=target['space_id'], resource_id=resource['resource_id'], revision=source['revision'])
+    copied = service.handoff(source['space_id'], body)
+    assert Path(copied['path']).read_text(encoding='utf-8') == 'verified'
+    assert copied['verified_sha256'] == resource['sha256']
+    assert service.handoff(source['space_id'], body) == copied
+    service.close()
+    service = SpacesService(db, tmp_path / 'spaces', leases)
+    assert [s['space_id'] for s in service.listing()['spaces']] == [s['space_id'] for s in initial]
+    service.close()
+    leases.close()
+
+
+def test_revision_and_changed_source_rejected(tmp_path):
+    db = tmp_path / 'state.db'
+    leases = ResourceLeaseManager(db)
+    service = SpacesService(db, tmp_path / 'spaces', leases)
+    source, target = service.listing()['spaces'][:2]
+    file = tmp_path / 'a.txt'
+    file.write_text('first')
+    source, resource = service.intake(source['space_id'], str(file))
+    with pytest.raises(ValueError):
+        service.lifecycle(source['space_id'], dict(state='PAUSED', revision=1))
+    file.write_text('changed')
+    with pytest.raises(ValueError, match='changed'):
+        service.handoff(source['space_id'], dict(target_space_id=target['space_id'],
+            resource_id=resource['resource_id'], revision=source['revision']))
+    with pytest.raises(ValueError):
+        service.create(dict(owner_act_id='FORGE', space_type='DESKTOP'))
+    service.close()
+    leases.close()
+
+
+def test_create_idempotency(tmp_path):
+    db = tmp_path / 'state.db'
+    leases = ResourceLeaseManager(db)
+    service = SpacesService(db, tmp_path / 'spaces', leases)
+    request = dict(owner_act_id='FORGE', display_name='Project', idempotency_key='request-1')
+    assert service.create(request) == service.create(request)
+    with pytest.raises(ValueError):
+        service.create({**request, 'owner_act_id': 'PRISM'})
+    service.close()
+    leases.close()
+
+def test_prepare_resource_preserves_original_and_is_idempotent(tmp_path):
+    db = tmp_path / 'state.db'
+    leases = ResourceLeaseManager(db)
+    service = SpacesService(db, tmp_path / 'spaces', leases)
+    space = service.listing()['spaces'][0]
+    source = tmp_path / 'original.txt'
+    source.write_text('original')
+    space, resource = service.intake(space['space_id'], str(source))
+    body = dict(resource_id=resource['resource_id'], revision=space['revision'])
+    updated, prepared = service.prepare_resource(space['space_id'], body)
+    assert source.read_text() == Path(prepared['path']).read_text() == 'original'
+    assert Path(prepared['path']).parent == Path(space['workspace_root'])
+    assert service.prepare_resource(space['space_id'], body) == (updated, prepared)
+    service.close()
+    leases.close()
+
+def test_project_snapshot_handoff_and_secret_exclusion(tmp_path):
+    db = tmp_path / 'state.db'; leases = ResourceLeaseManager(db)
+    service = SpacesService(db, tmp_path / 'spaces', leases)
+    source, target = service.listing()['spaces'][:2]
+    project = tmp_path / 'project'; (project / 'src').mkdir(parents=True)
+    (project / 'src' / 'main.py').write_text('print(1)')
+    (project / '.env').write_text('private')
+    source, resource = service.intake(source['space_id'], str(project))
+    assert resource['manifest']['excluded_count'] == 1
+    source, prepared = service.prepare_resource(source['space_id'],
+        dict(resource_id=resource['resource_id'], revision=source['revision']))
+    copied = service.handoff(source['space_id'], dict(target_space_id=target['space_id'],
+        resource_id=prepared['resource_id'], revision=source['revision']))
+    assert (Path(copied['path']) / 'src' / 'main.py').read_text() == 'print(1)'
+    assert not (Path(copied['path']) / '.env').exists()
+    assert copied['verified_sha256'] == resource['sha256']
+    service.close(); leases.close()
+
+
+def test_project_changed_after_intake_rejected(tmp_path):
+    db = tmp_path / 'state.db'; leases = ResourceLeaseManager(db)
+    service = SpacesService(db, tmp_path / 'spaces', leases)
+    space = service.listing()['spaces'][0]
+    project = tmp_path / 'project'; project.mkdir(); (project / 'a.txt').write_text('a')
+    space, resource = service.intake(space['space_id'], str(project))
+    (project / 'a.txt').write_text('b')
+    with pytest.raises(ValueError, match='changed'):
+        service.prepare_resource(space['space_id'], dict(resource_id=resource['resource_id'], revision=space['revision']))
+    service.close(); leases.close()
+
+def test_parallel_spaces_and_cooperative_controls(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    import threading
+    class Missions:
+        def __init__(self):
+            self.rows = {}; self.lock = threading.Lock()
+        def start_mission(self, **kwargs):
+            assert kwargs['enforce_reserve'] and kwargs['async_run']
+            with self.lock:
+                mid = 'mission-' + str(len(self.rows))
+                self.rows[mid] = {'status': 'running', 'events': []}
+            return {'mission_id': mid}
+        def get_mission(self, mid): return self.rows[mid]
+        def pause_mission(self, mid): return {'paused': True}
+    db = tmp_path / 'state.db'; leases = ResourceLeaseManager(db)
+    service = SpacesService(db, tmp_path / 'spaces', leases); missions = Missions(); service.bind_missions(missions)
+    spaces = service.listing()['spaces']
+    def run(space):
+        return service.run(space['space_id'], dict(instruction='Prepare report', revision=space['revision']))
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        results = list(pool.map(run, spaces))
+    assert len({r['mission']['mission_id'] for r in results}) == 12
+    assert run(spaces[0])['mission']['mission_id'] == results[0]['mission']['mission_id']
+    sid = spaces[0]['space_id']; mid = results[0]['mission']['mission_id']
+    assert service.control_run(sid, dict(mission_id=mid, action='pause'))['receipt']['paused']
+    missions.rows[mid]['status'] = 'blocked_provider_quota'
+    assert service.detail(sid)['missions'][0]['status'] == 'BLOCKED_PROVIDER_QUOTA'
+    service.close(); leases.close()

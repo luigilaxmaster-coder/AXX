@@ -22,7 +22,7 @@ BACKGROUND_TOOLS = frozenset({
     'artifact_pdf', 'artifact_media', 'artifact_ocr', 'artifact_xlsx', 'computer_ocr',
     'ifc_inventory_csv',
     'obs_observe', 'obs_control',
-    'application_catalog', 'application_windows', 'application_inspect',
+    'application_catalog', 'application_windows', 'application_inspect', 'browser_space_control', 'spaces_cua_invoke',
 })
 
 

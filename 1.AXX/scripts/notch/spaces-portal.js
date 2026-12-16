@@ -1,0 +1,159 @@
+(() => {
+  'use strict';
+  const A = window.Axx = window.Axx || {};
+  const base = '/axx-api/workspaces/v1/spaces';
+  const api = (method, path, body) => A.backendRequest(method, path, body);
+  const el = (tag, text, cls) => {
+    const e = document.createElement(tag);
+    if (text) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  };
+  const button = (text, fn) => {
+    const b = el('button', text, 'notch-pill-btn');
+    b.type = 'button'; b.addEventListener('click', fn); return b;
+  };
+  let expanded = false, selected = '', instruction = '', message = '', spaces = null;
+  let profiles = [], detail = null, host, items = [], busy = false, creating = false, name = '';
+  const redraw = () => { if (host?.isConnected) render(host, items); };
+  async function perform(fn) {
+    if (busy) return;
+    busy = true; message = ''; redraw();
+    try { await fn(); } catch (e) { message = e.message || String(e); }
+    finally { busy = false; redraw(); }
+  }
+  async function load() {
+    const result = await api('GET', base);
+    spaces = result.spaces || [];
+    if (!spaces.some(s => s.space_id === selected)) selected = spaces.find(s => s.owner_act_id === 'FORGE')?.space_id || spaces[0]?.space_id || '';
+    const resultProfiles = await api('GET', '/axx-api/agents/v1/profiles').catch(() => ({}));
+    profiles = resultProfiles.profiles || [];
+  }
+  function portrait(id) {
+    const p = profiles.find(p => String(p.agent_id).toUpperCase().replace(/^SYNDICATE-/, "") === id);
+    if (!p?.appearance || !A.actAvatar?.paint) return null;
+    const image = el('img', '', 'axx-space-face');
+    image.alt = ''; image.width = 32; image.height = 32;
+    if (p.thumbnail?.svg) image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(p.thumbnail.svg);
+    return A.actAvatar.paint(image, p.appearance, 64);
+  }
+  function render(container, portalItems) {
+    container.querySelector(':scope > .axx-space-portal')?.remove();
+    host = container; items = portalItems || [];
+    const section = el('section', '', 'notch-surface-block axx-space-portal');
+    const toggle = button(expanded ? 'Cerrar Spaces' : 'Spaces · Galería', () => {
+      expanded = !expanded; redraw();
+      if (expanded && !spaces) void perform(load);
+    });
+    toggle.setAttribute('aria-expanded', String(expanded)); section.append(toggle);
+    if (expanded && spaces) {
+      const select = el('select', '', 'notch-field');
+      select.setAttribute('aria-label', 'Espacio y especialista');
+      for (const s of spaces) {
+        const opt = el('option', s.display_name + ' · ' + s.lifecycle_state);
+        opt.value = s.space_id; opt.selected = s.space_id === selected; select.append(opt);
+      }
+      select.addEventListener('change', () => { selected = select.value; detail = null; redraw(); });
+      const current = spaces.find(s => s.space_id === selected);
+      const row = el('div', '', 'axx-space-heading');
+      const face = current && portrait(current.owner_act_id);
+      if (face) row.append(face);
+      row.append(el('strong', current?.display_name || 'Spaces')); section.append(row, select);
+      const input = el('textarea', '', 'notch-field');
+      input.placeholder = 'Describe el objetivo para el especialista';
+      input.setAttribute('aria-label', 'Objetivo de la misión');
+      input.value = instruction; input.addEventListener('input', () => { instruction = input.value; });
+      section.append(input);
+      const files = items.filter(i => i.path);
+      const resourceSelect = el('select', '', 'notch-field');
+      resourceSelect.setAttribute('aria-label', 'Recurso para copiar');
+      const none = el('option', 'Sin archivo'); none.value = ''; resourceSelect.append(none);
+      files.forEach((f, i) => { const opt = el('option', f.name); opt.value = String(i + 1); resourceSelect.append(opt); });
+      if (files.length) resourceSelect.value = String(files.length);
+      section.append(resourceSelect);
+      const start = button('Iniciar misión', () => {
+        const resource = files[Number(resourceSelect.value) - 1];
+        void perform(async () => {
+          if (!current || !instruction.trim()) throw Error('Selecciona un espacio y escribe un objetivo.');
+          let revision = current.revision, copy = '';
+          if (resource) {
+            const intake = await api('POST', base + '/' + selected + '/resources', {path: resource.path});
+            const prepared = await api('POST', base + '/' + selected + '/prepare-resource',
+              {resource_id: intake.resource.resource_id, revision: intake.space.revision});
+            copy = prepared.resource.path; revision = prepared.space.revision;
+            if (!prepared.resource.prepared) throw Error('No se confirmó la copia.');
+          }
+          const goal = instruction.trim() + (copy ? '\nRecurso autorizado: ' + copy : '');
+          const result = await api('POST', base + '/' + selected + '/run', {instruction: goal, revision});
+          if (!result.mission?.mission_id) throw Error('No se confirmó la misión.');
+          message = 'Misión · ' + result.mission.mission_id; instruction = '';
+          await load();
+        });
+      });
+      start.disabled = busy || current?.lifecycle_state !== 'READY'; section.append(start);
+      if (current) {
+        const next = current.lifecycle_state === 'READY' ? 'PAUSED' : 'READY';
+        if (current.lifecycle_state !== 'ARCHIVED') section.append(button(next === 'READY' ? 'Reanudar espacio' : 'Pausar espacio',
+          () => void perform(async () => {
+            await api('POST', base + '/' + selected + '/lifecycle', {state: next, revision: current.revision});
+            await load(); detail = null;
+          })));
+        section.append(button('Actividad y resultados', () => void perform(async () => {
+          detail = await api('GET', base + '/' + selected);
+        })));
+      }
+      if (detail?.space?.space_id === selected) {
+        for (const mission of detail.missions || []) {
+          const line = el('div', mission.mission_id + ' · ' + mission.status, 'axx-space-heading');
+          if (mission.status === 'RUNNING') for (const [action, label] of [['pause','Pausar'], ['resume','Reanudar'], ['cancel','Cancelar']]) {
+            line.append(button(label, () => void perform(async () => {
+              await api('POST', base + '/' + selected + '/run-control', {mission_id: mission.mission_id, action});
+              detail = await api('GET', base + '/' + selected);
+            })));
+          }
+          section.append(line);
+          for (const event of (mission.activity || []).slice(-6)) {
+            section.append(el('span', [event.act_id, event.event_type, event.verification_status].filter(Boolean).join(' · '), 'notch-muted'));
+          }
+        }
+        for (const event of (detail.events || []).slice(0, 5))
+          section.append(el('span', event.kind + ' · ' + new Date(event.at_ms).toLocaleString(), 'notch-muted'));
+      }
+      section.append(button(creating ? 'Cancelar creación' : 'Crear espacio', () => { creating = !creating; redraw(); }));
+      if (creating) {
+        const field = el('input', '', 'notch-field'); field.placeholder = 'Nombre del espacio'; field.value = name;
+        field.setAttribute('aria-label', 'Nombre del nuevo espacio');
+        field.addEventListener('input', () => { name = field.value; }); section.append(field);
+        const owner = el('select', '', 'notch-field'); owner.setAttribute('aria-label', 'Act responsable');
+        const owners = [...new Set(spaces.map(s => s.owner_act_id))];
+        for (const id of owners) { const option = el('option', id); option.value = id; owner.append(option); }
+        section.append(owner);
+        const members = el('select', '', 'notch-field'); members.multiple = true;
+        members.setAttribute('aria-label', 'Acts adicionales del equipo');
+        for (const id of owners) { const option = el('option', id); option.value = id; members.append(option); }
+        section.append(members, button('Guardar espacio', () => {
+          const ids = Array.from(members.selectedOptions, o => o.value).filter(id => id !== owner.value);
+          const ownerId = owner.value;
+          void perform(async () => {
+            if (!name.trim()) throw Error('Escribe un nombre.');
+            const result = await api('POST', base, {owner_act_id: ownerId, display_name: name.trim(),
+              member_act_ids: ids, idempotency_key: crypto.randomUUID()});
+            selected = result.space.space_id; detail = null; creating = false; name = ''; await load();
+          });
+        }));
+      }
+    }
+    if (message) { const status = el('div', message, 'notch-muted'); status.setAttribute('role', 'status'); section.append(status); }
+    container.append(section);
+  }
+  // Refresh only the selected, visible activity viewer while work is running.
+  setInterval(async () => {
+    if (!expanded || !host?.isConnected || !detail?.missions?.some(m => m.status === 'RUNNING') || busy) return;
+    const sid = selected;
+    try {
+      const next = await api('GET', base + '/' + sid);
+      if (selected === sid && detail?.space?.space_id === sid) { detail = next; redraw(); }
+    } catch (_) { /* Preserve the last observed activity. */ }
+  }, 3000);
+  A.spacesPortal = {render};
+})();

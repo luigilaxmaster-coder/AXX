@@ -393,6 +393,16 @@ class MobileGateway:
             raise ValueError(result.get('error', {}).get('message', 'Work operation unavailable'))
         return result.get('operation')
 
+    def work_spaces(self):
+        """Project only non-content Space status to an authorized paired device."""
+        result = self.backend_call('GET', '/axx-api/workspaces/v1/spaces', None)
+        if not isinstance(result, dict) or not isinstance(result.get('spaces'), list):
+            raise ValueError('Spaces no está disponible en la PC')
+        return {'spaces': [{key: row.get(key) for key in
+                            ('space_id', 'display_name', 'owner_act_id', 'space_type',
+                             'lifecycle_state', 'revision', 'last_activity')}
+                           for row in result['spaces'] if isinstance(row, dict)]}
+
     def work_catalog(self):
         result = self.backend_call('GET', '/axx-api/commands/executable', None)
         if result.get('ok') is False or not isinstance(result.get('commands'), list):
@@ -1092,6 +1102,10 @@ class MobileGateway:
                                 raise ValueError('operation_id required')
                             operation = gateway.work_operation(query['operation_id'][0], self.device_id)
                             self._send(200 if operation else 404, {'ok': bool(operation), 'data': operation});return
+                        if path == '/v1/work/spaces':
+                            if self._authorize('tools.control'):
+                                self._send(200, {'ok': True, 'data': gateway.work_spaces()})
+                            return
                         if path == '/v1/work/catalog':
                             if self._authorize('tools.control'):
                                 self._send(200, {'ok': True, 'data': gateway.work_catalog()})
@@ -1148,6 +1162,7 @@ class MobileGateway:
                                                     'action_brain': True,
                                                     'media_control': True,
                                                     'widgets': True,
+                                                    'spaces_status': True,
                                                     'lyrics': True,
                                                     **({'mission_continuity':True,'omnis_status':True} if gateway.share_history else {})}}})
                             return

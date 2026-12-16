@@ -44,6 +44,31 @@ class CommandPending(ValueError):
 class ApprovalRequired(ValueError):
     pass
 ADAPTERS = {
+    'axx.spaces.window.invoke': {
+        'title': 'Invocar control de ventana con Cua', 'tool': 'spaces_cua_invoke',
+        'risk': 'workspace_write', 'requires_approval': True, 'aliases': [],
+        'description': 'Invoca un control observado en una ventana arrendada sin entrada física.',
+        'parameters': {
+            'owner_run_id': {'type': 'string', 'required': True, 'maxLength': 160},
+            'window_key': {'type': 'string', 'required': True, 'maxLength': 300},
+            'fencing_token': {'type': 'integer', 'required': True, 'minimum': 1, 'maximum': 9007199254740991},
+            'hwnd': {'type': 'integer', 'required': True, 'minimum': 1, 'maximum': 9007199254740991},
+            'pid': {'type': 'integer', 'required': True, 'minimum': 1, 'maximum': 4294967295},
+            'control_id': {'type': 'string', 'required': True, 'maxLength': 160},
+            'postcondition': {'type': 'object', 'required': True}}},
+    'axx.spaces.browser.control': {
+        'title': 'Controlar navegador aislado de Space', 'tool': 'browser_space_control',
+        'risk': 'workspace_write', 'requires_approval': True, 'aliases': [],
+        'description': 'Opera un navegador dedicado mediante una sesión y arrendamiento vigentes. Requiere aprobación por operación.',
+        'parameters': {
+            'session_id': {'type': 'string', 'required': True, 'maxLength': 160},
+            'owner_run_id': {'type': 'string', 'required': True, 'maxLength': 160},
+            'fencing_token': {'type': 'integer', 'required': True, 'minimum': 1, 'maximum': 9007199254740991},
+            'operation': {'type': 'string', 'required': True, 'enum': ['start','resume','suspend','stop','observe','navigate','click','fill']},
+            'url': {'type': 'string', 'required': False, 'maxLength': 2048},
+            'selector': {'type': 'string', 'required': False, 'maxLength': 122},
+            'value': {'type': 'string', 'required': False, 'maxLength': 8192},
+            'expect': {'type': 'object', 'required': False}}},
     'axx.correspondence.analyze': {
         'title': 'Revisar correos locales y preparar respuesta', 'tool': 'correspondence_analyze',
         'risk': 'local_file_read', 'requires_approval': True, 'aliases': [],

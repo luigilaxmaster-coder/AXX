@@ -272,6 +272,8 @@ class ActionExecutor:
         permitted['connector_execute'] = {'connector_id', 'operation', 'params'}
         permitted['sculta_component'] = {'document_id', 'base_revision', 'object_id', 'name', 'spec', 'replace'}
         permitted['mobile_transfer_queue'] = {'transfer_id', 'device_id', 'artifact_path'}
+        permitted['spaces_cua_invoke'] = {'owner_run_id', 'fencing_token', 'window_key', 'hwnd', 'pid', 'control_id', 'postcondition'}
+        permitted['browser_space_control'] = {'session_id', 'owner_run_id', 'fencing_token', 'operation', 'url', 'selector', 'value', 'expect'}
         permitted.update({adapter['tool']: set(adapter['parameters']) for adapter in COMPUTER_ADAPTERS.values()})
         from .application_tools import ADAPTERS as APPLICATION_ADAPTERS
         permitted.update({adapter['tool']: set(adapter['parameters']) for adapter in APPLICATION_ADAPTERS.values()})

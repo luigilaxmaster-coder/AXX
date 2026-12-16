@@ -1935,3 +1935,22 @@ body.axx-notch-docked :is(#flow-pill,#flow-fan,#flow-all,#flow-sheet,#a11-action
     transition: none;
   }
 }
+
+#axx-notch-root .axx-space-portal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#axx-notch-root .axx-space-portal :is(textarea, select, input, .notch-muted) {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+#axx-notch-root .axx-space-portal textarea { min-height: 64px; resize: vertical; }
+#axx-notch-root .axx-space-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#axx-notch-root .axx-space-face { width: 32px; height: 32px; border-radius: 50%; }

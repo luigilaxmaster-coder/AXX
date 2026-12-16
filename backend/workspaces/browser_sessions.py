@@ -6,7 +6,6 @@ Enforces Invariants:
   profile or steals physical OS focus.
 - PC-02: Every mutating browser action verifies its 'browser_profile' ResourceLease fencing_token.
 """
-from __future__ import annotations
 
 from pathlib import Path
 import re
@@ -36,6 +35,8 @@ class BrowserSessionManager:
         self._validate_not_personal_root(self.profiles_root)
         self.profiles_root.mkdir(parents=True, exist_ok=True)
         self.sessions: dict[str, dict[str, Any]] = {}
+        self._actors = {}
+        self._actor_lock = threading.RLock()
 
     @staticmethod
     def _validate_not_personal_root(candidate_path: Path) -> None:
@@ -91,6 +92,39 @@ class BrowserSessionManager:
         self.sessions[session_id] = session
         return dict(session)
 
+    def _run_admitted(self, inputs, cancelled):
+        """Internal dispatch for BrowserSpaceTool after executor admission."""
+        sid = inputs['session_id']
+        with self._actor_lock:
+            session = self.sessions.get(sid)
+            if not session:
+                raise ValueError('Browser session not found')
+            profile = Path(session['user_data_dir']).resolve()
+            if profile.parent != self.profiles_root or profile.name != session['profile_id']:
+                raise PersonalBrowserProfileBlockedError('Browser profile escaped isolated root')
+            def validate():
+                if cancelled.is_set():
+                    raise ValueError('Browser operation cancelled')
+                self.lease_manager.verify_fencing_token(resource_type='browser_profile',
+                    resource_key=session['profile_id'], owner_run_id=inputs['owner_run_id'],
+                    fencing_token=inputs['fencing_token'])
+            validate()
+            actor = self._actors.get(sid)
+            op = inputs['operation']
+            if actor is None:
+                if op not in ('start', 'resume') or len(self._actors) >= 4:
+                    raise ValueError('Browser worker unavailable or resource limit reached')
+                if any(self.sessions[k]['profile_id'] == session['profile_id'] for k in self._actors):
+                    raise ValueError('Browser profile already has an active worker')
+                actor = _BrowserActor(profile)
+                self._actors[sid] = actor
+            result = actor.call(inputs, validate, cancelled)
+            if op == 'stop':
+                self._actors.pop(sid, None)
+            if 'url' in result:
+                session['current_url'] = result['url']
+            return result
+
     def execute_dom_action(
         self,
         *,
@@ -132,3 +166,216 @@ class BrowserSessionManager:
             'current_url': session['current_url'],
             'action_receipt': record,
         }
+
+import concurrent.futures
+import ipaddress
+import queue
+import socket
+import threading
+from urllib.parse import urlsplit
+
+from backend.actions.tools import BaseTool, ToolResult
+
+
+def public_origin(url):
+    if not isinstance(url, str) or len(url) > 2048:
+        raise ValueError('Invalid browser URL')
+    u = urlsplit(url)
+    if u.scheme != 'https' or not u.hostname or u.username or u.password or u.port not in (None, 443):
+        raise ValueError('Only public HTTPS origins are supported')
+    try:
+        addresses = socket.getaddrinfo(u.hostname, 443, type=socket.SOCK_STREAM)
+        if not addresses or any(not ipaddress.ip_address(row[4][0]).is_global for row in addresses):
+            raise ValueError('Private browser destinations are prohibited')
+    except OSError as exc:
+        raise ValueError('Browser destination cannot be resolved') from exc
+    return ('https', u.hostname.lower(), 443)
+
+
+def css_id(value):
+    if not isinstance(value, str) or not re.fullmatch(r'#[A-Za-z][A-Za-z0-9_-]{0,120}', value):
+        raise ValueError('Only a simple element ID is supported')
+    return 'css=' + value
+
+
+class _BrowserActor:
+    """Own Playwright objects on one thread. A timed-out dispatch is never retried."""
+    def __init__(self, profile):
+        self.profile = profile
+        self.jobs = queue.Queue(maxsize=8)
+        self.poisoned = False
+        self.thread = threading.Thread(target=self._loop, daemon=True, name='axx-browser-space')
+        self.thread.start()
+
+    def call(self, inputs, validate, cancelled):
+        if self.poisoned or not self.thread.is_alive():
+            raise ValueError('Browser worker unavailable')
+        future = concurrent.futures.Future()
+        self.jobs.put_nowait((inputs, validate, cancelled, future))
+        try:
+            return future.result(timeout=35)
+        except concurrent.futures.TimeoutError:
+            self.poisoned = True
+            raise TimeoutError('Browser effect uncertain; worker must be reconciled')
+
+    def _loop(self):
+        pw = context = page = origin = None
+        while True:
+            inputs, validate, cancelled, future = self.jobs.get()
+            try:
+                if cancelled.is_set() or self.poisoned:
+                    raise ValueError('Browser dispatch cancelled')
+                validate()
+                op = inputs['operation']
+                if op in ('start', 'resume'):
+                    if context is None:
+                        from playwright.sync_api import sync_playwright
+                        pw = sync_playwright().start()
+                        try:
+                            context = pw.chromium.launch_persistent_context(
+                                str(self.profile), headless=True, accept_downloads=False,
+                                service_workers='block', timeout=15000)
+                            def route_request(route):
+                                u = urlsplit(route.request.url)
+                                if origin and (u.scheme, (u.hostname or '').lower(), u.port or 443) == origin:
+                                    route.continue_()
+                                else:
+                                    route.abort()
+                            context.route('**/*', route_request)
+                            context.on('page', lambda new_page: new_page.close() if page is not None and new_page != page else None)
+                            page = context.pages[0] if context.pages else context.new_page()
+                            for extra in context.pages[1:]:
+                                extra.close()
+                        except Exception:
+                            if context:
+                                context.close()
+                            pw.stop()
+                            pw = context = page = None
+                            raise
+                    result = {'state': 'ready', 'url': page.url}
+                elif op in ('suspend', 'stop'):
+                    if context:
+                        context.close()
+                    if pw:
+                        pw.stop()
+                    pw = context = page = origin = None
+                    result = {'state': 'suspended' if op == 'suspend' else 'stopped'}
+                else:
+                    if page is None:
+                        raise ValueError('Browser is not running')
+                    if op == 'navigate':
+                        origin = public_origin(inputs['url'])
+                        validate()
+                        page.goto(inputs['url'], wait_until='domcontentloaded', timeout=15000)
+                        if page.url != inputs['url']:
+                            return_value = {'state': 'uncertain', 'url': page.url}
+                        else:
+                            return_value = {'state': 'confirmed', 'url': page.url}
+                        result = return_value
+                    elif op == 'observe':
+                        result = {'state': 'observed', 'url': page.url, 'title': page.title()[:512],
+                                  'text': page.locator('body').inner_text(timeout=3000)[:12000]}
+                    elif op in ('click', 'fill'):
+                        loc = page.locator(css_id(inputs['selector']))
+                        if loc.count() != 1:
+                            raise ValueError('Browser target is not unique')
+                        expected = inputs['expect']
+                        check = page.locator(css_id(expected['selector']))
+                        if check.count() == 1:
+                            actual = (check.input_value(timeout=3000) if expected['field'] == 'value'
+                                      else check.inner_text(timeout=3000))
+                            if actual == expected['equals']:
+                                future.set_result({'state': 'confirmed', 'already_satisfied': True})
+                                continue
+                        validate()
+                        if op == 'click':
+                            loc.click(timeout=8000)
+                        else:
+                            loc.fill(inputs['value'], timeout=8000)
+                        expected = inputs['expect']
+                        check = page.locator(css_id(expected['selector']))
+                        if check.count() != 1:
+                            result = {'state': 'uncertain'}
+                        else:
+                            actual = (check.input_value(timeout=3000) if expected['field'] == 'value'
+                                      else check.inner_text(timeout=3000))
+                            result = {'state': 'confirmed' if actual == expected['equals'] else 'uncertain'}
+                    else:
+                        raise ValueError('Unsupported browser operation')
+                validate()
+                future.set_result(result)
+            except Exception as exc:
+                future.set_exception(exc)
+            finally:
+                if self.poisoned:
+                    try:
+                        if context:
+                            context.close()
+                        if pw:
+                            pw.stop()
+                    finally:
+                        return
+                if inputs.get('operation') == 'stop' and context is None:
+                    return
+
+
+class BrowserSpaceTool(BaseTool):
+    """Register with CommandService and ActionExecutor before enabling dispatch."""
+    name = 'browser_space_control'
+    version = '1.0.0'
+    description = 'Control a dedicated headless browser profile using a leased session'
+    parameter_names = {'session_id', 'owner_run_id', 'fencing_token', 'operation',
+                       'url', 'selector', 'value', 'expect'}
+
+    def __init__(self, manager):
+        self.manager = manager
+
+    def verify_preconditions(self, inputs):
+        try:
+            required = {'session_id', 'owner_run_id', 'fencing_token', 'operation'}
+            if not required <= inputs.keys() or set(inputs) - self.parameter_names:
+                raise ValueError('Invalid browser fields')
+            op = inputs['operation']
+            if op not in ('start', 'resume', 'suspend', 'stop', 'observe', 'navigate', 'click', 'fill'):
+                raise ValueError('Unsupported browser operation')
+            if not all(isinstance(inputs[k], str) and 1 <= len(inputs[k]) <= 160 for k in ('session_id', 'owner_run_id')):
+                raise ValueError('Invalid browser identity')
+            if type(inputs['fencing_token']) is not int or inputs['fencing_token'] < 1:
+                raise ValueError('Invalid fencing token')
+            if op == 'navigate':
+                public_origin(inputs.get('url'))
+            if op in ('click', 'fill'):
+                css_id(inputs.get('selector'))
+                e = inputs.get('expect')
+                if (not isinstance(e, dict) or set(e) != {'selector', 'field', 'equals'}
+                        or e['field'] not in ('text', 'value') or not isinstance(e['equals'], str)
+                        or len(e['equals']) > 2048):
+                    raise ValueError('Observable postcondition required')
+                css_id(e['selector'])
+            if op == 'fill' and (not isinstance(inputs.get('value'), str) or len(inputs['value']) > 8192):
+                raise ValueError('Invalid browser text')
+            return True, ''
+        except (ValueError, TypeError) as exc:
+            return False, str(exc)
+
+    def execute(self, inputs):
+        raise ValueError('Browser actions require ActionExecutor admission')
+
+    def execute_admitted(self, inputs, workspace_root, cancelled, executor, operation_id):
+        receipt = executor.get_operation(operation_id)
+        if (not receipt or receipt['state'] != 'running' or receipt['tool_name'] != self.name
+                or receipt.get('inputs') != inputs or receipt.get('delivery_mode') != 'background'):
+            raise PermissionError('Browser operation was not admitted by ActionExecutor')
+        ok, reason = self.verify_preconditions(inputs)
+        if not ok:
+            raise ValueError(reason)
+        try:
+            result = self.manager._run_admitted(inputs, cancelled)
+        except Exception as exc:
+            return ToolResult(False, error=str(exc), evidence={'effect_uncertain': True})
+        confirmed = result['state'] in ('ready', 'suspended', 'stopped', 'observed', 'confirmed')
+        return ToolResult(confirmed, output=result, evidence={'effect_uncertain': not confirmed,
+                          'verification': 'browser_readback' if confirmed else 'unknown'})
+
+    def verify_postconditions(self, inputs, result):
+        return result.success, '' if result.success else 'Browser effect requires reconciliation'

@@ -66,6 +66,13 @@ class AttentionGuardian:
             return True, 'human_keyboard_or_mouse_active'
         return False, 'idle'
 
+    def verify_background_window(self, *, owner_run_id, fencing_token, window_key, live_window_info):
+        """Admit semantic background access to the exact leased window only."""
+        from backend.workspaces.leases import verify_window_identity
+        self.lease_manager.verify_fencing_token(resource_type='window', resource_key=window_key,
+            owner_run_id=owner_run_id, fencing_token=fencing_token)
+        verify_window_identity(window_key, live_window_info)
+
     def evaluate_foreground_request(
         self,
         *,

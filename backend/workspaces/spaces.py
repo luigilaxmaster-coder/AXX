@@ -1,0 +1,489 @@
+"""Persistent logical Spaces. Runtime execution remains with the existing authorities."""
+from __future__ import annotations
+
+from contextlib import contextmanager
+import hashlib
+import json
+import os
+from pathlib import Path
+import sqlite3
+import threading
+import time
+import uuid
+
+from backend.agents.syndicate_catalog import PACKS
+from backend.workspaces.resource_manifest import snapshot, copy_snapshot, remove_created_directory
+
+ACTS = tuple(PACKS)
+TYPES = ('LIGHT', 'BROWSER', 'WINDOW', 'DESKTOP', 'REMOTE')
+STATES = ('READY', 'PAUSED', 'SUSPENDED', 'ARCHIVED')
+MAX_FILE_BYTES = 64 * 1024 * 1024
+
+
+def digest_file(path: Path) -> str:
+    h = hashlib.sha256()
+    total = 0
+    with path.open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            total += len(chunk)
+            if total > MAX_FILE_BYTES:
+                raise ValueError('Resource exceeds file limit')
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def checked_path(raw: str) -> Path:
+    if not isinstance(raw, str) or not raw or len(raw) > 4096:
+        raise ValueError('Invalid resource path')
+    path = Path(raw)
+    if not path.is_absolute():
+        raise ValueError('Resource path must be absolute')
+    resolved = path.resolve(strict=True)
+    if os.path.normcase(str(path)) != os.path.normcase(str(resolved)):
+        raise ValueError('Linked or noncanonical resource paths are not supported')
+    if not resolved.is_file() and not resolved.is_dir():
+        raise ValueError('Resource must be a file or directory')
+    return resolved
+
+
+class SpacesService:
+    def __init__(self, db_path, root, leases):
+        self.root = Path(root).resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.leases = leases
+        self.missions = None
+        self.lock = threading.RLock()
+        self.db = sqlite3.connect(str(db_path), timeout=15, check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        with self.db:
+            self.db.executescript("""
+            CREATE TABLE IF NOT EXISTS spaces_v1 (
+                id TEXT PRIMARY KEY, creation_key TEXT UNIQUE, data TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS space_resources_v1 (
+                id TEXT PRIMARY KEY, space_id TEXT NOT NULL, path TEXT NOT NULL,
+                data TEXT NOT NULL, UNIQUE(space_id,path));
+            CREATE TABLE IF NOT EXISTS space_events_v1 (
+                seq INTEGER PRIMARY KEY AUTOINCREMENT, space_id TEXT NOT NULL,
+                kind TEXT NOT NULL, data TEXT NOT NULL, at_ms INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS space_runs_v1 (
+                request_key TEXT PRIMARY KEY, space_id TEXT NOT NULL, mission_id TEXT UNIQUE,
+                status TEXT NOT NULL, control_request TEXT, instruction TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS space_handoffs_v1 (
+                source_resource TEXT NOT NULL, target_space TEXT NOT NULL,
+                target_resource TEXT NOT NULL, PRIMARY KEY(source_resource,target_space));
+            """)
+        self.seed()
+
+    def _database_path(self):
+        return self.db.execute("PRAGMA database_list").fetchone()[2]
+
+    def close(self):
+        with self.lock:
+            self.db.close()
+
+    @staticmethod
+    def capabilities():
+        return {
+            'types': {
+                t: {'status': 'AVAILABLE' if t == 'LIGHT' else 'NOT_SUPPORTED',
+                    'operations': ['metadata', 'lifecycle', 'resource_intake', 'file_handoff', 'project_handoff'] if t == 'LIGHT' else []}
+                for t in TYPES
+            },
+            'execution': 'EXISTING_AUTHORITIES',
+            'live_preview': 'NOT_SUPPORTED',
+        }
+
+    def _event(self, sid, kind, data):
+        self.db.execute('INSERT INTO space_events_v1(space_id,kind,data,at_ms) VALUES(?,?,?,?)',
+                        (sid, kind, json.dumps(data), int(time.time() * 1000)))
+
+    def _get(self, sid):
+        row = self.db.execute('SELECT data FROM spaces_v1 WHERE id=?', (sid,)).fetchone()
+        if not row:
+            raise ValueError('Space not found')
+        return json.loads(row['data'])
+
+    def _save(self, space):
+        self.db.execute('UPDATE spaces_v1 SET data=? WHERE id=?',
+                        (json.dumps(space), space['space_id']))
+
+    def _create(self, owner, project, name, key, members=None, team=None):
+        members = members or [owner]
+        row = self.db.execute('SELECT data FROM spaces_v1 WHERE creation_key=?', (key,)).fetchone()
+        if row:
+            existing = json.loads(row['data'])
+            if (existing['owner_act_id'], existing['project_id'], existing['display_name'], existing['member_act_ids'], existing['team_id']) != (owner, project, name, members, team):
+                raise ValueError('Idempotency key already used for another space')
+            return existing
+        sid = uuid.uuid4().hex
+        root = self.root / sid
+        root.mkdir(exist_ok=False)
+        space = dict(space_id=sid, schema_version='1.0', owner_act_id=owner,
+                     member_act_ids=members, project_id=project, team_id=team,
+                     display_name=name, space_type='LIGHT', provider_id='local',
+                     runtime_instance_id=None, host_device_id='local',
+                     isolation_level='workspace', permissions=[], workspace_root=str(root),
+                     resource_refs=[], memory_scope='space:' + sid, application_bindings=[],
+                     provider_policy='existing', lifecycle_state='READY', active_missions=[],
+                     resource_budget={}, active_leases=[], snapshot_ref=None,
+                     last_activity=int(time.time() * 1000), revision=1)
+        self.db.execute('INSERT INTO spaces_v1(id,creation_key,data) VALUES(?,?,?)',
+                        (sid, key, json.dumps(space)))
+        self._event(sid, 'space.created', {})
+        return space
+
+    def seed(self):
+        with self.lock, self.db:
+            self.db.execute('BEGIN IMMEDIATE')
+            for act in ACTS:
+                self._create(act, None, act, 'personal:' + act)
+
+    def create(self, body):
+        if not isinstance(body, dict) or set(body) - {'owner_act_id', 'project_id', 'display_name', 'space_type', 'idempotency_key', 'member_act_ids', 'team_id'}:
+            raise ValueError('Invalid space request')
+        owner = body.get('owner_act_id')
+        if owner not in ACTS:
+            raise ValueError('Unknown Act')
+        if body.get('space_type', 'LIGHT') != 'LIGHT':
+            raise ValueError('Space type NOT_SUPPORTED')
+        members = body.get('member_act_ids', [owner])
+        team = body.get('team_id')
+        if (not isinstance(members, list) or not members or any(not isinstance(a, str) or a not in ACTS for a in members)
+                or owner not in members or len(set(members)) != len(members)):
+            raise ValueError('Invalid space members')
+        if team is not None and (not isinstance(team, str) or not 1 <= len(team) <= 160):
+            raise ValueError('Invalid team')
+        project = body.get('project_id')
+        name = body.get('display_name') or owner
+        key = body.get('idempotency_key') or uuid.uuid4().hex
+        if not isinstance(name, str) or not 1 <= len(name) <= 120 or not isinstance(key, str) or not 1 <= len(key) <= 160:
+            raise ValueError('Invalid name or idempotency key')
+        if project is not None and (not isinstance(project, str) or not 1 <= len(project) <= 160):
+            raise ValueError('Invalid project')
+        with self.lock, self.db:
+            self.db.execute('BEGIN IMMEDIATE')
+            return self._create(owner, project, name, 'custom:' + key, members, team)
+
+    def listing(self):
+        with self.lock:
+            return {'spaces': [json.loads(r['data']) for r in self.db.execute('SELECT data FROM spaces_v1 ORDER BY creation_key')],
+                    'capabilities': self.capabilities()}
+
+    def detail(self, sid):
+        with self.lock:
+            events = [dict(seq=r['seq'], kind=r['kind'], at_ms=r['at_ms'], data=json.loads(r['data']))
+                      for r in self.db.execute('SELECT * FROM space_events_v1 WHERE space_id=? ORDER BY seq DESC LIMIT 100', (sid,))]
+            resources = [json.loads(r['data']) for r in self.db.execute(
+                'SELECT data FROM space_resources_v1 WHERE space_id=? ORDER BY id', (sid,))]
+            self._refresh_runs(sid)
+            runs = [dict(r) for r in self.db.execute(
+                'SELECT request_key, mission_id, status, control_request FROM space_runs_v1 WHERE space_id=?', (sid,))]
+            if self.missions is not None:
+                for run in runs:
+                    if not run['mission_id']:
+                        continue
+                    try:
+                        mission = self.missions.get_mission(run['mission_id'])
+                    except (KeyError, ValueError):
+                        continue
+                    run['activity'] = [{k: event.get(k) for k in ('act_id', 'event_type', 'verification_status', 'ts_utc')}
+                                       for event in (mission.get('events') or [])[-20:]]
+                    run['observed_status'] = mission.get('status')
+            return {'space': self._get(sid), 'events': events, 'resources': resources, 'missions': runs}
+
+    def lifecycle(self, sid, body):
+        if set(body) != {'state', 'revision'} or body['state'] not in STATES or type(body['revision']) is not int:
+            raise ValueError('Invalid lifecycle request')
+        with self.lock, self.db:
+            self.db.execute('BEGIN IMMEDIATE')
+            space = self._get(sid)
+            if space['revision'] != body['revision']:
+                raise ValueError('Space revision conflict')
+            if space['lifecycle_state'] == 'ARCHIVED' and body['state'] != 'ARCHIVED':
+                raise ValueError('Archived space cannot be resumed')
+            if body['state'] != 'READY' and self.db.execute(
+                    "SELECT 1 FROM space_runs_v1 WHERE space_id=? AND status IN ('STARTING','RUNNING','UNCERTAIN')",
+                    (sid,)).fetchone():
+                raise ValueError('Control or reconcile active missions before suspending the space')
+            if space['lifecycle_state'] != body['state']:
+                space.update(lifecycle_state=body['state'], revision=space['revision'] + 1,
+                             last_activity=int(time.time() * 1000))
+                self._save(space)
+                self._event(sid, 'space.lifecycle', {'state': body['state']})
+            return space
+
+    def intake(self, sid, raw):
+        path = checked_path(raw)
+        if path.is_file() and path.stat().st_size > MAX_FILE_BYTES:
+            raise ValueError('Resource exceeds file limit')
+        manifest = snapshot(path) if path.is_dir() else None
+        sha = manifest['sha256'] if manifest else digest_file(path)
+        with self.lock, self.db:
+            self.db.execute('BEGIN IMMEDIATE')
+            space = self._get(sid)
+            if space['lifecycle_state'] == 'ARCHIVED':
+                raise ValueError('Space archived')
+            row = self.db.execute('SELECT data FROM space_resources_v1 WHERE space_id=? AND path=?', (sid, str(path))).fetchone()
+            if row:
+                resource = json.loads(row['data'])
+                if resource['sha256'] != sha:
+                    raise ValueError('Resource changed since intake')
+                return space, resource
+            resource = dict(resource_id=uuid.uuid4().hex, space_id=sid, path=str(path),
+                            kind='file' if path.is_file() else 'directory', sha256=sha,
+                            size=path.stat().st_size if path.is_file() else manifest['bytes'],
+                            **({'manifest': manifest} if manifest else {}))
+            self.db.execute('INSERT INTO space_resources_v1 VALUES(?,?,?,?)',
+                            (resource['resource_id'], sid, str(path), json.dumps(resource)))
+            space['resource_refs'].append(resource['resource_id'])
+            space['revision'] += 1
+            self._save(space)
+            self._event(sid, 'resource.intake', {'resource_id': resource['resource_id']})
+            return space, resource
+
+    def bind_missions(self, missions):
+        """Attach the existing engine. Interrupted dispatches require reconciliation."""
+        with self.lock, self.db:
+            self.missions = missions
+            self.db.execute("UPDATE space_runs_v1 SET status='UNCERTAIN' WHERE status IN ('STARTING','RUNNING')")
+
+    def _refresh_runs(self, sid):
+        if self.missions is None:
+            return
+        rows = self.db.execute(
+            "SELECT * FROM space_runs_v1 WHERE space_id=? AND mission_id IS NOT NULL AND status IN ('RUNNING','UNCERTAIN')",
+            (sid,)).fetchall()
+        for row in rows:
+            try:
+                observed = self.missions.get_mission(row['mission_id'])
+            except (KeyError, ValueError):
+                continue
+            status = observed.get('status', '').upper()
+            if status not in ('COMPLETED', 'FAILED', 'CANCELLED', 'BLOCKED', 'BLOCKED_PROVIDER_QUOTA'):
+                continue
+            with self.db:
+                self.db.execute('UPDATE space_runs_v1 SET status=? WHERE request_key=?', (status, row['request_key']))
+                space = self._get(sid)
+                if row['mission_id'] in space['active_missions']:
+                    space['active_missions'].remove(row['mission_id'])
+                    space['revision'] += 1
+                    self._save(space)
+                self._event(sid, 'mission.finished', {'mission_id': row['mission_id'], 'status': status})
+
+    def run(self, sid, body):
+        if (set(body) != {'instruction', 'revision'} or type(body['revision']) is not int
+                or not isinstance(body['instruction'], str) or not 1 <= len(body['instruction'].strip()) <= 8000):
+            raise ValueError('Invalid space mission request')
+        if self.missions is None:
+            raise ValueError('Mission engine unavailable')
+        instruction = body['instruction'].strip()
+        key = hashlib.sha256(json.dumps([sid, body['revision'], instruction], ensure_ascii=False).encode()).hexdigest()
+        with self.lock:
+            self._refresh_runs(sid)
+            with self.db:
+                self.db.execute('BEGIN IMMEDIATE')
+                space = self._get(sid)
+                existing = self.db.execute('SELECT * FROM space_runs_v1 WHERE request_key=?', (key,)).fetchone()
+                if existing:
+                    return {'space': space, 'mission': {k: existing[k] for k in ('mission_id', 'status', 'request_key')}}
+                if space['revision'] != body['revision'] or space['lifecycle_state'] != 'READY':
+                    raise ValueError('Space revision or lifecycle conflict')
+                pending = self.db.execute(
+                    "SELECT 1 FROM space_runs_v1 WHERE space_id=? AND status IN ('STARTING','UNCERTAIN')", (sid,)).fetchone()
+                if pending:
+                    raise ValueError('Previous mission requires reconciliation')
+                root = checked_path(space['workspace_root'])
+                if root.parent != self.root:
+                    raise ValueError('Invalid space root')
+                self.db.execute('INSERT INTO space_runs_v1 VALUES(?,?,NULL,?,NULL,?)', (key, sid, 'STARTING', instruction))
+                space['revision'] += 1
+                self._save(space)
+                self._event(sid, 'mission.dispatch_reserved', {'request_key': key})
+            # The reservation is durable before dispatch. An interrupted dispatch
+            # remains uncertain and is never automatically repeated.
+            try:
+                result = self.missions.start_mission(
+                    instruction=f'Act asignado al Space: {space["owner_act_id"]}.\n{instruction}',
+                    workspace_root=str(root), budget_usd=1.5, async_run=True, enforce_reserve=True)
+                mid = result.get('mission_id')
+                if not isinstance(mid, str) or not mid:
+                    raise ValueError('Mission engine did not return an identity')
+            except Exception:
+                with self.db:
+                    self.db.execute("UPDATE space_runs_v1 SET status='UNCERTAIN' WHERE request_key=?", (key,))
+                    self._event(sid, 'mission.dispatch_uncertain', {'request_key': key})
+                raise
+            with self.db:
+                self.db.execute('UPDATE space_runs_v1 SET mission_id=?,status=? WHERE request_key=?', (mid, 'RUNNING', key))
+                space = self._get(sid)
+                space['active_missions'].append(mid)
+                self._save(space)
+                self._event(sid, 'mission.dispatched', {'mission_id': mid, 'request_key': key})
+            return {'space': space, 'mission': {'mission_id': mid, 'status': 'RUNNING', 'request_key': key}}
+
+    def control_run(self, sid, body):
+        if set(body) != {'mission_id', 'action'} or body['action'] not in ('pause', 'resume', 'cancel'):
+            raise ValueError('Invalid mission control')
+        mid = body['mission_id']
+        if not isinstance(mid, str) or self.missions is None:
+            raise ValueError('Invalid mission')
+        with self.lock:
+            self._refresh_runs(sid)
+            row = self.db.execute('SELECT status FROM space_runs_v1 WHERE space_id=? AND mission_id=?', (sid, mid)).fetchone()
+            if not row or row['status'] != 'RUNNING':
+                raise ValueError('Mission is not live in this space')
+            # Controls are cooperative requests. Completion is observed separately.
+            result = getattr(self.missions, body['action'] + '_mission')(mid)
+            with self.db:
+                self.db.execute('UPDATE space_runs_v1 SET control_request=? WHERE space_id=? AND mission_id=?',
+                                (body['action'], sid, mid))
+                self._event(sid, 'mission.control_requested', {'mission_id': mid, 'action': body['action']})
+            return {'mission_id': mid, 'control_request': body['action'], 'receipt': result}
+
+    def prepare_resource(self, sid, body):
+        if set(body) != {'resource_id', 'revision'} or type(body['revision']) is not int or not isinstance(body['resource_id'], str):
+            raise ValueError('Invalid prepare request')
+        rid = body['resource_id']
+        with self.lock:
+            space = self._get(sid)
+            row = self.db.execute('SELECT data FROM space_resources_v1 WHERE id=? AND space_id=?', (rid, sid)).fetchone()
+            if not row:
+                raise ValueError('Resource does not belong to space')
+            resource = json.loads(row['data'])
+            if resource.get('prepared'):
+                prepared = checked_path(resource['path'])
+                if (snapshot(prepared)['sha256'] if prepared.is_dir() else digest_file(prepared)) != resource['sha256']:
+                    raise ValueError('Prepared resource changed')
+                return space, resource
+            if space['revision'] != body['revision'] or space['lifecycle_state'] != 'READY':
+                raise ValueError('Space revision or lifecycle conflict')
+            source = checked_path(resource['path'])
+            if (snapshot(source)['sha256'] if source.is_dir() else digest_file(source)) != resource['sha256']:
+                raise ValueError('Source resource changed')
+            run = uuid.uuid4().hex
+            key = 'space:' + sid
+            lease = self.leases.acquire_lease(lease_id=run, owner_run_id=run, resource_type='workspace_write',
+                                              resource_key=key, ttl_ms=60000)
+            output = None
+            created = False
+            try:
+                root = checked_path(space['workspace_root'])
+                if root.parent != self.root:
+                    raise ValueError('Invalid space root')
+                output = root / (uuid.uuid4().hex + '-' + source.name)
+                if source.is_dir():
+                    copy_snapshot(source, output, resource['manifest'])
+                    created = True
+                else:
+                    with source.open('rb') as inp, output.open('xb') as out:
+                        created = True
+                        total = 0
+                        for chunk in iter(lambda: inp.read(1024 * 1024), b''):
+                            total += len(chunk)
+                            if total > MAX_FILE_BYTES:
+                                raise ValueError('Resource exceeds file limit')
+                            out.write(chunk)
+                    if digest_file(output) != resource['sha256']:
+                        raise ValueError('Prepared hash mismatch')
+                with self.db:
+                    self.db.execute('BEGIN IMMEDIATE')
+                    space = self._get(sid)
+                    if space['revision'] != body['revision'] or space['lifecycle_state'] != 'READY':
+                        raise ValueError('Space changed during preparation')
+                    self.leases.verify_fencing_token(resource_type='workspace_write', resource_key=key,
+                        owner_run_id=run, fencing_token=lease['fencing_token'],
+                        transaction=self.db if self.leases.db_path == self._database_path() else None)
+                    resource.update(original_path=str(source), path=str(output), prepared=True)
+                    self.db.execute('UPDATE space_resources_v1 SET data=? WHERE id=?', (json.dumps(resource), rid))
+                    space['revision'] += 1
+                    self._save(space)
+                    self._event(sid, 'resource.prepared', {'resource_id': rid, 'sha256': resource['sha256']})
+                return space, resource
+            except Exception:
+                if created and output is not None:
+                    if output.is_dir():
+                        remove_created_directory(output, output.parent)
+                    elif output.is_file():
+                        output.unlink()
+                raise
+            finally:
+                self.leases.release_lease(run)
+
+    def handoff(self, sid, body):
+        if set(body) != {'target_space_id', 'resource_id', 'revision'} or type(body['revision']) is not int:
+            raise ValueError('Invalid handoff')
+        target, rid = body['target_space_id'], body['resource_id']
+        if not isinstance(target, str) or not isinstance(rid, str) or target == sid:
+            raise ValueError('Invalid handoff destination')
+        with self.lock:
+            source = self._get(sid)
+            dest = self._get(target)
+            previous = self.db.execute('SELECT target_resource FROM space_handoffs_v1 WHERE source_resource=? AND target_space=?',
+                                       (rid, target)).fetchone()
+            row = self.db.execute('SELECT data FROM space_resources_v1 WHERE id=? AND space_id=?', (rid, sid)).fetchone()
+            if not row:
+                raise ValueError('Resource does not belong to source space')
+            if previous:
+                return json.loads(self.db.execute('SELECT data FROM space_resources_v1 WHERE id=?', (previous[0],)).fetchone()[0])
+            if source['revision'] != body['revision'] or dest['lifecycle_state'] != 'READY' or source['lifecycle_state'] == 'ARCHIVED':
+                raise ValueError('Space revision or lifecycle conflict')
+            resource = json.loads(row['data'])
+            path = checked_path(resource['path'])
+            if (snapshot(path)['sha256'] if path.is_dir() else digest_file(path)) != resource['sha256']:
+                raise ValueError('Source resource changed')
+            run = uuid.uuid4().hex
+            lease = self.leases.acquire_lease(lease_id=run, owner_run_id=run, resource_type='workspace_write',
+                                              resource_key='space:' + target, ttl_ms=60000)
+            output = None
+            created = False
+            try:
+                self.leases.verify_fencing_token(resource_type='workspace_write', resource_key='space:' + target,
+                                                 owner_run_id=run, fencing_token=lease['fencing_token'])
+                root = checked_path(dest['workspace_root'])
+                if root.parent != self.root:
+                    raise ValueError('Invalid space root')
+                output = root / (uuid.uuid4().hex + '-' + path.name)
+                if path.is_dir():
+                    copy_snapshot(path, output, resource['manifest'])
+                    created = True
+                else:
+                    with path.open('rb') as inp, output.open('xb') as out:
+                        created = True
+                        total = 0
+                        for chunk in iter(lambda: inp.read(1024 * 1024), b''):
+                            total += len(chunk)
+                            if total > MAX_FILE_BYTES:
+                                raise ValueError('Resource exceeds file limit')
+                            out.write(chunk)
+                    if digest_file(output) != resource['sha256']:
+                        raise ValueError('Transferred hash mismatch')
+                self.leases.verify_fencing_token(resource_type='workspace_write', resource_key='space:' + target,
+                                                 owner_run_id=run, fencing_token=lease['fencing_token'])
+                with self.db:
+                    self.db.execute('BEGIN IMMEDIATE')
+                    current_source = self._get(sid)
+                    dest = self._get(target)
+                    if current_source['revision'] != body['revision'] or dest['lifecycle_state'] != 'READY':
+                        raise ValueError('Space changed during transfer')
+                    self.leases.verify_fencing_token(resource_type='workspace_write', resource_key='space:' + target,
+                        owner_run_id=run, fencing_token=lease['fencing_token'],
+                        transaction=self.db if self.leases.db_path == self._database_path() else None)
+                    copied = dict(resource, resource_id=uuid.uuid4().hex, space_id=target, path=str(output),
+                                  source_resource_id=rid, verified_sha256=resource['sha256'])
+                    self.db.execute('INSERT INTO space_resources_v1 VALUES(?,?,?,?)',
+                                    (copied['resource_id'], target, str(output), json.dumps(copied)))
+                    self.db.execute('INSERT INTO space_handoffs_v1 VALUES(?,?,?)', (rid, target, copied['resource_id']))
+                    dest['resource_refs'].append(copied['resource_id'])
+                    dest['revision'] += 1
+                    self._save(dest)
+                    self._event(target, 'resource.handoff', {'source_resource_id': rid, 'resource_id': copied['resource_id']})
+                return copied
+            except Exception:
+                if created and output is not None:
+                    if output.is_dir():
+                        remove_created_directory(output, output.parent)
+                    elif output.is_file():
+                        output.unlink()
+                raise
+            finally:
+                self.leases.release_lease(run)

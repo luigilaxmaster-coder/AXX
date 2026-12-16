@@ -207,6 +207,8 @@ class EvolutionHttpRuntime:
         self.governor = ResourceGovernor(self.db_path)
         self.hyperdrive = HyperdriveSession(event_hub=self.event_hub)
         self.leases = ResourceLeaseManager(self.db_path)
+        from backend.workspaces.spaces import SpacesService
+        self.spaces = SpacesService(self.db_path, self.base_dir / 'spaces', self.leases)
         self.focus_guard = AttentionGuardian(self.leases)
         context_enabled = lambda: self.flags.is_enabled('omnis_core_v1')
         self.acts = ActInferenceService(self.registry, self.event_hub, governor=self.governor,
@@ -235,6 +237,8 @@ class EvolutionHttpRuntime:
         )
 
         self.browsers = BrowserSessionManager(self.leases, profiles_root=self.base_dir / 'browser_profiles')
+        if self.action_executor is not None:
+            self.action_executor.runtime_services['spaces_browser_manager'] = self.browsers
         self.vms = IsolatedVMProvider(self.leases, allow_simulated_sandbox=allow_simulated_sandbox)
         self.cursors = VirtualCursorTelemetryService()
         self.router = BackgroundInteractionRouter(
@@ -243,7 +247,10 @@ class EvolutionHttpRuntime:
             browser_manager=self.browsers,
             vm_provider=self.vms,
             cursor_telemetry=self.cursors,
+            cua_config_path=self.base_dir / 'spaces-cua.json',
         )
+        if self.action_executor is not None:
+            self.action_executor.runtime_services['spaces_interaction_router'] = self.router
         omnis_db = self.base_dir / 'omnis_cognitive.db'
         self.remote = RemoteWorkerContinuityService(omnis_db)
 
@@ -335,6 +342,7 @@ class EvolutionHttpRuntime:
             event_hub=self.event_hub,
             code_projects=self.code_projects,
         )
+        self.spaces.bind_missions(self.missions)
         self.routines.due_observer = self._on_scheduler_tick
         if self.chat_store is not None and hasattr(self.chat_store, 'register_forget_hook'):
             self.chat_store.register_forget_hook(self.nexus.forget_conversation)
@@ -755,6 +763,18 @@ class EvolutionHTTP:
         self.rt.sentinel.adapter = self.rt.inference_adapter
 
     def get(self, path: str) -> bool:
+        if path == '/axx-api/workspaces/v1/spaces':
+            if urllib.parse.urlsplit(self.handler.path).query:
+                raise ValueError('Spaces does not accept query parameters')
+            self.handler._send_json(200, self.rt.spaces.listing())
+            return True
+        prefix = '/axx-api/workspaces/v1/spaces/'
+        if path.startswith(prefix):
+            sid = path[len(prefix):]
+            if len(sid) != 32 or any(c not in '0123456789abcdef' for c in sid):
+                raise ValueError('Invalid space ID')
+            self.handler._send_json(200, self.rt.spaces.detail(sid))
+            return True
         if path == '/axx-api/agents/v1/intelligence/status':
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=True)
             if set(query) != {'conversation_id'} or len(query['conversation_id']) != 1:
@@ -2104,6 +2124,33 @@ class EvolutionHTTP:
         return current | {'verifier_verdict': verdict} if current['state'] == 'verifying' else current
 
     def post(self, path: str, body: dict[str, Any]) -> bool:
+        if path == '/axx-api/workspaces/v1/spaces':
+            self.handler._send_json(200, {'space': self.rt.spaces.create(body)})
+            return True
+        prefix = '/axx-api/workspaces/v1/spaces/'
+        if path.startswith(prefix):
+            parts = path[len(prefix):].split('/')
+            if len(parts) != 2 or len(parts[0]) != 32 or any(c not in '0123456789abcdef' for c in parts[0]):
+                raise ValueError('Invalid space operation')
+            sid, operation = parts
+            if operation == 'resources' and set(body) == {'path'}:
+                space, resource = self.rt.spaces.intake(sid, body['path'])
+                result = {'space': space, 'resource': resource}
+            elif operation == 'run':
+                result = self.rt.spaces.run(sid, body)
+            elif operation == 'run-control':
+                result = self.rt.spaces.control_run(sid, body)
+            elif operation == 'prepare-resource':
+                space, resource = self.rt.spaces.prepare_resource(sid, body)
+                result = {'space': space, 'resource': resource}
+            elif operation == 'lifecycle':
+                result = {'space': self.rt.spaces.lifecycle(sid, body)}
+            elif operation == 'handoff':
+                result = {'resource': self.rt.spaces.handoff(sid, body)}
+            else:
+                raise ValueError('Invalid space operation')
+            self.handler._send_json(200, result)
+            return True
         if path.startswith('/axx-api/agents/v1/intelligence/'):
             if path == '/axx-api/agents/v1/intelligence/unwatch' and set(body) == {'conversation_id', 'run_id'}:
                 result = self.rt.intelligence.unwatch(body['conversation_id'], body['run_id'])
