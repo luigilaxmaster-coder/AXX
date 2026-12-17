@@ -165,6 +165,8 @@ def main():
         page.wait_for_function("id => Axx.chatWorkspace.active?.id === id", arg=cid, timeout=30000)
         page.evaluate("() => Axx.companion?.openChat?.()")
         page.wait_for_timeout(1200)
+        page.evaluate("async () => { try { await Axx.simplicity?.refresh?.(); await Axx.computerUse?.refresh?.(); } catch (_) {} }")
+        page.wait_for_function("id => Axx.computerUse?.activeFor?.(id) === true", arg=cid, timeout=20000)
         steps = []
 
         def ui_send(text, *, wait=60000, shot=None):
