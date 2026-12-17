@@ -182,6 +182,34 @@ def capture(grant, identity, event, *, overview=False, hidden=(), captured=None)
     with Image.open(io.BytesIO(jpeg)) as frame:
         frame.load();width,height=frame.size
         if frame.convert('L').getextrema()==(0,0):raise ValueError('La captura está negra; no se enviará como una pantalla observable.')
+        needs_fit = len(jpeg)>350000 or max(width,height)>1280
+        fitted = frame.convert('RGB') if needs_fit else None
+    if fitted is not None:
+        # Live Context must work on maximized/high-DPI windows too. Keep the
+        # exact authorized window identity and image_bounds, but fit the
+        # ephemeral transport image into the bounded JPEG envelope.
+        image = fitted
+        if max(image.size) > 1280:
+            image.thumbnail((1280, 1280), Image.Resampling.LANCZOS)
+        bounded = None
+        for _ in range(6):
+            for quality in (82, 74, 66, 58, 50, 42, 34):
+                buffer = io.BytesIO()
+                image.save(buffer, format='JPEG', quality=quality, optimize=True)
+                candidate = buffer.getvalue()
+                if len(candidate) <= 350000:
+                    bounded = candidate
+                    break
+            if bounded is not None:
+                break
+            w, h = image.size
+            if max(w, h) <= 160:
+                break
+            image = image.resize((max(64, int(w * .8)), max(64, int(h * .8))), Image.Resampling.LANCZOS)
+        if bounded is None:
+            raise ValueError('La captura excede el límite de envío; enfoca una aplicación.')
+        jpeg = bounded
+        width, height = image.size
     if len(jpeg)>350000 or max(width,height)>1280:raise ValueError('La captura excede el límite de envío; enfoca una aplicación.')
     return {'jpeg':jpeg,'width':width,'height':height,'image_bounds':bounds,'hash':hashlib.sha256(jpeg).hexdigest(),'at':time.monotonic(),
             'capture_engine': 'desktop_overview' if overview else (captured.get('capture_engine') or 'uia_worker')}
