@@ -70,7 +70,7 @@ class CuaDriver:
         frame = row.get('frame') if isinstance(row, dict) else None
         if not isinstance(frame, dict):
             return None
-        for xk, yk, wk, hk in (('x', 'y', 'width', 'height'), ('left', 'top', 'width', 'height')):
+        for xk, yk, wk, hk in (('x', 'y', 'width', 'height'), ('left', 'top', 'width', 'height'), ('x', 'y', 'w', 'h')):
             vals = [frame.get(k) for k in (xk, yk, wk, hk)]
             if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in vals):
                 return {'x': round(float(vals[0]) + float(vals[2]) / 2.0, 2),
