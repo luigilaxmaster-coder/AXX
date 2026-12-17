@@ -10,8 +10,11 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
 
 from backend.actions.command_language import LocalFollowUpState, resolve_zero_inference_intent  # noqa: E402
 from backend.actions.fast_path import resolve_fast_path  # noqa: E402
@@ -73,21 +76,144 @@ def native_benchmark():
     return json.loads(completed.stdout)
 
 
+LLM_COMMAND_CATALOG = [
+    {'command_id': 'axx.desktop.input', 'description': 'Desplazar, escribir o enviar entrada de teclado/ratón en la ventana observada'},
+    {'command_id': 'axx.desktop.media_key', 'description': 'Cambiar volumen, silenciar o controlar reproducción multimedia'},
+    {'command_id': 'axx.desktop.window.state', 'description': 'Minimizar, maximizar, restaurar, mover o ajustar la ventana'},
+    {'command_id': 'axx.desktop.window.focus', 'description': 'Enfocar o cambiar a otra ventana'},
+    {'command_id': 'axx.desktop.pointer.move', 'description': 'Mover o señalar el puntero sobre un control visible'},
+    {'command_id': 'axx.desktop.pointer.click', 'description': 'Hacer clic sobre un control visible'},
+    {'command_id': 'axx.file.find', 'description': 'Buscar un archivo o carpeta en el espacio de trabajo'},
+    {'command_id': 'axx.file.read', 'description': 'Leer el contenido de un archivo existente'},
+    {'command_id': 'axx.file.sha256', 'description': 'Calcular el hash SHA-256 de un archivo'},
+    {'command_id': 'axx.system.telemetry', 'description': 'Consultar telemetría o estado del sistema'},
+]
+
+LLM_BASELINE_CASES = [
+    {'case': 'scroll_dominican', 'utterance': 'baja un chin', 'expected_command': 'axx.desktop.input',
+     'context': {'modality': 'voice', 'observed_window': True}},
+    {'case': 'media_mute', 'utterance': 'mutéalo', 'expected_command': 'axx.desktop.media_key',
+     'context': {'modality': 'text', 'observed_window': False}},
+    {'case': 'window_snap', 'utterance': 'mueve la ventana a la derecha', 'expected_command': 'axx.desktop.window.state',
+     'context': {'modality': 'text', 'observed_window': True}},
+    {'case': 'point_guardar', 'utterance': 'señala Guardar', 'expected_command': 'axx.desktop.pointer.move',
+     'context': {'modality': 'text', 'observed_window': True, 'visible_controls': ['Guardar']}},
+    {'case': 'file_find', 'utterance': 'busca el archivo presupuesto.csv', 'expected_command': 'axx.file.find',
+     'context': {'modality': 'text', 'workspace_root': True}},
+]
+
+
+def llm_planning_baseline(model, *, trials=3, timeout=45.0):
+    """Real single-provider LLM command planning baseline for the same five OpenSky utterances."""
+    from run_model_arena import provider_configs, probe_key
+    from run_model_arena_v2 import call_model_v2
+    from backend.spend_budget import estimate_usd, prices_for
+
+    configs = provider_configs()
+    selected = next(((cb, ck, cp) for cb, ck, cp in configs if probe_key(cb, ck)), None)
+    if selected is None:
+        raise RuntimeError('No authorized Ollama Cloud credential accepted the probe')
+    base, key, profile = selected
+    prices = prices_for({'kind': 'ollama_cloud', 'base_url': base})
+    catalog = '\n'.join(f"- {item['command_id']}: {item['description']}" for item in LLM_COMMAND_CATALOG)
+    rows, all_latencies = [], []
+    total_calls = correct = total_tokens = ok_calls = 0
+    total_cost = 0.0
+    for case in LLM_BASELINE_CASES:
+        prompt = (
+            'Eres un planificador de comandos de escritorio. Elige exactamente un command_id del catálogo para la petición.\n'
+            'Catálogo:\n' + catalog + '\nContexto: ' + json.dumps(case['context'], ensure_ascii=False)
+            + '\nPetición: ' + json.dumps(case['utterance'], ensure_ascii=False)
+            + '\nDevuelve exactamente JSON {"command_id":"<id>"}.'
+        )
+        latencies, case_correct, errors = [], 0, []
+        for _ in range(max(1, trials)):
+            response = call_model_v2(base, key, model, prompt, max_tokens=512, timeout=timeout)
+            total_calls += 1
+            latency = float(response.get('latency_ms') or 0.0)
+            latencies.append(latency)
+            all_latencies.append(latency)
+            if not response.get('ok'):
+                errors.append({'error': response.get('error')})
+                continue
+            ok_calls += 1
+            usage = {'input_tokens': response.get('prompt_tokens', 0),
+                     'output_tokens': response.get('completion_tokens', 0)}
+            total_tokens += usage['input_tokens'] + usage['output_tokens']
+            total_cost += estimate_usd(usage, prices)
+            raw = str(response.get('content') or '').strip()
+            if raw.startswith('```'):
+                raw = raw.split('\n', 1)[1].rsplit('```', 1)[0].strip() if '\n' in raw else raw
+            try:
+                parsed = json.loads(raw, strict=False)
+            except (ValueError, TypeError):
+                errors.append({'error': 'invalid_json', 'raw_preview': raw[:120]})
+                continue
+            if isinstance(parsed, dict) and parsed.get('command_id') == case['expected_command']:
+                case_correct += 1
+                correct += 1
+            else:
+                errors.append({'error': 'wrong_command', 'actual': parsed})
+        rows.append({'case': case['case'], 'expected_command': case['expected_command'],
+                     'command_id_accuracy': round(case_correct / max(1, trials), 4),
+                     'model_calls': max(1, trials), 'latency_ms': p(latencies),
+                     'errors': errors[:3]})
+    if total_calls and ok_calls == 0:
+        raise RuntimeError('All LLM baseline calls failed upstream: ' + json.dumps(rows[0].get('errors') if rows else [], ensure_ascii=False)[:200])
+    return {'provider': profile, 'model': model, 'trials_per_case': max(1, trials),
+            'cases': rows, 'accuracy': round(correct / max(1, total_calls), 4),
+            'model_calls': total_calls, 'successful_model_calls': ok_calls,
+            'latency_ms': p(all_latencies),
+            'tokens_total': total_tokens, 'estimated_cost_usd': round(total_cost, 6),
+            'cost_basis': 'estimated_from_configured_price_table_not_provider_invoice'}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--iterations', type=int, default=50)
+    parser.add_argument('--llm-baseline-model', default='',
+                        help='Optional real model id for the LLM planning baseline (e.g. kimi-k2.7-code)')
+    parser.add_argument('--llm-baseline-trials', type=int, default=3)
+    parser.add_argument('--llm-baseline-timeout', type=float, default=45.0)
     args = parser.parse_args(argv)
     fast = fast_path_metrics(args.iterations)
     native = native_benchmark()
-    report = {
-        'schema': 'axx-dive-ab-v1',
-        'fast_path': {'status': 'MEASURED', 'cases': fast},
-        'fast_path_vs_llm_planning': {
+    llm_baseline, llm_error = None, None
+    if args.llm_baseline_model:
+        try:
+            llm_baseline = llm_planning_baseline(args.llm_baseline_model, trials=args.llm_baseline_trials,
+                                                 timeout=args.llm_baseline_timeout)
+        except Exception as exc:
+            llm_error = f'{type(exc).__name__}: {exc}'[:300]
+    if llm_baseline:
+        fast_accuracy = round(sum(item['accuracy'] for item in fast) / len(fast), 4)
+        fast_p95_max = max(item['latency_ms']['p95'] for item in fast)
+        llm_p95 = llm_baseline['latency_ms']['p95']
+        baseline_comparison = {
+            'status': 'MEASURED',
+            'reason': 'Same five OpenSky utterances evaluated with deterministic zero-inference fast path and real LLM planning through one configured provider; no multi-model aggregate is claimed.',
+            'fast_path_model_calls': 0,
+            'llm_baseline_model_calls': llm_baseline['model_calls'],
+            'fast_path_accuracy': fast_accuracy,
+            'llm_accuracy': llm_baseline['accuracy'],
+            'fast_path_p95_max_ms': round(fast_p95_max, 4),
+            'llm_latency_ms': llm_baseline['latency_ms'],
+            'p95_speedup_factor': round(llm_p95 / fast_p95_max, 2) if fast_p95_max > 0 and llm_p95 else None,
+            'baseline': llm_baseline,
+        }
+    elif llm_error:
+        baseline_comparison = {'status': 'FAILED', 'reason': llm_error, 'fast_path_model_calls': 0}
+    else:
+        baseline_comparison = {
             'status': 'BASELINE_NOT_AVAILABLE',
             'reason': 'No LLM planning baseline was executed in this run; no percentage improvement is claimed.',
             'fast_path_model_calls': 0,
-        },
+        }
+    report = {
+        'schema': 'axx-dive-ab-v1',
+        'fast_path': {'status': 'MEASURED', 'cases': fast},
+        'fast_path_vs_llm_planning': baseline_comparison,
         'capture_previous_vs_optimized': {
             'status': 'MEASURED' if native.get('metrics') else 'NOT_AVAILABLE',
             'metrics': native.get('metrics'),
@@ -116,7 +242,10 @@ def main(argv=None):
     print(json.dumps({'output': str(args.output),
                       'fast_cases': len(fast),
                       'capture_speedup_p95': report['capture_previous_vs_optimized'].get('p95_speedup_factor'),
-                      'llm_baseline': report['fast_path_vs_llm_planning']['status']}, ensure_ascii=False))
+                      'llm_baseline': report['fast_path_vs_llm_planning']['status'],
+                      'llm_accuracy': llm_baseline.get('accuracy') if llm_baseline else None,
+                      'llm_p95_speedup': report['fast_path_vs_llm_planning'].get('p95_speedup_factor')},
+                     ensure_ascii=False))
     return 0
 
 
