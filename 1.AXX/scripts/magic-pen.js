@@ -1397,9 +1397,13 @@
             c.shadowBlur=0;c.font=`600 ${Math.round(w*5)}px "Segoe UI",sans-serif`;const text='Aquí: '+m.label,tw=c.measureText(text).width,ty=m.y-pad-w*3;
             c.fillStyle='#9274ff';c.beginPath();c.roundRect(m.x-pad,ty-w*6,tw+w*5,w*7.5,w*3);c.fill();c.fillStyle='#fff';c.fillText(text,m.x-pad+w*2.5,ty);c.restore();
         }
-        route(){const p=A.companion.data.prefs;return p.visionConnection&&p.visionModel?
-            {selection_mode:'manual',provider:p.visionConnection,model:p.visionModel}:
-            {selection_mode:p.selection_mode||'manual',provider:p.apiConnection||(p.provider==='bridge'?'':p.provider)||'',model:p.model||''};}
+        route(){const p=A.companion.data.prefs,spatial=this.spatialRoute?.();
+            if(spatial&&!spatial.input_mode)return spatial;
+            const routes=[...(this.capabilities?.vision||[]),...(this.capabilities?.codex_vision||[])];
+            if(p.visionConnection&&p.visionModel&&routes.some(r=>r.name===p.visionConnection&&r.model===p.visionModel))
+                return {selection_mode:'manual',provider:p.visionConnection,model:p.visionModel};
+            if(spatial)return spatial;
+            return {selection_mode:p.selection_mode||'manual',provider:p.apiConnection||(p.provider==='bridge'?'':p.provider)||'',model:p.model||''};}
         hasVision(){
             const routes=[...(this.capabilities?.vision||[]),...(this.capabilities?.codex_vision||[])],r=this.route();
             if(this.spatialRoute())return true;

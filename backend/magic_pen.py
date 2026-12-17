@@ -1837,7 +1837,7 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                     return
             # A detailed first 3D plan (up to 32 parts + technical steps) can need 8-10k tokens: the ceiling is high because the owner asked for detail,
             # the real spend is capped by the budget. Patches and 2D stay small.
-            generation = {'max_tokens': 12288 if presentation and chosen.get('spatial_3d') and not base_plan else 8192 if vie and base_plan else 4096 if compare_jpeg else 2048 if presentation or guide else 1024}
+            generation = {'max_tokens': 12288 if presentation and chosen.get('spatial_3d') and not base_plan else 8192 if vie and base_plan else 4096 if compare_jpeg else 2048 if presentation or guide else 2048}
             if presentation and chosen.get('spatial_3d') and not vie and (chosen['name'] == '@codex' or chosen.get('protocol') == 'anthropic'):
                 # Anthropic rejects the patch schema as "too complex" (live HTTP 400); its answer is bounded by PATCH_CONTRACT and apply_patch.
                 if not (base_plan and chosen.get('protocol') == 'anthropic'):
