@@ -100,7 +100,11 @@ def main():
         report['inference_called'] = any(event.get('provider') == 'axx-connect'
                                          and event.get('event_type') == 'act.model_called'
                                          for event in mission.get('events', []))
-        if mission['status'] == 'blocked_provider_quota':
+        quota_blocked = (mission['status'] == 'blocked_provider_quota'
+                         or any(event.get('event_type') == 'provider.quota_blocked' for event in mission.get('events', []))
+                         or any(isinstance(node, dict) and node.get('error') == 'BLOCKED_PROVIDER_QUOTA'
+                                for node in ((mission.get('result') or {}).get('node_results') or {}).values()))
+        if quota_blocked:
             report['result'] = 'BLOCKED_PROVIDER_QUOTA'
         elif mission['status'] == 'completed' and report['model_events']:
             files = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
