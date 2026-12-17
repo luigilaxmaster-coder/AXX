@@ -324,11 +324,12 @@
             return;
         }
         const label=document.createElement('strong');label.textContent=({awaiting_approval:'TU APROBACIÓN',prepared:'ACCIÓN PREPARADA',running:'EN CURSO',paused:'PAUSADO',pausing:'PAUSA SOLICITADA',interrupted:'INTERRUMPIDO',unknown:'RESULTADO POR COMPROBAR',preparing:'PREPARANDO',succeeded:'COMPLETADO Y VERIFICADO',failed:'NO SE COMPLETÓ',blocked:'ACCIÓN BLOQUEADA',cancelled:'CANCELADO',expired:'APROBACIÓN VENCIDA'})[op.state]||op.state;if(op.state==='succeeded'&&!op.postconditions_passed)label.textContent='RESULTADO RECIBIDO';box.append(label);
-        const detail=document.createElement('p');detail.textContent=(compensation?.description||op.title||lib.commands?.find(c=>c.id===op.command_id)?.title||op.command_id||'Comando')+(op.conversation_id&&op.conversation_id!==active?.id?' · de otro chat':'');if(compensation)detail.style.whiteSpace='pre-line';box.append(detail);
+        const detail=document.createElement('p');detail.textContent=compensation?.description||op.title||lib.commands?.find(c=>c.id===op.command_id)?.title||op.command_id||'Comando';if(compensation)detail.style.whiteSpace='pre-line';box.append(detail);
         const parameters=op.steps?.length?op.steps:op.inputs||{};
         if(op.goal_spec){const goal=document.createElement('p');goal.textContent='Objetivo: '+op.goal_spec.intent;box.append(goal);}
-        if(compensation){const details=document.createElement('details'),summary=document.createElement('summary'),args=document.createElement('pre');summary.textContent='Detalles de la compensación';args.textContent=JSON.stringify(compensation.technical,null,2);details.append(summary,args);box.append(details);}
-        else if(Object.keys(parameters).length){const args=document.createElement('pre');args.textContent=JSON.stringify(parameters,null,2);box.append(args);}
+        if(compensation){const details=document.createElement('details'),summary=document.createElement('summary'),args=document.createElement('pre');summary.textContent='Detalles de la compensaci?n';args.textContent=JSON.stringify(compensation,null,2);details.append(summary,args);box.append(details);}
+        else{if(op.command_id==='axx.desktop.media_key'&&op.inputs){const labels={VolumeUp:'Subir volumen',VolumeDown:'Bajar volumen',VolumeMute:'Silenciar o restaurar sonido',MediaPlayPause:'Reproducir o pausar'};const friendly=document.createElement('p');friendly.textContent=(labels[op.inputs.key]||'Control multimedia')+(Number(op.inputs.repeat)>1?' ? '+op.inputs.repeat+' pasos':'');box.append(friendly);}
+          else if(Object.keys(parameters).length){const details=document.createElement('details'),summary=document.createElement('summary'),args=document.createElement('pre');details.className='cw-operation-params';summary.textContent='Detalles t?cnicos';args.textContent=JSON.stringify(parameters,null,2);details.append(summary,args);box.append(details);}}
         if(op.conversation_id&&op.conversation_id!==active?.id)box.append(button('Ir al chat de origen',()=>select(op.conversation_id)));
         if(!terminal&&op.state==='prepared'&&!compensation){const b=button('Ejecutar acción preparada',()=>lib.execute(true));b.className='cw-primary';box.append(b);}
         if(op.state==='awaiting_approval'){const b=button('Aprobar y ejecutar',()=>lib.approve());b.className='cw-primary';b.disabled=!!compensation&&!compensation.canApprove;box.append(b);}
@@ -379,9 +380,12 @@
     }
     async function recoverOperations(){
         const token=captureMemoryToken(),result=await api('operations');if(!isMemoryTokenCurrent(token))return;operations=(result.operations||[]).filter(operation=>!operation.memory_forgotten);
-        const pending=operations.find(o=>['awaiting_approval','prepared','running','pausing','paused','interrupted','waiting_capacity'].includes(o.state));
-        const uncertain=operations.find(o=>o.state==='unknown'&&!o.evidence?.manual_reviewed);
-        const op=pending||uncertain||operations.find(o=>o.conversation_id===active?.id);
+        // Keep the active conversation clean: only its own operations own the inline card.
+        // Operations from other chats remain available in the command library.
+        const scoped=operations.filter(o=>!o.conversation_id||o.conversation_id===active?.id);
+        const pending=scoped.find(o=>['awaiting_approval','prepared','running','pausing','paused','interrupted','waiting_capacity'].includes(o.state));
+        const uncertain=scoped.find(o=>o.state==='unknown'&&!o.evidence?.manual_reviewed);
+        const op=pending||uncertain||scoped.find(o=>o.conversation_id===active?.id);
         lib.lastOperation=op||null;
         lib.operation=pending||null;
         lib.renderOperation(op);

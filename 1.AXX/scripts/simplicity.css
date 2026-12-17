@@ -69,6 +69,21 @@
 }
 .sp-hub-shortcut:hover { border-color: color-mix(in srgb, var(--accent, #8fd3ff) 72%, white 8%); }
 .sp-hub-shortcut svg { width: 16px; height: 16px; flex: none; }
+.sp-hub-shortcut:focus-visible { outline: 2px solid var(--accent, #8fd3ff); outline-offset: 2px; }
+/* Slim contextual row for chat: never competes with the 40px chat header. */
+.chat-context-strip {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  flex-shrink: 0; min-width: 0; margin: 0 0 8px;
+}
+.chat-context-strip .sp-hub-shortcut {
+  min-height: 28px; padding: 4px 10px; gap: 5px; font-size: 11px; line-height: 1.15;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  border-color: color-mix(in srgb, var(--accent, #8fd3ff) 26%, var(--line, rgba(255,255,255,.10)));
+  background: color-mix(in srgb, var(--accent, #8fd3ff) 7%, rgba(13, 21, 36, .55));
+  color: var(--ink, #dfe9f6);
+}
+.chat-context-strip .sp-hub-shortcut svg { width: 13px; height: 13px; }
+.chat-context-strip .sp-hub-shortcut span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #simplicity-hub .sp-glass {
   position: relative;
   border: 1px solid var(--sp-line);

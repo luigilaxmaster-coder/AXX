@@ -739,6 +739,47 @@ class UnityWindowAndFileRegressionTests(unittest.TestCase):
             self.assertEqual(volume['command_id'], 'axx.desktop.media_key')
             self.assertEqual(volume['inputs'], {'key': 'VolumeUp', 'repeat': 2})
 
+    def test_uwp_active_app_identity_broker_tool_mode_and_media_key_retry_after_unknown(self):
+        import time
+        from backend import simplicity
+        from backend.actions.executor import ActionExecutor
+        from backend.commands import CommandService
+        from backend.workspaces import auto_window
+        with patch.object(auto_window, '_process_info', return_value={
+                'process_name': 'ApplicationFrameHost.exe', 'executable': 'ApplicationFrameHost.exe', 'process_started': 1.0}):
+            row = auto_window.enrich({'window_id': 77, 'pid': 88, 'title': 'Calculadora',
+                                      'class_name': 'ApplicationFrameWindow', 'foreground': True})
+        self.assertEqual(row['app_key'], 'calculator')
+        self.assertEqual(simplicity._friendly_app_label(row), 'Calculadora')
+        self.assertTrue(auto_window._matches_app(row, 'calculator'))
+        with tempfile.TemporaryDirectory() as tmp:
+            broker = UnifiedPermissionBroker(str(Path(tmp) / 'perm.db'))
+            now = time.time()
+            self.assertEqual(broker.tool_command_mode('c-mode'), 'ask')
+            broker._store('c-mode', mode='assistant', scope={'tools': True}, destination={},
+                          pending_intent=None, granted_at=now, expires_at=now + 60)
+            self.assertEqual(broker.tool_command_mode('c-mode'), 'auto_safe')
+            broker._store('c-mode', mode='assistant', scope={'tools': True, 'paused': True}, destination={},
+                          pending_intent=None, granted_at=now, expires_at=now + 60)
+            self.assertEqual(broker.tool_command_mode('c-mode'), 'ask')
+            broker._store('c-mode', mode='conversation', scope={'mode': 'conversation'}, destination={},
+                          pending_intent=None, granted_at=now, expires_at=None)
+            self.assertEqual(broker.tool_command_mode('c-mode', default='ask'), 'ask')
+            broker.close()
+            executor = ActionExecutor(Path(tmp) / 'state.db', Path(tmp) / 'artifacts')
+            commands = CommandService(executor)
+            result = {'operation_id': 'old-unknown', 'command_id': 'axx.desktop.media_key',
+                      'inputs': {'key': 'VolumeUp', 'repeat': 2}, 'state': 'unknown', 'conversation_id': 'old',
+                      'evidence': {}, 'error': {'code': 'ACTION_FAILED'}}
+            commands.db.execute('INSERT INTO command_runs VALUES (?,?,?,?,?,?,?,?)',
+                                ('old-unknown', 'axx.desktop.media_key', json.dumps(result['inputs']),
+                                 'text', 'unknown', json.dumps(result), time.time() + 300, time.time()))
+            commands.db.commit()
+            prepared = commands.prepare('axx.desktop.media_key', {'key': 'VolumeUp', 'repeat': 2},
+                                        'text', conversation_id='new-conv', command_mode='auto_safe')
+            self.assertEqual(prepared['state'], 'prepared')
+            commands.close(); executor.close()
+
     def test_automation_lease_dispatches_bounded_events_and_volume_readback_is_independent(self):
         import threading
         from backend.actions import desktop

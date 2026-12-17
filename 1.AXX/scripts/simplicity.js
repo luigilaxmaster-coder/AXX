@@ -162,14 +162,25 @@
     }
     function installShortcuts() {
       const icon = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l2.2 5.3L20 10l-5.8 1.7L12 17l-2.2-5.3L4 10l5.8-1.7L12 3Z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16Z"/></svg>';
-      const chatActions = document.querySelector('.chat20-head-actions') || document.querySelector('#chat-form');
+      const chatView = $('view-chat');
+      let chatActions = chatView?.querySelector('.chat-context-strip') || null;
+      if (chatView && !chatActions) {
+        // Keep the compact 40px chat header clean (brand, voice toggles, menu):
+        // these contextual shortcuts live in their own slim wrap-safe row.
+        chatActions = document.createElement('div');
+        chatActions.className = 'chat-context-strip';
+        chatActions.setAttribute('aria-label', 'Asistencia, inteligencia y consumo');
+        const log = chatView.querySelector('#chat-log');
+        if (log && log.parentNode === chatView) chatView.insertBefore(chatActions, log);
+        else chatView.prepend(chatActions);
+      }
       if (chatActions && !$('sp-hub-launch')) {
         const shortcut = document.createElement('button');
         shortcut.type = 'button'; shortcut.id = 'sp-hub-launch'; shortcut.className = 'sp-hub-shortcut';
         shortcut.innerHTML = icon + '<span>Inteligencia y asistencia</span>';
         shortcut.setAttribute('aria-label', 'Abrir Inteligencia y asistencia');
         shortcut.onclick = openHub;
-        if (chatActions.id === 'chat-form') chatActions.before(shortcut); else chatActions.prepend(shortcut);
+        chatActions.append(shortcut);
       }
       if (chatActions && !$('ollama-chat-launch')) {
         const ollamaShortcut = document.createElement('button');
@@ -181,7 +192,7 @@
           const panel = $('sp-ollama');
           if (panel) { panel.open = true; void loadOllama(); panel.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
         };
-        if (chatActions.id === 'chat-form') chatActions.before(ollamaShortcut); else chatActions.prepend(ollamaShortcut);
+        chatActions.append(ollamaShortcut);
       }
       updateChatOllamaShortcut();
       if ($('view-settings') && !$('sp-settings-open')) {

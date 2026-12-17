@@ -624,6 +624,23 @@ class UnifiedPermissionBroker:
             return False, 'La aplicación objetivo está fuera del alcance autorizado.'
         return True, 'covered'
 
+    def tool_command_mode(self, conversation_id: str, *, computer_use: Any = None, sentinel: Any = None,
+                          connect_id: str | None = None, default: str = 'ask') -> str:
+        """Effective CommandService mode for model tool calls under the current accepted scope.
+
+        Active Asistente/Autónomo scope covers routine tools; sensitive commands
+        still require explicit confirmation inside CommandService. Without an
+        active scope the conversation's own mode remains authoritative.
+        """
+        status = self.status(conversation_id, computer_use=computer_use, sentinel=sentinel,
+                             connect_id=connect_id)
+        if (status.get('active') is True and status.get('mode') in ('assistant', 'autonomous')
+                and not status.get('paused')):
+            scope = status.get('scope') if isinstance(status.get('scope'), dict) else {}
+            if scope.get('tools', True) is not False:
+                return 'auto_safe'
+        return default
+
     def status(self, conversation_id: str, *, computer_use: Any = None, sentinel: Any = None,
                connect_id: str | None = None, config: dict | None = None,
                intelligence_profile: Any = None) -> dict[str, Any]:

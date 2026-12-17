@@ -1552,9 +1552,20 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                     context_lease['validate']()
                                 return None
                             remaining_calls = max(1, chat_tools.MAX_TOOL_CALLS_PER_TURN - total_calls)
+                            tool_mode = current['mode']
+                            if tool_mode != 'unrestricted' and omnis_rt is not None:
+                                try:
+                                    broker = getattr(omnis_rt, 'permissions', None)
+                                    if broker is not None:
+                                        tool_mode = broker.tool_command_mode(
+                                            tool_chat['id'], computer_use=getattr(omnis_rt, 'computer_use', None),
+                                            sentinel=getattr(omnis_rt, 'sentinel', None),
+                                            connect_id=tool_chat.get('connect_id'), default=tool_mode)
+                                except Exception:
+                                    pass
                             round_receipts = chat_tools.dispatch_batch(
                                     self.connect, message['tool_calls'], tool_catalog, body['request_id'],
-                                    {'conversation_id': tool_chat['id'], 'command_mode': current['mode'],
+                                    {'conversation_id': tool_chat['id'], 'command_mode': tool_mode,
                                      'memory_scope': captured_memory['memory_scope'],
                                      'memory_context_id': captured_memory['memory_context_id'],
                                      'connect_id': tool_chat.get('connect_id')},

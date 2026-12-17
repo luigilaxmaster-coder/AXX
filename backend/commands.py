@@ -1195,7 +1195,9 @@ class CommandService:
             enabled = command['execution_enabled']
             if enabled:
                 inputs = self._validate_inputs(command_id, inputs)
-                if command_id not in READ_ONLY_COMMANDS:
+                # Volume/media keys are bounded, non-destructive and user-reversible;
+                # an uncertain prior keypress must not permanently block adjusting volume.
+                if command_id not in READ_ONLY_COMMANDS and command_id not in ('axx.desktop.media_key',):
                     for row in self.db.execute("SELECT result_json FROM command_runs WHERE state='unknown' AND command_id=?", (command_id,)):
                         previous = json.loads(row[0])
                         if (previous.get('evidence') or {}).get('manual_reviewed') is True:

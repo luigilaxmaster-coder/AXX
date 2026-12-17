@@ -145,7 +145,7 @@
     spaces = result.spaces || [];
     A.spacesSnapshot = {spaces, at: Date.now()};
     remoteHosts = result.remote_hosts || [];
-    if (!spaces.some(s => s.space_id === selected)) selected = spaces.find(s => s.owner_act_id === 'FORGE')?.space_id || spaces[0]?.space_id || '';
+    if (!spaces.some(s => s.space_id === selected)) selected = (spaces.find(s => s.owner_act_id === 'FORGE' && s.lifecycle_state === 'READY') || spaces.find(s => s.lifecycle_state === 'READY') || spaces[0])?.space_id || '';
     const resultProfiles = await api('GET', '/axx-api/agents/v1/profiles').catch(() => ({}));
     profiles = resultProfiles.profiles || [];
   }
@@ -205,7 +205,7 @@
       row.append(el('strong', current?.display_name || 'Spaces'));
       if (current) row.append(el('span', `${TYPE_LABELS[current.space_type] || current.space_type || 'Espacio'} · ${STATE_LABELS[current.lifecycle_state] || current.lifecycle_state || '—'}`, 'notch-muted'));
       section.append(row, select);
-      const toolbar = el('div', 'axx-space-toolbar');
+      const toolbar = el('div', '', 'axx-space-toolbar');
       const search = el('input', '', 'notch-field'); search.type = 'search'; search.placeholder = 'Buscar Spaces…';
       search.setAttribute('aria-label', 'Buscar Spaces'); search.value = gallerySearch;
       search.addEventListener('input', () => { gallerySearch = search.value; redraw(); });
@@ -217,20 +217,24 @@
       stateFilter.value = galleryState; stateFilter.addEventListener('change', () => { galleryState = stateFilter.value; redraw(); });
       const viewToggle = button(galleryMode === 'grid' ? 'Vista lista' : 'Vista cuadrícula', () => { galleryMode = galleryMode === 'grid' ? 'list' : 'grid'; redraw(); });
       toolbar.append(search, typeFilter, stateFilter, viewToggle); section.append(toolbar);
+      const stateRank = {READY: 0, PAUSED: 1, SUSPENDED: 2, ARCHIVED: 3};
       const visible = spaces.filter(s => {
         const text = (String(s.display_name || '') + ' ' + String(s.owner_act_id || '') + ' ' + (TYPE_LABELS[s.space_type] || '')).toLocaleLowerCase();
         return (!gallerySearch.trim() || text.includes(gallerySearch.trim().toLocaleLowerCase()))
           && (!galleryType || s.space_type === galleryType) && (!galleryState || s.lifecycle_state === galleryState);
-      });
+      }).sort((a, b) => (stateRank[a.lifecycle_state] ?? 9) - (stateRank[b.lifecycle_state] ?? 9));
       const gallery = el('div', '', 'axx-space-gallery'); gallery.dataset.mode = galleryMode;
       gallery.setAttribute('role', 'list'); gallery.setAttribute('aria-label', 'Galería de Spaces');
       for (const s of visible) {
         const card = el('button', '', 'axx-space-card'); card.type = 'button'; card.dataset.selected = String(s.space_id === selected);
         card.dataset.spaceId = s.space_id; card.dataset.type = s.space_type || 'LIGHT';
         const cardFace = portrait(s.owner_act_id); if (cardFace) card.append(cardFace); else card.append(el('span', String(s.owner_act_id || 'A').slice(0, 1), 'axx-space-initial'));
+        const activityStamp = s.last_activity ? new Date(s.last_activity).toLocaleDateString() : 'sin actividad';
+        const footer = `${(s.active_missions || []).length || 0} misi?n(es) ? ${activityStamp}`;
+        card.title = `${s.owner_act_id || '?'} ? ${footer}`;
         card.append(el('strong', s.display_name || s.owner_act_id || 'Space'),
-          el('span', (TYPE_LABELS[s.space_type] || s.space_type || 'Espacio') + ' · ' + (STATE_LABELS[s.lifecycle_state] || s.lifecycle_state || '—'), 'notch-muted'),
-          el('small', `${s.owner_act_id || '—'} · ${(s.active_missions || []).length || 0} misión(es) · ${s.last_activity ? new Date(s.last_activity).toLocaleString() : 'sin actividad'}`, 'notch-muted'));
+          el('span', (TYPE_LABELS[s.space_type] || s.space_type || 'Espacio') + ' ? ' + (STATE_LABELS[s.lifecycle_state] || s.lifecycle_state || '?'), 'notch-muted'),
+          el('small', footer, 'notch-muted'));
         card.addEventListener('click', () => {
           selected = s.space_id; detail = null; previewSpace = previewImage = ''; shareBrowser = false;
           resourcePath = ''; resourceView = null; shareDesktop = false;

@@ -156,6 +156,20 @@ def enrich(row: dict[str, Any], *, geometry: bool = False) -> dict[str, Any]:
     process_name = str(info.get('process_name') or '').casefold()
     title = str(row.get('title') or '')
     class_name = str(row.get('class_name') or '')
+    app_key = _ALIAS_FOR_PROCESS.get(process_name, '')
+    if not app_key and process_name == 'applicationframehost.exe' and title.strip():
+        # UWP/WinUI apps (Calculator, Settings, ...) run under ApplicationFrameHost.exe;
+        # their identity comes from the exact window title/alias, never substrings.
+        title_norm = plain(title).strip()
+        title_words = set(tokens(title_norm))
+        for key, aliases in APP_ALIASES.items():
+            for alias in (key, *aliases):
+                alias_norm = plain(alias).strip()
+                if len(alias_norm) >= 3 and (alias_norm in title_words or alias_norm == title_norm):
+                    app_key = key
+                    break
+            if app_key:
+                break
     item = {
         'window_id': window_id, 'hwnd': window_id, 'pid': pid, 'title': title[:512],
         'class_name': class_name, 'foreground': bool(row.get('foreground')),
@@ -164,7 +178,7 @@ def enrich(row: dict[str, Any], *, geometry: bool = False) -> dict[str, Any]:
         'is_self': process_name in SELF_PROCESSES,
         'blocked': (process_name in BLOCKED_PROCESSES or class_name in SYSTEM_CLASSES
                     or is_helper_window(title, class_name)),
-        'app_key': _ALIAS_FOR_PROCESS.get(process_name, ''),
+        'app_key': app_key,
     }
     if geometry:
         item.update(_geometry(window_id, pid) if isinstance(window_id, int) and isinstance(pid, int) else {

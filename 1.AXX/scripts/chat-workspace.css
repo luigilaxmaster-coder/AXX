@@ -61,6 +61,9 @@ body.native.axx-resident #panel[data-view=chat] #cw-browser input[type=checkbox]
 #chat-workspace #cw-operation>strong{display:block;font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--accent);margin-bottom:6px}
 #chat-workspace #cw-operation>p{font-size:14px;line-height:1.5;margin:0 0 10px;font-weight:500;color:var(--ink)}
 #chat-workspace #cw-operation pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:90px;overflow:auto;font:11px/1.65 Consolas,monospace;color:var(--ink);background:var(--surface-raised);border-radius:9px;padding:8px 10px}
+#chat-workspace #cw-operation details{margin-top:6px}
+#chat-workspace #cw-operation details>summary{cursor:pointer;font-size:11px;color:var(--secondary);min-height:28px;display:flex;align-items:center}
+#chat-workspace #cw-operation details[open] pre{margin-top:4px}
 #view-chat[data-layout=messages] #cw-operation button{font-size:12px;min-height:40px;margin:3px 5px 0 0;border-color:var(--line);background:var(--surface);color:var(--secondary)}
 #view-chat[data-layout=messages] #cw-operation .cw-primary{background:var(--accent-fill,#0064cf)!important;color:white!important;border-color:transparent}
 #chat-workspace #cw-operation.cw-compact-result:not([hidden]){display:flex;align-items:center;gap:8px;margin:6px 0;padding:4px 8px;border-radius:10px}
