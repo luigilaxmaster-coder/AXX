@@ -131,6 +131,12 @@ def main() -> int:
         app_dir = isolated_local / 'Axx'
         app_dir.mkdir(parents=True)
         (app_dir / 'providers.json').write_text(json.dumps(probe_config, indent=2, ensure_ascii=False), encoding='utf-8')
+        intake_dir = temp / 'portal-intake'
+        intake_dir.mkdir()
+        intake_fixture = intake_dir / 'AXXPortalIntake.txt'
+        intake_text = 'AXX portal intake fixture\n'
+        intake_fixture.write_text(intake_text, encoding='utf-8')
+        (intake_dir / '.env').write_text('PORTAL_PROBE_SECRET=excluded\n', encoding='utf-8')
         session_file = temp / 'axx-owner-session.json'
         previous_local = os.environ.get('LOCALAPPDATA')
         previous_secret = os.environ.get(env_name)
@@ -199,14 +205,14 @@ def main() -> int:
                     and cursor.get('rejectedDecorative') and cursor.get('acceptedCorrelated'))
 
                 # Render the production Spaces portal in the installed renderer and open the gallery.
-                page.evaluate("""() => {
+                page.evaluate("""(fixture) => {
                   document.getElementById('omega4-portal-host')?.remove();
                   const host = document.createElement('div');
                   host.id = 'omega4-portal-host';
                   host.style.cssText = 'position:fixed;inset:10% 10% auto 10%;z-index:2147483000;background:#ffffff;color:#111;padding:16px;max-height:70vh;overflow:auto';
                   document.body.append(host);
-                  Axx.spacesPortal.render(host, []);
-                }""")
+                  Axx.spacesPortal.render(host, [{id:'portal-fixture', kind:'file', name: fixture.name, path: fixture.path}]);
+                }""", {'name': intake_fixture.name, 'path': str(intake_fixture)})
                 page.locator('#omega4-portal-host').get_by_role('button', name=re.compile('Spaces.*Galería')).click()
                 page.locator('#omega4-portal-host select[aria-label="Espacio y especialista"]').wait_for(timeout=15000)
                 page.wait_for_function(
@@ -225,9 +231,38 @@ def main() -> int:
                                              and receipt['gallery']['has_forge'])
                 receipt['gallery_rendered_in_installed_webview2'] = receipt['gallery_ok']
 
-                # Dispatch a natural-language mission from the installed portal UI to a real Space.
+                # Smart Intake: preview the dropped fixture through the installed portal and real backend.
+                # FORGE is selected by default after load(); selecting it would reset resourcePath via change handler.
                 forge_value = next((o['value'] for o in options if o['label'].startswith('FORGE ·')), options[0]['value'])
                 sid = forge_value
+                resource_select = page.locator('#omega4-portal-host select[aria-label="Recurso para copiar"]')
+                resource_select.wait_for(timeout=10000)
+                resource_options = resource_select.locator('option').all_text_contents()
+                receipt['smart_intake'] = {
+                    'fixture_name': intake_fixture.name,
+                    'resource_options': resource_options,
+                    'fixture_sha256': hashlib.sha256(intake_fixture.read_bytes()).hexdigest(),
+                }
+                page.locator('#omega4-portal-host').get_by_role('button', name='Vista previa del recurso').click()
+                page.wait_for_function(
+                    "(text) => (document.getElementById('omega4-portal-host')?.innerText || '').includes(text)",
+                    arg=intake_text.strip(), timeout=20000)
+                host_text_after_intake = page.locator('#omega4-portal-host').inner_text()
+                detail_intake = _http_json(port, token, 'GET', f'/axx-api/workspaces/v1/spaces/{sid}', timeout=15.0)
+                intake_resources = detail_intake.get('resources') or []
+                intake_resource = next((r for r in intake_resources
+                                        if r.get('sha256') == receipt['smart_intake']['fixture_sha256']), None)
+                receipt['smart_intake'].update({
+                    'preview_visible': intake_text.strip() in host_text_after_intake,
+                    'backend_resource_registered': intake_resource is not None,
+                    'backend_resource_sha256': (intake_resource or {}).get('sha256'),
+                    'originals_preserved': intake_fixture.read_text(encoding='utf-8') == intake_text,
+                })
+                receipt['smart_intake_ok'] = bool(receipt['smart_intake']['preview_visible']
+                                                 and receipt['smart_intake']['backend_resource_registered']
+                                                 and receipt['smart_intake']['originals_preserved'])
+
+                # Dispatch a natural-language mission from the installed portal UI to a real Space.
                 page.locator('#omega4-portal-host select[aria-label="Espacio y especialista"]').select_option(forge_value)
                 page.locator('#omega4-portal-host select[aria-label="Proveedor de la misión"]').select_option('ollama_cloud')
                 page.locator('#omega4-portal-host textarea[aria-label="Objetivo de la misión"]').fill(
@@ -274,7 +309,8 @@ def main() -> int:
                     browser.close()
 
             receipt['result'] = 'PASS' if (receipt['gallery_ok'] and receipt['natural_delegation_dispatched']
-                                           and receipt['virtual_cursor_guard_ok']) else 'FAIL'
+                                           and receipt['virtual_cursor_guard_ok']
+                                           and receipt.get('smart_intake_ok')) else 'FAIL'
         except Exception as exc:
             receipt['result'] = 'FAIL'
             receipt['error'] = f'{type(exc).__name__}: {exc}'[:700]
@@ -306,6 +342,7 @@ def main() -> int:
     args.output.write_text(json.dumps(receipt, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
     print(json.dumps({'result': receipt['result'], 'output': str(args.output),
                       'gallery_ok': receipt.get('gallery_ok'),
+                      'intake': receipt.get('smart_intake_ok'),
                       'delegation': receipt.get('natural_delegation_dispatched'),
                       'cursor_guard': receipt.get('virtual_cursor_guard_ok'),
                       'error': receipt.get('error')}, ensure_ascii=False))

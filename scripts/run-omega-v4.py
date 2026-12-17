@@ -327,6 +327,7 @@ def verify_installed_portal_probe(path: Path, expected_sha: str | None):
     gallery = receipt.get('gallery') or {}
     delegation = receipt.get('natural_delegation') or {}
     cursor = receipt.get('virtual_cursor_guard') or {}
+    intake = receipt.get('smart_intake') or {}
     provider = receipt.get('provider_config') or {}
     if (receipt.get('kind') != 'SPACES_INSTALLED_PORTAL_PROBE' or receipt.get('result') != 'PASS'
             or receipt.get('data_scope') != 'isolated-temp-profile'
@@ -335,13 +336,17 @@ def verify_installed_portal_probe(path: Path, expected_sha: str | None):
             or receipt.get('renderer_ready') is not True
             or receipt.get('gallery_ok') is not True
             or receipt.get('virtual_cursor_guard_ok') is not True
+            or receipt.get('smart_intake_ok') is not True
             or receipt.get('natural_delegation_dispatched') is not True):
         raise SystemExit(f'Invalid installed portal probe receipt: {path}')
     if not (int(gallery.get('option_count') or 0) >= 12
             and int(gallery.get('distinct_space_ids') or 0) >= 12
             and gallery.get('has_forge') is True
             and delegation.get('api_mission_found') is True
-            and delegation.get('mission_id') and delegation.get('portal_status_text')):
+            and delegation.get('mission_id') and delegation.get('portal_status_text')
+            and intake.get('preview_visible') is True
+            and intake.get('backend_resource_registered') is True
+            and intake.get('originals_preserved') is True):
         raise SystemExit(f'Installed portal probe evidence is incomplete: {path}')
     if not (cursor.get('available') is True and cursor.get('rejectedUncorrelated') is True
             and cursor.get('rejectedDecorative') is True and cursor.get('acceptedCorrelated') is True):
@@ -351,8 +356,39 @@ def verify_installed_portal_probe(path: Path, expected_sha: str | None):
         'installed_exe_sha256': sha,
         'axx_version': receipt.get('axx_version'),
         'gallery': gallery,
+        'smart_intake': intake,
         'natural_delegation': delegation,
         'virtual_cursor_guard': cursor,
+    }
+
+
+def verify_installed_concurrency_probe(path: Path, expected_sha: str | None):
+    """Validate three real concurrent Spaces missions and foreground preservation on the installed binary."""
+    receipt = json.loads(path.read_text(encoding='utf-8'))
+    sha = str(receipt.get('installed_exe_sha256', '')).lower()
+    missions = receipt.get('missions') or []
+    fg = receipt.get('foreground_window') or {}
+    if (receipt.get('kind') != 'SPACES_INSTALLED_CONCURRENCY_PROBE' or receipt.get('result') != 'PASS'
+            or receipt.get('data_scope') != 'isolated-temp-profile'
+            or (expected_sha and sha != expected_sha.lower())
+            or receipt.get('concurrency_ok') is not True
+            or receipt.get('background_execution_ok') is not True
+            or receipt.get('all_completed') is not True
+            or float(receipt.get('overlap_ms') or 0) <= 0
+            or fg.get('preserved') is not True
+            or len(missions) != 3
+            or any(m.get('final_status') != 'COMPLETED' or m.get('db_status') != 'completed' for m in missions)):
+        raise SystemExit(f'Invalid installed concurrency probe receipt: {path}')
+    return {
+        'receipt_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+        'installed_exe_sha256': sha,
+        'axx_version': receipt.get('axx_version'),
+        'missions': [{k: m.get(k) for k in ('act', 'space_id', 'mission_id', 'final_status', 'db_status')} for m in missions],
+        'overlap_ms': receipt.get('overlap_ms'),
+        'common_overlap_ms': receipt.get('common_overlap_ms'),
+        'observed_overlap_sec': receipt.get('observed_overlap_sec'),
+        'elapsed_sec': receipt.get('elapsed_sec'),
+        'foreground_window': fg,
     }
 
 
@@ -470,6 +506,7 @@ def main():
     parser.add_argument('--installed-drag-receipt', type=Path)
     parser.add_argument('--installed-recovery-receipt', type=Path)
     parser.add_argument('--installed-portal-receipt', type=Path)
+    parser.add_argument('--installed-concurrency-receipt', type=Path)
     parser.add_argument('--recording-receipt', type=Path)
     parser.add_argument('--performance-receipt', type=Path)
     parser.add_argument('--companion-receipt', type=Path)
@@ -508,6 +545,10 @@ def main():
         args.installed_portal_receipt,
         installed_probe['installed_exe_sha256'] if installed_probe else None)
         if args.installed_portal_receipt else None)
+    installed_concurrency = (verify_installed_concurrency_probe(
+        args.installed_concurrency_receipt,
+        installed_probe['installed_exe_sha256'] if installed_probe else None)
+        if args.installed_concurrency_receipt else None)
     recording = (verify_recording_receipt(
         args.recording_receipt,
         installed_probe['installed_exe_sha256'] if installed_probe else None)
@@ -623,6 +664,28 @@ def main():
                      f"tras reinicio la misma misión {installed_recovery.get('mission_id')} queda UNCERTAIN, sin re-ejecución "
                      'automática y sin finished_at; estado conservado en API y SQLite')
 
+        if installed_portal and n == 5:
+            status = 'PASS'
+            scope = ('Binario instalado: Smart Intake desde el portal WebView2 con el archivo soltado; preview visible, '
+                     'recurso registrado en backend con SHA-256 coincidente y original preservado; base probe verifica '
+                     'intake/preparación aislada con exclusión .env y handoff')
+        if installed_concurrency:
+            if n == 11:
+                status = 'PASS'
+                scope = ('Binario instalado en perfil aislado: 3 misiones Spaces concurrentes (FORGE/PRISM/SCOUT) '
+                         f"completadas en segundo plano mientras otra app mantuvo el primer plano (HWND "
+                         f"{(installed_concurrency.get('foreground_window') or {}).get('before')}); sin inyección de foco")
+            elif n == 12:
+                status = 'PASS'
+                scope = (f"Binario instalado: 3 misiones reales concurrentes completadas; solapamiento "
+                         f"{installed_concurrency.get('overlap_ms')} ms (común {installed_concurrency.get('common_overlap_ms')} ms, "
+                         f"observado {installed_concurrency.get('observed_overlap_sec')} s)")
+            elif n == 13:
+                status = 'PASS'
+                scope = ('Binario instalado: la ventana de otra app permaneció en primer plano antes, durante y después de '
+                         f"3 misiones concurrentes (HWND {(installed_concurrency.get('foreground_window') or {}).get('before')}); "
+                         'sin robo de foco')
+
         if installed_portal:
             if n == 6:
                 status = 'PARTIAL'
@@ -735,6 +798,7 @@ def main():
               'installed_drag_probe': installed_drag,
               'installed_recovery_probe': installed_recovery,
               'installed_portal_probe': installed_portal,
+              'installed_concurrency_probe': installed_concurrency,
               'recording_verification': recording,
               'installed_missions_probe': installed_missions,
               'ax_connect_probe': ax_connect_probe,
@@ -747,7 +811,7 @@ def main():
                             'measurement_scope': 'Evaluator elapsed time, not application performance'},
               'limitations': [
                   'Los recibos cloud se verifican como artefactos históricos de runtime y hashes actuales; el evaluador no ejecuta inferencia nueva.',
-                  'El probe instalado v2 cubre API Spaces y workspaces en perfil aislado; el probe de misiones cubre cancelación real y configuración global con Ollama Cloud; el probe de viewer cubre Browser Space, preview JPEG, frame de viewer y takeover humano exclusivo; el probe de portal WebView2 cubre Spaces · Galería, despacho de misión natural y guard de VirtualCursorOverlay; el probe de arrastre cubre Explorer→Notch real con eventos de drop y Smart Shelf; el probe de recuperación cubre kill real de misión RUNNING y estado UNCERTAIN tras reinicio. Delegación de escritorio con aprobación de pasos en la UI y overlay visual de cursores conectado a eventos siguen sin verificar. La grabación verificada corresponde a la aceptación instalada de OMEGA V sobre la build previa 0.33.0, no a una grabación exclusiva de Spaces.',
+                  'El probe instalado v2 cubre API Spaces y workspaces en perfil aislado; el probe de misiones cubre cancelación real y configuración global con Ollama Cloud; el probe de viewer cubre Browser Space, preview JPEG, frame de viewer y takeover humano exclusivo; el probe de portal WebView2 cubre Spaces · Galería, Smart Intake con preview, despacho de misión natural y guard de VirtualCursorOverlay; el probe de arrastre cubre Explorer→Notch real; el probe de recuperación cubre kill real y estado UNCERTAIN; el probe de concurrencia cubre 3 misiones reales solapadas con foco preservado. Delegación de escritorio con aprobación de pasos en la UI y overlay visual de cursores conectado a eventos siguen sin verificar. La grabación verificada corresponde a la aceptación instalada de OMEGA V sobre la build previa 0.33.0, no a una grabación exclusiva de Spaces.',
                   'El recibo de visión Ollama en escritorio WSL no se regeneró en esta ejecución; los recibos nativos WSL X11 y de misión determinista sí coinciden con la fuente actual.' if 'desktop_cloud' not in native_evidence else 'Desktop cloud vision receipt verificado sobre la fuente actual.',
                   'Remote físico y Android físico permanecen BLOCKED sin host/dispositivo autorizado; el recibo SSH loopback no acredita una computadora remota independiente.',
                   'AX Connect conserva la reserva del 30 %: la ventana semanal agotada bloquea la inferencia real en Spaces sin saltar la reserva.']}
