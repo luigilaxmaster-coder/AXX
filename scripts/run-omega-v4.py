@@ -474,6 +474,37 @@ def verify_installed_team_probe(path: Path, expected_sha: str | None):
     }
 
 
+def verify_cua_real_app_probe(path: Path):
+    """Validate pinned Cua driver control of a real third-party Windows app (Calculator)."""
+    import runpy
+    receipt = json.loads(path.read_text(encoding='utf-8'))
+    pins = runpy.run_path(str(ROOT / 'scripts/setup-spaces-cua.py'))
+    window = receipt.get('window') or {}
+    reset = receipt.get('reset_result') or {}
+    action = receipt.get('action_result') or {}
+    action_out = action.get('output') or {}
+    reset_out = reset.get('output') or {}
+    if (receipt.get('kind') != 'SPACES_CUA_REAL_APP_PROBE' or receipt.get('result') != 'PASS'
+            or str(receipt.get('driver_sha256', '')).lower() != str(pins['EXE_SHA256']).lower()
+            or receipt.get('driver_version') != pins['VERSION']
+            or window.get('is_system_calculator') is not True
+            or receipt.get('reset_ok') is not True
+            or receipt.get('action_confirmed') is not True
+            or str(reset.get('state')) != 'succeeded' or reset_out.get('verified') is not True
+            or str(action.get('state')) != 'succeeded' or action_out.get('verified') is not True
+            or action_out.get('executed') is not True or action_out.get('status') != 'confirmed'):
+        raise SystemExit(f'Invalid Cua real-app probe receipt: {path}')
+    return {
+        'receipt_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+        'driver_version': receipt.get('driver_version'),
+        'driver_sha256': receipt.get('driver_sha256'),
+        'target_app': receipt.get('target_app'),
+        'window': window,
+        'reset_result': reset,
+        'action_result': action,
+    }
+
+
 def verify_recording_receipt(path: Path, expected_sha: str | None):
     """Validate a real installed-binary recording against ffprobe, manifest and checksums."""
     receipt = json.loads(path.read_text(encoding='utf-8'))
@@ -591,6 +622,7 @@ def main():
     parser.add_argument('--installed-concurrency-receipt', type=Path)
     parser.add_argument('--installed-desktop-ui-receipt', type=Path)
     parser.add_argument('--installed-team-receipt', type=Path)
+    parser.add_argument('--cua-real-app-receipt', type=Path)
     parser.add_argument('--recording-receipt', type=Path)
     parser.add_argument('--performance-receipt', type=Path)
     parser.add_argument('--companion-receipt', type=Path)
@@ -641,6 +673,7 @@ def main():
         args.installed_team_receipt,
         installed_probe['installed_exe_sha256'] if installed_probe else None)
         if args.installed_team_receipt else None)
+    cua_real_app = verify_cua_real_app_probe(args.cua_real_app_receipt) if args.cua_real_app_receipt else None
     recording = (verify_recording_receipt(
         args.recording_receipt,
         installed_probe['installed_exe_sha256'] if installed_probe else None)
@@ -744,6 +777,16 @@ def main():
                     'unauthenticated_rejected', 'invalid_space_id_rejected', 'stale_revision_rejected',
                     'silent_sendinput_fallback_rejected', 'originals_preserved_ok')):
                 status, scope = 'PARTIAL', 'Binario instalado: 401 sin token, ID inválido y revisión obsoleta rechazados, fallback silencioso SendInput prohibido (flag aislada), .env excluido; sandbox del sistema no auditado'
+
+        if cua_real_app and n == 10:
+            status = 'PASS'
+            w = cua_real_app.get('window') or {}
+            scope = ('Cua Driver fijado '
+                     f"({cua_real_app.get('driver_version')}, SHA-256 {str(cua_real_app.get('driver_sha256'))[:12]}…) controlando una "
+                     f"aplicación real de Windows ({cua_real_app.get('target_app')}): ventana {w.get('process_name')} "
+                     f"«{w.get('title')}» (clase {w.get('class_name')}) con clearButton → CalculatorResults=0 y "
+                     'num1Button confirmado en segundo plano con CalculatorResults=«La pantalla muestra 1» '
+                     '(estado succeeded, executed=true, verified=true)')
 
         if installed_drag and n == 4:
             status = 'PASS'
@@ -925,6 +968,7 @@ def main():
               'installed_concurrency_probe': installed_concurrency,
               'installed_desktop_ui_probe': installed_desktop_ui,
               'installed_team_probe': installed_team,
+              'cua_real_app_probe': cua_real_app,
               'recording_verification': recording,
               'installed_missions_probe': installed_missions,
               'ax_connect_probe': ax_connect_probe,
@@ -937,7 +981,7 @@ def main():
                             'measurement_scope': 'Evaluator elapsed time, not application performance'},
               'limitations': [
                   'Los recibos cloud se verifican como artefactos históricos de runtime y hashes actuales; el evaluador no ejecuta inferencia nueva.',
-                  'El probe instalado v2 cubre API Spaces y workspaces en perfil aislado; el probe de misiones cubre cancelación real y configuración global con Ollama Cloud; el probe de viewer cubre Browser Space, preview JPEG, frame de viewer y takeover humano exclusivo; el probe de portal WebView2 cubre Spaces · Galería, Smart Intake con preview, despacho de misión natural y guard de VirtualCursorOverlay; el probe de arrastre cubre Explorer→Notch real; el probe de recuperación cubre kill real y estado UNCERTAIN; el probe de concurrencia cubre 3 misiones reales solapadas con foco preservado; el probe de escritorio UI cubre Desktop Space WSL X11, delegación natural y aprobación explícita de paso en la UI; el probe de Team Spaces cubre creación de equipo en el portal, misión colaborativa ATLAS y visualización de resultados tras relanzar. Overlay visual de cursores conectado a eventos sigue sin verificar. La grabación verificada corresponde a la aceptación instalada de OMEGA V sobre la build previa 0.33.0, no a una grabación exclusiva de Spaces.',
+                  'El probe instalado v2 cubre API Spaces y workspaces en perfil aislado; el probe de misiones cubre cancelación real y configuración global con Ollama Cloud; el probe de viewer cubre Browser Space, preview JPEG, frame de viewer y takeover humano exclusivo; el probe de portal WebView2 cubre Spaces · Galería, Smart Intake con preview, despacho de misión natural y guard de VirtualCursorOverlay; el probe de arrastre cubre Explorer→Notch real; el probe de recuperación cubre kill real y estado UNCERTAIN; el probe de concurrencia cubre 3 misiones reales solapadas con foco preservado; el probe de escritorio UI cubre Desktop Space WSL X11, delegación natural y aprobación explícita de paso en la UI; el probe de Team Spaces cubre creación de equipo en el portal, misión colaborativa ATLAS y visualización de resultados tras relanzar; el probe Cua real-app cubre la app de sistema Calculadora Windows con controles UIA reales en segundo plano. Overlay visual de cursores conectado a eventos sigue sin verificar. La grabación verificada corresponde a la aceptación instalada de OMEGA V sobre la build previa 0.33.0, no a una grabación exclusiva de Spaces.',
                   'El recibo de visión Ollama en escritorio WSL no se regeneró en esta ejecución; los recibos nativos WSL X11 y de misión determinista sí coinciden con la fuente actual.' if 'desktop_cloud' not in native_evidence else 'Desktop cloud vision receipt verificado sobre la fuente actual.',
                   'Remote físico y Android físico permanecen BLOCKED sin host/dispositivo autorizado; el recibo SSH loopback no acredita una computadora remota independiente.',
                   'AX Connect conserva la reserva del 30 %: la ventana semanal agotada bloquea la inferencia real en Spaces sin saltar la reserva.']}
