@@ -219,6 +219,7 @@ class UnifiedPermissionBroker:
                     grants['computer_use'] = computer_use.begin(
                         connect_id, None, None, scope='desktop',
                         image_authorized=True, allow_input=bool(scope['input']),
+                        allowed_applications=applications,
                     )
                 except ValueError as exc:
                     # Do not claim a grant that the existing authority refused.

@@ -21,10 +21,12 @@ class _FakeComputer:
         self.active = {}
         self.ended = []
 
-    def begin(self, conversation_id, window_id=None, pid=None, *, scope='window', image_authorized=False, allow_input=False):
+    def begin(self, conversation_id, window_id=None, pid=None, *, scope='window', image_authorized=False,
+              allow_input=False, allowed_applications=None):
         if image_authorized is not True:
             raise ValueError('Autoriza explícitamente las imágenes')
         self.active[conversation_id] = {'active': True, 'allow_input': bool(allow_input), 'scope': scope,
+                                        'allowed_applications': list(allowed_applications or []),
                                         'expires_in': 900, 'allow_input_requested': allow_input}
         return self.status(conversation_id)
 

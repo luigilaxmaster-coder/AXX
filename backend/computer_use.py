@@ -86,9 +86,34 @@ class ComputerUse:
             if name in ('axx.exe','axx-backend.exe'):continue
             (hidden if not name or name in BLOCKED_PROCESSES else allowed).append(row)
         return allowed,hidden
-    def begin(self,conversation_id,window_id=None,pid=None,*,scope='window',image_authorized=False,allow_input=False):
+    @staticmethod
+    def _allowed_app_tokens(values):
+        if values is None:
+            return []
+        if not isinstance(values,(list,tuple)) or len(values)>40:
+            raise ValueError('La lista de aplicaciones autorizadas no es válida.')
+        tokens=[]
+        for value in values:
+            if not isinstance(value,str) or not 1<=len(value.strip())<=80:
+                raise ValueError('Aplicación autorizada inválida.')
+            tokens.append(value.strip().casefold())
+        return list(dict.fromkeys(tokens))
+
+    def _application_allowed(self,grant,pid=None,title=None,process_name=None):
+        allowed=grant.get('allowed_applications') or []
+        if not allowed:
+            return True
+        name=process_name if isinstance(process_name,str) else ''
+        if not name and pid:
+            try: name=uia.process_name(pid)
+            except Exception: name=''
+        haystack=(str(name or '')+' '+str(title or '')).casefold()
+        return any(token in haystack for token in allowed)
+
+    def begin(self,conversation_id,window_id=None,pid=None,*,scope='window',image_authorized=False,allow_input=False,allowed_applications=None):
         from .chat_store import ident
         ident(conversation_id)
+        allowed_applications=self._allowed_app_tokens(allowed_applications)
         if image_authorized is not True or type(allow_input) is not bool:
             raise ValueError('Autoriza explícitamente las imágenes y elige si permites entrada de Windows.')
         if scope not in ('window','desktop'):raise ValueError('Elige escritorio completo o una ventana.')
@@ -100,6 +125,8 @@ class ComputerUse:
                 raise ValueError('Esta superficie no admite computer use; usa los comandos explícitos de Axx.')
             matches=[row for row in uia.list_windows(include_untitled=True,include_titles=False) if row['window_id']==window_id and row['pid']==pid]
             if len(matches)!=1:raise ValueError('La ventana seleccionada ya no está disponible.')
+            if allowed_applications and not self._application_allowed({'allowed_applications':allowed_applications},pid=pid,title=matches[0].get('title')):
+                raise ValueError('La ventana está fuera de las aplicaciones autorizadas.')
         birth=uia.process_started(pid) if pid else None
         title=uia.read_window_title(window_id,pid,birth) if scope=='window' else 'Escritorio completo'
         for operation in self.commands.operations() if allow_input else ():
@@ -113,7 +140,7 @@ class ComputerUse:
                 'scope':scope,'window_id':window_id,'pid':pid,'title':title,
                 'birth':birth,'target_title':None,'phase':'ready','work':threading.Lock(),
                 'cancelled':threading.Event(),'deadline':time.monotonic()+900,'actions':0,'shot':None,'blocked':None,'last_error':None,
-                'allow_input':allow_input,'_observation_ids':set()}
+                'allow_input':allow_input,'allowed_applications':allowed_applications,'_observation_ids':set()}
             if allow_input:self._input_grants.add(self.grants[conversation_id]['id'])
         return self.status(conversation_id)
     def end(self,conversation_id):
@@ -133,6 +160,7 @@ class ComputerUse:
             if grant.get('shot') and not 0<=time.monotonic()-grant['shot']['at']<=60:self._clear_observations(grant)
             return {'active':True,'expires_in':max(0,int(grant['deadline']-time.monotonic())),
                 'allow_input':self._allows_input(grant),
+                'allowed_applications': list(grant.get('allowed_applications') or []),
                 **{k:grant[k] for k in ('id','scope','window_id','pid','title','target_title','phase','actions','blocked','last_error')}}
     def _grant(self,conversation_id,*,target=True):
         grant=self.grants.get(conversation_id)
@@ -154,12 +182,13 @@ class ComputerUse:
             return
         if ('window_id' in args)!=('pid' in args):raise ValueError('Indica ventana y proceso observados juntos.')
         rows,_=self._windows()
+        rows=[r for r in rows if self._application_allowed(grant,pid=r['pid'],title=r.get('title'))]
         if 'window_id' in args:
             rows=[r for r in rows if r['window_id']==args['window_id'] and r['pid']==args['pid']]
-            if len(rows)!=1:raise ValueError('La aplicación elegida ya no está disponible o está protegida.')
+            if len(rows)!=1:raise ValueError('La aplicación elegida ya no está disponible, está protegida o fuera del alcance autorizado.')
             row=rows[0]
         else:
-            if not rows:raise ValueError('No hay aplicaciones disponibles. Abre una aplicación normal de Windows.')
+            if not rows:raise ValueError('No hay aplicaciones autorizadas disponibles. Abre una aplicación permitida o amplía el alcance.')
             row=next((r for r in rows if r.get('foreground')),None) or next((r for r in rows if r['window_id']==grant['window_id'] and r['pid']==grant['pid']),rows[0])
         grant.update(window_id=row['window_id'],pid=row['pid'],birth=uia.process_started(row['pid']),target_title=row['title'] or row.get('class_name') or 'Aplicación')
     def admit(self,name,arguments,run):
@@ -211,6 +240,8 @@ class ComputerUse:
         try:
             if event.is_set():raise ValueError('Observación cancelada antes de la captura.')
             allowed,hidden=self._windows() if grant['scope']=='desktop' else ([],[])
+            if grant.get('allowed_applications'):
+                allowed=[w for w in allowed if self._application_allowed(grant,pid=w.get('pid'),title=w.get('title'))]
             shot,output=vision.observe(grant,event,overview=overview,hidden=hidden,
                 on_observation=lambda observed:self._own_observation(grant,observed))
             if grant['scope']=='desktop':output['windows']=[{k:w.get(k) for k in ('window_id','pid','title','class_name','foreground')} for w in allowed]
@@ -253,15 +284,18 @@ class ComputerUseTool:
                 grant['phase']='observing';service._target(grant,entry['arguments'])
                 with service.lock:
                     if service._grant(grant['conversation_id']) is not grant or event.is_set():raise ValueError('La autorización ya no permite observar.')
+                overview=grant['scope']=='desktop' and 'window_id' not in entry['arguments']
+                if overview and grant.get('allowed_applications'):
+                    raise ValueError('El alcance autorizado limita aplicaciones: indica window_id y pid de una ventana permitida.')
                 if service._allows_input(grant):
                     owner=getattr(runtime,'input_control',None)
                     if owner is None:raise ValueError('El dueño de entrada de Windows no está disponible.')
                     with owner.automation(event) as control:
                         service._require_input(grant,control)
                         uia.focus_window(grant['window_id'],grant['pid'],control=control)
-                        shot,output=service._observe(grant,control,overview=grant['scope']=='desktop' and 'window_id' not in entry['arguments'])
+                        shot,output=service._observe(grant,control,overview=overview)
                 else:
-                    shot,output=service._observe(grant,event,overview=grant['scope']=='desktop' and 'window_id' not in entry['arguments'])
+                    shot,output=service._observe(grant,event,overview=overview)
                 with service.lock:
                     if service._grant(grant['conversation_id']) is not grant or event.is_set():
                         service._clear_observations(grant)

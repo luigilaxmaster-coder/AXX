@@ -356,7 +356,10 @@ def intelligence_ranking(config: Dict[str, Any], capabilities: Optional[Dict[str
     seen_names: set[str] = set()
     now = int(time.time())
     for provider in providers:
-        if provider.get('candidate_only') is True:
+        if provider.get('candidate_only') is True or provider.get('kind') == 'freellmapi':
+            # Internal keyless gateway candidates are not user-facing models;
+            # keeping them out avoids recommending anonymous proxy routes as
+            # "best" for a responsibility.
             continue
         name, model = str(provider.get('name') or ''), str(provider.get('model') or '')
         if not name or not model:

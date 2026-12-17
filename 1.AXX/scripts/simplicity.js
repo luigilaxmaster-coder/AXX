@@ -357,7 +357,7 @@
           </dl>
           <div class="sp-actions">
             <button type="button" class="sp-btn sp-primary" id="sp-authorize"${state.busy ? ' disabled' : ''}>Aceptar y activar ${esc(mode.label.toLowerCase())}</button>
-            ${perms.stop_available || perms.active ? '<button type="button" class="sp-btn sp-danger" id="sp-revoke">Detener ahora</button>' : ''}
+            ${perms.stop_available || perms.active ? '<button type="button" class="sp-btn sp-danger" data-sp-action="revoke">Detener ahora</button>' : ''}
           </div>
         </div>`;
     }
@@ -403,7 +403,7 @@
             <p>${esc(caps || 'Conversación y generación de contenido')}${perms.expires_in ? ' · quedan ' + Math.ceil(perms.expires_in / 60) + ' min' : ''}${pending ? ' · intención pendiente: ' + esc(pending.command_id || pending.text || 'comando') : ''}</p>
           </div>
           <div class="sp-actions">
-            ${perms.stop_available || perms.active ? '<button type="button" class="sp-btn sp-danger" id="sp-revoke">Detener ahora</button>' : ''}
+            ${perms.stop_available || perms.active ? '<button type="button" class="sp-btn sp-danger" data-sp-action="revoke">Detener ahora</button>' : ''}
             <button type="button" class="sp-btn" data-sp-action="open-chat">Abrir chat</button>
           </div>
         </div>`;
@@ -519,7 +519,7 @@
         finally { state.busy = false; render(); }
         return;
       }
-      if (target.id === 'sp-revoke') {
+      if (target.dataset.spAction === 'revoke') {
         if (state.busy) return;
         state.busy = true;
         try {
