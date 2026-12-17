@@ -600,7 +600,7 @@ def main():
                 'receipt_window': observed, 'independent_window': opened,
                 'independent_new_window': independent_creation,
             }
-            check('?' + verb_open + '? opens/activates a real foreground window verified independently',
+            check('«' + verb_open + '» opens/activates a real foreground window verified independently',
                   bool(opened) and opened.get('foreground') is True
                   and receipt.get('state') == 'succeeded'
                   and receipt.get('command_id') == 'axx.desktop.open_app',
@@ -611,7 +611,7 @@ def main():
                 gone = wait_gone(opened['window_id'], timeout=12)
                 REPORT['scenarios']['cierra_' + label] = {'content': content, 'receipt_state': receipt.get('state'),
                                                           'window_gone': gone}
-                check('?Cierra ' + label + ' normalmente? closed the window normally',
+                check('«Cierra ' + label + ' normalmente» closed the window normally',
                       gone and receipt.get('state') == 'succeeded',
                       REPORT['scenarios']['cierra_' + label])
 

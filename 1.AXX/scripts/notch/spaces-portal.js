@@ -230,10 +230,10 @@
         card.dataset.spaceId = s.space_id; card.dataset.type = s.space_type || 'LIGHT';
         const cardFace = portrait(s.owner_act_id); if (cardFace) card.append(cardFace); else card.append(el('span', String(s.owner_act_id || 'A').slice(0, 1), 'axx-space-initial'));
         const activityStamp = s.last_activity ? new Date(s.last_activity).toLocaleDateString() : 'sin actividad';
-        const footer = `${(s.active_missions || []).length || 0} misi?n(es) ? ${activityStamp}`;
-        card.title = `${s.owner_act_id || '?'} ? ${footer}`;
+        const footer = `${(s.active_missions || []).length || 0} misión(es) · ${activityStamp}`;
+        card.title = `${s.owner_act_id || '—'} · ${footer}`;
         card.append(el('strong', s.display_name || s.owner_act_id || 'Space'),
-          el('span', (TYPE_LABELS[s.space_type] || s.space_type || 'Espacio') + ' ? ' + (STATE_LABELS[s.lifecycle_state] || s.lifecycle_state || '?'), 'notch-muted'),
+          el('span', (TYPE_LABELS[s.space_type] || s.space_type || 'Espacio') + ' · ' + (STATE_LABELS[s.lifecycle_state] || s.lifecycle_state || '—'), 'notch-muted'),
           el('small', footer, 'notch-muted'));
         card.addEventListener('click', () => {
           selected = s.space_id; detail = null; previewSpace = previewImage = ''; shareBrowser = false;

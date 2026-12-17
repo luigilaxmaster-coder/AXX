@@ -101,7 +101,7 @@ def validate_inputs(kind, inputs):
             raise ValueError('Indica la ventana observada y su proceso.')
         _validate_window_ref(inputs['window_id'], inputs['pid'])
         if kind == 'read_window' and (not isinstance(inputs['expected_title'], str) or not 1 <= len(inputs['expected_title']) <= 2048):
-            raise ValueError('Indica el t?tulo observado de la ventana.')
+            raise ValueError('Indica el título observado de la ventana.')
         if 'expected_process_started' in inputs and (not isinstance(inputs['expected_process_started'], str)
                 or not inputs['expected_process_started'].strip() or len(inputs['expected_process_started']) > 80):
             raise ValueError('Indica la instancia observada del proceso.')

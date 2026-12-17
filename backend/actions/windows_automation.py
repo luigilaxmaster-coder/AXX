@@ -440,9 +440,9 @@ def focus_window(window_id, expected_pid, control=None, expected_process_started
     pid = wintypes.DWORD()
     user.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     if not user.IsWindow(hwnd) or pid.value != expected_pid:
-        raise ValueError('La ventana observada ya no existe o cambi? de proceso.')
+        raise ValueError('La ventana observada ya no existe o cambió de proceso.')
     if expected_process_started is not None and process_started(expected_pid) != expected_process_started:
-        raise ValueError('La instancia del proceso cambi? antes de enfocar la ventana.')
+        raise ValueError('La instancia del proceso cambió antes de enfocar la ventana.')
     if control is None:
         if not user.SetForegroundWindow(hwnd):
             raise ValueError('Windows no concedió el foco; se requiere el dueño de entrada de Axx.')

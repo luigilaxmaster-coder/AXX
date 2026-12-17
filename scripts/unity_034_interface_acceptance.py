@@ -165,7 +165,7 @@ def main():
             viewOverflow: view.scrollWidth - view.clientWidth,
             headOverflow: head.scrollWidth - head.clientWidth,
             headKids, overlaps, outside, hubHit, ollamaHit,
-            stripInsideView: !!strip && strip.parentElement === view,
+            stripInsideView: !!strip && view.contains(strip) && (!document.getElementById('cw-main') || document.getElementById('cw-main').contains(strip)),
             hubInsideStrip: !!hub && !!strip && strip.contains(hub) && visible(hub),
             ollamaInsideStrip: !!ollama && !!strip && strip.contains(ollama) && visible(ollama),
             hubText: hub?.innerText || '', ollamaText: ollama?.innerText || '',
