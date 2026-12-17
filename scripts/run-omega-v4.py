@@ -266,6 +266,70 @@ def verify_installed_viewer_probe(path: Path, expected_sha: str | None):
     }
 
 
+def verify_installed_portal_probe(path: Path, expected_sha: str | None):
+    """Validate installed WebView2 Spaces portal gallery, natural mission dispatch and cursor guard."""
+    receipt = json.loads(path.read_text(encoding='utf-8'))
+    sha = str(receipt.get('installed_exe_sha256', '')).lower()
+    gallery = receipt.get('gallery') or {}
+    delegation = receipt.get('natural_delegation') or {}
+    cursor = receipt.get('virtual_cursor_guard') or {}
+    provider = receipt.get('provider_config') or {}
+    if (receipt.get('kind') != 'SPACES_INSTALLED_PORTAL_PROBE' or receipt.get('result') != 'PASS'
+            or receipt.get('data_scope') != 'isolated-temp-profile'
+            or (expected_sha and sha != expected_sha.lower())
+            or provider.get('secret_recorded') is not False
+            or receipt.get('renderer_ready') is not True
+            or receipt.get('gallery_ok') is not True
+            or receipt.get('virtual_cursor_guard_ok') is not True
+            or receipt.get('natural_delegation_dispatched') is not True):
+        raise SystemExit(f'Invalid installed portal probe receipt: {path}')
+    if not (int(gallery.get('option_count') or 0) >= 12
+            and int(gallery.get('distinct_space_ids') or 0) >= 12
+            and gallery.get('has_forge') is True
+            and delegation.get('api_mission_found') is True
+            and delegation.get('mission_id') and delegation.get('portal_status_text')):
+        raise SystemExit(f'Installed portal probe evidence is incomplete: {path}')
+    if not (cursor.get('available') is True and cursor.get('rejectedUncorrelated') is True
+            and cursor.get('rejectedDecorative') is True and cursor.get('acceptedCorrelated') is True):
+        raise SystemExit(f'Installed portal cursor guard evidence is incomplete: {path}')
+    return {
+        'receipt_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+        'installed_exe_sha256': sha,
+        'axx_version': receipt.get('axx_version'),
+        'gallery': gallery,
+        'natural_delegation': delegation,
+        'virtual_cursor_guard': cursor,
+    }
+
+
+def verify_recording_receipt(path: Path, expected_sha: str | None):
+    """Validate a real installed-binary recording against ffprobe, manifest and checksums."""
+    receipt = json.loads(path.read_text(encoding='utf-8'))
+    checks = receipt.get('checks') or {}
+    executable = receipt.get('manifest_executable') or {}
+    if (receipt.get('kind') != 'INSTALLED_RECORDING_VERIFICATION' or receipt.get('result') != 'PASS'
+            or not checks or any(v is not True for v in checks.values())
+            or (expected_sha and str(executable.get('sha256', '')).lower() != expected_sha.lower())
+            or receipt.get('codec') != 'h264' or receipt.get('width') != 1920 or receipt.get('height') != 1080
+            or int(receipt.get('frames') or 0) <= 0 or float(receipt.get('duration_sec') or 0) <= 0
+            or not isinstance(receipt.get('recording_sha256'), str) or len(receipt['recording_sha256']) != 64):
+        raise SystemExit(f'Invalid recording verification receipt: {path}')
+    return {
+        'receipt_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+        'recording_sha256': receipt.get('recording_sha256'),
+        'bytes': receipt.get('bytes'),
+        'duration_sec': receipt.get('duration_sec'),
+        'frames': receipt.get('frames'),
+        'codec': receipt.get('codec'),
+        'width': receipt.get('width'),
+        'height': receipt.get('height'),
+        'manifest_source_commit': receipt.get('manifest_source_commit'),
+        'manifest_version': receipt.get('manifest_version'),
+        'manifest_executable': executable,
+        'scope': receipt.get('scope'),
+    }
+
+
 def verify_installed_missions_probe(path: Path, expected_sha: str | None):
     """Validate real Ollama Cloud missions run by the installed Spaces engine in an isolated profile."""
     receipt = json.loads(path.read_text(encoding='utf-8'))
@@ -344,6 +408,8 @@ def main():
     parser.add_argument('--ax-connect-receipt', type=Path)
     parser.add_argument('--installed-missions-receipt', type=Path)
     parser.add_argument('--installed-viewer-receipt', type=Path)
+    parser.add_argument('--installed-portal-receipt', type=Path)
+    parser.add_argument('--recording-receipt', type=Path)
     parser.add_argument('--performance-receipt', type=Path)
     parser.add_argument('--companion-receipt', type=Path)
     parser.add_argument('--cloud-evidence', nargs=2, action='append', default=[], metavar=('RECEIPT','VERIFICATION'))
@@ -369,6 +435,14 @@ def main():
         args.installed_viewer_receipt,
         installed_probe['installed_exe_sha256'] if installed_probe else None)
         if args.installed_viewer_receipt else None)
+    installed_portal = (verify_installed_portal_probe(
+        args.installed_portal_receipt,
+        installed_probe['installed_exe_sha256'] if installed_probe else None)
+        if args.installed_portal_receipt else None)
+    recording = (verify_recording_receipt(
+        args.recording_receipt,
+        installed_probe['installed_exe_sha256'] if installed_probe else None)
+        if args.recording_receipt else None)
     ax_connect_probe = verify_ax_connect_probe(args.ax_connect_receipt) if args.ax_connect_receipt else None
     performance = (verify_performance_receipt(args.performance_receipt,
                     installed_probe['installed_exe_sha256'] if installed_probe else None)
@@ -469,6 +543,30 @@ def main():
                     'silent_sendinput_fallback_rejected', 'originals_preserved_ok')):
                 status, scope = 'PARTIAL', 'Binario instalado: 401 sin token, ID inválido y revisión obsoleta rechazados, fallback silencioso SendInput prohibido (flag aislada), .env excluido; sandbox del sistema no auditado'
 
+        if installed_portal:
+            if n == 6:
+                status = 'PARTIAL'
+                scope = ('Binario instalado WebView2: el portal despacha una misión por instrucción natural a FORGE '
+                         f"({installed_portal['natural_delegation'].get('portal_status_text')}) y la API la registra "
+                         f"{(installed_portal['natural_delegation'].get('api_run_status') or 'desconocido')}; "
+                         'delegación de escritorio con aprobación de pasos no verificada en UI instalada')
+            elif n == 7:
+                status = 'PASS'
+                scope = (f"Binario instalado WebView2: portal de producción Spaces · Galería muestra "
+                         f"{installed_portal['gallery'].get('option_count')} Spaces con "
+                         f"{installed_portal['gallery'].get('distinct_space_ids')} IDs distintos y FORGE presente")
+            elif n == 14:
+                status = 'PARTIAL'
+                scope = ('Binario instalado: VirtualCursorOverlay rechaza frames sin evento real y decorativos, y acepta '
+                         f"tool.dispatched; {installed_portal['virtual_cursor_guard'].get('overlayNodes', 0)} nodos de "
+                         'overlay visual conectados en Spaces')
+        if recording and n == 34:
+            status = 'PASS'
+            scope = (f"Grabación real del binario instalado verificada: MP4 H.264 1920x1080, "
+                     f"{recording.get('duration_sec')} s, {recording.get('frames')} frames, SHA-256 "
+                     f"{str(recording.get('recording_sha256'))[:16]}… coincide con checksums de OMEGA V; "
+                     'no es una grabación exclusiva de Spaces')
+
         if installed_viewer:
             if n == 8:
                 status = 'PASS'
@@ -552,6 +650,8 @@ def main():
               'native_evidence':native_evidence,
               'installed_runtime_probe': installed_probe,
               'installed_viewer_probe': installed_viewer,
+              'installed_portal_probe': installed_portal,
+              'recording_verification': recording,
               'installed_missions_probe': installed_missions,
               'ax_connect_probe': ax_connect_probe,
               'installed_performance': performance,
@@ -563,7 +663,7 @@ def main():
                             'measurement_scope': 'Evaluator elapsed time, not application performance'},
               'limitations': [
                   'Los recibos cloud se verifican como artefactos históricos de runtime y hashes actuales; el evaluador no ejecuta inferencia nueva.',
-                  'El probe instalado v2 cubre API Spaces y workspaces en perfil aislado (reinicio real, leases/fencing con flag temporal restaurada); el probe de misiones instalado cubre cancelación real y configuración global con Ollama Cloud; el probe de viewer cubre Browser Space, preview JPEG, frame de viewer y takeover humano exclusivo con bloqueo del agente. Arrastre nativo UI, overlay de cursores, delegación natural/gallery y recuperación de misión en curso siguen sin verificar.',
+                  'El probe instalado v2 cubre API Spaces y workspaces en perfil aislado; el probe de misiones instalado cubre cancelación real y configuración global con Ollama Cloud; el probe de viewer cubre Browser Space, preview JPEG, frame de viewer y takeover humano exclusivo con bloqueo del agente; el probe de portal instalado WebView2 cubre Spaces · Galería (12 Spaces), despacho de misión por instrucción natural y el guard de VirtualCursorOverlay. Arrastre nativo UI, delegación de escritorio con aprobación de pasos en la UI, overlay visual de cursores conectado a eventos y recuperación de misión en curso siguen sin verificar. La grabación verificada corresponde a la aceptación instalada de OMEGA V, no a una grabación exclusiva de Spaces.',
                   'El recibo de visión Ollama en escritorio WSL no se regeneró en esta ejecución; los recibos nativos WSL X11 y de misión determinista sí coinciden con la fuente actual.' if 'desktop_cloud' not in native_evidence else 'Desktop cloud vision receipt verificado sobre la fuente actual.',
                   'Remote físico y Android físico permanecen BLOCKED sin host/dispositivo autorizado; el recibo SSH loopback no acredita una computadora remota independiente.',
                   'AX Connect conserva la reserva del 30 %: la ventana semanal agotada bloquea la inferencia real en Spaces sin saltar la reserva.']}
