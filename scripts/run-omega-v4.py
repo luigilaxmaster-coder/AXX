@@ -229,6 +229,43 @@ def verify_ax_connect_probe(path: Path):
     }
 
 
+def verify_installed_viewer_probe(path: Path, expected_sha: str | None):
+    """Validate Browser Space preview/viewer/human-takeover evidence from the installed binary."""
+    receipt = json.loads(path.read_text(encoding='utf-8'))
+    sha = str(receipt.get('installed_exe_sha256', '')).lower()
+    frame = receipt.get('viewer_frame') or {}
+    if (receipt.get('kind') != 'SPACES_INSTALLED_VIEWER_PROBE' or receipt.get('result') != 'PASS'
+            or receipt.get('data_scope') != 'isolated-temp-profile'
+            or (expected_sha and sha != expected_sha.lower())
+            or receipt.get('space_type') != 'BROWSER'):
+        raise SystemExit(f'Invalid installed viewer probe receipt: {path}')
+    required_true = (
+        'browser_started', 'browser_preview_jpeg', 'viewer_opened', 'viewer_frame_ok',
+        'human_takeover_ok', 'human_returned_ok', 'agent_control_restored', 'viewer_closed',
+        'browser_stopped', 'browser_released',
+    )
+    if any(receipt.get(k) is not True for k in required_true):
+        raise SystemExit(f'Installed viewer probe checks are incomplete: {path}')
+    if not ((receipt.get('agent_navigate_while_human') or {}).get('blocked') is True
+            and (receipt.get('exclusive_takeover') or {}).get('blocked') is True
+            and frame.get('frame_id') == 1 and frame.get('jpeg_magic') is True
+            and int(receipt.get('browser_preview_bytes') or 0) > 100):
+        raise SystemExit(f'Installed viewer probe evidence is incomplete: {path}')
+    foreground = receipt.get('foreground_window') or {}
+    return {
+        'receipt_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+        'installed_exe_sha256': sha,
+        'axx_version': receipt.get('axx_version'),
+        'browser_preview_bytes': receipt.get('browser_preview_bytes'),
+        'viewer_frame': frame,
+        'human_takeover': receipt.get('human_takeover'),
+        'agent_navigate_while_human': receipt.get('agent_navigate_while_human'),
+        'exclusive_takeover': receipt.get('exclusive_takeover'),
+        'human_returned': receipt.get('human_returned'),
+        'foreground_window': foreground,
+    }
+
+
 def verify_installed_missions_probe(path: Path, expected_sha: str | None):
     """Validate real Ollama Cloud missions run by the installed Spaces engine in an isolated profile."""
     receipt = json.loads(path.read_text(encoding='utf-8'))
@@ -306,6 +343,7 @@ def main():
     parser.add_argument('--installed-probe', type=Path)
     parser.add_argument('--ax-connect-receipt', type=Path)
     parser.add_argument('--installed-missions-receipt', type=Path)
+    parser.add_argument('--installed-viewer-receipt', type=Path)
     parser.add_argument('--performance-receipt', type=Path)
     parser.add_argument('--companion-receipt', type=Path)
     parser.add_argument('--cloud-evidence', nargs=2, action='append', default=[], metavar=('RECEIPT','VERIFICATION'))
@@ -327,6 +365,10 @@ def main():
         args.installed_missions_receipt,
         installed_probe['installed_exe_sha256'] if installed_probe else None)
         if args.installed_missions_receipt else None)
+    installed_viewer = (verify_installed_viewer_probe(
+        args.installed_viewer_receipt,
+        installed_probe['installed_exe_sha256'] if installed_probe else None)
+        if args.installed_viewer_receipt else None)
     ax_connect_probe = verify_ax_connect_probe(args.ax_connect_receipt) if args.ax_connect_receipt else None
     performance = (verify_performance_receipt(args.performance_receipt,
                     installed_probe['installed_exe_sha256'] if installed_probe else None)
@@ -427,6 +469,30 @@ def main():
                     'silent_sendinput_fallback_rejected', 'originals_preserved_ok')):
                 status, scope = 'PARTIAL', 'Binario instalado: 401 sin token, ID inválido y revisión obsoleta rechazados, fallback silencioso SendInput prohibido (flag aislada), .env excluido; sandbox del sistema no auditado'
 
+        if installed_viewer:
+            if n == 8:
+                status = 'PASS'
+                scope = (f"Binario instalado en perfil aislado: Browser Space real con Chromium y preview JPEG de "
+                         f"{installed_viewer['browser_preview_bytes']} bytes")
+            elif n == 9:
+                status = 'PASS'
+                scope = ('Binario instalado en perfil aislado: viewer abrió sesión, capturó frame JPEG '
+                         f"(frame_id {installed_viewer['viewer_frame'].get('frame_id')}, "
+                         f"{installed_viewer['viewer_frame'].get('bytes')} bytes) y cerró la sesión")
+            elif n == 23:
+                status = 'PASS'
+                scope = ('Binario instalado en perfil aislado: takeover humano exclusivo con token, navegación del agente '
+                         'bloqueada 403 HUMAN_TAKEOVER_ACTIVE y control devuelto al agente en generación 2')
+            elif n == 11:
+                status = 'PARTIAL'
+                scope = ('Binario instalado: Browser Space headless iniciado con delivery_mode=background sin robar foco; '
+                         'misión en segundo plano con humano activo no verificada')
+            elif n == 13 and (installed_viewer.get('foreground_window') or {}).get('preserved') is True:
+                status = 'PARTIAL'
+                hwnd = (installed_viewer.get('foreground_window') or {}).get('before')
+                scope = (f"Binario instalado: inicio y cierre de Browser Space en segundo plano no cambiaron la ventana "
+                         f"en primer plano (HWND {hwnd}); sin usuario interactuando en primer plano")
+
         if installed_missions:
             if n == 24:
                 status = 'PASS'
@@ -485,6 +551,7 @@ def main():
               'spaces_fixture': spaces, 'browser': browser, 'cua': cua, 'gates': gates,
               'native_evidence':native_evidence,
               'installed_runtime_probe': installed_probe,
+              'installed_viewer_probe': installed_viewer,
               'installed_missions_probe': installed_missions,
               'ax_connect_probe': ax_connect_probe,
               'installed_performance': performance,
@@ -496,7 +563,7 @@ def main():
                             'measurement_scope': 'Evaluator elapsed time, not application performance'},
               'limitations': [
                   'Los recibos cloud se verifican como artefactos históricos de runtime y hashes actuales; el evaluador no ejecuta inferencia nueva.',
-                  'El probe instalado v2 cubre API Spaces y workspaces en perfil aislado (reinicio real, leases/fencing con flag temporal restaurada); el probe de misiones instalado cubre cancelación real y configuración global con Ollama Cloud en perfil aislado; arrastre nativo UI, overlay de cursores, takeover humano y recuperación de misión en curso siguen sin verificar.',
+                  'El probe instalado v2 cubre API Spaces y workspaces en perfil aislado (reinicio real, leases/fencing con flag temporal restaurada); el probe de misiones instalado cubre cancelación real y configuración global con Ollama Cloud; el probe de viewer cubre Browser Space, preview JPEG, frame de viewer y takeover humano exclusivo con bloqueo del agente. Arrastre nativo UI, overlay de cursores, delegación natural/gallery y recuperación de misión en curso siguen sin verificar.',
                   'El recibo de visión Ollama en escritorio WSL no se regeneró en esta ejecución; los recibos nativos WSL X11 y de misión determinista sí coinciden con la fuente actual.' if 'desktop_cloud' not in native_evidence else 'Desktop cloud vision receipt verificado sobre la fuente actual.',
                   'Remote físico y Android físico permanecen BLOCKED sin host/dispositivo autorizado; el recibo SSH loopback no acredita una computadora remota independiente.',
                   'AX Connect conserva la reserva del 30 %: la ventana semanal agotada bloquea la inferencia real en Spaces sin saltar la reserva.']}
