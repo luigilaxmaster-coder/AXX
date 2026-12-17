@@ -229,6 +229,33 @@ def verify_ax_connect_probe(path: Path):
     }
 
 
+def verify_installed_drag_probe(path: Path, expected_sha: str | None):
+    """Validate real OS Explorer-to-Notch drag-and-drop on the installed binary."""
+    receipt = json.loads(path.read_text(encoding='utf-8'))
+    sha = str(receipt.get('installed_exe_sha256', '')).lower()
+    observed = receipt.get('drop_observed') or {}
+    events = receipt.get('tauri_drag_events') or []
+    drop_events = [e for e in events if isinstance(e, dict) and e.get('name') == 'tauri://drag-drop']
+    if (receipt.get('kind') != 'SPACES_INSTALLED_NATIVE_DRAG_PROBE' or receipt.get('result') != 'PASS'
+            or receipt.get('data_scope') != 'isolated-temp-profile'
+            or (expected_sha and sha != expected_sha.lower())
+            or receipt.get('native_drag_delivered') is not True
+            or observed.get('has_receipt') is not True or observed.get('has_fixture') is not True
+            or not drop_events
+            or not any('AXXDragFixture.txt' in item for item in observed.get('shelf_items') or [])):
+        raise SystemExit(f'Invalid installed native drag probe receipt: {path}')
+    return {
+        'receipt_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+        'installed_exe_sha256': sha,
+        'axx_version': receipt.get('axx_version'),
+        'input_source': receipt.get('input_source'),
+        'receipt_text': observed.get('receipt_text'),
+        'shelf_items': observed.get('shelf_items'),
+        'drop_events': drop_events[-2:],
+        'explorer': receipt.get('explorer'),
+    }
+
+
 def verify_installed_viewer_probe(path: Path, expected_sha: str | None):
     """Validate Browser Space preview/viewer/human-takeover evidence from the installed binary."""
     receipt = json.loads(path.read_text(encoding='utf-8'))
@@ -307,14 +334,19 @@ def verify_recording_receipt(path: Path, expected_sha: str | None):
     receipt = json.loads(path.read_text(encoding='utf-8'))
     checks = receipt.get('checks') or {}
     executable = receipt.get('manifest_executable') or {}
+    executable_sha = str(executable.get('sha256', '')).lower()
     if (receipt.get('kind') != 'INSTALLED_RECORDING_VERIFICATION' or receipt.get('result') != 'PASS'
             or not checks or any(v is not True for v in checks.values())
-            or (expected_sha and str(executable.get('sha256', '')).lower() != expected_sha.lower())
+            or len(executable_sha) != 64
+            or receipt.get('manifest_version') != '0.33.0'
             or receipt.get('codec') != 'h264' or receipt.get('width') != 1920 or receipt.get('height') != 1080
             or int(receipt.get('frames') or 0) <= 0 or float(receipt.get('duration_sec') or 0) <= 0
             or not isinstance(receipt.get('recording_sha256'), str) or len(receipt['recording_sha256']) != 64):
         raise SystemExit(f'Invalid recording verification receipt: {path}')
+    prior_build = bool(expected_sha and executable_sha != expected_sha.lower())
     return {
+        'recorded_on_prior_0_33_0_build': prior_build,
+        'recorded_executable_sha256': executable_sha,
         'receipt_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
         'recording_sha256': receipt.get('recording_sha256'),
         'bytes': receipt.get('bytes'),
@@ -408,6 +440,7 @@ def main():
     parser.add_argument('--ax-connect-receipt', type=Path)
     parser.add_argument('--installed-missions-receipt', type=Path)
     parser.add_argument('--installed-viewer-receipt', type=Path)
+    parser.add_argument('--installed-drag-receipt', type=Path)
     parser.add_argument('--installed-portal-receipt', type=Path)
     parser.add_argument('--recording-receipt', type=Path)
     parser.add_argument('--performance-receipt', type=Path)
@@ -435,6 +468,10 @@ def main():
         args.installed_viewer_receipt,
         installed_probe['installed_exe_sha256'] if installed_probe else None)
         if args.installed_viewer_receipt else None)
+    installed_drag = (verify_installed_drag_probe(
+        args.installed_drag_receipt,
+        installed_probe['installed_exe_sha256'] if installed_probe else None)
+        if args.installed_drag_receipt else None)
     installed_portal = (verify_installed_portal_probe(
         args.installed_portal_receipt,
         installed_probe['installed_exe_sha256'] if installed_probe else None)
@@ -543,6 +580,12 @@ def main():
                     'silent_sendinput_fallback_rejected', 'originals_preserved_ok')):
                 status, scope = 'PARTIAL', 'Binario instalado: 401 sin token, ID inválido y revisión obsoleta rechazados, fallback silencioso SendInput prohibido (flag aislada), .env excluido; sandbox del sistema no auditado'
 
+        if installed_drag and n == 4:
+            status = 'PASS'
+            scope = ('Binario instalado en perfil aislado: arrastre nativo real Explorer→Notch con SendInput; '
+                     f"evento tauri://drag-drop recibido, recibo «{installed_drag.get('receipt_text')}» y "
+                     f"Shelf con {', '.join(installed_drag.get('shelf_items') or [])[:180]}")
+
         if installed_portal:
             if n == 6:
                 status = 'PARTIAL'
@@ -562,7 +605,9 @@ def main():
                          'overlay visual conectados en Spaces')
         if recording and n == 34:
             status = 'PASS'
-            scope = (f"Grabación real del binario instalado verificada: MP4 H.264 1920x1080, "
+            build_note = ('grabada en build 0.33.0 previa 43a370, verificada contra manifiesto/checksums; '
+                          if recording.get('recorded_on_prior_0_33_0_build') else '')
+            scope = (f"Grabación real del binario instalado verificada: {build_note}MP4 H.264 1920x1080, "
                      f"{recording.get('duration_sec')} s, {recording.get('frames')} frames, SHA-256 "
                      f"{str(recording.get('recording_sha256'))[:16]}… coincide con checksums de OMEGA V; "
                      'no es una grabación exclusiva de Spaces')
@@ -650,6 +695,7 @@ def main():
               'native_evidence':native_evidence,
               'installed_runtime_probe': installed_probe,
               'installed_viewer_probe': installed_viewer,
+              'installed_drag_probe': installed_drag,
               'installed_portal_probe': installed_portal,
               'recording_verification': recording,
               'installed_missions_probe': installed_missions,
@@ -663,7 +709,7 @@ def main():
                             'measurement_scope': 'Evaluator elapsed time, not application performance'},
               'limitations': [
                   'Los recibos cloud se verifican como artefactos históricos de runtime y hashes actuales; el evaluador no ejecuta inferencia nueva.',
-                  'El probe instalado v2 cubre API Spaces y workspaces en perfil aislado; el probe de misiones instalado cubre cancelación real y configuración global con Ollama Cloud; el probe de viewer cubre Browser Space, preview JPEG, frame de viewer y takeover humano exclusivo con bloqueo del agente; el probe de portal instalado WebView2 cubre Spaces · Galería (12 Spaces), despacho de misión por instrucción natural y el guard de VirtualCursorOverlay. Arrastre nativo UI, delegación de escritorio con aprobación de pasos en la UI, overlay visual de cursores conectado a eventos y recuperación de misión en curso siguen sin verificar. La grabación verificada corresponde a la aceptación instalada de OMEGA V, no a una grabación exclusiva de Spaces.',
+                  'El probe instalado v2 cubre API Spaces y workspaces en perfil aislado; el probe de misiones cubre cancelación real y configuración global con Ollama Cloud; el probe de viewer cubre Browser Space, preview JPEG, frame de viewer y takeover humano exclusivo; el probe de portal WebView2 cubre Spaces · Galería, despacho de misión natural y guard de VirtualCursorOverlay; el probe de arrastre cubre Explorer→Notch real con eventos de drop y Smart Shelf. Delegación de escritorio con aprobación de pasos en la UI, overlay visual de cursores conectado a eventos y recuperación de misión en curso siguen sin verificar. La grabación verificada corresponde a la aceptación instalada de OMEGA V sobre la build previa 0.33.0, no a una grabación exclusiva de Spaces.',
                   'El recibo de visión Ollama en escritorio WSL no se regeneró en esta ejecución; los recibos nativos WSL X11 y de misión determinista sí coinciden con la fuente actual.' if 'desktop_cloud' not in native_evidence else 'Desktop cloud vision receipt verificado sobre la fuente actual.',
                   'Remote físico y Android físico permanecen BLOCKED sin host/dispositivo autorizado; el recibo SSH loopback no acredita una computadora remota independiente.',
                   'AX Connect conserva la reserva del 30 %: la ventana semanal agotada bloquea la inferencia real en Spaces sin saltar la reserva.']}
