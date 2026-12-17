@@ -22,6 +22,8 @@ BLOCKED_PROCESSES = frozenset({
 })
 SELF_PROCESSES = frozenset({'axx.exe', 'axx-backend.exe'})
 SYSTEM_CLASSES = frozenset({'Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTrayWnd'})
+HELPER_TITLES = frozenset({'popuphost'})
+HELPER_CLASS_HINTS = ('popupwindowsitebridge', 'desktopchildsitebridge')
 STOPWORDS = frozenset({
     'abre', 'abrir', 'abreme', 'cierra', 'cerrar', 'cierrame', 'cierra', 'minimiza', 'maximiza',
     'restaura', 'mueve', 'mover', 'pon', 'ponme', 'quita', 'baja', 'sube', 'busca', 'buscar',
@@ -111,6 +113,14 @@ def tokens(value: Any) -> list[str]:
     return [t for t in re.findall(r'[a-z0-9_.-]+', plain(value)) if t]
 
 
+def is_helper_window(title: Any, class_name: Any) -> bool:
+    """Ignore framework popup/site-bridge windows (e.g. WinUI PopupHost)."""
+    title_norm = str(title or '').strip().casefold()
+    class_norm = str(class_name or '').casefold()
+    return (title_norm in HELPER_TITLES
+            or any(hint in class_norm for hint in HELPER_CLASS_HINTS))
+
+
 def _process_info(pid: int) -> dict[str, Any]:
     try:
         import psutil
@@ -152,7 +162,8 @@ def enrich(row: dict[str, Any], *, geometry: bool = False) -> dict[str, Any]:
         'process_name': info.get('process_name') or '', 'executable': info.get('executable') or '',
         'process_started': info.get('process_started'),
         'is_self': process_name in SELF_PROCESSES,
-        'blocked': process_name in BLOCKED_PROCESSES or class_name in SYSTEM_CLASSES,
+        'blocked': (process_name in BLOCKED_PROCESSES or class_name in SYSTEM_CLASSES
+                    or is_helper_window(title, class_name)),
         'app_key': _ALIAS_FOR_PROCESS.get(process_name, ''),
     }
     if geometry:
@@ -300,7 +311,8 @@ def resolve_window(query: str = '', *, conversation_id: str | None = None,
             proc = str(info.get('process_name') or '').casefold()
         class_name = str(w.get('class_name') or '')
         w['is_self'] = proc in SELF_PROCESSES
-        w['blocked'] = proc in BLOCKED_PROCESSES or class_name in SYSTEM_CLASSES
+        w['blocked'] = (proc in BLOCKED_PROCESSES or class_name in SYSTEM_CLASSES
+                        or is_helper_window(w.get('title'), class_name))
         if not w.get('app_key'):
             w['app_key'] = _ALIAS_FOR_PROCESS.get(proc, '')
     usable = [w for w in candidates if not w.get('blocked') and not w.get('is_self')

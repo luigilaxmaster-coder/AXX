@@ -279,6 +279,10 @@ class AutoWindowTests(unittest.TestCase):
             {'window_id': 40, 'pid': 41, 'title': 'PowerShell', 'class_name': 'ConsoleWindowClass',
              'foreground': False, 'process_name': 'powershell.exe', 'executable': 'C:\\Windows\\powershell.exe',
              'process_started': 4.0},
+            {'window_id': 50, 'pid': 31, 'title': 'PopupHost',
+             'class_name': 'Microsoft.UI.Content.PopupWindowSiteBridge',
+             'foreground': False, 'process_name': 'chrome.exe', 'executable': 'C:\\Chrome\\chrome.exe',
+             'process_started': 3.0},
         ]
 
     def test_auto_window_never_selects_axx_or_protected_processes_and_asks_on_real_ambiguity(self):
@@ -293,6 +297,7 @@ class AutoWindowTests(unittest.TestCase):
         self.assertEqual(specific['status'], 'FOUND')
         self.assertEqual(specific['window']['process_name'], 'chrome.exe')
         self.assertIn('Factura', specific['window']['title'])
+        self.assertNotEqual(specific['window']['window_id'], 50)  # PopupHost helper ignored even with same PID.
         # Unknown/no app mention ignores AXX itself and protected terminals, choosing an external window.
         generic = auto_window.resolve_window('explícame este dibujo', windows=rows, conversation_id='aw2', last={})
         self.assertEqual(generic['status'], 'FOUND')
