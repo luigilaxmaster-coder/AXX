@@ -89,7 +89,7 @@ class ActComputerRunner:
         if clicks and status.get('scope') not in ('window', 'desktop'):
             raise ValueError('Autoriza un alcance de ventana o de aplicaciones para ejecutar pasos locales.')
         if not status.get('active') or not status.get('allow_input'):
-            raise ValueError('Autoriza Computer Use con entrada en este chat antes de pedirle a un Act que use la computadora.')
+            raise ValueError('Autoriza Computer Use con entrada en este chat («Controlar PC» o «Inteligencia y asistencia») antes de pedirle a un Act que use la computadora.')
         with self.lock:
             if generation != self._generation:
                 raise ValueError('La tarea se detuvo durante la preparación.')

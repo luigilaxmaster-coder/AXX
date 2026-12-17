@@ -87,8 +87,10 @@ class LiveGuide:
             original, current = session['window'], scene['window']
             if any(current[k] != original[k] for k in ('window_id', 'pid', 'process_started')):
                 self.sessions.pop(cid); raise ValueError('Guide window instance changed')
-            if (current.get('foreground') is not True or not 0 <= scene['age_ms'] <= 2000
-                    or scene['coverage']['truncated']):
+            # Background windows may still be observed and verified over UIA;
+            # an overlay pointer is emitted only while the target is foreground
+            # (checked below), so a focus change never draws on another window.
+            if (not 0 <= scene['age_ms'] <= 2000 or scene['coverage']['truncated']):
                 return {'state': 'UNKNOWN', 'bounds': None, 'guide_id': guide_id,
                         'verified_step_ids': list(session['verified']), 'input_allowed': False,
                         'scene_id': scene['scene_id'], 'age_ms': scene['age_ms']}
