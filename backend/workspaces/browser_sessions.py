@@ -254,6 +254,22 @@ def configure_playwright_browsers() -> str | None:
     return None
 
 
+def launch_isolated_context(pw, profile):
+    """Launch isolated Chromium; fall back to installed Edge/Chrome on clean Windows machines."""
+    options = dict(headless=True, accept_downloads=False, service_workers='block',
+                   timeout=15000, viewport={'width': 960, 'height': 600})
+    try:
+        return pw.chromium.launch_persistent_context(str(profile), **options)
+    except Exception as primary:
+        last_error = primary
+        for channel in ('msedge', 'chrome'):
+            try:
+                return pw.chromium.launch_persistent_context(str(profile), channel=channel, **options)
+            except Exception as exc:
+                last_error = exc
+        raise last_error
+
+
 class _BrowserActor:
     """Own Playwright objects on one thread. A timed-out dispatch is never retried."""
     def __init__(self, profile):
@@ -289,10 +305,7 @@ class _BrowserActor:
                         from playwright.sync_api import sync_playwright
                         pw = sync_playwright().start()
                         try:
-                            context = pw.chromium.launch_persistent_context(
-                                str(self.profile), headless=True, accept_downloads=False,
-                                service_workers='block', timeout=15000,
-                                viewport={'width': 960, 'height': 600})
+                            context = launch_isolated_context(pw, self.profile)
                             def route_request(route):
                                 u = urlsplit(route.request.url)
                                 if origin and (u.scheme, (u.hostname or '').lower(), u.port or 443) == origin:

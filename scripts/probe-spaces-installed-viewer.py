@@ -106,6 +106,8 @@ def main() -> int:
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--timeout', type=float, default=60.0)
     parser.add_argument('--inject-playwright-env', action='store_true')
+    parser.add_argument('--hide-playwright-cache', action='store_true',
+                        help='Point PLAYWRIGHT_BROWSERS_PATH at an empty directory to test installed Edge/Chrome fallback')
     args = parser.parse_args()
     if args.output.exists():
         parser.error('Output must not exist')
@@ -139,7 +141,12 @@ def main() -> int:
         previous_browsers = os.environ.get('PLAYWRIGHT_BROWSERS_PATH')
         system_browsers = (Path(previous_local) / 'ms-playwright') if previous_local else None
         receipt['playwright_env_injected'] = False
-        if args.inject_playwright_env and system_browsers and system_browsers.is_dir():
+        if args.hide_playwright_cache:
+            empty_browsers = temp / 'empty-playwright-cache'
+            empty_browsers.mkdir()
+            os.environ['PLAYWRIGHT_BROWSERS_PATH'] = str(empty_browsers)
+            receipt['playwright_cache_hidden'] = True
+        elif args.inject_playwright_env and system_browsers and system_browsers.is_dir():
             os.environ['PLAYWRIGHT_BROWSERS_PATH'] = str(system_browsers)
             receipt['playwright_browsers_path'] = str(system_browsers)
             receipt['playwright_browsers_source'] = 'existing local Playwright browser cache injected via environment'

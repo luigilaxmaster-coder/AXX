@@ -229,6 +229,33 @@ def verify_ax_connect_probe(path: Path):
     }
 
 
+def verify_installed_recovery_probe(path: Path, expected_sha: str | None):
+    """Validate installed-binary recovery of a mission interrupted by a real process kill."""
+    receipt = json.loads(path.read_text(encoding='utf-8'))
+    sha = str(receipt.get('installed_exe_sha256', '')).lower()
+    before = receipt.get('before_kill') or {}
+    after = receipt.get('after_restart') or {}
+    if (receipt.get('kind') != 'SPACES_INSTALLED_RECOVERY_PROBE' or receipt.get('result') != 'PASS'
+            or receipt.get('data_scope') != 'isolated-temp-profile'
+            or (expected_sha and sha != expected_sha.lower())
+            or receipt.get('recovery_uncertain_ok') is not True
+            or receipt.get('no_automatic_rerun_ok') is not True
+            or str(before.get('api_status', '')).upper() != 'RUNNING'
+            or str(after.get('api_status', '')).upper() != 'UNCERTAIN'
+            or not before.get('mission_id') or before.get('mission_id') != after.get('mission_id')):
+        raise SystemExit(f'Invalid installed recovery probe receipt: {path}')
+    return {
+        'receipt_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+        'installed_exe_sha256': sha,
+        'axx_version': receipt.get('axx_version'),
+        'mission_id': before.get('mission_id'),
+        'before_kill': before,
+        'after_restart': after,
+        'recovery_uncertain_ok': True,
+        'no_automatic_rerun_ok': True,
+    }
+
+
 def verify_installed_drag_probe(path: Path, expected_sha: str | None):
     """Validate real OS Explorer-to-Notch drag-and-drop on the installed binary."""
     receipt = json.loads(path.read_text(encoding='utf-8'))
@@ -441,6 +468,7 @@ def main():
     parser.add_argument('--installed-missions-receipt', type=Path)
     parser.add_argument('--installed-viewer-receipt', type=Path)
     parser.add_argument('--installed-drag-receipt', type=Path)
+    parser.add_argument('--installed-recovery-receipt', type=Path)
     parser.add_argument('--installed-portal-receipt', type=Path)
     parser.add_argument('--recording-receipt', type=Path)
     parser.add_argument('--performance-receipt', type=Path)
@@ -472,6 +500,10 @@ def main():
         args.installed_drag_receipt,
         installed_probe['installed_exe_sha256'] if installed_probe else None)
         if args.installed_drag_receipt else None)
+    installed_recovery = (verify_installed_recovery_probe(
+        args.installed_recovery_receipt,
+        installed_probe['installed_exe_sha256'] if installed_probe else None)
+        if args.installed_recovery_receipt else None)
     installed_portal = (verify_installed_portal_probe(
         args.installed_portal_receipt,
         installed_probe['installed_exe_sha256'] if installed_probe else None)
@@ -585,6 +617,11 @@ def main():
             scope = ('Binario instalado en perfil aislado: arrastre nativo real Explorer→Notch con SendInput; '
                      f"evento tauri://drag-drop recibido, recibo «{installed_drag.get('receipt_text')}» y "
                      f"Shelf con {', '.join(installed_drag.get('shelf_items') or [])[:180]}")
+        if installed_recovery and n == 21:
+            status = 'PASS'
+            scope = ('Binario instalado en perfil aislado: misión Spaces RUNNING interrumpida por kill real del proceso; '
+                     f"tras reinicio la misma misión {installed_recovery.get('mission_id')} queda UNCERTAIN, sin re-ejecución "
+                     'automática y sin finished_at; estado conservado en API y SQLite')
 
         if installed_portal:
             if n == 6:
@@ -696,6 +733,7 @@ def main():
               'installed_runtime_probe': installed_probe,
               'installed_viewer_probe': installed_viewer,
               'installed_drag_probe': installed_drag,
+              'installed_recovery_probe': installed_recovery,
               'installed_portal_probe': installed_portal,
               'recording_verification': recording,
               'installed_missions_probe': installed_missions,
@@ -709,7 +747,7 @@ def main():
                             'measurement_scope': 'Evaluator elapsed time, not application performance'},
               'limitations': [
                   'Los recibos cloud se verifican como artefactos históricos de runtime y hashes actuales; el evaluador no ejecuta inferencia nueva.',
-                  'El probe instalado v2 cubre API Spaces y workspaces en perfil aislado; el probe de misiones cubre cancelación real y configuración global con Ollama Cloud; el probe de viewer cubre Browser Space, preview JPEG, frame de viewer y takeover humano exclusivo; el probe de portal WebView2 cubre Spaces · Galería, despacho de misión natural y guard de VirtualCursorOverlay; el probe de arrastre cubre Explorer→Notch real con eventos de drop y Smart Shelf. Delegación de escritorio con aprobación de pasos en la UI, overlay visual de cursores conectado a eventos y recuperación de misión en curso siguen sin verificar. La grabación verificada corresponde a la aceptación instalada de OMEGA V sobre la build previa 0.33.0, no a una grabación exclusiva de Spaces.',
+                  'El probe instalado v2 cubre API Spaces y workspaces en perfil aislado; el probe de misiones cubre cancelación real y configuración global con Ollama Cloud; el probe de viewer cubre Browser Space, preview JPEG, frame de viewer y takeover humano exclusivo; el probe de portal WebView2 cubre Spaces · Galería, despacho de misión natural y guard de VirtualCursorOverlay; el probe de arrastre cubre Explorer→Notch real con eventos de drop y Smart Shelf; el probe de recuperación cubre kill real de misión RUNNING y estado UNCERTAIN tras reinicio. Delegación de escritorio con aprobación de pasos en la UI y overlay visual de cursores conectado a eventos siguen sin verificar. La grabación verificada corresponde a la aceptación instalada de OMEGA V sobre la build previa 0.33.0, no a una grabación exclusiva de Spaces.',
                   'El recibo de visión Ollama en escritorio WSL no se regeneró en esta ejecución; los recibos nativos WSL X11 y de misión determinista sí coinciden con la fuente actual.' if 'desktop_cloud' not in native_evidence else 'Desktop cloud vision receipt verificado sobre la fuente actual.',
                   'Remote físico y Android físico permanecen BLOCKED sin host/dispositivo autorizado; el recibo SSH loopback no acredita una computadora remota independiente.',
                   'AX Connect conserva la reserva del 30 %: la ventana semanal agotada bloquea la inferencia real en Spaces sin saltar la reserva.']}
