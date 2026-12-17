@@ -478,6 +478,30 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         self.magic_pen.caps.declare(saved['name'], model['name'], 'vision', 'Declarada por Ollama (/api/show).')
                     model['aptitude'] = self.magic_pen.caps.summary(saved['name'], model['name']) if saved and self.magic_pen else None
                 self._send_json(200, result)
+            elif path == '/axx-api/ollama/center':
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True)
+                if set(query) - {'refresh'} or any(len(v) > 1 for v in query.values()):
+                    raise ValueError('Consulta del centro de Ollama inválida.')
+                refresh = (query.get('refresh') or ['0'])[0] in ('1', 'true')
+                from backend.ollama_cloud import shared_center
+                center = getattr(self.server, 'ollama_cloud', None)
+                if center is None:
+                    center = shared_center(getattr(self, 'config_path', None), self.adapter,
+                                           spend_budget=getattr(self.magic_pen, 'budget', None))
+                    self.server.ollama_cloud = center
+                else:
+                    center.bind(adapter=self.adapter, spend_budget=getattr(self.magic_pen, 'budget', None))
+                active_provider = active_model = None
+                try:
+                    runtime = self._simplicity_runtime()
+                    profile = getattr(runtime, 'intelligence_profile', None) if runtime is not None else None
+                    if profile is not None:
+                        effective = profile.public(self.adapter.config).get('effective_primary') or {}
+                        active_provider = effective.get('provider_name')
+                        active_model = effective.get('model')
+                except Exception:
+                    pass
+                self._send_json(200, center.snapshot(refresh=refresh, active_provider=active_provider, active_model=active_model))
             elif path == '/axx-api/intelligence/profile':
                 runtime = self._simplicity_runtime()
                 config = self.adapter.config if self.adapter is not None else {'providers': []}
@@ -1104,9 +1128,10 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                 {**act_requested, 'selection_mode': act['selection_mode'], 'revision': act['revision'],
                                  'fallback': act.get('fallback'), 'active_candidate': active_provider_candidate})
 
-                    # Natural deterministic routine commands run without an LLM call.
-                    if (self.commands and runtime is not None and self.chats and 'live_context' not in body
-                            and body.get('axx_task', 'chat') == 'chat' and 'axx_tools' not in body):
+                    # Natural deterministic routine commands run without an LLM call,
+                    # even when tools/Live Context are active for this Act or chat.
+                    if (self.commands and runtime is not None and self.chats
+                            and body.get('axx_task', 'chat') == 'chat'):
                         cid = captured_memory['task_id'] or body.get('conversation_id')
                         text = simplicity.last_user_text(body.get('messages'))
                         if cid and text:
@@ -1116,7 +1141,21 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                             except Exception:
                                 chat, resolved = None, None
                             if chat is not None and not chat.get('archived') and isinstance(resolved, dict):
-                                if resolved.get('match') == 'exact':
+                                outcome = None
+                                if resolved.get('match') == 'info':
+                                    request_id = body.get('request_id') or uuid.uuid4().hex
+                                    outcome = {'command_id': resolved.get('command_id'),
+                                               'receipt': (resolved.get('extra') or {}).get('axx_tool_receipt')}
+                                    route = {'provider_name': 'axx-reflex', 'model': 'deterministic',
+                                             'cognitive_level': 'REFLEX', 'model_calls': 0, 'upstream_attempts': 0,
+                                             'attempt_budget_used': 0,
+                                             'source': resolved.get('source') or 'local_observation',
+                                             'natural_language': True, 'command_id': resolved.get('command_id')}
+                                    extra = dict(resolved.get('extra') or {})
+                                    if resolved.get('verification'):
+                                        extra['axx_observation_verification'] = resolved.get('verification')
+                                    content = resolved.get('content') or 'Listo.'
+                                elif resolved.get('match') == 'exact':
                                     outcome = simplicity.execute_local_command(self.commands, runtime, conversation_id=cid,
                                                                                chat=chat, resolved=resolved)
                                     request_id = body.get('request_id') or uuid.uuid4().hex
@@ -1125,9 +1164,13 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                              'attempt_budget_used': 0, 'source': 'local_command',
                                              'natural_language': True, 'command_id': outcome.get('command_id')}
                                     extra = {
+                                        **(outcome.get('extra') or {}),
                                         'axx_tool_receipt': outcome.get('receipt'),
                                         'axx_permission_required': outcome.get('status') if outcome.get('needs_permission') else None,
                                         'axx_pending_intent': {'command_id': outcome.get('command_id')} if outcome.get('needs_permission') else None,
+                                        'axx_target_window': resolved.get('target_window'),
+                                        'axx_pointing_annotation': resolved.get('overlay_annotation'),
+                                        'axx_pointing': resolved.get('pointing'),
                                     }
                                     content = outcome.get('content') or 'Listo.'
                                 else:
@@ -1141,8 +1184,9 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                                 body.get('request_id'), act, 'run.completed',
                                                 {**act_requested, 'served_provider': 'axx-reflex', 'served_model': 'deterministic',
                                                  'model_verified': True, 'local_command': True,
-                                                 'command_id': (outcome or {}).get('command_id') if 'outcome' in locals() else None})
+                                                 'command_id': outcome.get('command_id') if outcome else None})
                                 result = simplicity.chat_response(request_id, content, route=route, extra=extra)
+                                self._check_memory(captured_memory)
                                 act_receipt = None
                                 if body.get('stream') is True:
                                     message = result['choices'][0]['message']
@@ -1182,9 +1226,10 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         envelope['selection_mode'] = 'manual'
                 # Natural deterministic actions operate in normal desktop chat
                 # too (not only inside an Act): open/close/focus/window state,
-                # media keys, scroll and pointing without an inference call.
+                # media keys, scroll, pointing and active-app identification
+                # without an inference call, even with tools/Live Context active.
                 if (act is None and self.commands and runtime is not None and self.chats
-                        and self.request_channel == 'desktop' and 'live_context' not in body
+                        and self.request_channel == 'desktop'
                         and body.get('axx_task', 'chat') == 'chat'):
                     local_cid = captured_memory['task_id'] or body.get('conversation_id')
                     local_text = simplicity.last_user_text(body.get('messages'))
@@ -1200,17 +1245,27 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                      'cognitive_level': 'REFLEX', 'model_calls': 0, 'upstream_attempts': 0,
                                      'attempt_budget_used': 0, 'source': 'local_command',
                                      'natural_language': True}
-                            if local_resolved.get('match') == 'exact':
+                            if local_resolved.get('match') == 'info':
+                                route['source'] = local_resolved.get('source') or 'local_observation'
+                                route['command_id'] = local_resolved.get('command_id')
+                                extra = dict(local_resolved.get('extra') or {})
+                                if local_resolved.get('verification'):
+                                    extra['axx_observation_verification'] = local_resolved.get('verification')
+                                content = local_resolved.get('content') or 'Listo.'
+                            elif local_resolved.get('match') == 'exact':
                                 outcome = simplicity.execute_local_command(
                                     self.commands, runtime, conversation_id=local_cid,
                                     chat=local_chat, resolved=local_resolved)
                                 route['command_id'] = outcome.get('command_id')
                                 extra = {
+                                    **(outcome.get('extra') or {}),
                                     'axx_tool_receipt': outcome.get('receipt'),
                                     'axx_permission_required': outcome.get('status') if outcome.get('needs_permission') else None,
                                     'axx_pending_intent': ({'command_id': outcome.get('command_id')}
                                                            if outcome.get('needs_permission') else None),
                                     'axx_target_window': local_resolved.get('target_window'),
+                                    'axx_pointing_annotation': local_resolved.get('overlay_annotation'),
+                                    'axx_pointing': local_resolved.get('pointing'),
                                 }
                                 content = outcome.get('content') or 'Listo.'
                             else:
@@ -1693,6 +1748,86 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     self._unsupported('Evaluación de modelos no disponible')
                     return
                 self._send_json(200, getattr(self.model_candidates, path.rsplit('/', 1)[-1])(body))
+            elif path == '/axx-api/ollama/settings':
+                allowed = {'plan_name', 'monthly_limit_usd', 'max_cost_per_task_usd', 'per_mission_limit_usd',
+                           'per_act_limit_usd', 'alerts_enabled', 'economy_mode', 'concurrency_limit',
+                           'provider_budget_modes'}
+                if set(body) - allowed:
+                    raise ValueError('Ajustes de Ollama inválidos')
+                cfg_path = getattr(self, 'config_path', None) or Path(self.adapter.state_path).parent / 'providers.json'
+                def _money_limit(value):
+                    if value is None:
+                        return None
+                    if isinstance(value, bool) or not isinstance(value, (int, float)) or not (0 <= float(value) <= 100000):
+                        raise ValueError('Indica un límite en USD entre 0 y 100000.')
+                    return round(float(value), 4)
+                import copy as _copy
+                with self.adapter.lock:
+                    try:
+                        cfg = json.loads(Path(cfg_path).read_text(encoding='utf-8-sig'))
+                    except (OSError, ValueError):
+                        cfg = _copy.deepcopy(self.adapter.config)
+                    if not isinstance(cfg, dict) or not isinstance(cfg.get('providers'), list):
+                        raise ValueError('Configuración no disponible')
+                    if 'plan_name' in body:
+                        value = body['plan_name']
+                        if value is not None and (not isinstance(value, str) or len(value.strip()) > 80):
+                            raise ValueError('Nombre de plan inválido')
+                        for entry in cfg['providers']:
+                            if isinstance(entry, dict) and entry.get('kind') == 'ollama_cloud':
+                                if value:
+                                    entry['plan_name'] = value.strip()
+                                else:
+                                    entry.pop('plan_name', None)
+                    personal = cfg.get('ollama_personal_budget')
+                    if not isinstance(personal, dict):
+                        personal = {}
+                    for key in ('monthly_limit_usd', 'max_cost_per_task_usd', 'per_mission_limit_usd', 'per_act_limit_usd'):
+                        if key in body:
+                            limit = _money_limit(body[key])
+                            if limit is None:
+                                personal.pop(key, None)
+                            else:
+                                personal[key] = limit
+                    for key in ('alerts_enabled', 'economy_mode'):
+                        if key in body:
+                            if type(body[key]) is not bool:
+                                raise ValueError('Preferencia booleana inválida')
+                            personal[key] = body[key]
+                    if 'concurrency_limit' in body:
+                        value = body['concurrency_limit']
+                        if value is None:
+                            personal.pop('concurrency_limit', None)
+                        elif type(value) is not int or not 1 <= value <= 4:
+                            raise ValueError('El límite de concurrencia debe estar entre 1 y 4.')
+                        else:
+                            personal['concurrency_limit'] = value
+                    if body.get('provider_budget_modes') is not None:
+                        modes = body['provider_budget_modes']
+                        if not isinstance(modes, dict) or any(
+                                not isinstance(name, str) or mode not in ('free_only', 'pay_as_you_go', 'fixed_budget', 'subscription')
+                                for name, mode in modes.items()):
+                            raise ValueError('Modo de presupuesto por proveedor inválido')
+                        matched = 0
+                        for entry in cfg['providers']:
+                            if isinstance(entry, dict) and entry.get('name') in modes:
+                                entry['budget_mode'] = modes[entry['name']]
+                                matched += 1
+                        if not matched:
+                            raise ValueError('No existe el proveedor indicado')
+                    if personal or 'ollama_personal_budget' in cfg:
+                        cfg['ollama_personal_budget'] = personal
+                    path_obj = Path(cfg_path)
+                    path_obj.parent.mkdir(parents=True, exist_ok=True)
+                    temp = path_obj.with_name(path_obj.name + '.tmp')
+                    temp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
+                    temp.replace(path_obj)
+                    self.adapter.update_config(cfg)
+                personal = cfg.get('ollama_personal_budget') or {}
+                self._send_json(200, {'saved': True, 'plan_name': next(
+                    (entry.get('plan_name') for entry in cfg['providers']
+                     if isinstance(entry, dict) and entry.get('kind') == 'ollama_cloud' and entry.get('plan_name')), None),
+                    'budget': personal, 'auto_purchase': False})
             elif path == '/axx-api/providers/save':
                 cfg_path = getattr(self, 'config_path', None) or Path(self.adapter.state_path).parent / 'providers.json'
                 connection = self.freellmapi._body(body) if self.freellmapi and body.get('provider') == 'freellmapi' else body
@@ -2700,6 +2835,8 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
             'converter': converter, 'mcp_host': mcp_host, 'anticipation': anticipation
         })
         server = ThreadedHTTPServer((host, port), handler)
+        from backend.ollama_cloud import shared_center
+        server.ollama_cloud = shared_center(config_path, adapter, spend_budget=magic_pen.budget)
         server.evolution_runtime = EvolutionHttpRuntime(
             db_path=state_path,
             storage_dir=state_dir / 'evolution3',

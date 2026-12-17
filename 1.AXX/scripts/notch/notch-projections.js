@@ -452,10 +452,33 @@
     };
   }
 
+  function collectSpaceProjections(Axx, now) {
+    const snapshot = Axx?.spacesSnapshot;
+    if (!snapshot || !Array.isArray(snapshot.spaces) || now - Number(snapshot.at || 0) > 120000) return [];
+    const out = [];
+    for (const space of snapshot.spaces) {
+      if (!space || !space.space_id) continue;
+      const active = Array.isArray(space.active_missions) ? space.active_missions.length : 0;
+      if (!active && space.lifecycle_state === 'READY') continue;
+      out.push({
+        id: 'space:' + space.space_id, sessionId: space.space_id, source: 'spaces', sourceEpoch: 'backend',
+        revision: Number(space.revision) || 1,
+        status: active ? (space.lifecycle_state === 'PAUSED' ? 'pending' : 'running') : space.lifecycle_state === 'PAUSED' ? 'pending' : 'completed',
+        kind: 'space', supportedLevels: ['L1', 'L2', 'L3', 'L4'],
+        title: 'Space · ' + String(space.display_name || space.space_id),
+        subtitle: `${space.space_type || 'LIGHT'} · ${space.lifecycle_state || 'READY'} · ${active} misión(es)`,
+        privacy: 'private', updatedAt: Number(space.last_activity) || now,
+        actions: [{ capabilityId: 'spaces.open', label: 'Abrir', available: true, requiresApproval: false }]
+      });
+    }
+    return out.slice(0, 8);
+  }
+
   function collectAllProjections(Axx, now = Date.now()) {
     const items = [
       collectApprovalProjection(Axx, now),
       collectHyperdriveProjection(Axx, now),
+      ...collectSpaceProjections(Axx, now),
       ...collectAgentProjections(Axx, now),
       collectTimerProjection(Axx, now),
       collectVoiceProjection(Axx, now),
@@ -479,6 +502,7 @@
   return {
     HYPERDRIVE_STATE_LABELS,
     collectHyperdriveProjection,
+    collectSpaceProjections,
     collectSentinelProjection,
     formatRemaining,
     formatSeconds,

@@ -2246,6 +2246,9 @@ class EvolutionHTTP:
         if path == '/axx-api/workspaces/v1/spaces':
             self.handler._send_json(200, {'space': self.rt.spaces.create(body)})
             return True
+        if path == '/axx-api/workspaces/v1/spaces/suggest':
+            self.handler._send_json(200, {'suggestion': self.rt.spaces.suggest(body)})
+            return True
         prefix = '/axx-api/workspaces/v1/spaces/'
         if path.startswith(prefix):
             parts = path[len(prefix):].split('/')
@@ -2278,6 +2281,8 @@ class EvolutionHTTP:
                 result = self.rt.spaces.run(sid, body)
             elif operation == 'run-control':
                 result = self.rt.spaces.control_run(sid, body)
+            elif operation == 'run-correct':
+                result = self.rt.spaces.correct_run(sid, body)
             elif operation == 'prepare-resource':
                 space, resource = self.rt.spaces.prepare_resource(sid, body)
                 result = {'space': space, 'resource': resource}

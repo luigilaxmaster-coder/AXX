@@ -365,7 +365,15 @@ def resolve_window(query: str = '', *, conversation_id: str | None = None,
         remember_target(chosen, conversation_id=conversation_id)
         return {'status': 'FOUND', 'window': chosen, 'targets': targets, 'candidates': [],
                 'reason': 'Aplicación identificada automáticamente', 'mentioned': mentioned}
-    # No explicit app mention: prefer last relevant target if still open.
+    # No explicit app mention: the real foreground external window always wins
+    # so switching windows updates Auto Window automatically. AXX itself is
+    # excluded from `usable`, so while the user types in AXX the last relevant
+    # target remains the best answer.
+    foreground = next((w for w in usable if w.get('foreground')), None)
+    if foreground:
+        remember_target(foreground, conversation_id=conversation_id)
+        return {'status': 'FOUND', 'window': foreground, 'targets': [foreground], 'candidates': [],
+                'reason': 'Ventana activa relevante', 'mentioned': []}
     if last:
         match = next((w for w in usable if w.get('window_id') == last.get('window_id')
                       and w.get('pid') == last.get('pid')), None)
@@ -377,12 +385,11 @@ def resolve_window(query: str = '', *, conversation_id: str | None = None,
         return {'status': 'AMBIGUOUS', 'window': None, 'targets': [],
                 'candidates': [{'window_id': w['window_id'], 'pid': w['pid'], 'title': w['title']} for w in usable[:6]],
                 'reason': 'Indica en qué aplicación quieres trabajar.'}
-    # Prefer foreground external window if any, otherwise the topmost external window in z-order.
-    foreground = next((w for w in usable if w.get('foreground')), None)
-    chosen = foreground or usable[0]
+    # Otherwise the topmost external window in z-order.
+    chosen = usable[0]
     remember_target(chosen, conversation_id=conversation_id)
     return {'status': 'FOUND', 'window': chosen, 'targets': [chosen], 'candidates': [],
-            'reason': 'Ventana activa relevante' if foreground else 'Aplicación externa más reciente', 'mentioned': []}
+            'reason': 'Aplicación externa más reciente', 'mentioned': []}
 
 
 def identity_matches(identity: dict[str, Any] | None, expected: dict[str, Any] | None) -> bool:

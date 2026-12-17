@@ -121,3 +121,18 @@
 @media(max-width:520px){
   .motion-studio:not(.ms-live) .ms-row:has(select){grid-template-columns:minmax(0,1fr);gap:5px}
 }
+
+/* Ollama Cloud, Spaces, Acts and Assistance widgets (mobile + home screen). */
+.widget[data-kind="ollama"]{--widget-color:#7C6CF2}
+.widget[data-kind="spaces"]{--widget-color:#5FB8FF}
+.widget[data-kind="acts"]{--widget-color:#B68CFF}
+.widget[data-kind="assistance"]{--widget-color:#57D6A0}
+.widget[data-size="medium"]{grid-column:1/-1;min-height:132px}
+.widget[data-size="extended"]{grid-column:1/-1;min-height:196px}
+@media(min-width:520px){
+  .widget[data-size="medium"]{grid-column:span 2}
+  .widget[data-size="extended"]{grid-column:1/-1}
+}
+.widget[data-size="compact"] .widget-tabs{display:none}
+.widget-actions{margin-top:2px}
+.widget-pick select.widget-move{min-height:44px;max-width:100%}

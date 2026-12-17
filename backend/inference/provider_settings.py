@@ -134,15 +134,9 @@ def verify_auth(body, config):
         req = urllib.request.Request(check_url, headers=headers)
     elif kind == 'ollama_cloud':
         headers.update({'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'})
-        check_url = url + '/chat/completions'
-        model = str(body.get('model') or (old or {}).get('model') or 'gemma4:31b')
-        payload = json.dumps({
-            'model': model,
-            'messages': [{'role': 'user', 'content': 'ok'}],
-            'max_tokens': 1,
-            'stream': False,
-        }).encode('utf-8')
-        req = urllib.request.Request(check_url, data=payload, headers=headers, method='POST')
+        # Zero-generation authentication check against the documented official API.
+        check_url = 'https://ollama.com/api/balance'
+        req = urllib.request.Request(check_url, headers=headers, method='GET')
     elif kind == 'ollama':
         check_url = url.removesuffix('/v1') + '/api/tags'
         req = urllib.request.Request(check_url, headers=headers)

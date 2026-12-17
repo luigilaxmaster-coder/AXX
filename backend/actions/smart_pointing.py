@@ -159,6 +159,95 @@ def _match_ocr_lines(
     return res
 
 
+_GENERIC_SKIP_NAMES = frozenset({
+    'minimizar', 'minimize', 'maximizar', 'maximize', 'restaurar', 'restore',
+    'cerrar', 'close', 'salir', 'exit',
+})
+_GENERIC_TYPE_PRIORITY = {
+    'ControlType.Button': 0,
+    'ControlType.Hyperlink': 1,
+    'ControlType.TabItem': 2,
+    'ControlType.Edit': 3,
+    'ControlType.ComboBox': 4,
+    'ControlType.CheckBox': 5,
+    'ControlType.RadioButton': 6,
+    'ControlType.ListItem': 7,
+    'ControlType.MenuItem': 8,
+    'ControlType.TreeItem': 9,
+    'ControlType.Text': 10,
+}
+
+
+def resolve_generic_target(observed: dict[str, Any] | None) -> dict[str, Any]:
+    """Pick one concrete visible, enabled semantic element when the user asks
+    to point at 'an element' without naming it. Deterministic and identity-bound
+    to the observed UIA tree; never invents coordinates or guesses offscreen."""
+    controls = (observed or {}).get('controls') or []
+    truncated = bool((observed or {}).get('truncated'))
+    obs = (observed or {}).get('observation') or {}
+    window_bounds = obs.get('window_bounds') if isinstance(obs.get('window_bounds'), dict) else {}
+    top_limit = None
+    if isinstance(window_bounds.get('y'), (int, float)) and isinstance(window_bounds.get('height'), (int, float)):
+        top_limit = float(window_bounds['y']) + min(48.0, float(window_bounds['height']) * 0.12)
+    ranked: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+    for index, ctrl in enumerate(controls):
+        if not isinstance(ctrl, dict):
+            continue
+        if ctrl.get('enabled') is False or bool(ctrl.get('offscreen')):
+            continue
+        name = str(ctrl.get('name') or ctrl.get('label') or ctrl.get('text') or '').strip()
+        if not name:
+            continue
+        pt = _center_from_bounds(ctrl.get('bounds'))
+        if pt is None:
+            continue
+        clean_name = _clean_label(name)
+        ctype = str(ctrl.get('control_type') or '')
+        bounds = ctrl.get('bounds') or {}
+        y = float(bounds.get('y', 0))
+        x = float(bounds.get('x', 0))
+        near_titlebar = top_limit is not None and y < top_limit
+        if near_titlebar and (clean_name in _GENERIC_SKIP_NAMES or ctype not in ('ControlType.TabItem', 'ControlType.Edit')):
+            continue
+        priority = _GENERIC_TYPE_PRIORITY.get(ctype, 12)
+        outside = 0
+        if window_bounds:
+            wx, wy = float(window_bounds.get('x', 0)), float(window_bounds.get('y', 0))
+            ww, wh = float(window_bounds.get('width', 0)), float(window_bounds.get('height', 0))
+            if ww > 0 and wh > 0 and not (wx <= pt['x'] <= wx + ww and wy <= pt['y'] <= wy + wh):
+                outside = 1
+        ranked.append(((priority, outside, 0 if near_titlebar is False else 1, y, x, index), ctrl))
+    if not ranked:
+        return {
+            'status': 'not_found',
+            'source': 'none',
+            'reason': 'no_visible_semantic_element',
+            'control_id': None,
+            'label': '',
+            'bounds': None,
+            'point': None,
+            'candidates': [],
+            'overlay_annotation': None,
+            'tree_truncated': truncated,
+        }
+    ranked.sort(key=lambda item: item[0])
+    ctrl = ranked[0][1]
+    pt = _center_from_bounds(ctrl.get('bounds'))
+    res = {
+        'status': 'found',
+        'source': 'uia',
+        'reason': 'deterministic_generic_element',
+        'control_id': ctrl.get('control_id'),
+        'label': ctrl.get('name') or ctrl.get('label') or ctrl.get('text') or 'elemento',
+        'bounds': ctrl.get('bounds'),
+        'point': pt,
+        'candidates': [_control_summary(c) for _, c in ranked[1:5]],
+        'tree_truncated': truncated,
+    }
+    res['overlay_annotation'] = overlay_annotation(res)
+    return res
+
+
 def resolve_semantic_target(
     observed: dict[str, Any] | None,
     query: str,

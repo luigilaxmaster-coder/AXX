@@ -39,7 +39,9 @@ public class AxxRefreshReceiver extends BroadcastReceiver {
         String what = intent.getStringExtra(EXTRA_WHAT), step = intent.getStringExtra(EXTRA_STEP);
         boolean tick = "tick".equals(what), avatar = "avatar".equals(what) && AxxAvatarClient.validStep(step);
         boolean lyricsTap = "lyrics".equals(what), lyricsTick = "lyrics_tick".equals(what);
-        if (!tick && !avatar && !lyricsTap && !lyricsTick && !"chat".equals(what) && !"agents".equals(what)) return;
+        boolean centerAction = "center_refresh".equals(what) || "assistance_pause".equals(what)
+            || "assistance_resume".equals(what) || "assistance_stop".equals(what);
+        if (!tick && !avatar && !lyricsTap && !lyricsTick && !centerAction && !"chat".equals(what) && !"agents".equals(what)) return;
         PendingResult pending = goAsync();
         if (lyricsTap || lyricsTick) {
             try {
@@ -50,12 +52,19 @@ public class AxxRefreshReceiver extends BroadcastReceiver {
             } catch (RejectedExecutionException busy) { pending.finish(); }
             return;
         }
-        if (!tick) toast(app, avatar ? ("sync".equals(step) ? "Actualizando la forma…" : "Cambiando la forma de Axx…") : "chat".equals(what) ? "Actualizando el chat…" : "Actualizando agentes…");
+        if (!tick) {
+            String notice = avatar ? ("sync".equals(step) ? "Actualizando la forma…" : "Cambiando la forma de Axx…")
+                : "chat".equals(what) ? "Actualizando el chat…"
+                : centerAction ? (what.startsWith("assistance_") ? "Aplicando acción de asistencia…" : "Actualizando widgets…")
+                : "Actualizando agentes…";
+            toast(app, notice);
+        }
         try {
             WORK.execute(() -> {
                 try {
                     if (tick) tick(app);
                     else if (avatar) AxxAvatarWidget.write(app, AxxAvatarClient.step(app, step));
+                    else if (what != null && (what.equals("center_refresh") || what.startsWith("assistance_"))) refreshCenter(app, what);
                     else refresh(app, what);
                 } catch (Exception failure) { if (!tick) toast(app, AxxRemoteReceiver.describe(failure)); }
                 finally {
@@ -80,6 +89,21 @@ public class AxxRefreshReceiver extends BroadcastReceiver {
         } else {
             AxxAgentsWidget.refreshFromPc(context);
         }
+    }
+
+    /** Home-screen center widgets: refresh from PC and apply explicit assistance controls. */
+    static void refreshCenter(Context context, String what) throws Exception {
+        JSONObject profile = AxxPcClient.load(context);
+        if (profile == null) throw new IllegalStateException("Enlaza tu PC en Axx Mobile primero.");
+        String action = null;
+        if ("assistance_pause".equals(what)) action = "pause";
+        else if ("assistance_resume".equals(what)) action = "resume";
+        else if ("assistance_stop".equals(what)) action = "stop";
+        if (action != null) {
+            JSONObject body = new JSONObject().put("action", action);
+            AxxPcClient.exchange(profile, "/v1/widgets/assistance", "POST", body);
+        }
+        AxxCenterWidget.refreshFromPc(context);
     }
 
     private static final int LYRICS_CODE = 71;

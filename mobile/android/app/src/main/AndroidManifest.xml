@@ -161,6 +161,22 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+        <receiver android:name=".AxxOllamaWidget" android:exported="false" android:label="@string/axx_ollama_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_ollama_widget" />
+        </receiver>
+        <receiver android:name=".AxxSpacesWidget" android:exported="false" android:label="@string/axx_spaces_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_spaces_widget" />
+        </receiver>
+        <receiver android:name=".AxxActsWidget" android:exported="false" android:label="@string/axx_acts_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_acts_widget" />
+        </receiver>
+        <receiver android:name=".AxxAssistanceWidget" android:exported="false" android:label="@string/axx_assistance_widget_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/axx_assistance_widget" />
+        </receiver>
     </application>
 
     <!-- Permissions -->

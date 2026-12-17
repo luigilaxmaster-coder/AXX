@@ -30,7 +30,11 @@
     "mission_continuity",
     "omnis_status",
     "widgets",
-    "lyrics"
+    "lyrics",
+    "ollama_center",
+    "spaces_widgets",
+    "acts_widgets",
+    "assistance_widgets"
   ],
   "required_routes": [
     "/v1/pair/claim",
@@ -71,7 +75,11 @@
     "/v1/transfers/pause",
     "/v1/transfers/resume",
     "/v1/widgets",
-    "/v1/lyrics"
+    "/v1/lyrics",
+    "/v1/ollama/center",
+    "/v1/widgets/space-action",
+    "/v1/widgets/assistance",
+    "/v1/work/spaces"
   ],
   "required_layouts": [
     {

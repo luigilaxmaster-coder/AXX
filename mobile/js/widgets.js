@@ -18,7 +18,8 @@
   };
   const AGENT_COLORS = [['', 'Por defecto'], ['#10A37F', 'Verde'], ['#D97757', 'Terracota'], ['#4285F4', 'Azul'], ['#8AD4FF', 'Cian'], ['#7C5CFF', 'Violeta'], ['#E0A83A', 'Ámbar'], ['#FF7B8E', 'Rosa']];
   const LOCAL = [['touchpad', 'Touchpad'], ['chat', 'Chat con Axx'], ['tasks', 'Tareas'], ['files', 'Archivos'], ['lyrics', 'Letra'], ['usage', 'Consumo de IA'], ['ambient', 'Audio entre dispositivos'], ['agent:omnis', 'OMNIS']];
-  const FALLBACK = [['agent:claude', 'Claude Code'], ['agent:codex', 'Codex'], ['agent:antigravity', 'Antigravity'], ['agent:omnis', 'OMNIS'], ['agents', 'Mis agentes'], ['music', 'Música'], ['telegram', 'Telegram'], ['approvals', 'Aprobaciones'], ['pc', 'Mi PC']];
+  const FALLBACK = [['agent:claude', 'Claude Code'], ['agent:codex', 'Codex'], ['agent:antigravity', 'Antigravity'], ['agent:omnis', 'OMNIS'], ['agents', 'Mis agentes'], ['music', 'Música'], ['telegram', 'Telegram'], ['approvals', 'Aprobaciones'], ['pc', 'Mi PC'], ['ollama', 'Ollama Cloud'], ['spaces', 'Spaces'], ['acts', 'Acts'], ['assistance', 'Asistencia']];
+  const SIZES = ['compact', 'medium', 'extended'];
   const asItem = ([id, title]) => ({id, title, kind: id.split(':')[0], provider: id.split(':')[1]});
   const STATE_TEXT = {connected: 'Conectado', reachable: 'CLI disponible', reported: 'Estado recibido', disconnected: 'Sin sesión', unknown: 'Sin sincronizar'};
   const ACTIVE_TASKS = ['running', 'queued', 'awaiting_approval', 'pending', 'prepared'];
@@ -32,6 +33,7 @@
   let summary = {chat: null, tasks: null}, files = null, filesAt = 0, filesLoading = false, inputActive = false, pendingTarget = '', launchTimer = 0;
   let nativeKey = '', nativeAt = 0, chatKey = '', chatAt = 0, dialog = null;
   let mediaSource = 'PC_REMOTE', phoneMedia = null, mediaError = '', lyricsRevision = 0;
+  let ollamaWindow = '24h', widgetActionError = '';
   let localLookup = read(KEYS.localLookup, false) === true, autoLookupKey = '';
   let ambient = null, ambientLines = [], ambientCursor = -1, ambientError = '', ambientBusy = false, ambientPolling = false;
   const phoneTrack = d => d?.status === 'available' ? JSON.stringify([d.session_id, d.track_id, d.title, d.artist, d.album, d.duration_ms]) : '';
@@ -41,7 +43,7 @@
     return (Array.isArray(value) ? value : DEFAULT_LAYOUT).filter(id => typeof id === 'string' && ID.test(id) && !seen.has(id) && seen.add(id)).slice(0, MAX_WIDGETS);
   }
   function cleanSizes(value) {
-    return Object.fromEntries(Object.entries(value && typeof value === 'object' && !Array.isArray(value) ? value : {}).filter(([id, size]) => ID.test(id) && size === 'compact'));
+    return Object.fromEntries(Object.entries(value && typeof value === 'object' && !Array.isArray(value) ? value : {}).filter(([id, size]) => ID.test(id) && SIZES.includes(size)));
   }
   const catalog = () => {
     const remote = board?.catalog?.length ? board.catalog.filter(item => item && ID.test(item.id) && typeof item.title === 'string') : FALLBACK.map(asItem);
@@ -70,7 +72,7 @@
   }
   function widgetShell(kind, label, id, provider) {
     const card = el('article', `widget widget-${kind}`);
-    card.dataset.kind = kind; card.dataset.id = id || kind; card.dataset.size = sizes[id || kind] === 'compact' ? 'compact' : 'regular'; card.setAttribute('aria-label', label);
+    card.dataset.kind = kind; card.dataset.id = id || kind; card.dataset.size = sizes[id || kind] || 'regular'; card.setAttribute('aria-label', label);
     if (provider) card.dataset.provider = provider;
     return card;
   }
@@ -369,6 +371,121 @@
     if (boardAt) note(card, `Datos ${age(boardAt)}`, true);
     return card;
   }
+  async function widgetPost(path, body) {
+    if (!binding || !online) throw Error('Conecta tu PC para continuar.');
+    const response = await transport.request({path, method: 'POST', body, expected_device_id: binding.device_id, expected_fingerprint: binding.fingerprint});
+    if (response?.ok === false) throw Error(response?.error?.message || 'La PC rechazó la acción.');
+    return response?.data;
+  }
+  const money = value => Number.isFinite(value) ? '$' + Number(value).toFixed(2) : '—';
+  function renderOllama() {
+    const card = widgetShell('ollama', 'Ollama Cloud'), data = board?.ollama;
+    head(card, 'Ollama Cloud', !online && board ? 'Dato anterior' : data?.connection === 'CONNECTED' ? 'Oficial' : data?.state === 'NOT_CONFIGURED' ? 'Sin configurar' : '—');
+    if (!data || data.state === 'unavailable') { note(card, online ? 'Ollama Cloud no está disponible en la PC.' : 'Conecta tu PC para ver Ollama Cloud.'); return card; }
+    if (data.connection !== 'CONNECTED') { note(card, 'Configura y verifica Ollama Cloud en la PC.'); return card; }
+    note(card, `${data.plan?.name || 'Plan no identificado'} · ${data.active_model || data.active_provider || 'modelo activo no informado'}`);
+    if (data.balance?.modality === 'credits') {
+      const included = data.balance.included_balance_usd, allowance = data.balance.included_allowance_usd;
+      const line = el('div', 'widget-line'); line.append(el('span', '', 'Créditos incluidos'), el('strong', '', money(included))); card.append(line);
+      if (Number.isFinite(included) && Number.isFinite(allowance) && allowance > 0) {
+        const meter = el('meter'); meter.min = 0; meter.max = 100; meter.value = Math.max(0, Math.min(100, included * 100 / allowance));
+        meter.setAttribute('aria-label', 'Créditos incluidos disponibles'); card.append(meter);
+      }
+      const bought = el('div', 'widget-line'); bought.append(el('span', '', 'Créditos adquiridos'), el('strong', '', money(data.balance.purchased_balance_usd))); card.append(bought);
+    } else if (data.balance?.modality === 'legacy_percent') {
+      for (const [key, label] of [['session', 'Sesión'], ['weekly', 'Semanal']]) {
+        const row = data.balance.legacy?.[key];
+        if (!row || !Number.isFinite(row.remaining_percent)) continue;
+        const line = el('div', 'widget-line'); line.append(el('span', '', label), el('strong', '', percent(row.remaining_percent) + ' restante')); card.append(line);
+      }
+      const bought = el('div', 'widget-line'); bought.append(el('span', '', 'Créditos adquiridos'), el('strong', '', money(data.balance.purchased_balance_usd))); card.append(bought);
+    } else note(card, 'Saldo oficial no disponible.');
+    const tabs = el('div', 'widget-tabs');
+    for (const key of ['24h', '7d', '30d']) {
+      const button = el('button', 'widget-tab' + (ollamaWindow === key ? ' active' : ''), key); button.type = 'button';
+      button.setAttribute('aria-pressed', String(ollamaWindow === key));
+      button.addEventListener('click', () => { ollamaWindow = key; paint(); }); tabs.append(button);
+    }
+    card.append(tabs);
+    const usage = data.usage?.[ollamaWindow];
+    if (usage) {
+      const line = el('div', 'widget-line'); line.append(el('span', '', `Uso ${ollamaWindow}`), el('strong', '', money(usage.usage_usd))); card.append(line);
+      note(card, `${(usage.request_count || 0).toLocaleString('es')} solicitudes · ${(usage.input_tokens || 0).toLocaleString('es')} entrada · ${(usage.output_tokens || 0).toLocaleString('es')} salida`);
+    } else note(card, `Sin uso oficial en ${ollamaWindow}.`);
+    for (const group of (data.top_models || []).slice(0, 3)) {
+      const line = el('div', 'widget-line widget-extra'); line.append(el('span', '', group.model), el('strong', '', money(group.usage_usd))); card.append(line);
+    }
+    if (data.axx_recorded?.ledger) {
+      const ledger = data.axx_recorded.ledger;
+      const line = el('div', 'widget-line widget-extra'); line.append(el('span', '', 'Registrado por AXX (estimado)'), el('strong', '', money(ledger.spent_usd) + ' / ' + money(ledger.limit_usd))); card.append(line);
+    }
+    if (data.sync?.stale) note(card, 'Conservando último saldo oficial válido.', true);
+    if (data.sync?.error_code) note(card, 'Aviso: ' + data.sync.error_code, true);
+    card.append(action(card, 'Actualizar', () => void refresh(true), {disabled: loading}));
+    return card;
+  }
+  function renderSpaces() {
+    const card = widgetShell('spaces', 'Spaces'), data = board?.spaces;
+    head(card, 'Spaces', data?.state === 'available' ? `${data.counts?.active_missions || 0} misión${data.counts?.active_missions === 1 ? '' : 'es'}` : '—');
+    if (!data || data.state !== 'available') { note(card, online ? 'Spaces no está disponible en la PC.' : 'Conecta tu PC para ver Spaces.'); return card; }
+    note(card, `${data.counts?.ready || 0} listos · ${data.counts?.paused || 0} en pausa · ${data.counts?.total || 0} en total`);
+    if (widgetActionError) note(card, widgetActionError);
+    for (const space of (data.spaces || []).slice(0, 4)) {
+      const line = el('div', 'widget-line'); line.append(el('span', '', `${space.display_name} · ${space.type_label || space.space_type}`), el('strong', '', space.state_label || space.lifecycle_state)); card.append(line);
+      if (!online || !scopes.includes('tools.control')) continue;
+      const missionId = space.active_mission_ids?.[0];
+      if (missionId) {
+        const row = el('div', 'widget-actions');
+        for (const [act, label] of [['pause', 'Pausar misión'], ['cancel', 'Cancelar misión']]) {
+          row.append(action(card, label, () => void phoneWidgetAction('/v1/widgets/space-action', {kind: 'mission', space_id: space.space_id, mission_id: missionId, action: act}), {label}));
+        }
+        card.append(row);
+      }
+      if (['READY', 'PAUSED', 'SUSPENDED'].includes(space.lifecycle_state)) {
+        const act = space.lifecycle_state === 'READY' ? 'pause' : 'resume';
+        card.append(action(card, act === 'pause' ? 'Pausar Space' : 'Reanudar Space', () => void phoneWidgetAction('/v1/widgets/space-action', {kind: 'space', space_id: space.space_id, action: act}), {primary: false}));
+      }
+    }
+    return card;
+  }
+  function renderActs() {
+    const card = widgetShell('acts', 'Acts'), data = board?.acts;
+    head(card, 'Acts', data?.state === 'available' ? `${data.active_jobs || 0} activos` : '—');
+    if (!data || data.state !== 'available') { note(card, online ? 'Acts no está disponible en la PC.' : 'Conecta tu PC para ver los Acts.'); return card; }
+    note(card, `${data.enabled || 0}/${data.total || 0} habilitados · perfil ${data.governor_profile || '—'}`);
+    const pref = customPrefs && typeof customPrefs.acts === 'object' ? customPrefs.acts : {};
+    const limit = pref.density === 'compact' ? 3 : pref.density === 'detailed' ? 8 : 5;
+    for (const act of (data.acts || []).slice(0, limit)) {
+      const line = el('div', 'widget-line'); line.append(el('span', '', `${act.name} · ${act.role || 'Act'}`), el('strong', '', act.active_jobs ? `${act.active_jobs} en curso` : act.enabled ? 'Listo' : 'Deshabilitado')); card.append(line);
+      if (act.model) note(card, `${act.model}${act.owned_spaces ? ' · ' + act.owned_spaces + ' Spaces' : ''}`, true);
+    }
+    if (typeof pref.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(pref.color)) card.style.setProperty('--widget-color', pref.color);
+    if (pref.density === 'compact') card.dataset.density = 'compact';
+    if (pref.density === 'detailed') card.dataset.density = 'detailed';
+    return card;
+  }
+  function renderAssistance() {
+    const card = widgetShell('assistance', 'Asistencia'), data = board?.assistance;
+    const label = !data ? '—' : data.state === 'active' ? 'Activa' : data.state === 'paused' ? 'En pausa' : data.state === 'inactive' ? 'Inactiva' : 'No disponible';
+    head(card, 'Asistencia', label);
+    if (!data || data.state === 'unavailable') { note(card, online ? 'Estado de asistencia no disponible.' : 'Conecta tu PC para controlar la asistencia.'); return card; }
+    note(card, `${data.mode_label || data.mode || 'Conversación'} · Live Context ${data.live_context ? 'activo' : 'inactivo'} · Computer Use ${data.computer_use ? 'activo' : 'inactivo'}`);
+    if (widgetActionError) note(card, widgetActionError);
+    const allowed = online && scopes.includes('tools.control');
+    const row = el('div', 'widget-actions');
+    if (data.state === 'active') row.append(action(card, 'Pausar', () => void phoneWidgetAction('/v1/widgets/assistance', {action: 'pause'}), {disabled: !allowed}));
+    if (data.state === 'paused') row.append(action(card, 'Reanudar', () => void phoneWidgetAction('/v1/widgets/assistance', {action: 'resume'}), {disabled: !allowed}));
+    row.append(action(card, 'Detener', () => void phoneWidgetAction('/v1/widgets/assistance', {action: 'stop'}), {primary: true, disabled: !allowed}));
+    row.append(action(card, 'Escribir', () => { goTo('chat'); document.getElementById('draft')?.focus(); }));
+    card.append(row);
+    if (!allowed) note(card, 'Concede «Control de herramientas» a este teléfono en la PC para pausar o detener.', true);
+    return card;
+  }
+  async function phoneWidgetAction(path, body) {
+    widgetActionError = '';
+    try { await widgetPost(path, body); await refresh(true); }
+    catch (error) { widgetActionError = error?.message || 'No se pudo completar la acción.'; paint(); }
+  }
 
   // ---- phone-local widgets ----
   const controlReady = () => online && scopes.includes('input.control') && typeof window.AxxControl?.open === 'function';
@@ -540,7 +657,7 @@
   }
   setInterval(() => { if (!document.hidden && lyricsOn) { void refreshLyrics(); paintLyricsLines(); } }, 600);
 
-  const RENDER = {lyrics: renderLyrics, agents: renderAgents, music: renderMusic, usage: renderUsage, ambient: renderAmbient, telegram: renderTelegram, approvals: renderApprovals, pc: renderPc, touchpad: renderTouchpad, chat: renderChat, tasks: renderTasks, files: renderFiles};
+  const RENDER = {lyrics: renderLyrics, agents: renderAgents, music: renderMusic, usage: renderUsage, ambient: renderAmbient, telegram: renderTelegram, approvals: renderApprovals, pc: renderPc, touchpad: renderTouchpad, chat: renderChat, tasks: renderTasks, files: renderFiles, ollama: renderOllama, spaces: renderSpaces, acts: renderActs, assistance: renderAssistance};
 
   function paint() {
     const known = new Set(catalog().map(item => item.id));
@@ -557,6 +674,10 @@
     if (typeof transport?.updateWidgets !== 'function' || !board || !binding) return;
     const payload = {version: 1, hidden: hideBalances, pc_name: board.pc_name || '',
       omnis: board.omnis || undefined,
+      ollama: board.ollama || undefined,
+      spaces: board.spaces || undefined,
+      acts: board.acts || undefined,
+      assistance: board.assistance || undefined,
       provider_usage: board.provider_usage || undefined,
       agents: board.agents.map(agent => ({
       provider: agent.provider, name: agent.name, color: agent.color, plan: agent.plan, connection: agent.connection, stale: agent.stale === true, checked_at: agent.checked_at,
@@ -637,6 +758,13 @@
         size.setAttribute('aria-label', `${compact ? 'Tamaño normal' : 'Tamaño compacto'} del widget ${item.title}`); size.setAttribute('aria-pressed', String(compact));
         size.addEventListener('click', () => { if (compact) delete sizes[item.id]; else sizes[item.id] = 'compact'; write(KEYS.sizes, sizes); paint(); dialog.querySelector(`[data-id="${item.id}"] [data-act="size"]`)?.focus(); });
         row.append(size);
+        if (['ollama', 'spaces', 'acts', 'assistance'].includes(item.id)) {
+          const sizeSelect = el('select', 'widget-move'); sizeSelect.setAttribute('aria-label', 'Tamaño de widget ' + item.title);
+          for (const [value, label] of [['regular', 'Normal'], ['compact', 'Compacto'], ['medium', 'Mediano'], ['extended', 'Extendido']]) { const opt = el('option', '', label); opt.value = value; sizeSelect.append(opt); }
+          sizeSelect.value = sizes[item.id] || 'regular';
+          sizeSelect.addEventListener('change', () => { if (sizeSelect.value === 'regular') delete sizes[item.id]; else sizes[item.id] = sizeSelect.value; write(KEYS.sizes, sizes); paint(); });
+          row.append(sizeSelect);
+        }
         for (const [label, delta, text] of [['Subir', -1, '↑'], ['Bajar', 1, '↓']]) {
           const move = el('button', 'widget-move', text); move.type = 'button'; move.setAttribute('aria-label', `${label} widget ${item.title}`);
           move.disabled = at + delta < 0 || at + delta >= layout.length; move.dataset.act = label;
@@ -662,6 +790,21 @@
           cb.addEventListener('change', () => saveAgentPref(prov, {[k]: cb.checked}));
           lb.append(cb, ' ' + txt); customBox.append(lb);
         }
+        row.append(customBox);
+      }
+      if (item.id === 'acts') {
+        const pref = customPrefs && typeof customPrefs.acts === 'object' ? customPrefs.acts : {};
+        const customBox = el('details', 'widget-customizer');
+        customBox.append(el('summary', '', 'Personalizar Acts'));
+        const colSel = el('select'); colSel.setAttribute('aria-label', 'Color de Acts');
+        for (const [hex, name] of AGENT_COLORS) { const o = el('option', '', name); o.value = hex; colSel.append(o); }
+        colSel.value = typeof pref.color === 'string' ? pref.color : '';
+        colSel.addEventListener('change', () => { if (!customPrefs || typeof customPrefs !== 'object') customPrefs = {}; customPrefs.acts = {...(customPrefs.acts || {}), color: colSel.value}; write(KEYS.custom, customPrefs); paint(); });
+        const denSel = el('select'); denSel.setAttribute('aria-label', 'Densidad de Acts');
+        for (const [value, label] of [['compact', 'Compacto'], ['regular', 'Normal'], ['detailed', 'Detallado']]) { const o = el('option', '', label); o.value = value; denSel.append(o); }
+        denSel.value = pref.density || 'regular';
+        denSel.addEventListener('change', () => { if (!customPrefs || typeof customPrefs !== 'object') customPrefs = {}; customPrefs.acts = {...(customPrefs.acts || {}), density: denSel.value}; write(KEYS.custom, customPrefs); paint(); });
+        customBox.append(colSel, denSel);
         row.append(customBox);
       }
       list.append(row);

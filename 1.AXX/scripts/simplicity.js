@@ -119,6 +119,12 @@
         <div id="sp-active"></div>
         <p id="sp-feedback" class="sp-feedback" role="status" aria-live="polite"></p>
       </section>
+      <details class="sp-glass sp-ollama" id="sp-ollama">
+        <summary><strong>Ollama Cloud · plan, saldo y consumo oficial</strong><small id="sp-ollama-summary">Balance y uso por modelo · presupuesto AXX separado</small></summary>
+        <div class="sp-ollama-body" id="sp-ollama-body">
+          <p class="sp-note">Abre esta sección para consultar el saldo y consumo oficiales de Ollama Cloud. Los datos oficiales y el gasto registrado por AXX se muestran por separado.</p>
+        </div>
+      </details>
       <details class="sp-glass sp-ranking" id="sp-ranking">
         <summary><strong>Ranking de modelos por tarea</strong><small id="sp-ranking-summary">Conexión · disponibilidad · capacidades · rendimiento · calidad · coste</small></summary>
         <div class="sp-ranking-body" id="sp-ranking-body">
@@ -137,6 +143,7 @@
 
     const state = {
       overview: null, ranking: null, rankingLoading: false, busy: false, backendPending: true,
+      ollama: null, ollamaLoading: false, ollamaError: '', ollamaRange: '7d',
       preference: 'balanced', selectedMode: 'assistant', live: true, computer: true, autoWindow: true,
       allApps: true, applications: '', excludedApps: '', duration: 120, destination: '', queryText: '',
       primaryProvider: '', formSynced: false, chatSynced: false, error: '',
@@ -164,6 +171,19 @@
         shortcut.onclick = openHub;
         if (chatActions.id === 'chat-form') chatActions.before(shortcut); else chatActions.prepend(shortcut);
       }
+      if (chatActions && !$('ollama-chat-launch')) {
+        const ollamaShortcut = document.createElement('button');
+        ollamaShortcut.type = 'button'; ollamaShortcut.id = 'ollama-chat-launch'; ollamaShortcut.className = 'sp-hub-shortcut';
+        ollamaShortcut.innerHTML = icon + '<span id="ollama-chat-label">Ollama Cloud</span>';
+        ollamaShortcut.setAttribute('aria-label', 'Abrir el centro de Ollama Cloud');
+        ollamaShortcut.onclick = () => {
+          openHub();
+          const panel = $('sp-ollama');
+          if (panel) { panel.open = true; void loadOllama(); panel.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+        };
+        if (chatActions.id === 'chat-form') chatActions.before(ollamaShortcut); else chatActions.prepend(ollamaShortcut);
+      }
+      updateChatOllamaShortcut();
       if ($('view-settings') && !$('sp-settings-open')) {
         const settingsShortcut = document.createElement('button');
         settingsShortcut.type = 'button'; settingsShortcut.id = 'sp-settings-open'; settingsShortcut.className = 'wide-button';
@@ -276,6 +296,7 @@
         syncChatFromOverview();
         installShortcuts();
         render();
+        if (!state.ollama && !state.ollamaLoading) void loadOllama();
         try { window.dispatchEvent(new CustomEvent('axx-permission-update', { detail: permissions() })); } catch (_) {}
         return true;
       } catch (error) {
@@ -537,7 +558,121 @@
       finally { state.rankingLoading = false; renderRanking(); }
     }
 
-    function render() { renderStatus(); renderIntelligence(); renderAssistance(); renderConsent(); renderActive(); }
+    const usd = value => (typeof value === 'number' && Number.isFinite(value)) ? '$' + value.toFixed(4).replace(/0+$/, '').replace(/\.$/, '.00') : '—';
+    const usd2 = value => (typeof value === 'number' && Number.isFinite(value)) ? '$' + value.toFixed(2) : '—';
+    const tokens = value => (typeof value === 'number' && Number.isFinite(value)) ? value.toLocaleString('es-DO') : '—';
+    const when = value => { if (!value) return '—'; const d = new Date(value); return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString(); };
+    function updateChatOllamaShortcut() {
+      const label = $('ollama-chat-label'); if (!label) return;
+      const d = state.ollama;
+      if (!d) { label.textContent = state.ollamaError ? 'Ollama Cloud · sin conexión' : 'Ollama Cloud'; return; }
+      const b = d.balance || {};
+      if (b.modality === 'credits' && b.included) label.textContent = 'Ollama · ' + usd2(b.included.balance_usd);
+      else if (b.modality === 'legacy_percent' && b.legacy_limits?.weekly) label.textContent = 'Ollama · ' + b.legacy_limits.weekly.remaining_percent + '% semanal';
+      else if (d.connection?.state !== 'CONNECTED') label.textContent = 'Ollama Cloud · configurar';
+      else label.textContent = 'Ollama Cloud';
+      const button = $('ollama-chat-launch');
+      if (button) button.title = d.connection?.state === 'CONNECTED'
+        ? 'Ollama Cloud conectado · ' + (d.plan?.name || 'plan no identificado') : 'Abrir centro de Ollama Cloud';
+    }
+    async function loadOllama(refresh = false) {
+      if (state.ollamaLoading) return;
+      state.ollamaLoading = true; state.ollamaError = ''; renderOllama();
+      try {
+        state.ollama = await api('GET', '/axx-api/ollama/center' + (refresh ? '?refresh=1' : ''));
+      } catch (error) {
+        state.ollamaError = error?.message || String(error);
+      } finally { state.ollamaLoading = false; renderOllama(); updateChatOllamaShortcut(); }
+    }
+    function ollamaBalanceHtml(d) {
+      const b = d.balance;
+      if (!b) return '<p class="sp-note">Saldo oficial no disponible' + (d.sync?.error ? ': ' + esc(d.sync.error.message || d.sync.error.code) : '') + '.</p>';
+      if (b.modality === 'credits' && b.included) {
+        const inc = b.included, allowance = Number(inc.allowance_usd || 0), balance = Number(inc.balance_usd || 0);
+        const pct = allowance > 0 ? Math.max(0, Math.min(100, Math.round(balance * 100 / allowance))) : null;
+        return `<div class="sp-ollama-cards">
+          <article class="sp-ollama-card"><small>Créditos incluidos disponibles</small><strong>${usd2(inc.balance_usd)}</strong>
+            <span class="sp-ollama-meter" aria-hidden="true"><i style="width:${pct == null ? 0 : pct}%"></i></span>
+            <span>${pct == null ? '' : pct + '% de ' + usd2(inc.allowance_usd) + ' incluidos'} · ${esc(inc.period_from || '—')} → ${esc(inc.period_until || '—')}</span></article>
+          <article class="sp-ollama-card"><small>Créditos adquiridos</small><strong>${usd2(b.purchased?.balance_usd)}</strong><span>Saldo adquirido no vencido</span></article>
+          <article class="sp-ollama-card"><small>Periodo</small><strong>${esc(d.plan?.name || 'Plan no identificado')}</strong><span>${d.plan?.source === 'user_configured' ? 'Nombre configurado por el usuario' : 'Ollama no expone nombre comercial en la API'}</span></article>
+        </div>`;
+      }
+      if (b.modality === 'legacy_percent' && b.legacy_limits) {
+        const cards = [['Sesión', b.legacy_limits.session], ['Semanal', b.legacy_limits.weekly]].filter(([, v]) => v).map(([name, v], i) => `<article class="sp-ollama-card"><small>${name}</small><strong>${v.remaining_percent == null ? '—' : v.remaining_percent + '% restante'}</strong>
+          <span class="sp-ollama-meter" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, Number(v.remaining_percent || 0)))}%"></i></span><span>Reinicio: ${esc(when(v.resets_at))}</span></article>`).join('');
+        return `<div class="sp-ollama-cards">${cards}<article class="sp-ollama-card"><small>Créditos adquiridos</small><strong>${usd2(b.purchased?.balance_usd)}</strong><span>Saldo adquirido</span></article></div>`;
+      }
+      return '<p class="sp-note">Saldo oficial recibido sin modalidad reconocible.</p>';
+    }
+    function ollamaUsageHtml(d) {
+      const range = state.ollamaRange;
+      const usage = (d.usage || {})[range];
+      const tabs = ['24h', '7d', '30d'].map(r => `<button type="button" class="sp-choice" data-ollama-range="${r}" aria-pressed="${r === range}"><strong>${r}</strong></button>`).join('');
+      if (!usage) return `<div class="sp-ollama-tabs" role="group" aria-label="Ventana de consumo oficial">${tabs}</div><p class="sp-note">Sin datos oficiales para ${range}.</p>`;
+      const totals = usage.totals || {};
+      const buckets = usage.buckets || [];
+      const max = Math.max(1e-9, ...buckets.map(b => Number(b.usage_usd || 0)));
+      const bars = buckets.map(b => `<span class="sp-ollama-bar" title="${esc((b.from || '') + ' · ' + usd(b.usage_usd))}" data-partial="${b.partial === true}" style="height:${Math.max(4, Math.round(Number(b.usage_usd || 0) * 100 / max))}%"></span>`).join('');
+      const groups = (d.model_usage?.totals?.groups || []).slice(0, 10).map(g => `<tr><td>${esc(g.model)}</td><td>${tokens(g.request_count)}</td><td>${usd(g.usage_usd)}</td><td>${tokens(g.input_tokens)}</td><td>${tokens(g.cached_input_tokens)}</td><td>${tokens(g.output_tokens)}</td></tr>`).join('');
+      const remainder = d.model_usage?.totals?.remainder;
+      return `<div class="sp-ollama-tabs" role="group" aria-label="Ventana de consumo oficial">${tabs}</div>
+        <div class="sp-ollama-cards">
+          <article class="sp-ollama-card"><small>Solicitudes ${range}</small><strong>${tokens(totals.request_count)}</strong><span>${esc(usage.from || '')} → ${esc(usage.until || '')}</span></article>
+          <article class="sp-ollama-card"><small>Uso oficial ${range}</small><strong>${usd(totals.usage_usd)}</strong><span>Incluye plan y créditos adquiridos${usage.partial ? ' · periodo parcial' : ''}</span></article>
+          <article class="sp-ollama-card"><small>Tokens</small><strong>${tokens(totals.input_tokens)} / ${tokens(totals.output_tokens)}</strong><span>Entrada / salida · cacheados ${tokens(totals.cached_input_tokens)}</span></article>
+        </div>
+        <div class="sp-ollama-bars" role="img" aria-label="Consumo oficial por intervalo ${range}">${bars || '<span class="sp-note">Sin intervalos.</span>'}</div>
+        ${groups ? `<div class="sp-ollama-table-wrap"><table class="sp-ollama-table"><caption>Consumo por modelo · 7 días (oficial)</caption>
+          <thead><tr><th>Modelo</th><th>Solicitudes</th><th>Uso</th><th>Entrada</th><th>Cacheados</th><th>Salida</th></tr></thead><tbody>${groups}</tbody></table>
+          ${remainder ? `<p class="sp-note">Otros modelos agrupados: ${tokens(remainder.request_count)} solicitudes · ${usd(remainder.usage_usd)}</p>` : ''}</div>` : ''}`;
+    }
+    function renderOllama() {
+      updateChatOllamaShortcut();
+      const root = $('sp-ollama-body'), summary = $('sp-ollama-summary');
+      if (!root) return;
+      if (state.ollamaLoading && !state.ollama) { root.innerHTML = '<p class="sp-note">Consultando saldo y consumo oficiales de Ollama Cloud…</p>'; return; }
+      if (state.ollamaError && !state.ollama) { root.innerHTML = `<p class="sp-note">No se pudo consultar Ollama Cloud: ${esc(state.ollamaError)}</p><div class="sp-actions"><button type="button" class="sp-btn" data-ollama-action="refresh">Reintentar</button></div>`; return; }
+      const d = state.ollama;
+      if (!d) { root.innerHTML = '<p class="sp-note">Sin datos todavía.</p>'; return; }
+      const stateText = { CONNECTED: 'Conectado', NOT_CONFIGURED: 'Sin conexión configurada', DISABLED: 'Deshabilitado', CREDENTIAL_UNAVAILABLE: 'Credencial no disponible', NO_CREDENTIAL_REFERENCE: 'Sin referencia de credencial' }[d.connection?.state] || d.connection?.state || 'Desconocido';
+      const err = d.sync?.error;
+      const stale = d.sync?.stale === true;
+      const ledger = d.axx_recorded?.ledger;
+      const ledgerHtml = ledger ? `<div class="sp-ollama-cards">
+          <article class="sp-ollama-card"><small>Límite interno AXX</small><strong>${usd2(ledger.limit_usd)}</strong><span>Registrado por AXX · estimado</span></article>
+          <article class="sp-ollama-card"><small>Gastado (AXX)</small><strong>${usd(ledger.spent_usd)}</strong><span>${tokens(ledger.calls)} llamadas · ${ledger.confidence || ''}</span></article>
+          <article class="sp-ollama-card"><small>Restante interno</small><strong>${usd(ledger.remaining_usd)}</strong><span>Día ${usd(ledger.daily_usd)} · semana ${usd(ledger.weekly_usd)} · 30d ${usd(ledger.monthly_usd)}</span></article>
+          <article class="sp-ollama-card"><small>Tokens AXX</small><strong>${tokens(ledger.input_tokens_total)} / ${tokens(ledger.output_tokens_total)}</strong><span>Entrada / salida registrados</span></article>
+        </div>` : '<p class="sp-note">Sin libro de gasto registrado por AXX todavía.</p>';
+      const providers = (d.models?.providers || []).map(p => `<li><strong>${esc(p.provider)}</strong> · ${esc(p.model || 'sin modelo')} · ${p.enabled ? 'habilitada' : 'deshabilitada'} · ${p.has_key ? 'credencial protegida' : 'sin credencial'} · ${esc((p.declared_capabilities || []).join(', ') || 'capacidades sin declarar')}</li>`).join('');
+      const budget = d.budget || {};
+      if (summary) summary.textContent = (d.connection?.state === 'CONNECTED' ? (d.plan?.name || 'Ollama Cloud conectado') : stateText) + (d.balance ? ' · ' + usd2(d.balance.included?.balance_usd ?? d.balance.purchased?.balance_usd) : '') + (stale ? ' · dato anterior' : '');
+      root.innerHTML = `
+        <div class="sp-ollama-head">
+          <div><span class="sp-badge" data-kind="${d.connection?.state === 'CONNECTED' ? 'measured' : 'declared'}">${esc(stateText)}</span>
+            <span class="sp-note"> ${esc(d.plan?.name || 'Plan no identificado')} · ${esc((d.connection?.profiles || []).join(', ') || 'sin perfiles')} · ${esc(d.connection?.active_provider || '')}${d.connection?.active_model ? ' / ' + esc(d.connection.active_model) : ''}</span></div>
+          <button type="button" class="sp-btn" data-ollama-action="refresh"${state.ollamaLoading ? ' disabled' : ''}>${state.ollamaLoading ? 'Actualizando…' : 'Actualizar'}</button>
+        </div>
+        ${err ? `<p class="sp-note sp-ollama-warn" role="status">${esc(err.message || err.code)}${d.sync?.retry_at ? ' · reintento disponible ' + esc(when(d.sync.retry_at)) : ''}${stale ? ' · conservando último dato válido de hace ' + esc(String(d.sync?.age_seconds ?? '?')) + ' s' : ''}</p>` : ''}
+        <p class="sp-section-label">Saldo oficial Ollama</p>
+        ${ollamaBalanceHtml(d)}
+        <p class="sp-section-label">Consumo oficial</p>
+        ${ollamaUsageHtml(d)}
+        <p class="sp-section-label">Registrado por AXX · estimado</p>
+        ${ledgerHtml}
+        <p class="sp-section-label">Presupuesto y modelos</p>
+        <p class="sp-note">Límite mensual interno: ${usd2(budget.monthly_limit_usd)} · libro AXX: ${usd2(budget.axx_ledger_limit_usd)} (restante ${usd2(budget.axx_ledger_remaining_usd)}). No se compran créditos ni se cambia la suscripción.</p>
+        <div class="sp-ollama-settings">
+          <label class="sp-field"><span>Nombre del plan (si Ollama no lo expone)</span><input id="ollama-plan-name" type="text" maxlength="80" placeholder="Ej.: Pro, Max, plan del equipo" value="${esc(d.plan?.name || '')}"></label>
+          <label class="sp-field"><span>Presupuesto mensual interno (USD)</span><input id="ollama-monthly-limit" type="number" min="0" step="0.01" placeholder="Sin límite" value="${budget.personal?.monthly_limit_usd ?? ''}"></label>
+          <label class="sp-check"><input id="ollama-economy" type="checkbox"${budget.personal?.economy_mode === true ? ' checked' : ''}> Modo económico / alertas de consumo</label>
+          <div class="sp-actions"><button type="button" class="sp-btn sp-primary" data-ollama-action="save-settings">Guardar ajustes de Ollama</button><span class="sp-note">Se guarda en la configuración local; el gasto interno sigue siendo estimado y separado del saldo oficial.</span></div>
+        </div>
+        <ul class="sp-ollama-models">${providers || '<li>Sin perfiles de Ollama Cloud configurados.</li>'}</ul>
+        <p class="sp-note">Externo / otras aplicaciones: no disponible (${esc(d.external?.note || 'la API oficial no lo atribuye por aplicación')}). Última sincronización: ${esc(when(d.sync?.updated_at))}${d.sync?.cached ? ' · caché compartida' : ''}.</p>`;
+    }
+    function render() { renderStatus(); renderIntelligence(); renderAssistance(); renderConsent(); renderActive(); renderOllama(); }
 
     function openHub() {
       try {
@@ -565,6 +700,20 @@
 
     hub.addEventListener('click', async event => {
       const target = event.target.closest('button'); if (!target) return;
+      if (target.dataset.ollamaAction === 'refresh') { await loadOllama(true); return; }
+      if (target.dataset.ollamaAction === 'save-settings') {
+        const planInput = $('ollama-plan-name'), limitInput = $('ollama-monthly-limit'), economy = $('ollama-economy');
+        const rawLimit = limitInput?.value?.trim();
+        const payload = {plan_name: planInput?.value?.trim() || null, economy_mode: economy?.checked === true, alerts_enabled: economy?.checked === true};
+        if (rawLimit !== '') { const parsed = Number(rawLimit); if (!Number.isFinite(parsed) || parsed < 0) { setFeedback('Indica un presupuesto mensual válido en USD.', 'bad'); return; } payload.monthly_limit_usd = parsed; }
+        try {
+          await api('POST', '/axx-api/ollama/settings', payload);
+          setFeedback('Ajustes de Ollama guardados. El saldo oficial y el presupuesto interno permanecen separados.', 'ok');
+          await loadOllama(true);
+        } catch (error) { setFeedback(error?.message || String(error), 'bad'); }
+        return;
+      }
+      if (target.dataset.ollamaRange) { state.ollamaRange = target.dataset.ollamaRange; renderOllama(); return; }
       const action = target.dataset.spAction;
       if (action === 'open-providers') { openProvidersPanel(); return; }
       if (action === 'open-chat') { Axx.companion?.openChat?.(); return; }
@@ -679,6 +828,8 @@
 
     const ranking = $('sp-ranking');
     ranking.addEventListener('toggle', () => { if (ranking.open && !state.ranking && !state.rankingLoading) void loadRanking(); });
+    const ollamaPanel = $('sp-ollama');
+    ollamaPanel?.addEventListener('toggle', () => { if (ollamaPanel.open) void loadOllama(); });
 
     // Visible shortcuts outside the hub: chat header and Settings.
     installShortcuts();
@@ -732,6 +883,7 @@
         if (permissions().active || state.backendPending) void refreshOverview({ quiet: true });
       }
     }, 3000);
+    setInterval(() => { if (!document.hidden) void loadOllama(); }, 60000);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wait, { once: true });

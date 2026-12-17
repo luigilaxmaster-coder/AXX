@@ -267,3 +267,36 @@
 @media (prefers-reduced-motion: reduce) {
   #simplicity-hub *, #simplicity-hub *::before, #simplicity-hub *::after { transition: none !important; animation: none !important; }
 }
+
+/* Ollama Cloud Center — official balance/usage vs AXX-recorded spend. */
+#simplicity-hub .sp-ollama[open] > .sp-ollama-body { display: grid; gap: 10px; }
+#simplicity-hub .sp-ollama-body { min-width: 0; }
+#simplicity-hub .sp-ollama-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+#simplicity-hub .sp-ollama-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+#simplicity-hub .sp-ollama-card {
+  display: grid; gap: 3px; padding: 10px 11px; border-radius: 13px; min-width: 0;
+  border: 1px solid var(--sp-line); background: color-mix(in srgb, #000 14%, transparent);
+}
+#simplicity-hub .sp-ollama-card small { color: var(--sp-muted); font-size: 9.5px; text-transform: uppercase; letter-spacing: .09em; font-weight: 650; }
+#simplicity-hub .sp-ollama-card strong { font-size: 14px; overflow-wrap: break-word; }
+#simplicity-hub .sp-ollama-card span:not(.sp-ollama-meter) { color: var(--sp-muted); font-size: 10.5px; overflow-wrap: break-word; }
+#simplicity-hub .sp-ollama-meter { display: block; height: 5px; border-radius: 999px; background: color-mix(in srgb, #fff 8%, transparent); overflow: hidden; }
+#simplicity-hub .sp-ollama-meter i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--sp-accent), var(--sp-good)); }
+#simplicity-hub .sp-ollama-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+#simplicity-hub .sp-ollama-tabs .sp-choice { padding: 5px 10px; min-height: 28px; }
+#simplicity-hub .sp-ollama-bars {
+  display: flex; align-items: flex-end; gap: 3px; height: 64px; padding: 8px 9px;
+  border: 1px solid var(--sp-line); border-radius: 12px; background: color-mix(in srgb, #000 14%, transparent);
+}
+#simplicity-hub .sp-ollama-bar { flex: 1 1 4px; min-width: 3px; max-width: 18px; border-radius: 4px 4px 2px 2px; background: color-mix(in srgb, var(--sp-accent) 72%, transparent); }
+#simplicity-hub .sp-ollama-bar[data-partial="true"] { background: color-mix(in srgb, var(--sp-warn) 78%, transparent); }
+#simplicity-hub .sp-ollama-table-wrap { overflow-x: auto; border: 1px solid var(--sp-line); border-radius: 12px; }
+#simplicity-hub .sp-ollama-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+#simplicity-hub .sp-ollama-table caption { text-align: left; padding: 8px 9px; color: var(--sp-muted); font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
+#simplicity-hub .sp-ollama-table th, #simplicity-hub .sp-ollama-table td { padding: 6px 9px; border-top: 1px solid var(--sp-line); text-align: right; white-space: nowrap; }
+#simplicity-hub .sp-ollama-table th:first-child, #simplicity-hub .sp-ollama-table td:first-child { text-align: left; }
+#simplicity-hub .sp-ollama-models { margin: 0; padding-left: 18px; display: grid; gap: 4px; color: var(--sp-muted); font-size: 11px; }
+#simplicity-hub .sp-ollama-models strong { color: var(--sp-ink); }
+#simplicity-hub .sp-ollama-warn { color: var(--sp-warn); }
+#simplicity-hub .sp-ollama-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; align-items: end; }
+#simplicity-hub .sp-ollama-settings .sp-actions { grid-column: 1 / -1; flex-wrap: wrap; }

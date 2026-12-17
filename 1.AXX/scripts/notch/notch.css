@@ -1954,3 +1954,16 @@ body.axx-notch-docked :is(#flow-pill,#flow-fan,#flow-all,#flow-sheet,#a11-action
   flex-wrap: wrap;
 }
 #axx-notch-root .axx-space-face { width: 32px; height: 32px; border-radius: 50%; }
+
+/* Spaces gallery: visual cards, compact lists, filters and resource previews in Notch. */
+.axx-space-toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.axx-space-toolbar .notch-field{flex:1 1 120px;min-width:0}
+.axx-space-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:7px;margin:6px 0}
+.axx-space-gallery[data-mode="list"]{grid-template-columns:1fr}
+.axx-space-card{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:center;text-align:left;padding:9px 10px;border-radius:12px;border:1px solid var(--notch-line,rgba(255,255,255,.12));background:color-mix(in srgb,var(--notch-surface,#11131a) 86%,transparent);color:inherit;cursor:pointer;min-width:0}
+.axx-space-card:hover,.axx-space-card[data-selected="true"]{border-color:color-mix(in srgb,var(--accent,#8fd3ff) 62%,transparent);background:color-mix(in srgb,var(--accent,#8fd3ff) 10%,transparent)}
+.axx-space-card strong,.axx-space-card span,.axx-space-card small{grid-column:2;overflow-wrap:anywhere}
+.axx-space-card .axx-space-face,.axx-space-card .axx-space-initial{grid-row:1/4;grid-column:1}
+.axx-space-card small{font-size:10px}
+.axx-space-initial{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;background:color-mix(in srgb,var(--accent,#8fd3ff) 18%,transparent);font-weight:700}
+@media (max-width:520px){.axx-space-gallery{grid-template-columns:1fr}}

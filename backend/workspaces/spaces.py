@@ -19,7 +19,16 @@ from backend.workspaces.resource_manifest import (
 )
 
 ACTS = tuple(PACKS)
-TYPES = ('LIGHT', 'BROWSER', 'WINDOW', 'DESKTOP', 'REMOTE')
+TYPES = ('LIGHT', 'BROWSER', 'WINDOW', 'DESKTOP', 'REMOTE', 'TEAM')
+TYPE_LABELS = {
+    'LIGHT': 'Espacio ligero',
+    'BROWSER': 'Navegador aislado',
+    'WINDOW': 'Ventana de aplicación',
+    'DESKTOP': 'Escritorio local',
+    'REMOTE': 'Escritorio remoto',
+    'TEAM': 'Equipo de Acts',
+}
+SUPPORTED_TYPES = ('LIGHT', 'BROWSER', 'WINDOW', 'DESKTOP', 'REMOTE', 'TEAM')
 STATES = ('READY', 'PAUSED', 'SUSPENDED', 'ARCHIVED')
 MAX_FILE_BYTES = 512 * 1024 * 1024
 PREVIEW_BYTES = 256 * 1024
@@ -134,13 +143,15 @@ class SpacesService:
     def capabilities():
         return {
             'types': {
-                t: {'status': 'AVAILABLE' if t == 'LIGHT' else 'CONDITIONAL' if t in ('BROWSER','DESKTOP','REMOTE','WINDOW') else 'NOT_SUPPORTED',
-                    'operations': ['metadata', 'lifecycle', 'resource_intake', 'file_handoff', 'project_handoff'] if t == 'LIGHT'
+                t: {'label': TYPE_LABELS.get(t, t),
+                    'status': 'AVAILABLE' if t in ('LIGHT', 'TEAM') else 'CONDITIONAL' if t in ('BROWSER','DESKTOP','REMOTE','WINDOW') else 'NOT_SUPPORTED',
+                    'operations': ['metadata', 'lifecycle', 'resource_intake', 'file_handoff', 'project_handoff'] if t in ('LIGHT', 'TEAM')
                     else ['metadata', 'lifecycle', 'browser_control', 'browser_preview'] if t == 'BROWSER'
                     else ['metadata', 'lifecycle', 'window_binding', 'window_observation', 'window_invoke'] if t == 'WINDOW'
                     else ['metadata', 'lifecycle', 'desktop_control', 'desktop_preview'] if t in ('DESKTOP','REMOTE') else []}
                 for t in TYPES
             },
+            'type_labels': dict(TYPE_LABELS),
             'execution': 'EXISTING_AUTHORITIES',
             'live_preview': 'ISOLATED_BROWSER_CONDITIONAL',
         }
@@ -198,7 +209,7 @@ class SpacesService:
             raise ValueError('Unknown Act')
         space_type = body.get('space_type', 'LIGHT')
         window_supported = space_type == 'WINDOW' and self.window_bindings is not None
-        if space_type not in ('LIGHT', 'BROWSER') and not (space_type in ('DESKTOP','REMOTE') and self.desktop_bindings) and not window_supported:
+        if space_type not in ('LIGHT', 'BROWSER', 'TEAM') and not (space_type in ('DESKTOP','REMOTE') and self.desktop_bindings) and not window_supported:
             raise ValueError('Space type NOT_SUPPORTED')
         host = body.get('host_device_id', 'local')
         if space_type == 'REMOTE':
@@ -223,6 +234,82 @@ class SpacesService:
             self.db.execute('BEGIN IMMEDIATE')
             return self._create(owner, project, name, 'custom:' + key, members, team, space_type, host)
 
+    def suggest(self, body):
+        """Suggest a friendly Space type, name, owner and team from real context.
+
+        Deterministic and bounded: the user can always override it in the UI.
+        """
+        if not isinstance(body, dict) or set(body) - {'instruction', 'resource_paths', 'space_id'}:
+            raise ValueError('Invalid suggestion request')
+        instruction = body.get('instruction') if isinstance(body.get('instruction'), str) else ''
+        if len(instruction) > 8000:
+            raise ValueError('Instruction too long')
+        resource_paths = body.get('resource_paths') if isinstance(body.get('resource_paths'), list) else []
+        paths = [str(p)[:1024] for p in resource_paths[:16] if isinstance(p, str) and p.strip()]
+        text = instruction.casefold()
+        path_text = ' '.join(paths).casefold()
+        code_exts = ('.py', '.js', '.ts', '.tsx', '.rs', '.java', '.kt', '.cs', '.cpp', '.go', '.json', '.yml', '.yaml', '.md')
+        media_exts = ('.png', '.jpg', '.jpeg', '.webp', '.svg', '.mp4', '.mov', '.wav', '.mp3', '.pdf')
+        doc_exts = ('.txt', '.docx', '.xlsx', '.pptx')
+        has_folder = any(Path(p).is_dir() for p in paths if p)
+        has_code = any(p.casefold().endswith(code_exts) for p in paths) or any(
+            word in text for word in ('código', 'codigo', 'proyecto', 'repositorio', 'repo', 'programa', 'aplicación', 'aplicacion', 'bug', 'error', 'tests'))
+        has_media = any(p.casefold().endswith(media_exts) for p in paths)
+        has_docs = any(p.casefold().endswith(doc_exts) for p in paths)
+        matched_acts = [act for act in ACTS if act.casefold() in text]
+        type_scores = {
+            'BROWSER': sum(1 for k in ('navega', 'navegador', 'browser', 'web', 'url', 'http', 'investiga en', 'página', 'pagina', 'sitio') if k in text),
+            'DESKTOP': sum(1 for k in ('escritorio', 'desktop', 'ventana', 'carpeta', 'archivo', 'excel', 'chrome', 'app', 'aplicación local') if k in text),
+            'REMOTE': sum(1 for k in ('remoto', 'remote', 'ssh', 'wsl', 'servidor', 'otra máquina', 'otra maquina') if k in text),
+            'WINDOW': sum(1 for k in ('ventana actual', 'ventana de', 'ventana específica', 'ventana especifica', 'uia', 'aplicación abierta', 'aplicacion abierta') if k in text),
+            'TEAM': sum(1 for k in ('equipo', 'team', 'colabora', 'varios acts', 'varios agentes', 'delega', 'reparte', 'paralelo') if k in text) + (2 if len(matched_acts) > 1 else 0),
+            'LIGHT': 0.5 + (1 if has_folder or has_docs or has_media else 0) + (0.5 if has_code and not matched_acts else 0),
+        }
+        if 'REMOTE' in type_scores and not (self.desktop_bindings and self.desktop_bindings.remote_hosts()):
+            type_scores['REMOTE'] = 0
+        space_type = max(type_scores, key=lambda key: (type_scores[key], {'TEAM': 5, 'BROWSER': 4, 'DESKTOP': 3, 'WINDOW': 2, 'REMOTE': 1, 'LIGHT': 0}[key]))
+        if space_type == 'WINDOW' and self.window_bindings is None:
+            space_type = 'LIGHT'
+        if space_type in ('DESKTOP', 'REMOTE') and not self.desktop_bindings:
+            space_type = 'LIGHT'
+        preferred_owner = {'BROWSER': 'SCOUT', 'TEAM': 'ATLAS', 'DESKTOP': 'FORGE', 'REMOTE': 'FORGE',
+                           'WINDOW': 'FORGE', 'LIGHT': 'MUSE'}.get(space_type, 'ATLAS')
+        owner = matched_acts[0] if matched_acts else (preferred_owner if preferred_owner in ACTS else ACTS[0])
+        members = [owner]
+        for act in matched_acts[1:8]:
+            if act not in members:
+                members.append(act)
+        if space_type == 'TEAM':
+            for act in ('ATLAS', 'FORGE', 'MUSE', 'SCOUT'):
+                if act in ACTS and act not in members and len(members) < 5:
+                    members.append(act)
+        suggested_name = ''
+        if paths:
+            first = Path(paths[0])
+            suggested_name = (first.name or first.parent.name or '').strip()[:80]
+            if first.is_file():
+                suggested_name = first.stem[:80] or suggested_name
+        if not suggested_name and instruction.strip():
+            words = ' '.join(instruction.strip().split())[:60]
+            suggested_name = words[:1].upper() + words[1:]
+        if not suggested_name:
+            suggested_name = TYPE_LABELS.get(space_type, 'Espacio')
+        reasons = []
+        if matched_acts:
+            reasons.append('Acts mencionados: ' + ', '.join(matched_acts[:4]))
+        if paths:
+            kinds = ['carpeta' if has_folder else '', 'código' if has_code else '', 'imagen/video' if has_media else '', 'documento' if has_docs else '']
+            reasons.append('Recursos: ' + ', '.join(k for k in kinds if k) or 'archivos')
+        if not reasons:
+            reasons.append('Selección automática por objetivo')
+        return {
+            'space_type': space_type, 'type_label': TYPE_LABELS.get(space_type, space_type),
+            'display_name': suggested_name[:120], 'owner_act_id': owner,
+            'member_act_ids': members[:8], 'reason': '; '.join(reasons)[:240],
+            'confidence': 'HIGH' if max(type_scores.values()) >= 2 else 'MEDIUM',
+            'host_device_id': 'local',
+        }
+
     def listing(self):
         with self.lock:
             return {'spaces': [json.loads(r['data']) for r in self.db.execute('SELECT data FROM spaces_v1 ORDER BY creation_key')],
@@ -236,7 +323,7 @@ class SpacesService:
                 'SELECT data FROM space_resources_v1 WHERE space_id=? ORDER BY id', (sid,))]
             self._refresh_runs(sid)
             runs = [dict(r) for r in self.db.execute(
-                'SELECT request_key, mission_id, status, control_request FROM space_runs_v1 WHERE space_id=?', (sid,))]
+                'SELECT request_key, mission_id, status, control_request, instruction FROM space_runs_v1 WHERE space_id=?', (sid,))]
             if self.missions is not None:
                 for run in runs:
                     if not run['mission_id']:
@@ -252,6 +339,15 @@ class SpacesService:
                     if run['status'] == 'RUNNING' and desktop_events and desktop_events[-1]['event_type'] == 'desktop.step_pending':
                         run['desktop_pending'] = desktop_events[-1]['details']['operation_id']
                     run['observed_status'] = mission.get('status')
+                    run['instruction'] = str(mission.get('instruction') or '')[:4000]
+                    run['result'] = mission.get('result') if isinstance(mission.get('result'), (dict, list, str, type(None))) else None
+                    artifacts = mission.get('artifacts')
+                    run['artifacts'] = artifacts[:20] if isinstance(artifacts, list) else []
+                    run['created_at'] = mission.get('created_at')
+                    run['finished_at'] = mission.get('finished_at')
+                    team = mission.get('team')
+                    run['team_ids'] = [str(row.get('act_id') or row.get('agent_id') or '')[:80]
+                                       for row in (team if isinstance(team, list) else []) if isinstance(row, dict)][:16]
             transfers = [self._public_transfer(r) for r in self.db.execute(
                 'SELECT * FROM space_transfers_v1 WHERE space_id=? ORDER BY created_at DESC LIMIT 50', (sid,))]
             return {'space': self._get(sid), 'events': events, 'resources': resources,
@@ -477,6 +573,29 @@ class SpacesService:
                                 (body['action'], sid, mid))
                 self._event(sid, 'mission.control_requested', {'mission_id': mid, 'action': body['action']})
             return {'mission_id': mid, 'control_request': body['action'], 'receipt': result}
+
+    def correct_run(self, sid, body):
+        if set(body) != {'mission_id', 'instruction'} or not isinstance(body.get('instruction'), str) \
+                or not 1 <= len(body['instruction'].strip()) <= 4000:
+            raise ValueError('Invalid mission correction')
+        mid = body['mission_id']
+        if not isinstance(mid, str) or self.missions is None:
+            raise ValueError('Invalid mission')
+        with self.lock:
+            self._refresh_runs(sid)
+            row = self.db.execute('SELECT status FROM space_runs_v1 WHERE space_id=? AND mission_id=?', (sid, mid)).fetchone()
+            if not row or row['status'] not in ('RUNNING', 'PAUSED'):
+                raise ValueError('Mission is not live in this space')
+            correct = getattr(self.missions, 'correct_mission', None)
+            if not callable(correct):
+                raise ValueError('Mission correction unavailable')
+            result = correct(mid, body['instruction'].strip())
+            with self.db:
+                self.db.execute("UPDATE space_runs_v1 SET instruction=? WHERE space_id=? AND mission_id=?",
+                                (body['instruction'].strip(), sid, mid))
+                self._event(sid, 'mission.corrected', {'mission_id': mid,
+                                                       'instruction_sha256': hashlib.sha256(body['instruction'].strip().encode()).hexdigest()})
+            return {'mission_id': mid, 'corrected': True, 'receipt': result}
 
     @staticmethod
     def _public_transfer(row):

@@ -13,7 +13,7 @@
   const PHYSICAL_MODES = Object.freeze(['free', 'approach', 'retracting', 'docking', 'docked', 'undocking']);
   const SURFACE_SIZES = Object.freeze(['compact', 'ambient', 'peek', 'expanded', 'stage']);
   const CONTENT_MODES = Object.freeze([
-    'home', 'orbit', 'parallel', 'portal', 'intent',
+    'home', 'orbit', 'parallel', 'portal', 'spaces', 'intent',
     'media', 'chat', 'voice', 'agents', 'transfer', 'magicPen', 'resources', 'recall', 'settings'
   ]);
   const ATTENTION_LEVELS = Object.freeze(['idle', 'active', 'progress', 'completed', 'approval', 'error', 'offline']);

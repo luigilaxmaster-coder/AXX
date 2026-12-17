@@ -403,6 +403,91 @@ class MobileGateway:
                              'lifecycle_state', 'revision', 'last_activity')}
                            for row in result['spaces'] if isinstance(row, dict)]}
 
+    def space_action(self, device_id, body):
+        """Authorized phone widget controls for Spaces/missions (PC remains authority)."""
+        if not isinstance(body, dict):
+            raise ValueError('Acción de Space inválida')
+        kind = body.get('kind')
+        action = body.get('action')
+        space_id = body.get('space_id')
+        if not isinstance(space_id, str) or not re.fullmatch(r'[0-9a-f]{32}', space_id):
+            raise ValueError('Space inválido')
+        if kind == 'mission':
+            mission_id = body.get('mission_id')
+            if not isinstance(mission_id, str) or not 1 <= len(mission_id.strip()) <= 160:
+                raise ValueError('Misión inválida')
+            mission_id = mission_id.strip()
+            if action in ('pause', 'resume', 'cancel'):
+                if set(body) - {'kind', 'space_id', 'mission_id', 'action'}:
+                    raise ValueError('Campos de control inválidos')
+                result = self.desktop_call('POST', f'/axx-api/workspaces/v1/spaces/{space_id}/run-control',
+                                           {'mission_id': mission_id, 'action': action})
+            elif action == 'correct':
+                instruction = body.get('instruction')
+                if set(body) != {'kind', 'space_id', 'mission_id', 'action', 'instruction'} \
+                        or not isinstance(instruction, str) or not 1 <= len(instruction.strip()) <= 4000:
+                    raise ValueError('Indica la corrección de la misión')
+                result = self.desktop_call('POST', f'/axx-api/workspaces/v1/spaces/{space_id}/run-correct',
+                                           {'mission_id': mission_id, 'instruction': instruction.strip()})
+            else:
+                raise ValueError('Acción de misión no permitida')
+            if not isinstance(result, dict) or result.get('ok') is False or (result.get('error') and 'control_request' not in result and 'corrected' not in result):
+                error = result.get('error') if isinstance(result, dict) else None
+                raise ValueError((error or {}).get('message') if isinstance(error, dict) else 'La PC rechazó la acción')
+            self.emit_event('space.action', {'space_id': space_id, 'action': action, 'mission_id': mission_id})
+            return {'space_id': space_id, 'mission_id': mission_id, 'action': action,
+                    'control_request': result.get('control_request'), 'corrected': result.get('corrected') is True}
+        if kind == 'space' and action in ('pause', 'resume'):
+            if set(body) != {'kind', 'space_id', 'action'}:
+                raise ValueError('Campos de Space inválidos')
+            listing = self.desktop_call('GET', '/axx-api/workspaces/v1/spaces', None)
+            rows = listing.get('spaces') if isinstance(listing, dict) and isinstance(listing.get('spaces'), list) else []
+            space = next((row for row in rows if isinstance(row, dict) and row.get('space_id') == space_id), None)
+            if space is None:
+                raise ValueError('Space no encontrado')
+            target = 'PAUSED' if action == 'pause' else 'READY'
+            result = self.desktop_call('POST', f'/axx-api/workspaces/v1/spaces/{space_id}/lifecycle',
+                                       {'state': target, 'revision': int(space.get('revision') or 0)})
+            if not isinstance(result, dict) or result.get('ok') is False or not isinstance(result.get('space'), dict):
+                error = result.get('error') if isinstance(result, dict) else None
+                raise ValueError((error or {}).get('message') if isinstance(error, dict) else 'La PC rechazó la acción')
+            self.emit_event('space.action', {'space_id': space_id, 'action': action})
+            return {'space_id': space_id, 'action': action, 'lifecycle_state': result['space'].get('lifecycle_state')}
+        raise ValueError('Acción de Space no permitida')
+
+    def assistance_action(self, device_id, body):
+        """Pause/resume/stop the active assistance from the phone control widget."""
+        if not isinstance(body, dict) or set(body) - {'action', 'conversation_id'} or body.get('action') not in ('pause', 'resume', 'stop'):
+            raise ValueError('Acción de asistencia inválida')
+        cid = body.get('conversation_id')
+        if cid is not None and (not isinstance(cid, str) or not 1 <= len(cid) <= 80):
+            raise ValueError('Conversación inválida')
+        if not cid:
+            conversations = self.desktop_call('GET', '/axx-api/chat/conversations', None)
+            rows = conversations.get('conversations') if isinstance(conversations, dict) else conversations
+            latest = max((row for row in (rows if isinstance(rows, list) else [])
+                          if isinstance(row, dict) and isinstance(row.get('id'), str)),
+                         key=lambda row: float(row.get('updated') or 0), default=None)
+            if latest is None:
+                raise ValueError('Abre una conversación en la PC para controlar la asistencia')
+            cid = latest['id']
+        action = body['action']
+        path = '/axx-api/permission/' + ('revoke' if action == 'stop' else action)
+        result = self.desktop_call('POST', path, {'conversation_id': cid})
+        if not isinstance(result, dict) or result.get('ok') is False or not isinstance(result.get('permission'), dict):
+            error = result.get('error') if isinstance(result, dict) else None
+            raise ValueError((error or {}).get('message') if isinstance(error, dict) else 'La PC rechazó la acción')
+        from .widgets import project_assistance
+        self.emit_event('assistance.action', {'action': action})
+        return {'action': action, 'assistance': project_assistance(result['permission'])}
+
+    def ollama_center(self, refresh=False):
+        from .widgets import project_ollama
+        result = self.desktop_call('GET', '/axx-api/ollama/center' + ('?refresh=1' if refresh else ''), None)
+        if not isinstance(result, dict) or result.get('ok') is False:
+            raise ValueError('Ollama Cloud no está disponible en la PC')
+        return project_ollama(result)
+
     def work_catalog(self):
         result = self.backend_call('GET', '/axx-api/commands/executable', None)
         if result.get('ok') is False or not isinstance(result.get('commands'), list):
@@ -1128,6 +1213,25 @@ class MobileGateway:
                             if query not in ({}, {'refresh': ['1']}):
                                 raise ValueError('Only refresh=1 is accepted')
                             self._send(200, {'ok': True, 'data': gateway.widgets.snapshot(self.device_id, refresh=bool(query))})
+                            return
+                        if path == '/v1/widgets/space-action':
+                            if not self._authorize('tools.control'): return
+                            if urllib.parse.urlsplit(self.path).query:
+                                raise ValueError('La acción de Space no admite parámetros en la URL')
+                            self._send(200, {'ok': True, 'data': gateway.space_action(self.device_id, body)})
+                            return
+                        if path == '/v1/widgets/assistance':
+                            if not self._authorize('tools.control'): return
+                            if urllib.parse.urlsplit(self.path).query:
+                                raise ValueError('La acción de asistencia no admite parámetros en la URL')
+                            self._send(200, {'ok': True, 'data': gateway.assistance_action(self.device_id, body)})
+                            return
+                        if path == '/v1/ollama/center':
+                            if not self._authorize('query'): return
+                            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                            if query not in ({}, {'refresh': ['1']}):
+                                raise ValueError('Only refresh=1 is accepted')
+                            self._send(200, {'ok': True, 'data': gateway.ollama_center(bool(query))})
                             return
                         if path == '/v1/lyrics':
                             if not self._authorize('query'): return

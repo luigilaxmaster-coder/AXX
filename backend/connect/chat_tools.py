@@ -20,12 +20,21 @@ TOOL_BATCH_STOP_STATES = frozenset({'unknown', 'awaiting_approval', 'cancelled',
 GUIDANCE = (
     'Axx ofrece herramientas estructuradas de OMNIS (consultivas y ejecutivas). Para consultar el estado del equipo '
     '(CPU, memoria, sistema) llama a axx_system_telemetry con arguments {} mediante la llamada de herramienta. '
-    'Usa axx_discover_capabilities para descubrir cualquier comando ejecutable del registro real de AXX y '
-    'axx_execute_capability para invocar un comando ejecutable descubierto respetando sus permisos y postcondiciones. '
+    'REGLA CRÍTICA DE EJECUCIÓN: si el usuario pide una acción sobre el escritorio, una ventana o una aplicación '
+    '(abrir, cerrar, enfocar, minimizar, maximizar, señalar, mover el cursor, teclear, reproducir, etc.), DEBES '
+    'ejecutar la acción con una herramienta ejecutiva (axx_desktop_action o axx_execute_capability). Nunca sustituyas '
+    'una orden de acción por una consulta de estado: no respondas llamando solo a axx_computer_use_status, '
+    'axx_sentinel_observe, axx_magic_pen_guide ni axx_omnis_status, ni devuelvas el estado de autorización como si '
+    'fuera el resultado de la acción. Las herramientas consultivas son únicamente para preguntas de disponibilidad o estado. '
+    'Usa axx_desktop_action con la orden natural exacta del usuario para abrir/cerrar/enfocar aplicaciones, identificar '
+    'la aplicación activa o señalar un elemento; el backend resuelve la acción por CommandService/Auto Window con '
+    'permisos y postcondiciones. También puedes usar axx_discover_capabilities para descubrir cualquier comando '
+    'ejecutable del registro real de AXX y axx_execute_capability para invocar un comando ejecutable descubierto. '
     'Usa axx_autopilot_mission para crear/pausar/reanudar misiones reales en Autopilot (distinto de axx_missions_status que solo consulta). '
     'No escribas esquemas JSON, no describas llamadas en texto y no inventes valores: solo un resultado verificado por Axx cuenta como ejecutado. '
     'Puedes encadenar varias herramientas paso a paso hasta completar el objetivo. Cuando recibas el resultado, interprétalo en lenguaje natural; '
-    'si una capacidad está bloqueada o requiere permiso/configuración, explica qué se intentó, por qué se bloqueó y qué alternativa existe.'
+    'si una capacidad está bloqueada o requiere permiso/configuración, explica qué se intentó, por qué se bloqueó y qué alternativa existe. '
+    'Si una acción devuelve awaiting_approval o permiso pendiente, informa que la solicitud quedó pendiente y no digas que se ejecutó.'
 )
 
 SCHEMA_ECHO_KEYS = frozenset({'type', 'properties', 'required', 'additionalProperties', 'title', 'description', '$schema'})
@@ -52,7 +61,7 @@ OMNIS_CHAT_TOOLS: dict[str, dict[str, Any]] = {
         'description': (
             '[OBSERVACIÓN] Consulta el estado real de Sentinel (grants activos por conversación) y la observación '
             'autorizada de la ventana activa (aplicación, título, timestamp, alcance UIA vs píxeles y permisos). '
-            'Sin argumentos: arguments es {}.'
+            'Solo consulta: no ejecuta ni sustituye una acción solicitada. Sin argumentos: arguments es {}.'
         ),
         'parameters': {'type': 'object', 'properties': {}, 'additionalProperties': False},
     },
@@ -128,7 +137,8 @@ OMNIS_CHAT_TOOLS: dict[str, dict[str, Any]] = {
         'experimental': False,
         'description': (
             '[LECTURA] Consulta disponibilidad de Magic Pen (señalar, anotar, guiar, diagramas y escenas 3D/CAD) '
-            'y cómo activarlo o guiar al usuario sobre una ventana. Sin argumentos: arguments es {}.'
+            'y cómo activarlo o guiar al usuario sobre una ventana. Solo consulta: para señalar o anotar una orden '
+            'del usuario usa axx_desktop_action. Sin argumentos: arguments es {}.'
         ),
         'parameters': {'type': 'object', 'properties': {}, 'additionalProperties': False},
     },
@@ -139,7 +149,8 @@ OMNIS_CHAT_TOOLS: dict[str, dict[str, Any]] = {
         'experimental': True,
         'description': (
             '[LECTURA·EXP] Consulta el estado real de Computer Use (alcance, allow_input, permisos faltantes o configuración '
-            'requerida) sin ejecutar entrada física. Sin argumentos: arguments es {}.'
+            'requerida) sin ejecutar entrada física. Solo consulta de estado: NUNCA sustituye ni responde por una acción '
+            'solicitada (para ejecutar usa axx_desktop_action o axx_execute_capability). Sin argumentos: arguments es {}.'
         ),
         'parameters': {'type': 'object', 'properties': {}, 'additionalProperties': False},
     },
@@ -174,6 +185,27 @@ OMNIS_CHAT_TOOLS: dict[str, dict[str, Any]] = {
                 'inputs': {'type': 'object', 'description': 'Argumentos tipados según el input_schema del comando'},
             },
             'required': ['command_id'],
+            'additionalProperties': False,
+        },
+    },
+    'axx_desktop_action': {
+        'command_id': 'omnis.desktop.action',
+        'owner': 'command_service',
+        'effect_class': 'execute',
+        'experimental': False,
+        'description': (
+            '[EJECUTIVA] Ejecuta una orden natural de escritorio o aplicación (abrir, cerrar, enfocar, cambiar de ventana, '
+            'identificar la aplicación que se está utilizando, señalar un elemento, desplazar, minimizar, maximizar o '
+            'restaurar) mediante CommandService/Auto Window con permisos, alcance y postcondiciones verificadas. '
+            'Pasa en instruction la orden exacta del usuario. Úsala para órdenes de acción; nunca respondas una orden '
+            'de acción con una consulta de estado.'
+        ),
+        'parameters': {
+            'type': 'object',
+            'properties': {
+                'instruction': {'type': 'string', 'description': 'Orden natural exacta del usuario, p. ej. «Abre Chrome» o «Cierra esa ventana».'},
+            },
+            'required': ['instruction'],
             'additionalProperties': False,
         },
     },
@@ -664,7 +696,8 @@ def build_operational_context(
         f"- Permisos efectivos: {auth_line}\n"
         f"- Herramientas invocables en este turno: {tools_list}\n"
         f"- Reglas: usa SIEMPRE estos datos reales (nunca digas que no conoces tu modelo, versión o herramientas). "
-        f"Distingue consultas (axx_missions_status, axx_nexus_search_knowledge) de acciones ejecutivas (axx_autopilot_mission, axx_execute_capability, axx_artifact_write, axx_nexus_plan_and_run). "
+        f"Distingue consultas (axx_missions_status, axx_nexus_search_knowledge, axx_computer_use_status, axx_sentinel_observe) de acciones ejecutivas (axx_autopilot_mission, axx_desktop_action, axx_execute_capability, axx_artifact_write, axx_nexus_plan_and_run). "
+        f"REGLA DE ACCIÓN: si el usuario pide abrir, cerrar, enfocar, señalar, cambiar de ventana o cualquier operación sobre el escritorio o una aplicación, ejecútala con axx_desktop_action o axx_execute_capability; NUNCA respondas indicando el estado de Computer Use, Sentinel o Magic Pen en lugar de ejecutar la orden solicitada. "
         f"Usa axx_discover_capabilities para localizar cualquier comando ejecutable del registro y axx_nexus_plan_and_run o axx_nexus_maturity_action para ejecutar flujos cognitivos multi-herramienta y capacidades internas respetando permisos."
     )
 
@@ -710,7 +743,8 @@ def catalog(commands, config, envelope, *, include_omnis: bool = False):
 
 
 def _scoped_command_denial(omnis_runtime: Any, policy: dict[str, Any] | None,
-                           command_id: str, inputs: dict[str, Any], commands: Any) -> dict[str, Any] | None:
+                           command_id: str, inputs: dict[str, Any], commands: Any,
+                           target_identity: dict[str, Any] | None = None) -> dict[str, Any] | None:
     """Enforce the unified broker's structured application/window scope for desktop/app commands."""
     if not str(command_id).startswith(('axx.desktop.', 'axx.app.')):
         return None
@@ -722,7 +756,8 @@ def _scoped_command_denial(omnis_runtime: Any, policy: dict[str, Any] | None,
         if broker._row(cid) is None:
             return None
         command = (getattr(commands, 'commands', {}) or {}).get(command_id, {}) if commands is not None else {}
-        allowed, reason = broker.authorize_command(cid, command_id, inputs or {}, risk=command.get('risk'))
+        allowed, reason = broker.authorize_command(cid, command_id, inputs or {}, risk=command.get('risk'),
+                                                    target_identity=target_identity)
     except Exception:
         allowed, reason = False, 'No se pudo verificar el alcance de aplicaciones autorizado.'
     if allowed:
@@ -908,6 +943,80 @@ def _execute_omnis_tool(
             filtered = [c for c in matrix if q in str(c.get('id', '')).lower() or q in str(c.get('scope', '')).lower() or q in str(c.get('tool', '')).lower()]
             matrix = filtered or matrix
         return {'consultative': True, 'verification': 'consultative_read', 'output': {'query': q, 'executable_count': sum(1 for c in matrix if c.get('executable')), 'capabilities': matrix[:30]}}
+    if tool_name == 'axx_desktop_action':
+        instruction = str(inputs.get('instruction') or '').strip()
+        if not 1 <= len(instruction) <= 500:
+            raise ValueError('Indica una orden de escritorio válida en instruction.')
+        cid = str((policy or {}).get('conversation_id') or '').strip()
+        if not cid:
+            return {
+                'state': 'blocked', 'postconditions_passed': False,
+                'error': {'code': 'CONVERSATION_REQUIRED',
+                          'message': 'La acción de escritorio requiere una conversación local vigente.'},
+            }
+        from backend import simplicity
+        try:
+            resolved = simplicity.resolve_local(commands, instruction, 'text', cid)
+        except Exception:
+            resolved = None
+        if not isinstance(resolved, dict):
+            return {
+                'state': 'blocked', 'postconditions_passed': False,
+                'error': {'code': 'DESKTOP_ACTION_UNSUPPORTED',
+                          'message': 'No pude resolver esa orden de escritorio en el registro actual.',
+                          'alternative': 'Usa axx_discover_capabilities para consultar comandos ejecutables.'},
+            }
+        if resolved.get('match') == 'info':
+            return {
+                'consultative': True,
+                'verification': resolved.get('verification', 'win32_window_identity'),
+                'output': {**(resolved.get('extra') or {}), 'summary': resolved.get('content')},
+            }
+        if resolved.get('match') != 'exact':
+            return {
+                'state': 'blocked', 'postconditions_passed': False,
+                'error': {'code': 'DESKTOP_ACTION_NEEDS_INPUT',
+                          'message': resolved.get('message') or 'Necesito más detalle para esa acción.'},
+                'output': {'resolved': {k: resolved.get(k) for k in ('match', 'message') if resolved.get(k) is not None}},
+            }
+        cid_cmd = str(resolved.get('command_id') or '')
+        cmd_inputs = dict(resolved.get('inputs') or {})
+        if commands is None or not hasattr(commands, 'commands') or cid_cmd not in commands.commands \
+                or not commands.commands[cid_cmd].get('execution_enabled'):
+            return {
+                'state': 'blocked', 'postconditions_passed': False,
+                'error': {'code': 'CAPABILITY_NOT_EXECUTABLE',
+                          'message': f'El comando {cid_cmd!r} no existe o no es ejecutable en el registro actual.'},
+            }
+        adapter = ADAPTERS.get(cid_cmd)
+        if adapter and 'parameters' in adapter:
+            validate(legacy_schema(adapter['parameters']), cmd_inputs)
+        denial = _scoped_command_denial(omnis_runtime, policy, cid_cmd, cmd_inputs, commands,
+                                        target_identity=resolved.get('target_window'))
+        if denial is not None:
+            return {**denial, 'tool_name': tool_name, 'operation_id': op_id}
+        if connect is None:
+            return {
+                'state': 'blocked', 'postconditions_passed': False,
+                'error': {'code': 'COMMAND_SERVICE_UNAVAILABLE',
+                          'message': 'CommandService no está conectado en esta instancia.'},
+            }
+        receipt = connect.execute({
+            'command_id': cid_cmd, 'inputs': cmd_inputs, 'operation_id': op_id,
+            'origin': 'axx-provider', 'parent_execution_id': request_id, 'delegation_depth': 1,
+        }, chat_policy=policy)
+        receipt = _await_command_receipt(connect, receipt)
+        extra = resolved.get('extra') or {}
+        if isinstance(receipt, dict) and receipt.get('state') == 'succeeded':
+            simplicity.remember_receipt_window(receipt, cid)
+            if extra.get('axx_pointing_annotation'):
+                receipt = {**receipt, 'overlay_annotation': extra.get('axx_pointing_annotation'),
+                           'pointing': extra.get('axx_pointing'), 'consultative': False}
+            if extra.get('axx_target_window'):
+                receipt = {**receipt, 'target_window': extra.get('axx_target_window')}
+        receipt.setdefault('tool_name', tool_name)
+        receipt.setdefault('operation_id', op_id)
+        return receipt
     if tool_name == 'axx_execute_capability':
         cid = str(inputs.get('command_id') or '').strip()
         cmd_inputs = inputs.get('inputs') if isinstance(inputs.get('inputs'), dict) else {}

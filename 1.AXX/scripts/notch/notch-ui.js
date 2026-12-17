@@ -19,6 +19,7 @@
     { id: 'parallel', label: 'Actividades', hint: 'Carriles en vivo' },
     { id: 'intent', label: 'Acciones', hint: 'Comandos rápidos' },
     { id: 'portal', label: 'Archivos', hint: 'Soltar y compartir' },
+    { id: 'spaces', label: 'Spaces', hint: 'Galería, misiones y resultados' },
     { id: 'media', label: 'Música', hint: 'Reproductor y sesión' },
     { id: 'agents', label: 'Agentes', hint: 'Axx Code Studio' },
     { id: 'voice', label: 'Voz', hint: 'Dictado con control' },
@@ -38,6 +39,7 @@
     parallel: ['Actividades en vivo', 'Supervisa procesos paralelos sin perder el foco.'],
     intent: ['Acciones rápidas', 'Busca una herramienta o escribe lo que necesitas.'],
     portal: ['Portal de archivos', 'Suelta documentos, imágenes o enlaces para usarlos al instante.'],
+    spaces: ['Spaces · centro de trabajo', 'Galería, misiones, recursos, visor y resultados de tus Acts sin abrir otra ventana.'],
     media: ['Ahora suena', 'Control multimedia del equipo en una vista panorámica.'],
     agents: ['Trabajo en curso', 'Operaciones, herramientas y aprobaciones de agentes.'],
     voice: ['Estudio de voz', 'Habla cuando estés listo con dictado revisable.'],
@@ -970,7 +972,7 @@
     }
 
     function kindGlyph(kind) {
-      return ({ timer: 'clock', media: 'media', agent: 'agents', voice: 'voice', transfer: 'portal', chat: 'chat', devpulse: 'terminal', approval: 'shield' })[kind] || 'orbit';
+      return ({ timer: 'clock', media: 'media', agent: 'agents', space: 'orbit', voice: 'voice', transfer: 'portal', chat: 'chat', devpulse: 'terminal', approval: 'shield' })[kind] || 'orbit';
     }
 
     function buildActivityBlock(p, pinnedId, privacyShield) {
@@ -983,7 +985,7 @@
       const emblem = createEl('span', 'notch-command-mark');
       emblem.append(icon(kindGlyph(p.kind), 16));
       const left = createEl('div', 'notch-activity-copy');
-      left.append(createEl('div', 'notch-eyebrow', { text: ({ timer: 'TIEMPO', media: 'REPRODUCCIÓN', agent: 'AGENTE', voice: 'VOZ', transfer: 'TRANSFERENCIA', chat: 'CONVERSACIÓN', devpulse: 'DESARROLLO' })[p.kind] || 'ACTIVIDAD' }));
+      left.append(createEl('div', 'notch-eyebrow', { text: ({ timer: 'TIEMPO', media: 'REPRODUCCIÓN', agent: 'AGENTE', space: 'SPACE', voice: 'VOZ', transfer: 'TRANSFERENCIA', chat: 'CONVERSACIÓN', devpulse: 'DESARROLLO' })[p.kind] || 'ACTIVIDAD' }));
       left.append(
         createEl('div', (p.kind === 'timer' ? 'notch-timer-value' : 'notch-title-md') + (shielded ? ' notch-privacy-shield' : ''), {
           text: shielded ? 'Contenido oculto por privacidad' : p.kind === 'timer' ? (p.metric || p.title) : p.title
@@ -1661,6 +1663,16 @@
         renderMediaView(mediaProj, ctx);
       } else if (state.content === 'portal') {
         renderPortalView(state, ctx);
+      } else if (state.content === 'spaces') {
+        const spacesHost = createEl('div', 'notch-surface-block');
+        bodyEl.append(spacesHost);
+        window.Axx?.spacesPortal?.render(spacesHost, ctx.portalItems);
+        if (ctx.portalItems?.length) {
+          const actionRow = createEl('div', 'notch-portal-toolbar');
+          const toChat = createEl('button', 'notch-pill-btn', { type: 'button', text: 'Preparar en chat' });
+          toChat.addEventListener('click', () => handlers.onPortalAction?.('chat'));
+          actionRow.append(toChat); bodyEl.append(actionRow);
+        }
       } else if (state.content === 'intent') {
         renderIntentView(ctx);
       } else if (state.content === 'agents') {
@@ -1725,7 +1737,7 @@
 
           if (state.size === 'expanded') {
             const quickStrip = createEl('div', 'notch-mini-strip');
-            for (const [id, label] of [['media', 'Música'], ['voice', 'Voz'], ['agents', 'Agentes'], ['resources', 'Sistema']]) {
+            for (const [id, label] of [['spaces', 'Spaces'], ['media', 'Música'], ['voice', 'Voz'], ['agents', 'Agentes'], ['resources', 'Sistema']]) {
               const chip = createEl('button', 'notch-mini-pill', { type: 'button', 'data-mod': id });
               chip.append(icon(id, 14), createEl('span', '', { text: label }));
               chip.addEventListener('click', () => { playTactileChime('click'); handlers.onSelectContent?.(id); });

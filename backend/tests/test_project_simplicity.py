@@ -558,5 +558,205 @@ class RankingTests(unittest.TestCase):
             srv.close(); echo.shutdown(); echo.server_close(); tmp.cleanup()
 
 
+class UnityLocalActionTests(unittest.TestCase):
+    class FakeCommands:
+        def __init__(self):
+            self.commands = {
+                cid: {'title': cid, 'risk': 'local_state', 'execution_enabled': True, 'parameters': {}}
+                for cid in ('axx.desktop.installed_app', 'axx.desktop.open_app', 'axx.desktop.window.close',
+                            'axx.desktop.window.focus', 'axx.desktop.window.state', 'axx.desktop.pointer.move',
+                            'axx.desktop.input', 'axx.desktop.media_key', 'axx.app.open', 'axx.app.close')
+            }
+
+        def resolve(self, text, source='text', context=None, project_id=''):
+            normalized = ''.join(c for c in __import__('unicodedata').normalize('NFKD', text.casefold())
+                                 if not __import__('unicodedata').combining(c))
+            if 'chrome' in normalized and normalized.strip().startswith(('abre', 'abrir')):
+                return {'match': 'exact', 'command_id': 'axx.desktop.installed_app', 'inputs': {'app_id': 'Chrome'}}
+            if 'excel' in normalized and normalized.strip().startswith(('abre', 'abrir')):
+                return {'match': 'exact', 'command_id': 'axx.desktop.installed_app',
+                        'inputs': {'app_id': 'Microsoft.Office.EXCEL.EXE.15'}}
+            return {'match': 'none', 'candidates': []}
+
+    def window(self):
+        return {'window_id': 0x1A2B, 'hwnd': 0x1A2B, 'pid': 4321, 'title': 'Factura - Google Chrome',
+                'class_name': 'Chrome_WidgetWin_1', 'foreground': True, 'process_name': 'chrome.exe',
+                'executable': 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+                'process_started': 12.5, 'app_key': 'chrome', 'is_self': False, 'blocked': False}
+
+    def resolved_window(self, query='', **kwargs):
+        window = self.window()
+        return {'status': 'FOUND', 'window': window, 'targets': [window], 'candidates': [],
+                'reason': 'Aplicación identificada automáticamente', 'mentioned': ['chrome']}
+
+    def test_open_close_identify_point_corrections_and_generic_targets(self):
+        from backend import simplicity
+        commands = self.FakeCommands()
+        with patch('backend.workspaces.auto_window.resolve_window', side_effect=self.resolved_window):
+            opened = simplicity.resolve_local(commands, 'Abre Chrome', 'text', 'u1')
+            self.assertEqual(opened['command_id'], 'axx.desktop.installed_app')
+            self.assertEqual(opened['inputs']['app_id'], 'Chrome')
+            closed = simplicity.resolve_local(commands, 'Cierra Chrome normalmente', 'text', 'u1')
+            self.assertEqual(closed['command_id'], 'axx.desktop.window.close')
+            self.assertEqual(closed['inputs']['pid'], 4321)
+            self.assertEqual(closed['inputs']['expected_title'], 'Factura - Google Chrome')
+            # Negated orders are never inverted into an execution order.
+            self.assertIsNone(simplicity._fast_natural_command(commands, 'No cierres Chrome', 'text', 'u1'))
+            corrected = simplicity.resolve_local(commands, 'No, cierra Chrome', 'text', 'u1')
+            self.assertEqual(corrected['command_id'], 'axx.desktop.window.close')
+            corrected_open = simplicity.resolve_local(commands, 'Mejor abre Excel', 'text', 'u1')
+            self.assertEqual(corrected_open['inputs']['app_id'], 'Microsoft.Office.EXCEL.EXE.15')
+            generic_close = simplicity.resolve_local(commands, 'Cierra esa ventana', 'text', 'u1')
+            self.assertEqual(generic_close['command_id'], 'axx.desktop.window.close')
+            with patch('backend.actions.windows_automation.process_started', return_value='99'):
+                generic_close2 = simplicity.resolve_local(commands, 'Cierra esa ventana', 'text', 'u2')
+            self.assertEqual(generic_close2['inputs']['expected_process_started'], '99')
+        # Active application identification reads real window identity, not the model.
+        candidate = {**self.window(), 'window_id': 0x2001, 'pid': 7001, 'title': 'Libro1 - Excel',
+                     'process_name': 'EXCEL.EXE', 'app_key': 'excel', 'foreground': True}
+        with patch('backend.workspaces.auto_window.list_candidates', return_value=[candidate]), \
+                patch('backend.workspaces.auto_window.current_identity', return_value=candidate), \
+                patch('backend.workspaces.auto_window.last_target', return_value=None), \
+                patch('backend.workspaces.auto_window.remember_target'):
+            info = simplicity.resolve_local(commands, 'Identifica la aplicación que estoy utilizando', 'text', 'u3')
+            self.assertEqual(info['match'], 'info')
+            self.assertEqual(info['command_id'], 'axx.desktop.active_application')
+            self.assertIn('Microsoft Excel', info['content'])
+            self.assertEqual(info['extra']['axx_active_application']['window_id'], 0x2001)
+            self.assertEqual(info['extra']['axx_tool_receipt']['evidence']['verification'], 'win32_window_identity')
+        # Generic pointing picks one concrete visible semantic element and binds coordinates.
+        controls = [
+            {'control_id': 'min', 'name': 'Minimizar', 'control_type': 'ControlType.Button',
+             'enabled': True, 'offscreen': False, 'bounds': {'x': 100, 'y': 10, 'width': 30, 'height': 20}},
+            {'control_id': 'ok', 'name': 'Confirmar', 'control_type': 'ControlType.Button',
+             'enabled': True, 'offscreen': False, 'bounds': {'x': 300, 'y': 240, 'width': 100, 'height': 32}},
+        ]
+        observed = {'observation': {'window_id': 0x1A2B, 'pid': 4321, 'window_bounds': {'x': 0, 'y': 0, 'width': 900, 'height': 600}},
+                    'controls': controls, 'truncated': False, 'window_title': 'Factura - Google Chrome'}
+        with patch('backend.workspaces.auto_window.resolve_window', side_effect=self.resolved_window), \
+                patch('backend.actions.windows_automation.inspect_controls', return_value=observed):
+            point = simplicity.resolve_local(commands, 'Señala un elemento', 'text', 'u4')
+            self.assertEqual(point['command_id'], 'axx.desktop.pointer.move')
+            self.assertEqual(point['inputs'], {'x': 350, 'y': 256})
+            self.assertEqual(point['pointing']['label'], 'Confirmar')
+            self.assertEqual(point['overlay_annotation']['kind'], 'highlight')
+            self.assertTrue(point['overlay_annotation']['verified_target'])
+
+    def test_correction_continuation_resolves_ambiguous_window_and_foreground_switch(self):
+        from backend import simplicity
+        from backend.workspaces import auto_window
+        commands = self.FakeCommands()
+        rows = [
+            {'window_id': 10, 'pid': 11, 'title': 'AXX', 'class_name': 'Axx', 'foreground': True,
+             'process_name': 'Axx.exe', 'executable': 'C:\\Axx\\Axx.exe', 'process_started': 1.0},
+            {'window_id': 20, 'pid': 21, 'title': 'Propuesta - Chrome', 'class_name': 'Chrome_WidgetWin_1',
+             'foreground': False, 'process_name': 'chrome.exe', 'executable': 'C:\\Chrome\\chrome.exe', 'process_started': 2.0},
+            {'window_id': 60, 'pid': 61, 'title': 'Libro1 - Excel', 'class_name': 'XLMAIN',
+             'foreground': True, 'process_name': 'EXCEL.EXE', 'executable': 'C:\\Excel\\EXCEL.EXE', 'process_started': 3.0},
+        ]
+        # Foreground external window wins automatically over a stale last target.
+        switched = auto_window.resolve_window('¿qué ves?', windows=[rows[0], rows[1], rows[2]],
+                                              conversation_id='aw-switch', last={'window_id': 20, 'pid': 21})
+        self.assertEqual(switched['status'], 'FOUND')
+        self.assertEqual(switched['window']['window_id'], 60)
+        # While AXX holds foreground, last relevant target still resolves.
+        axx_focus = auto_window.resolve_window('¿qué ves?', windows=[rows[0], rows[1]],
+                                               conversation_id='aw-switch2', last={'window_id': 20, 'pid': 21})
+        self.assertEqual(axx_focus['window']['window_id'], 20)
+        # Ambiguous close stores clarification; a correction naming the window continues.
+        simplicity._clear_clarification('u-clarify')
+        two = {'status': 'AMBIGUOUS', 'window': None, 'targets': [],
+               'candidates': [{'window_id': 20, 'pid': 21, 'title': 'Propuesta - Chrome', 'app': 'chrome'},
+                              {'window_id': 30, 'pid': 31, 'title': 'Factura - Chrome', 'app': 'chrome'}]}
+        with patch('backend.workspaces.auto_window.resolve_window', return_value=two), \
+                patch('backend.workspaces.auto_window.last_target', return_value=None):
+            first = simplicity.resolve_local(commands, 'Cierra Chrome', 'text', 'u-clarify')
+            self.assertEqual(first['match'], 'needs_input')
+        chosen = {**self.window(), 'window_id': 30, 'pid': 31, 'title': 'Factura - Chrome'}
+        with patch('backend.workspaces.auto_window.current_identity', return_value=chosen), \
+                patch('backend.actions.windows_automation.process_started', return_value='55'):
+            continued = simplicity.resolve_local(commands, 'Factura', 'text', 'u-clarify')
+        self.assertEqual(continued['command_id'], 'axx.desktop.window.close')
+        self.assertEqual(continued['inputs']['pid'], 31)
+        self.assertEqual(continued['inputs']['expected_title'], 'Factura - Chrome')
+
+    def test_consultative_tools_cannot_stand_in_for_execution_and_desktop_action_executes(self):
+        from backend import simplicity
+        self.assertIn('REGLA CRÍTICA DE EJECUCIÓN', chat_tools.GUIDANCE)
+        self.assertIn('Nunca sustituyas', chat_tools.GUIDANCE)
+        self.assertIn('Solo consulta', chat_tools.OMNIS_CHAT_TOOLS['axx_computer_use_status']['description'])
+        self.assertIn('axx_desktop_action', chat_tools.OMNIS_CHAT_TOOLS)
+        recorded = {}
+
+        class Connect:
+            def execute(self, payload, *, chat_policy=None):
+                recorded.update(payload)
+                recorded['policy'] = chat_policy
+                return {'operation_id': payload['operation_id'], 'command_id': payload['command_id'],
+                        'state': 'succeeded', 'postconditions_passed': True,
+                        'inputs': payload['inputs'], 'error': None}
+
+        commands = self.FakeCommands()
+        runtime = SimpleNamespace(permissions=None)
+        with patch.object(simplicity, 'resolve_local', return_value={
+                'match': 'exact', 'command_id': 'axx.desktop.installed_app',
+                'inputs': {'app_id': 'Chrome'}, 'parameters': {}}):
+            result = chat_tools._execute_omnis_tool(
+                'axx_desktop_action', {'instruction': 'Abre Chrome'}, connect=Connect(), commands=commands,
+                policy={'conversation_id': 'u-ollama'}, op_id='op-unity', request_id='req-unity',
+                config={}, envelope={}, omnis_runtime=runtime)
+        self.assertEqual(recorded.get('command_id'), 'axx.desktop.installed_app')
+        self.assertEqual(recorded.get('inputs'), {'app_id': 'Chrome'})
+        self.assertEqual(result['state'], 'succeeded')
+        self.assertEqual(result['tool_name'], 'axx_desktop_action')
+
+
+class ActChatFastPathRegressionTests(unittest.TestCase):
+    def test_act_chat_with_tools_executes_local_command_without_model_call(self):
+        import http.server
+        import threading
+        from backend.tests.test_acts_inference import _EchoModel, _Server, act_spec, provider
+        echo = http.server.ThreadingHTTPServer(('127.0.0.1', 0), _EchoModel)
+        threading.Thread(target=echo.serve_forever, daemon=True).start()
+        tmp = tempfile.TemporaryDirectory()
+        _EchoModel.seen = []
+        srv = _Server(Path(tmp.name), [provider('loop-a', f'http://127.0.0.1:{echo.server_port}/v1', 'model-alpha')])
+        try:
+            srv.rt.flags.set_flag('agent_profiles_v1', True, reason='unity fast path')
+            self.assertEqual(srv.api.request('POST', '/axx-api/agents/v1/profiles',
+                                             act_spec('act-sentinel', 'SENTINEL', 'Core', 'loop-a', 'model-alpha'))[0], 200)
+            calls = []
+            def fake_resolve(commands, text, source, cid):
+                calls.append(text)
+                return {'match': 'exact', 'command_id': 'axx.desktop.installed_app',
+                        'inputs': {'app_id': 'Chrome'}, 'parameters': {}}
+            def fake_execute(commands, runtime, *, conversation_id, chat, resolved, source='text'):
+                return {'needs_permission': False, 'command_id': resolved['command_id'],
+                        'inputs': resolved['inputs'], 'content': 'Listo, abrí la aplicación.',
+                        'receipt': {'operation_id': 'op-local', 'command_id': resolved['command_id'],
+                                    'state': 'succeeded', 'postconditions_passed': True, 'inputs': resolved['inputs']},
+                        'extra': {}}
+            created = srv.api.request('POST', '/axx-api/chat/create', {'title': 'Unity Act fast path'})[1]
+            detail = srv.api.request('GET', '/axx-api/chat/conversations?id=' + created['id'])[1]
+            with patch('backend.simplicity.resolve_local', side_effect=fake_resolve), \
+                    patch('backend.simplicity.execute_local_command', side_effect=fake_execute):
+                code, turn = srv.api.request('POST', '/axx-api/chat', {
+                    'messages': [{'role': 'user', 'content': 'Abre Chrome'}],
+                    'conversation_id': detail['context_id'], 'memory_scope': created['memory_scope'],
+                    'request_id': 'req-unity-act',
+                    'act_id': 'act-sentinel', 'axx_tools': True, 'selection_mode': 'manual',
+                    'model': 'model-alpha', 'provider_name': 'loop-a'})
+            self.assertEqual(code, 200, turn)
+            self.assertEqual(calls, ['Abre Chrome'])
+            content = turn['choices'][0]['message']['content']
+            self.assertIn('abrí la aplicación', content)
+            self.assertEqual(turn['axx_router']['provider_name'], 'axx-reflex')
+            self.assertEqual(turn['axx_router']['cognitive_level'], 'REFLEX')
+            self.assertEqual(turn['axx_tool_receipt']['operation_id'], 'op-local')
+            self.assertEqual(_EchoModel.seen, [])
+        finally:
+            srv.close(); echo.shutdown(); echo.server_close(); tmp.cleanup()
+
+
 if __name__ == '__main__':
     unittest.main()

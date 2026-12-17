@@ -201,9 +201,12 @@ public class AxxTransportPlugin extends Plugin {
         getActivity().runOnUiThread(() -> {
             try {
                 JSObject result = new JSObject();
-                if (call.getBoolean("clear", false)) { AxxAgentsWidget.clear(getContext()); AxxChatStore.clear(getContext()); AxxChatWidget.refreshAll(getContext()); }
+                if (call.getBoolean("clear", false)) { AxxAgentsWidget.clear(getContext()); AxxCenterWidget.clear(getContext()); AxxChatStore.clear(getContext()); AxxChatWidget.refreshAll(getContext()); }
                 else {
-                    if (call.getObject("snapshot") != null) AxxAgentsWidget.store(getContext(), call.getObject("snapshot"));
+                    if (call.getObject("snapshot") != null) {
+                        AxxAgentsWidget.store(getContext(), call.getObject("snapshot"));
+                        AxxCenterWidget.storeFromBoard(getContext(), call.getObject("snapshot"));
+                    }
                     if (call.getObject("avatar") != null) AxxAvatarWidget.write(getContext(), call.getObject("avatar"));
                     if (call.getObject("lyricsLook") != null) {
                         // the answer says what happened, so the app can show whether the style reached the widget instead of failing silently
@@ -296,6 +299,10 @@ public class AxxTransportPlugin extends Plugin {
                     : "telegram".equals(kind) ? AxxTelegramWidget.class
                     : "media".equals(kind) ? AxxMediaWidget.class
                     : "lyrics".equals(kind) ? AxxLyricsWidget.class
+                    : "ollama".equals(kind) ? AxxOllamaWidget.class
+                    : "spaces".equals(kind) ? AxxSpacesWidget.class
+                    : "acts".equals(kind) ? AxxActsWidget.class
+                    : "assistance".equals(kind) ? AxxAssistanceWidget.class
                     : "ambient".equals(kind) ? AxxAmbientWidget.class : null;
                 if (widget == null) throw new IllegalArgumentException("Unknown widget");
                 AppWidgetManager manager = getContext().getSystemService(AppWidgetManager.class);

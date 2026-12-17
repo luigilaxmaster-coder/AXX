@@ -9,11 +9,211 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
+import unicodedata
 from typing import Any
 
 LOCAL_COMMAND_PREFIXES = ('axx.desktop.', 'axx.app.')
 LOCAL_COMMAND_DENY = ('axx.desktop.ground', 'axx.desktop.powershell', 'axx.shell.')
+ACTIVE_APPLICATION_COMMAND = 'axx.desktop.active_application'
+_CLARIFY_LOCK = threading.RLock()
+_CLARIFICATIONS: dict[str, dict[str, Any]] = {}
+_CLARIFY_TTL_S = 180.0
+
+_FRIENDLY_APPS = {
+    'chrome': 'Google Chrome', 'edge': 'Microsoft Edge', 'firefox': 'Mozilla Firefox',
+    'excel': 'Microsoft Excel', 'word': 'Microsoft Word', 'powerpoint': 'Microsoft PowerPoint',
+    'notepad': 'Bloc de notas', 'calculator': 'Calculadora', 'spotify': 'Spotify',
+    'explorer': 'Explorador de archivos', 'teams': 'Microsoft Teams', 'outlook': 'Microsoft Outlook',
+    'vscode': 'Visual Studio Code', 'paint': 'Paint', 'settings': 'Configuración',
+}
+_GENERIC_POINT_RE = re.compile(
+    r'^(?:senala(?:me)?|muestra(?:me)?|apunta a|indica(?:me)?)\s+'
+    r'(?:un|una|algun|alguna)\s+(?:elemento|cosa|control|boton|parte|objeto)'
+    r'(?:\s+(?:de\s+la\s+pantalla|en\s+la\s+ventana|de\s+la\s+ventana|visible|aqui))?[.!?]*$')
+_IDENTIFY_ACTIVE_PATTERNS = tuple(re.compile(pattern) for pattern in (
+    r'(?:identifica|identificar|dime|muestra|muestrame|indica|detecta)\s+(?:la\s+|el\s+)?'
+    r'(?:aplicacion|programa|app|ventana)(?:\s+(?:que\s+)?(?:estoy|estas|esta|tengo|se\s+esta)\s+'
+    r'(?:utilizando|usando|empleando)|(?:\s+)?(?:activa|actual|en\s+uso|en\s+primer\s+plano))?'
+    r'(?:\s+ahora|\s+mismo)?[?.!]*$',
+    r'(?:que|cual)\s+(?:es\s+)?(?:la\s+|el\s+)?(?:aplicacion|programa|app|ventana)\s+'
+    r'(?:(?:que\s+)?(?:estoy|estas|esta|tengo|se\s+esta)\s+)?'
+    r'(?:utilizando|usando|abierta|activa|en\s+uso|en\s+primer\s+plano)(?:\s+ahora|\s+mismo)?[?.!]*$',
+    r'(?:la\s+|el\s+)?(?:aplicacion|programa|app|ventana)\s+(?:que\s+(?:estoy\s+)?'
+    r'(?:utilizo|uso|estoy\s+utilizando|estoy\s+usando)|activa|actual|en\s+uso|en\s+primer\s+plano)'
+    r'(?:\s+ahora|\s+mismo)?[?.!]*$',
+))
+
+
+def _plain_text(value: Any) -> str:
+    text = unicodedata.normalize('NFKD', str(value or '').casefold())
+    return ''.join(c for c in text if not unicodedata.combining(c))
+
+
+def _is_generic_pointing(text: str) -> bool:
+    cleaned = _plain_text(text).strip(' .!')
+    return bool(_GENERIC_POINT_RE.fullmatch(cleaned))
+
+
+def _is_identify_active_request(text: str) -> bool:
+    cleaned = _plain_text(text).strip(' .!')
+    return any(pattern.fullmatch(cleaned) for pattern in _IDENTIFY_ACTIVE_PATTERNS)
+
+
+def _strip_correction_prefix(text: str) -> str:
+    """Accept 'no, ...' / 'mejor ...' / 'perdón ...' corrections as a new order.
+
+    Negated commands without explicit correction punctuation ('no cierres Chrome')
+    are never inverted into an execution order.
+    """
+    raw = str(text or '').strip()
+    plain = _plain_text(raw).strip()
+    patterns = (
+        r'^no\s*[,;:!-]+\s*(?:eso\s*[,;:]?\s*)?(.+)$',
+        r'^(?:mejor|perdon|disculpa|en\s+realidad|quise\s+decir|mas\s+bien)\b[\s,;:!-]+(.+)$',
+    )
+    for pattern in patterns:
+        match = re.match(pattern, plain)
+        if not match:
+            continue
+        rest = match.group(1).strip()
+        if not rest or re.match(r'^(?:no\b|abras|cierres|busques|pulses|muevas|seas|hagas|digas)\b', rest):
+            return raw
+        return rest
+    return raw
+
+
+def _store_clarification(conversation_id: str | None, record: dict[str, Any]) -> None:
+    if not conversation_id:
+        return
+    with _CLARIFY_LOCK:
+        _CLARIFICATIONS[conversation_id] = {**record, 'expires': time.time() + _CLARIFY_TTL_S}
+
+
+def _clear_clarification(conversation_id: str | None) -> None:
+    if not conversation_id:
+        return
+    with _CLARIFY_LOCK:
+        _CLARIFICATIONS.pop(conversation_id, None)
+
+
+def _peek_clarification(conversation_id: str | None) -> dict[str, Any] | None:
+    if not conversation_id:
+        return None
+    with _CLARIFY_LOCK:
+        record = _CLARIFICATIONS.get(conversation_id)
+        if not record:
+            return None
+        if time.time() > float(record.get('expires') or 0):
+            _CLARIFICATIONS.pop(conversation_id, None)
+            return None
+        return dict(record)
+
+
+def _pop_clarification(conversation_id: str | None) -> None:
+    if not conversation_id:
+        return
+    with _CLARIFY_LOCK:
+        _CLARIFICATIONS.pop(conversation_id, None)
+
+
+def _friendly_app_label(identity: dict[str, Any]) -> str:
+    app_key = str(identity.get('app_key') or '').casefold()
+    if app_key in _FRIENDLY_APPS:
+        return _FRIENDLY_APPS[app_key]
+    proc = str(identity.get('process_name') or '').strip()
+    if proc:
+        stem = proc[:-4] if proc.casefold().endswith('.exe') else proc
+        return stem.replace('_', ' ').strip().title() or proc
+    return 'aplicación externa'
+
+
+def _active_application_info(conversation_id: str) -> dict[str, Any]:
+    from backend.workspaces import auto_window
+    try:
+        candidates = auto_window.list_candidates()
+    except Exception:
+        candidates = []
+    foreground = next((w for w in candidates if w.get('foreground')), None)
+    last = auto_window.last_target(conversation_id)
+    last_match = next((w for w in candidates if last and w.get('window_id') == last.get('window_id')
+                       and w.get('pid') == last.get('pid')), None)
+    chosen = foreground or last_match or (candidates[0] if candidates else None)
+    if not isinstance(chosen, dict):
+        return {
+            'match': 'info', 'kind': 'active_application', 'command_id': ACTIVE_APPLICATION_COMMAND,
+            'source': 'active_application_observation',
+            'content': 'No veo ninguna aplicación externa abierta en este momento.',
+            'verification': 'win32_window_identity',
+            'extra': {'axx_active_application': {'available': False, 'foreground_external': False},
+                      'axx_tool_receipt': {'state': 'succeeded', 'postconditions_passed': True,
+                                           'verification': 'win32_window_identity', 'tool_name': 'axx_desktop_active_application',
+                                           'command_id': ACTIVE_APPLICATION_COMMAND,
+                                           'output': {'available': False, 'foreground_external': False}}},
+        }
+    try:
+        identity = auto_window.current_identity(chosen['window_id'], chosen['pid']) or chosen
+    except Exception:
+        identity = chosen
+    auto_window.remember_target(identity, conversation_id=conversation_id)
+    label = _friendly_app_label(identity)
+    title = str(identity.get('title') or '').strip()
+    process = str(identity.get('process_name') or '').strip()
+    pid = identity.get('pid')
+    foreground_external = bool(foreground)
+    selected_by = 'foreground' if foreground_external else 'last_target' if last_match else 'topmost_external'
+    window_ref = f'«{title}»' if title else 'sin título visible'
+    if foreground_external:
+        content = f'La aplicación que estás utilizando es {label} ({window_ref}), proceso {process or "desconocido"} (PID {pid}).'
+    else:
+        content = ('La ventana activa del sistema es AXX; la aplicación externa en uso es '
+                   f'{label} ({window_ref}), proceso {process or "desconocido"} (PID {pid}).')
+    payload = {
+        'available': True, 'application': label, 'app_key': identity.get('app_key') or '',
+        'process_name': process, 'title': title, 'window_id': identity.get('window_id'),
+        'pid': pid, 'process_started': identity.get('process_started'),
+        'foreground_external': foreground_external, 'selected_by': selected_by,
+    }
+    receipt = {
+        'state': 'succeeded', 'postconditions_passed': True,
+        'verification': 'win32_window_identity', 'tool_name': 'axx_desktop_active_application',
+        'command_id': ACTIVE_APPLICATION_COMMAND, 'output': payload,
+        'evidence': {'verification': 'win32_window_identity', 'selected_by': selected_by,
+                     'window_id': identity.get('window_id'), 'pid': pid,
+                     'process_started': identity.get('process_started'),
+                     'process_name': process, 'title': title,
+                     'foreground_external': foreground_external},
+    }
+    return {
+        'match': 'info', 'kind': 'active_application', 'command_id': ACTIVE_APPLICATION_COMMAND,
+        'source': 'active_application_observation', 'content': content,
+        'verification': 'win32_window_identity',
+        'extra': {'axx_active_application': payload, 'axx_tool_receipt': receipt,
+                  'axx_target_window': identity},
+    }
+
+
+def remember_receipt_window(receipt: dict[str, Any] | None, conversation_id: str | None) -> dict[str, Any] | None:
+    """Remember the verified foreground window returned by an open/focus receipt."""
+    if not isinstance(receipt, dict) or receipt.get('state') != 'succeeded':
+        return None
+    from backend.workspaces import auto_window
+    windows: list[dict[str, Any]] = []
+    for source in (receipt.get('evidence'), receipt.get('output'), receipt):
+        if isinstance(source, dict) and isinstance(source.get('window'), dict):
+            windows.append(source['window'])
+    for window in windows:
+        window_id, pid = window.get('window_id'), window.get('pid')
+        if isinstance(window_id, int) and isinstance(pid, int) and window_id > 0 and pid > 0:
+            try:
+                identity = auto_window.current_identity(window_id, pid) or auto_window.enrich(dict(window))
+            except Exception:
+                identity = None
+            if isinstance(identity, dict):
+                auto_window.remember_target(identity, conversation_id=conversation_id)
+                return identity
+    return None
 
 ERROR_MESSAGES = {
     'PROVIDER_DISABLED': 'La conexión está deshabilitada.',
@@ -169,11 +369,135 @@ def _observed_window(window: dict[str, Any], *, controls: bool = False) -> dict[
             'window_title': result.get('window_title') or window.get('title')}
 
 
+def _window_command_inputs(window: dict[str, Any], *, expected_title: bool = False) -> dict[str, Any]:
+    inputs: dict[str, Any] = {'window_id': format(int(window['window_id']), 'x'), 'pid': int(window['pid'])}
+    try:
+        from backend.actions import windows_automation as uia
+        birth = uia.process_started(int(window['pid']))
+        if birth:
+            inputs['expected_process_started'] = str(birth)
+    except Exception:
+        pass
+    if expected_title and window.get('title'):
+        inputs['expected_title'] = str(window['title'])
+    return inputs
+
+
+def _window_identity_payload(window: dict[str, Any]) -> dict[str, Any]:
+    return {'window_id': window.get('window_id'), 'pid': window.get('pid'),
+            'title': window.get('title'), 'process_name': window.get('process_name'),
+            'app_key': window.get('app_key')}
+
+
+def _build_resolved_window_command(commands: Any, command_id: str, window: dict[str, Any],
+                                   *, expected_title: bool = False) -> dict[str, Any] | None:
+    if command_id not in getattr(commands, 'commands', {}):
+        return None
+    return {
+        'match': 'exact', 'command_id': command_id,
+        'inputs': _window_command_inputs(window, expected_title=expected_title),
+        'parameters': commands.commands[command_id].get('parameters', {}),
+        'target_window': _window_identity_payload(window),
+    }
+
+
+def _continue_clarification(commands: Any, text: str, conversation_id: str) -> dict[str, Any] | None:
+    record = _peek_clarification(conversation_id)
+    if not record or record.get('kind') not in ('close', 'focus'):
+        return None
+    candidates = [c for c in (record.get('candidates') or []) if isinstance(c, dict)]
+    if not candidates:
+        _clear_clarification(conversation_id)
+        return None
+    cleaned = _plain_text(text).strip(' .!?')
+    chosen = None
+    ordinal = re.fullmatch(r'(?:la\s+|el\s+|opcion\s+|numero\s+)?(primera|primero|1|segunda|segundo|2|tercera|tercero|3|ultima|ultimo)[.!?]*', cleaned)
+    if ordinal:
+        pick = ordinal.group(1)
+        if pick.startswith(('primera', 'primero', '1')):
+            chosen = candidates[0]
+        elif pick.startswith(('segunda', 'segundo', '2')):
+            chosen = candidates[1] if len(candidates) > 1 else None
+        elif pick.startswith(('tercera', 'tercero', '3')):
+            chosen = candidates[2] if len(candidates) > 2 else None
+        elif pick.startswith(('ultima', 'ultimo')):
+            chosen = candidates[-1]
+    elif cleaned and len(cleaned) <= 160 and not re.match(r'^(?:abre|cierra|cambia|enfoca|se[nñ]ala|identifica)\b', cleaned):
+        matches = []
+        for candidate in candidates:
+            title = _plain_text(candidate.get('title'))
+            app = _plain_text(candidate.get('app'))
+            if cleaned == app or cleaned == title or (len(cleaned) >= 3 and cleaned in title) \
+                    or (len(app) >= 3 and app in cleaned) or (len(title) >= 3 and title and title in cleaned):
+                matches.append(candidate)
+        if len(matches) == 1:
+            chosen = matches[0]
+    if not isinstance(chosen, dict):
+        return None
+    from backend.workspaces import auto_window
+    window_id, pid = chosen.get('window_id'), chosen.get('pid')
+    if not isinstance(window_id, int) or not isinstance(pid, int):
+        return None
+    try:
+        window = auto_window.current_identity(window_id, pid)
+    except Exception:
+        window = None
+    if not isinstance(window, dict):
+        _pop_clarification(conversation_id)
+        return {'match': 'needs_input', 'message': 'La ventana elegida ya no está disponible. Indica de nuevo la acción.'}
+    _pop_clarification(conversation_id)
+    command_id = 'axx.desktop.window.close' if record['kind'] == 'close' else 'axx.desktop.window.focus'
+    return _build_resolved_window_command(commands, command_id, window,
+                                          expected_title=command_id == 'axx.desktop.window.close')
+
+
+def _generic_pointing_result(commands: Any, text: str, conversation_id: str) -> dict[str, Any] | None:
+    from backend.actions.smart_pointing import resolve_generic_target
+    from backend.workspaces import auto_window
+    resolved_window = auto_window.resolve_window(text, conversation_id=conversation_id,
+                                                 last=auto_window.last_target(conversation_id))
+    if resolved_window.get('status') == 'AMBIGUOUS':
+        return {'match': 'needs_input',
+                'message': 'Encontré varias ventanas posibles: ' + '; '.join(
+                    str(c.get('title') or c.get('app') or 'ventana') for c in (resolved_window.get('candidates') or [])[:4]) +
+                           '. ¿En cuál quieres que señale el elemento?'}
+    if resolved_window.get('status') != 'FOUND':
+        return {'match': 'needs_input',
+                'message': resolved_window.get('reason') or 'No encontré una ventana autorizada para señalar.'}
+    window = resolved_window.get('window') or {}
+    try:
+        observed = _observed_window(window, controls=True)
+    except Exception:
+        observed = None
+    if not observed:
+        return {'match': 'needs_input', 'message': 'No pude observar la ventana activa para señalar un elemento.'}
+    target = resolve_generic_target(observed)
+    if target.get('status') != 'found':
+        return {'match': 'needs_input', 'message': 'No pude identificar un elemento visible en la ventana activa.'}
+    if 'axx.desktop.pointer.move' not in getattr(commands, 'commands', {}):
+        return None
+    return {
+        'match': 'exact', 'command_id': 'axx.desktop.pointer.move',
+        'inputs': {'x': int(target['point']['x']), 'y': int(target['point']['y'])},
+        'parameters': commands.commands['axx.desktop.pointer.move'].get('parameters', {}),
+        'pointing': target,
+        'overlay_annotation': target.get('overlay_annotation'),
+        'target_window': _window_identity_payload(window),
+    }
+
+
 def _fast_natural_command(commands: Any, text: str, source: str, conversation_id: str) -> dict[str, Any] | None:
     """Deterministic local window/scroll/pointing commands with AUTO WINDOW target resolution."""
     from backend.actions.command_language import resolve_zero_inference_intent
     from backend.actions.fast_path import resolve_fast_path
     from backend.workspaces import auto_window
+    if _is_generic_pointing(text):
+        return _generic_pointing_result(commands, text, conversation_id)
+    # Accept corrections such as «no, cierra Chrome» or «mejor abre Excel» by
+    # resolving the corrected order while rejecting negated orders.
+    corrected = _strip_correction_prefix(text)
+    if corrected != text:
+        text = corrected
     try:
         intent = resolve_zero_inference_intent(text, source, followup_state=getattr(commands, 'followup_state', None))
     except Exception:
@@ -181,13 +505,12 @@ def _fast_natural_command(commands: Any, text: str, source: str, conversation_id
     focus_app = None
     app_window_action = None
     close_app = False
+    generic_close_window = False
+    normalized = re.sub(r'\s+', ' ', _plain_text(text).strip())
+    normalized = re.sub(r'[^a-z0-9n\s.-]', '', normalized).strip()
     if intent is None:
         # App-qualified window orders stay deterministic only when the named
         # target is a known application; abstract phrases still go to the model.
-        normalized = re.sub(r'\s+', ' ', (text or '').strip().casefold())
-        normalized = ''.join(c for c in __import__('unicodedata').normalize('NFD', normalized)
-                             if not __import__('unicodedata').combining(c))
-        normalized = re.sub(r'[^a-z0-9ñ\s.-]', '', normalized).strip()
         for action, verb in (('minimize', 'minimiza'), ('minimize', 'minimizar'), ('maximize', 'maximiza'),
                              ('maximize', 'maximizar'), ('restore', 'restaura'), ('restore', 'restaurar')):
             if re.fullmatch(rf'(?:{verb})\s+(?:la\s+ventana\s+(?:de\s+)?)?(?:de\s+)?(.+)', normalized):
@@ -205,11 +528,17 @@ def _fast_natural_command(commands: Any, text: str, source: str, conversation_id
             elif auto_window._mentioned_apps(text) and re.fullmatch(
                     r'(?:cierra|cerrar|cierrame|sal de|salir de)\s+(?:(?:la|el)\s+)?(.+)', normalized):
                 close_app = True
-    if close_app:
+            elif re.fullmatch(
+                    r'(?:cierra|cerrar|cierrame)\s+(?:esa|esta|la)\s+(?:ventana|aplicacion|app)(?:\s+(?:activa|actual|actualmente))?[.!?]*',
+                    normalized):
+                generic_close_window = True
+    if close_app or generic_close_window:
         resolved_window = auto_window.resolve_window(text, conversation_id=conversation_id,
-                                                     last=auto_window.last_target(conversation_id))
+                                                     last=auto_window.last_target(conversation_id),
+                                                     fallback_to_recent=not generic_close_window)
         if resolved_window.get('status') == 'AMBIGUOUS':
             candidates = resolved_window.get('candidates') or []
+            _store_clarification(conversation_id, {'kind': 'close', 'text': text, 'candidates': candidates})
             return {'match': 'needs_input',
                     'message': 'Encontré varias ventanas equivalentes: ' + '; '.join(
                         str(c.get('title') or c.get('app') or 'ventana') for c in candidates[:4]) +
@@ -220,23 +549,20 @@ def _fast_natural_command(commands: Any, text: str, source: str, conversation_id
         window = resolved_window['window']
         if 'axx.desktop.window.close' not in getattr(commands, 'commands', {}):
             return None
-        inputs = {'window_id': format(int(window['window_id']), 'x'), 'pid': int(window['pid'])}
-        try:
-            from backend.actions import windows_automation as uia
-            birth = uia.process_started(int(window['pid']))
-            if birth:
-                inputs['expected_process_started'] = str(birth)
-        except Exception:
-            pass
-        if window.get('title'):
-            inputs['expected_title'] = str(window['title'])
-        return {'match': 'exact', 'command_id': 'axx.desktop.window.close', 'inputs': inputs,
+        return {'match': 'exact', 'command_id': 'axx.desktop.window.close',
+                'inputs': _window_command_inputs(window, expected_title=True),
                 'parameters': commands.commands['axx.desktop.window.close'].get('parameters', {}),
-                'target_window': {'window_id': window.get('window_id'), 'pid': window.get('pid'),
-                                  'title': window.get('title'), 'process_name': window.get('process_name')}}
+                'target_window': _window_identity_payload(window)}
     if focus_app:
         resolved_window = auto_window.resolve_window(text, conversation_id=conversation_id,
                                                      last=auto_window.last_target(conversation_id))
+        if resolved_window.get('status') == 'AMBIGUOUS':
+            candidates = resolved_window.get('candidates') or []
+            _store_clarification(conversation_id, {'kind': 'focus', 'text': text, 'candidates': candidates})
+            return {'match': 'needs_input',
+                    'message': 'Encontré varias ventanas equivalentes: ' + '; '.join(
+                        str(c.get('title') or c.get('app') or 'ventana') for c in candidates[:4]) +
+                               '. ¿Cuál quieres enfocar?'}
         if resolved_window.get('status') != 'FOUND':
             return {'match': 'needs_input',
                     'message': resolved_window.get('reason') or 'No encontré la aplicación que quieres enfocar.'}
@@ -244,18 +570,20 @@ def _fast_natural_command(commands: Any, text: str, source: str, conversation_id
         if 'axx.desktop.window.focus' not in getattr(commands, 'commands', {}):
             return None
         return {'match': 'exact', 'command_id': 'axx.desktop.window.focus',
-                'inputs': {'window_id': format(int(window['window_id']), 'x'), 'pid': int(window['pid'])},
+                'inputs': _window_command_inputs(window),
                 'parameters': commands.commands['axx.desktop.window.focus'].get('parameters', {}),
-                'target_window': {'window_id': window.get('window_id'), 'pid': window.get('pid'),
-                                  'title': window.get('title'), 'process_name': window.get('process_name')}}
+                'target_window': _window_identity_payload(window)}
     if not isinstance(intent, dict) or intent.get('intent') not in ('window_state', 'scroll', 'point_control'):
         return None
     resolved_window = auto_window.resolve_window(text, conversation_id=conversation_id,
                                                  last=auto_window.last_target(conversation_id))
     if resolved_window.get('status') == 'AMBIGUOUS':
+        candidates = resolved_window.get('candidates') or []
+        if intent.get('intent') in ('point_control', 'window_state'):
+            _store_clarification(conversation_id, {'kind': 'focus', 'text': text, 'candidates': candidates})
         return {'match': 'needs_input',
                 'message': 'Encontré varias ventanas posibles: ' + '; '.join(
-                    str(c.get('title') or c.get('app') or 'ventana') for c in (resolved_window.get('candidates') or [])[:4]) +
+                    str(c.get('title') or c.get('app') or 'ventana') for c in candidates[:4]) +
                            '. ¿Cuál quieres usar?'}
     if resolved_window.get('status') != 'FOUND':
         return {'match': 'needs_input',
@@ -283,12 +611,15 @@ def _fast_natural_command(commands: Any, text: str, source: str, conversation_id
                              procedure_library=getattr(commands, 'procedures', None),
                              learning=getattr(commands, 'learning', None), project_id='')
     if isinstance(fast, dict) and fast.get('match') == 'exact' and fast.get('command_id') in getattr(commands, 'commands', {}):
-        fast['target_window'] = {'window_id': window.get('window_id'), 'pid': window.get('pid'),
-                                 'title': window.get('title'), 'process_name': window.get('process_name')}
+        fast['target_window'] = _window_identity_payload(window)
         fast['parameters'] = commands.commands[fast['command_id']].get('parameters', {})
         return fast
     if isinstance(fast, dict) and fast.get('match') in ('ambiguous', 'needs_input', 'not_found',
                                                        'unauthorized', 'needs_observation', 'unsupported'):
+        detail = fast.get('pointing') if isinstance(fast.get('pointing'), dict) else {}
+        if fast.get('match') == 'ambiguous' and detail:
+            _store_clarification(conversation_id, {'kind': 'focus', 'text': text,
+                                                   'candidates': detail.get('candidates') or []})
         return {'match': 'needs_input',
                 'message': fast.get('message') or 'Necesito un poco más de detalle para esa acción.'}
     return None
@@ -300,11 +631,20 @@ def resolve_local(commands: Any, text: str, source: str, conversation_id: str) -
     follow = resolve_followup(commands, text, conversation_id)
     if follow is not None:
         return follow
-    fast_natural = _fast_natural_command(commands, text, source, conversation_id)
+    clarification = _continue_clarification(commands, text, conversation_id)
+    if clarification is not None:
+        return clarification
+    corrected_text = _strip_correction_prefix(text)
+    if _is_identify_active_request(corrected_text):
+        _clear_clarification(conversation_id)
+        return _active_application_info(conversation_id)
+    fast_natural = _fast_natural_command(commands, corrected_text, source, conversation_id)
     if fast_natural is not None:
+        if fast_natural.get('match') in ('exact', 'info'):
+            _clear_clarification(conversation_id)
         return fast_natural
     try:
-        resolved = commands.resolve(text, source, None, '')
+        resolved = commands.resolve(corrected_text, source, None, '')
     except Exception:
         return None
     if not isinstance(resolved, dict) or resolved.get('match') != 'exact':
@@ -320,26 +660,20 @@ def resolve_local(commands: Any, text: str, source: str, conversation_id: str) -
     # avoid arbitrary choice when several windows are equivalent.
     if command_id == 'axx.desktop.window.close':
         from backend.workspaces import auto_window
-        picked = auto_window.resolve_window(text, conversation_id=conversation_id,
+        picked = auto_window.resolve_window(corrected_text, conversation_id=conversation_id,
                                            last=auto_window.last_target(conversation_id))
         if picked.get('status') == 'AMBIGUOUS':
+            candidates = picked.get('candidates') or []
+            _store_clarification(conversation_id, {'kind': 'close', 'text': corrected_text,
+                                                   'candidates': candidates})
             return {'match': 'needs_input',
                     'message': 'Encontré varias ventanas equivalentes: ' + '; '.join(
-                        str(c.get('title') or c.get('app') or 'ventana') for c in (picked.get('candidates') or [])[:4]) +
+                        str(c.get('title') or c.get('app') or 'ventana') for c in candidates[:4]) +
                                '. ¿Cuál quieres cerrar?'}
         if picked.get('status') == 'FOUND':
             window = picked['window']
-            inputs = {'window_id': format(int(window['window_id']), 'x'), 'pid': int(window['pid'])}
-            try:
-                from backend.actions import windows_automation as uia
-                birth = uia.process_started(int(window['pid']))
-                if birth:
-                    inputs['expected_process_started'] = str(birth)
-            except Exception:
-                pass
-            if window.get('title'):
-                inputs['expected_title'] = str(window['title'])
-            resolved = {**resolved, 'inputs': inputs, 'target_window': window}
+            resolved = {**resolved, 'inputs': _window_command_inputs(window, expected_title=True),
+                        'target_window': window}
     if not resolved.get('target_window'):
         inputs = resolved.get('inputs') if isinstance(resolved.get('inputs'), dict) else {}
         window_ref, pid = inputs.get('window_id'), inputs.get('pid')
@@ -357,6 +691,7 @@ def resolve_local(commands: Any, text: str, source: str, conversation_id: str) -
                 resolved = {**resolved, 'target_window': identity}
     if resolved.get('target_window'):
         auto_window.remember_target(resolved['target_window'], conversation_id=conversation_id)
+    _clear_clarification(conversation_id)
     return resolved
 
 
@@ -476,8 +811,31 @@ def execute_local_command(commands: Any, runtime: Any, *, conversation_id: str, 
                 'content': f'No pude preparar «{title}»: {str(exc)[:240]}.',
                 'command_id': command_id, 'inputs': inputs, 'title': title, 'receipt': None}
     content = local_reply_text(title, command_id, receipt)
+    extra: dict[str, Any] = {}
+    if isinstance(receipt, dict) and receipt.get('state') == 'succeeded':
+        remember_receipt_window(receipt, conversation_id)
+        pointing = resolved.get('pointing')
+        if isinstance(pointing, dict) and pointing.get('status') == 'found' and command_id == 'axx.desktop.pointer.move':
+            label = str(pointing.get('label') or 'el elemento').strip()
+            window_title = str((resolved.get('target_window') or {}).get('title') or '').strip()
+            where = f' en «{window_title}»' if window_title else ''
+            content = f'Listo, señalé «{label}»{where}.'
+            extra['axx_pointing_annotation'] = resolved.get('overlay_annotation') or pointing.get('overlay_annotation')
+            extra['axx_pointing'] = {
+                'label': label, 'source': pointing.get('source'), 'control_id': pointing.get('control_id'),
+                'bounds': pointing.get('bounds'), 'point': pointing.get('point'),
+                'verified_target': True, 'target_window': resolved.get('target_window'),
+            }
+        if command_id in ('axx.desktop.installed_app', 'axx.desktop.open_app', 'axx.app.open'):
+            hint = str(inputs.get('app') or inputs.get('app_id') or '').strip()
+            if hint:
+                try:
+                    from backend.workspaces import auto_window
+                    auto_window.resolve_window(hint, conversation_id=conversation_id)
+                except Exception:
+                    pass
     return {'needs_permission': False, 'receipt': receipt, 'content': content,
-            'command_id': command_id, 'inputs': inputs, 'title': title}
+            'command_id': command_id, 'inputs': inputs, 'title': title, 'extra': extra}
 
 
 INTERNAL_JSON_KEYS = {
