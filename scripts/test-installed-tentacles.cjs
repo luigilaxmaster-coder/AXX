@@ -4,14 +4,28 @@ const {chromium}=require(process.env.USERPROFILE+'/.cache/codex-runtimes/codex-p
 (async()=>{
  const b=await chromium.connectOverCDP('http://127.0.0.1:9224'),p=b.contexts()[0].pages().find(p=>p.url().includes('Axx.html'));
  const out=process.argv[2]||'build/chat-0.21.4/tentacles';fs.mkdirSync(out,{recursive:true});const receipt={kind:'INSTALLED_TENDRILS',checks:[],surfaces:[]};
- const saved=await p.evaluate(()=>({theme:Axx.interfaceTheme.value,positions:localStorage.getItem('axx.resident.panel-pos'),form:Axx.app.renderer.form,view:Axx.companion.dock.selected}));
+ const visibleOrbitButton=async()=>{
+  const loc=p.locator('#flow-fan [data-quick]'),n=await loc.count(),vp=await p.evaluate(()=>({w:innerWidth,h:innerHeight}));
+  for(let i=0;i<n;i++){
+   const box=await loc.nth(i).boundingBox();
+   if(box&&box.width>0&&box.height>0&&box.x>=0&&box.y>=0&&box.x+box.width<=vp.w&&box.y+box.height<=vp.h)return loc.nth(i);
+  }
+  throw new Error('No Orbit quick button is fully inside the installed viewport');
+ };
+ const saved=await p.evaluate(()=>({theme:Axx.interfaceTheme.value,positions:localStorage.getItem('axx.resident.panel-pos'),form:Axx.app.renderer.form,view:Axx.companion.dock.selected,notchDocked:Boolean(Axx.notch?.isDocked?.())}));
+ let temporarilyUndocked=false;
  try{
+  if(saved.notchDocked){
+   await p.evaluate(()=>Axx.notch.undockNow());
+   await p.waitForFunction(()=>Axx.notch.getState().physical==='free',null,{timeout:20000});
+   await p.waitForTimeout(400);temporarilyUndocked=true;receipt.notchTemporaryUndock=true;
+  }
   await p.evaluate(()=>{Axx.resident.summon(false);Axx.flow.showQuick();});await p.waitForTimeout(600);
   for(const theme of ['light','dark']){
    await p.evaluate(t=>Axx.interfaceTheme.apply(t),theme);
    for(const form of [0,11,17]){
     await p.evaluate(id=>Axx.app.renderer.setForm(id,true),form);await p.waitForTimeout(500);
-    await p.locator('#flow-fan [data-quick]').nth(1).hover();await p.waitForTimeout(1000);
+    await (await visibleOrbitButton()).hover();await p.waitForTimeout(1000);
     const state=await p.evaluate(()=>({render:Axx.app.renderer.diagnostics(),link:Axx.flow.delivery.snapshot(),filter:getComputedStyle(Axx.app.renderer.canvas).filter,forms:Axx.FORMS.length,palettes:Axx.PALETTES?.length}));
     assert.equal(state.filter,'none');assert(state.link.links===1);assert(state.render.failures===0);assert.equal(state.forms,24);
     const stage=await p.locator('#stage').boundingBox();await p.screenshot({path:`${out}/${theme}-form-${form}.png`,clip:{x:Math.max(0,stage.x-100),y:Math.max(0,stage.y-100),width:Math.min(stage.width+360,1920-Math.max(0,stage.x-100)),height:Math.min(stage.height+230,1032-Math.max(0,stage.y-100))}});
@@ -50,11 +64,16 @@ const {chromium}=require(process.env.USERPROFILE+'/.cache/codex-runtimes/codex-p
   }
   receipt.checks.push('Native detail captures cover measured near and long gaps without changing avatar material');
   await p.locator('#flow-detail-back').click();await p.waitForTimeout(500);await p.locator('#flow-back').click();await p.waitForTimeout(500);
-  await p.locator('#flow-fan [data-quick]').nth(1).hover();await p.waitForTimeout(600);await p.mouse.move(20,20);await p.waitForTimeout(2200);
+  await (await visibleOrbitButton()).hover();await p.waitForTimeout(600);await p.mouse.move(20,20);await p.waitForTimeout(2200);
   assert.equal(await p.evaluate(()=>Axx.flow.delivery.snapshot().links),0);receipt.checks.push('Hover release retracts and clears its surface');receipt.result='PASS';
  }catch(e){receipt.result='FAIL';receipt.error=e.stack;throw e;}
  finally{
   await p.evaluate(s=>{Axx.app.renderer.setForm(s.form,true);Axx.interfaceTheme.apply(s.theme);if(s.positions===null)localStorage.removeItem('axx.resident.panel-pos');else localStorage.setItem('axx.resident.panel-pos',s.positions);Axx.resident.panelPositions=JSON.parse(s.positions||'{}');Axx.companion.openFeature(s.view||'chat');Axx.resident.schedule();},saved);
+  if(temporarilyUndocked){
+   await p.evaluate(()=>Axx.notch.dockNow());
+   await p.waitForFunction(()=>Axx.notch.isDocked(),null,{timeout:20000});
+   await p.waitForTimeout(500);receipt.notchRestoredDocked=true;
+  }
   fs.writeFileSync(out+'/receipt.json',JSON.stringify(receipt,null,2));await b.close();console.log(receipt.result,receipt.checks);
  }
 })().catch(e=>{console.error(e);process.exitCode=1;});

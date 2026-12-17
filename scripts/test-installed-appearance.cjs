@@ -11,15 +11,23 @@ const {chromium}=require(process.env.USERPROFILE+'/.cache/codex-runtimes/codex-p
   await open('settings');await p.locator('[data-axx-theme=light]').click();
   for(const [id,value] of [['background','#f3f6f2'],['text','#26332b'],['icons','#287355']])await p.locator('#axx-color-'+id).evaluate((el,v)=>{el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));},value);
   await p.locator('#axx-interface-font').selectOption('serif');await p.locator('#axx-interface-size').selectOption('large');
-  assert.equal(await p.locator('#panel').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(243, 246, 242)');
-  assert.match(await p.locator('#axx-theme-contrast').innerText(),/se guarda/);
+  // Approved materials blend --surface (e.g. obsidian mixes it with --ink), so verify the
+  // live design tokens and the retained material attribute instead of a solid RGB value.
+  const tokens=await p.locator('#panel').evaluate(e=>{const body=getComputedStyle(document.body),cs=getComputedStyle(e);return {material:e.dataset.material||null,surface:body.getPropertyValue('--surface').trim(),ink:body.getPropertyValue('--ink').trim(),accent:getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),background:cs.backgroundColor};});
+  assert(tokens.material,'Approved surface material must remain active');
+  assert.equal(tokens.surface.toLowerCase(),'#f3f6f2');
+  assert.equal(tokens.ink.toLowerCase(),'#26332b');
+  assert.equal(tokens.accent.toLowerCase(),'#287355');
+  assert.notEqual(tokens.background,'rgba(0, 0, 0, 0)');
+  assert.match(await p.locator('#axx-theme-contrast').innerText(),/guardada para el tema|se guarda/);
   await p.locator('#panel').screenshot({path:out+'/installed-custom-theme.png'});
   await p.reload();await p.waitForFunction(()=>Axx.chatWorkspace?.ready);await open('settings');
   assert.equal(await p.locator('#axx-color-background').inputValue(),'#f3f6f2');assert.equal(await p.locator('#axx-interface-font').inputValue(),'serif');assert.equal(await p.locator('#axx-interface-size').inputValue(),'large');
   receipt.checks.push('Custom background, text, icons, font and size persist across a WebView reload');
   await p.locator('[data-axx-theme=dark]').click();assert.notEqual(await p.locator('#axx-color-background').inputValue(),'#f3f6f2');
   await p.locator('[data-axx-theme=light]').click();assert.equal(await p.locator('#axx-color-background').inputValue(),'#f3f6f2');await p.locator('#axx-theme-reset').click();
-  assert.equal(await p.locator('#axx-color-background').inputValue(),'#ffffff');receipt.checks.push('Light/dark retain independent colors; reset restores defaults');
+  const defaultLight=await p.evaluate(()=>Axx.interfaceTheme.presets[0].light.background);
+  assert.equal(await p.locator('#axx-color-background').inputValue(),defaultLight);receipt.checks.push('Light/dark retain independent colors; reset restores defaults');
   await open('chat');const chatBefore=await p.locator('#panel').boundingBox();await open('settings');
   const handle=p.locator('#panel .resident-resize-handle'),box=await handle.boundingBox();assert(box);
   await p.mouse.move(box.x+box.width/2,box.y+box.height/2);await p.mouse.down();await p.mouse.move(box.x-110,box.y-80,{steps:12});await p.mouse.up();await p.waitForTimeout(800);

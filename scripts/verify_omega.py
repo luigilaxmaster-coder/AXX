@@ -26,7 +26,7 @@ def evaluate_run(run_dir: Path) -> dict:
     run_dir = Path(run_dir).resolve()
     manifest = json.loads((run_dir / 'manifest.json').read_text(encoding='utf-8'))
     artifacts_dir = run_dir / 'artifacts'
-    ws_dir = run_dir / 'workspace'
+    ws_dir = Path(manifest.get('workspace') or (run_dir / 'workspace')).resolve()
 
     actions = _load_jsonl(run_dir / 'actions.jsonl')
     agent_events = _load_jsonl(run_dir / 'agent-events.jsonl')
