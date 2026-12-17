@@ -726,11 +726,11 @@ def main():
                 status = 'PASS'
                 scope = ('Binario instalado en perfil aislado: takeover humano exclusivo con token, navegación del agente '
                          'bloqueada 403 HUMAN_TAKEOVER_ACTIVE y control devuelto al agente en generación 2')
-            elif n == 11:
+            elif n == 11 and not installed_concurrency:
                 status = 'PARTIAL'
                 scope = ('Binario instalado: Browser Space headless iniciado con delivery_mode=background sin robar foco; '
                          'misión en segundo plano con humano activo no verificada')
-            elif n == 13 and (installed_viewer.get('foreground_window') or {}).get('preserved') is True:
+            elif n == 13 and not installed_concurrency and (installed_viewer.get('foreground_window') or {}).get('preserved') is True:
                 status = 'PARTIAL'
                 hwnd = (installed_viewer.get('foreground_window') or {}).get('before')
                 scope = (f"Binario instalado: inicio y cierre de Browser Space en segundo plano no cambiaron la ventana "
