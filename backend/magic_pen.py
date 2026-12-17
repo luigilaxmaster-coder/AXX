@@ -1305,28 +1305,50 @@ class MagicPenService:
         generation = route_request.get('generation', {})
         if generation.get('output_schema'):
             input_upper += len(json.dumps(generation['output_schema']).encode())
-        request_id = route_request['request_id']
-        with self.budget.reserve_generation(connection, request_id=request_id, input_tokens_upper=input_upper,
-                                            max_output_tokens=generation.get('max_tokens', 1024)) as quote:
-            request = {**route_request, 'generation': {**generation, 'max_tokens': quote['max_tokens']}}
-            quote['dispatched'] = True
-            if presentation and chosen['name'] == '@codex':
-                if not self.codex_provider:
-                    quote['upstream_attempted'] = False
-                    raise ValueError('Axx Connect con Codex no está disponible.')
-                result = self.codex_provider.generate_spatial(request, cancel_event=job['cancel'])
-            else:
-                result = self.adapter.route(request,
-                    **({'cancel_event': job['cancel']} if getattr(self.adapter, 'supports_cancel_event', False) is True else {}))
-            if isinstance(result, dict):
-                error = result.get('error', {})
-                quote['upstream_attempted'] = result.get('upstream_attempted', error.get('upstream_attempted', result.get('ok') is True))
-                if error.get('code') in ('UPSTREAM_AUTH', 'INVALID_REQUEST'):
-                    quote['upstream_attempted'] = False
-            usage_recorded = isinstance(result, dict) and isinstance(result.get('usage'), dict)
-            if usage_recorded:
-                job['cost_usd'] = job.get('cost_usd', 0.0) + self.budget.record(connection, result['usage'], purpose, request_id=request_id)
-                job['call_usage'] = self._sum_usage(job.get('call_usage'), result['usage'])
+        base_request_id = route_request['request_id']
+        declared_ceiling = connection.get('max_output_tokens')
+        ceiling = declared_ceiling if type(declared_ceiling) is int and declared_ceiling > 0 else 16384
+        result = None
+        usage_recorded = False
+        quote = {}
+        for length_try in range(3):
+            request_id = base_request_id if length_try == 0 else f"{base_request_id}-len{length_try}"
+            with self.budget.reserve_generation(connection, request_id=request_id, input_tokens_upper=input_upper,
+                                                max_output_tokens=generation.get('max_tokens', 1024)) as quote:
+                request = {**route_request, 'request_id': request_id,
+                           'generation': {**generation, 'max_tokens': quote['max_tokens']}}
+                quote['dispatched'] = True
+                if presentation and chosen['name'] == '@codex':
+                    if not self.codex_provider:
+                        quote['upstream_attempted'] = False
+                        raise ValueError('Axx Connect con Codex no está disponible.')
+                    result = self.codex_provider.generate_spatial(request, cancel_event=job['cancel'])
+                else:
+                    result = self.adapter.route(request,
+                        **({'cancel_event': job['cancel']} if getattr(self.adapter, 'supports_cancel_event', False) is True else {}))
+                if isinstance(result, dict):
+                    error = result.get('error', {})
+                    quote['upstream_attempted'] = result.get('upstream_attempted', error.get('upstream_attempted', result.get('ok') is True))
+                    if error.get('code') in ('UPSTREAM_AUTH', 'INVALID_REQUEST'):
+                        quote['upstream_attempted'] = False
+                usage_recorded = isinstance(result, dict) and isinstance(result.get('usage'), dict)
+                if usage_recorded:
+                    job['cost_usd'] = job.get('cost_usd', 0.0) + self.budget.record(connection, result['usage'], purpose, request_id=request_id)
+                    job['call_usage'] = self._sum_usage(job.get('call_usage'), result['usage'])
+            if isinstance(result, dict) and result.get('ok') is True:
+                break
+            error = result.get('error', {}) if isinstance(result, dict) else {}
+            failed_msg = str(error.get('message', 'El proveedor no respondió.'))
+            # Reasoning models can spend the whole output budget before emitting text.
+            # Retry with a larger bounded budget instead of failing the user's query.
+            if length_try < 2 and 'finish_reason=length' in failed_msg and not job['cancel'].is_set():
+                previous = quote.get('max_tokens') or generation.get('max_tokens', 1024)
+                next_tokens = min(ceiling, max(4096, previous * 2))
+                if next_tokens > previous:
+                    generation = {**generation, 'max_tokens': next_tokens}
+                    job.setdefault('generation_trace', [{}])[-1]['length_retries'] = length_try + 1
+                    continue
+            break
         if not isinstance(result, dict) or result.get('ok') is not True:
             error = result.get('error', {}) if isinstance(result, dict) else {}
             err_msg = str(error.get('message', 'El proveedor no respondió.'))

@@ -2003,8 +2003,28 @@ class EvolutionHTTP:
                     ],
                 }
                 self.rt.acts.record(conversation_id, req_id, resolved, 'run.started', {'team_run_id': run_id, 'role': mrole, 'task_id': task_id})
-                res, route_receipt = self._infer_act(resolved, envelope, conversation_id, cancel_event)
-                self._check_team_active(cancel_event, task_id)
+                adapter_config = getattr(getattr(self.handler, 'adapter', None), 'config', {}) or {}
+                provider_cfg = next((p for p in adapter_config.get('providers', [])
+                                     if isinstance(p, dict) and p.get('name') == resolved.get('provider_name')), {})
+                declared_ceiling = provider_cfg.get('max_output_tokens')
+                ceiling = declared_ceiling if type(declared_ceiling) is int and declared_ceiling > 0 else 16384
+                budget = int(envelope['generation'].get('max_tokens') or 4096)
+                res, route_receipt = {}, None
+                for length_try in range(3):
+                    call_envelope = {**envelope,
+                                     'request_id': req_id if length_try == 0 else f'{req_id}-len{length_try}',
+                                     'generation': {**envelope['generation'], 'max_tokens': budget},
+                                     'messages': [{**m} for m in envelope['messages']]}
+                    res, route_receipt = self._infer_act(resolved, call_envelope, conversation_id, cancel_event)
+                    self._check_team_active(cancel_event, task_id)
+                    err_probe = (res.get('error') or {}) if isinstance(res, dict) else {}
+                    if (length_try < 2 and isinstance(res, dict) and res.get('ok') is not True
+                            and 'finish_reason=length' in str(err_probe.get('message') or '')):
+                        next_budget = min(ceiling, max(4096, budget * 2))
+                        if next_budget > budget:
+                            budget = next_budget
+                            continue
+                    break
                 if not res.get('ok') or not route_receipt or not route_receipt['model_verified']:
                     err_obj = (res.get('error') or {}) if isinstance(res, dict) else {}
                     if not res.get('ok'):
