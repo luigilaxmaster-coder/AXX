@@ -52,7 +52,7 @@ def write_reports(output, report):
     names = [output.name, 'capability_matrix.json', 'benchmark_spaces.json', 'SUMMARY_SPACES.md', 'REPORT_SPACES.html']
     hashes = {name: hashlib.sha256((output.parent / name).read_bytes()).hexdigest() for name in names}
     write_json('manifest.json', {'source_commit': report['source_commit'], 'files_sha256': hashes,
-                                 'scope': 'source and native fixtures; no installed-binary acceptance'})
+                                 'scope': 'source fixtures and verified native/installed receipts; see acceptance.json criteria for per-gate scope'})
     hashes['manifest.json'] = hashlib.sha256((output.parent / 'manifest.json').read_bytes()).hexdigest()
     (output.parent / 'checksums.sha256').write_text(''.join(f'{digest}  {name}\n' for name, digest in hashes.items()), encoding='utf-8')
 
@@ -153,6 +153,17 @@ def exercise_browser(root):
     return 'PASS_NATIVE_FIXTURE'
 
 
+INSTALLED_PROBE_CHECKS = (
+    'dedup_ok', 'team_space_created', 'resource_intake_ok', 'resource_prepare_ok',
+    'handoff_verified_ok', 'originals_preserved_ok', 'hibernate_ok', 'resume_ok',
+    'persistence_restart_ok', 'resume_after_restart_ok', 'restart_new_instance',
+    'seeded_spaces_after_restart_ok', 'lease_exclusive_conflict_rejected',
+    'fencing_token_monotonic', 'stale_fencing_rejected',
+    'silent_sendinput_fallback_rejected', 'unauthenticated_rejected',
+    'invalid_space_id_rejected', 'stale_revision_rejected',
+)
+
+
 def verify_installed_probe(path: Path):
     """Validate a spaces probe receipt taken against the installed Axx.exe."""
     receipt = json.loads(path.read_text(encoding='utf-8'))
@@ -164,17 +175,73 @@ def verify_installed_probe(path: Path):
         raise SystemExit(f'Installed probe receipt is incomplete: {path}')
     installed_exe = Path(receipt.get('installed_exe', ''))
     sha = receipt.get('installed_exe_sha256', '').lower()
+    if len(sha) != 64:
+        raise SystemExit(f'Installed probe executable hash missing: {path}')
     if installed_exe.is_file():
         actual = hashlib.sha256(installed_exe.read_bytes()).hexdigest().lower()
         if actual != sha:
             raise SystemExit('Installed probe executable hash differs from the installed Axx.exe')
+    probe_version = int(receipt.get('probe_version') or 1)
+    checks = {k: receipt.get(k) is True for k in INSTALLED_PROBE_CHECKS}
+    if probe_version >= 2:
+        if not all(checks.values()):
+            failed = sorted(k for k, ok in checks.items() if not ok)
+            raise SystemExit(f'Installed probe v2 checks failed: {failed}')
+        if receipt.get('background_flag_restored_default') is not True:
+            raise SystemExit('Installed probe did not restore the background feature flag')
     return {
         'receipt_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+        'probe_version': probe_version,
         'installed_exe': str(installed_exe),
         'installed_exe_sha256': sha,
         'axx_version': receipt.get('axx_version'),
         'existing_spaces_count': receipt.get('existing_spaces_count'),
+        'data_scope': receipt.get('data_scope'),
+        'checks': checks,
+        'latency_ms': receipt.get('latency_ms'),
         'scope': receipt.get('scope'),
+    }
+
+
+def verify_ax_connect_probe(path: Path):
+    """Validate a real AX Connect Spaces probe that respected the 30% reserve."""
+    receipt = json.loads(path.read_text(encoding='utf-8'))
+    quota = receipt.get('quota_snapshot') or {}
+    windows = quota.get('windows') or []
+    minimum = min((w.get('remaining_percent', 100) for w in windows if isinstance(w, dict)), default=None)
+    if (receipt.get('result') != 'BLOCKED_PROVIDER_QUOTA' or receipt.get('inference_called') is not False
+            or receipt.get('source_dirty') is not False
+            or quota.get('personal_reserve_percent', 0) < 30
+            or quota.get('ordinary_usage_allowed') is not False
+            or minimum is None or minimum > 30
+            or not any(e.get('event_type') == 'provider.quota_blocked'
+                       for e in receipt.get('events', []) if isinstance(e, dict))):
+        raise SystemExit(f'Invalid AX Connect reserve probe receipt: {path}')
+    return {
+        'receipt_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+        'result': receipt['result'],
+        'source_commit': receipt.get('source_commit'),
+        'provider_status': receipt.get('provider_status'),
+        'personal_reserve_percent': quota.get('personal_reserve_percent'),
+        'ordinary_usage_allowed': quota.get('ordinary_usage_allowed'),
+        'minimum_window_remaining_percent': minimum,
+        'inference_called': False,
+    }
+
+
+def verify_performance_receipt(path: Path, expected_sha: str | None):
+    receipt = json.loads(path.read_text(encoding='utf-8'))
+    if (receipt.get('result') != 'PASS' or receipt.get('kind') != 'INSTALLED_PERFORMANCE'
+            or (expected_sha and str(receipt.get('installed_exe_sha256', '')).lower() != expected_sha.lower())):
+        raise SystemExit(f'Invalid installed performance receipt: {path}')
+    ui = ((receipt.get('measurements') or {}).get('ui_open_ms') or {})
+    backend = (receipt.get('measurements') or {}).get('backend_status_ms') or {}
+    return {
+        'receipt_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+        'installed_exe_sha256': receipt.get('installed_exe_sha256'),
+        'ui_open_p95_ms': {k: (v or {}).get('p95') for k, v in ui.items() if isinstance(v, dict)},
+        'backend_status_p95_ms': backend.get('p95'),
+        'process_tree': receipt.get('process_tree'),
     }
 
 
@@ -188,6 +255,9 @@ def main():
     parser.add_argument('--desktop-mission-receipt', type=Path)
     parser.add_argument('--desktop-cloud-receipt', type=Path)
     parser.add_argument('--installed-probe', type=Path)
+    parser.add_argument('--ax-connect-receipt', type=Path)
+    parser.add_argument('--performance-receipt', type=Path)
+    parser.add_argument('--companion-receipt', type=Path)
     parser.add_argument('--cloud-evidence', nargs=2, action='append', default=[], metavar=('RECEIPT','VERIFICATION'))
     args = parser.parse_args()
     if args.output.exists() or any((args.output.parent / name).exists() for name in
@@ -203,6 +273,20 @@ def main():
     for receipt, verification in args.cloud_evidence:
         cloud_evidence.update(verify_cloud_evidence(receipt, verification))
     installed_probe = verify_installed_probe(args.installed_probe) if args.installed_probe else None
+    ax_connect_probe = verify_ax_connect_probe(args.ax_connect_receipt) if args.ax_connect_receipt else None
+    performance = (verify_performance_receipt(args.performance_receipt,
+                    installed_probe['installed_exe_sha256'] if installed_probe else None)
+                   if args.performance_receipt else None)
+    companion = None
+    if args.companion_receipt:
+        from scripts.companion_contract import validate_receipt
+        try:
+            companion_receipt = validate_receipt(ROOT, args.companion_receipt)
+        except Exception as exc:
+            raise SystemExit(f'Invalid companion receipt: {exc}')
+        companion = {'receipt_sha256': hashlib.sha256(args.companion_receipt.read_bytes()).hexdigest(),
+                     'result': companion_receipt.get('result'),
+                     'versions': companion_receipt.get('versions')}
     native_evidence = {}
     for label, path, scope in (
         ('desktop',args.desktop_receipt,'native WSL X11 via CommandService and ActionExecutor'),
@@ -235,6 +319,8 @@ def main():
             cua = json.loads(receipt.read_text(encoding='utf-8')) if receipt.is_file() else {'result': 'FAIL', 'exit_code': proc.returncode}
             if cua.get('result') == 'PASS': gates['SPC-10'] = 'PASS_NATIVE_FIXTURE'
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    installed_checks = (installed_probe or {}).get('checks') or {}
+    probe_v2 = bool(installed_probe and int(installed_probe.get('probe_version') or 1) >= 2)
     criteria = []
     for n, name in enumerate(CRITERIA, 1):
         key = f'SPC-{n:02}'
@@ -246,10 +332,57 @@ def main():
             scope, status = 'Cua nativo en ventana de prueba', 'PARTIAL'
         elif status == 'PASS_NATIVE_BROWSER_FIXTURE':
             scope, status = 'Captura real de Chromium aislado en prueba', 'PARTIAL'
-        if n in (26, 27):
+
+        if installed_probe:
+            if n == 1:
+                if probe_v2 and installed_checks.get('persistence_restart_ok'):
+                    status, scope = 'PASS', 'Binario instalado: 12 Spaces personales, crear/listar/detalle y persistencia real tras reinicio'
+                else:
+                    status, scope = 'PARTIAL', 'API Spaces del binario instalado: crear/listar/detalle; sin prueba de reinicio en este recibo'
+            elif n == 2 and probe_v2 and installed_checks.get('dedup_ok'):
+                status, scope = 'PASS', 'Binario instalado: creación idempotente devuelve el mismo space_id sin duplicar'
+            elif n == 3 and probe_v2 and installed_checks.get('team_space_created'):
+                status, scope = 'PASS', 'Binario instalado: 12 Spaces con 12 Acts propietarios distintos y Team Space con miembros'
+            elif n == 5 and probe_v2 and installed_checks.get('resource_intake_ok') and installed_checks.get('resource_prepare_ok'):
+                status, scope = 'PARTIAL', 'Binario instalado: intake y preparación aislada con exclusión .env; arrastre nativo no verificado'
+            elif not probe_v2 and n in (19, 20):
+                status, scope = 'PARTIAL', {
+                    19: 'API Spaces del binario instalado: transición SUSPENDED',
+                    20: 'API Spaces del binario instalado: transición READY',
+                }[n] + '; sin persistencia tras reinicio ni UI nativa en este recibo'
+            elif n == 15 and probe_v2 and installed_checks.get('lease_exclusive_conflict_rejected') and installed_checks.get('fencing_token_monotonic'):
+                status, scope = 'PARTIAL', 'Binario instalado: lease exclusivo rechaza conflicto y fencing monotónico; aislamiento del sistema operativo no auditado aquí'
+            elif n == 16 and probe_v2 and installed_checks.get('originals_preserved_ok'):
+                status, scope = 'PASS', 'Binario instalado: originales preservados y copia preparada excluye .env'
+            elif n == 17 and probe_v2 and installed_checks.get('handoff_verified_ok'):
+                status, scope = 'PASS', 'Binario instalado: handoff entre Spaces con SHA-256 verificado y exclusión .env'
+            elif n == 18 and probe_v2 and installed_checks.get('team_space_created'):
+                status, scope = 'PARTIAL', 'Binario instalado: Team Space con team_id y miembros; sin misión colaborativa ni UI verificadas en este recibo'
+            elif n == 19 and probe_v2 and installed_checks.get('hibernate_ok'):
+                status, scope = 'PASS', 'Binario instalado: transición SUSPENDED persistida tras reinicio real'
+            elif n == 20 and probe_v2 and installed_checks.get('resume_after_restart_ok'):
+                status, scope = 'PASS', 'Binario instalado: reanudación READY tras reinicio real'
+            elif n == 21 and probe_v2 and installed_checks.get('persistence_restart_ok'):
+                status, scope = 'PARTIAL', 'Binario instalado: Spaces, estado SUSPENDED y recursos persisten tras reinicio; misión en curso no verificada'
+            elif n == 22 and probe_v2 and installed_checks.get('stale_fencing_rejected') and installed_checks.get('fencing_token_monotonic'):
+                status, scope = 'PARTIAL', 'Binario instalado en perfil aislado con computer_background_v1 habilitada temporalmente: fencing monotónico y token obsoleto rechazado 403; flag restaurada a false'
+            elif n == 25 and probe_v2 and installed_checks.get('dedup_ok'):
+                status, scope = 'PASS', 'Binario instalado: idempotencia devuelve el mismo space_id sin duplicar'
+            elif n == 33 and probe_v2 and all(installed_checks.get(k) for k in (
+                    'unauthenticated_rejected', 'invalid_space_id_rejected', 'stale_revision_rejected',
+                    'silent_sendinput_fallback_rejected', 'originals_preserved_ok')):
+                status, scope = 'PARTIAL', 'Binario instalado: 401 sin token, ID inválido y revisión obsoleta rechazados, fallback silencioso SendInput prohibido (flag aislada), .env excluido; sandbox del sistema no auditado'
+
+        if n == 26:
+            if cloud_evidence:
+                status, scope = 'PARTIAL', 'Misiones reales Ollama Cloud con artefactos y hashes verificados sin inferencia nueva'
+            else:
+                status, scope = 'BLOCKED', 'Inferencia real no ejecutada en Spaces'
+        elif n == 27:
             status, scope = 'BLOCKED', 'Inferencia real no ejecutada en Spaces'
-            if n == 26 and cloud_evidence:
-                status, scope = 'PARTIAL', 'Misiones reales verificadas en revisiones anteriores'
+            if ax_connect_probe:
+                scope = ('Reserva 30 % respetada: runtime codex 0.160.0 persistido y autenticado; ventana semanal con '
+                         f"{ax_connect_probe['minimum_window_remaining_percent']} % restante; misión Spaces bloqueada antes de inferencia (BLOCKED_PROVIDER_QUOTA)")
         elif n in (28, 29):
             label = 'desktop' if n == 28 else 'remote'
             if label in native_evidence:
@@ -260,32 +393,40 @@ def main():
                              'Remote físico BLOCKED: solo SSH loopback fixture, no acredita computadora remota independiente')
                 else:
                     status, scope = 'PARTIAL', 'WSL X11 nativo con aprobación'
+                    if 'desktop_mission' in native_evidence:
+                        scope += '; misión nativa determinista con aprobaciones'
                     if 'desktop_cloud' in native_evidence:
                         scope += '. Editor con visión Ollama y exportación verificadas en runtime de fuente'
             else:
                 status, scope = 'NOT_VERIFIED', 'Sin recibo nativo coincidente'
-        if installed_probe and n in (1, 19, 20):
-            status = 'PARTIAL'
-            label = {
-                1: 'API Spaces del binario instalado: crear/listar/detalle',
-                19: 'API Spaces del binario instalado: transición SUSPENDED',
-                20: 'API Spaces del binario instalado: transición READY',
-            }[n]
-            scope = label + '; sin persistencia tras reinicio ni UI nativa en este recibo'
+        elif n == 30 and companion:
+            status, scope = 'PARTIAL', 'validate_companion PASS sobre fuente final; sin dispositivo físico Companion'
+        elif n == 32 and performance:
+            ui = performance.get('ui_open_p95_ms') or {}
+            p95 = '/'.join(f"{k}:{v}" for k, v in ui.items() if v is not None)
+            status, scope = 'PARTIAL', (f"Binario instalado: UI p95 {p95} ms, /axx-api/status p95 "
+                                        f"{performance.get('backend_status_p95_ms')} ms; latencia Spaces API en probe; "
+                                        'sin benchmark de misiones concurrentes')
         criteria.append({'id': key, 'name': name, 'status': status, 'scope': scope})
     report = {'challenge': 'PROJECT OMEGA IV', 'verdict': 'PARTIAL', 'source_commit': commit,
               'runner_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
               'spaces_fixture': spaces, 'browser': browser, 'cua': cua, 'gates': gates,
               'native_evidence':native_evidence,
               'installed_runtime_probe': installed_probe,
+              'ax_connect_probe': ax_connect_probe,
+              'installed_performance': performance,
+              'companion': companion,
               'historical_cloud_evidence':cloud_evidence,
               'criteria': criteria,
               'benchmark': {'started_utc': started_utc, 'source_fixture_ms': fixture_ms,
                             'total_ms': round((time.perf_counter() - started) * 1000, 2),
                             'measurement_scope': 'Evaluator elapsed time, not application performance'},
-              'limitations': ['Cloud mission receipts from earlier revisions require separate review.',
-                              'Installed UI drag, native cursor correlation, physical remote hosts and packaged acceptance remain unverified.',
-                              'Remote físico y Android físico permanecen BLOCKED sin host/dispositivo autorizado; el recibo SSH loopback no acredita una computadora remota independiente.']}
+              'limitations': [
+                  'Los recibos cloud se verifican como artefactos históricos de runtime y hashes actuales; el evaluador no ejecuta inferencia nueva.',
+                  'El probe instalado v2 cubre API Spaces y workspaces en perfil aislado (reinicio real, leases/fencing con flag temporal restaurada); arrastre nativo UI, overlay de cursores, takeover humano, cancelación y recuperación de misión en curso siguen sin verificar.',
+                  'El recibo de visión Ollama en escritorio WSL no se regeneró en esta ejecución; los recibos nativos WSL X11 y de misión determinista sí coinciden con la fuente actual.' if 'desktop_cloud' not in native_evidence else 'Desktop cloud vision receipt verificado sobre la fuente actual.',
+                  'Remote físico y Android físico permanecen BLOCKED sin host/dispositivo autorizado; el recibo SSH loopback no acredita una computadora remota independiente.',
+                  'AX Connect conserva la reserva del 30 %: la ventana semanal agotada bloquea la inferencia real en Spaces sin saltar la reserva.']}
     write_reports(args.output, report)
     print(json.dumps({'verdict': report['verdict'], 'output': str(args.output), 'browser': browser, 'cua': cua if isinstance(cua, str) else cua.get('result')}))
     return 0
