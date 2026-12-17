@@ -18605,7 +18605,9 @@ var Axx;
             const regions = [];
             if (Axx.notch?.isDocked?.()) {
                 regions.push(...(Axx.notch.interactiveRegions?.() || []));
-                if (!Axx.notch.getState?.().stageOpen) return regions;
+                // Docked Notch owns the compact strip, but explicit modal tools
+                // such as Magic Pen still need their own native hit regions.
+                if (!Axx.notch.getState?.().stageOpen && !Axx.magicPen?.active) return regions;
             }
             for (const n of document.querySelectorAll('#quick-actions,#quick-compose,#quick-reply,#anticipation-card,#mp-canvas,#mp-toolbar,#mp-more-panel,#mp-widget,#mp-spatial-stage .mp-stage-viewport,#panel,#dock-shell,#flow-sheet,#flow-pill,#flow-fan>button,#flow-all,#reach-tray,#reach-preview,#ink-review,#v13-dock,#v13-settings,#v13-pad,#reader-mini,.organic-satellite,dialog[open],button,input,textarea,select,summary,.resident-resize-handle')) {
                 if (!Axx.app.machine.visible && n.id !== 'restore') continue;
