@@ -522,13 +522,57 @@ def _sentinel_grants_summary(omnis_runtime: Any) -> dict[str, Any]:
         return {'runtime_wired': True, 'active_grants': 0, 'error': str(exc)[:120]}
 
 
-def build_capability_matrix(config: dict | None, commands: Any = None, omnis_runtime: Any = None) -> list[dict[str, Any]]:
+def _permission_state(omnis_runtime: Any, conversation_id: str | None,
+                      connect_id: str | None = None) -> dict[str, Any]:
+    """Effective authorization state from the real authorities (never hardcoded)."""
+    computer = getattr(omnis_runtime, 'computer_use', None) if omnis_runtime is not None else None
+    sentinel = getattr(omnis_runtime, 'sentinel', None) if omnis_runtime is not None else None
+    broker = getattr(omnis_runtime, 'permissions', None) if omnis_runtime is not None else None
+    computer_status = {'active': False, 'allow_input': False}
+    if computer is not None and connect_id:
+        try:
+            computer_status = computer.status(connect_id)
+        except Exception:
+            pass
+    sentinel_status = {'active': False, 'state': 'OFF'}
+    if sentinel is not None and conversation_id:
+        try:
+            sentinel_status = sentinel.status(conversation_id)
+        except Exception:
+            pass
+    broker_status = None
+    if broker is not None and conversation_id:
+        try:
+            broker_status = broker.status(conversation_id, computer_use=computer, sentinel=sentinel,
+                                          connect_id=connect_id)
+        except Exception:
+            broker_status = None
+    observe_allowed = bool(sentinel_status.get('active')
+                           or (broker is not None and conversation_id and broker.allows(conversation_id, 'observe')))
+    input_allowed = bool(computer_status.get('active') and computer_status.get('allow_input') is True)
+    return {'computer_status': computer_status, 'sentinel_status': sentinel_status,
+            'broker_status': broker_status, 'observe_allowed': observe_allowed,
+            'input_allowed': input_allowed, 'has_broker': broker is not None,
+            'has_computer': computer is not None, 'has_sentinel': sentinel is not None}
+
+
+def build_capability_matrix(config: dict | None, commands: Any = None, omnis_runtime: Any = None,
+                            *, conversation_id: str | None = None,
+                            connect_id: str | None = None) -> list[dict[str, Any]]:
     sup = _supervisor_summary()
     vault = _vault_profiles_summary(config)
     sent = _sentinel_grants_summary(omnis_runtime)
+    auth = _permission_state(omnis_runtime, conversation_id, connect_id)
+    live_state = ('AVAILABLE' if (auth['observe_allowed'] or sent.get('active_grants', 0) > 0)
+                  else 'AUTHORIZATION_REQUIRED' if auth['has_sentinel'] and auth['has_broker']
+                  else 'PERMISSION_REQUIRED')
+    computer_state = ('AVAILABLE' if auth['input_allowed'] else 'OBSERVE_ONLY' if auth['computer_status'].get('active')
+                      else 'AUTHORIZATION_REQUIRED' if auth['has_computer'] else 'PERMISSION_REQUIRED')
+    sentinel_state = 'AVAILABLE' if auth['observe_allowed'] else ('AUTHORIZATION_REQUIRED'
+                      if auth['has_sentinel'] and auth['has_broker'] else 'PERMISSION_REQUIRED')
     matrix: list[dict[str, Any]] = [
-        {'id': 'sentinel', 'state': 'AVAILABLE' if sent.get('runtime_wired') else 'UNKNOWN', 'effect_class': 'observe', 'scope': f"grants activos={sent.get('active_grants', 0)}; observación bajo demanda con axx_sentinel_observe", 'tool': 'axx_sentinel_observe', 'executable': True, 'experimental': False},
-        {'id': 'live_context', 'state': 'PERMISSION_REQUIRED' if sent.get('active_grants', 0) == 0 else 'AVAILABLE', 'effect_class': 'observe', 'scope': 'captura visual autorizada por sesión', 'tool': 'axx_sentinel_observe', 'executable': True, 'experimental': False},
+        {'id': 'sentinel', 'state': sentinel_state if sent.get('runtime_wired') else 'UNKNOWN', 'effect_class': 'observe', 'scope': f"grants activos={sent.get('active_grants', 0)}; autorización efectiva={'concedida' if auth['observe_allowed'] else 'pendiente'}", 'tool': 'axx_sentinel_observe', 'executable': True, 'experimental': False},
+        {'id': 'live_context', 'state': live_state, 'effect_class': 'observe', 'scope': 'captura visual autorizada por sesión', 'tool': 'axx_sentinel_observe', 'executable': True, 'experimental': False},
         {'id': 'autopilot', 'state': 'AVAILABLE' if getattr(omnis_runtime, 'autopilot', None) is not None else 'UNKNOWN', 'effect_class': 'write', 'scope': 'crear, pausar, reanudar y listar misiones', 'tool': 'axx_autopilot_mission', 'executable': True, 'experimental': False},
         {'id': 'overseer', 'state': sup.get('status', 'AVAILABLE'), 'effect_class': 'read', 'scope': 'supervisión de Codex, Antigravity y agentes conectados', 'tool': 'axx_agents_overseer', 'executable': True, 'experimental': False},
         {'id': 'guardian', 'state': 'UNKNOWN', 'effect_class': 'read', 'scope': 'verificación de requisitos y postcondiciones', 'tool': 'axx_missions_status', 'executable': True, 'experimental': False},
@@ -537,7 +581,7 @@ def build_capability_matrix(config: dict | None, commands: Any = None, omnis_run
         {'id': 'evolution', 'state': 'AVAILABLE' if getattr(omnis_runtime, 'evolution', None) is not None else 'UNKNOWN', 'effect_class': 'read', 'scope': 'aprendizaje de incidentes y estrategias pilot_candidate', 'tool': 'axx_evolution_learnings', 'executable': True, 'experimental': False},
         {'id': 'anticipation', 'state': 'UNKNOWN', 'effect_class': 'read', 'scope': 'oportunidades M15 con abstención segura', 'tool': 'axx_anticipation_opportunities', 'executable': True, 'experimental': True},
         {'id': 'magic_pen', 'state': 'UNKNOWN', 'effect_class': 'render', 'scope': 'señalar, anotar, diagramas y escenas 3D/CAD', 'tool': 'axx_magic_pen_guide', 'executable': True, 'experimental': False},
-        {'id': 'computer_use', 'state': 'PERMISSION_REQUIRED', 'effect_class': 'input', 'scope': 'observación autorizada; control físico requiere allow_input=true explícito', 'tool': 'axx_computer_use_status', 'executable': True, 'experimental': True},
+        {'id': 'computer_use', 'state': computer_state, 'effect_class': 'input', 'scope': 'observación y control dentro del modo de asistencia o autorización Computer Use vigente', 'tool': 'axx_computer_use_status', 'executable': True, 'experimental': True},
         {'id': 'project_infinity', 'state': sup.get('status', 'AVAILABLE'), 'effect_class': 'delegate', 'scope': 'coordinación persistente Codex ↔ Antigravity', 'tool': 'axx_agents_overseer', 'executable': True, 'experimental': False},
         {'id': 'secure_vault', 'state': 'AVAILABLE' if vault else 'CONFIG_REQUIRED', 'effect_class': 'read', 'scope': f"{len(vault)} perfiles DPAPI protegidos (sin exponer secretos)", 'tool': 'axx_omnis_status', 'executable': True, 'experimental': False},
         {'id': 'acts_and_code_studio', 'state': 'AVAILABLE', 'effect_class': 'render', 'scope': 'paneles ACTs Studio y Code Studio en la interfaz', 'tool': 'axx_discover_capabilities', 'executable': False, 'experimental': False},
@@ -574,6 +618,8 @@ def build_operational_context(
     omnis_runtime: Any = None,
     tool_names: list[str] | None = None,
     has_live_context_grant: bool = False,
+    conversation_id: str | None = None,
+    connect_id: str | None = None,
 ) -> str:
     """Build concise, real-time operational context WITHOUT leaking unauthorized screen observations."""
     version = _installed_version()
@@ -583,6 +629,13 @@ def build_operational_context(
     vault = _vault_profiles_summary(config)
     sup = _supervisor_summary()
     sent = _sentinel_grants_summary(omnis_runtime)
+    auth = _permission_state(omnis_runtime, conversation_id, connect_id)
+    broker_mode = ((auth.get('broker_status') or {}).get('mode') if auth.get('broker_status') else None) or 'conversation'
+    auth_line = (
+        f"Modo de asistencia={broker_mode}; observación={'autorizada' if auth['observe_allowed'] else 'pendiente'}; "
+        f"entrada={'autorizada' if auth['input_allowed'] else ('solo observación' if auth['computer_status'].get('active') else 'pendiente')}. "
+        'No indiques PERMISSION_REQUIRED si el estado anterior ya concede la capacidad.'
+    )
 
     agents_str = ', '.join(f"{a['id']}={a['state']}" for a in sup.get('agents', [])) or 'ninguno detectado'
     vault_str = ', '.join(f"{k}({v.get('model') or '?'}):{v.get('state', 'ok')}" for k, v in vault.items()) or 'ninguno'
@@ -600,6 +653,7 @@ def build_operational_context(
         f"- Project Infinity Supervisor: {sup.get('status')} (modo={sup.get('continuity_mode')}, PID={sup.get('supervisor_pid')}, incidentes={sup.get('incidents_recorded', 0)})\n"
         f"- Agentes conectados: {agents_str}\n"
         f"- Sentinel / Percepción: {sentinel_str}\n"
+        f"- Permisos efectivos: {auth_line}\n"
         f"- Herramientas invocables en este turno: {tools_list}\n"
         f"- Reglas: usa SIEMPRE estos datos reales (nunca digas que no conoces tu modelo, versión o herramientas). "
         f"Distingue consultas (axx_missions_status, axx_nexus_search_knowledge) de acciones ejecutivas (axx_autopilot_mission, axx_execute_capability, axx_artifact_write, axx_nexus_plan_and_run). "
@@ -670,18 +724,31 @@ def _execute_omnis_tool(
                 'vault_profiles': _vault_profiles_summary(config),
                 'sentinel': _sentinel_grants_summary(omnis_runtime),
                 'project_infinity': _supervisor_summary(),
-                'capabilities_count': len(build_capability_matrix(config, commands, omnis_runtime)),
+                'capabilities_count': len(build_capability_matrix(config, commands, omnis_runtime,
+                                                                 conversation_id=policy.get('conversation_id'),
+                                                                 connect_id=policy.get('connect_id'))),
             },
         }
     if tool_name == 'axx_sentinel_observe':
+        cid = policy.get('conversation_id')
+        auth = _permission_state(omnis_runtime, cid, policy.get('connect_id'))
+        sentinel_active = bool(auth['sentinel_status'].get('active'))
+        visual_status = 'AVAILABLE' if (sentinel_active or auth['observe_allowed']) else 'PERMISSION_REQUIRED'
+        source = ('sentinel_grant' if sentinel_active else
+                  'assistant_mode' if auth['observe_allowed'] else None)
         return {
             'consultative': True,
             'verification': 'consultative_observe',
             'output': {
                 'sentinel': _sentinel_grants_summary(omnis_runtime),
+                'sentinel_status': auth['sentinel_status'],
+                'permission': (auth.get('broker_status') or {}).get('mode'),
                 'foreground_observation': _active_window_uia_probe(),
-                'visual_capture_status': 'PERMISSION_REQUIRED',
-                'visual_capture_hint': 'Activa Live Context en el chat o abre Magic Pen para compartir píxeles de pantalla.',
+                'visual_capture_status': visual_status,
+                'visual_capture_authorization': source,
+                'visual_capture_hint': (
+                    'La observación está autorizada en el modo vigente.' if visual_status == 'AVAILABLE' else
+                    'Activa Asistente activo en Ajustes → Inteligencia y asistencia, o concede Live Context para este chat.'),
             },
         }
     if tool_name == 'axx_missions_status':
@@ -762,21 +829,42 @@ def _execute_omnis_tool(
             },
         }
     if tool_name == 'axx_computer_use_status':
+        cid = policy.get('conversation_id')
+        auth = _permission_state(omnis_runtime, cid, policy.get('connect_id'))
+        status = auth['computer_status'] or {}
+        if status.get('active') and status.get('allow_input') is True:
+            state = 'AVAILABLE'
+            missing = None
+        elif status.get('active'):
+            state = 'OBSERVE_ONLY'
+            missing = 'El alcance vigente autoriza observación, no entrada física (allow_input).'
+        else:
+            state = 'PERMISSION_REQUIRED'
+            missing = ('Acepta Asistente activo o Autónomo en Ajustes → Inteligencia y asistencia, '
+                       'o autoriza Computer Use para esta conversación.')
+        mode = (auth.get('broker_status') or {}).get('mode') if auth.get('broker_status') else None
         return {
             'consultative': True,
             'verification': 'consultative_read',
             'output': {
-                'computer_use_status': 'PERMISSION_REQUIRED',
+                'computer_use_status': state,
                 'experimental': True,
-                'allow_input': False,
-                'observation_available': None,
-                'missing_permission': 'Autorización explícita de Computer Use (allow_input=true) en la sesión actual.',
-                'safe_alternative': 'Usa axx_sentinel_observe para consultar la ventana activa o Magic Pen para señalar sin clics físicos.',
+                'allow_input': bool(status.get('active') and status.get('allow_input') is True),
+                'active': bool(status.get('active')),
+                'scope': status.get('scope'),
+                'expires_in': status.get('expires_in'),
+                'assistance_mode': mode,
+                'observation_available': True,
+                'missing_permission': missing,
+                'alternative': ('' if state == 'AVAILABLE' else
+                                'Usa axx_sentinel_observe para consultar la ventana activa o Magic Pen para señalar sin clics físicos.'),
             },
         }
     if tool_name == 'axx_discover_capabilities':
         q = str(inputs.get('query') or '').strip().lower()
-        matrix = build_capability_matrix(config, commands, omnis_runtime)
+        matrix = build_capability_matrix(config, commands, omnis_runtime,
+                                         conversation_id=policy.get('conversation_id'),
+                                         connect_id=policy.get('connect_id'))
         if q:
             filtered = [c for c in matrix if q in str(c.get('id', '')).lower() or q in str(c.get('scope', '')).lower() or q in str(c.get('tool', '')).lower()]
             matrix = filtered or matrix
@@ -1082,10 +1170,11 @@ def dispatch_single(
                 'output': res.get('output'),
             }
 
+        command_policy = {key: value for key, value in (policy or {}).items() if key != 'connect_id'}
         receipt = connect.execute({
             'command_id': command_id, 'inputs': inputs, 'operation_id': op_id,
             'origin': 'axx-provider', 'parent_execution_id': request_id, 'delegation_depth': 1,
-        }, chat_policy=policy)
+        }, chat_policy=command_policy)
         receipt = _await_command_receipt(connect, receipt)
         receipt.setdefault('tool_call_id', call_id)
         receipt.setdefault('tool_name', tool_name)

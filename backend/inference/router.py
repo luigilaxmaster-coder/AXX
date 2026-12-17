@@ -126,6 +126,12 @@ class RequestError(RouterError):
 class Exhausted(RouterError):
     code = 'NO_PROVIDER_AVAILABLE'
 
+    def __init__(self, message: str, *, upstream_attempted: bool | None = None,
+                 diagnostics: list[dict[str, Any]] | None = None):
+        super().__init__(message, upstream_attempted=upstream_attempted)
+        self.diagnostics = diagnostics or []
+        self.failure_category = 'no_provider_available'
+
 class StateError(RouterError):
     code = 'STATE_UNAVAILABLE'
 
@@ -1693,8 +1699,89 @@ class Router:
             if isinstance(last_error, RouterError):
                 last_error.upstream_attempted = attempts > 0
                 raise last_error
-            raise Exhausted(f"All eligible providers exhausted. Last error: {last_error}", upstream_attempted=attempts > 0)
-        raise Exhausted("No eligible provider available for request criteria", upstream_attempted=False)
+            raise Exhausted(f"All eligible providers exhausted. Last error: {last_error}", upstream_attempted=attempts > 0,
+                            diagnostics=self._request_diagnostics(request))
+        diagnostics = self._request_diagnostics(request)
+        summary = ''
+        if diagnostics:
+            primary = diagnostics[0]
+            reasons = ','.join(primary.get('reasons') or []) or 'UNKNOWN'
+            summary = f" ({primary.get('provider')}: {primary.get('code', reasons)})"
+        raise Exhausted("No eligible provider available for request criteria" + summary,
+                        upstream_attempted=False, diagnostics=diagnostics)
+
+    def _request_diagnostics(self, request: dict) -> list[dict[str, Any]]:
+        """Specific, non-generic reasons why each configured provider was not eligible.
+
+        Returns at most one entry per provider, ordered with the explicitly
+        requested provider first. It never performs a network request or
+        reveals credentials.
+        """
+        req_task = request.get('axx_task', 'chat')
+        req_sensitive = bool(request.get('axx_sensitive', False))
+        needs_tools = bool(request.get('tools'))
+        needs_vision = any(
+            isinstance(m.get('content'), list) and any(
+                isinstance(part, dict) and part.get('type') == 'image_url' for part in m.get('content'))
+            for m in request.get('messages', []) if isinstance(m, dict)
+        )
+        automatic = request.get('selection_mode', 'manual') == 'automatic_free'
+        structured = 'output_schema' in request or 'effort' in request
+        requested_provider = request.get('provider_name')
+        requested_model = request.get('model')
+        rows: list[dict[str, Any]] = []
+        for p in self.providers:
+            reasons: list[str] = []
+            codes: list[str] = []
+            if requested_provider and p.get('name') != requested_provider:
+                continue
+            if not p.get('enabled', False):
+                reasons.append('Proveedor deshabilitado en la configuración'); codes.append('PROVIDER_DISABLED')
+            if p.get('candidate_only') is True and not request.get('probe'):
+                reasons.append('Marcado solo como candidato'); codes.append('CANDIDATE_ONLY')
+            if requested_model:
+                clean_req = str(requested_model).removeprefix('models/')
+                clean_p = str(p.get('model', '')).removeprefix('models/')
+                allowed_override = (p.get('kind') == 'ollama_cloud'
+                                    and re.fullmatch(r'[A-Za-z0-9_.:/-]{2,120}', str(requested_model)))
+                if not allowed_override and clean_req != clean_p:
+                    reasons.append('El modelo solicitado no coincide con el configurado'); codes.append('MODEL_MISMATCH')
+            if structured and p.get('protocol') != 'anthropic' and not _local_choice(p, request):
+                reasons.append('La ruta no admite salida estructurada solicitada'); codes.append('STRUCTURED_OUTPUT_UNSUPPORTED')
+            if automatic and not automatic_free(p):
+                reasons.append('Ruta no confirmada como gratuita para selección automática'); codes.append('NOT_FREE_AUTOMATIC')
+            if not self.allow_paid and automatic is False and not p.get('free_confirmed', False) and not p.get('billing_allowed', False):
+                reasons.append('Presupuesto/facturación no autorizada para esta conexión'); codes.append('BUDGET_NOT_AUTHORIZED')
+            if needs_tools and 'tools' not in p.get('capabilities', []):
+                reasons.append('El modelo seleccionado no soporta herramientas'); codes.append('TOOLS_UNSUPPORTED')
+            if needs_vision and 'vision' not in p.get('capabilities', []):
+                reasons.append('El modelo seleccionado no soporta visión'); codes.append('VISION_UNSUPPORTED')
+            if not request.get('probe'):
+                tasks = p.get('tasks')
+                if tasks and '*' not in tasks and req_task not in tasks:
+                    reasons.append(f'El modelo no declara aptitud para la tarea {req_task}'); codes.append('TASK_UNSUPPORTED')
+            if req_sensitive and not p.get('allow_sensitive', False):
+                reasons.append('Restricción de privacidad: datos sensibles no autorizados en esta conexión'); codes.append('PRIVACY_RESTRICTED')
+            key_env = p.get('api_key_env')
+            if not _optional_auth(p) and (not key_env or key_env not in os.environ or not os.environ[key_env].strip()):
+                reasons.append('Credencial ausente para la conexión'); codes.append('CREDENTIAL_MISSING')
+            if not reasons:
+                # Passed static filters: either it was tried and failed, or
+                # admission (cooldown/quota/attempt budget) rejected it.
+                reasons.append('Sin admisión disponible: cuota, cooldown o presupuesto de intentos agotado')
+                codes.append('ADMISSION_UNAVAILABLE')
+            rows.append({'provider': p.get('name'), 'model': p.get('model'),
+                         'reasons': reasons, 'code': codes[0] if codes else 'UNAVAILABLE'})
+        if not rows and requested_provider:
+            known = [p.get('name') for p in self.providers]
+            rows.append({'provider': requested_provider, 'model': requested_model,
+                         'reasons': ['La conexión solicitada no existe en la configuración actual'],
+                         'code': 'PROVIDER_NOT_FOUND', 'configured_providers': known[:20]})
+        if not rows:
+            rows.append({'provider': None, 'model': requested_model,
+                         'reasons': ['No hay conexiones configuradas y habilitadas'],
+                         'code': 'NO_PROVIDERS_CONFIGURED'})
+        return rows[:20]
 
     def chat_stream(
         self,

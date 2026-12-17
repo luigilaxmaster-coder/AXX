@@ -197,6 +197,8 @@ def worker_main(state_path: str) -> int:
         response = {'ok': False, 'error': {'code': error_code, 'message': str(exc),
                     'retryable': error_code in ('UPSTREAM_TEMPORARY', 'NO_PROVIDER_AVAILABLE', 'STATE_UNAVAILABLE')}}
         response['error'].update(_attempt_details(exc) if dispatched else _attempt_details({'upstream_attempted': False}))
+        if getattr(exc, 'diagnostics', None):
+            response['error']['diagnostics'] = copy.deepcopy(exc.diagnostics)
         if isinstance(exc, UpstreamError):
             response['error']['upstream_http_status'] = exc.status
         failure_cat = getattr(exc, 'failure_category', None) or classify_failure(
@@ -315,7 +317,7 @@ class InferenceAdapter:
     @staticmethod
     def _error(request_id, code, message, retryable=False, upstream_attempted=None,
                upstream_attempts=None, attempt_budget_used=None, upstream_http_status=None,
-               failure_category=None, stage_telemetry=None):
+               failure_category=None, stage_telemetry=None, diagnostics=None):
         result = {'request_id': request_id, 'ok': False,
                 'error': {'code': code, 'retryable': retryable, 'message': message}}
         result['error'].update(_attempt_details({'upstream_attempted': upstream_attempted,
@@ -326,6 +328,8 @@ class InferenceAdapter:
             result['error']['failure_category'] = failure_category
         if isinstance(stage_telemetry, dict):
             result['error']['stage_telemetry'] = stage_telemetry
+        if diagnostics:
+            result['error']['diagnostics'] = copy.deepcopy(diagnostics)[:20]
         return result
 
     @staticmethod
@@ -743,7 +747,8 @@ class InferenceAdapter:
                                              error.get('message', 'Inference failed'), bool(error.get('retryable')),
                                              upstream_http_status=error.get('upstream_http_status'),
                                              failure_category=error.get('failure_category'),
-                                             stage_telemetry=error.get('stage_telemetry'), **_attempt_details(error))
+                                             stage_telemetry=error.get('stage_telemetry'),
+                                             diagnostics=error.get('diagnostics'), **_attempt_details(error))
                         usage = normalize_usage(error.get('usage'))
                         if usage:
                             failed['usage'] = usage
@@ -780,6 +785,7 @@ class InferenceAdapter:
                                    cancelled=active.is_cancelled(),
                                ),
                                stage_telemetry=getattr(exc, 'stage_telemetry', None),
+                               diagnostics=getattr(exc, 'diagnostics', None),
                                **(_attempt_details(exc) if dispatched else _attempt_details({'upstream_attempted': False})))
         finally:
             with self.lock:

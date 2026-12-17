@@ -186,7 +186,8 @@ class ActInferenceService:
             )
         return None
 
-    def resolve(self, act_id: Any, *, transport: str, expected_revision: Any = None) -> dict[str, Any]:
+    def resolve(self, act_id: Any, *, transport: str, expected_revision: Any = None,
+                config: dict[str, Any] | None = None, intelligence_profile: Any = None) -> dict[str, Any]:
         if not isinstance(act_id, str):
             raise ActInferenceError('INVALID_REQUEST', 'act_id debe ser texto.')
         try:
@@ -203,9 +204,35 @@ class ActInferenceService:
             # Policy routing is the router's automatic free selection: never paid, never the Codex runtime.
             kind, ref, model, selection = 'router', '', '', 'automatic_free'
         else:
+            from backend.inference.intelligence_profile import resolve_provider_name
+            inherited = None
+            if config is not None and intelligence_profile is not None and ref != CONNECT_PROVIDER_REF:
+                try:
+                    inherited = intelligence_profile.resolve_for_act(config, profile)
+                except Exception:
+                    inherited = None
+            if inherited:
+                ref, model = inherited['provider_name'], inherited['model']
+            elif config is not None and ref and ref != CONNECT_PROVIDER_REF:
+                # Stored refs may be sanitized (e.g. axx-11 for "axx 11");
+                # resolve to the real configured connection before routing.
+                ref = resolve_provider_name(config, ref) or ref
             if not ref or not model:
                 raise ActInferenceError('ACT_MODEL_UNSET', 'Asigna proveedor y modelo al Act antes de usarlo.')
             kind, selection = ('connect' if ref == CONNECT_PROVIDER_REF else 'router'), 'manual'
+        fallback_candidates: list[dict[str, str]] = []
+        fallback_mode = intel.get('fallback', 'none')
+        if (kind == 'router' and config is not None and intelligence_profile is not None
+                and selection == 'manual'
+                and (fallback_mode == 'authorized_profiles' or intel.get('inherit_global') is True)):
+            try:
+                candidates = intelligence_profile.candidates(config, provider_name=ref, model=model)
+            except Exception:
+                candidates = []
+            fallback_candidates = [item for item in candidates
+                                   if not (item['provider_name'] == ref and item['model'] == model)][:4]
+            if fallback_candidates and intel.get('inherit_global') is not False:
+                fallback_mode = 'authorized_profiles'
         if kind != transport:
             raise ActInferenceError('ACT_TRANSPORT_MISMATCH', 'El Act usa otra conexión de inferencia.')
         grants = self.registry.list_permissions(act_id)
@@ -227,6 +254,9 @@ class ActInferenceService:
             'provider_name': ref,
             'model': model,
             'selection_mode': selection,
+            'fallback': fallback_mode,
+            'fallback_candidates': fallback_candidates,
+            'inherit_global': bool(intel.get('inherit_global', True)),
             'tools_allowed': any(g['tool_id'] == CHAT_TOOL_ID and g['approval_mode'] != 'deny' for g in grants),
             'max_output': intel.get('max_tokens_per_turn'),
             'voice': profile.get('voice', {}),
@@ -264,10 +294,19 @@ class ActInferenceService:
         route = route or {}
         served_provider, configured = route.get('provider'), route.get('configured_model')
         responder = route.get('responder_model')
+        fallback_used = False
         if act['selection_mode'] == 'manual':
             matches = served_provider == act['provider_name'] and configured == act['model']
-            if responder is not None and responder.removeprefix('models/') != act['model'].removeprefix('models/'):
+            if responder is not None and responder.removeprefix('models/') != str(act['model']).removeprefix('models/'):
                 matches = False
+            if not matches:
+                for candidate in act.get('fallback_candidates') or []:
+                    if candidate.get('provider_name') == served_provider and candidate.get('model') == configured:
+                        expected = str(candidate.get('model') or '')
+                        if responder is not None and responder.removeprefix('models/') != expected.removeprefix('models/'):
+                            continue
+                        matches = fallback_used = True
+                        break
         else:
             matches = bool(served_provider)
         return {
@@ -275,7 +314,7 @@ class ActInferenceService:
             'requested_provider': act['provider_name'] or None, 'requested_model': act['model'] or None,
             'served_provider': served_provider, 'served_model': configured, 'responder_model': responder,
             'identity': 'reported' if responder else 'configured_route',
-            'model_verified': matches,
+            'model_verified': matches, 'fallback_used': fallback_used,
         }
 
     def authorize_code(self, act_id: str, operation: str, project_id: str) -> dict[str, Any]:

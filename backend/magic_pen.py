@@ -35,6 +35,58 @@ MAX_RESPONSE_CHARS = 240000  # bounded VIE recipes; legacy validators retain the
 TERMINAL_QUERY_STATES = frozenset({'completed', 'failed', 'cancelled', 'interrupted'})
 
 
+def _bounded_text(value, limit):
+    """Safe deterministic normalization for an overlong narrative field.
+
+    It never invents content: it only removes NULs and trims at a word
+    boundary with an ellipsis, preserving the model's meaning.
+    """
+    text = ' '.join(str(value).replace('\x00', ' ').split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit - 1].rstrip()
+    if ' ' in cut:
+        candidate = cut.rsplit(' ', 1)[0].rstrip(' ,;:.')
+        if len(candidate) >= max(20, limit // 3):
+            cut = candidate
+    return (cut[:limit - 1].rstrip() + '…').strip()
+
+
+def normalize_presentation_narrative(payload):
+    """Normalize title/summary length and recover a missing summary from existing steps.
+
+    Returns ``(normalized_payload, repaired)``. Contract errors that cannot be
+    repaired safely remain errors; connectivity is tracked separately.
+    """
+    if not isinstance(payload, dict):
+        return payload, False
+    repaired = False
+    normalized = dict(payload)
+    for key, limit in (('title', 120), ('summary', 240)):
+        value = normalized.get(key)
+        if isinstance(value, str):
+            cleaned = _bounded_text(value, limit)
+            if cleaned and cleaned != value:
+                normalized[key] = cleaned
+                repaired = True
+        elif key == 'summary':
+            candidate = ''
+            steps = normalized.get('steps')
+            if isinstance(steps, list):
+                for step in steps:
+                    if isinstance(step, dict) and isinstance(step.get('body'), str) and step['body'].strip():
+                        candidate = step['body'].strip()
+                        break
+            if not candidate and isinstance(normalized.get('title'), str):
+                candidate = normalized['title'].strip()
+            if candidate:
+                normalized['summary'] = _bounded_text(candidate, limit)
+                repaired = True
+            elif 'summary' in normalized:
+                normalized['summary'] = ''
+    return normalized, repaired
+
+
 @contextmanager
 def physical_dpi_context():
     """Use physical pixels on this thread, then restore its exact prior context.
@@ -421,10 +473,13 @@ class MagicPenService:
             raise ValueError(f'La prueba no recibió una respuesta de texto válida del modelo: {err}' if err else 'La prueba no recibió una respuesta de texto válida del modelo.')
         verdict = self._judge_aptitude(chosen, text, schema, question)
         if verdict['verdict'] == 'no_apto':
-            raise ValueError('Modelo no apto para Magic Pen: ' + verdict['reason'])
+            raise ValueError('La conexión respondió correctamente, pero el modelo no superó la prueba de aptitud para Magic Pen: '
+                             + verdict['reason'])
         self._remember_spatial_provider(chosen, result, text_diagram=verdict['mode'] == 'texto', verdict=verdict)
         out = dict(self.spatial_verified[(chosen['name'], chosen['model'])])
-        out.update(verdict=verdict['verdict'], reason=verdict['reason'], capabilities=self.caps.summary(chosen['name'], chosen['model']),
+        out.update(verdict=verdict['verdict'], reason=verdict['reason'],
+                   connectivity='ok', contract=('repaired' if verdict.get('contract_repaired') else 'valid'),
+                   capabilities=self.caps.summary(chosen['name'], chosen['model']),
                    **({'usage': result['usage']} if isinstance(result.get('usage'), dict) and result['usage'] else {}))
         return out
 
@@ -435,14 +490,17 @@ class MagicPenService:
         sees = bool(re.search(r'roj|\bred\b', plain) and re.search(r'azul|blue', plain))
         parsed = plan = None
         reason, scene_ok, diagram_ok, mode = '', False, False, None
+        contract_repaired = False
         try:
             parsed = parse_json(text)
             json_ok, json_evidence = True, 'Devolvió JSON válido.'
         except PlanError:
             json_ok, json_evidence = False, 'La respuesta no era JSON válido.'
         if parsed is not None:
+            parsed, contract_repaired = normalize_presentation_narrative(parsed)
             try:
                 data = normalize_strict_output(parsed, schema) if chosen['name'] == '@codex' and schema else parsed
+                data, _repaired_after_strict = normalize_presentation_narrative(data)
                 data = normalize_model_focus(expand_components(normalize_model_object_ids(data), self.shapes))
                 try:
                     plan = validate_plan(data)
@@ -478,7 +536,8 @@ class MagicPenService:
                                      ('diagram_2d', diagram_ok and sees, 'Diagrama válido (' + str(mode) + ').' if diagram_ok else 'Sin diagrama válido.'),
                                      ('explicacion', explained and sees, 'Pasos con contenido.' if explained else 'Explicación vacía o demasiado corta.')):
             self.caps.verify(name, model, capability, ok, f'{evidence} {note}', mode=mode if capability in ('scene_3d', 'diagram_2d') else None)
-        return {'verdict': verdict, 'reason': reason[:300], 'mode': mode}
+        return {'verdict': verdict, 'reason': reason[:300], 'mode': mode,
+                'contract_repaired': contract_repaired}
 
     def _remember_spatial_provider(self, chosen, result, *, text_diagram=False, verdict=None):
         route = result.get('route') if isinstance(result, dict) else None
@@ -1873,6 +1932,9 @@ Máximo 32 ops. Los demás componentes son referencias espaciales de solo lectur
                                                     'estructurado. No es una localización verificada de objetos de la captura.')
                         local_prose = True
                     if not local_prose:
+                        parsed, narrative_repaired = normalize_presentation_narrative(parsed)
+                        if narrative_repaired:
+                            changes['narrative_normalized'] = True
                         if chosen['name'] == '@codex' and generation.get('output_schema') and not vie:
                             parsed = normalize_strict_output(parsed, generation['output_schema'])
                         elif vie and isinstance(parsed, dict) and parsed.get('schema_version') == '1.0':

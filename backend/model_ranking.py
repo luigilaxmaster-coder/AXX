@@ -14,6 +14,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import sqlite3
+import statistics
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -221,3 +223,347 @@ def gather(capabilities: Dict[str, Any], config: Dict[str, Any], *, refresh: boo
         result['sources'].append({'name': 'Catálogo de ' + catalog['connection'], 'state': 'ok' if catalog['ok'] else 'unavailable',
                                   'message': f"{len(catalog['models'])} modelo(s) en la cuenta." if catalog['ok'] else catalog['message']})
     return result
+
+
+# ---------------------------------------------------------------------------
+# Unified intelligence ranking: separate connection, availability, declared
+# and verified capabilities, measured performance, Model Arena quality, cost
+# and recommendations per task. It never invents a score or a benchmark.
+# ---------------------------------------------------------------------------
+
+RANKING_CATEGORIES = (
+    ('conversation', 'Mejor para conversación', ('chat',), ()),
+    ('programming', 'Mejor para programación', ('code',), ()),
+    ('computer_use', 'Mejor para Computer Use', ('vision', 'tools'), ()),
+    ('vision', 'Mejor para visión', ('vision',), ()),
+    ('magic_pen', 'Mejor para Magic Pen', ('vision', 'scene_3d'), ()),
+    ('planning', 'Mejor para planificación', ('plan',), ()),
+    ('fast', 'Mejor para tareas rápidas', (), ()),
+    ('quality_cost', 'Mejor relación calidad/coste', (), ()),
+)
+MAX_RANKING_ENTRIES = 60
+
+
+def _load_arena_evidence(path: Optional[Path] = None) -> Dict[str, Any]:
+    candidates = []
+    if path:
+        candidates.append(Path(path))
+    env_path = os.environ.get('AXX_MODEL_ARENA_EVIDENCE', '').strip()
+    if env_path:
+        candidates.append(Path(env_path))
+    candidates.append(Path(__file__).resolve().parent / 'data' / 'model_arena_evidence.json')
+    candidates.append(Path(__file__).resolve().parent.parent.parent / 'build' / 'model-arena' / 'v2-evidence-summary.json')
+    for candidate in candidates:
+        try:
+            if candidate.is_file():
+                data = json.loads(candidate.read_text(encoding='utf-8'))
+                if isinstance(data, dict):
+                    return {'available': True, 'path': str(candidate), **data}
+        except (OSError, ValueError):
+            continue
+    return {'available': False, 'models': {}, 'note': 'Sin evidencia Model Arena empaquetada; no se inventan puntuaciones.'}
+
+
+def _read_router_performance(state_path: Optional[str | Path]) -> Dict[str, Any]:
+    if not state_path:
+        return {}
+    try:
+        db = sqlite3.connect(f'file:{Path(state_path).as_posix()}?mode=ro', uri=True, timeout=2.0)
+        db.row_factory = sqlite3.Row
+    except Exception:
+        return {}
+    result: Dict[str, Any] = {}
+    try:
+        rows = db.execute(
+            'SELECT profile_id, task, success, elapsed_ms FROM inference_attempt_window '
+            'ORDER BY at DESC LIMIT 400').fetchall()
+        grouped: Dict[str, List[sqlite3.Row]] = {}
+        for row in rows:
+            grouped.setdefault(str(row['profile_id']), []).append(row)
+        for key, values in grouped.items():
+            latencies = [float(v['elapsed_ms']) for v in values if v['elapsed_ms'] is not None]
+            successes = sum(1 for v in values if v['success'])
+            result[key] = {
+                'samples': len(values), 'successes': successes,
+                'success_rate': round(successes / len(values), 4) if values else None,
+                'avg_ms': round(statistics.fmean(latencies), 1) if latencies else None,
+                'p50_ms': round(statistics.median(latencies), 1) if latencies else None,
+                'sources': ['router_attempt_window'],
+                'measured': True,
+            }
+        for row in db.execute('SELECT name, successes, failures, latency_ms, last_status FROM metrics').fetchall():
+            total = int(row['successes'] or 0) + int(row['failures'] or 0)
+            result.setdefault('metrics:' + str(row['name']), {
+                'samples': total,
+                'success_rate': round(int(row['successes']) / total, 4) if total else None,
+                'avg_ms': round(float(row['latency_ms']) / total, 1) if total and row['latency_ms'] is not None else None,
+                'last_status': row['last_status'],
+                'sources': ['router_metrics'], 'measured': total > 0,
+            })
+    except Exception:
+        pass
+    finally:
+        db.close()
+    return result
+
+
+def _arena_match(arena: Dict[str, Any], model: str) -> Optional[Dict[str, Any]]:
+    models = (arena or {}).get('models') or {}
+    if not isinstance(models, dict):
+        return None
+    if model in models:
+        return models[model]
+    target = norm(model)
+    for key, value in models.items():
+        if norm(key) == target or target.startswith(norm(key)) or norm(key).startswith(target):
+            return value
+    return None
+
+
+def _declared_capabilities(provider: Dict[str, Any]) -> Dict[str, Any]:
+    caps = list(provider.get('capabilities') or [])
+    tasks = list(provider.get('tasks') or [])
+    return {
+        'input_modalities': caps,
+        'tasks': tasks or ['*'],
+        'text': 'text' in caps,
+        'vision': 'vision' in caps,
+        'tools': 'tools' in caps,
+        'source': 'provider_configuration',
+    }
+
+
+def intelligence_ranking(config: Dict[str, Any], capabilities: Optional[Dict[str, Any]] = None, *,
+                         provider_status: Optional[Dict[str, Any]] = None,
+                         state_path: Optional[str | Path] = None,
+                         arena_evidence: Optional[Path] = None) -> Dict[str, Any]:
+    """Full task-oriented ranking with explicit declared-vs-measured evidence.
+
+    Fields unavailable on this machine stay null with a reason; no value is
+    derived from a model name or reputation.
+    """
+    from backend.inference.router import profile_id
+    config = config or {}
+    providers = [p for p in config.get('providers', []) if isinstance(p, dict)]
+    caps_rows = []
+    for key in ('vision', 'text_geometry', 'codex_vision'):
+        caps_rows.extend((capabilities or {}).get(key) or [])
+    verified_map = {(row.get('name'), row.get('model')): row.get('aptitude') or {} for row in caps_rows if isinstance(row, dict)}
+    status_map = {p.get('name'): p for p in (provider_status or {}).get('providers', []) if isinstance(p, dict)}
+    performance = _read_router_performance(state_path)
+    arena = _load_arena_evidence(arena_evidence)
+    entries: List[Dict[str, Any]] = []
+    seen_names: set[str] = set()
+    now = int(time.time())
+    for provider in providers:
+        if provider.get('candidate_only') is True:
+            continue
+        name, model = str(provider.get('name') or ''), str(provider.get('model') or '')
+        if not name or not model:
+            continue
+        seen_names.add(norm(model))
+        status = status_map.get(name, {})
+        declared = _declared_capabilities(provider)
+        aptitude = verified_map.get((name, model), {})
+        verified = {k: v for k, v in aptitude.items() if v in ('verificado', 'no_soportado')}
+        profile = profile_id(provider)
+        perf = performance.get(profile) or performance.get('metrics:' + name)
+        arena_row = _arena_match(arena, model)
+        cost = {
+            'free_confirmed': provider.get('free_confirmed') is True,
+            'billing_allowed': provider.get('billing_allowed') is True,
+            'cost_evidence': provider.get('cost_evidence', 'unknown'),
+            'route_kind': provider.get('route_kind', 'unknown'),
+            'usd_per_mtok_in': None, 'usd_per_mtok_out': None,
+            'note': 'Sin facturación por tokens verificada; solo autorización y evidencia de coste de la conexión.',
+        }
+        state = status.get('state') or ('disabled' if provider.get('enabled') is not True else
+                                        'ready_locally' if provider.get('free_confirmed') or provider.get('billing_allowed') else 'free_not_confirmed')
+        connection = {
+            'configured': True, 'enabled': provider.get('enabled') is True,
+            'kind': provider.get('kind'), 'base_url': provider.get('base_url'),
+            'has_key': bool(status.get('has_key')) if 'has_key' in status else None,
+            'credential_required': provider.get('auth_optional') is not True and provider.get('kind') != 'ollama',
+        }
+        availability = {
+            'state': state,
+            'ready': state in ('ready_locally', 'ready'),
+            'cooldown_s': status.get('cooldown_remaining'),
+            'attempts_today': status.get('attempts_today'),
+            'daily_limit': status.get('daily_attempt_limit'),
+            'model_loaded': status.get('model_loaded'),
+            'source': 'router_status' if status else 'provider_configuration',
+        }
+        entries.append({
+            'provider': name, 'model': model, 'kind': provider.get('kind'),
+            'connection': connection, 'availability': availability,
+            'declared_capabilities': declared,
+            'verified_capabilities': {
+                'values': verified, 'has_verified': bool(verified),
+                'source': 'capability_table' if verified else None,
+                'note': ('Capacidades declaradas, no verificadas.' if not verified else
+                         'Solo los valores verificado/no_soportado son mediciones reales.'),
+            },
+            'performance': perf or {'samples': 0, 'success_rate': None, 'avg_ms': None,
+                                    'sources': [], 'measured': False,
+                                    'note': 'Sin intentos medidos para esta conexión en la ventana local.'},
+            'quality': ({'available': True, **arena_row} if isinstance(arena_row, dict) else {
+                'available': False, 'measured': False,
+                'note': 'Sin evidencia Model Arena para este modelo.'}),
+            'cost': cost,
+            'recommendations': {},
+        })
+    # Include models with Model Arena evidence that are not configured yet.
+    if arena.get('available') and isinstance(arena.get('models'), dict):
+        for model, row in arena['models'].items():
+            if len(entries) >= MAX_RANKING_ENTRIES or norm(model) in seen_names:
+                continue
+            entries.append({
+                'provider': None, 'model': model, 'kind': None,
+                'connection': {'configured': False, 'enabled': False, 'kind': None, 'has_key': None,
+                               'credential_required': None},
+                'availability': {'state': 'not_configured', 'ready': False, 'source': 'model_arena_evidence'},
+                'declared_capabilities': {'input_modalities': [], 'tasks': [], 'text': None, 'vision': None,
+                                          'tools': None, 'source': None},
+                'verified_capabilities': {'values': {}, 'has_verified': False, 'source': None,
+                                          'note': 'Sin conexión configurada para verificar capacidades.'},
+                'performance': {'samples': 0, 'success_rate': None, 'avg_ms': None, 'sources': [], 'measured': False,
+                                'note': 'Sin intentos locales para este modelo.'},
+                'quality': {'available': True, **row},
+                'cost': {'free_confirmed': False, 'billing_allowed': False, 'cost_evidence': 'unknown',
+                         'route_kind': 'unknown', 'usd_per_mtok_in': None, 'usd_per_mtok_out': None,
+                         'note': 'Modelo sin conexión configurada.'},
+                'recommendations': {},
+            })
+    entries = sorted(entries, key=lambda e: (
+        0 if e['availability']['ready'] else 1 if e['connection']['configured'] else 2,
+        -(e['quality'].get('score') or 0) if isinstance(e['quality'], dict) else 0,
+        e['provider'] or '', e['model']))[:MAX_RANKING_ENTRIES]
+
+    def _task_declared(entry: Dict[str, Any], task: str) -> bool:
+        tasks = entry['declared_capabilities'].get('tasks') or []
+        return task in tasks or '*' in tasks or (not tasks and entry['declared_capabilities'].get('text'))
+
+    def _category_rank(entry: Dict[str, Any], category: str) -> Dict[str, Any]:
+        declared = entry['declared_capabilities']
+        verified = entry['verified_capabilities'].get('values') or {}
+        arena_row = entry['quality'] if entry['quality'].get('available') else None
+        perf = entry['performance']
+        reasons: List[str] = []
+        evidence: List[str] = []
+        eligible = bool(entry['connection']['configured'] and entry['availability']['ready'])
+        score = 0.0
+        if category == 'conversation':
+            ok = _task_declared(entry, 'chat')
+            score += 1.0 if ok else 0.0
+            reasons.append('tarea chat declarada' if ok else 'chat no declarado')
+        elif category == 'programming':
+            ok = _task_declared(entry, 'code')
+            score += 1.0 if ok else 0.0
+            reasons.append('tarea code declarada' if ok else 'code no declarado')
+        elif category == 'computer_use':
+            ok = bool(declared.get('tools') and (declared.get('vision') or verified.get('vision') == 'verificado'))
+            score += 1.0 if declared.get('tools') else 0.0
+            score += 1.0 if (declared.get('vision') or verified.get('vision') == 'verificado') else 0.0
+            reasons.append('herramientas y visión declaradas' if ok else 'faltan herramientas o visión declaradas')
+        elif category == 'vision':
+            ok = bool(declared.get('vision') or verified.get('vision') == 'verificado')
+            score += 1.0 if ok else 0.0
+            reasons.append('visión declarada' if declared.get('vision') else
+                           'visión verificada' if verified.get('vision') == 'verificado' else 'visión no declarada')
+        elif category == 'magic_pen':
+            ok = bool(declared.get('vision') or verified.get('vision') in ('verificado', 'no_soportado'))
+            if verified.get('scene_3d') == 'verificado':
+                score += 2.0; reasons.append('3D verificado en este equipo'); evidence.append('capability_table')
+            elif verified.get('scene_3d') == 'no_soportado':
+                score -= 2.0; reasons.append('3D no soportado en prueba real')
+            elif verified.get('diagram_2d') == 'verificado':
+                score += 0.5; reasons.append('diagrama 2D verificado')
+            elif declared.get('vision'):
+                score += 0.2; reasons.append('visión declarada (sin prueba 3D)')
+            evidence.append('provider_declaration') if declared.get('vision') else None
+        elif category == 'planning':
+            ok = _task_declared(entry, 'plan') or _task_declared(entry, 'chat')
+            score += 1.0 if ok else 0.0
+            reasons.append('tarea plan/chat declarada' if ok else 'planificación no declarada')
+        elif category == 'fast':
+            ok = bool(entry['availability']['ready'])
+            if perf.get('avg_ms') is not None:
+                score += max(0.0, 3000.0 - float(perf['avg_ms'])) / 1000.0
+                reasons.append(f"latencia media medida {perf['avg_ms']} ms ({perf.get('samples', 0)} muestras)")
+                evidence.append('router_attempt_window')
+            elif entry['availability'].get('state') == 'ready_locally' and declared.get('task_priority') is None:
+                score += 0.1
+                reasons.append('conexión lista; sin latencia medida')
+            if entry['kind'] == 'ollama':
+                score += 0.2; reasons.append('modelo local directo')
+        elif category == 'quality_cost':
+            ok = bool(entry['availability']['ready'])
+            if arena_row:
+                rate = arena_row.get('success_rate')
+                if isinstance(rate, (int, float)):
+                    score += float(rate) * 3.0
+                    reasons.append(f"Model Arena V2 {arena_row.get('passed')}/{arena_row.get('total')} tareas superadas")
+                    evidence.append('model_arena_v2')
+                if arena_row.get('security_gate') == 'PASS':
+                    score += 0.5; reasons.append('security gate PASS')
+                elif arena_row.get('security_gate') == 'FAIL':
+                    score -= 1.0; reasons.append('security gate FAIL')
+            if entry['cost'].get('free_confirmed') or entry['kind'] == 'ollama':
+                score += 1.5; reasons.append('coste gratuito/local confirmado'); evidence.append('provider_configuration')
+            elif entry['cost'].get('billing_allowed'):
+                score += 0.5; reasons.append('cuota autorizada por el propietario')
+        # Measured performance bonus when available and success is strong.
+        if perf.get('success_rate') is not None and perf.get('samples', 0) >= 3:
+            score += float(perf['success_rate']) * 0.5
+            if 'router_attempt_window' not in evidence:
+                evidence.append('router_attempt_window')
+        if not entry['connection']['configured']:
+            eligible = False
+            reasons.append('sin conexión configurada')
+        elif not entry['availability']['ready']:
+            reasons.append(f"disponibilidad: {entry['availability']['state']}")
+        if not reasons:
+            reasons.append('sin evidencia suficiente')
+        return {'eligible': bool(eligible and ok), 'score': round(score, 3),
+                'reason': '; '.join(reasons), 'evidence': list(dict.fromkeys(evidence)),
+                'evidence_kind': 'measured' if any(e in ('router_attempt_window', 'model_arena_v2', 'capability_table')
+                                                    for e in evidence) else 'declared'}
+
+    for category, _label, _req, _ in RANKING_CATEGORIES:
+        for entry in entries:
+            entry['recommendations'][category] = _category_rank(entry, category)
+    categories = []
+    for category, label, _req, _ in RANKING_CATEGORIES:
+        ranked = sorted(
+            [{'provider': e['provider'], 'model': e['model'], **e['recommendations'][category]}
+             for e in entries if e['connection']['configured']],
+            key=lambda r: (0 if r['eligible'] else 1, -r['score'], r['model']))
+        best = ranked[0] if ranked and ranked[0]['eligible'] else None
+        categories.append({
+            'id': category, 'label': label,
+            'best': best,
+            'options': [r for r in ranked if r['eligible']][:3],
+            'note': ('Sin candidato con evidencia declarada/medida suficiente.' if best is None else
+                     'Recomendación basada en la evidencia indicada; no es un benchmark universal.'),
+        })
+    return {
+        'generated_at': now,
+        'schema_version': '2.0',
+        'dimensions': ['connection', 'availability', 'declared_capabilities', 'verified_capabilities',
+                       'performance', 'quality', 'cost', 'recommendations'],
+        'categories': categories,
+        'entries': entries,
+        'evidence_sources': {
+            'model_arena': {'available': bool(arena.get('available')), 'path': arena.get('path'),
+                            'note': arena.get('note')},
+            'router_performance': {'available': bool(performance),
+                                   'source': 'state.db inference_attempt_window / metrics'},
+            'capability_table': {'available': bool(verified_map),
+                                 'source': 'provider_capabilities.json'},
+            'provider_configuration': {'connections': len(providers)},
+        },
+        'note': ('Separa conexión, disponibilidad, capacidades declaradas y verificadas, rendimiento medido, '
+                 'calidad Model Arena V2 y coste. Una capacidad declarada no es una prueba; los campos sin '
+                 'medición permanecen nulos.'),
+    }

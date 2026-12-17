@@ -51,6 +51,8 @@ from backend.agents.anticipation_m15 import (
     evaluate_m15_source_planning_ready,
 )
 from backend.inference.tier_router import IntelligenceTierRouter
+from backend.inference.intelligence_profile import UnifiedIntelligenceProfile
+from backend.permission_broker import UnifiedPermissionBroker
 from backend.sentinel import MODES as SENTINEL_MODES, SentinelService
 from backend.agents.continuity import ContinuityConflict
 from backend.agents.orchestrator import MultiAgentOrchestrator
@@ -171,6 +173,8 @@ class EvolutionHttpRuntime:
             self.magic_pen.evolution_flags = self.flags
 
         self.registry = AgentRegistry(self.db_path)
+        self.intelligence_profile = UnifiedIntelligenceProfile(self.db_path)
+        self.permissions = UnifiedPermissionBroker(self.db_path)
         self.team_lock = threading.RLock()
         self.interrupt_lock = threading.Lock()
         self.interrupt_generation = 0
@@ -363,6 +367,17 @@ class EvolutionHttpRuntime:
         self.routines.due_observer = self._on_scheduler_tick
         if self.chat_store is not None and hasattr(self.chat_store, 'register_forget_hook'):
             self.chat_store.register_forget_hook(self.nexus.forget_conversation)
+
+    def apply_intelligence_profile(self, config: dict | None = None, *, old_name: str = '',
+                                   new_name: str = '') -> dict[str, Any]:
+        """Propagate a connection/global profile change to inherited Syndicate Acts."""
+        from .syndicate import apply_global_profile, repair_bindings
+        config = config if config is not None else getattr(self.inference_adapter, 'config', {}) or {}
+        self.intelligence_profile.sync_with_config(config, old_name=old_name, new_name=new_name)
+        applied = apply_global_profile(self.registry, config, self.intelligence_profile)
+        repaired = repair_bindings(self.registry, config, self.intelligence_profile)
+        return {'applied': applied, 'repaired': repaired,
+                'profile': self.intelligence_profile.public(config)}
 
     def _on_scheduler_tick(self, *, now_ms: int | None = None) -> None:
         try:
@@ -720,6 +735,8 @@ class EvolutionHttpRuntime:
             self.mutable_handoff,
             self.self_dev,
             self.tier_router,
+            self.intelligence_profile,
+            self.permissions,
             self.flags,
             self.registry,
             self.task_graph,

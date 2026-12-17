@@ -454,6 +454,10 @@ def validate_agent_profile(profile: Any) -> dict[str, Any]:
         if not (128 <= mtok <= 1_000_000):
             raise AgentProfileValidationError('max_tokens_per_turn must be between 128 and 1000000')
         clean_intel['max_tokens_per_turn'] = mtok
+    if 'inherit_global' in intel:
+        if type(intel['inherit_global']) is not bool:
+            raise AgentProfileValidationError('intelligence.inherit_global must be a boolean')
+        clean_intel['inherit_global'] = intel['inherit_global']
 
     # Voice validation (connected to AXX's real voice engine & preserving microphone preferences)
     voice = profile.get('voice') or {}
