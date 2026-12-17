@@ -362,6 +362,42 @@ def verify_installed_portal_probe(path: Path, expected_sha: str | None):
     }
 
 
+def verify_installed_desktop_ui_probe(path: Path, expected_sha: str | None):
+    """Validate installed WebView2 portal desktop delegation with UI-approved desktop step."""
+    receipt = json.loads(path.read_text(encoding='utf-8'))
+    sha = str(receipt.get('installed_exe_sha256', '')).lower()
+    context = receipt.get('mission_context') or {}
+    step = receipt.get('step_approval') or {}
+    cancel = receipt.get('cancel_ui') or {}
+    if (receipt.get('kind') != 'SPACES_INSTALLED_DESKTOP_UI_PROBE' or receipt.get('result') != 'PASS'
+            or receipt.get('data_scope') != 'isolated-temp-profile'
+            or (expected_sha and sha != expected_sha.lower())
+            or receipt.get('desktop_started') is not True
+            or receipt.get('desktop_preview_visible') is not True
+            or receipt.get('step_approved_in_ui') is not True
+            or str(step.get('state')) != 'succeeded'
+            or receipt.get('mission_completed_or_cancelled') is not True
+            or str(cancel.get('final_status', '')).upper() not in ('COMPLETED', 'CANCELLED')
+            or receipt.get('desktop_goal_sent') is not True
+            or receipt.get('desktop_stopped') is not True
+            or (receipt.get('desktop_stop') or {}).get('ui_stop_ok') is not True
+            or context.get('provider') != 'ollama_cloud'
+            or context.get('desktop_goal') != {'window_title': 'AXX Space Message'}
+            or not (receipt.get('pending_step') or {}).get('operation_id')):
+        raise SystemExit(f'Invalid installed desktop UI probe receipt: {path}')
+    return {
+        'receipt_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+        'installed_exe_sha256': sha,
+        'axx_version': receipt.get('axx_version'),
+        'desktop_space': receipt.get('desktop_space'),
+        'pending_step': receipt.get('pending_step'),
+        'step_approval': step,
+        'final_status': str(cancel.get('final_status', '')).upper(),
+        'desktop_stop': receipt.get('desktop_stop'),
+        'mission_context': context,
+    }
+
+
 def verify_installed_concurrency_probe(path: Path, expected_sha: str | None):
     """Validate three real concurrent Spaces missions and foreground preservation on the installed binary."""
     receipt = json.loads(path.read_text(encoding='utf-8'))
@@ -507,6 +543,7 @@ def main():
     parser.add_argument('--installed-recovery-receipt', type=Path)
     parser.add_argument('--installed-portal-receipt', type=Path)
     parser.add_argument('--installed-concurrency-receipt', type=Path)
+    parser.add_argument('--installed-desktop-ui-receipt', type=Path)
     parser.add_argument('--recording-receipt', type=Path)
     parser.add_argument('--performance-receipt', type=Path)
     parser.add_argument('--companion-receipt', type=Path)
@@ -549,6 +586,10 @@ def main():
         args.installed_concurrency_receipt,
         installed_probe['installed_exe_sha256'] if installed_probe else None)
         if args.installed_concurrency_receipt else None)
+    installed_desktop_ui = (verify_installed_desktop_ui_probe(
+        args.installed_desktop_ui_receipt,
+        installed_probe['installed_exe_sha256'] if installed_probe else None)
+        if args.installed_desktop_ui_receipt else None)
     recording = (verify_recording_receipt(
         args.recording_receipt,
         installed_probe['installed_exe_sha256'] if installed_probe else None)
@@ -686,8 +727,21 @@ def main():
                          f"3 misiones concurrentes (HWND {(installed_concurrency.get('foreground_window') or {}).get('before')}); "
                          'sin robo de foco')
 
-        if installed_portal:
+        if installed_desktop_ui:
             if n == 6:
+                status = 'PASS'
+                scope = ('Binario instalado WebView2 en perfil aislado: DESKTOP Space arrancado en WSL X11 con preview, '
+                         'delegación natural marcada en el portal con desktop_goal window_title=AXX Space Message; paso del Act '
+                         f"revisado y aprobado en la UI (operación {(installed_desktop_ui.get('step_approval') or {}).get('operation_id')} "
+                         f"succeeded) y misión finalizada {installed_desktop_ui.get('final_status')} con objetivo verificado")
+            elif n == 28:
+                status = 'PASS'
+                scope = ('Binario instalado WebView2 + WSL X11 real: Desktop Space con viewer/preview, delegación natural '
+                         'con aprobación explícita de paso en UI, visión Ollama Cloud y objetivo de ventana verificado '
+                         f"({installed_desktop_ui.get('final_status')}); limpieza del escritorio verificada")
+
+        if installed_portal:
+            if n == 6 and not installed_desktop_ui:
                 status = 'PARTIAL'
                 scope = ('Binario instalado WebView2: el portal despacha una misión por instrucción natural a FORGE '
                          f"({installed_portal['natural_delegation'].get('portal_status_text')}) y la API la registra "
@@ -764,7 +818,7 @@ def main():
             if ax_connect_probe:
                 scope = ('Reserva 30 % respetada: runtime codex 0.160.0 persistido y autenticado; ventana semanal con '
                          f"{ax_connect_probe['minimum_window_remaining_percent']} % restante; misión Spaces bloqueada antes de inferencia (BLOCKED_PROVIDER_QUOTA)")
-        elif n in (28, 29):
+        elif n in (28, 29) and not (n == 28 and installed_desktop_ui):
             label = 'desktop' if n == 28 else 'remote'
             if label in native_evidence:
                 if label == 'remote':
@@ -799,6 +853,7 @@ def main():
               'installed_recovery_probe': installed_recovery,
               'installed_portal_probe': installed_portal,
               'installed_concurrency_probe': installed_concurrency,
+              'installed_desktop_ui_probe': installed_desktop_ui,
               'recording_verification': recording,
               'installed_missions_probe': installed_missions,
               'ax_connect_probe': ax_connect_probe,
@@ -811,7 +866,7 @@ def main():
                             'measurement_scope': 'Evaluator elapsed time, not application performance'},
               'limitations': [
                   'Los recibos cloud se verifican como artefactos históricos de runtime y hashes actuales; el evaluador no ejecuta inferencia nueva.',
-                  'El probe instalado v2 cubre API Spaces y workspaces en perfil aislado; el probe de misiones cubre cancelación real y configuración global con Ollama Cloud; el probe de viewer cubre Browser Space, preview JPEG, frame de viewer y takeover humano exclusivo; el probe de portal WebView2 cubre Spaces · Galería, Smart Intake con preview, despacho de misión natural y guard de VirtualCursorOverlay; el probe de arrastre cubre Explorer→Notch real; el probe de recuperación cubre kill real y estado UNCERTAIN; el probe de concurrencia cubre 3 misiones reales solapadas con foco preservado. Delegación de escritorio con aprobación de pasos en la UI y overlay visual de cursores conectado a eventos siguen sin verificar. La grabación verificada corresponde a la aceptación instalada de OMEGA V sobre la build previa 0.33.0, no a una grabación exclusiva de Spaces.',
+                  'El probe instalado v2 cubre API Spaces y workspaces en perfil aislado; el probe de misiones cubre cancelación real y configuración global con Ollama Cloud; el probe de viewer cubre Browser Space, preview JPEG, frame de viewer y takeover humano exclusivo; el probe de portal WebView2 cubre Spaces · Galería, Smart Intake con preview, despacho de misión natural y guard de VirtualCursorOverlay; el probe de arrastre cubre Explorer→Notch real; el probe de recuperación cubre kill real y estado UNCERTAIN; el probe de concurrencia cubre 3 misiones reales solapadas con foco preservado; el probe de escritorio UI cubre Desktop Space WSL X11, delegación natural y aprobación explícita de paso en la UI. Overlay visual de cursores conectado a eventos sigue sin verificar. La grabación verificada corresponde a la aceptación instalada de OMEGA V sobre la build previa 0.33.0, no a una grabación exclusiva de Spaces.',
                   'El recibo de visión Ollama en escritorio WSL no se regeneró en esta ejecución; los recibos nativos WSL X11 y de misión determinista sí coinciden con la fuente actual.' if 'desktop_cloud' not in native_evidence else 'Desktop cloud vision receipt verificado sobre la fuente actual.',
                   'Remote físico y Android físico permanecen BLOCKED sin host/dispositivo autorizado; el recibo SSH loopback no acredita una computadora remota independiente.',
                   'AX Connect conserva la reserva del 30 %: la ventana semanal agotada bloquea la inferencia real en Spaces sin saltar la reserva.']}
