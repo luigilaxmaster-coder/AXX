@@ -711,6 +711,34 @@ class UnityLocalActionTests(unittest.TestCase):
         self.assertEqual(result['tool_name'], 'axx_desktop_action')
 
 
+class UnityWindowAndFileRegressionTests(unittest.TestCase):
+    def test_uwp_host_windows_match_application_alias_and_file_find_is_deterministic(self):
+        from backend import simplicity
+        from backend.workspaces import auto_window
+        rows = [
+            {'window_id': 10, 'pid': 11, 'title': 'AXX', 'class_name': 'Axx', 'foreground': True,
+             'process_name': 'Axx.exe', 'executable': 'C:\\Axx\\Axx.exe', 'process_started': 1.0},
+            {'window_id': 50, 'pid': 51, 'title': 'Calculadora', 'class_name': 'ApplicationFrameWindow',
+             'foreground': False, 'process_name': 'ApplicationFrameHost.exe',
+             'executable': 'C:\\Windows\\System32\\ApplicationFrameHost.exe', 'process_started': 2.0},
+        ]
+        resolved = auto_window.resolve_window('cierra Calculadora', windows=rows, conversation_id='uwp1', last={})
+        self.assertEqual(resolved['status'], 'FOUND')
+        self.assertEqual(resolved['window']['window_id'], 50)
+        with tempfile.TemporaryDirectory() as tmp:
+            commands = UnityLocalActionTests.FakeCommands()
+            commands.commands['axx.file.find'] = {'title': 'Buscar archivos', 'risk': 'read',
+                                                   'execution_enabled': True, 'parameters': {}}
+            commands.executor = SimpleNamespace(workspace_root=tmp)
+            found = simplicity.resolve_local(commands, 'busca el archivo informe', 'text', 'file1')
+            self.assertEqual(found['command_id'], 'axx.file.find')
+            self.assertEqual(found['inputs']['pattern'], '*informe*')
+            self.assertEqual(found['inputs']['directory'], tmp)
+            volume = simplicity.resolve_local(commands, 'Sube el volumen', 'text', 'vol1')
+            self.assertEqual(volume['command_id'], 'axx.desktop.media_key')
+            self.assertEqual(volume['inputs'], {'key': 'VolumeUp', 'repeat': 2})
+
+
 class ActChatFastPathRegressionTests(unittest.TestCase):
     def test_act_chat_with_tools_executes_local_command_without_model_call(self):
         import http.server

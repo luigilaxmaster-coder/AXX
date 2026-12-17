@@ -197,7 +197,19 @@ def _matches_app(item: dict[str, Any], app_key: str) -> bool:
     hints = _PROCESS_HINTS.get(app_key, (app_key,))
     proc = str(item.get('process_name') or '').casefold()
     exe = str(item.get('executable') or '').casefold()
-    return any(hint.casefold() in {proc, exe} or hint.casefold() in proc for hint in hints)
+    if any(hint.casefold() in {proc, exe} or hint.casefold() in proc for hint in hints):
+        return True
+    # UWP/WinUI apps (Calculator, Settings, ...) are hosted by ApplicationFrameHost.exe;
+    # their identity is carried by the exact application title/alias, never by an
+    # arbitrary substring of unrelated windows.
+    if proc == 'applicationframehost.exe':
+        title = plain(item.get('title') or '')
+        title_words = set(tokens(title))
+        for alias in (app_key, *APP_ALIASES.get(app_key, ())):
+            alias_norm = plain(alias).strip()
+            if len(alias_norm) >= 3 and (alias_norm in title_words or alias_norm == title):
+                return True
+    return False
 
 
 def _mentioned_apps(query: str) -> list[str]:

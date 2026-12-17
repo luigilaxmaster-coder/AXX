@@ -502,6 +502,20 @@ def _fast_natural_command(commands: Any, text: str, source: str, conversation_id
         intent = resolve_zero_inference_intent(text, source, followup_state=getattr(commands, 'followup_state', None))
     except Exception:
         intent = None
+    if isinstance(intent, dict) and intent.get('intent') in ('file_find', 'media_key'):
+        fast = resolve_fast_path(text, source, followup_state=getattr(commands, 'followup_state', None),
+                                 workspace_root=str(getattr(getattr(commands, 'executor', None), 'workspace_root', '')),
+                                 procedure_library=getattr(commands, 'procedures', None),
+                                 learning=getattr(commands, 'learning', None), project_id='')
+        if isinstance(fast, dict) and fast.get('match') == 'exact' and fast.get('command_id') in getattr(commands, 'commands', {}):
+            command = commands.commands[fast['command_id']]
+            if command.get('execution_enabled') is True:
+                fast['parameters'] = command.get('parameters', {})
+                return fast
+        if isinstance(fast, dict) and fast.get('match') in ('needs_input', 'unsupported', 'ambiguous'):
+            return {'match': 'needs_input', 'message': fast.get('message') or 'Necesito un poco más de detalle para esa acción.'}
+        if isinstance(intent, dict) and intent.get('intent') == 'file_find':
+            return None
     focus_app = None
     app_window_action = None
     close_app = False
@@ -707,6 +721,17 @@ def local_reply_text(command_title: str, command_id: str, receipt: dict[str, Any
     if state in ('prepared',):
         return f'Preparé «{title}», pero falta un paso para ejecutarla. Revisa la tarjeta de AXX.'
     if state == 'succeeded' and receipt.get('postconditions_passed') is True:
+        if command_id == 'axx.file.find':
+            output = receipt.get('output') if isinstance(receipt.get('output'), dict) else {}
+            files = output.get('files') if isinstance(output.get('files'), list) else []
+            if files:
+                names = []
+                for item in files[:6]:
+                    name = str(item.get('path') or item.get('name') or item) if isinstance(item, dict) else str(item)
+                    names.append(name.replace('\\', '/').rsplit('/', 1)[-1])
+                more = f' y {len(files) - len(names)} más' if len(files) > len(names) else ''
+                return 'Encontré ' + str(len(files)) + ' archivo(s): ' + ', '.join(names) + more + '.'
+            return f'Busqué «{title}» en la carpeta autorizada y no encontré coincidencias.'
         if command_id == 'axx.desktop.window.state':
             action = ((receipt.get('inputs') or {}).get('action') if isinstance(receipt.get('inputs'), dict) else None)
             return {

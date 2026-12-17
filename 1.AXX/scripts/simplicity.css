@@ -269,8 +269,25 @@
 }
 
 /* Ollama Cloud Center — official balance/usage vs AXX-recorded spend. */
-#simplicity-hub .sp-ollama[open] > .sp-ollama-body { display: grid; gap: 10px; }
-#simplicity-hub .sp-ollama-body { min-width: 0; }
+#simplicity-hub .sp-ollama { padding: 0; }
+#simplicity-hub .sp-ollama > summary {
+  cursor: pointer; padding: 15px 18px; display: flex; align-items: center; gap: 10px;
+  list-style: none; min-width: 0;
+}
+#simplicity-hub .sp-ollama > summary::-webkit-details-marker { display: none; }
+#simplicity-hub .sp-ollama > summary strong { font-size: 14px; min-width: 0; }
+#simplicity-hub .sp-ollama > summary small { color: var(--sp-muted); font-size: 11px; margin-left: auto; text-align: right; max-width: 56%; overflow-wrap: anywhere; }
+#simplicity-hub .sp-ollama > summary::after { content: "⌄"; font-size: 15px; color: var(--sp-muted); transition: transform .16s ease; flex: none; }
+#simplicity-hub .sp-ollama[open] > summary::after { transform: rotate(180deg); }
+#simplicity-hub .sp-ollama[open] > .sp-ollama-body { display: grid; gap: 12px; }
+#simplicity-hub .sp-ollama-body { min-width: 0; padding: 0 18px 18px; }
+@media (max-width: 560px) {
+  #simplicity-hub .sp-ollama > summary { flex-wrap: wrap; padding: 13px 14px; gap: 4px 8px; }
+  #simplicity-hub .sp-ollama > summary small { max-width: 100%; margin-left: 0; flex-basis: 100%; text-align: left; order: 3; }
+  #simplicity-hub .sp-ollama > summary::after { margin-left: auto; }
+  #simplicity-hub .sp-ollama-body { padding: 0 14px 14px; }
+  #simplicity-hub .sp-ollama-cards { grid-template-columns: 1fr; }
+}
 #simplicity-hub .sp-ollama-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 #simplicity-hub .sp-ollama-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
 #simplicity-hub .sp-ollama-card {
@@ -300,3 +317,7 @@
 #simplicity-hub .sp-ollama-warn { color: var(--sp-warn); }
 #simplicity-hub .sp-ollama-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; align-items: end; }
 #simplicity-hub .sp-ollama-settings .sp-actions { grid-column: 1 / -1; flex-wrap: wrap; }
+
+@media (max-width: 560px) {
+  #simplicity-hub .sp-ollama .sp-ollama-cards { grid-template-columns: 1fr; }
+}

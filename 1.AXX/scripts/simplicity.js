@@ -648,10 +648,13 @@
       const providers = (d.models?.providers || []).map(p => `<li><strong>${esc(p.provider)}</strong> · ${esc(p.model || 'sin modelo')} · ${p.enabled ? 'habilitada' : 'deshabilitada'} · ${p.has_key ? 'credencial protegida' : 'sin credencial'} · ${esc((p.declared_capabilities || []).join(', ') || 'capacidades sin declarar')}</li>`).join('');
       const budget = d.budget || {};
       if (summary) summary.textContent = (d.connection?.state === 'CONNECTED' ? (d.plan?.name || 'Ollama Cloud conectado') : stateText) + (d.balance ? ' · ' + usd2(d.balance.included?.balance_usd ?? d.balance.purchased?.balance_usd) : '') + (stale ? ' · dato anterior' : '');
+      const activeConnection = [d.connection?.active_provider, d.connection?.active_model].filter(Boolean).join(' / ')
+        || (d.connection?.profiles || []).join(', ') || 'sin conexión activa';
+      const otherProfiles = (d.connection?.profiles || []).filter(name => name !== d.connection?.active_provider);
       root.innerHTML = `
         <div class="sp-ollama-head">
           <div><span class="sp-badge" data-kind="${d.connection?.state === 'CONNECTED' ? 'measured' : 'declared'}">${esc(stateText)}</span>
-            <span class="sp-note"> ${esc(d.plan?.name || 'Plan no identificado')} · ${esc((d.connection?.profiles || []).join(', ') || 'sin perfiles')} · ${esc(d.connection?.active_provider || '')}${d.connection?.active_model ? ' / ' + esc(d.connection.active_model) : ''}</span></div>
+            <span class="sp-note"> ${esc(d.plan?.name || 'Plan no identificado')} · ${esc(activeConnection)}${otherProfiles.length ? ' · perfiles: ' + esc(otherProfiles.join(', ')) : ''}</span></div>
           <button type="button" class="sp-btn" data-ollama-action="refresh"${state.ollamaLoading ? ' disabled' : ''}>${state.ollamaLoading ? 'Actualizando…' : 'Actualizar'}</button>
         </div>
         ${err ? `<p class="sp-note sp-ollama-warn" role="status">${esc(err.message || err.code)}${d.sync?.retry_at ? ' · reintento disponible ' + esc(when(d.sync.retry_at)) : ''}${stale ? ' · conservando último dato válido de hace ' + esc(String(d.sync?.age_seconds ?? '?')) + ' s' : ''}</p>` : ''}

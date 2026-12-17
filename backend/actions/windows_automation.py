@@ -346,7 +346,11 @@ def close_window(window_id, expected_pid, cancelled=None, expected_title=None, e
     if expected_title is not None:
         if not isinstance(expected_title, str) or not expected_title.strip() or len(expected_title) > 2048:
             raise ValueError('Falta el título observado de la ventana.')
-    if expected_pid == os.getpid() or process_name(expected_pid) in {'explorer.exe', 'axx.exe', 'axx-backend.exe'}:
+    process = process_name(expected_pid).casefold()
+    # File Explorer folder windows (CabinetWClass) are ordinary application windows:
+    # closing one with WM_CLOSE never terminates the shared shell process.
+    explorer_folder = process == 'explorer.exe' and str(current.get('class_name') or '') == 'CabinetWClass'
+    if expected_pid == os.getpid() or (process in {'explorer.exe', 'axx.exe', 'axx-backend.exe'} and not explorer_folder):
         raise ValueError('Esta ventana no se cierra mediante el comando general.')
     if cancelled is not None and cancelled.is_set():
         raise ValueError('Cierre cancelado antes de solicitarlo.')

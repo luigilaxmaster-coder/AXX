@@ -288,6 +288,7 @@ class ActionExecutor:
                      'desktop_cli_anything_scan': {'window_id', 'pid'},
                      'desktop_read_window': {'window_id', 'pid', 'expected_title'},
                      'desktop_focus_window': {'window_id', 'pid'},
+                     'desktop_media_key': {'key', 'repeat'},
                      'desktop_move_pointer': {'x', 'y'},
                      'desktop_first_video_pointer': {'window_id', 'pid', 'expected_title'},
                      'desktop_spotify_play': set(),
