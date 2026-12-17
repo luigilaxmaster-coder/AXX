@@ -960,7 +960,7 @@ def main():
                           if recording.get('recorded_on_prior_0_33_0_build') else '')
             scope = (f"Grabación real del binario instalado verificada: {build_note}MP4 H.264 1920x1080, "
                      f"{recording.get('duration_sec')} s, {recording.get('frames')} frames, SHA-256 "
-                     f"{str(recording.get('recording_sha256'))[:16]}… coincide con checksums de OMEGA V; "
+                     f"{str(recording.get('recording_sha256'))[:16]}… coincide con el manifiesto/checksums de la grabación; "
                      'no es una grabación exclusiva de Spaces')
 
         if installed_viewer:
