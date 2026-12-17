@@ -703,10 +703,11 @@ class UnityLocalActionTests(unittest.TestCase):
                 'inputs': {'app_id': 'Chrome'}, 'parameters': {}}):
             result = chat_tools._execute_omnis_tool(
                 'axx_desktop_action', {'instruction': 'Abre Chrome'}, connect=Connect(), commands=commands,
-                policy={'conversation_id': 'u-ollama'}, op_id='op-unity', request_id='req-unity',
-                config={}, envelope={}, omnis_runtime=runtime)
+                policy={'conversation_id': 'u-ollama', 'connect_id': 'ctx-u-ollama'}, op_id='op-unity',
+                request_id='req-unity', config={}, envelope={}, omnis_runtime=runtime)
         self.assertEqual(recorded.get('command_id'), 'axx.desktop.installed_app')
         self.assertEqual(recorded.get('inputs'), {'app_id': 'Chrome'})
+        self.assertNotIn('connect_id', recorded.get('policy') or {})
         self.assertEqual(result['state'], 'succeeded')
         self.assertEqual(result['tool_name'], 'axx_desktop_action')
 
@@ -737,6 +738,43 @@ class UnityWindowAndFileRegressionTests(unittest.TestCase):
             volume = simplicity.resolve_local(commands, 'Sube el volumen', 'text', 'vol1')
             self.assertEqual(volume['command_id'], 'axx.desktop.media_key')
             self.assertEqual(volume['inputs'], {'key': 'VolumeUp', 'repeat': 2})
+
+    def test_automation_lease_dispatches_bounded_events_and_volume_readback_is_independent(self):
+        import threading
+        from backend.actions import desktop
+        from backend.mobile.control import AutomationLease
+        seen = []
+
+        class Native:
+            abort = threading.Event()
+            lease = 'lease-1'
+
+            def events(self, lease, events):
+                seen.append((lease, events))
+                return {'delivered': True}
+
+        lease = AutomationLease(Native(), 'lease-1', threading.Event())
+        self.assertEqual(lease.events([{'type': 'key', 'key': 'VolumeUp', 'down': True},
+                                       {'type': 'key', 'key': 'VolumeUp', 'down': False}]), {'delivered': True})
+        self.assertEqual(seen[0][0], 'lease-1')
+        with self.assertRaises(ValueError):
+            lease.events([{'type': 'key', 'key': 'NotAllowed', 'down': True}])
+        states = iter([{'volume': 0.40, 'muted': False}, {'volume': 0.44, 'muted': False}])
+
+        class Control:
+            sent = []
+
+            def events(self, events):
+                self.sent.append(events)
+
+        control = Control()
+        with patch.object(desktop, '_audio_output_state', side_effect=lambda: next(states)):
+            result = desktop.open_target('media_key', {'key': 'VolumeUp', 'repeat': 2}, control=control)
+        self.assertTrue(result['success'])
+        self.assertEqual(result['evidence']['verification'], 'audio_endpoint_readback')
+        self.assertFalse(result['evidence']['effect_uncertain'])
+        self.assertEqual(result['output']['after']['volume'], 0.44)
+        self.assertEqual(len(control.sent[0]), 4)
 
 
 class ActChatFastPathRegressionTests(unittest.TestCase):

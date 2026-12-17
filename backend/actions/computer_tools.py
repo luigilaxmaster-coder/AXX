@@ -7,9 +7,12 @@ TARGET = {'window_id': {'type': 'integer', 'required': True, 'minimum': 1, 'maxi
 OBSERVATION = {'observation_id': {'type': 'string', 'required': True, 'maxLength': 80}}
 
 
-def adapter(title, tool, risk, parameters, description, aliases=None):
-    return dict(title=title, tool=tool, risk=risk, parameters=parameters,
-                description=description, aliases=aliases or [])
+def adapter(title, tool, risk, parameters, description, aliases=None, requires_approval=None):
+    result = dict(title=title, tool=tool, risk=risk, parameters=parameters,
+                  description=description, aliases=aliases or [])
+    if requires_approval is not None:
+        result['requires_approval'] = requires_approval
+    return result
 
 
 ADAPTERS = {
@@ -60,7 +63,8 @@ ADAPTERS = {
          'pattern': {'type': 'string', 'maxLength': 100}, 'recursive': {'type': 'boolean'},
          'limit': {'type': 'integer', 'minimum': 1, 'maximum': 100},
          'max_entries_scan': {'type': 'integer', 'minimum': 1, 'maximum': 10000}},
-        'Búsqueda acotada por carpeta y patrón; no sigue enlaces ni recorre todo el disco.'),
+        'Búsqueda acotada por carpeta y patrón; no sigue enlaces ni recorre todo el disco.',
+        requires_approval=False),
     'axx.file.bundle': adapter('Copiar archivos y crear entrega ZIP', 'file_bundle', 'workspace_write',
         {'paths': {'type': 'array', 'required': True, 'minItems': 1, 'maxItems': 100,
                    'items': {'type': 'string', 'maxLength': 240}},

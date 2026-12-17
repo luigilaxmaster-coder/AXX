@@ -236,7 +236,8 @@ class ConnectService:
                             chat_policy['_memory_dependencies'] = task_memory.assert_dependencies(self.db,unique)
                 if origin == 'axx-provider':
                     chat_policy['channel'] = 'model'
-                prepared = self.commands.prepare(key, inputs, 'text', operation_id, **chat_policy)
+                prepare_policy = {k: v for k, v in (chat_policy or {}).items() if k != 'connect_id'}
+                prepared = self.commands.prepare(key, inputs, 'text', operation_id, **prepare_policy)
                 result = prepared | {'inputs': inputs, 'procedure_reused': reused is not None}
                 if reused:
                     result['procedure_id'] = reused['id']

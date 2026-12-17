@@ -1004,7 +1004,7 @@ def _execute_omnis_tool(
         receipt = connect.execute({
             'command_id': cid_cmd, 'inputs': cmd_inputs, 'operation_id': op_id,
             'origin': 'axx-provider', 'parent_execution_id': request_id, 'delegation_depth': 1,
-        }, chat_policy=policy)
+        }, chat_policy={k: v for k, v in (policy or {}).items() if k != 'connect_id'})
         receipt = _await_command_receipt(connect, receipt)
         extra = resolved.get('extra') or {}
         if isinstance(receipt, dict) and receipt.get('state') == 'succeeded':

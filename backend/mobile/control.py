@@ -31,6 +31,11 @@ class AutomationLease:
         if self.is_set(): raise ValueError('Control cancelado durante el movimiento')
         return result
 
+    def events(self, events):
+        if self.is_set(): raise ValueError('Control cancelado antes de enviar entrada')
+        checked_events(list(events))
+        return self.native.events(self.lease_id, events)
+
     def targeted(self, target, operation, args=()):
         if self.is_set(): raise ValueError('Control cancelado antes de enviar entrada')
         return self.native.targeted(self.lease_id, target, operation, args)

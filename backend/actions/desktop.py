@@ -381,6 +381,81 @@ def resolve_desktop(text, source, context=None):
     return search_result(engine, query)
 
 
+def _audio_output_state():
+    """Read the default playback endpoint master volume and mute state (read-only COM)."""
+    if os.name != 'nt':
+        return None
+    import uuid
+    from ctypes import POINTER, byref, c_char, c_float, c_int, c_uint, c_void_p, WINFUNCTYPE
+
+    class _Vtable:
+        def __init__(self, pointer):
+            self.pointer = pointer
+            self.table = ctypes.cast(pointer, POINTER(POINTER(c_void_p))).contents
+
+        def method(self, index, restype, *argtypes):
+            return WINFUNCTYPE(restype, c_void_p, *argtypes)(self.table[index])
+
+    def guid(text):
+        buffer = (c_char * 16)()
+        buffer.raw = uuid.UUID(text).bytes_le
+        return buffer
+
+    try:
+        ole32 = ctypes.WinDLL('ole32', use_last_error=True)
+        ole32.CoInitializeEx.argtypes = [c_void_p, c_uint]
+        ole32.CoInitializeEx.restype = ctypes.c_long
+        ole32.CoCreateInstance.argtypes = [c_void_p, c_void_p, c_uint, c_void_p, POINTER(c_void_p)]
+        ole32.CoCreateInstance.restype = ctypes.c_long
+        ole32.CoUninitialize.argtypes = []
+        ole32.CoUninitialize.restype = None
+    except Exception:
+        return None
+    initialized = False
+    pointers = []
+    try:
+        initialized = ole32.CoInitializeEx(None, 0) in (0, 1)
+        enumerator = c_void_p()
+        clsid = guid('{BCDE0395-E52F-467C-8E3D-C4579291692E}')
+        iid_enum = guid('{A95664D2-9614-4F35-A746-DE8DB63617E6}')
+        if ole32.CoCreateInstance(ctypes.addressof(clsid), None, 23,
+                                   ctypes.addressof(iid_enum), byref(enumerator)) != 0 or not enumerator:
+            return None
+        pointers.append(enumerator)
+        device = c_void_p()
+        if _Vtable(enumerator).method(4, ctypes.c_long, c_uint, c_uint, POINTER(c_void_p))(
+                enumerator, 0, 0, byref(device)) != 0 or not device:
+            return None
+        pointers.append(device)
+        endpoint = c_void_p()
+        iid_endpoint = guid('{5CDF2C82-841E-4546-9722-0CF74078229A}')
+        if _Vtable(device).method(3, ctypes.c_long, c_void_p, c_uint, c_void_p, POINTER(c_void_p))(
+                device, ctypes.addressof(iid_endpoint), 23, None, byref(endpoint)) != 0 or not endpoint:
+            return None
+        pointers.append(endpoint)
+        endpoint_vt = _Vtable(endpoint)
+        volume, muted = c_float(), c_int()
+        hr_volume = endpoint_vt.method(9, ctypes.c_long, POINTER(c_float))(endpoint, byref(volume))
+        hr_mute = endpoint_vt.method(15, ctypes.c_long, POINTER(c_int))(endpoint, byref(muted))
+        if hr_volume != 0:
+            return None
+        return {'volume': round(max(0.0, min(1.0, float(volume.value))), 4),
+                'muted': bool(muted.value) if hr_mute == 0 else None}
+    except Exception:
+        return None
+    finally:
+        for pointer in reversed(pointers):
+            try:
+                _Vtable(pointer).method(2, ctypes.c_ulong)(pointer)
+            except Exception:
+                pass
+        if initialized:
+            try:
+                ole32.CoUninitialize()
+            except Exception:
+                pass
+
+
 def open_target(kind, inputs, cancelled=None, control=None):
     validate_inputs(kind, inputs)
     if os.name != 'nt':
@@ -420,12 +495,43 @@ def open_target(kind, inputs, cancelled=None, control=None):
                 'evidence':{'verification':'cursor_readback','accepted':bool(output['confirmed'])}}
     elif kind == 'media_key':
         if control is None: raise ValueError('El dueño de entrada de Windows no está conectado.')
+        key, repeat = inputs['key'], inputs['repeat']
         events = []
-        for _ in range(inputs['repeat']):
-            events.append({'type': 'key', 'key': inputs['key'], 'down': True})
-            events.append({'type': 'key', 'key': inputs['key'], 'down': False})
+        for _ in range(repeat):
+            events.append({'type': 'key', 'key': key, 'down': True})
+            events.append({'type': 'key', 'key': key, 'down': False})
+        before = _audio_output_state() if key in ('VolumeUp', 'VolumeDown', 'VolumeMute') else None
         control.events(events)
-        return {'success': True, 'output': {'key': inputs['key'], 'repeat': inputs['repeat']},
+        if before is not None:
+            deadline = time.monotonic() + 1.0
+            after, observed = before, False
+            while time.monotonic() < deadline:
+                time.sleep(0.05)
+                current = _audio_output_state()
+                if current is None:
+                    break
+                after = current
+                if key == 'VolumeUp' and after['volume'] > before['volume'] + 0.0005:
+                    observed = True
+                    break
+                if key == 'VolumeDown' and after['volume'] < before['volume'] - 0.0005:
+                    observed = True
+                    break
+                if key == 'VolumeMute' and after.get('muted') is not None and before.get('muted') is not None \
+                        and after['muted'] != before['muted']:
+                    observed = True
+                    break
+            at_limit = ((key == 'VolumeUp' and before['volume'] >= 0.999)
+                        or (key == 'VolumeDown' and before['volume'] <= 0.001))
+            if observed or at_limit:
+                output = {'key': key, 'repeat': repeat, 'before': before, 'after': after}
+                if at_limit and not observed:
+                    output['at_limit'] = True
+                return {'success': True, 'output': output,
+                        'evidence': {'verification': 'audio_endpoint_readback', 'accepted': True,
+                                     'effect_uncertain': False, 'observed_change': observed,
+                                     'at_limit': at_limit and not observed, 'before': before, 'after': after}}
+        return {'success': True, 'output': {'key': key, 'repeat': repeat},
                 'evidence': {'verification': 'input_delivery_only', 'accepted': True, 'effect_uncertain': True}}
     elif kind == 'spotify_play':
         if control is None: raise ValueError('El dueño de entrada de Windows no está conectado.')
