@@ -105,6 +105,7 @@ def main() -> int:
                         default=Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs' / 'Axx' / 'Axx.exe')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--timeout', type=float, default=60.0)
+    parser.add_argument('--inject-playwright-env', action='store_true')
     args = parser.parse_args()
     if args.output.exists():
         parser.error('Output must not exist')
@@ -137,10 +138,12 @@ def main() -> int:
         previous_local = os.environ.get('LOCALAPPDATA')
         previous_browsers = os.environ.get('PLAYWRIGHT_BROWSERS_PATH')
         system_browsers = (Path(previous_local) / 'ms-playwright') if previous_local else None
-        if system_browsers and system_browsers.is_dir():
+        receipt['playwright_env_injected'] = False
+        if args.inject_playwright_env and system_browsers and system_browsers.is_dir():
             os.environ['PLAYWRIGHT_BROWSERS_PATH'] = str(system_browsers)
             receipt['playwright_browsers_path'] = str(system_browsers)
             receipt['playwright_browsers_source'] = 'existing local Playwright browser cache injected via environment'
+            receipt['playwright_env_injected'] = True
         os.environ['LOCALAPPDATA'] = str(isolated_local)
         launched = None
         sid = None

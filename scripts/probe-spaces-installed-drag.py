@@ -384,9 +384,12 @@ def main() -> int:
                     raise RuntimeError('Installed Notch did not become docked with measurable geometry')
                 dpr = float(geometry.get('dpr') or 1.0)
                 # Window is at screen (0,0); convert CSS coordinates to physical DPI-aware pixels.
+                # PORTAL_DRAG_ENTER switches a docked Notch from expanded to the
+                # compact/peek strip at the top; the drop must land inside that
+                # strip (top center), not at the old expanded y coordinate.
                 target = (
                     int(round((geometry['screen']['x'] + notch['left'] + notch['width'] / 2) * dpr)),
-                    int(round((geometry['screen']['y'] + notch['top'] + min(notch['height'] * 0.35, 120)) * dpr)),
+                    int(round((geometry['screen']['y'] + notch['top'] + 14) * dpr)),
                 )
                 receipt['explorer_foreground_after_notch'] = bool(user32.GetForegroundWindow() == explorer_hwnd)
                 receipt['foreground_before_drag'] = int(user32.GetForegroundWindow())
