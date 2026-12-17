@@ -20,12 +20,16 @@ const {chromium}=require(process.env.USERPROFILE+'/.cache/codex-runtimes/codex-p
    await p.waitForFunction(()=>Axx.notch.getState().physical==='free',null,{timeout:20000});
    await p.waitForTimeout(400);temporarilyUndocked=true;receipt.notchTemporaryUndock=true;
   }
+  // Use canonical panel/orbit geometry for the pointer measurements; the owner's
+  // saved layout is restored verbatim in finally.
+  await p.evaluate(()=>{Axx.resident.panelPositions={};Axx.resident.schedule();});await p.waitForTimeout(400);
   await p.evaluate(()=>{Axx.resident.summon(false);Axx.flow.showQuick();});await p.waitForTimeout(600);
   for(const theme of ['light','dark']){
    await p.evaluate(t=>Axx.interfaceTheme.apply(t),theme);
    for(const form of [0,11,17]){
     await p.evaluate(id=>Axx.app.renderer.setForm(id,true),form);await p.waitForTimeout(500);
     await (await visibleOrbitButton()).hover();await p.waitForTimeout(1000);
+    await p.waitForFunction(()=>Axx.flow.delivery.snapshot().links===1,null,{timeout:5000});
     const state=await p.evaluate(()=>({render:Axx.app.renderer.diagnostics(),link:Axx.flow.delivery.snapshot(),filter:getComputedStyle(Axx.app.renderer.canvas).filter,forms:Axx.FORMS.length,palettes:Axx.PALETTES?.length}));
     assert.equal(state.filter,'none');assert(state.link.links===1);assert(state.render.failures===0);assert.equal(state.forms,24);
     const stage=await p.locator('#stage').boundingBox();await p.screenshot({path:`${out}/${theme}-form-${form}.png`,clip:{x:Math.max(0,stage.x-100),y:Math.max(0,stage.y-100),width:Math.min(stage.width+360,1920-Math.max(0,stage.x-100)),height:Math.min(stage.height+230,1032-Math.max(0,stage.y-100))}});
@@ -35,7 +39,7 @@ const {chromium}=require(process.env.USERPROFILE+'/.cache/codex-runtimes/codex-p
   receipt.checks.push('Installed orbit hover attaches on three actual silhouettes in both themes; identity retained');
   await p.evaluate(()=>{Axx.app.renderer.setForm(11,true);Axx.companion.openFeature('settings');Axx.resident.panelPositions['panel:settings']={width:420,height:500};Axx.resident.schedule();});await p.waitForTimeout(800);
   const geometry=await p.evaluate(()=>{const s=document.getElementById('stage').getBoundingClientRect();return {center:s.x+s.width/2,width:innerWidth,height:innerHeight,stageWidth:s.width};});
-  const side=geometry.center>geometry.width/2?'left':'right',nearGap=Math.max(120,geometry.stageWidth/2+30);
+  const side=geometry.center>=geometry.width/2?'left':'right',nearGap=Math.max(120,geometry.stageWidth/2+30);
   const farX=side==='left'?24:geometry.width-420-24;
   const nearX=side==='left'?geometry.center-420-nearGap:geometry.center+nearGap;
   const distance=panel=>side==='left'?geometry.center-(panel.x+panel.width):panel.x-geometry.center;

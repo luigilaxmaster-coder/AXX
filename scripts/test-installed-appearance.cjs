@@ -5,9 +5,15 @@ const {chromium}=require(process.env.USERPROFILE+'/.cache/codex-runtimes/codex-p
  const out=process.argv[2]||'build/chat-0.21.4';fs.mkdirSync(out,{recursive:true});
  const b=await chromium.connectOverCDP('http://127.0.0.1:9224'),p=b.contexts()[0].pages().find(p=>p.url().includes('Axx.html'));
  p.setDefaultTimeout(15000);const receipt={kind:'INSTALLED_APPEARANCE',checks:[]};
- const saved=await p.evaluate(()=>({theme:Axx.interfaceTheme.value,custom:localStorage.getItem('axx.interface.customization'),positions:localStorage.getItem('axx.resident.panel-pos'),view:Axx.companion.dock.selected}));
+ const saved=await p.evaluate(()=>({theme:Axx.interfaceTheme.value,custom:localStorage.getItem('axx.interface.customization'),positions:localStorage.getItem('axx.resident.panel-pos'),view:Axx.companion.dock.selected,notchDocked:Boolean(Axx.notch?.isDocked?.()),prefsAppearance:Axx.prefs?.get?.('appearance')?JSON.parse(JSON.stringify(Axx.prefs.get('appearance'))):null}));
  const open=async id=>{await p.evaluate(id=>{Axx.resident.summon(false);Axx.companion.openFeature(id);},id);await p.waitForTimeout(650);};
+ let temporarilyUndocked=false;
  try{
+  if(saved.notchDocked){
+   await p.evaluate(()=>Axx.notch.undockNow());
+   await p.waitForFunction(()=>Axx.notch.getState().physical==='free',null,{timeout:20000});
+   await p.waitForTimeout(400);temporarilyUndocked=true;receipt.notchTemporaryUndock=true;
+  }
   await open('settings');await p.locator('[data-axx-theme=light]').click();
   for(const [id,value] of [['background','#f3f6f2'],['text','#26332b'],['icons','#287355']])await p.locator('#axx-color-'+id).evaluate((el,v)=>{el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));},value);
   await p.locator('#axx-interface-font').selectOption('serif');await p.locator('#axx-interface-size').selectOption('large');
@@ -56,8 +62,13 @@ const {chromium}=require(process.env.USERPROFILE+'/.cache/codex-runtimes/codex-p
   receipt.result='PASS';
  }catch(e){receipt.result='FAIL';receipt.error=e.stack;throw e;}
  finally{
-  await p.evaluate(s=>{for(const [key,value] of [['axx.interface.theme',s.theme],['axx.interface.customization',s.custom],['axx.resident.panel-pos',s.positions]]){if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);}},saved);
+  await p.evaluate(s=>{if(s.prefsAppearance&&Axx.prefs?.set)Axx.prefs.set('appearance',s.prefsAppearance);for(const [key,value] of [['axx.interface.theme',s.theme],['axx.interface.customization',s.custom],['axx.resident.panel-pos',s.positions]]){if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);}},saved);
   await p.reload();await p.waitForFunction(()=>Axx.chatWorkspace?.ready);await open(saved.view||'chat');
+  if(temporarilyUndocked){
+   await p.evaluate(()=>Axx.notch.dockNow());
+   await p.waitForFunction(()=>Axx.notch.isDocked(),null,{timeout:20000});
+   await p.waitForTimeout(500);receipt.notchRestoredDocked=true;
+  }
   fs.writeFileSync(out+'/installed-appearance.json',JSON.stringify(receipt,null,2));await b.close();console.log(receipt.result,receipt.checks);
  }
 })().catch(e=>{console.error(e);process.exitCode=1;});
