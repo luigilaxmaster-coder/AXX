@@ -260,15 +260,20 @@ class UnifiedIntelligenceProfile:
         chosen, issue, model = self._resolve_primary(config, profile) if config else (None, '', '')
         providers = [p for p in config.get('providers', []) if isinstance(p, dict)]
         connections = []
+        from backend.inference.router import source_context_reason
         for p in providers:
             if p.get('candidate_only') is True:
                 continue
             ready = provider_is_ready(p, budget_mode='authorized')
+            source_reason = source_context_reason(p)
             connections.append({
                 'name': p.get('name'), 'kind': p.get('kind'), 'model': p.get('model'),
                 'enabled': p.get('enabled') is True, 'ready': ready,
                 'free_confirmed': p.get('free_confirmed') is True,
                 'billing_allowed': p.get('billing_allowed') is True,
+                'allow_sensitive': p.get('allow_sensitive') is True,
+                'source_context_eligible': source_reason == 'eligible',
+                'source_context_reason': source_reason,
                 'capabilities': list(p.get('capabilities') or []),
                 'tasks': list(p.get('tasks') or []),
                 'has_key': bool(os.environ.get(p.get('api_key_env', ''), '').strip()) if p.get('api_key_env') else None,

@@ -512,11 +512,18 @@ def _sentinel_grants_summary(omnis_runtime: Any) -> dict[str, Any]:
                 for gid, g in sentinel.grants.items()
                 if not g.get('revoked') and not (g.get('cancel') and g['cancel'].is_set())
             ]
+        enabled = None
+        flags = getattr(omnis_runtime, 'flags', None)
+        if flags is not None:
+            try:
+                enabled = bool(flags.is_enabled('omnis_sentinel_v1'))
+            except Exception:
+                enabled = None
         return {
             'runtime_wired': True,
             'active_grants': len(active),
             'grants': active[:8],
-            'omnis_sentinel_enabled': bool(omnis_runtime.flags.is_enabled('omnis_sentinel_v1')),
+            'omnis_sentinel_enabled': enabled,
         }
     except Exception as exc:
         return {'runtime_wired': True, 'active_grants': 0, 'error': str(exc)[:120]}
@@ -697,6 +704,35 @@ def catalog(commands, config, envelope, *, include_omnis: bool = False):
                 {'name': name, 'description': spec['description'], 'parameters': spec['parameters']},
             )
     return chosen['name'], tools
+
+
+def _scoped_command_denial(omnis_runtime: Any, policy: dict[str, Any] | None,
+                           command_id: str, inputs: dict[str, Any], commands: Any) -> dict[str, Any] | None:
+    """Enforce the unified broker's structured application/window scope for desktop/app commands."""
+    if not str(command_id).startswith(('axx.desktop.', 'axx.app.')):
+        return None
+    broker = getattr(omnis_runtime, 'permissions', None) if omnis_runtime is not None else None
+    cid = (policy or {}).get('conversation_id') if isinstance(policy, dict) else None
+    if broker is None or not cid:
+        return None
+    try:
+        if broker._row(cid) is None:
+            return None
+        command = (getattr(commands, 'commands', {}) or {}).get(command_id, {}) if commands is not None else {}
+        allowed, reason = broker.authorize_command(cid, command_id, inputs or {}, risk=command.get('risk'))
+    except Exception:
+        allowed, reason = False, 'No se pudo verificar el alcance de aplicaciones autorizado.'
+    if allowed:
+        return None
+    return {
+        'state': 'blocked',
+        'postconditions_passed': False,
+        'error': {
+            'code': 'SCOPE_DENIED',
+            'message': str(reason or 'La aplicación está fuera del alcance autorizado.'),
+            'alternative': 'Ajusta el alcance en Inteligencia y asistencia o solicita una nueva autorización.',
+        },
+    }
 
 
 def _execute_omnis_tool(
@@ -885,6 +921,9 @@ def _execute_omnis_tool(
         adapter = ADAPTERS.get(cid)
         if adapter and 'parameters' in adapter:
             validate(legacy_schema(adapter['parameters']), cmd_inputs)
+        denial = _scoped_command_denial(omnis_runtime, policy, cid, cmd_inputs, commands)
+        if denial is not None:
+            return denial
         receipt = connect.execute({
             'command_id': cid, 'inputs': cmd_inputs, 'operation_id': op_id,
             'origin': 'axx-provider', 'parent_execution_id': request_id, 'delegation_depth': 1,

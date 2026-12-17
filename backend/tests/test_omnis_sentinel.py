@@ -219,6 +219,34 @@ class SentinelTests(unittest.TestCase):
         for change in ({'model': 'other'}, {'selection_mode': 'automatic_free'}, {'generation': {'tools': [{}]}}):
             with self.assertRaises(ValueError): self.svc.assemble(self.cid, gid, {**self.envelope(), **change})
 
+    def test_global_session_auto_window_ttl_and_tools_work_with_authorized_destinations(self):
+        body = {**self.body, 'global_session': True, 'auto_window': True, 'ttl_seconds': 600,
+                'authorized_destinations': [{'provider_name': 'fixture', 'model': 'test-model'}]}
+        body.pop('destination')
+        gid = self.svc.begin(body)['grant_id']
+        status = self.svc.status(self.cid)
+        self.assertTrue(status['global_session'])
+        self.assertTrue(status['auto_window'])
+        self.assertEqual(status['expires_in'], 600)
+        envelope = self.envelope()
+        envelope['generation'] = {'tools': [{'type': 'function', 'function': {'name': 'fixture'}}]}
+        lease = self.svc.assemble(self.cid, gid, envelope)
+        lease['validate']()
+        self.assertIn('Pendiente', json.dumps(envelope))
+        lease['release']()
+        self.svc.stop(self.cid, gid)
+
+    def test_cloud_catalogue_model_uses_same_authorized_source_profile(self):
+        from backend.inference.router import profile_id
+        provider = self.adapter.config['providers'][0]
+        provider.update(kind='ollama_cloud', model='test-model')
+        self.assertEqual(self.svc._recipient({'provider_name': 'fixture', 'model': 'kimi-k2.7-code'}),
+                         profile_id(provider))
+        # Exact strictness is preserved for non-cloud providers.
+        provider['kind'] = 'custom'
+        with self.assertRaises(ValueError):
+            self.svc._recipient({'provider_name': 'fixture', 'model': 'kimi-k2.7-code'})
+
     def test_destination_or_process_change_invalidates_held_lease(self):
         gid = self.begin()
         lease = self.svc.assemble(self.cid, gid, self.envelope())

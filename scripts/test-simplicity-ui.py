@@ -6,6 +6,8 @@ ROOT = Path(__file__).resolve().parents[1]
 with sync_playwright() as p:
     browser = p.chromium.launch()
     page = browser.new_page()
+    errors = []
+    page.on('pageerror', lambda exc: errors.append(str(exc)))
     page.set_content('''<section id="view-ai">
       <p class="panel-description">Elige dónde...</p>
       <div class="ai-current">Modelo en uso</div>
@@ -27,8 +29,8 @@ with sync_playwright() as p:
         effective_primary: {provider_name:'Ollama Cloud', model:'deepseek-v4.1-flash:1214', kind:'ollama_cloud'},
         connected: true,
         connections: [
-          {name:'Ollama Cloud', kind:'ollama_cloud', model:'deepseek-v4.1-flash:1214', enabled:true, ready:true, capabilities:['text','vision','tools'], tasks:['chat','vision']},
-          {name:'Respaldo', kind:'ollama_cloud', model:'kimi-k2.7-code', enabled:true, ready:true, capabilities:['text','tools'], tasks:['chat']}
+          {name:'Ollama Cloud', kind:'ollama_cloud', model:'deepseek-v4.1-flash:1214', enabled:true, ready:true, source_context_eligible:true, source_context_reason:'eligible', allow_sensitive:true, capabilities:['text','vision','tools'], tasks:['chat','vision']},
+          {name:'Respaldo', kind:'ollama_cloud', model:'kimi-k2.7-code', enabled:true, ready:true, source_context_eligible:true, source_context_reason:'eligible', allow_sensitive:true, capabilities:['text','tools'], tasks:['chat']}
         ],
         preferences: [{id:'fast',label:'Rápido'},{id:'balanced',label:'Equilibrado'},{id:'max',label:'Máxima inteligencia'},{id:'manual',label:'Manual'}],
         budget_modes: [{id:'free_only',label:'Solo rutas gratuitas o locales'},{id:'authorized',label:'También conexiones con cuota ya autorizadas'}]
@@ -68,13 +70,29 @@ with sync_playwright() as p:
           if (path === '/axx-api/intelligence/ranking') return ranking;
           if (path === '/axx-api/permission/authorize') {
             permission = {conversation_id:'c1', mode:body.mode, mode_label:body.mode==='assistant'?'Asistente activo':'Conversación',
-              active:body.mode!=='conversation', scope:{scope:body.scope, applications:body.applications||[]},
-              destination:body.destination||{}, pending_intent:null, capabilities:['observar aplicaciones','controlar ventanas'],
+              active:body.mode!=='conversation', paused:false,
+              scope:{scope:body.scope, applications:body.applications||[], excluded_apps:body.excluded_apps||[],
+                all_apps:body.all_apps!==false, live_context:body.live_context!==false, computer_use:body.computer_use!==false,
+                auto_window:true, tools:true, observe:body.observe!==false, input:body.input!==false, send_to_model:Boolean(body.destination)},
+              destination:body.destination||{}, target:{window_id:101,pid:202,title:'Documento - Chrome',process_name:'chrome.exe',application:'chrome.exe'},
+              auto_window:{mode:'AUTO_WINDOW', application:'chrome.exe', title:'Documento - Chrome'},
+              live_context:{enabled:body.live_context!==false, paused:false, active:body.live_context!==false, state:'READY',
+                target:{window_id:101,pid:202,title:'Documento - Chrome',process_name:'chrome.exe',application:'chrome.exe'},
+                application:'chrome.exe', title:'Documento - Chrome', auto_window:true, send_to_model:Boolean(body.destination), error:null},
+              computer_use:{active:body.computer_use!==false, allow_input:true, scope:'desktop', expires_in:3600},
+              sentinel:{active:true, state:'READY'}, pending_intent:null, capabilities:['observar aplicaciones','controlar ventanas'],
               expires_at: Math.floor(Date.now()/1000)+3600, expires_in:3600, stop_available:body.mode!=='conversation'};
             return {permission, resumed:null};
           }
+          if (path === '/axx-api/permission/pause' || path === '/axx-api/permission/resume') {
+            const paused = path.endsWith('/pause');
+            permission = {...permission, paused,
+              live_context:{...(permission.live_context||{}), paused, active:!paused, state:paused?'PAUSED':'READY'},
+              computer_use:{...(permission.computer_use||{}), active:!paused}};
+            return {permission};
+          }
           if (path === '/axx-api/permission/revoke') {
-            permission = {conversation_id:'c1', mode:'conversation', mode_label:'Conversación', active:false,
+            permission = {conversation_id:'c1', mode:'conversation', mode_label:'Conversación', active:false, paused:false,
               scope:{scope:'conversation'}, destination:{}, pending_intent:null, capabilities:['conversación'],
               expires_at:null, expires_in:null, stop_available:false};
             return {permission, revoked:true};
@@ -83,17 +101,22 @@ with sync_playwright() as p:
         }
       };
     }""")
+    page.add_style_tag(path=str(ROOT / '1.AXX/scripts/simplicity.css'))
     page.add_script_tag(path=str(ROOT / '1.AXX/scripts/simplicity.js'))
     page.locator('#simplicity-hub').wait_for()
     page.get_by_text('Inteligencia y asistencia').first.wait_for()
-    # Legacy technical panels moved into Avanzado but still present.
+    # Legacy technical panels are collapsed inside Avanzado and hidden natively.
     assert page.locator('#sp-advanced #subpanel-api').count() == 1
     assert page.locator('#sp-advanced #provider-name').count() == 1
+    assert not page.locator('#sp-advanced').evaluate("node => node.open")
+    assert not page.locator('#sp-advanced #subpanel-api').is_visible()
+    assert page.locator('#sp-advanced .sp-advanced-body').evaluate("node => getComputedStyle(node).display") == 'none'
     # Preference propagates through the persisted global profile.
     page.locator('[data-preference="max"]').click()
     page.wait_for_function("calls.some(c => c.path === '/axx-api/intelligence/profile' && c.body?.preference === 'max')")
     # Grouped acceptance: one click authorizes the selected assistance mode and scope.
     page.locator('[data-mode="assistant"]').click()
+    page.locator('#sp-scope-specific').check()
     page.locator('#sp-apps').fill('chrome, spotify')
     page.locator('#sp-duration').select_option('60')
     page.locator('#sp-authorize').click()
@@ -102,11 +125,19 @@ with sync_playwright() as p:
     assert authorize['conversation_id'] == 'c1' and authorize['scope'] == 'desktop'
     assert authorize['applications'] == ['chrome', 'spotify'] and authorize['duration_minutes'] == 60
     assert authorize['destination']['provider_name'] == 'Ollama Cloud'
+    assert authorize['live_context'] is True and authorize['computer_use'] is True and authorize['auto_window'] is True
+    assert authorize['all_apps'] is False and authorize['excluded_apps'] == []
     page.get_by_role('button', name='Detener ahora').first.wait_for()
+    # Pause/resume stops subordinate access without discarding the accepted scope.
+    page.get_by_role('button', name='Pausar').first.click()
+    page.wait_for_function("calls.some(c => c.path === '/axx-api/permission/pause')")
+    page.get_by_role('button', name='Reanudar').first.wait_for()
+    page.get_by_role('button', name='Reanudar').first.click()
+    page.wait_for_function("calls.some(c => c.path === '/axx-api/permission/resume')")
     # Revocation is one click and returns to conversation mode.
     page.get_by_role('button', name='Detener ahora').first.click()
     page.wait_for_function("calls.some(c => c.path === '/axx-api/permission/revoke')")
-    page.get_by_text('Permisos revocados').wait_for()
+    page.get_by_text('permisos revocados', exact=False).wait_for()
     # Ranking is loaded on demand and separates measured vs declared evidence.
     page.locator('#sp-ranking summary').click()
     page.get_by_text('3D verificado en este equipo').wait_for()
@@ -114,5 +145,6 @@ with sync_playwright() as p:
     page.get_by_text('scene_3d: verificado').wait_for()
     page.get_by_text('3D verificado en este equipo').wait_for()
     assert page.locator('.sp-ranked-entry .sp-badge[data-kind="measured"]').count() >= 1
+    assert not errors, errors
     browser.close()
 print('PASS: PROJECT SIMPLICITY unified hub browser contract')

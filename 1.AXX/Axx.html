@@ -289,7 +289,7 @@
 <script>"use strict";
 var Axx;
 (function (Axx) {
-    Axx.VERSION = '0.32.0';
+    Axx.VERSION = '0.33.0';
     function newId() {
         if (typeof crypto.randomUUID === 'function')
             return crypto.randomUUID();
@@ -7846,7 +7846,7 @@ var Axx;
                 }, 4200) : null;
             try {
                 const chatPrefs = { ...this.data.prefs, prompt_mode: isVoiceTurn ? 'voice' : 'conversation', model: effectiveModel, ...(memoryToken ? { memoryToken, memory_scope:{...memoryToken.memory_scope}, memory_context_id:memoryToken.memory_context_id } : {}), ...(effectiveApiConn ? { apiConnection: effectiveApiConn } : {}), ...(isVoiceTurn ? { max_tokens: 384, voice_turn: true } : {}) };
-                if (memoryToken && this.chatToolsEnabled()) chatPrefs.axx_tools = true;
+                if (memoryToken && (this.chatToolsEnabled() || Axx.simplicity?.allowsTools?.(Axx.chatWorkspace?.active?.id))) chatPrefs.axx_tools = true;
                 Axx.sentinel?.prepare(chatPrefs, Axx.chatWorkspace?.active?.id);
                 const result = await this.brain.chat(chatPrefs, context, ctrl.signal, text => { if (this.pending !== ctrl)
                     return; if (text) clearTimeout(leadTimer); response.text = text; if (this.streamElement)

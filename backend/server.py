@@ -1180,6 +1180,125 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         envelope['provider_name'] = tier_choice['provider_name']
                         envelope['model'] = tier_choice['model']
                         envelope['selection_mode'] = 'manual'
+                # Natural deterministic actions operate in normal desktop chat
+                # too (not only inside an Act): open/close/focus/window state,
+                # media keys, scroll and pointing without an inference call.
+                if (act is None and self.commands and runtime is not None and self.chats
+                        and self.request_channel == 'desktop' and 'live_context' not in body
+                        and body.get('axx_task', 'chat') == 'chat'):
+                    local_cid = captured_memory['task_id'] or body.get('conversation_id')
+                    local_text = simplicity.last_user_text(body.get('messages'))
+                    if local_cid and local_text:
+                        try:
+                            local_chat = self.chats.get(local_cid)
+                            local_resolved = simplicity.resolve_local(self.commands, local_text, 'text', local_cid)
+                        except Exception:
+                            local_chat, local_resolved = None, None
+                        if local_chat is not None and not local_chat.get('archived') and isinstance(local_resolved, dict):
+                            request_id = body.get('request_id') or uuid.uuid4().hex
+                            route = {'provider_name': 'axx-reflex', 'model': 'deterministic',
+                                     'cognitive_level': 'REFLEX', 'model_calls': 0, 'upstream_attempts': 0,
+                                     'attempt_budget_used': 0, 'source': 'local_command',
+                                     'natural_language': True}
+                            if local_resolved.get('match') == 'exact':
+                                outcome = simplicity.execute_local_command(
+                                    self.commands, runtime, conversation_id=local_cid,
+                                    chat=local_chat, resolved=local_resolved)
+                                route['command_id'] = outcome.get('command_id')
+                                extra = {
+                                    'axx_tool_receipt': outcome.get('receipt'),
+                                    'axx_permission_required': outcome.get('status') if outcome.get('needs_permission') else None,
+                                    'axx_pending_intent': ({'command_id': outcome.get('command_id')}
+                                                           if outcome.get('needs_permission') else None),
+                                    'axx_target_window': local_resolved.get('target_window'),
+                                }
+                                content = outcome.get('content') or 'Listo.'
+                            else:
+                                extra = {}
+                                content = local_resolved.get('message') or 'Necesito un poco más de detalle para esa acción.'
+                            result = simplicity.chat_response(request_id, content, route=route, extra=extra)
+                            self._check_memory(captured_memory)
+                            if body.get('stream') is True:
+                                message = result['choices'][0]['message']
+                                sse = {'delta': content, 'done': True,
+                                       'choices': [{'delta': message, 'finish_reason': 'stop'}]}
+                                sse.update({k: v for k, v in extra.items() if v is not None})
+                                payload = ('data: ' + json.dumps(sse, ensure_ascii=False) + '\n\ndata: [DONE]\n\n').encode('utf-8')
+                                self.send_response(200)
+                                self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
+                                self.send_header('Content-Length', str(len(payload)))
+                                self.send_header('Connection', 'close')
+                                self.end_headers()
+                                self.wfile.write(payload)
+                                self.close_connection = True
+                            else:
+                                self._send_json(200, result)
+                            return
+                # Unified assistance: when Live Context is authorized for this
+                # conversation, select the relevant window automatically and
+                # attach fresh, bounded, untrusted observation context.
+                live_context_meta = None
+                if 'live_context' not in body and runtime is not None and self.adapter is not None and self.chats:
+                    live_cid = captured_memory['task_id'] or body.get('conversation_id')
+                    query_text = simplicity.last_user_text(envelope.get('messages', []))
+                    if live_cid and query_text and getattr(runtime, 'permissions', None) is not None:
+                        try:
+                            self.chats.get(live_cid)
+                            live_decision = runtime.permissions.ensure_live_context(
+                                live_cid, sentinel=getattr(runtime, 'sentinel', None),
+                                config=self.adapter.config,
+                                intelligence_profile=getattr(runtime, 'intelligence_profile', None),
+                                query_text=query_text)
+                        except Exception:
+                            live_decision = {'status': 'ERROR'}
+                        live_context_meta = {
+                            'status': live_decision.get('status'),
+                            'target': live_decision.get('target'),
+                            'reused': live_decision.get('reused'),
+                            'reason': live_decision.get('reason'),
+                        }
+                        if live_decision.get('status') == 'ACTIVE':
+                            body = {**body, 'live_context': {'grant_id': live_decision['grant']['grant_id']}}
+                            if (runtime.permissions.allows(live_cid, 'tools')
+                                    and body.get('axx_task', 'chat') == 'chat'
+                                    and self.connect and self.chats
+                                    and captured_memory.get('task_id') and captured_memory.get('memory_scope')
+                                    and 'axx_tools' not in body and 'tools' not in body):
+                                body = {**body, 'axx_tools': True}
+                        elif live_decision.get('status') == 'AMBIGUOUS' and act is None:
+                            candidates = live_decision.get('candidates') or []
+                            options = '; '.join(
+                                f"{c.get('title') or c.get('app') or 'ventana'} ({c.get('app') or c.get('pid')})"
+                                for c in candidates[:4])
+                            request_id = body.get('request_id') or uuid.uuid4().hex
+                            result = simplicity.chat_response(
+                                request_id,
+                                'Encontré varias ventanas posibles: ' + options +
+                                '. ¿Cuál quieres que observe? Indica la aplicación o el título exacto.',
+                                route={'provider_name': 'axx-reflex', 'model': 'deterministic',
+                                       'cognitive_level': 'REFLEX', 'model_calls': 0, 'upstream_attempts': 0,
+                                       'attempt_budget_used': 0, 'source': 'auto_window_clarification',
+                                       'natural_language': True},
+                                extra={'axx_live_context': {'status': 'AMBIGUOUS', 'candidates': candidates}})
+                            self._check_memory(captured_memory)
+                            if body.get('stream') is True:
+                                content = result['choices'][0]['message']['content']
+                                sse = {'delta': content, 'done': True,
+                                       'choices': [{'delta': result['choices'][0]['message'], 'finish_reason': 'stop'}],
+                                       'axx_live_context': result['axx_live_context']}
+                                payload = ('data: ' + json.dumps(sse, ensure_ascii=False) + '\n\ndata: [DONE]\n\n').encode('utf-8')
+                                self.send_response(200)
+                                self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
+                                self.send_header('Content-Length', str(len(payload)))
+                                self.send_header('Connection', 'close')
+                                self.end_headers()
+                                self.wfile.write(payload)
+                                self.close_connection = True
+                            else:
+                                self._send_json(200, result)
+                            if act is not None and acts is not None and act_exec_id is not None:
+                                acts.end_execution(act['act_id'], act_exec_id)
+                            return
                 context_lease = None
                 result = None
                 try:
@@ -1780,7 +1899,9 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                       'repaired': applied.get('repaired', {})})
             elif path == '/axx-api/permission/authorize':
                 if set(body) - {'conversation_id', 'mode', 'scope', 'duration_minutes', 'destination',
-                                'applications', 'resources', 'observe', 'input'} or 'conversation_id' not in body:
+                                'applications', 'resources', 'observe', 'input', 'live_context',
+                                'computer_use', 'auto_window', 'all_apps', 'excluded_apps',
+                                'query_text'} or 'conversation_id' not in body:
                     raise ValueError('Solicitud de autorización agrupada inválida')
                 cid = body['conversation_id']
                 chat = self.chats.get(cid) if self.chats else None
@@ -1791,10 +1912,12 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                     raise ValueError('Broker de permisos no disponible')
                 config = self.adapter.config if self.adapter is not None else {'providers': []}
                 status = runtime.permissions.authorize(
-                    cid, {k: v for k, v in body.items() if k != 'conversation_id'},
+                    cid, {k: v for k, v in body.items() if k not in ('conversation_id', 'query_text')},
                     computer_use=self.computer_use or getattr(runtime, 'computer_use', None),
                     sentinel=getattr(runtime, 'sentinel', None),
-                    connect_id=chat.get('connect_id') if chat else None, config=config)
+                    connect_id=chat.get('connect_id') if chat else None, config=config,
+                    intelligence_profile=getattr(runtime, 'intelligence_profile', None),
+                    runtime=runtime, query_text=str(body.get('query_text') or ''))
                 resumed = None
                 pending = status.get('pending_intent')
                 if pending and pending.get('kind') == 'command' and self.commands and chat:
@@ -1826,8 +1949,24 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 status = runtime.permissions.revoke(
                     cid, computer_use=self.computer_use or getattr(runtime, 'computer_use', None),
                     sentinel=getattr(runtime, 'sentinel', None),
-                    connect_id=chat.get('connect_id') if chat else None)
+                    connect_id=chat.get('connect_id') if chat else None,
+                    config=self.adapter.config if self.adapter is not None else {})
                 self._send_json(200, {'permission': status, 'revoked': True})
+            elif path in ('/axx-api/permission/pause', '/axx-api/permission/resume'):
+                if set(body) != {'conversation_id'}:
+                    raise ValueError('Indica la conversación')
+                cid = body['conversation_id']
+                chat = self.chats.get(cid) if self.chats else None
+                runtime = self._simplicity_runtime()
+                if runtime is None or getattr(runtime, 'permissions', None) is None:
+                    raise ValueError('Broker de permisos no disponible')
+                method = runtime.permissions.pause if path.endswith('/pause') else runtime.permissions.resume
+                status = method(
+                    cid, computer_use=self.computer_use or getattr(runtime, 'computer_use', None),
+                    sentinel=getattr(runtime, 'sentinel', None),
+                    connect_id=chat.get('connect_id') if chat else None,
+                    config=self.adapter.config if self.adapter is not None else {})
+                self._send_json(200, {'permission': status})
             elif path.startswith('/axx-api/chat/'):
                 if path == '/axx-api/chat/profile':
                     preferred = body.get('preferred_commands',[])
@@ -1837,12 +1976,18 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                         self.commands.details(command_id)
                 self._send_json(200, self.chats.mutate(path.rsplit('/', 1)[-1], body))
             elif path in ('/axx-api/computer/begin','/axx-api/computer/stop'):
-                allowed={'conversation_id','window_id','pid','scope','image_authorized','allow_input'} if path.endswith('/begin') else {'conversation_id'}
+                allowed={'conversation_id','window_id','pid','scope','image_authorized','allow_input',
+                         'allowed_applications','excluded_applications','ttl_seconds'} if path.endswith('/begin') else {'conversation_id'}
                 required={'conversation_id','image_authorized','allow_input'} if path.endswith('/begin') else {'conversation_id'}
                 if set(body)-allowed or not required<=set(body):raise ValueError('Autorización de computer use inválida.')
                 chat=self.chats.get(body['conversation_id'])
                 if path.endswith('/begin'):
-                    result=self.computer_use.begin(chat['connect_id'],body.get('window_id'),body.get('pid'),scope=body.get('scope','window'),image_authorized=body['image_authorized'],allow_input=body['allow_input'])
+                    result=self.computer_use.begin(
+                        chat['connect_id'],body.get('window_id'),body.get('pid'),scope=body.get('scope','window'),
+                        image_authorized=body['image_authorized'],allow_input=body['allow_input'],
+                        allowed_applications=body.get('allowed_applications'),
+                        excluded_applications=body.get('excluded_applications'),
+                        ttl_seconds=body.get('ttl_seconds'))
                 else:result=self.computer_use.end(chat['connect_id'])
                 self._send_json(200,result)
             elif path.startswith('/axx-api/commands/'):

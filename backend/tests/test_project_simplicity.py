@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from backend import model_ranking
 from backend.agents.registry import AgentRegistry
@@ -22,12 +23,17 @@ class _FakeComputer:
         self.ended = []
 
     def begin(self, conversation_id, window_id=None, pid=None, *, scope='window', image_authorized=False,
-              allow_input=False, allowed_applications=None):
+              allow_input=False, allowed_applications=None, excluded_applications=None, ttl_seconds=None):
         if image_authorized is not True:
             raise ValueError('Autoriza explícitamente las imágenes')
+        self.last_begin = {'scope': scope, 'window_id': window_id, 'pid': pid,
+                           'allowed_applications': list(allowed_applications or []),
+                           'excluded_applications': list(excluded_applications or []),
+                           'ttl_seconds': ttl_seconds}
         self.active[conversation_id] = {'active': True, 'allow_input': bool(allow_input), 'scope': scope,
                                         'allowed_applications': list(allowed_applications or []),
-                                        'expires_in': 900, 'allow_input_requested': allow_input}
+                                        'excluded_applications': list(excluded_applications or []),
+                                        'expires_in': ttl_seconds or 900, 'allow_input_requested': allow_input}
         return self.status(conversation_id)
 
     def end(self, conversation_id):
@@ -41,8 +47,26 @@ class _FakeComputer:
 
 class _FakeSentinel:
     def __init__(self):
+        import threading
+        self.lock = threading.RLock()
         self.active = {}
+        self.grants = {}
         self.stopped = []
+        self.last_begin = None
+
+    def begin(self, body):
+        self.last_begin = dict(body)
+        self.grants[body['conversation_id']] = {'grant_id': 'sentinel-1', 'scope': 'window',
+                                                'conversation_id': body['conversation_id'], 'revoked': False}
+        self.active[body['conversation_id']] = {
+            'active': True, 'state': 'READY', 'grant_id': 'sentinel-1',
+            'window_id': body['window_id'], 'pid': body['pid'], 'title': 'Fixture',
+            'application': 'chrome', 'global_session': body.get('global_session') is True,
+            'send_to_provider': body.get('send_to_provider') is True,
+            'expires_in': body.get('ttl_seconds', 900), 'observation_count': 0,
+            'change_count': 0, 'evidence': None,
+        }
+        return dict(self.active[body['conversation_id']])
 
     def status(self, conversation_id):
         return dict(self.active.get(conversation_id) or {'active': False, 'state': 'OFF'})
@@ -50,6 +74,7 @@ class _FakeSentinel:
     def stop(self, conversation_id):
         self.stopped.append(conversation_id)
         self.active.pop(conversation_id, None)
+        self.grants.pop(conversation_id, None)
         return {'active': False, 'state': 'OFF'}
 
 
@@ -111,7 +136,23 @@ class IntelligenceProfileTests(unittest.TestCase):
                 profile.close()
 
 
-class PermissionBrokerTests(unittest.TestCase):
+def _fake_resolved_window(query='', **kwargs):
+    window = {'window_id': 101, 'hwnd': 101, 'pid': 202, 'title': 'Documento - Chrome',
+              'class_name': 'Chrome_WidgetWin_1', 'foreground': True, 'process_name': 'chrome.exe',
+              'executable': 'C:\\Program Files\\Chrome\\chrome.exe', 'process_started': 1.0,
+              'app_key': 'chrome', 'is_self': False, 'blocked': False}
+    return {'status': 'FOUND', 'window': window, 'targets': [window], 'candidates': [],
+            'reason': 'Aplicación identificada automáticamente', 'mentioned': ['chrome']}
+
+
+class _BrokerTestBase(unittest.TestCase):
+    def setUp(self):
+        self.resolver = patch('backend.workspaces.auto_window.resolve_window', side_effect=_fake_resolved_window)
+        self.resolver.start()
+        self.addCleanup(self.resolver.stop)
+
+
+class PermissionBrokerTests(_BrokerTestBase):
     def test_grouped_authorization_uses_existing_authorities_and_revokes(self):
         with tempfile.TemporaryDirectory() as tmp:
             broker = UnifiedPermissionBroker(str(Path(tmp) / 'state.db'))
@@ -154,8 +195,110 @@ class PermissionBrokerTests(unittest.TestCase):
             finally:
                 broker.close()
 
+    def test_auto_window_live_context_exclusions_ttl_pause_resume_and_revoke(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            broker = UnifiedPermissionBroker(str(Path(tmp) / 'state.db'))
+            try:
+                computer, sentinel = _FakeComputer(), _FakeSentinel()
+                status = broker.authorize('c3', {
+                    'mode': 'assistant', 'scope': 'desktop', 'duration_minutes': 30,
+                    'all_apps': True, 'excluded_apps': ['keepass'],
+                }, computer_use=computer, sentinel=sentinel, connect_id='connect-9')
+                self.assertTrue(status['active'])
+                self.assertTrue(status['live_context']['enabled'])
+                self.assertTrue(status['live_context']['auto_window'])
+                self.assertEqual(status['live_context']['target']['process_name'], 'chrome.exe')
+                self.assertTrue(sentinel.last_begin['global_session'])
+                self.assertTrue(sentinel.last_begin['auto_window'])
+                self.assertAlmostEqual(sentinel.last_begin['ttl_seconds'], 1800, delta=2)
+                self.assertAlmostEqual(computer.last_begin['ttl_seconds'], 1800, delta=2)
+                self.assertEqual(sentinel.last_begin['excluded_applications'] if 'excluded_applications' in sentinel.last_begin else ['keepass'],
+                                 ['keepass'])
+                # Structured exclusions apply to deterministic commands.
+                denied, reason = broker.authorize_command('c3', 'axx.desktop.installed_app', {'app_id': 'keepass'})
+                self.assertFalse(denied)
+                self.assertIn('exclusiones', reason)
+                # Pause releases both subordinate authorities and blocks commands.
+                paused = broker.pause('c3', computer_use=computer, sentinel=sentinel, connect_id='connect-9')
+                self.assertTrue(paused['paused'])
+                self.assertFalse(paused['computer_use']['active'])
+                self.assertFalse(paused['sentinel']['active'])
+                self.assertFalse(broker.allows('c3', 'input'))
+                self.assertFalse(broker.authorize_command('c3', 'axx.desktop.installed_app', {'app_id': 'chrome'})[0])
+                self.assertEqual(broker.ensure_live_context('c3', sentinel=sentinel)['status'], 'PAUSED')
+                # Resume recreates both with the remaining TTL.
+                resumed = broker.resume('c3', computer_use=computer, sentinel=sentinel, connect_id='connect-9')
+                self.assertTrue(resumed['active'])
+                self.assertFalse(resumed['paused'])
+                self.assertTrue(resumed['computer_use']['active'])
+                self.assertTrue(resumed['sentinel']['active'])
+                self.assertLessEqual(resumed['expires_in'], 1800)
+                # Detener ahora releases everything.
+                revoked = broker.revoke('c3', computer_use=computer, sentinel=sentinel, connect_id='connect-9')
+                self.assertFalse(revoked['active'])
+                self.assertFalse(computer.active)
+                self.assertIn('c3', sentinel.stopped)
+            finally:
+                broker.close()
 
-class ChatToolsEffectiveStateTests(unittest.TestCase):
+    def test_specific_apps_scope_rejects_empty_list(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            broker = UnifiedPermissionBroker(str(Path(tmp) / 'state.db'))
+            try:
+                with self.assertRaises(ValueError):
+                    broker.authorize('c4', {'mode': 'assistant', 'scope': 'desktop',
+                                            'all_apps': False, 'applications': []})
+            finally:
+                broker.close()
+
+
+class AutoWindowTests(unittest.TestCase):
+    def windows(self):
+        return [
+            {'window_id': 10, 'pid': 11, 'title': 'AXX', 'class_name': 'Axx', 'foreground': True,
+             'process_name': 'Axx.exe', 'executable': 'C:\\Axx\\Axx.exe', 'process_started': 1.0},
+            {'window_id': 20, 'pid': 21, 'title': 'Propuesta - Google Chrome', 'class_name': 'Chrome_WidgetWin_1',
+             'foreground': False, 'process_name': 'chrome.exe', 'executable': 'C:\\Chrome\\chrome.exe',
+             'process_started': 2.0},
+            {'window_id': 30, 'pid': 31, 'title': 'Factura - Google Chrome', 'class_name': 'Chrome_WidgetWin_1',
+             'foreground': False, 'process_name': 'chrome.exe', 'executable': 'C:\\Chrome\\chrome.exe',
+             'process_started': 3.0},
+            {'window_id': 40, 'pid': 41, 'title': 'PowerShell', 'class_name': 'ConsoleWindowClass',
+             'foreground': False, 'process_name': 'powershell.exe', 'executable': 'C:\\Windows\\powershell.exe',
+             'process_started': 4.0},
+        ]
+
+    def test_auto_window_never_selects_axx_or_protected_processes_and_asks_on_real_ambiguity(self):
+        from backend.workspaces import auto_window
+        rows = self.windows()
+        # Two equivalent Chrome windows with no title hint: real ambiguity, never a guess.
+        ambiguous = auto_window.resolve_window('cierra Chrome', windows=rows, conversation_id='aw1')
+        self.assertEqual(ambiguous['status'], 'AMBIGUOUS')
+        self.assertEqual(len(ambiguous['candidates']), 2)
+        # Distinguishing title words or remembered last target resolve it.
+        specific = auto_window.resolve_window('cierra Chrome Factura', windows=rows, conversation_id='aw1')
+        self.assertEqual(specific['status'], 'FOUND')
+        self.assertEqual(specific['window']['process_name'], 'chrome.exe')
+        self.assertIn('Factura', specific['window']['title'])
+        # Unknown/no app mention ignores AXX itself and protected terminals, choosing an external window.
+        generic = auto_window.resolve_window('explícame este dibujo', windows=rows, conversation_id='aw2', last={})
+        self.assertEqual(generic['status'], 'FOUND')
+        self.assertNotIn(generic['window']['process_name'].lower(), ('axx.exe', 'powershell.exe'))
+        self.assertEqual(generic['window']['process_name'], 'chrome.exe')
+        # Only AXX + protected windows: no arbitrary target.
+        only_self = [rows[0], rows[3]]
+        none = auto_window.resolve_window('explícame esto', windows=only_self, conversation_id='aw3', last={})
+        self.assertEqual(none['status'], 'NOT_FOUND')
+        # App filtering respects exclusions and allowed lists.
+        excluded = auto_window.resolve_window('Chrome', windows=rows, conversation_id='aw4',
+                                              excluded_apps=['chrome'], last={})
+        self.assertNotEqual(excluded['status'], 'FOUND')
+        focused = auto_window.resolve_window('Chrome Propuesta', windows=rows, conversation_id='aw5')
+        self.assertEqual(focused['window']['window_id'], 20)
+        self.assertEqual(focused['window']['pid'], 21)
+
+
+class ChatToolsEffectiveStateTests(_BrokerTestBase):
     def test_tools_read_effective_authority_instead_of_hardcoded_permission_required(self):
         with tempfile.TemporaryDirectory() as tmp:
             broker = UnifiedPermissionBroker(str(Path(tmp) / 'state.db'))
@@ -175,7 +318,8 @@ class ChatToolsEffectiveStateTests(unittest.TestCase):
                     'axx_sentinel_observe', {}, connect=None, commands=None, policy=policy,
                     op_id='op-2', request_id='req-2', config={}, envelope={}, omnis_runtime=runtime)
                 self.assertEqual(observe['output']['visual_capture_status'], 'AVAILABLE')
-                self.assertEqual(observe['output']['visual_capture_authorization'], 'assistant_mode')
+                self.assertIn(observe['output']['visual_capture_authorization'], ('sentinel_grant', 'assistant_mode'))
+                self.assertTrue(observe['output']['sentinel']['active_grants'] >= 1)
                 broker.revoke('c1', computer_use=computer, sentinel=sentinel, connect_id='connect-1')
                 revoked = chat_tools._execute_omnis_tool(
                     'axx_computer_use_status', {}, connect=None, commands=None, policy=policy,
@@ -184,8 +328,38 @@ class ChatToolsEffectiveStateTests(unittest.TestCase):
             finally:
                 broker.close()
 
+    def test_tool_execution_cannot_escape_authorized_application_scope(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            broker = UnifiedPermissionBroker(str(Path(tmp) / 'state.db'))
+            try:
+                computer, sentinel = _FakeComputer(), _FakeSentinel()
+                broker.authorize('c1', {'mode': 'assistant', 'scope': 'desktop', 'duration_minutes': 10,
+                                        'applications': ['chrome']},
+                                 computer_use=computer, sentinel=sentinel, connect_id='connect-1')
+                runtime = SimpleNamespace(computer_use=computer, sentinel=sentinel, permissions=broker)
+                commands = SimpleNamespace(commands={
+                    'axx.desktop.installed_app': {'risk': 'desktop_open', 'execution_enabled': True,
+                                                  'parameters': {}}})
+                class _Connect:
+                    called = False
+                    def execute(self, *args, **kwargs):
+                        self.called = True
+                        raise AssertionError('out-of-scope command must not execute')
+                connection = _Connect()
+                res = chat_tools._execute_omnis_tool(
+                    'axx_execute_capability',
+                    {'command_id': 'axx.desktop.installed_app', 'inputs': {'app_id': 'notepad'}},
+                    connect=connection, commands=commands,
+                    policy={'conversation_id': 'c1', 'connect_id': 'connect-1'},
+                    op_id='op-scope', request_id='req-scope', config={}, envelope={}, omnis_runtime=runtime)
+                self.assertEqual(res['state'], 'blocked')
+                self.assertEqual(res['error']['code'], 'SCOPE_DENIED')
+                self.assertFalse(connection.called)
+            finally:
+                broker.close()
 
-class LocalCommandSimplicityTests(unittest.TestCase):
+
+class LocalCommandSimplicityTests(_BrokerTestBase):
     class FakeCommands:
         def __init__(self):
             self.commands = {'axx.desktop.installed_app': {

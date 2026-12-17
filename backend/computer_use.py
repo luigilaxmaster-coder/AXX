@@ -101,19 +101,29 @@ class ComputerUse:
 
     def _application_allowed(self,grant,pid=None,title=None,process_name=None):
         allowed=grant.get('allowed_applications') or []
-        if not allowed:
+        excluded=grant.get('excluded_applications') or []
+        if not allowed and not excluded:
             return True
         name=process_name if isinstance(process_name,str) else ''
         if not name and pid:
             try: name=uia.process_name(pid)
             except Exception: name=''
         haystack=(str(name or '')+' '+str(title or '')).casefold()
+        if any(token in haystack for token in excluded):
+            return False
+        if not allowed:
+            return True
         return any(token in haystack for token in allowed)
 
-    def begin(self,conversation_id,window_id=None,pid=None,*,scope='window',image_authorized=False,allow_input=False,allowed_applications=None):
+    def begin(self,conversation_id,window_id=None,pid=None,*,scope='window',image_authorized=False,allow_input=False,allowed_applications=None,excluded_applications=None,ttl_seconds=None):
         from .chat_store import ident
         ident(conversation_id)
         allowed_applications=self._allowed_app_tokens(allowed_applications)
+        excluded_applications=self._allowed_app_tokens(excluded_applications)
+        if ttl_seconds is not None:
+            if type(ttl_seconds) not in (int,float) or not 5<=ttl_seconds<=43200:
+                raise ValueError('Duración de Computer Use inválida.')
+        ttl=float(ttl_seconds) if ttl_seconds is not None else 900.0
         if image_authorized is not True or type(allow_input) is not bool:
             raise ValueError('Autoriza explícitamente las imágenes y elige si permites entrada de Windows.')
         if scope not in ('window','desktop'):raise ValueError('Elige escritorio completo o una ventana.')
@@ -125,8 +135,10 @@ class ComputerUse:
                 raise ValueError('Esta superficie no admite computer use; usa los comandos explícitos de Axx.')
             matches=[row for row in uia.list_windows(include_untitled=True,include_titles=False) if row['window_id']==window_id and row['pid']==pid]
             if len(matches)!=1:raise ValueError('La ventana seleccionada ya no está disponible.')
-            if allowed_applications and not self._application_allowed({'allowed_applications':allowed_applications},pid=pid,title=matches[0].get('title')):
-                raise ValueError('La ventana está fuera de las aplicaciones autorizadas.')
+            if (allowed_applications or excluded_applications) and not self._application_allowed(
+                    {'allowed_applications':allowed_applications,'excluded_applications':excluded_applications},
+                    pid=pid,title=matches[0].get('title')):
+                raise ValueError('La ventana está fuera del alcance de aplicaciones autorizado.')
         birth=uia.process_started(pid) if pid else None
         title=uia.read_window_title(window_id,pid,birth) if scope=='window' else 'Escritorio completo'
         for operation in self.commands.operations() if allow_input else ():
@@ -139,8 +151,9 @@ class ComputerUse:
             self.grants[conversation_id]={'id':uuid.uuid4().hex,'conversation_id':conversation_id,
                 'scope':scope,'window_id':window_id,'pid':pid,'title':title,
                 'birth':birth,'target_title':None,'phase':'ready','work':threading.Lock(),
-                'cancelled':threading.Event(),'deadline':time.monotonic()+900,'actions':0,'shot':None,'blocked':None,'last_error':None,
-                'allow_input':allow_input,'allowed_applications':allowed_applications,'_observation_ids':set()}
+                'cancelled':threading.Event(),'deadline':time.monotonic()+ttl,'actions':0,'shot':None,'blocked':None,'last_error':None,
+                'allow_input':allow_input,'allowed_applications':allowed_applications,
+                'excluded_applications':excluded_applications,'_observation_ids':set()}
             if allow_input:self._input_grants.add(self.grants[conversation_id]['id'])
         return self.status(conversation_id)
     def end(self,conversation_id):
@@ -161,6 +174,7 @@ class ComputerUse:
             return {'active':True,'expires_in':max(0,int(grant['deadline']-time.monotonic())),
                 'allow_input':self._allows_input(grant),
                 'allowed_applications': list(grant.get('allowed_applications') or []),
+                'excluded_applications': list(grant.get('excluded_applications') or []),
                 **{k:grant[k] for k in ('id','scope','window_id','pid','title','target_title','phase','actions','blocked','last_error')}}
     def _grant(self,conversation_id,*,target=True):
         grant=self.grants.get(conversation_id)

@@ -86,10 +86,10 @@ class ActComputerRunner:
         binding = self.rt.event_hub.capture_context(conversation_id)
         connect_id = chat['connect_id']
         status = self.computer.status(connect_id)
-        if clicks and status.get('scope') != 'window':
-            raise ValueError('Autoriza una sola ventana para ejecutar pasos locales.')
+        if clicks and status.get('scope') not in ('window', 'desktop'):
+            raise ValueError('Autoriza un alcance de ventana o de aplicaciones para ejecutar pasos locales.')
         if not status.get('active') or not status.get('allow_input'):
-            raise ValueError('Autoriza Computer Use con entrada en este chat («Controlar PC») antes de pedirle a un Act que use la computadora.')
+            raise ValueError('Autoriza Computer Use con entrada en este chat antes de pedirle a un Act que use la computadora.')
         with self.lock:
             if generation != self._generation:
                 raise ValueError('La tarea se detuvo durante la preparación.')

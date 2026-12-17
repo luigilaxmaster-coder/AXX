@@ -111,6 +111,9 @@ def resolve_followup(commands: Any, text: str, conversation_id: str) -> dict[str
                          if not __import__('unicodedata').combining(c))
     normalized = re.sub(r'[^a-z0-9ñ\s]', '', normalized).strip()
     if normalized not in ('haz eso otra vez', 'repite eso', 'otra vez', 'hazlo otra vez'):
+        # Contextual follow-up corrections ("no, al otro", "dale otra vez"): bounded resolution.
+        if normalized in ('dale otra vez', 'hazlo de nuevo', 'repite'):
+            return resolve_followup(commands, 'haz eso otra vez', conversation_id)
         return None
     if commands is None or not getattr(commands, 'db', None):
         return None
@@ -137,18 +140,132 @@ def resolve_followup(commands: Any, text: str, conversation_id: str) -> dict[str
     return {'match': 'needs_input', 'message': 'No encontré una acción reciente que pueda repetir sin riesgo. Dime qué quieres hacer.'}
 
 
+def _observed_window(window: dict[str, Any], *, controls: bool = False) -> dict[str, Any] | None:
+    from backend.actions import windows_automation as uia
+    hwnd, pid = window.get('window_id') or window.get('hwnd'), window.get('pid')
+    if not isinstance(hwnd, int) or not isinstance(pid, int):
+        return None
+    if controls:
+        result = uia.inspect_controls(hwnd, pid)
+        if not isinstance(result, dict) or not result.get('observation'):
+            return None
+        return {'observation': result['observation'], 'controls': result.get('controls') or [],
+                'truncated': bool(result.get('truncated')), 'window_title': result.get('window_title') or window.get('title')}
+    from backend.actions.desktop_window_state import observe_window_state
+    result = observe_window_state(hwnd, pid)
+    if not isinstance(result, dict) or not result.get('observation'):
+        return None
+    return {'observation': result['observation'], 'controls': [], 'truncated': False,
+            'window_title': result.get('window_title') or window.get('title')}
+
+
+def _fast_natural_command(commands: Any, text: str, source: str, conversation_id: str) -> dict[str, Any] | None:
+    """Deterministic local window/scroll/pointing commands with AUTO WINDOW target resolution."""
+    from backend.actions.command_language import resolve_zero_inference_intent
+    from backend.actions.fast_path import resolve_fast_path
+    from backend.workspaces import auto_window
+    try:
+        intent = resolve_zero_inference_intent(text, source, followup_state=getattr(commands, 'followup_state', None))
+    except Exception:
+        intent = None
+    focus_app = None
+    app_window_action = None
+    if intent is None:
+        # App-qualified window orders stay deterministic only when the named
+        # target is a known application; abstract phrases still go to the model.
+        normalized = re.sub(r'\s+', ' ', (text or '').strip().casefold())
+        normalized = ''.join(c for c in __import__('unicodedata').normalize('NFD', normalized)
+                             if not __import__('unicodedata').combining(c))
+        normalized = re.sub(r'[^a-z0-9ñ\s.-]', '', normalized).strip()
+        for action, verb in (('minimize', 'minimiza'), ('minimize', 'minimizar'), ('maximize', 'maximiza'),
+                             ('maximize', 'maximizar'), ('restore', 'restaura'), ('restore', 'restaurar')):
+            if re.fullmatch(rf'(?:{verb})\s+(?:la\s+ventana\s+(?:de\s+)?)?(?:de\s+)?(.+)', normalized):
+                if auto_window._mentioned_apps(text):
+                    intent = {'intent': 'window_state', 'action': action, 'model_calls': 0}
+                    app_window_action = action
+                break
+        if intent is None:
+            if auto_window._mentioned_apps(text) and re.fullmatch(
+                    r'(?:cambia|cambiar|pasa|pasar|salta|saltar)(?:\s+de\s+ventana)?\s+a\s+(.+)', normalized):
+                focus_app = True
+            elif auto_window._mentioned_apps(text) and re.fullmatch(
+                    r'(?:trae|traer|pon|poner|enfoca|enfocar)\s+(.+?)\s+al\s+frente', normalized):
+                focus_app = True
+    if focus_app:
+        resolved_window = auto_window.resolve_window(text, conversation_id=conversation_id,
+                                                     last=auto_window.last_target(conversation_id))
+        if resolved_window.get('status') != 'FOUND':
+            return {'match': 'needs_input',
+                    'message': resolved_window.get('reason') or 'No encontré la aplicación que quieres enfocar.'}
+        window = resolved_window['window']
+        if 'axx.desktop.window.focus' not in getattr(commands, 'commands', {}):
+            return None
+        return {'match': 'exact', 'command_id': 'axx.desktop.window.focus',
+                'inputs': {'window_id': format(int(window['window_id']), 'x'), 'pid': int(window['pid'])},
+                'parameters': commands.commands['axx.desktop.window.focus'].get('parameters', {}),
+                'target_window': {'window_id': window.get('window_id'), 'pid': window.get('pid'),
+                                  'title': window.get('title'), 'process_name': window.get('process_name')}}
+    if not isinstance(intent, dict) or intent.get('intent') not in ('window_state', 'scroll', 'point_control'):
+        return None
+    resolved_window = auto_window.resolve_window(text, conversation_id=conversation_id,
+                                                 last=auto_window.last_target(conversation_id))
+    if resolved_window.get('status') == 'AMBIGUOUS':
+        return {'match': 'needs_input',
+                'message': 'Encontré varias ventanas posibles: ' + '; '.join(
+                    str(c.get('title') or c.get('app') or 'ventana') for c in (resolved_window.get('candidates') or [])[:4]) +
+                           '. ¿Cuál quieres usar?'}
+    if resolved_window.get('status') != 'FOUND':
+        return {'match': 'needs_input',
+                'message': resolved_window.get('reason') or 'No encontré una ventana autorizada para esa acción.'}
+    window = resolved_window.get('window') or {}
+    try:
+        observed = _observed_window(window, controls=intent['intent'] == 'point_control')
+    except Exception:
+        observed = None
+    if not observed:
+        return {'match': 'needs_input', 'message': 'No pude observar la ventana relevante en este momento.'}
+    if app_window_action is not None:
+        obs = observed.get('observation') or {}
+        if 'axx.desktop.window.state' not in getattr(commands, 'commands', {}):
+            return None
+        return {'match': 'exact', 'command_id': 'axx.desktop.window.state',
+                'inputs': {'window_id': int(obs['window_id']), 'pid': int(obs['pid']),
+                           'observation_id': str(obs['observation_id']), 'action': app_window_action},
+                'parameters': commands.commands['axx.desktop.window.state'].get('parameters', {}),
+                'target_window': {'window_id': window.get('window_id'), 'pid': window.get('pid'),
+                                  'title': window.get('title'), 'process_name': window.get('process_name')}}
+    fast = resolve_fast_path(text, source, observed_window=observed,
+                             followup_state=getattr(commands, 'followup_state', None),
+                             workspace_root=str(getattr(getattr(commands, 'executor', None), 'workspace_root', '')),
+                             procedure_library=getattr(commands, 'procedures', None),
+                             learning=getattr(commands, 'learning', None), project_id='')
+    if isinstance(fast, dict) and fast.get('match') == 'exact' and fast.get('command_id') in getattr(commands, 'commands', {}):
+        fast['target_window'] = {'window_id': window.get('window_id'), 'pid': window.get('pid'),
+                                 'title': window.get('title'), 'process_name': window.get('process_name')}
+        fast['parameters'] = commands.commands[fast['command_id']].get('parameters', {})
+        return fast
+    if isinstance(fast, dict) and fast.get('match') in ('ambiguous', 'needs_input', 'not_found',
+                                                       'unauthorized', 'needs_observation', 'unsupported'):
+        return {'match': 'needs_input',
+                'message': fast.get('message') or 'Necesito un poco más de detalle para esa acción.'}
+    return None
+
+
 def resolve_local(commands: Any, text: str, source: str, conversation_id: str) -> dict[str, Any] | None:
     if commands is None or not text or len(text) > 500:
         return None
     follow = resolve_followup(commands, text, conversation_id)
     if follow is not None:
         return follow
+    fast_natural = _fast_natural_command(commands, text, source, conversation_id)
+    if fast_natural is not None:
+        return fast_natural
     try:
         resolved = commands.resolve(text, source, None, '')
     except Exception:
         return None
     if not isinstance(resolved, dict) or resolved.get('match') != 'exact':
-        return resolved if isinstance(resolved, dict) and resolved.get('match') in ('needs_input',) and False else None
+        return None
     command_id = resolved.get('command_id')
     if not isinstance(command_id, str) or command_id not in commands.commands:
         return None
@@ -156,6 +273,44 @@ def resolve_local(commands: Any, text: str, source: str, conversation_id: str) -
         return None
     if commands.commands[command_id].get('execution_enabled') is not True:
         return None
+    # For app-targeted window close, resolve the target automatically and
+    # avoid arbitrary choice when several windows are equivalent.
+    if command_id == 'axx.desktop.window.close':
+        from backend.workspaces import auto_window
+        picked = auto_window.resolve_window(text, conversation_id=conversation_id,
+                                           last=auto_window.last_target(conversation_id))
+        if picked.get('status') == 'AMBIGUOUS':
+            return {'match': 'needs_input',
+                    'message': 'Encontré varias ventanas equivalentes: ' + '; '.join(
+                        str(c.get('title') or c.get('app') or 'ventana') for c in (picked.get('candidates') or [])[:4]) +
+                               '. ¿Cuál quieres cerrar?'}
+        if picked.get('status') == 'FOUND':
+            window = picked['window']
+            from backend.actions import windows_automation as uia
+            try:
+                birth = uia.process_started(int(window['pid']))
+                resolved = {**resolved, 'inputs': {
+                    'window_id': int(window['window_id']), 'pid': int(window['pid']),
+                    'expected_process_started': birth, 'expected_title': str(window.get('title') or '')}}
+            except Exception:
+                pass
+    if not resolved.get('target_window'):
+        inputs = resolved.get('inputs') if isinstance(resolved.get('inputs'), dict) else {}
+        window_ref, pid = inputs.get('window_id'), inputs.get('pid')
+        if isinstance(window_ref, str):
+            try:
+                window_ref = int(window_ref, 16)
+            except ValueError:
+                window_ref = None
+        if isinstance(window_ref, int) and isinstance(pid, int):
+            try:
+                identity = auto_window.current_identity(window_ref, pid)
+            except Exception:
+                identity = None
+            if identity:
+                resolved = {**resolved, 'target_window': identity}
+    if resolved.get('target_window'):
+        auto_window.remember_target(resolved['target_window'], conversation_id=conversation_id)
     return resolved
 
 
@@ -222,7 +377,23 @@ def execute_local_command(commands: Any, runtime: Any, *, conversation_id: str, 
     status = permissions.status(conversation_id, computer_use=getattr(runtime, 'computer_use', None),
                                 sentinel=getattr(runtime, 'sentinel', None),
                                 connect_id=chat.get('connect_id'))
-    allowed, reason = permissions.authorize_command(conversation_id, command_id, inputs, risk=command.get('risk'))
+    target_identity = resolved.get('target_window')
+    if target_identity is None:
+        window = inputs.get('window_id') if isinstance(inputs, dict) else None
+        pid = inputs.get('pid') if isinstance(inputs, dict) else None
+        if isinstance(window, str):
+            try:
+                window = int(window, 16)
+            except ValueError:
+                window = None
+        if isinstance(window, int) and isinstance(pid, int):
+            try:
+                from backend.workspaces import auto_window
+                target_identity = auto_window.current_identity(window, pid)
+            except Exception:
+                target_identity = None
+    allowed, reason = permissions.authorize_command(conversation_id, command_id, inputs,
+                                                    risk=command.get('risk'), target_identity=target_identity)
     if not allowed:
         permissions.set_pending(conversation_id, {
             'kind': 'command', 'command_id': command_id, 'inputs': inputs,

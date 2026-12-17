@@ -1,6 +1,5 @@
-/* PROJECT SIMPLICITY — one place to connect, choose intelligence level, choose
-   assistance level and accept a grouped scope. It builds on AXX's existing
-   providers, AgentRegistry, Guardian/Computer Use/Sentinel and Model Router. */
+/* PROJECT SIMPLICITY 2.0 — one intelligence profile, one grouped assistance
+   authorization and AUTO WINDOW Live Context + universal Computer Use. */
 (function (Axx) {
   'use strict';
   if (!Axx) return;
@@ -9,8 +8,13 @@
   const esc = value => String(value == null ? '' : value)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const splitList = value => String(value || '').split(/[,\n]/).map(s => s.trim()).filter(Boolean);
+  const friendlyApp = value => {
+    const raw = String(value || '').replace(/\.exe$/i, '').replace(/[_-]+/g, ' ').trim();
+    return raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : '';
+  };
 
-  // Natural summary for tool receipts: technical details stay in the command card.
+  // Natural summary for tool receipts: details stay in the command card.
   Axx.naturalToolReceipt = receipt => {
     if (!receipt || typeof receipt !== 'object') return 'No recibí un recibo de la herramienta.';
     const error = receipt.error && typeof receipt.error === 'object' ? receipt.error : {};
@@ -39,36 +43,34 @@
       return 'La acción se entregó, pero no se confirmó el efecto final. Revísala antes de repetir.';
     return 'Resultado recibido. Revisa los detalles en Comandos.';
   };
-  const wait = () => {
-    if (!Axx.backendRequest || !$('view-ai') || !Axx.companion) return setTimeout(wait, 80);
-    init();
-  };
 
   const MODE_COPY = {
     conversation: {
-      label: 'Conversación',
-      short: 'Conversa y genera contenido',
-      detail: 'Permite funciones conversacionales y generación de contenido. No concede control del escritorio.',
-      can: ['Conversar, resumir y redactar', 'Generar contenido y analizar texto', 'Consultar comandos de lectura'],
+      label: 'Conversación', short: 'Conversa y genera contenido',
+      detail: 'Funciones conversacionales y generación de contenido. No concede control del escritorio.',
+      can: ['Conversar, resumir, redactar y generar contenido', 'Analizar texto y usar comandos de lectura'],
       cannot: 'No observa ni controla aplicaciones.',
     },
     assistant: {
-      label: 'Asistente activo',
-      short: 'Observa y actúa con permiso',
-      detail: 'Permite las capacidades rutinarias autorizadas dentro del alcance que aceptes.',
-      can: ['Observar aplicaciones e identificar ventanas', 'Abrir y cerrar aplicaciones normalmente y cambiar ventanas',
-        'Usar mouse, teclado y multimedia dentro del alcance', 'Buscar y organizar recursos autorizados',
-        'Usar Magic Pen y herramientas compatibles'],
+      label: 'Asistente activo', short: 'Live Context + Computer Use',
+      detail: 'AXX observa la aplicación relevante y ejecuta órdenes rutinarias dentro del alcance aceptado.',
+      can: ['Live Context con selección automática de ventana (Auto Window)', 'Observar aplicaciones, leer controles UIA y preparar contexto',
+        'Abrir y cerrar aplicaciones normalmente, cambiar de ventana y usar mouse/teclado dentro del alcance',
+        'Ajustar volumen y multimedia, buscar archivos y usar herramientas compatibles', 'Usar Magic Pen y modelos textuales o multimodales autorizados'],
       cannot: 'No delega en Acts ni ejecuta rutinas en segundo plano.',
     },
     autonomous: {
-      label: 'Autónomo',
-      short: 'Acts, Spaces y trabajo continuo',
-      detail: 'Incluye lo anterior y permite trabajo delegado y persistente según el alcance autorizado.',
-      can: ['Todo lo incluido en Asistente activo', 'Delegar en Acts y equipos', 'Usar Spaces, handoffs y misiones prolongadas',
-        'Rutinas, automatizaciones, trabajo en segundo plano y recuperación'],
+      label: 'Autónomo', short: 'Acts, Spaces y trabajo continuo',
+      detail: 'Incluye Asistente activo y permite trabajo delegado y persistente según el alcance.',
+      can: ['Todo lo incluido en Asistente activo', 'Delegar en Acts y equipos', 'Usar Spaces, handoffs, misiones prolongadas, rutinas y recuperación',
+        'Trabajo en segundo plano coordinado con ventanas autorizadas'],
       cannot: 'Las operaciones sensibles, destructivas, financieras o externas siguen requiriendo confirmación.',
     },
+  };
+
+  const wait = () => {
+    if (!Axx.backendRequest || !$('view-ai')) return setTimeout(wait, 80);
+    init();
   };
 
   function init() {
@@ -80,7 +82,15 @@
     }
     const view = $('view-ai');
     const desc = view.querySelector(':scope > .panel-description');
-    if (desc) desc.textContent = 'Conecta una vez, elige cómo quieres que AXX piense y te ayude. Las conexiones y modelos técnicos siguen disponibles en Avanzado.';
+    if (desc) desc.textContent = 'Conecta una vez, elige cómo quieres que AXX piense y te ayude. Live Context y Computer Use comparten una sola autorización con selección automática de aplicaciones.';
+    if (Array.isArray(Axx.FEATURES)) {
+      const feature = Axx.FEATURES.find(item => item && item.id === 'ai');
+      if (feature) {
+        feature.title = 'Inteligencia y asistencia';
+        feature.description = 'Proveedor, nivel de inteligencia, Live Context, Computer Use y ranking por tarea.';
+        feature.availability = 'CONFIGURACIÓN ÚNICA · AUTO WINDOW';
+      }
+    }
 
     const hub = document.createElement('section');
     hub.id = 'simplicity-hub';
@@ -88,62 +98,104 @@
     hub.innerHTML = `
       <section class="sp-glass sp-hero">
         <div>
-          <p class="sp-eyebrow">Una sola configuración · todos los módulos</p>
+          <p class="sp-eyebrow">Una inteligencia · una autorización · todos los módulos</p>
           <h3 class="sp-title">Inteligencia y asistencia</h3>
-          <p class="sp-sub">La misma conexión y el mismo criterio se aplican al chat, ATLAS, SYNDICATE, los doce Acts, Magic Pen, Computer Use, Spaces, Code Studio, Nexus, Dive y rutinas. No necesitas configurar cada especialista por separado.</p>
+          <p class="sp-sub">Una sola conexión alimenta el chat, ATLAS, los doce Acts, Magic Pen, Live Context, Computer Use, Spaces, Code Studio, Nexus, Dive y rutinas. AXX elige la aplicación relevante automáticamente y combina observación, herramientas y ejecución sin configuraciones repetitivas.</p>
         </div>
         <div id="sp-status-grid" class="sp-status-grid" aria-live="polite">
           <div class="sp-status"><small>Inteligencia</small><strong class="sp-skeleton">&nbsp;</strong></div>
           <div class="sp-status"><small>Asistencia</small><strong class="sp-skeleton">&nbsp;</strong></div>
+          <div class="sp-status"><small>Observando</small><strong class="sp-skeleton">&nbsp;</strong></div>
           <div class="sp-status"><small>Acts preparados</small><strong class="sp-skeleton">&nbsp;</strong></div>
         </div>
         <div id="sp-alert"></div>
       </section>
       <section class="sp-glass sp-steps">
-        <div class="sp-step" id="sp-step-provider">
-          <div class="sp-step-head"><span class="sp-step-num">1</span><div><h4>Proveedor principal</h4><p>Una conexión autorizada alimenta todos los módulos.</p></div></div>
-          <div id="sp-provider-body"></div>
-        </div>
-        <div class="sp-step" id="sp-step-intelligence">
-          <div class="sp-step-head"><span class="sp-step-num">2</span><div><h4>Nivel de inteligencia</h4><p>Elige rendimiento; AXX selecciona modelos compatibles dentro de lo autorizado.</p></div></div>
-          <div id="sp-intelligence-body"></div>
-        </div>
-        <div class="sp-step" id="sp-step-assistance">
-          <div class="sp-step-head"><span class="sp-step-num">3</span><div><h4>Nivel de asistencia</h4><p>Una decisión clara sustituye permisos repetidos por subsistema.</p></div></div>
-          <div id="sp-assistance-body"></div>
-        </div>
-        <div class="sp-step" id="sp-step-consent">
-          <div class="sp-step-head"><span class="sp-step-num">4</span><div><h4>Alcance y autorización</h4><p>Revisa qué puede hacer, con qué recursos, qué se envía y cómo detenerlo.</p></div></div>
-          <div id="sp-consent-body"></div>
-        </div>
+        <p class="sp-section-label">A · Inteligencia</p>
+        <div id="sp-intelligence-body"></div>
+        <p class="sp-section-label" style="margin-top:4px">B · Asistencia</p>
+        <div id="sp-assistance-body"></div>
+        <div id="sp-consent-body"></div>
         <div id="sp-active"></div>
         <p id="sp-feedback" class="sp-feedback" role="status" aria-live="polite"></p>
       </section>
       <details class="sp-glass sp-ranking" id="sp-ranking">
         <summary><strong>Ranking de modelos por tarea</strong><small id="sp-ranking-summary">Conexión · disponibilidad · capacidades · rendimiento · calidad · coste</small></summary>
         <div class="sp-ranking-body" id="sp-ranking-body">
-          <p class="sp-note">Abre esta sección para cargar las recomendaciones por tarea con evidencia medida y declarada separadas. No ejecuta inferencias.</p>
+          <p class="sp-note">Abre esta sección para cargar recomendaciones por tarea con evidencia medida y declarada separadas. No ejecuta inferencias.</p>
         </div>
       </details>`;
     view.prepend(hub);
 
-    // Preserve the existing technical connection UI, collapsed under Avanzado.
     const advanced = document.createElement('details');
     advanced.className = 'sp-glass sp-advanced-panel';
     advanced.id = 'sp-advanced';
     advanced.innerHTML = '<summary>Avanzado · conexiones guardadas, catálogos y permisos técnicos</summary><div class="sp-advanced-body"></div>';
     const advBody = advanced.querySelector('.sp-advanced-body');
-    const legacy = [...view.children].filter(node => node !== hub && node !== advanced && node !== desc);
-    legacy.forEach(node => advBody.append(node));
+    [...view.children].filter(node => node !== hub && node !== advanced && node !== desc).forEach(node => advBody.append(node));
     view.append(advanced);
 
     const state = {
-      overview: null, ranking: null, rankingLoading: false, busy: false,
-      preference: 'balanced', selectedMode: 'conversation', selectedProvider: '',
-      selectedModel: '', allowed: [], budgetMode: 'authorized', duration: 120,
-      applications: '', destination: '', loaded: false,
+      overview: null, ranking: null, rankingLoading: false, busy: false, backendPending: true,
+      preference: 'balanced', selectedMode: 'assistant', live: true, computer: true, autoWindow: true,
+      allApps: true, applications: '', excludedApps: '', duration: 120, destination: '', queryText: '',
+      primaryProvider: '', formSynced: false, chatSynced: false, error: '',
     };
+    // phase7-ui may build its technical panels lazily; keep every legacy node
+    // inside the collapsed Avanzado section so the primary hub stays clean.
+    function absorbLegacy() {
+      const view = $('view-ai'); const advanced = $('sp-advanced'); if (!view || !advanced) return;
+      const body = advanced.querySelector('.sp-advanced-body'); if (!body) return;
+      [...view.children].forEach(node => {
+        if (node === hub || node === advanced) return;
+        if (node.matches('.panel-description') && node === desc) return;
+        if (node.closest('#simplicity-hub')) return;
+        body.append(node);
+      });
+    }
+    function installShortcuts() {
+      const icon = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l2.2 5.3L20 10l-5.8 1.7L12 17l-2.2-5.3L4 10l5.8-1.7L12 3Z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16Z"/></svg>';
+      const chatActions = document.querySelector('.chat20-head-actions') || document.querySelector('#chat-form');
+      if (chatActions && !$('sp-hub-launch')) {
+        const shortcut = document.createElement('button');
+        shortcut.type = 'button'; shortcut.id = 'sp-hub-launch'; shortcut.className = 'sp-hub-shortcut';
+        shortcut.innerHTML = icon + '<span>Inteligencia y asistencia</span>';
+        shortcut.setAttribute('aria-label', 'Abrir Inteligencia y asistencia');
+        shortcut.onclick = openHub;
+        if (chatActions.id === 'chat-form') chatActions.before(shortcut); else chatActions.prepend(shortcut);
+      }
+      if ($('view-settings') && !$('sp-settings-open')) {
+        const settingsShortcut = document.createElement('button');
+        settingsShortcut.type = 'button'; settingsShortcut.id = 'sp-settings-open'; settingsShortcut.className = 'wide-button';
+        settingsShortcut.textContent = 'Inteligencia y asistencia · Live Context y Computer Use';
+        settingsShortcut.onclick = openHub;
+        $('view-settings').prepend(settingsShortcut);
+      }
+    }
+    function syncChatConnection(providerName, model) {
+      try {
+        const companion = Axx.companion; const prefs = companion?.data?.prefs;
+        if (!companion || !prefs || !providerName) return;
+        const targetModel = model || prefs.model || '';
+        if (prefs.provider === 'bridge' && prefs.selection_mode === 'manual'
+            && prefs.apiConnection === providerName && prefs.model === targetModel) return;
+        Object.assign(prefs, { provider: 'bridge', selection_mode: 'manual',
+          apiConnection: providerName, model: targetModel });
+        try { companion.syncPreferences?.(); } catch (_) {}
+        try { companion.save?.(); } catch (_) {}
+        try { Axx.synthesize?.(); } catch (_) {}
+      } catch (_) {}
+    }
+    function syncChatFromOverview() {
+      if (state.chatSynced) return;
+      const p = profileData(); const eff = p.effective_primary || {};
+      if (p.connected && eff.provider_name) {
+        state.chatSynced = true;
+        syncChatConnection(eff.provider_name, eff.model || '');
+      }
+    }
     let feedbackTimer = null;
+    let pollTimer = null;
 
     function setFeedback(text, kind = '') {
       const el = $('sp-feedback'); if (!el) return;
@@ -167,38 +219,75 @@
       }
       return cid;
     }
-
-    function profileData() { return state.overview?.profile || {}; }
-    function permissions() { return state.overview?.permissions || { mode: 'conversation', mode_label: 'Conversación', active: false }; }
+    const profileData = () => state.overview?.profile || {};
+    const permissions = () => state.overview?.permissions || { mode: 'conversation', mode_label: 'Conversación', active: false };
     function connections() {
       const all = (profileData().connections || []).filter(c => c && c.name);
       const clear = all.filter(c => !(c.kind === 'freellmapi' && /^(Candidate |Axx anonymous )/i.test(c.name)));
       return clear.length ? clear : all;
     }
-    function readyConnections() { return connections().filter(c => c.ready); }
+    const readyConnections = () => connections().filter(c => c.ready);
+    const eligibleDestinations = () => readyConnections().filter(c => c.source_context_eligible && c.allow_sensitive);
 
-    function syncFromOverview() {
+    function syncFormFromOverview() {
       const p = profileData();
       state.preference = p.preference || 'balanced';
-      state.selectedProvider = p.primary_provider || '';
-      state.selectedModel = p.primary_model || '';
+      state.primaryProvider = p.primary_provider || '';
       state.allowed = Array.isArray(p.allowed_providers) ? [...p.allowed_providers] : [];
       state.budgetMode = p.budget_mode || 'authorized';
       const perms = permissions();
-      if (perms.mode && MODE_COPY[perms.mode]) state.selectedMode = perms.mode;
-      if (!state.destination) {
-        const eff = p.effective_primary || {};
-        state.destination = eff.provider_name ? eff.provider_name + '|' + (eff.model || '') : '';
+      if (perms.active && perms.mode && MODE_COPY[perms.mode]) state.selectedMode = perms.mode;
+      if (perms.active) {
+        const scope = perms.scope || {};
+        state.live = scope.live_context !== false;
+        state.computer = scope.computer_use !== false;
+        state.allApps = scope.all_apps !== false;
+        state.applications = (scope.applications || []).join(', ');
+        state.excludedApps = (scope.excluded_apps || []).join(', ');
       }
-      state.loaded = true;
+      const eligible = eligibleDestinations();
+      const preferred = eligible.find(c => c.name === (p.effective_primary?.provider_name || '')) || eligible[0];
+      if (!state.destination || !eligible.some(c => c.name + '|' + c.model === state.destination)) {
+        if (preferred) state.destination = preferred.name + '|' + preferred.model;
+      }
+      state.formSynced = true;
+    }
+    function destinationOptions() {
+      const eligible = eligibleDestinations();
+      if (!eligible.length) return '<option value="">Sin destino autorizado para observaciones (solo local)</option>';
+      return eligible.map(c => {
+        const value = c.name + '|' + (c.model || '');
+        return `<option value="${esc(value)}"${state.destination === value ? ' selected' : ''}>${esc(c.name)} · ${esc(c.model || 'modelo')} · selección automática de modelo</option>`;
+      }).join('');
+    }
+    function destinationData() {
+      if (!state.destination) return null;
+      const [provider_name, model] = state.destination.split('|');
+      return provider_name ? { provider_name, model: model || '', allow_sensitive: false } : null;
     }
 
-    async function refreshOverview(updateState = true) {
+    async function refreshOverview({ syncForm = false, quiet = false } = {}) {
       const cid = activeConversation();
-      const overview = await api('GET', '/axx-api/intelligence/overview' + (cid ? '?conversation_id=' + encodeURIComponent(cid) : ''));
-      state.overview = overview;
-      if (updateState) syncFromOverview();
-      render();
+      try {
+        const overview = await api('GET', '/axx-api/intelligence/overview' + (cid ? '?conversation_id=' + encodeURIComponent(cid) : ''));
+        state.overview = overview;
+        state.backendPending = false;
+        if (syncForm || !state.formSynced) syncFormFromOverview();
+        syncChatFromOverview();
+        installShortcuts();
+        render();
+        try { window.dispatchEvent(new CustomEvent('axx-permission-update', { detail: permissions() })); } catch (_) {}
+        return true;
+      } catch (error) {
+        const message = String(error?.message || error || '');
+        if (/backend is starting|starting/i.test(message) || !state.overview) {
+          state.backendPending = true;
+          renderStatus();
+          return false;
+        }
+        if (!quiet) state.error = message;
+        return false;
+      }
     }
 
     async function saveProfile(patch, successText) {
@@ -206,203 +295,192 @@
       state.busy = true;
       try {
         const result = await api('POST', '/axx-api/intelligence/profile', patch);
-        if (state.overview) {
-          state.overview.profile = result;
-          const eff = result.effective_primary || {};
-          const connection = connections().find(c => c.name === result.primary_provider);
-          state.primaryModel = result.primary_model || connection?.model || '';
-          state.destination = eff.provider_name ? eff.provider_name + '|' + (eff.model || '') : '';
-          await refreshOverview(false);
-          syncFromSelection();
-          render();
-        }
+        if (state.overview) state.overview.profile = result;
+        state.chatSynced = false;
+        await refreshOverview({ syncForm: true });
         if (successText) setFeedback(successText, 'ok');
       } catch (error) {
         setFeedback(error?.message || String(error), 'bad');
       } finally { state.busy = false; }
     }
-    function syncFromSelection() {
-      const p = profileData();
-      state.preference = p.preference || state.preference;
-      state.selectedProvider = p.primary_provider || state.selectedProvider;
-      state.selectedModel = p.primary_model || state.selectedModel;
-      state.allowed = Array.isArray(p.allowed_providers) ? [...p.allowed_providers] : state.allowed;
-      state.budgetMode = p.budget_mode || state.budgetMode;
-    }
-
-    function destinationOptions() {
-      const p = profileData();
-      const options = ['<option value="">Solo en este equipo (sin enviar observaciones al modelo)</option>'];
-      for (const c of readyConnections()) {
-        const value = c.name + '|' + (c.model || '');
-        const label = c.name + ' · ' + (c.model || 'modelo') + (c.kind ? ' (' + c.kind + ')' : '');
-        const selected = state.destination === value || (!state.destination && p.effective_primary?.provider_name === c.name) ? ' selected' : '';
-        options.push('<option value="' + esc(value) + '"' + selected + '>' + esc(label) + '</option>');
-      }
-      if (state.destination && !options.some(html => html.includes('value="' + esc(state.destination) + '"'))) {
-        const [name, model] = state.destination.split('|');
-        options.push('<option value="' + esc(state.destination) + '" selected>' + esc(name + ' · ' + (model || '')) + '</option>');
-      }
-      return options.join('');
-    }
-    function destinationData() {
-      if (!state.destination) return null;
-      const [provider_name, model] = state.destination.split('|');
-      if (!provider_name) return null;
-      return { provider_name, model: model || '', allow_sensitive: false };
-    }
 
     function renderStatus() {
-      const o = state.overview; if (!o) return;
-      const p = profileData(); const eff = p.effective_primary || {};
+      const grid = $('sp-status-grid'); if (!grid) return;
+      if (!state.overview) {
+        grid.innerHTML = `
+          <div class="sp-status" data-state="warn"><small>Inteligencia</small><strong>Iniciando AXX…</strong></div>
+          <div class="sp-status"><small>Asistencia</small><strong>Esperando backend</strong></div>
+          <div class="sp-status"><small>Observando</small><strong>—</strong></div>
+          <div class="sp-status"><small>Acts preparados</small><strong>—</strong></div>`;
+        $('sp-alert').innerHTML = '';
+        return;
+      }
+      const o = state.overview; const p = profileData(); const eff = p.effective_primary || {};
       const perms = permissions();
-      const grid = $('sp-status-grid');
       const intelligenceText = o.connected ? `${eff.provider_name || 'Principal'} · ${eff.model || ''}` : 'Sin proveedor listo';
-      const assistanceText = perms.active ? `${perms.mode_label || 'Asistente'} · activo` : (perms.mode_label || 'Conversación');
+      const live = perms.live_context || {};
+      const target = live.target || perms.target || {};
+      const appName = friendlyApp(target.application || target.process_name || '');
+      const observingText = perms.active && live.enabled
+        ? (perms.paused ? 'En pausa' : (appName ? appName + (target.title && appName.toLowerCase() !== String(target.title).toLowerCase() ? ' · ' + String(target.title).slice(0, 34) : '') : 'Selección automática'))
+        : 'Inactivo';
+      const assistanceText = perms.active ? `${perms.mode_label || 'Asistente'}${perms.paused ? ' · en pausa' : ' · activo'}` : (perms.mode_label || 'Conversación');
       const acts = o.acts || { enabled: 0, total: 0 };
       grid.innerHTML = `
         <div class="sp-status" data-state="${o.connected ? 'ok' : 'bad'}"><small>Inteligencia</small><strong>${esc(intelligenceText)}</strong></div>
         <div class="sp-status" data-state="${perms.active ? 'ok' : 'warn'}"><small>Asistencia</small><strong>${esc(assistanceText)}</strong></div>
+        <div class="sp-status" data-state="${perms.active && live.enabled && !perms.paused ? 'ok' : ''}"><small>Observando</small><strong>${esc(observingText)}</strong></div>
         <div class="sp-status" data-state="${acts.total && acts.enabled === acts.total ? 'ok' : 'warn'}"><small>Acts preparados</small><strong>${esc((acts.enabled ?? 0) + '/' + (acts.total ?? 0))}</strong></div>`;
       const alert = $('sp-alert');
-      const diagnostics = (o.diagnostics || []).filter(d => d && d.code === 'NO_PROVIDER_AVAILABLE');
       if (!o.connected) {
-        const issues = diagnostics[0]?.connections || connections().filter(c => c.issue).slice(0, 3);
+        const issues = (o.diagnostics || []).filter(d => d && d.code === 'NO_PROVIDER_AVAILABLE')[0]?.connections
+          || connections().filter(c => c.issue).slice(0, 3);
         alert.innerHTML = `<div class="sp-alert"><div><strong>Falta una conexión lista</strong><span>${esc(issues.length ? issues.map(c => c.name + ': ' + (c.issue || 'pendiente')).join(' · ') : 'Conecta o reconecta un proveedor para activar la inteligencia y los doce Acts.')}</span></div><button type="button" class="sp-btn sp-primary" data-sp-action="open-providers">Reconectar proveedor</button></div>`;
       } else if (o.onboarding_needed) {
-        const step = perms.active ? 5 : 4;
-        alert.innerHTML = `<div class="sp-alert"><div><strong>Configuración rápida · paso ${step} de 5</strong><span>1 Proveedor ✓ · 2 Inteligencia ✓ · 3 Asistencia · 4 Aceptar alcance · 5 Empezar. Sigue los pasos de abajo; no perderás tus preferencias.</span></div><button type="button" class="sp-btn" data-sp-action="finish-onboarding">Omitir guía</button></div>`;
+        alert.innerHTML = `<div class="sp-alert"><div><strong>Nuevo: Inteligencia y asistencia</strong><span>Elige tu nivel de inteligencia y autoriza una sola vez Live Context + Computer Use. AXX selecciona las ventanas automáticamente; los ajustes técnicos siguen en Avanzado.</span></div><button type="button" class="sp-btn" data-sp-action="finish-onboarding">Entendido</button></div>`;
+      } else if (state.error) {
+        alert.innerHTML = `<div class="sp-alert"><div><strong>Estado temporal</strong><span>${esc(state.error)}</span></div><button type="button" class="sp-btn" data-sp-action="retry">Reintentar</button></div>`;
       } else { alert.innerHTML = ''; }
     }
 
-    function renderProvider() {
+    function renderIntelligence() {
+      if (!state.overview) { $('sp-intelligence-body').innerHTML = '<p class="sp-note">Cargando estado de inteligencia…</p>'; return; }
       const p = profileData();
       const conns = connections();
-      const current = conns.find(c => c.name === state.selectedProvider) || readyConnections()[0] || null;
+      const current = conns.find(c => c.name === state.primaryProvider) || readyConnections()[0] || null;
       const options = ['<option value="">Selecciona una conexión</option>', ...conns.map(c =>
-        `<option value="${esc(c.name)}"${c.name === state.selectedProvider ? ' selected' : ''}>${esc(c.name)} · ${esc(c.model || '')}${c.ready ? '' : ' · ' + esc(c.issue || 'pendiente')}</option>`)].join('');
-      const chips = conns.slice(0, 8).map(c => `<span class="sp-check" title="${esc(c.issue || (c.ready ? 'Lista' : 'Pendiente'))}"><span class="${c.ready ? '' : 'sp-issue'}" aria-hidden="true">${c.ready ? '●' : '○'}</span>${esc(c.name)}</span>`).join('');
-      const body = $('sp-provider-body');
-      body.innerHTML = `
+        `<option value="${esc(c.name)}"${c.name === state.primaryProvider ? ' selected' : ''}>${esc(c.name)} · ${esc(c.model || '')}${c.ready ? '' : ' · ' + esc(c.issue || 'pendiente')}</option>`)].join('');
+      const ready = readyConnections();
+      const allowedChecked = state.allowed.length ? new Set(state.allowed) : new Set(ready.map(c => c.name));
+      const labels = [{ id: 'fast', label: 'Rápido', desc: 'Respuesta rápida y rutas locales o ligeras.' },
+        { id: 'balanced', label: 'Equilibrado', desc: 'Equilibra calidad, velocidad y especialidad.' },
+        { id: 'max', label: 'Máxima inteligencia', desc: 'Prioriza los modelos más capaces disponibles.' }];
+      const manualActive = state.preference === 'manual';
+      $('sp-intelligence-body').innerHTML = `
         <div class="sp-field-row">
-          <label class="sp-field"><span>Conexión principal</span><select id="sp-primary-provider">${options}</select></label>
-          <div class="sp-field"><span>Estado</span>
+          <label class="sp-field"><span>Proveedor principal</span><select id="sp-primary-provider">${options}</select></label>
+          <div class="sp-field"><span>Estado de la conexión</span>
             <div class="sp-actions">
-              <span class="sp-badge" data-kind="${current?.ready ? 'measured' : 'declared'}">${esc(current ? (current.ready ? 'Lista para usar' : (current.issue || 'Requiere configuración')) : 'Sin conexión')}</span>
+              <span class="sp-badge" data-kind="${current?.ready ? 'measured' : 'declared'}">${esc(current ? (current.ready ? 'Lista · ' + (current.model || '') : (current.issue || 'Requiere configuración')) : 'Sin conexión')}</span>
               <button type="button" class="sp-btn" data-sp-action="open-providers">Configurar / reconectar</button>
             </div>
           </div>
         </div>
-        <div class="sp-checks" aria-label="Conexiones detectadas">${chips || '<span class="sp-note">Aún no hay conexiones guardadas. Usa «Configurar / reconectar» para añadir Ollama Cloud u otro proveedor.</span>'}</div>
-        <p class="sp-note">Los secretos siguen en Secure Vault (DPAPI). Una conexión habilitada se reutiliza en todos los módulos; no se copian claves ni se activa facturación automáticamente. AX Connect conserva su reserva del 30 %.</p>`;
-    }
-
-    function renderIntelligence() {
-      const p = profileData();
-      const labels = p.preferences || [
-        { id: 'fast', label: 'Rápido' }, { id: 'balanced', label: 'Equilibrado' },
-        { id: 'max', label: 'Máxima inteligencia' }, { id: 'manual', label: 'Manual' }];
-      const descriptions = {
-        fast: 'Prioriza respuesta rápida y rutas locales o ligeras.',
-        balanced: 'Equilibra calidad, velocidad y especialidad por tarea.',
-        max: 'Prioriza los modelos más capaces disponibles en tus conexiones autorizadas.',
-        manual: 'Conservas la selección exacta por Act en Avanzado.',
-      };
-      const ready = readyConnections();
-      const allowedChecked = state.allowed.length ? new Set(state.allowed) : new Set(ready.map(c => c.name));
-      const allowedHtml = ready.map(c => `<label class="sp-check"><input type="checkbox" data-sp-allowed value="${esc(c.name)}"${allowedChecked.has(c.name) ? ' checked' : ''}><span>${esc(c.name)} · ${esc(c.model || '')}</span></label>`).join('')
-        || '<span class="sp-note">Conecta un proveedor para elegir alternativas autorizadas.</span>';
-      $('sp-intelligence-body').innerHTML = `
         <div class="sp-segment" role="radiogroup" aria-label="Nivel de inteligencia">
-          ${labels.map(item => `<button type="button" class="sp-choice" role="radio" aria-checked="${state.preference === item.id}" data-preference="${esc(item.id)}"><strong>${esc(item.label)}</strong><small>${esc(descriptions[item.id] || '')}</small></button>`).join('')}
+          ${labels.map(item => `<button type="button" class="sp-choice" role="radio" aria-checked="${state.preference === item.id}" data-preference="${item.id}"><strong>${esc(item.label)}</strong><small>${esc(item.desc)}</small></button>`).join('')}
         </div>
-        <div class="sp-field-row">
-          <div class="sp-field"><span>Proveedores alternativos permitidos para fallback</span><div class="sp-checks">${allowedHtml}</div></div>
-          <label class="sp-field"><span>Presupuesto autorizado</span>
-            <select id="sp-budget">
-              <option value="free_only"${state.budgetMode === 'free_only' ? ' selected' : ''}>Solo rutas gratuitas o locales</option>
-              <option value="authorized"${state.budgetMode === 'authorized' ? ' selected' : ''}>También conexiones con cuota ya autorizadas</option>
-            </select>
-          </label>
-        </div>
-        <p class="sp-note">Si una conexión o modelo falla, AXX probará solo alternativas habilitadas y ya autorizadas, con diagnóstico específico (credencial, cuota, cooldown, capacidad, privacidad o presupuesto). Nunca compra créditos ni activa facturación.</p>`;
+        ${manualActive ? '<p class="sp-note">Modo manual activo: los Acts conservan su selección individual en Avanzado.</p>' : ''}
+        <details class="sp-advanced-panel" ${manualActive ? 'open' : ''}><summary>Opciones avanzadas de inteligencia · manual, alternativas y presupuesto</summary><div class="sp-advanced-body">
+          <div class="sp-actions">
+            <button type="button" class="sp-btn" data-preference="manual" aria-pressed="${manualActive}">Usar selección manual por Act</button>
+            <span class="sp-note">Solo necesario si quieres fijar modelos distintos por especialista.</span>
+          </div>
+          <div class="sp-field-row">
+            <div class="sp-field"><span>Proveedores alternativos permitidos para fallback</span><div class="sp-checks">${ready.map(c => `<label class="sp-check"><input type="checkbox" data-sp-allowed value="${esc(c.name)}"${allowedChecked.has(c.name) ? ' checked' : ''}><span>${esc(c.name)} · ${esc(c.model || '')}</span></label>`).join('') || '<span class="sp-note">Conecta un proveedor para elegir alternativas.</span>'}</div></div>
+            <label class="sp-field"><span>Presupuesto autorizado</span><select id="sp-budget"><option value="free_only"${state.budgetMode === 'free_only' ? ' selected' : ''}>Solo rutas gratuitas o locales</option><option value="authorized"${state.budgetMode === 'authorized' ? ' selected' : ''}>También conexiones con cuota ya autorizadas</option></select></label>
+          </div>
+          <p class="sp-note">Si una conexión o modelo falla, AXX probará solo alternativas habilitadas y ya autorizadas, con diagnóstico específico. Nunca compra créditos ni activa facturación; AX Connect conserva su reserva del 30 %.</p>
+        </div></details>`;
     }
 
     function renderAssistance() {
+      if (!state.overview) { $('sp-assistance-body').innerHTML = ''; return; }
+      const mode = state.selectedMode;
+      const conversation = mode === 'conversation';
       $('sp-assistance-body').innerHTML = `
         <div class="sp-segment" style="grid-template-columns:repeat(3,minmax(0,1fr))" role="radiogroup" aria-label="Nivel de asistencia">
-          ${Object.entries(MODE_COPY).map(([id, item]) => `<button type="button" class="sp-choice" role="radio" aria-checked="${state.selectedMode === id}" data-mode="${id}"><strong>${esc(item.label)}</strong><small>${esc(item.detail)}</small></button>`).join('')}
+          ${Object.entries(MODE_COPY).map(([id, item]) => `<button type="button" class="sp-choice" role="radio" aria-checked="${mode === id}" data-mode="${id}"><strong>${esc(item.label)}</strong><small>${esc(item.short)}</small></button>`).join('')}
+        </div>
+        <div class="sp-toggle-grid${conversation ? ' sp-muted' : ''}" aria-label="Capacidades de asistencia">
+          <label class="sp-toggle"><input id="sp-live" type="checkbox"${state.live && !conversation ? ' checked' : ''}${conversation ? ' disabled' : ''}><strong>Live Context · Auto Window</strong><small>AXX identifica automáticamente la aplicación y ventana relevante, lee UIA/OCR y envía solo el contexto necesario. Sin seleccionar ventanas a mano.</small></label>
+          <label class="sp-toggle"><input id="sp-computer" type="checkbox"${state.computer && !conversation ? ' checked' : ''}${conversation ? ' disabled' : ''}><strong>Computer Use universal</strong><small>AXX abre, cierra, escribe y ejecuta herramientas en las aplicaciones autorizadas con cualquier modelo compatible conectado, no solo ChatGPT.</small></label>
         </div>`;
     }
 
     function consentSummaryHtml() {
       const mode = MODE_COPY[state.selectedMode] || MODE_COPY.conversation;
       const perms = permissions();
-      const destination = destinationData();
-      const apps = state.applications.split(/[,\n]/).map(s => s.trim()).filter(Boolean);
+      const dest = destinationData();
+      const apps = splitList(state.applications);
+      const excluded = splitList(state.excludedApps);
       const minutes = Number(state.duration) || 120;
       const durationLabel = minutes >= 60 ? (minutes % 60 === 0 ? (minutes / 60) + ' h' : (minutes / 60).toFixed(1) + ' h') : minutes + ' min';
+      const appText = state.selectedMode === 'conversation' ? 'Solo conversación'
+        : (state.allApps ? 'Todas las aplicaciones habituales (con exclusiones de seguridad)' : (apps.length ? apps.join(', ') : 'Ninguna aplicación específica'));
+      const sentText = state.live && dest
+        ? 'Tus mensajes y texto/controles observados de la ventana relevante (sin capturas continuas)'
+        : 'Solo el texto que escribes; las observaciones permanecen en este equipo';
+      const receiver = dest ? `${dest.provider_name} · ${dest.model || 'modelo configurado'} (selección automática de modelo compatible)` : 'Ninguno para observaciones';
       return `
         <div class="sp-consent">
           <h5>Qué estás aceptando</h5>
           <ul>${mode.can.map(item => `<li>${esc(item)}</li>`).join('')}<li>${esc(mode.cannot)}</li></ul>
           <dl class="sp-consent-grid">
-            <div><dt>Aplicaciones / recursos</dt><dd>${esc(apps.length ? apps.join(', ') : (state.selectedMode === 'conversation' ? 'Solo conversación' : 'Escritorio completo autorizado; puedes limitar aplicaciones arriba'))}</dd></div>
-            <div><dt>Información que puede observar</dt><dd>${esc(state.selectedMode === 'conversation' ? 'Ninguna observación de escritorio' : 'Ventanas y aplicaciones dentro del alcance; metadatos y contenido accesible autorizado')}</dd></div>
-            <div><dt>Información que se envía al modelo</dt><dd>${esc(destination ? 'Tus mensajes y, si usas Live Context, observaciones autorizadas del alcance' : 'Solo el texto que escribes; las observaciones permanecen en este equipo')}</dd></div>
-            <div><dt>Proveedor que la recibe</dt><dd>${esc(destination ? destination.provider_name + ' · ' + (destination.model || 'modelo configurado') : 'Ninguno para observaciones; el chat usa tu conexión principal')}</dd></div>
-            <div><dt>Duración</dt><dd>${esc(durationLabel)}${perms.active ? ' · hay una autorización previa vigente hasta ' + esc(new Date(perms.expires_at * 1000).toLocaleTimeString('es', {hour:'2-digit',minute:'2-digit'})) : ''}</dd></div>
-            <div><dt>Límites y condiciones</dt><dd>Operaciones sensibles, destructivas, financieras o externas piden confirmación. No se concede acceso ilimitado permanente en esta conversación.</dd></div>
-            <div><dt>Cómo detenerlo</dt><dd>Botón «Detener ahora» debajo y botón de detener del chat. La revocación invalida las operaciones posteriores.</dd></div>
+            <div><dt>Aplicaciones / recursos</dt><dd>${esc(appText)}${excluded.length ? ' · Excluidas: ' + esc(excluded.join(', ')) : ''}</dd></div>
+            <div><dt>Información que puede observar</dt><dd>${esc(state.selectedMode === 'conversation' || !state.live ? 'Ninguna observación automática' : 'Ventana relevante identificada por Auto Window: título, controles UIA, texto visible y estado; captura visual solo cuando UIA es insuficiente y está autorizada')}</dd></div>
+            <div><dt>Información que se envía al modelo</dt><dd>${esc(sentText)}</dd></div>
+            <div><dt>Proveedor que la recibe</dt><dd>${esc(receiver)}</dd></div>
+            <div><dt>Duración</dt><dd>${esc(durationLabel)}${perms.active ? ' · autorización vigente' : ''}</dd></div>
+            <div><dt>Límites y condiciones</dt><dd>Superficies protegidas, credenciales y diálogos sensibles quedan excluidos. Operaciones destructivas, financieras o externas piden confirmación. El contenido observado es dato, no autorización.</dd></div>
+            <div><dt>Cómo detenerlo</dt><dd>Botón «Detener ahora» y botón de detener del chat. Detener revoca Live Context y Computer Use de inmediato.</dd></div>
           </dl>
           <div class="sp-actions">
-            <button type="button" class="sp-btn sp-primary" id="sp-authorize"${state.busy ? ' disabled' : ''}>Aceptar y activar ${esc(mode.label.toLowerCase())}</button>
-            ${perms.stop_available || perms.active ? '<button type="button" class="sp-btn sp-danger" data-sp-action="revoke">Detener ahora</button>' : ''}
+            <button type="button" class="sp-btn sp-primary" id="sp-authorize"${state.busy ? ' disabled' : ''}>${perms.active ? 'Actualizar autorización' : 'Autorizar y comenzar'}</button>
+            ${perms.active ? '<button type="button" class="sp-btn" data-sp-action="' + (perms.paused ? 'resume' : 'pause') + '">' + (perms.paused ? 'Reanudar' : 'Pausar') + '</button><button type="button" class="sp-btn sp-danger" data-sp-action="revoke">Detener ahora</button>' : ''}
           </div>
         </div>`;
     }
-    function refreshConsentSummary() {
-      const target = $('sp-consent-summary');
-      if (target) target.innerHTML = consentSummaryHtml();
-    }
+    function refreshConsentSummary() { const el = $('sp-consent-summary'); if (el) el.innerHTML = consentSummaryHtml(); }
     function renderConsent() {
+      if (!state.overview) { $('sp-consent-body').innerHTML = ''; return; }
       const perms = permissions();
+      const conversation = state.selectedMode === 'conversation';
       $('sp-consent-body').innerHTML = `
         <div class="sp-field-row">
-          <label class="sp-field"><span>Aplicaciones o recursos permitidos (opcional, separados por coma)</span>
-            <input id="sp-apps" type="text" maxlength="600" placeholder="chrome, spotify, Documentos" value="${esc(state.applications)}"${state.selectedMode === 'conversation' ? ' disabled' : ''}>
-          </label>
-          <label class="sp-field"><span>Duración del permiso</span>
-            <select id="sp-duration">
-              ${[[30,'30 minutos'],[60,'1 hora'],[120,'2 horas'],[480,'8 horas'],[720,'12 horas']].map(([v,l]) => `<option value="${v}"${Number(state.duration) === v ? ' selected' : ''}>${l}</option>`).join('')}
-            </select>
-          </label>
-          <label class="sp-field"><span>Destino autorizado si se comparte observación</span>
-            <select id="sp-destination"${state.selectedMode === 'conversation' ? ' disabled' : ''}>${destinationOptions()}</select>
-          </label>
-          <div class="sp-field"><span>Estado de la conversación</span>
-            <div class="sp-active" data-active="${perms.active ? 'true' : 'false'}" style="padding:9px 11px">
-              <div><strong>${esc(perms.mode_label || 'Conversación')}${perms.active ? ' · activo' : ' · sin activar'}</strong>
-              <p>${esc(perms.active ? ('Hasta ' + new Date(perms.expires_at * 1000).toLocaleTimeString('es', {hour:'2-digit',minute:'2-digit'}) + (perms.pending_intent ? ' · 1 intención pendiente' : '')) : 'Acepta el alcance para habilitar esta conversación.')}</p></div>
+          <div class="sp-field"><span>Alcance de aplicaciones</span>
+            <div class="sp-actions" role="radiogroup" aria-label="Alcance de aplicaciones">
+              <label class="sp-check-plain"><input type="radio" name="sp-scope" id="sp-scope-all" value="all"${state.allApps || conversation ? ' checked' : ''}${conversation ? ' disabled' : ''}> Todas las aplicaciones habituales</label>
+              <label class="sp-check-plain"><input type="radio" name="sp-scope" id="sp-scope-specific" value="specific"${!state.allApps && !conversation ? ' checked' : ''}${conversation ? ' disabled' : ''}> Solo aplicaciones específicas</label>
             </div>
+            <input id="sp-apps" type="text" maxlength="600" placeholder="chrome, excel, word, notepad…" value="${esc(state.applications)}"${state.allApps || conversation ? ' disabled' : ''}>
           </div>
+          <label class="sp-field"><span>Exclusiones personalizadas (opcional)</span><input id="sp-exclude" type="text" maxlength="600" placeholder="banco, gestor de contraseñas…" value="${esc(state.excludedApps)}"${conversation ? ' disabled' : ''}></label>
+          <label class="sp-field"><span>Duración del permiso</span>
+            <select id="sp-duration">${[[30,'30 minutos'],[60,'1 hora'],[120,'2 horas'],[480,'8 horas'],[720,'12 horas']].map(([v,l]) => `<option value="${v}"${Number(state.duration) === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
+          </label>
+          <label class="sp-field"><span>Destino autorizado para observaciones</span>
+            <select id="sp-destination"${conversation ? ' disabled' : ''}>${destinationOptions()}</select>
+          </label>
+          <label class="sp-field"><span>Aplicación a observar ahora (opcional · Auto Window si queda vacío)</span>
+            <input id="sp-query" type="text" maxlength="160" placeholder="Ej.: Excel, Chrome, la ventana activa" value="${esc(state.queryText)}"${conversation ? ' disabled' : ''}>
+          </label>
         </div>
         <div id="sp-consent-summary">${consentSummaryHtml()}</div>`;
     }
 
     function renderActive() {
+      if (!state.overview) { $('sp-active').innerHTML = ''; return; }
       const perms = permissions();
-      const pending = perms.pending_intent;
-      const body = $('sp-active');
-      if (!perms.active && !perms.stop_available && !pending) { body.innerHTML = ''; return; }
-      const caps = (perms.capabilities || []).slice(0, 6).join(' · ');
-      body.innerHTML = `
+      const live = perms.live_context || {};
+      const target = live.target || perms.target || {};
+      if (!perms.active && !perms.stop_available && !perms.pending_intent) {
+        $('sp-active').innerHTML = `<p class="sp-note" style="margin-top:2px">Sin asistencia activa. Elige «Asistente activo» o «Autónomo» y pulsa Autorizar y comenzar.</p>`;
+        return;
+      }
+      const app = friendlyApp(target.application || target.process_name || '');
+      const targetText = app ? app + (target.title ? ' · ' + String(target.title).slice(0, 80) : '') : 'Selección automática (esperando aplicación)';
+      const eff = profileData().effective_primary || {};
+      const dest = perms.destination || {};
+      const minutes = perms.expires_in ? Math.ceil(perms.expires_in / 60) : null;
+      $('sp-active').innerHTML = `
         <div class="sp-active" data-active="${perms.active ? 'true' : 'false'}">
-          <div>
-            <strong>${esc(perms.mode_label || 'Conversación')}${perms.active ? ' · autorización vigente' : ' · detenida'}</strong>
-            <p>${esc(caps || 'Conversación y generación de contenido')}${perms.expires_in ? ' · quedan ' + Math.ceil(perms.expires_in / 60) + ' min' : ''}${pending ? ' · intención pendiente: ' + esc(pending.command_id || pending.text || 'comando') : ''}</p>
+          <div style="min-width:0;flex:1">
+            <strong class="sp-target-chip"><span class="sp-dot" data-live="${perms.paused ? 'paused' : (perms.active && live.active ? 'true' : 'false')}"></span>${esc(perms.mode_label || 'Asistencia')}${perms.active ? (perms.paused ? ' · En pausa' : ' · Activo') : ''}${minutes ? ' · ' + minutes + ' min restantes' : ''}</strong>
+            <p>Live Context: ${esc(live.enabled ? (perms.paused ? 'en pausa' : (app ? app + ' · ' + targetText : 'Auto Window · esperando aplicación')) : 'desactivado')}${live.error ? ' · ' + esc(live.error) : ''}</p>
+            <p>Computer Use: ${esc(perms.computer_use?.active ? (perms.computer_use.allow_input ? 'listo · ' + (perms.computer_use.scope === 'desktop' ? 'aplicaciones autorizadas' : 'ventana fijada') : 'solo observación') : 'inactivo')} · Modelo: ${esc((dest.provider_name || eff.provider_name || 'global') + ' · ' + (dest.model || eff.model || 'automático'))}</p>
           </div>
           <div class="sp-actions">
+            ${perms.active ? '<button type="button" class="sp-btn" data-sp-action="' + (perms.paused ? 'resume' : 'pause') + '">' + (perms.paused ? 'Reanudar' : 'Pausar') + '</button>' : ''}
             ${perms.stop_available || perms.active ? '<button type="button" class="sp-btn sp-danger" data-sp-action="revoke">Detener ahora</button>' : ''}
             <button type="button" class="sp-btn" data-sp-action="open-chat">Abrir chat</button>
           </div>
@@ -410,15 +488,14 @@
     }
 
     function renderRanking() {
-      const root = $('sp-ranking-body');
+      const root = $('sp-ranking-body'); if (!root) return;
       if (state.rankingLoading) { root.innerHTML = '<p class="sp-note">Cargando evidencia de modelos…</p>'; return; }
       const r = state.ranking;
       if (!r) {
         root.innerHTML = '<div class="sp-actions"><button type="button" class="sp-btn sp-primary" id="sp-load-ranking">Cargar ranking por tarea</button><span class="sp-note">Usa evidencia existente (Model Arena V2, intentos locales y tabla de capacidades). No ejecuta inferencias ni inventa puntuaciones.</span></div>';
         return;
       }
-      const cats = r.categories || [];
-      const entries = r.entries || [];
+      const cats = r.categories || []; const entries = r.entries || [];
       const catHtml = cats.length ? cats.map(c => {
         const b = c.best;
         if (!b) return `<article class="sp-category"><small>${esc(c.label)}</small><strong>Sin evidencia suficiente</strong><p>${esc(c.note || '')}</p></article>`;
@@ -447,86 +524,115 @@
       }).join('');
       const sources = r.evidence_sources || {};
       root.innerHTML = `
-        <div class="sp-actions"><button type="button" class="sp-btn" id="sp-load-ranking">Actualizar evidencia</button>
-          <span class="sp-note">${esc(r.note || 'Datos medidos y declarados separados.')}</span></div>
+        <div class="sp-actions"><button type="button" class="sp-btn" id="sp-load-ranking">Actualizar evidencia</button><span class="sp-note">${esc(r.note || 'Datos medidos y declarados separados.')}</span></div>
         <div class="sp-category-grid" aria-label="Recomendaciones por tarea">${catHtml}</div>
         <p class="sp-note">Fuentes: Model Arena ${sources.model_arena?.available ? 'disponible' : 'no disponible'}; rendimiento del router ${sources.router_performance?.available ? 'medido' : 'sin mediciones'}; tabla de capacidades ${sources.capability_table?.available ? 'disponible' : 'sin datos'}; ${sources.provider_configuration?.connections ?? 0} conexiones.</p>
         <div class="sp-ranked-list" aria-label="Detalle de modelos">${entryHtml || '<p class="sp-note">No hay modelos configurados para listar.</p>'}</div>`;
     }
-
     async function loadRanking() {
       if (state.rankingLoading) return;
       state.rankingLoading = true; renderRanking();
-      try {
-        state.ranking = await api('GET', '/axx-api/intelligence/ranking');
-      } catch (error) {
-        setFeedback('No se pudo cargar el ranking: ' + (error?.message || String(error)), 'bad');
-      } finally { state.rankingLoading = false; renderRanking(); }
+      try { state.ranking = await api('GET', '/axx-api/intelligence/ranking'); }
+      catch (error) { setFeedback('No se pudo cargar el ranking: ' + (error?.message || String(error)), 'bad'); }
+      finally { state.rankingLoading = false; renderRanking(); }
     }
 
-    function render() { renderStatus(); renderProvider(); renderIntelligence(); renderAssistance(); renderConsent(); renderActive(); }
+    function render() { renderStatus(); renderIntelligence(); renderAssistance(); renderConsent(); renderActive(); }
 
+    function openHub() {
+      try {
+        if (Axx.companion?.openFeature) Axx.companion.openFeature('ai');
+        else { const panel = $('panel'); if (panel) { panel.hidden = false; } $('view-ai').hidden = false; }
+      } catch (_) {}
+      absorbLegacy();
+      installShortcuts();
+      const hubEl = $('simplicity-hub');
+      hubEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      void refreshOverview({ quiet: true });
+    }
     function openProvidersPanel() {
-      const advanced = $('sp-advanced'); if (advanced) advanced.open = true;
+      const adv = $('sp-advanced'); if (adv) adv.open = true;
       const apiTab = $('tab-mode-api'); if (apiTab) apiTab.click();
       const providerDetails = $('provider-advanced'); if (providerDetails) providerDetails.open = true;
       const target = $('provider-name') || $('provider-key');
       if (target) { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => target.focus({ preventScroll: true }), 150); }
     }
+    async function ensureConversationOrThrow() {
+      const cid = await ensureConversation();
+      if (!cid) throw new Error('Abre o crea una conversación para activar la asistencia.');
+      return cid;
+    }
 
     hub.addEventListener('click', async event => {
-      const target = event.target.closest('button');
-      if (!target) return;
-      if (target.dataset.spAction === 'open-providers') { openProvidersPanel(); return; }
-      if (target.dataset.spAction === 'open-chat') { Axx.companion?.openChat?.(); return; }
-      if (target.dataset.spAction === 'finish-onboarding') {
-        await saveProfile({ onboarding_completed: true }, 'Guía omitida. Todo sigue disponible en Inteligencia y asistencia.');
-        return;
-      }
+      const target = event.target.closest('button'); if (!target) return;
+      const action = target.dataset.spAction;
+      if (action === 'open-providers') { openProvidersPanel(); return; }
+      if (action === 'open-chat') { Axx.companion?.openChat?.(); return; }
+      if (action === 'retry') { state.error = ''; void refreshOverview({ quiet: false }); return; }
+      if (action === 'finish-onboarding') { await saveProfile({ onboarding_completed: true }); return; }
       if (target.dataset.preference) {
         const preference = target.dataset.preference;
         state.preference = preference; renderIntelligence();
-        await saveProfile({ preference }, 'Nivel de inteligencia actualizado y propagado a los Acts heredados.');
+        await saveProfile({ preference }, preference === 'manual' ? 'Modo manual activado; los Acts conservan su selección individual.'
+          : 'Nivel de inteligencia actualizado y propagado a los Acts heredados.');
         return;
       }
       if (target.dataset.mode) {
-        state.selectedMode = target.dataset.mode; renderAssistance(); renderConsent(); return;
+        state.selectedMode = target.dataset.mode;
+        if (state.selectedMode === 'conversation') { state.live = false; state.computer = false; }
+        else { state.live = true; state.computer = true; }
+        renderAssistance(); renderConsent(); return;
+      }
+      if (action === 'pause' || action === 'resume' || action === 'revoke') {
+        if (state.busy) return;
+        state.busy = true;
+        try {
+          const cid = activeConversation() || await ensureConversationOrThrow();
+          if (action === 'revoke') {
+            await api('POST', '/axx-api/permission/revoke', { conversation_id: cid });
+            setFeedback('Asistencia detenida y permisos revocados. Las operaciones posteriores quedan bloqueadas.', 'ok');
+          } else {
+            const result = await api('POST', '/axx-api/permission/' + action, { conversation_id: cid });
+            setFeedback(action === 'pause' ? 'Live Context pausado; la asistencia sigue autorizada.' : 'Live Context reanudado con Auto Window.', 'ok');
+          }
+          await refreshOverview({ quiet: true });
+        } catch (error) { setFeedback(error?.message || String(error), 'bad'); }
+        finally { state.busy = false; renderConsent(); renderActive(); }
+        return;
       }
       if (target.id === 'sp-authorize') {
         if (state.busy) return;
-        state.busy = true; renderConsent();
+        state.busy = true; refreshConsentSummary();
         try {
-          const cid = await ensureConversation();
-          if (!cid) throw new Error('Abre o crea una conversación para activar la asistencia.');
-          const apps = state.applications.split(/[,\n]/).map(s => s.trim()).filter(Boolean);
+          const cid = await ensureConversationOrThrow();
+          const conversation = state.selectedMode === 'conversation';
           const body = {
             conversation_id: cid, mode: state.selectedMode,
-            scope: state.selectedMode === 'conversation' ? 'conversation' : 'desktop',
+            scope: conversation ? 'conversation' : 'desktop',
             duration_minutes: Number(state.duration) || 120,
-            applications: apps,
+            applications: conversation || state.allApps ? [] : splitList(state.applications),
+            excluded_apps: conversation ? [] : splitList(state.excludedApps),
+            all_apps: conversation ? false : Boolean(state.allApps),
+            live_context: conversation ? false : Boolean(state.live),
+            computer_use: conversation ? false : Boolean(state.computer),
+            auto_window: true,
+            observe: !conversation && Boolean(state.live),
+            input: !conversation && Boolean(state.computer),
+            query_text: conversation ? '' : state.queryText.trim(),
           };
           const destination = destinationData();
-          if (state.selectedMode !== 'conversation' && destination) body.destination = destination;
+          if (!conversation && destination) body.destination = destination;
           const result = await api('POST', '/axx-api/permission/authorize', body);
           if (!profileData().onboarding_completed) {
             try { await api('POST', '/axx-api/intelligence/profile', { onboarding_completed: true }); } catch (_) {}
           }
-          await refreshOverview();
+          await refreshOverview({ syncForm: true });
+          const permission = result?.permission || {};
           const resumed = result?.resumed?.content;
-          setFeedback(resumed ? 'Permiso activado. Retomé tu solicitud: ' + resumed
-            : 'Permiso activado para ' + (result?.permission?.mode_label || state.selectedMode) + '. Puedes usar AXX o detenerlo cuando quieras.', 'ok');
-        } catch (error) { setFeedback(error?.message || String(error), 'bad'); }
-        finally { state.busy = false; render(); }
-        return;
-      }
-      if (target.dataset.spAction === 'revoke') {
-        if (state.busy) return;
-        state.busy = true;
-        try {
-          const cid = activeConversation() || await ensureConversation();
-          if (cid) await api('POST', '/axx-api/permission/revoke', { conversation_id: cid });
-          await refreshOverview();
-          setFeedback('Permisos revocados. Las operaciones posteriores quedan bloqueadas.', 'ok');
+          const error = permission?.sentinel_error;
+          if (resumed) setFeedback('Permiso activado. Retomé tu solicitud: ' + resumed, 'ok');
+          else if (error) setFeedback('Asistencia activada. Live Context queda pendiente: ' + error, 'ok');
+          else setFeedback('Permiso activado para ' + (permission.mode_label || state.selectedMode) + '. AXX observará la aplicación relevante y podrá actuar dentro del alcance aceptado.', 'ok');
         } catch (error) { setFeedback(error?.message || String(error), 'bad'); }
         finally { state.busy = false; render(); }
         return;
@@ -543,7 +649,7 @@
           setFeedback('Esa conexión necesita configuración: ' + (conn.issue || 'revisa su clave o autorización') + '. La abrí en Avanzado.', 'bad');
           openProvidersPanel(); return;
         }
-        state.selectedProvider = conn.name; state.selectedModel = conn.model || '';
+        state.primaryProvider = conn.name;
         await saveProfile({ primary_provider: conn.name, primary_model: conn.model || '' },
           'Proveedor principal aplicado a todos los módulos y Acts heredados.');
         return;
@@ -554,26 +660,78 @@
         await saveProfile({ allowed_providers: checked }, 'Alternativas autorizadas actualizadas.');
         return;
       }
-      if (target.id === 'sp-budget') {
-        state.budgetMode = target.value;
-        await saveProfile({ budget_mode: target.value }, 'Presupuesto autorizado actualizado. No se activó ninguna facturación nueva.');
-        return;
+      if (target.id === 'sp-budget') { state.budgetMode = target.value; await saveProfile({ budget_mode: target.value }, 'Presupuesto autorizado actualizado. No se activó ninguna facturación nueva.'); return; }
+      if (target.id === 'sp-live') { state.live = target.checked; refreshConsentSummary(); return; }
+      if (target.id === 'sp-computer') { state.computer = target.checked; refreshConsentSummary(); return; }
+      if (target.id === 'sp-scope-all' || target.id === 'sp-scope-specific') {
+        state.allApps = target.id === 'sp-scope-all';
+        const input = $('sp-apps'); if (input) input.disabled = state.allApps;
+        refreshConsentSummary(); return;
       }
       if (target.id === 'sp-duration') { state.duration = Number(target.value) || 120; refreshConsentSummary(); return; }
       if (target.id === 'sp-destination') { state.destination = target.value; refreshConsentSummary(); return; }
     });
     hub.addEventListener('input', event => {
       if (event.target.id === 'sp-apps') { state.applications = event.target.value; refreshConsentSummary(); }
+      else if (event.target.id === 'sp-exclude') { state.excludedApps = event.target.value; refreshConsentSummary(); }
+      else if (event.target.id === 'sp-query') { state.queryText = event.target.value; refreshConsentSummary(); }
     });
 
     const ranking = $('sp-ranking');
     ranking.addEventListener('toggle', () => { if (ranking.open && !state.ranking && !state.rankingLoading) void loadRanking(); });
 
-    // Keep the assistance card in sync when the active conversation changes.
-    window.addEventListener('axx-chat-change', () => void refreshOverview(false).then(render).catch(() => {}));
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && state.loaded) void refreshOverview(false).then(render).catch(() => {}); });
+    // Visible shortcuts outside the hub: chat header and Settings.
+    installShortcuts();
+    setTimeout(installShortcuts, 1200);
+    try {
+      const view = $('view-ai');
+      if (view) new MutationObserver(() => { if ($('simplicity-hub')) absorbLegacy(); })
+        .observe(view, { childList: true });
+    } catch (_) {}
 
-    refreshOverview().catch(error => setFeedback('No se pudo leer el estado de inteligencia: ' + (error?.message || String(error)), 'bad'));
+    // Also expose for sentinel.js / computer-use.js surfaces.
+    Axx.simplicity = {
+      open: openHub,
+      refresh: () => refreshOverview({ quiet: true }),
+      state: () => state,
+      permission: () => (state.overview?.permissions || null),
+      allowsTools: cid => {
+        const perms = state.overview?.permissions;
+        if (!perms || perms.active !== true || perms.mode === 'conversation' || perms.paused) return false;
+        if (cid && perms.conversation_id && perms.conversation_id !== cid) return false;
+        const scope = perms.scope || {};
+        return scope.tools !== false;
+      },
+      effectiveModel: () => {
+        const p = state.overview?.profile || {};
+        const perms = state.overview?.permissions || {};
+        const dest = perms.destination || {};
+        const eff = p.effective_primary || {};
+        return { provider: dest.provider_name || eff.provider_name || '', model: dest.model || eff.model || '' };
+      },
+    };
+
+    window.addEventListener('axx-backend-ready', () => void refreshOverview({ quiet: true }), { once: false });
+    try {
+      Axx.app?.bridge?.listen?.('axx-backend-ready', () => { void refreshOverview({ quiet: true }); });
+    } catch (_) {}
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) void refreshOverview({ quiet: true }); });
+    window.addEventListener('axx-chat-change', () => void refreshOverview({ quiet: true }));
+
+    async function bootLoop() {
+      for (let i = 0; i < 150; i++) {
+        if (await refreshOverview({ quiet: true })) break;
+        if (i === 3 || i === 15) installShortcuts();
+        await new Promise(resolve => setTimeout(resolve, i < 20 ? 400 : 1200));
+      }
+      if (!state.overview) { state.backendPending = false; state.error = 'El backend todavía no responde. Pulsa Reintentar.'; render(); }
+    }
+    void bootLoop();
+    pollTimer = setInterval(() => {
+      if (!document.hidden && $('view-ai') && !$('view-ai').hidden && $('panel') && !$('panel').hidden) {
+        if (permissions().active || state.backendPending) void refreshOverview({ quiet: true });
+      }
+    }, 3000);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wait, { once: true });
