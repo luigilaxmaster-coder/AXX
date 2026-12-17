@@ -428,6 +428,52 @@ def verify_installed_concurrency_probe(path: Path, expected_sha: str | None):
     }
 
 
+def verify_installed_team_probe(path: Path, expected_sha: str | None):
+    """Validate installed WebView2 Team Space created in the portal UI with a collaborative mission."""
+    receipt = json.loads(path.read_text(encoding='utf-8'))
+    sha = str(receipt.get('installed_exe_sha256', '')).lower()
+    space = receipt.get('team_space') or {}
+    graph = receipt.get('task_graph') or {}
+    context = receipt.get('mission_context') or {}
+    dispatch = receipt.get('dispatch') or {}
+    members = set(space.get('member_act_ids') or [])
+    node_acts = [str(a) for a in (graph.get('node_acts') or [])]
+    member_acts = set(graph.get('member_acts_executed') or [])
+    if (receipt.get('kind') != 'SPACES_INSTALLED_TEAM_PROBE' or receipt.get('result') != 'PASS'
+            or receipt.get('data_scope') != 'isolated-temp-profile'
+            or (expected_sha and sha != expected_sha.lower())
+            or receipt.get('team_space_created_in_ui') is not True
+            or space.get('display_name') != 'OMEGA4 Team UI'
+            or len(members) < 2 or space.get('owner_act_id') not in members
+            or receipt.get('mission_completed') is not True
+            or receipt.get('context_members_ok') is not True
+            or set(context.get('member_act_ids') or []) != members
+            or context.get('owner_act_id') != space.get('owner_act_id')
+            or receipt.get('collaborative_plan_ok') is not True
+            or graph.get('owner_included') is not True
+            or graph.get('authorized_acts_only') is not True
+            or len(member_acts) < 2 or not member_acts <= members
+            or space.get('owner_act_id') not in node_acts
+            or receipt.get('portal_shows_mission') is not True
+            or receipt.get('portal_team_space_visible') is not True
+            or not dispatch.get('mission_id')
+            or str(receipt.get('final_status')).upper() != 'COMPLETED'):
+        raise SystemExit(f'Invalid installed team probe receipt: {path}')
+    return {
+        'receipt_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+        'installed_exe_sha256': sha,
+        'axx_version': receipt.get('axx_version'),
+        'team_space': space,
+        'dispatch': dispatch,
+        'final_status': str(receipt.get('final_status')).upper(),
+        'activity_acts': receipt.get('activity_acts'),
+        'task_graph': graph,
+        'mission_context': context,
+        'portal_shows_mission': receipt.get('portal_shows_mission'),
+        'portal_team_space_visible': receipt.get('portal_team_space_visible'),
+    }
+
+
 def verify_recording_receipt(path: Path, expected_sha: str | None):
     """Validate a real installed-binary recording against ffprobe, manifest and checksums."""
     receipt = json.loads(path.read_text(encoding='utf-8'))
@@ -544,6 +590,7 @@ def main():
     parser.add_argument('--installed-portal-receipt', type=Path)
     parser.add_argument('--installed-concurrency-receipt', type=Path)
     parser.add_argument('--installed-desktop-ui-receipt', type=Path)
+    parser.add_argument('--installed-team-receipt', type=Path)
     parser.add_argument('--recording-receipt', type=Path)
     parser.add_argument('--performance-receipt', type=Path)
     parser.add_argument('--companion-receipt', type=Path)
@@ -590,6 +637,10 @@ def main():
         args.installed_desktop_ui_receipt,
         installed_probe['installed_exe_sha256'] if installed_probe else None)
         if args.installed_desktop_ui_receipt else None)
+    installed_team = (verify_installed_team_probe(
+        args.installed_team_receipt,
+        installed_probe['installed_exe_sha256'] if installed_probe else None)
+        if args.installed_team_receipt else None)
     recording = (verify_recording_receipt(
         args.recording_receipt,
         installed_probe['installed_exe_sha256'] if installed_probe else None)
@@ -740,6 +791,17 @@ def main():
                          'con aprobación explícita de paso en UI, visión Ollama Cloud y objetivo de ventana verificado '
                          f"({installed_desktop_ui.get('final_status')}); limpieza del escritorio verificada")
 
+        if installed_team and n == 18:
+            status = 'PASS'
+            space = installed_team.get('team_space') or {}
+            graph = installed_team.get('task_graph') or {}
+            scope = ('Binario instalado WebView2 en perfil aislado: Team Space creado desde el portal UI con '
+                     f"owner {space.get('owner_act_id')} y miembros {', '.join(space.get('member_act_ids') or [])}; "
+                     'misión colaborativa real despachada desde el portal y completada con TaskGraph ATLAS '
+                     f"limitado a Acts autorizados ({', '.join(graph.get('node_acts') or [])}); "
+                     f"misión {installed_team.get('dispatch', {}).get('mission_id')} y actividad visible en el portal "
+                     'tras relanzar la app')
+
         if installed_portal:
             if n == 6 and not installed_desktop_ui:
                 status = 'PARTIAL'
@@ -839,9 +901,17 @@ def main():
         elif n == 32 and performance:
             ui = performance.get('ui_open_p95_ms') or {}
             p95 = '/'.join(f"{k}:{v}" for k, v in ui.items() if v is not None)
-            status, scope = 'PARTIAL', (f"Binario instalado: UI p95 {p95} ms, /axx-api/status p95 "
-                                        f"{performance.get('backend_status_p95_ms')} ms; latencia Spaces API en probe; "
-                                        'sin benchmark de misiones concurrentes')
+            if installed_concurrency:
+                status = 'PASS'
+                scope = (f"Binario instalado: UI p95 {p95} ms, /axx-api/status p95 "
+                         f"{performance.get('backend_status_p95_ms')} ms; además 3 misiones Spaces concurrentes reales "
+                         f"completadas en {installed_concurrency.get('elapsed_sec')} s con solapamiento "
+                         f"{installed_concurrency.get('overlap_ms')} ms (común {installed_concurrency.get('common_overlap_ms')} ms) "
+                         'y foco de otra app preservado')
+            else:
+                status, scope = 'PARTIAL', (f"Binario instalado: UI p95 {p95} ms, /axx-api/status p95 "
+                                            f"{performance.get('backend_status_p95_ms')} ms; latencia Spaces API en probe; "
+                                            'sin benchmark de misiones concurrentes')
         criteria.append({'id': key, 'name': name, 'status': status, 'scope': scope})
     report = {'challenge': 'PROJECT OMEGA IV', 'verdict': 'PARTIAL', 'source_commit': commit,
               'runner_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
@@ -854,6 +924,7 @@ def main():
               'installed_portal_probe': installed_portal,
               'installed_concurrency_probe': installed_concurrency,
               'installed_desktop_ui_probe': installed_desktop_ui,
+              'installed_team_probe': installed_team,
               'recording_verification': recording,
               'installed_missions_probe': installed_missions,
               'ax_connect_probe': ax_connect_probe,
@@ -866,7 +937,7 @@ def main():
                             'measurement_scope': 'Evaluator elapsed time, not application performance'},
               'limitations': [
                   'Los recibos cloud se verifican como artefactos históricos de runtime y hashes actuales; el evaluador no ejecuta inferencia nueva.',
-                  'El probe instalado v2 cubre API Spaces y workspaces en perfil aislado; el probe de misiones cubre cancelación real y configuración global con Ollama Cloud; el probe de viewer cubre Browser Space, preview JPEG, frame de viewer y takeover humano exclusivo; el probe de portal WebView2 cubre Spaces · Galería, Smart Intake con preview, despacho de misión natural y guard de VirtualCursorOverlay; el probe de arrastre cubre Explorer→Notch real; el probe de recuperación cubre kill real y estado UNCERTAIN; el probe de concurrencia cubre 3 misiones reales solapadas con foco preservado; el probe de escritorio UI cubre Desktop Space WSL X11, delegación natural y aprobación explícita de paso en la UI. Overlay visual de cursores conectado a eventos sigue sin verificar. La grabación verificada corresponde a la aceptación instalada de OMEGA V sobre la build previa 0.33.0, no a una grabación exclusiva de Spaces.',
+                  'El probe instalado v2 cubre API Spaces y workspaces en perfil aislado; el probe de misiones cubre cancelación real y configuración global con Ollama Cloud; el probe de viewer cubre Browser Space, preview JPEG, frame de viewer y takeover humano exclusivo; el probe de portal WebView2 cubre Spaces · Galería, Smart Intake con preview, despacho de misión natural y guard de VirtualCursorOverlay; el probe de arrastre cubre Explorer→Notch real; el probe de recuperación cubre kill real y estado UNCERTAIN; el probe de concurrencia cubre 3 misiones reales solapadas con foco preservado; el probe de escritorio UI cubre Desktop Space WSL X11, delegación natural y aprobación explícita de paso en la UI; el probe de Team Spaces cubre creación de equipo en el portal, misión colaborativa ATLAS y visualización de resultados tras relanzar. Overlay visual de cursores conectado a eventos sigue sin verificar. La grabación verificada corresponde a la aceptación instalada de OMEGA V sobre la build previa 0.33.0, no a una grabación exclusiva de Spaces.',
                   'El recibo de visión Ollama en escritorio WSL no se regeneró en esta ejecución; los recibos nativos WSL X11 y de misión determinista sí coinciden con la fuente actual.' if 'desktop_cloud' not in native_evidence else 'Desktop cloud vision receipt verificado sobre la fuente actual.',
                   'Remote físico y Android físico permanecen BLOCKED sin host/dispositivo autorizado; el recibo SSH loopback no acredita una computadora remota independiente.',
                   'AX Connect conserva la reserva del 30 %: la ventana semanal agotada bloquea la inferencia real en Spaces sin saltar la reserva.']}
