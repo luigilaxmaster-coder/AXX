@@ -429,15 +429,20 @@ def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=()
             'window': latest, 'verification': 'foreground_window_observation' if ready else 'visible_window_observation' if window_observed else 'launch_handoff_only'}
 
 
-def focus_window(window_id, expected_pid, control=None):
+def focus_window(window_id, expected_pid, control=None, expected_process_started=None):
     window_id = _positive_int(window_id, 'window_id')
     expected_pid = _positive_int(expected_pid, 'pid')
+    if expected_process_started is not None and (not isinstance(expected_process_started, str)
+            or not expected_process_started.strip() or len(expected_process_started) > 80):
+        raise ValueError('Falta la instancia observada del proceso.')
     user, kernel = _windows_api()
     hwnd = wintypes.HWND(window_id)
     pid = wintypes.DWORD()
     user.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     if not user.IsWindow(hwnd) or pid.value != expected_pid:
-        raise ValueError('La ventana observada ya no existe o cambió de proceso.')
+        raise ValueError('La ventana observada ya no existe o cambi? de proceso.')
+    if expected_process_started is not None and process_started(expected_pid) != expected_process_started:
+        raise ValueError('La instancia del proceso cambi? antes de enfocar la ventana.')
     if control is None:
         if not user.SetForegroundWindow(hwnd):
             raise ValueError('Windows no concedió el foco; se requiere el dueño de entrada de Axx.')

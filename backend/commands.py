@@ -161,7 +161,8 @@ ADAPTERS = {
         'description': 'Solicita el foco para una ventana observada y verifica el foreground real de Windows.',
         'aliases': [], 'parameters': {
             'window_id': {'type': 'string', 'required': True, 'maxLength': 18},
-            'pid': {'type': 'integer', 'required': True, 'minimum': 1, 'maximum': 4294967295}}},
+            'pid': {'type': 'integer', 'required': True, 'minimum': 1, 'maximum': 4294967295},
+            'expected_process_started': {'type': 'string', 'required': False, 'maxLength': 80}}},
     'axx.desktop.pointer.move': {
         'title': 'Mover mouse a coordenadas de pantalla', 'tool': 'desktop_move_pointer', 'risk': 'local_state', 'requires_approval': False,
         'description': 'Mueve el cursor a un punto físico explícito de una pantalla activa, sin hacer clic; comprueba la posición final.',

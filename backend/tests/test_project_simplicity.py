@@ -780,6 +780,31 @@ class UnityWindowAndFileRegressionTests(unittest.TestCase):
             self.assertEqual(prepared['state'], 'prepared')
             commands.close(); executor.close()
 
+    def test_focus_resolution_carries_process_birth_and_prepares_with_focus_adapter(self):
+        from backend import simplicity
+        from backend.actions.executor import ActionExecutor
+        from backend.commands import CommandService
+        from backend.workspaces import auto_window
+        window = {'window_id': 41, 'pid': 42, 'title': 'Informe - Bloc de notas', 'class_name': 'Notepad',
+                  'process_name': 'notepad.exe', 'executable': 'C:\\Windows\\System32\\notepad.exe',
+                  'process_started': '123', 'app_key': 'notepad', 'foreground': False}
+        with tempfile.TemporaryDirectory() as tmp:
+            executor = ActionExecutor(Path(tmp) / 'state.db', Path(tmp) / 'artifacts')
+            commands = CommandService(executor)
+            with patch.object(auto_window, 'resolve_window', return_value={'status': 'FOUND', 'window': window}), \
+                    patch('backend.actions.windows_automation.process_started', return_value='123'):
+                resolved = simplicity.resolve_local(commands, 'Cambia a Notepad', 'text', 'focus-conv')
+            self.assertEqual(resolved['command_id'], 'axx.desktop.window.focus')
+            self.assertEqual(resolved['inputs'], {'window_id': '29', 'pid': 42, 'expected_process_started': '123'})
+            prepared = commands.prepare(resolved['command_id'], resolved['inputs'], 'text',
+                                        conversation_id='focus-conv', command_mode='auto_safe')
+            self.assertEqual(prepared['state'], 'prepared')
+            from backend.actions.desktop import validate_inputs
+            validate_inputs('focus_window', resolved['inputs'])
+            with self.assertRaises(ValueError):
+                validate_inputs('focus_window', {**resolved['inputs'], 'unexpected': 1})
+            commands.close(); executor.close()
+
     def test_automation_lease_dispatches_bounded_events_and_volume_readback_is_independent(self):
         import threading
         from backend.actions import desktop

@@ -95,11 +95,16 @@ def validate_inputs(kind, inputs):
         if not isinstance(inputs['expected_title'],str) or 'YouTube' not in inputs['expected_title'] or 'Chrome' not in inputs['expected_title'] or len(inputs['expected_title']) > 2048:
             raise ValueError('La ventana observada debe ser YouTube en Chrome.')
     elif kind in ('inspect_window', 'read_window', 'focus_window'):
-        if set(inputs) != ({'window_id', 'pid', 'expected_title'} if kind == 'read_window' else {'window_id', 'pid'}):
+        required = {'window_id', 'pid', 'expected_title'} if kind == 'read_window' else {'window_id', 'pid'}
+        allowed = required | ({'expected_process_started'} if kind == 'focus_window' else set())
+        if not required <= set(inputs) <= allowed:
             raise ValueError('Indica la ventana observada y su proceso.')
         _validate_window_ref(inputs['window_id'], inputs['pid'])
         if kind == 'read_window' and (not isinstance(inputs['expected_title'], str) or not 1 <= len(inputs['expected_title']) <= 2048):
-            raise ValueError('Indica el título observado de la ventana.')
+            raise ValueError('Indica el t?tulo observado de la ventana.')
+        if 'expected_process_started' in inputs and (not isinstance(inputs['expected_process_started'], str)
+                or not inputs['expected_process_started'].strip() or len(inputs['expected_process_started']) > 80):
+            raise ValueError('Indica la instancia observada del proceso.')
     elif kind == 'set_window_value':
         if set(inputs) not in ({'window_id', 'pid', 'control_id', 'value'}, {'window_id', 'pid', 'control_id', 'value', 'expected_title'}):
             raise ValueError('Indica ventana, proceso, control y texto.')
@@ -610,7 +615,10 @@ def open_target(kind, inputs, cancelled=None, control=None):
             evidence = {'verification': output['verification'], 'accepted': True,
                         'window_id': window_id, 'pid': inputs['pid']}
         elif kind == 'focus_window':
-            output = focus_window(window_id, inputs['pid'], control=control)
+            options = {'control': control}
+            if 'expected_process_started' in inputs:
+                options['expected_process_started'] = inputs['expected_process_started']
+            output = focus_window(window_id, inputs['pid'], **options)
             evidence = {'verification': output['verification'], 'accepted': True,
                         'window_id': window_id, 'pid': inputs['pid']}
         else:

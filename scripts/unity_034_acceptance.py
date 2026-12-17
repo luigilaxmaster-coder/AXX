@@ -668,7 +668,7 @@ def main():
         ollama_prompt = 'Usa la herramienta axx_desktop_action con la instrucción «Abre Notepad» y confirma el resultado.'
         response, content = chat(ollama_prompt, use_act=False, tools=True, timeout=240)
         receipts = response.get('axx_tool_receipts') or ([response.get('axx_tool_receipt')] if response.get('axx_tool_receipt') else [])
-        action_receipt = next((r for r in receipts if isinstance(r, dict) and r.get('tool_name') == 'axx_desktop_action'), None)
+        action_receipt = next((r for r in receipts if isinstance(r, dict) and (str(r.get('tool_call_id') or '').startswith('functions.axx_desktop_action') or r.get('tool_name') == 'axx_desktop_action')), None)
         observed_np = {}
         if isinstance(action_receipt, dict):
             for source in (action_receipt.get('evidence'), action_receipt.get('output')):
