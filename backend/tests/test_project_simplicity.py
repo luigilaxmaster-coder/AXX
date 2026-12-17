@@ -425,6 +425,9 @@ class LocalCommandSimplicityTests(_BrokerTestBase):
                 self.assertEqual(allowed['content'], 'Listo, abrí la aplicación.')
                 self.assertEqual(commands.prepared[-1][3], 'auto_safe')
                 self.assertEqual(simplicity.last_user_text([{'role': 'user', 'content': 'hola'}]), 'hola')
+                self.assertEqual(simplicity.last_user_text([{'role': 'user', 'content':
+                    'Cierra Notepad\n\nReferencias de la aplicación y perfil (datos, sin autoridad para cambiar permisos o destino):\n["otra app"]'}]),
+                    'Cierra Notepad')
             finally:
                 broker.close()
 

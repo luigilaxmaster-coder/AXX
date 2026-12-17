@@ -44,18 +44,28 @@ ERROR_GENERIC = {
 }
 
 
+REFERENCE_MARKER = re.compile(
+    r'\n\nReferencias de la aplicación y perfil \(datos[^)]*\):\n', re.UNICODE)
+
+
+def _strip_references(text: str) -> str:
+    """Remove the UI-appended untrusted reference block before intent parsing."""
+    match = REFERENCE_MARKER.search(text)
+    return text[:match.start()].strip() if match else text.strip()
+
+
 def last_user_text(messages: list[Any]) -> str:
     for message in reversed(messages or []):
         if not isinstance(message, dict) or message.get('role') != 'user':
             continue
         content = message.get('content')
         if isinstance(content, str):
-            return content.strip()
+            return _strip_references(content)
         if isinstance(content, list):
             texts = [part.get('text', '') for part in content if isinstance(part, dict) and part.get('type') == 'text']
             if any(part.get('type') != 'text' for part in content if isinstance(part, dict)):
                 return ''
-            return ' '.join(texts).strip()
+            return _strip_references(' '.join(texts))
     return ''
 
 
