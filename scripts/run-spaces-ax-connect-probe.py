@@ -39,6 +39,7 @@ def main():
     from backend.workspaces.spaces import SpacesService
 
     args.output.mkdir(parents=True)
+    (args.output / 'workspace').mkdir()
     db = args.output / 'state.db'
     leases = ResourceLeaseManager(db)
     spaces = SpacesService(db, args.output / 'spaces', leases, mission_budget_usd=0.5, mission_max_calls=4)
@@ -50,6 +51,7 @@ def main():
     ambient = AmbientStateManager(db)
     engine = AutonomousMissionEngine(db_path=db, registry=None, routines=None, ambient=ambient,
                                      nexus_skills=None, adapter=adapter, provider=provider)
+    spaces.bind_missions(engine)
     report = {
         'kind': 'SPACES_AX_CONNECT_RESERVE_PROBE',
         'timestamp_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
@@ -62,6 +64,7 @@ def main():
         status = provider.status()
         usage = provider.session_usage('codex')
         report['provider_status'] = {'authenticated': bool(status.get('authenticated')),
+                                     'state': status.get('state'), 'diagnostic': status.get('diagnostic'),
                                      'plan': (status.get('account') or {}).get('planType'),
                                      'runtime': status.get('runtime'),
                                      'models': status.get('models', [])[:6]}
