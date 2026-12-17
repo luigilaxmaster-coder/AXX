@@ -227,13 +227,13 @@ def main() -> int:
                                   and (control.get('receipt') or {}).get('cancelled') is True),
             }
 
-            # B) A simple real mission completes using only the configured global cloud provider.
+            # B) A real mission completes using only the configured global cloud provider.
             space_ok = _http_json(port, token, 'POST', '/axx-api/workspaces/v1/spaces', {
-                'owner_act_id': 'FORGE', 'space_type': 'LIGHT', 'display_name': 'OMEGA4 global config probe',
+                'owner_act_id': 'MUSE', 'space_type': 'LIGHT', 'display_name': 'OMEGA4 global config probe',
                 'idempotency_key': run_id + '-global'}, timeout=15.0)['space']
             sid_ok = space_ok['space_id']
             dispatch_ok = _http_json(port, token, 'POST', f'/axx-api/workspaces/v1/spaces/{sid_ok}/run', {
-                'instruction': 'Responde en una sola línea con el texto exacto: AXX_UNITY_SPACE_GLOBAL_OK',
+                'instruction': 'Crea una identidad visual breve para AXX con brand kit, paleta y titular.',
                 'revision': space_ok['revision'], 'provider': 'ollama_cloud'}, timeout=30.0)
             mid_ok = dispatch_ok['mission']['mission_id']
             mission_started = time.perf_counter()

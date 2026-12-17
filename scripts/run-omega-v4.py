@@ -412,6 +412,8 @@ def verify_installed_concurrency_probe(path: Path, expected_sha: str | None):
             or float(receipt.get('overlap_ms') or 0) <= 0
             or fg.get('preserved') is not True
             or len(missions) != 3
+            or int((receipt.get('resources') or {}).get('mission_samples') or 0) <= 0
+            or float((receipt.get('resources') or {}).get('peak_rss_mb') or 0) <= 0
             or any(m.get('final_status') != 'COMPLETED' or m.get('db_status') != 'completed' for m in missions)):
         raise SystemExit(f'Invalid installed concurrency probe receipt: {path}')
     return {
@@ -424,6 +426,7 @@ def verify_installed_concurrency_probe(path: Path, expected_sha: str | None):
         'observed_overlap_sec': receipt.get('observed_overlap_sec'),
         'elapsed_sec': receipt.get('elapsed_sec'),
         'foreground_window': fg,
+        'resources': {k: v for k, v in (receipt.get('resources') or {}).items() if k != 'series'},
     }
 
 
@@ -1035,11 +1038,14 @@ def main():
             p95 = '/'.join(f"{k}:{v}" for k, v in ui.items() if v is not None)
             if installed_concurrency:
                 status = 'PASS'
+                res = installed_concurrency.get('resources') or {}
                 scope = (f"Binario instalado: UI p95 {p95} ms, /axx-api/status p95 "
                          f"{performance.get('backend_status_p95_ms')} ms; además 3 misiones Spaces concurrentes reales "
                          f"completadas en {installed_concurrency.get('elapsed_sec')} s con solapamiento "
                          f"{installed_concurrency.get('overlap_ms')} ms (común {installed_concurrency.get('common_overlap_ms')} ms) "
-                         'y foco de otra app preservado')
+                         f"y foco de otra app preservado; recursos durante las misiones: RSS pico {res.get('peak_rss_mb')} MiB "
+                         f"(medio {res.get('avg_rss_mb')} MiB), CPU árbol pico {res.get('peak_tree_cpu_percent')} % "
+                         f"(medio {res.get('avg_tree_cpu_percent')} %), {res.get('mission_samples')} muestras")
             else:
                 status, scope = 'PARTIAL', (f"Binario instalado: UI p95 {p95} ms, /axx-api/status p95 "
                                             f"{performance.get('backend_status_p95_ms')} ms; latencia Spaces API en probe; "

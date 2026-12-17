@@ -63,6 +63,25 @@ def _foreground() -> int:
         return 0
 
 
+def _tree_sample(root_pid: int):
+    """Sample the full Axx process tree (renderer, backend, workers) for RSS and cumulative CPU."""
+    try:
+        root = psutil.Process(root_pid)
+        procs = [root, *root.children(recursive=True)]
+    except psutil.Error:
+        return None
+    rss_mb = 0.0
+    cpu_s = 0.0
+    for proc in procs:
+        try:
+            rss_mb += proc.memory_info().rss / (1024 * 1024)
+            times = proc.cpu_times()
+            cpu_s += float(times.user) + float(times.system)
+        except psutil.Error:
+            pass
+    return {'rss_mb': round(rss_mb, 2), 'cpu_s': cpu_s, 'process_count': len(procs)}
+
+
 def _mission_times(db_path: Path, mission_ids: list[str]) -> list[dict]:
     rows = []
     if not db_path.is_file():
@@ -170,6 +189,8 @@ def main() -> int:
                     'owner_act_id': act, 'space_type': 'LIGHT', 'display_name': act + ' concurrency probe',
                     'idempotency_key': run_id + f'-{index}'}, timeout=15.0)['space']
                 missions.append({'act': act, 'space_id': space['space_id'], 'revision': space['revision'], 'instruction': instruction})
+            app_pid = int((launched['session'] or {}).get('pid'))
+            idle_sample = _tree_sample(app_pid)
             started_wall = time.time()
             for mission in missions:
                 dispatch = _http_json(port, token, 'POST', f"/axx-api/workspaces/v1/spaces/{mission['space_id']}/run", {
@@ -180,6 +201,9 @@ def main() -> int:
             deadline = time.monotonic() + args.mission_timeout
             foreground_during = set()
             overlap_observed = 0.0
+            resource_samples = []
+            prev = _tree_sample(app_pid)
+            prev_wall = started_wall
             while time.monotonic() < deadline:
                 active = 0
                 terminal = 0
@@ -195,12 +219,34 @@ def main() -> int:
                 if active >= 2:
                     overlap_observed += 0.5
                 foreground_during.add(_foreground())
+                sample = _tree_sample(app_pid)
+                now_wall = time.time()
+                if sample and prev is not None:
+                    elapsed = max(0.001, now_wall - prev_wall)
+                    cpu_pct = max(0.0, (sample['cpu_s'] - prev['cpu_s']) / elapsed * 100.0)
+                    resource_samples.append({'t': round(now_wall - started_wall, 2), 'active_missions': active,
+                                             'rss_mb': sample['rss_mb'], 'process_count': sample['process_count'],
+                                             'tree_cpu_percent': round(cpu_pct, 2)})
+                    prev = sample
+                    prev_wall = now_wall
                 if terminal == len(missions):
                     break
                 if active == 0 and terminal > 0 and terminal < len(missions):
                     break
                 time.sleep(0.5)
             foreground_after = _foreground()
+            during = resource_samples
+            receipt['resources'] = {
+                'idle_before': idle_sample,
+                'samples': len(during) + (1 if idle_sample else 0),
+                'mission_samples': len(during),
+                'peak_rss_mb': round(max([s['rss_mb'] for s in during] + ([idle_sample['rss_mb']] if idle_sample else [0.0])), 2),
+                'avg_rss_mb': round(sum(s['rss_mb'] for s in during) / len(during), 2) if during else 0.0,
+                'peak_tree_cpu_percent': round(max((s['tree_cpu_percent'] for s in during), default=0.0), 2),
+                'avg_tree_cpu_percent': round(sum(s['tree_cpu_percent'] for s in during) / len(during), 2) if during else 0.0,
+                'peak_process_count': max((s['process_count'] for s in during), default=0),
+                'series': during[:240],
+            }
             receipt['foreground_window'].update({'during': sorted(foreground_during), 'after': foreground_after,
                                                  'preserved': bool(foreground_before and foreground_before in foreground_during
                                                                    and foreground_after == foreground_before)})
