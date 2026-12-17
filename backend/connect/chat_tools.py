@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import time
 from typing import Any
@@ -677,7 +678,9 @@ def catalog(commands, config, envelope, *, include_omnis: bool = False):
     providers = [p for p in config.get('providers', []) if p.get('enabled') is True and not p.get('candidate_only')]
     if sel_mode == 'manual':
         selected = [p for p in providers
-                    if p.get('model') == envelope.get('model')
+                    if (p.get('model') == envelope.get('model')
+                        or (p.get('kind') == 'ollama_cloud' and isinstance(envelope.get('model'), str)
+                            and re.fullmatch(r'[A-Za-z0-9_.:/-]{2,120}', envelope['model'])))
                     and (not envelope.get('provider_name') or p['name'] == envelope['provider_name'])]
         if len(selected) != 1 or 'tools' not in selected[0].get('capabilities', []):
             return None, {}

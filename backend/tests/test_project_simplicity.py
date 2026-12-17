@@ -241,6 +241,19 @@ class PermissionBrokerTests(_BrokerTestBase):
             finally:
                 broker.close()
 
+    def test_cloud_catalogue_model_exposes_tools_for_global_profile(self):
+        config = {'providers': [
+            {'name': 'cloud-one', 'kind': 'ollama_cloud', 'model': 'deepseek-v4.1-flash:1214',
+             'enabled': True, 'free_confirmed': False, 'billing_allowed': True,
+             'auth_optional': True, 'allow_sensitive': True, 'route_kind': 'direct',
+             'protocol': 'openai', 'base_url': 'https://ollama.com/v1',
+             'capabilities': ['text', 'tools'], 'tasks': ['chat']}]}
+        envelope = {'selection_mode': 'manual', 'provider_name': 'cloud-one',
+                    'model': 'kimi-k2.7-code'}
+        provider_name, tools = chat_tools.catalog(None, config, envelope, include_omnis=True)
+        self.assertEqual(provider_name, 'cloud-one')
+        self.assertIn('axx_computer_use_status', tools)
+
     def test_specific_apps_scope_rejects_empty_list(self):
         with tempfile.TemporaryDirectory() as tmp:
             broker = UnifiedPermissionBroker(str(Path(tmp) / 'state.db'))

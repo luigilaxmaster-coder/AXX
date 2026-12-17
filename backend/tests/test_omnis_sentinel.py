@@ -240,8 +240,10 @@ class SentinelTests(unittest.TestCase):
         from backend.inference.router import profile_id
         provider = self.adapter.config['providers'][0]
         provider.update(kind='ollama_cloud', model='test-model')
+        variant = {**provider, 'model': 'kimi-k2.7-code'}
         self.assertEqual(self.svc._recipient({'provider_name': 'fixture', 'model': 'kimi-k2.7-code'}),
-                         profile_id(provider))
+                         profile_id(variant))
+        self.assertNotEqual(profile_id(variant), profile_id(provider))
         # Exact strictness is preserved for non-cloud providers.
         provider['kind'] = 'custom'
         with self.assertRaises(ValueError):

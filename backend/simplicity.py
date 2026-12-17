@@ -170,6 +170,7 @@ def _fast_natural_command(commands: Any, text: str, source: str, conversation_id
         intent = None
     focus_app = None
     app_window_action = None
+    close_app = False
     if intent is None:
         # App-qualified window orders stay deterministic only when the named
         # target is a known application; abstract phrases still go to the model.
@@ -191,6 +192,38 @@ def _fast_natural_command(commands: Any, text: str, source: str, conversation_id
             elif auto_window._mentioned_apps(text) and re.fullmatch(
                     r'(?:trae|traer|pon|poner|enfoca|enfocar)\s+(.+?)\s+al\s+frente', normalized):
                 focus_app = True
+            elif auto_window._mentioned_apps(text) and re.fullmatch(
+                    r'(?:cierra|cerrar|cierrame|sal de|salir de)\s+(?:(?:la|el)\s+)?(.+)', normalized):
+                close_app = True
+    if close_app:
+        resolved_window = auto_window.resolve_window(text, conversation_id=conversation_id,
+                                                     last=auto_window.last_target(conversation_id))
+        if resolved_window.get('status') == 'AMBIGUOUS':
+            candidates = resolved_window.get('candidates') or []
+            return {'match': 'needs_input',
+                    'message': 'Encontré varias ventanas equivalentes: ' + '; '.join(
+                        str(c.get('title') or c.get('app') or 'ventana') for c in candidates[:4]) +
+                               '. ¿Cuál quieres cerrar?'}
+        if resolved_window.get('status') != 'FOUND':
+            return {'match': 'needs_input',
+                    'message': resolved_window.get('reason') or 'No encontré la aplicación que quieres cerrar.'}
+        window = resolved_window['window']
+        if 'axx.desktop.window.close' not in getattr(commands, 'commands', {}):
+            return None
+        inputs = {'window_id': format(int(window['window_id']), 'x'), 'pid': int(window['pid'])}
+        try:
+            from backend.actions import windows_automation as uia
+            birth = uia.process_started(int(window['pid']))
+            if birth:
+                inputs['expected_process_started'] = str(birth)
+        except Exception:
+            pass
+        if window.get('title'):
+            inputs['expected_title'] = str(window['title'])
+        return {'match': 'exact', 'command_id': 'axx.desktop.window.close', 'inputs': inputs,
+                'parameters': commands.commands['axx.desktop.window.close'].get('parameters', {}),
+                'target_window': {'window_id': window.get('window_id'), 'pid': window.get('pid'),
+                                  'title': window.get('title'), 'process_name': window.get('process_name')}}
     if focus_app:
         resolved_window = auto_window.resolve_window(text, conversation_id=conversation_id,
                                                      last=auto_window.last_target(conversation_id))
@@ -286,14 +319,17 @@ def resolve_local(commands: Any, text: str, source: str, conversation_id: str) -
                                '. ¿Cuál quieres cerrar?'}
         if picked.get('status') == 'FOUND':
             window = picked['window']
-            from backend.actions import windows_automation as uia
+            inputs = {'window_id': format(int(window['window_id']), 'x'), 'pid': int(window['pid'])}
             try:
+                from backend.actions import windows_automation as uia
                 birth = uia.process_started(int(window['pid']))
-                resolved = {**resolved, 'inputs': {
-                    'window_id': int(window['window_id']), 'pid': int(window['pid']),
-                    'expected_process_started': birth, 'expected_title': str(window.get('title') or '')}}
+                if birth:
+                    inputs['expected_process_started'] = str(birth)
             except Exception:
                 pass
+            if window.get('title'):
+                inputs['expected_title'] = str(window['title'])
+            resolved = {**resolved, 'inputs': inputs, 'target_window': window}
     if not resolved.get('target_window'):
         inputs = resolved.get('inputs') if isinstance(resolved.get('inputs'), dict) else {}
         window_ref, pid = inputs.get('window_id'), inputs.get('pid')
@@ -326,13 +362,23 @@ def local_reply_text(command_title: str, command_id: str, receipt: dict[str, Any
     if state in ('prepared',):
         return f'Preparé «{title}», pero falta un paso para ejecutarla. Revisa la tarjeta de AXX.'
     if state == 'succeeded' and receipt.get('postconditions_passed') is True:
+        if command_id == 'axx.desktop.window.state':
+            action = ((receipt.get('inputs') or {}).get('action') if isinstance(receipt.get('inputs'), dict) else None)
+            return {
+                'minimize': 'Listo, minimicé la ventana solicitada.',
+                'maximize': 'Listo, maximicé la ventana solicitada.',
+                'restore': 'Listo, restauré la ventana solicitada.',
+                'move_resize': 'Listo, moví y redimensioné la ventana solicitada.',
+            }.get(action, 'Listo, actualicé la ventana solicitada.')
         past = {
             'axx.desktop.window.close': 'Listo, cerré la ventana solicitada.',
+            'axx.desktop.window.focus': 'Listo, puse la ventana en primer plano.',
             'axx.app.close': 'Listo, cerré la aplicación solicitada.',
             'axx.desktop.installed_app': 'Listo, abrí la aplicación.',
             'axx.desktop.open_app': 'Listo, abrí la aplicación.',
             'axx.desktop.open_url': 'Listo, abrí la página.',
             'axx.app.open': 'Listo, abrí la aplicación.',
+            'axx.desktop.pointer.move': 'Listo, moví el puntero a la posición solicitada.',
             'axx.desktop.media_key': 'Listo, ajusté la reproducción o el volumen.',
             'axx.desktop.spotify.play': 'Listo, inicié la reproducción en Spotify.',
         }.get(command_id, f'Listo, completé «{title}».')

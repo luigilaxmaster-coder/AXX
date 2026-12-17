@@ -128,7 +128,10 @@ class SentinelService:
                 rows = cloud
         if len(rows) != 1 or source_context_reason(rows[0]) != 'eligible':
             raise ValueError('SOURCE_DESTINATION_UNAUTHORIZED: configura un modelo directo habilitado para datos sensibles.')
-        return profile_id(rows[0])
+        provider = rows[0]
+        if provider.get('kind') == 'ollama_cloud' and provider.get('model') != destination['model']:
+            provider = {**provider, 'model': destination['model']}
+        return profile_id(provider)
 
     def begin(self, body):
         allowed = {'conversation_id', 'window_id', 'pid', 'mode', 'observe', 'retain', 'send_to_provider', 'destination',

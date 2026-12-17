@@ -1463,6 +1463,17 @@ class Router:
 
         sample = None if is_probe or structured or req_task not in TASK_PROFILES else workload
         for p, decision in providers:
+            # Ollama Cloud carries its authorized catalogue through one profile;
+            # resolve the declared model id before source-admission identity so
+            # the variant admitted by Sentinel matches this exact attempt.
+            if (
+                not automatic
+                and p.get('kind') == 'ollama_cloud'
+                and request.get('provider_name') == p['name']
+                and request.get('model')
+                and re.fullmatch(r'[A-Za-z0-9_.:/-]{2,120}', str(request['model']))
+            ):
+                p = {**p, 'model': str(request['model'])}
             if source_profile_ids is not None and (profile_id(p) not in source_profile_ids
                     or source_context_reason(p) != 'eligible'):
                 continue
@@ -1495,14 +1506,8 @@ class Router:
             attempt_cost = p['gateway_attempt_limit'] if gateway else 1
             if attempt_budget_used + attempt_cost > attempt_limit:
                 continue
-            if (
-                not automatic
-                and p.get('kind') == 'ollama_cloud'
-                and request.get('provider_name') == p['name']
-                and request.get('model')
-                and re.fullmatch(r'[A-Za-z0-9_.:/-]{2,120}', str(request['model']))
-            ):
-                p = {**p, 'model': str(request['model'])}
+            if not automatic and p.get('kind') == 'ollama_cloud' and request.get('provider_name') == p['name']:
+                pass
             elif not automatic and request.get('model'):
                 clean_req = request['model'].removeprefix('models/')
                 clean_p = p['model'].removeprefix('models/')
