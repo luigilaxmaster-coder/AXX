@@ -229,6 +229,55 @@ def verify_ax_connect_probe(path: Path):
     }
 
 
+def verify_installed_missions_probe(path: Path, expected_sha: str | None):
+    """Validate real Ollama Cloud missions run by the installed Spaces engine in an isolated profile."""
+    receipt = json.loads(path.read_text(encoding='utf-8'))
+    cancel = receipt.get('cancel_probe') or {}
+    completion = receipt.get('global_config_probe') or {}
+    provider = receipt.get('provider_config') or {}
+    events = completion.get('model_events') or []
+    sha = str(receipt.get('installed_exe_sha256', '')).lower()
+    if (receipt.get('kind') != 'SPACES_INSTALLED_MISSIONS_PROBE' or receipt.get('result') != 'PASS'
+            or receipt.get('data_scope') != 'isolated-temp-profile'
+            or (expected_sha and sha != expected_sha.lower())
+            or provider.get('secret_recorded') is not False
+            or provider.get('credential_injected_via_env') is not True):
+        raise SystemExit(f'Invalid installed missions probe receipt: {path}')
+    if (cancel.get('cancel_ok') is not True or str(cancel.get('final_status', '')).upper() != 'CANCELLED'
+            or cancel.get('control_request_observed') != 'cancel' or cancel.get('db_status') != 'cancelled'
+            or cancel.get('model_calls') != 0):
+        raise SystemExit(f'Installed cancellation probe did not pass: {path}')
+    if (completion.get('global_config_ok') is not True
+            or str(completion.get('final_status', '')).upper() != 'COMPLETED'
+            or completion.get('db_status') != 'completed'
+            or not events
+            or any(e.get('provider') != 'ollama_cloud' or e.get('verification_status') != 'CONFIRMED'
+                   or not e.get('model_id') for e in events)):
+        raise SystemExit(f'Installed global-config mission probe did not pass: {path}')
+    return {
+        'receipt_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+        'installed_exe_sha256': sha,
+        'axx_version': receipt.get('axx_version'),
+        'provider_config': provider,
+        'cancel': {
+            'mission_id': cancel.get('mission_id'),
+            'total_ms': cancel.get('cancel_total_ms'),
+            'final_status': cancel.get('final_status'),
+            'db_status': cancel.get('db_status'),
+            'model_calls': cancel.get('model_calls'),
+            'estimated_usd': cancel.get('estimated_usd'),
+        },
+        'global_config': {
+            'mission_id': completion.get('mission_id'),
+            'total_ms': completion.get('total_ms'),
+            'final_status': completion.get('final_status'),
+            'db_status': completion.get('db_status'),
+            'estimated_usd': completion.get('estimated_usd'),
+            'model_events': events,
+        },
+    }
+
+
 def verify_performance_receipt(path: Path, expected_sha: str | None):
     receipt = json.loads(path.read_text(encoding='utf-8'))
     if (receipt.get('result') != 'PASS' or receipt.get('kind') != 'INSTALLED_PERFORMANCE'
@@ -256,6 +305,7 @@ def main():
     parser.add_argument('--desktop-cloud-receipt', type=Path)
     parser.add_argument('--installed-probe', type=Path)
     parser.add_argument('--ax-connect-receipt', type=Path)
+    parser.add_argument('--installed-missions-receipt', type=Path)
     parser.add_argument('--performance-receipt', type=Path)
     parser.add_argument('--companion-receipt', type=Path)
     parser.add_argument('--cloud-evidence', nargs=2, action='append', default=[], metavar=('RECEIPT','VERIFICATION'))
@@ -273,6 +323,10 @@ def main():
     for receipt, verification in args.cloud_evidence:
         cloud_evidence.update(verify_cloud_evidence(receipt, verification))
     installed_probe = verify_installed_probe(args.installed_probe) if args.installed_probe else None
+    installed_missions = (verify_installed_missions_probe(
+        args.installed_missions_receipt,
+        installed_probe['installed_exe_sha256'] if installed_probe else None)
+        if args.installed_missions_receipt else None)
     ax_connect_probe = verify_ax_connect_probe(args.ax_connect_receipt) if args.ax_connect_receipt else None
     performance = (verify_performance_receipt(args.performance_receipt,
                     installed_probe['installed_exe_sha256'] if installed_probe else None)
@@ -373,8 +427,26 @@ def main():
                     'silent_sendinput_fallback_rejected', 'originals_preserved_ok')):
                 status, scope = 'PARTIAL', 'Binario instalado: 401 sin token, ID inválido y revisión obsoleta rechazados, fallback silencioso SendInput prohibido (flag aislada), .env excluido; sandbox del sistema no auditado'
 
+        if installed_missions:
+            if n == 24:
+                status = 'PASS'
+                scope = (f"Binario instalado en perfil aislado: misión Spaces real cancelada en "
+                         f"{installed_missions['cancel']['total_ms']} ms, estado CANCELLED y control_request=cancel; "
+                         f"{installed_missions['cancel']['model_calls']} llamadas a modelo")
+            elif n == 31:
+                models = ', '.join(sorted({e.get('model_id') for e in installed_missions['global_config']['model_events']}))
+                status = 'PASS'
+                scope = (f"Binario instalado en perfil aislado: misión Spaces completada con el proveedor global "
+                         f"Ollama Cloud configurado ({len(installed_missions['global_config']['model_events'])} llamadas "
+                         f"CONFIRMED: {models}); credencial solo en entorno y ausente del recibo")
+
         if n == 26:
-            if cloud_evidence:
+            if installed_missions and cloud_evidence:
+                status = 'PASS'
+                scope = ('Binario instalado: misión Spaces real con Ollama Cloud completada '
+                         f"({len(installed_missions['global_config']['model_events'])} llamadas CONFIRMED) y "
+                         'artefactos FORGE/PRISM/SCOUT con hashes verificados')
+            elif cloud_evidence:
                 status, scope = 'PARTIAL', 'Misiones reales Ollama Cloud con artefactos y hashes verificados sin inferencia nueva'
             else:
                 status, scope = 'BLOCKED', 'Inferencia real no ejecutada en Spaces'
@@ -413,6 +485,7 @@ def main():
               'spaces_fixture': spaces, 'browser': browser, 'cua': cua, 'gates': gates,
               'native_evidence':native_evidence,
               'installed_runtime_probe': installed_probe,
+              'installed_missions_probe': installed_missions,
               'ax_connect_probe': ax_connect_probe,
               'installed_performance': performance,
               'companion': companion,
@@ -423,7 +496,7 @@ def main():
                             'measurement_scope': 'Evaluator elapsed time, not application performance'},
               'limitations': [
                   'Los recibos cloud se verifican como artefactos históricos de runtime y hashes actuales; el evaluador no ejecuta inferencia nueva.',
-                  'El probe instalado v2 cubre API Spaces y workspaces en perfil aislado (reinicio real, leases/fencing con flag temporal restaurada); arrastre nativo UI, overlay de cursores, takeover humano, cancelación y recuperación de misión en curso siguen sin verificar.',
+                  'El probe instalado v2 cubre API Spaces y workspaces en perfil aislado (reinicio real, leases/fencing con flag temporal restaurada); el probe de misiones instalado cubre cancelación real y configuración global con Ollama Cloud en perfil aislado; arrastre nativo UI, overlay de cursores, takeover humano y recuperación de misión en curso siguen sin verificar.',
                   'El recibo de visión Ollama en escritorio WSL no se regeneró en esta ejecución; los recibos nativos WSL X11 y de misión determinista sí coinciden con la fuente actual.' if 'desktop_cloud' not in native_evidence else 'Desktop cloud vision receipt verificado sobre la fuente actual.',
                   'Remote físico y Android físico permanecen BLOCKED sin host/dispositivo autorizado; el recibo SSH loopback no acredita una computadora remota independiente.',
                   'AX Connect conserva la reserva del 30 %: la ventana semanal agotada bloquea la inferencia real en Spaces sin saltar la reserva.']}
