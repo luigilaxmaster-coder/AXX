@@ -7,8 +7,10 @@ Enforces Invariants:
 - PC-02: Every mutating browser action verifies its 'browser_profile' ResourceLease fencing_token.
 """
 
+import os
 from pathlib import Path
 import re
+import sys
 from typing import Any
 
 from backend.workspaces.leases import ResourceLeaseManager
@@ -220,6 +222,38 @@ def css_id(value):
     return 'css=' + value
 
 
+def configure_playwright_browsers() -> str | None:
+    """Resolve an installed Playwright Chromium when the packaged bundle omits .local-browsers."""
+    configured = os.environ.get('PLAYWRIGHT_BROWSERS_PATH')
+    if configured:
+        return configured
+    candidates = []
+    local = os.environ.get('LOCALAPPDATA')
+    if local:
+        candidates.append(Path(local) / 'ms-playwright')
+    candidates.extend((Path.home() / 'AppData' / 'Local' / 'ms-playwright',
+                       Path.home() / '.cache' / 'ms-playwright'))
+    seen = set()
+    for root in candidates:
+        try:
+            resolved = root.resolve()
+        except OSError:
+            continue
+        if resolved in seen or not resolved.is_dir() or not any(resolved.iterdir()):
+            continue
+        seen.add(resolved)
+        for shell in sorted(resolved.iterdir(), reverse=True):
+            if not shell.is_dir() or not shell.name.startswith('chromium_headless_shell-'):
+                continue
+            if any(shell.joinpath(*rel).is_file() for rel in (
+                    ('chrome-headless-shell-win64', 'chrome-headless-shell.exe'),
+                    ('chrome-headless-shell-win64', 'headless_shell.exe'),
+                    ('chrome-headless-shell.exe',))):
+                os.environ['PLAYWRIGHT_BROWSERS_PATH'] = str(resolved)
+                return str(resolved)
+    return None
+
+
 class _BrowserActor:
     """Own Playwright objects on one thread. A timed-out dispatch is never retried."""
     def __init__(self, profile):
@@ -251,6 +285,7 @@ class _BrowserActor:
                 op = inputs['operation']
                 if op in ('start', 'resume'):
                     if context is None:
+                        configure_playwright_browsers()
                         from playwright.sync_api import sync_playwright
                         pw = sync_playwright().start()
                         try:

@@ -25,6 +25,8 @@ mod realtime_chat;
 mod dictation;
 #[cfg(windows)]
 mod dictation_audio;
+#[cfg(windows)]
+mod native_drop;
 mod dictation_shortcut;
 
 const MAX_MESSAGE: usize = 8 * 1024 * 1024;
@@ -1607,6 +1609,7 @@ pub fn run() {
                 start_instance_listener(handle.clone()).map_err(std::io::Error::other)?;
                 start_cursor_hit_test_loop(handle.clone());
                 start_global_hotkey_thread(handle.clone());
+                native_drop::install(handle.clone());
             }
             std::thread::spawn(move || {
                 loop {
