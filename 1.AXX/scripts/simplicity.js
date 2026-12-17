@@ -165,13 +165,17 @@
       const chatView = $('view-chat');
       let chatActions = chatView?.querySelector('.chat-context-strip') || null;
       if (chatView && !chatActions) {
-        // Keep the compact 40px chat header clean (brand, voice toggles, menu):
-        // these contextual shortcuts live in their own slim wrap-safe row.
+        // Keep the compact chat header clean: these contextual shortcuts live in their
+        // own slim wrap-safe row inside the current message column (#cw-main when the
+        // messages layout owns #view-chat as a sidebar+main flex row).
         chatActions = document.createElement('div');
         chatActions.className = 'chat-context-strip';
         chatActions.setAttribute('aria-label', 'Asistencia, inteligencia y consumo');
+        const main = chatView.querySelector('#cw-main');
+        const host = main || chatView;
         const log = chatView.querySelector('#chat-log');
-        if (log && log.parentNode === chatView) chatView.insertBefore(chatActions, log);
+        if (log && log.parentNode === host) host.insertBefore(chatActions, log);
+        else if (main) main.prepend(chatActions);
         else chatView.prepend(chatActions);
       }
       if (chatActions && !$('sp-hub-launch')) {

@@ -84,6 +84,16 @@
 }
 .chat-context-strip .sp-hub-shortcut svg { width: 13px; height: 13px; }
 .chat-context-strip .sp-hub-shortcut span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Native chat header: keep the compact 40px row within the panel at every width. */
+body.native.axx-resident #panel[data-view=chat] .chat20-head { gap: 6px; min-width: 0; }
+body.native.axx-resident #panel[data-view=chat] .chat20-head-actions { gap: 3px; margin-right: 0; min-width: 0; flex-shrink: 1; }
+body.native.axx-resident #panel[data-view=chat] :is(.chat20-pill-btn, #chat20-close, .axx-theme-toggle, .cu-launch, .tf-chat-launch) {
+  width: 34px !important; min-width: 34px !important; height: 34px !important; padding: 7px !important;
+  display: inline-grid !important; place-items: center; flex: none;
+}
+body.native.axx-resident #panel[data-view=chat] :is(.cu-launch, .tf-chat-launch, .chat20-pill-btn) > span { display: none; }
+body.native.axx-resident #panel[data-view=chat] #chat20-menu > summary { width: 34px; height: 34px; }
+body.native.axx-resident #panel[data-view=chat] #chat20-link-state { flex-shrink: 0; max-width: 70px; overflow: hidden; text-overflow: ellipsis; }
 #simplicity-hub .sp-glass {
   position: relative;
   border: 1px solid var(--sp-line);
