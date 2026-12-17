@@ -1993,7 +1993,9 @@ class EvolutionHTTP:
                     'task': 'chat',
                     'request_id': req_id,
                     'deadline_ms': 180000 if (apply and idx == 0) else 70000,
-                    'generation': {'max_tokens': 4000 if apply and idx == 0 else 800},
+                    # Reasoning-style Act models spend output tokens before emitting text; a small cap
+                    # returns finish_reason=length with no content and breaks the team run.
+                    'generation': {'max_tokens': 4096},
                     'messages': [
                         {'role': 'system', 'content': 'Trabajas dentro de un equipo coordinado de AXX. Limítate al alcance autorizado de tu turno.'
                                                       + (' ' + REVIEW_POLICY if reviewing else '')},
