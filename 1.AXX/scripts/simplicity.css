@@ -27,7 +27,7 @@
   font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--sp-accent); font-weight: 700;
 }
 #simplicity-hub .sp-section-label::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--sp-accent) 35%, transparent), transparent); }
-#simplicity-hub .sp-toggle-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+#simplicity-hub .sp-toggle-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
 #simplicity-hub .sp-toggle {
   display: grid; grid-template-columns: 18px 1fr; gap: 4px 10px; align-items: start;
   padding: 12px 13px; border-radius: 15px; border: 1px solid var(--sp-line);
@@ -44,7 +44,7 @@
 #simplicity-hub .sp-radio-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 #simplicity-hub .sp-check-plain { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--sp-ink); cursor: pointer; }
 #simplicity-hub .sp-check-plain input { accent-color: var(--sp-accent); }
-#simplicity-hub .sp-target-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; }
+#simplicity-hub .sp-target-chip { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; max-width: 100%; }
 #simplicity-hub .sp-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--sp-muted); flex: none; }
 #simplicity-hub .sp-dot[data-live="true"] { background: var(--sp-good); box-shadow: 0 0 0 4px color-mix(in srgb, var(--sp-good) 16%, transparent); }
 #simplicity-hub .sp-dot[data-live="paused"] { background: var(--sp-warn); }
@@ -81,7 +81,7 @@
   -webkit-backdrop-filter: blur(18px) saturate(125%);
   overflow: hidden;
 }
-#simplicity-hub .sp-hero { padding: 20px 22px; display: grid; gap: 14px; }
+#simplicity-hub .sp-hero { padding: 16px; display: grid; gap: 12px; }
 #simplicity-hub .sp-hero::after {
   content: "";
   position: absolute; inset: 0 0 auto 0; height: 1px;
@@ -92,17 +92,17 @@
   margin: 0; font-size: 10px; letter-spacing: .18em; text-transform: uppercase;
   color: var(--sp-muted); font-weight: 650;
 }
-#simplicity-hub h3.sp-title { margin: 0; font-size: 21px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; }
-#simplicity-hub .sp-sub { margin: 0; color: var(--sp-muted); max-width: 72ch; }
+#simplicity-hub h3.sp-title { margin: 0; font-size: 19px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; }
+#simplicity-hub .sp-sub { margin: 0; color: var(--sp-muted); max-width: 72ch; font-size: 12px; }
 #simplicity-hub .sp-status-grid {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px;
 }
 #simplicity-hub .sp-status {
-  display: grid; gap: 2px; padding: 11px 13px; border-radius: 14px;
+  display: grid; gap: 3px; min-width: 0; padding: 10px 12px; border-radius: 14px;
   border: 1px solid var(--sp-line); background: color-mix(in srgb, #000 14%, transparent);
 }
-#simplicity-hub .sp-status small { color: var(--sp-muted); font-size: 10px; text-transform: uppercase; letter-spacing: .12em; font-weight: 650; }
-#simplicity-hub .sp-status strong { font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
+#simplicity-hub .sp-status small { color: var(--sp-muted); font-size: 9.5px; text-transform: uppercase; letter-spacing: .1em; font-weight: 650; }
+#simplicity-hub .sp-status strong { font-size: 13px; line-height: 1.3; font-weight: 650; overflow-wrap: break-word; word-break: normal; }
 #simplicity-hub .sp-status[data-state="ok"] strong { color: var(--sp-good); }
 #simplicity-hub .sp-status[data-state="warn"] strong { color: var(--sp-warn); }
 #simplicity-hub .sp-status[data-state="bad"] strong { color: var(--sp-bad); }
@@ -113,7 +113,7 @@
 }
 #simplicity-hub .sp-alert strong { display: block; font-size: 13px; }
 #simplicity-hub .sp-alert span { color: var(--sp-muted); font-size: 12px; }
-#simplicity-hub .sp-steps { display: grid; gap: 14px; padding: 18px 20px 20px; }
+#simplicity-hub .sp-steps { display: grid; gap: 12px; padding: 16px 15px 18px; }
 #simplicity-hub .sp-step { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--sp-line); }
 #simplicity-hub .sp-step:first-of-type { border-top: 0; padding-top: 2px; }
 #simplicity-hub .sp-step-head { display: flex; align-items: center; gap: 10px; }
@@ -126,7 +126,7 @@
 #simplicity-hub .sp-step-head h4 { margin: 0; font-size: 14px; font-weight: 650; }
 #simplicity-hub .sp-step-head p { margin: 0; color: var(--sp-muted); font-size: 12px; }
 #simplicity-hub .sp-segment {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 8px;
 }
 #simplicity-hub .sp-choice {
   position: relative; display: grid; gap: 3px; align-content: start; text-align: left;
@@ -146,7 +146,7 @@
 #simplicity-hub .sp-choice input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; }
 #simplicity-hub .sp-choice strong { font-size: 12.5px; font-weight: 650; }
 #simplicity-hub .sp-choice small { color: var(--sp-muted); font-size: 11px; line-height: 1.35; }
-#simplicity-hub .sp-field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#simplicity-hub .sp-field-row { display: grid; grid-template-columns: 1fr; gap: 11px; }
 #simplicity-hub .sp-field { display: grid; gap: 5px; min-width: 0; }
 #simplicity-hub .sp-field > span { font-size: 11px; color: var(--sp-muted); font-weight: 600; }
 #simplicity-hub .sp-field select, #simplicity-hub .sp-field input[type="text"], #simplicity-hub .sp-field input[type="number"], #simplicity-hub .sp-field textarea {
@@ -192,18 +192,19 @@
 #simplicity-hub .sp-consent h5 { margin: 0; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--sp-muted); }
 #simplicity-hub .sp-consent ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 12px; }
 #simplicity-hub .sp-consent li::marker { color: var(--sp-accent); }
-#simplicity-hub .sp-consent-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; font-size: 12px; }
+#simplicity-hub .sp-consent-grid { display: grid; grid-template-columns: 1fr; gap: 9px; font-size: 12px; }
 #simplicity-hub .sp-consent-grid dt { color: var(--sp-muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .1em; }
-#simplicity-hub .sp-consent-grid dd { margin: 0; font-weight: 550; overflow-wrap: anywhere; }
+#simplicity-hub .sp-consent-grid dd { margin: 0; font-weight: 550; overflow-wrap: break-word; }
 #simplicity-hub .sp-active {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 13px 15px; border-radius: 16px;
+  display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 11px;
+  padding: 13px 14px; border-radius: 16px;
   border: 1px solid color-mix(in srgb, var(--sp-good) 32%, var(--sp-line));
   background: color-mix(in srgb, var(--sp-good) 7%, transparent);
 }
+#simplicity-hub .sp-active > div { min-width: 0; }
 #simplicity-hub .sp-active[data-active="false"] { border-color: var(--sp-line); background: color-mix(in srgb, #000 12%, transparent); }
-#simplicity-hub .sp-active strong { font-size: 13px; }
-#simplicity-hub .sp-active p { margin: 2px 0 0; color: var(--sp-muted); font-size: 11.5px; max-width: 76ch; }
+#simplicity-hub .sp-active strong { font-size: 13px; line-height: 1.35; overflow-wrap: break-word; }
+#simplicity-hub .sp-active p { margin: 3px 0 0; color: var(--sp-muted); font-size: 11.5px; max-width: none; overflow-wrap: break-word; }
 #simplicity-hub .sp-note { margin: 0; color: var(--sp-muted); font-size: 11px; }
 #simplicity-hub .sp-feedback { margin: 0; min-height: 1.2em; font-size: 12px; color: var(--sp-muted); }
 #simplicity-hub .sp-feedback[data-kind="ok"] { color: var(--sp-good); }
@@ -225,13 +226,13 @@
 #simplicity-hub .sp-ranking > summary strong { font-size: 14px; }
 #simplicity-hub .sp-ranking > summary small { color: var(--sp-muted); font-size: 11px; margin-left: auto; }
 #simplicity-hub .sp-ranking-body { padding: 0 18px 18px; display: grid; gap: 14px; }
-#simplicity-hub .sp-category-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+#simplicity-hub .sp-category-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
 #simplicity-hub .sp-category {
   display: grid; gap: 4px; padding: 12px 13px; border-radius: 14px;
   border: 1px solid var(--sp-line); background: color-mix(in srgb, #000 14%, transparent);
 }
 #simplicity-hub .sp-category small { color: var(--sp-muted); font-size: 10px; text-transform: uppercase; letter-spacing: .1em; font-weight: 650; }
-#simplicity-hub .sp-category strong { font-size: 13px; overflow-wrap: anywhere; }
+#simplicity-hub .sp-category strong { font-size: 13px; overflow-wrap: break-word; }
 #simplicity-hub .sp-category p { margin: 0; color: var(--sp-muted); font-size: 11px; }
 #simplicity-hub .sp-badge {
   display: inline-flex; align-items: center; width: fit-content; padding: 2px 8px; border-radius: 999px;
@@ -251,10 +252,10 @@
 #simplicity-hub .sp-ranked-entry > summary strong { font-size: 12.5px; }
 #simplicity-hub .sp-ranked-entry > summary small { color: var(--sp-muted); font-size: 11px; }
 #simplicity-hub .sp-ranked-entry .sp-ranked-body { padding: 0 13px 13px; display: grid; gap: 8px; }
-#simplicity-hub .sp-dims { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+#simplicity-hub .sp-dims { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 #simplicity-hub .sp-dim { padding: 8px 9px; border-radius: 10px; border: 1px solid var(--sp-line); background: color-mix(in srgb, #000 14%, transparent); min-width: 0; }
 #simplicity-hub .sp-dim small { display: block; color: var(--sp-muted); font-size: 9.5px; text-transform: uppercase; letter-spacing: .09em; font-weight: 650; margin-bottom: 2px; }
-#simplicity-hub .sp-dim span { font-size: 11px; overflow-wrap: anywhere; display: block; }
+#simplicity-hub .sp-dim span { font-size: 11px; overflow-wrap: break-word; display: block; }
 #simplicity-hub .sp-skeleton { height: 12px; border-radius: 999px; background: linear-gradient(90deg, color-mix(in srgb, #fff 5%, transparent), color-mix(in srgb, #fff 11%, transparent), color-mix(in srgb, #fff 5%, transparent)); background-size: 200% 100%; animation: sp-shimmer 1.4s linear infinite; }
 @keyframes sp-shimmer { to { background-position: -200% 0; } }
 @media (max-width: 760px) {

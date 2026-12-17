@@ -100,7 +100,7 @@
         <div>
           <p class="sp-eyebrow">Una inteligencia · una autorización · todos los módulos</p>
           <h3 class="sp-title">Inteligencia y asistencia</h3>
-          <p class="sp-sub">Una sola conexión alimenta el chat, ATLAS, los doce Acts, Magic Pen, Live Context, Computer Use, Spaces, Code Studio, Nexus, Dive y rutinas. AXX elige la aplicación relevante automáticamente y combina observación, herramientas y ejecución sin configuraciones repetitivas.</p>
+          <p class="sp-sub">Una sola conexión alimenta el chat, los doce Acts, Magic Pen, Live Context, Computer Use, Spaces, Dive y rutinas. AXX elige la aplicación relevante y actúa con herramientas verificadas sin configuraciones repetitivas.</p>
         </div>
         <div id="sp-status-grid" class="sp-status-grid" aria-live="polite">
           <div class="sp-status"><small>Inteligencia</small><strong class="sp-skeleton">&nbsp;</strong></div>
@@ -388,7 +388,7 @@
       const mode = state.selectedMode;
       const conversation = mode === 'conversation';
       $('sp-assistance-body').innerHTML = `
-        <div class="sp-segment" style="grid-template-columns:repeat(3,minmax(0,1fr))" role="radiogroup" aria-label="Nivel de asistencia">
+        <div class="sp-segment" style="grid-template-columns:repeat(auto-fit,minmax(132px,1fr))" role="radiogroup" aria-label="Nivel de asistencia">
           ${Object.entries(MODE_COPY).map(([id, item]) => `<button type="button" class="sp-choice" role="radio" aria-checked="${mode === id}" data-mode="${id}"><strong>${esc(item.label)}</strong><small>${esc(item.short)}</small></button>`).join('')}
         </div>
         <div class="sp-toggle-grid${conversation ? ' sp-muted' : ''}" aria-label="Capacidades de asistencia">
