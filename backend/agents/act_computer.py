@@ -237,6 +237,20 @@ class ActComputerRunner:
                 if step['dispatched']:
                     self.rt.acts.record(conversation_id, run_id, {'act_id': run['act_id']}, 'tool.dispatched',
                                         {'kind': 'act_computer', 'tool_id': 'axx.computer', 'operation': 'uia', **receipt})
+                    try:
+                        telemetry = getattr(self.rt, 'cursors', None)
+                        if telemetry is not None and isinstance(step.get('x'), (int, float)) and isinstance(step.get('y'), (int, float)):
+                            event_id = f'actpc:{run_id}:{n}'
+                            telemetry.register_real_tool_event(
+                                event_id=event_id, event_type='tool.dispatched', run_id=run_id,
+                                agent_id=str(run['act_id']), workspace_id=conversation_id, fencing_token=0,
+                                lease_id=run.get('_grant_id'), observation_id=str(step.get('label') or step.get('action') or '')[:240])
+                            telemetry.emit_cursor_frame(
+                                cursor_id=f"{str(run['act_id']).lower()}-{run_id[-10:]}", correlating_event_id=event_id,
+                                surface_type='desktop', x=float(step['x']), y=float(step['y']),
+                                action_state=str(step.get('action') or 'clicking')[:80])
+                    except Exception:
+                        pass
                 outcome = ('tool.verified' if step['state'] == 'succeeded' else 'run.unknown' if step['state'] == 'unknown' else 'task.progress')
                 self.rt.acts.record(conversation_id, run_id, {'act_id': run['act_id']}, outcome,
                                     {'kind': 'act_computer', **receipt, 'state': step['state'], 'verification': step['verification'],

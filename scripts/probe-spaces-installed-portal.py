@@ -186,23 +186,41 @@ def main() -> int:
                 cursor = page.evaluate("""() => {
                   const C = window.AxxVirtualCursors?.VirtualCursorOverlay;
                   if (!C) return {available: false};
+                  const count = () => document.querySelectorAll('.axx-virtual-cursor').length;
+                  const initial = count();
                   const o = new C();
                   let rejectedUncorrelated = false, rejectedDecorative = false, accepted = null;
                   try { o.applyTelemetryFrame({cursor_id:'c1',event_type:'tool.dispatched',x:1,y:2}); }
                   catch (e) { rejectedUncorrelated = String(e.message).includes('I-10'); }
                   try { o.applyTelemetryFrame({cursor_id:'c1',correlating_event_id:'e1',event_type:'decorative',x:1,y:2}); }
                   catch (e) { rejectedDecorative = String(e.message).includes('I-10'); }
+                  const rejectedNodes = count();
                   accepted = o.applyTelemetryFrame({cursor_id:'c1',agent_id:'FORGE',workspace_id:'ws',
-                    correlating_event_id:'evt-1',event_type:'tool.dispatched',fencing_token:1,x:10,y:20,action_state:'clicking'});
-                  return {available: true, rejectedUncorrelated, rejectedDecorative,
-                          acceptedCorrelated: accepted?.correlating_event_id === 'evt-1',
-                          acceptedEventType: accepted?.event_type,
-                          overlayNodes: document.querySelectorAll('.axx-virtual-cursor').length};
+                    correlating_event_id:'evt-1',event_type:'tool.dispatched',fencing_token:1,x:10,y:20,
+                    action_state:'clicking',lease_id:'lease-1',observation_id:'obs-1',surface_type:'notch'});
+                  const node = Array.from(document.querySelectorAll('.axx-virtual-cursor'))
+                    .find(n => n.dataset && n.dataset.correlatingEventId === 'evt-1');
+                  const result = {available: true, rejectedUncorrelated, rejectedDecorative,
+                    acceptedCorrelated: accepted?.correlating_event_id === 'evt-1',
+                    acceptedEventType: accepted?.event_type,
+                    initialOverlayNodes: initial, rejectedNodesAdded: rejectedNodes - initial,
+                    overlayNodes: node ? 1 : 0,
+                    nodeCorrelated: Boolean(node && node.dataset.agentId === 'FORGE'
+                      && node.dataset.eventType === 'tool.dispatched'
+                      && Number(node.dataset.fencingToken || 0) === 1
+                      && node.dataset.leaseId === 'lease-1'
+                      && node.dataset.observationId === 'obs-1'),
+                    nodeTag: node?.querySelector('.axx-virtual-cursor-tag')?.textContent || '',
+                    nodeTransform: node?.style.transform || ''};
+                  o.clear();
+                  return result;
                 }""")
                 receipt['virtual_cursor_guard'] = cursor
                 receipt['virtual_cursor_guard_ok'] = bool(
                     cursor.get('available') and cursor.get('rejectedUncorrelated')
-                    and cursor.get('rejectedDecorative') and cursor.get('acceptedCorrelated'))
+                    and cursor.get('rejectedDecorative') and cursor.get('acceptedCorrelated')
+                    and cursor.get('rejectedNodesAdded') == 0 and cursor.get('overlayNodes') == 1
+                    and cursor.get('nodeCorrelated'))
 
                 # Render the production Spaces portal in the installed renderer and open the gallery.
                 page.evaluate("""(fixture) => {

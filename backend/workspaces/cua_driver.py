@@ -65,6 +65,18 @@ class CuaDriver:
                 f'        pid: {{ allowed: [{pid}] }}\n        window_id: {{ allowed: [{hwnd}] }}\n'
                 '        delivery_mode: { allowed: [background] }\n')
 
+    @staticmethod
+    def _center(row):
+        frame = row.get('frame') if isinstance(row, dict) else None
+        if not isinstance(frame, dict):
+            return None
+        for xk, yk, wk, hk in (('x', 'y', 'width', 'height'), ('left', 'top', 'width', 'height')):
+            vals = [frame.get(k) for k in (xk, yk, wk, hk)]
+            if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in vals):
+                return {'x': round(float(vals[0]) + float(vals[2]) / 2.0, 2),
+                        'y': round(float(vals[1]) + float(vals[3]) / 2.0, 2)}
+        return None
+
     def invoke(self, *, hwnd, pid, control_id, postcondition, operation_key, validate, cancelled):
         """Resolve a unique automation ID, invoke once, and independently read the expected result."""
         self.verify()
@@ -121,8 +133,10 @@ class CuaDriver:
                         or not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,120}:\d{1,8}', token)):
                     raise ValueError('CUA_INVOKE_UNSUPPORTED')
                 before = element(rows, postcondition['automation_id']).get(postcondition['field'])
+                position = self._center(target)
                 if before == postcondition['equals']:
-                    return {'status': 'already_satisfied', 'executed': False, 'verified': True}
+                    return {'status': 'already_satisfied', 'executed': False, 'verified': True,
+                            **({'position': position} if position else {})}
                 validate()
                 with self.lock:
                     if len(self.dispatched) >= 4096:
@@ -134,10 +148,12 @@ class CuaDriver:
                 response = transport.request('tools/call', cancelled, name='click', arguments={
                     'pid': pid, 'window_id': hwnd, 'element_token': token, 'delivery_mode': 'background'})
                 if response.get('isError'):
-                    return {'status': 'uncertain', 'executed': True, 'verified': False}
+                    return {'status': 'uncertain', 'executed': True, 'verified': False,
+                            **({'position': position} if position else {})}
                 after = element(snapshot(), postcondition['automation_id']).get(postcondition['field'])
                 return {'status': 'confirmed' if after == postcondition['equals'] else 'uncertain',
-                        'executed': True, 'verified': after == postcondition['equals']}
+                        'executed': True, 'verified': after == postcondition['equals'],
+                        **({'position': position} if position else {})}
             except Exception:
                 if sent:
                     return {'status': 'uncertain', 'executed': True, 'verified': False}

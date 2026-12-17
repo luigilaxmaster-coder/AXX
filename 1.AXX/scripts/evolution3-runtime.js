@@ -124,5 +124,51 @@
     },
   };
 
+  // Event-correlated virtual cursor telemetry: poll the authenticated backend with acknowledgement
+  // backpressure (since=next_seq) and apply only real frames to the unified DOM overlay layer.
+  const cursorTelemetry = {
+    timer: null, inFlight: false, since: 0, failures: 0, intervalMs: 1500, running: false,
+    pollOnce: function () {
+      const overlay = evolution3.controllers.virtualCursors;
+      if (!overlay || this.inFlight || typeof document !== 'undefined' && document.hidden) return Promise.resolve(null);
+      this.inFlight = true;
+      return callBackend('GET', '/axx-api/workspaces/v1/cursors/frames?since=' + encodeURIComponent(this.since) + '&limit=64')
+        .then(function (data) {
+          const frames = Array.isArray(data && data.frames) ? data.frames : [];
+          if (frames.length) overlay.applyTelemetryBatch(frames);
+          else overlay.repositionAll();
+          const next = Number(data && data.next_seq);
+          if (Number.isFinite(next) && next >= cursorTelemetry.since) cursorTelemetry.since = next;
+          cursorTelemetry.failures = 0;
+          return data;
+        })
+        .catch(function () { cursorTelemetry.failures += 1; return null; })
+        .finally(function () { cursorTelemetry.inFlight = false; });
+    },
+    start: function (intervalMs) {
+      if (typeof intervalMs === 'number' && intervalMs >= 250) this.intervalMs = intervalMs;
+      if (this.running) return;
+      this.running = true;
+      const tick = () => {
+        if (!this.running) return;
+        const wait = this.failures ? Math.min(30000, this.intervalMs * Math.min(8, this.failures + 1)) : this.intervalMs;
+        this.timer = setTimeout(() => {
+          if (!this.running) return;
+          Promise.resolve(this.pollOnce()).finally(() => { if (this.running) tick(); });
+        }, wait);
+      };
+      tick();
+    },
+    stop: function () {
+      this.running = false;
+      if (this.timer) clearTimeout(this.timer);
+      this.timer = null;
+    },
+  };
+  evolution3.cursorTelemetry = cursorTelemetry;
+
   Axx.evolution3 = evolution3;
+  if (typeof document !== 'undefined' && typeof Axx.isNative === 'function' && Axx.isNative()) {
+    setTimeout(function () { cursorTelemetry.start(); }, 1800);
+  }
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -10,6 +10,7 @@ Enforces Invariants:
 import os
 from pathlib import Path
 import re
+import stat
 import sys
 from typing import Any
 
@@ -26,6 +27,21 @@ FORBIDDEN_PERSONAL_PATH_MARKERS = (
 
 class PersonalBrowserProfileBlockedError(PermissionError):
     """Raised when an agent or workspace attempts to attach to the user's personal browser profile (E2E-03)."""
+
+
+def _is_link(path: Path) -> bool:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    if stat.S_ISLNK(info.st_mode):
+        return True
+    if getattr(info, 'st_file_attributes', 0) & 0x400:
+        return True
+    try:
+        return bool(path.is_junction())
+    except (OSError, AttributeError):
+        return False
 
 
 class BrowserSessionManager:
@@ -69,7 +85,10 @@ class BrowserSessionManager:
             raise PersonalBrowserProfileBlockedError(f'Reserved personal profile_id rejected: {profile_id!r}')
 
         if custom_profile_dir is not None:
-            cand = Path(custom_profile_dir).resolve()
+            raw_path = Path(custom_profile_dir)
+            if _is_link(raw_path) or os.path.normcase(str(raw_path.absolute())) != os.path.normcase(str(raw_path.resolve())):
+                raise PersonalBrowserProfileBlockedError('Linked browser profile directories are prohibited')
+            cand = raw_path.resolve()
             self._validate_not_personal_root(cand)
             if not cand.is_relative_to(self.profiles_root):
                 raise PersonalBrowserProfileBlockedError(
@@ -77,11 +96,16 @@ class BrowserSessionManager:
                 )
             profile_dir = cand
         else:
-            profile_dir = (self.profiles_root / profile_id).resolve()
+            raw_path = self.profiles_root / profile_id
+            if _is_link(raw_path):
+                raise PersonalBrowserProfileBlockedError('Profile directory cannot be a link')
+            profile_dir = raw_path.resolve()
             self._validate_not_personal_root(profile_dir)
             if not profile_dir.is_relative_to(self.profiles_root):
                 raise PersonalBrowserProfileBlockedError('Profile escapes the isolated browser root')
 
+        if _is_link(profile_dir):
+            raise PersonalBrowserProfileBlockedError('Profile directory cannot be a link')
         profile_dir.mkdir(parents=True, exist_ok=True)
         session = {
             'session_id': session_id,
@@ -103,7 +127,10 @@ class BrowserSessionManager:
             session = self.sessions.get(sid)
             if not session:
                 raise ValueError('Browser session not found')
-            profile = Path(session['user_data_dir']).resolve()
+            raw_profile = Path(session['user_data_dir'])
+            if _is_link(raw_profile):
+                raise PersonalBrowserProfileBlockedError('Browser profile directory cannot be a link')
+            profile = raw_profile.resolve()
             if profile.parent != self.profiles_root or profile.name != session['profile_id']:
                 raise PersonalBrowserProfileBlockedError('Browser profile escaped isolated root')
             def validate():

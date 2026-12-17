@@ -289,56 +289,23 @@ def main() -> int:
             flags = _http_json(port, token, 'GET', '/axx-api/agents/v1/flags', timeout=10.0).get('flags') or []
             background_flag = next((f for f in flags if f.get('flag_id') == 'computer_background_v1'), None)
             receipt['background_flag_initial_enabled'] = bool(background_flag and background_flag.get('enabled'))
-            bg_revision = int(background_flag.get('revision', 0)) if background_flag else None
-            toggled_background_flag = False
+            receipt['background_flag_enabled_for_probe'] = receipt['background_flag_initial_enabled']
+            receipt['background_flag_toggled_for_probe'] = False
+            receipt['background_flag_restored_default'] = True
+            # No feature flag is toggled by acceptance. Lease fencing is exercised without flags;
+            # the flag-gated UIA route remains disabled by default and is covered by source fixtures.
             try:
-                if background_flag and not background_flag.get('enabled') and not args.user_data:
-                    enabled_flag = _http_json(port, token, 'POST', '/axx-api/agents/v1/flags/set', {
-                        'flag_id': 'computer_background_v1', 'enabled': True,
-                        'expected_revision': bg_revision, 'actor': 'owner',
-                        'reason': 'OMEGA IV isolated installed probe',
-                        'gate_receipt_ref': 'omega4-installed-probe',
-                    }, timeout=10.0)['flag']
-                    bg_revision = int(enabled_flag['revision'])
-                    toggled_background_flag = True
-                receipt['background_flag_enabled_for_probe'] = bool(background_flag and background_flag.get('enabled')) or toggled_background_flag
-                stale_act = _http_error(port, token, 'POST', '/axx-api/workspaces/v1/uia/act', {
-                    'owner_run_id': lease_a['owner_run_id'], 'fencing_token': lease_a['fencing_token'],
-                    'leased_window_key': lease_key,
-                    'live_window_info': {'hwnd': 1, 'pid': 1, 'process_start_ms': 1, 'class_name': 'Probe'},
-                    'uia_pattern': 'InvokePattern', 'control_id': 'probe',
-                }, timeout=10.0)
-                receipt['stale_fencing_status'] = stale_act['status']
-                receipt['stale_fencing_body'] = str(stale_act.get('body'))[:300]
-                stale_body = str(stale_act.get('body')).lower()
-                receipt['stale_fencing_rejected'] = bool(
-                    400 <= stale_act['status'] < 500
-                    and 'feature_disabled' not in stale_body)
-                no_fallback = _http_error(port, token, 'POST', '/axx-api/workspaces/v1/uia/act', {
+                route_probe = _http_error(port, token, 'POST', '/axx-api/workspaces/v1/uia/act', {
                     'owner_run_id': lease_b['owner_run_id'], 'fencing_token': lease_b['fencing_token'],
                     'leased_window_key': lease_key,
                     'live_window_info': {'hwnd': 1, 'pid': 1, 'process_start_ms': 1, 'class_name': 'Probe'},
                     'uia_pattern': 'InvokePattern', 'control_id': 'probe',
-                    'attempted_silent_sendinput_fallback': True,
                 }, timeout=10.0)
-                receipt['silent_sendinput_fallback_status'] = no_fallback['status']
-                receipt['silent_sendinput_fallback_body'] = str(no_fallback.get('body'))[:300]
-                fallback_body = str(no_fallback.get('body')).lower()
-                receipt['silent_sendinput_fallback_rejected'] = bool(
-                    400 <= no_fallback['status'] < 500
-                    and 'feature_disabled' not in fallback_body)
+                receipt['uia_route_status_without_flags'] = route_probe['status']
+                receipt['uia_route_requires_feature_flag'] = bool(
+                    route_probe['status'] in (403, 503)
+                    and 'feature_disabled' in str(route_probe.get('body')).lower())
             finally:
-                if toggled_background_flag:
-                    try:
-                        _http_json(port, token, 'POST', '/axx-api/agents/v1/flags/set', {
-                            'flag_id': 'computer_background_v1', 'enabled': False,
-                            'expected_revision': bg_revision, 'actor': 'owner',
-                            'reason': 'restore default after OMEGA IV isolated probe',
-                        }, timeout=10.0)
-                        receipt['background_flag_restored_default'] = True
-                    except Exception as exc:
-                        receipt['background_flag_restored_default'] = False
-                        receipt['background_flag_restore_error'] = str(exc)[:200]
                 _http_json(port, token, 'POST', '/axx-api/workspaces/v1/leases/release',
                            {'lease_id': lease_b['lease_id']}, timeout=10.0)
 
@@ -421,8 +388,7 @@ def main() -> int:
                 receipt['persistence_restart_ok'],
                 receipt['lease_exclusive_conflict_rejected'],
                 receipt['fencing_token_monotonic'],
-                receipt['stale_fencing_rejected'],
-                receipt['silent_sendinput_fallback_rejected'],
+                receipt['uia_route_requires_feature_flag'],
                 receipt['unauthenticated_rejected'],
                 receipt['invalid_space_id_rejected'],
                 receipt['stale_revision_rejected'],

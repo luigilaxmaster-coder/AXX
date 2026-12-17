@@ -179,6 +179,44 @@ class ActionExecutor:
                 'evidence': json.loads(row[5]) if row[5] else {}, 'duration_ms': row[6], 'delivery_mode': row[7],
                 'effect_status': 'unknown', 'dispatch_status': 'unknown'}
 
+    def _record_cursor_telemetry(self, tool_name: str, inputs: dict, result: dict, op_id: str) -> None:
+        """Connect verified cursor-bearing actions to the event-correlated virtual cursor service."""
+        telemetry = self.runtime_services.get('cursor_telemetry') if hasattr(self, 'runtime_services') else None
+        if telemetry is None or result.get('state') != 'succeeded' or tool_name == 'spaces_cua_invoke':
+            return
+        output = result.get('output') if isinstance(result.get('output'), dict) else {}
+        params = inputs.get('parameters') if isinstance(inputs.get('parameters'), dict) else {}
+        coords = None
+        for source in (output, inputs, params):
+            if isinstance(source.get('x'), (int, float)) and isinstance(source.get('y'), (int, float)) \
+                    and not isinstance(source.get('x'), bool) and not isinstance(source.get('y'), bool):
+                coords = (float(source['x']), float(source['y']))
+                break
+        if coords is None:
+            return
+        surface = ('browser' if 'browser' in tool_name else
+                   'desktop' if ('desktop' in tool_name or tool_name.startswith(('computer_', 'axx_computer'))) else
+                   'window' if ('window' in tool_name or 'uia' in tool_name) else 'application')
+        agent_id = str(inputs.get('act_id') or output.get('act_id') or 'AXX')[:120]
+        run_id = str(inputs.get('owner_run_id') or inputs.get('session_id') or inputs.get('conversation_id') or op_id)[:200]
+        fencing = inputs.get('fencing_token')
+        fencing_token = int(fencing) if type(fencing) is int and fencing >= 0 else 0
+        lease_id = inputs.get('window_key') or inputs.get('session_id') or inputs.get('observation_id') or inputs.get('path')
+        observation_id = inputs.get('observation_id') or output.get('observation_id')
+        event_id = 'exec:' + str(op_id)[:200]
+        try:
+            telemetry.register_real_tool_event(
+                event_id=event_id, event_type='tool.dispatched', run_id=run_id, agent_id=agent_id,
+                workspace_id=str(inputs.get('conversation_id') or inputs.get('workspace_id') or 'local')[:200],
+                fencing_token=fencing_token, lease_id=str(lease_id) if lease_id is not None else None,
+                observation_id=str(observation_id) if observation_id is not None else None)
+            telemetry.emit_cursor_frame(
+                cursor_id=str(agent_id).lower().replace(' ', '-')[:32] + '-' + str(op_id)[:12],
+                correlating_event_id=event_id, surface_type=surface, x=coords[0], y=coords[1],
+                action_state=str(inputs.get('action') or inputs.get('operation') or 'dispatched')[:80])
+        except Exception:
+            return
+
     def _filter_result(self, op_id, result):
         if self.result_filter:
             try:
@@ -456,6 +494,8 @@ class ActionExecutor:
         }
         result = self._filter_result(op_id, result)
         final_state = result['state']
+        if final_state == 'succeeded':
+            self._record_cursor_telemetry(tool_name, inputs, result, op_id)
         # State and complete receipt must commit together, including across a power loss.
         with self.db:
             self.db.execute('''UPDATE operations SET state=?,result_json=?,evidence_json=?,duration_ms=?,updated_at=?

@@ -266,6 +266,7 @@ class EvolutionHttpRuntime:
         )
         if self.action_executor is not None:
             self.action_executor.runtime_services['spaces_interaction_router'] = self.router
+            self.action_executor.runtime_services['cursor_telemetry'] = self.cursors
         from backend.workspaces.live_viewer import LiveViewerService
         self.viewers = LiveViewerService(self.spaces, self.space_desktops, self.space_browsers)
         self.spaces.viewers = self.viewers
@@ -805,6 +806,19 @@ class EvolutionHTTP:
         self.rt.sentinel.adapter = self.rt.inference_adapter
 
     def get(self, path: str) -> bool:
+        if path == '/axx-api/workspaces/v1/cursors/frames':
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.handler.path).query, keep_blank_values=False)
+            if set(query) - {'since', 'limit'} or any(len(values) != 1 for values in query.values()):
+                raise ValueError('Invalid cursor frame query')
+            def _int_query(name: str, default: int) -> int:
+                try:
+                    return int(query.get(name, [str(default)])[0])
+                except ValueError as exc:
+                    raise ValueError('Cursor frame query values must be integers') from exc
+            since = _int_query('since', 0)
+            limit = _int_query('limit', 64)
+            self.handler._send_json(200, self.rt.cursors.poll(since_seq=since, limit=limit))
+            return True
         if path == '/axx-api/workspaces/v1/spaces':
             if urllib.parse.urlsplit(self.handler.path).query:
                 raise ValueError('Spaces does not accept query parameters')

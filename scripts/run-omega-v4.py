@@ -158,8 +158,7 @@ INSTALLED_PROBE_CHECKS = (
     'handoff_verified_ok', 'originals_preserved_ok', 'hibernate_ok', 'resume_ok',
     'persistence_restart_ok', 'resume_after_restart_ok', 'restart_new_instance',
     'seeded_spaces_after_restart_ok', 'lease_exclusive_conflict_rejected',
-    'fencing_token_monotonic', 'stale_fencing_rejected',
-    'silent_sendinput_fallback_rejected', 'unauthenticated_rejected',
+    'fencing_token_monotonic', 'uia_route_requires_feature_flag', 'unauthenticated_rejected',
     'invalid_space_id_rejected', 'stale_revision_rejected',
 )
 
@@ -474,6 +473,52 @@ def verify_installed_team_probe(path: Path, expected_sha: str | None):
     }
 
 
+def verify_installed_cursors_fencing_probe(path: Path, expected_sha: str | None):
+    """Validate real installed-binary cursor telemetry + DOM overlay + fencing without feature flags."""
+    receipt = json.loads(path.read_text(encoding='utf-8'))
+    sha = str(receipt.get('installed_exe_sha256', '')).lower()
+    frames = receipt.get('cursor_frames') or []
+    node = next((n for n in (receipt.get('dom_nodes') or []) if n.get('agentId') == 'CUA'), None)
+    if (receipt.get('kind') != 'SPACES_INSTALLED_CURSORS_FENCING_PROBE' or receipt.get('result') != 'PASS'
+            or receipt.get('data_scope') != 'isolated-temp-profile'
+            or (expected_sha and sha != expected_sha.lower())
+            or receipt.get('cursors_end_to_end_ok') is not True
+            or receipt.get('fencing_ok') is not True
+            or receipt.get('no_flags_toggled') is not True
+            or receipt.get('background_flag_before') is not False
+            or receipt.get('background_flag_after') is not False
+            or receipt.get('action_confirmed') is not True
+            or receipt.get('cursor_frame_ok') is not True
+            or receipt.get('dom_node_ok') is not True
+            or not frames or not node
+            or receipt.get('lease_conflict_rejected') is not True
+            or receipt.get('stale_fencing_rejected') is not True
+            or (receipt.get('lease_generation') or {}).get('monotonic') is not True
+            or receipt.get('emergency_revocation_ok') is not True
+            or receipt.get('uncertain_detected') is not True
+            or receipt.get('uncertain_no_duplicate_cursor') is not True
+            or receipt.get('uncertain_retry_no_replay') is not True
+            or receipt.get('restart_new_instance') is not True
+            or receipt.get('restart_stale_rejected') is not True):
+        raise SystemExit(f'Invalid installed cursors/fencing probe receipt: {path}')
+    return {
+        'receipt_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+        'installed_exe_sha256': sha,
+        'axx_version': receipt.get('axx_version'),
+        'window': receipt.get('window'),
+        'lease_initial': receipt.get('lease_initial'),
+        'cursor_frames': frames,
+        'dom_node': node,
+        'lease_generation': receipt.get('lease_generation'),
+        'stale_result': receipt.get('stale_result'),
+        'uncertain_result': {k: (receipt.get('uncertain_result') or {}).get(k) for k in ('state', 'output', 'evidence')},
+        'restart_new_instance': receipt.get('restart_new_instance'),
+        'restart_stale_rejected': receipt.get('restart_stale_rejected'),
+        'background_flag_before': receipt.get('background_flag_before'),
+        'background_flag_after': receipt.get('background_flag_after'),
+    }
+
+
 def verify_cua_real_app_probe(path: Path):
     """Validate pinned Cua driver control of a real third-party Windows app (Calculator)."""
     import runpy
@@ -623,6 +668,8 @@ def main():
     parser.add_argument('--installed-desktop-ui-receipt', type=Path)
     parser.add_argument('--installed-team-receipt', type=Path)
     parser.add_argument('--cua-real-app-receipt', type=Path)
+    parser.add_argument('--installed-cursors-receipt', type=Path)
+    parser.add_argument('--isolation-audit-receipt', type=Path)
     parser.add_argument('--recording-receipt', type=Path)
     parser.add_argument('--performance-receipt', type=Path)
     parser.add_argument('--companion-receipt', type=Path)
@@ -674,6 +721,18 @@ def main():
         installed_probe['installed_exe_sha256'] if installed_probe else None)
         if args.installed_team_receipt else None)
     cua_real_app = verify_cua_real_app_probe(args.cua_real_app_receipt) if args.cua_real_app_receipt else None
+    installed_cursors = (verify_installed_cursors_fencing_probe(
+        args.installed_cursors_receipt,
+        installed_probe['installed_exe_sha256'] if installed_probe else None)
+        if args.installed_cursors_receipt else None)
+    isolation_audit = None
+    if args.isolation_audit_receipt:
+        isolation_audit = json.loads(args.isolation_audit_receipt.read_text(encoding='utf-8'))
+        if isolation_audit.get('kind') != 'SPACES_ISOLATION_AUDIT' or isolation_audit.get('result') != 'PASS':
+            raise SystemExit(f'Invalid isolation audit receipt: {args.isolation_audit_receipt}')
+        isolation_audit = {'receipt_sha256': hashlib.sha256(args.isolation_audit_receipt.read_bytes()).hexdigest(),
+                           'classification': isolation_audit.get('classification'),
+                           'surfaces': isolation_audit.get('surfaces'), 'fixes': isolation_audit.get('fixes')}
     recording = (verify_recording_receipt(
         args.recording_receipt,
         installed_probe['installed_exe_sha256'] if installed_probe else None)
@@ -769,14 +828,14 @@ def main():
                 status, scope = 'PASS', 'Binario instalado: reanudación READY tras reinicio real'
             elif n == 21 and probe_v2 and installed_checks.get('persistence_restart_ok'):
                 status, scope = 'PARTIAL', 'Binario instalado: Spaces, estado SUSPENDED y recursos persisten tras reinicio; misión en curso no verificada'
-            elif n == 22 and probe_v2 and installed_checks.get('stale_fencing_rejected') and installed_checks.get('fencing_token_monotonic'):
-                status, scope = 'PARTIAL', 'Binario instalado en perfil aislado con computer_background_v1 habilitada temporalmente: fencing monotónico y token obsoleto rechazado 403; flag restaurada a false'
+            elif n == 22 and probe_v2 and installed_checks.get('fencing_token_monotonic') and installed_checks.get('lease_exclusive_conflict_rejected'):
+                status, scope = 'PARTIAL', 'Binario instalado en perfil aislado sin togglear flags: lease exclusivo rechazado y fencing monotónico; operación obsoleta/revocación en probe dedicado de fencing'
             elif n == 25 and probe_v2 and installed_checks.get('dedup_ok'):
                 status, scope = 'PASS', 'Binario instalado: idempotencia devuelve el mismo space_id sin duplicar'
             elif n == 33 and probe_v2 and all(installed_checks.get(k) for k in (
                     'unauthenticated_rejected', 'invalid_space_id_rejected', 'stale_revision_rejected',
-                    'silent_sendinput_fallback_rejected', 'originals_preserved_ok')):
-                status, scope = 'PARTIAL', 'Binario instalado: 401 sin token, ID inválido y revisión obsoleta rechazados, fallback silencioso SendInput prohibido (flag aislada), .env excluido; sandbox del sistema no auditado'
+                    'originals_preserved_ok', 'uia_route_requires_feature_flag')):
+                status, scope = 'PARTIAL', 'Binario instalado sin togglear flags: 401 sin token, ID inválido y revisión obsoleta rechazados, ruta UIA bloqueada por feature flag por defecto, .env excluido y originales preservados; sandbox del sistema no auditado'
 
         if cua_real_app and n == 10:
             status = 'PASS'
@@ -862,6 +921,36 @@ def main():
                 scope = ('Binario instalado: VirtualCursorOverlay rechaza frames sin evento real y decorativos, y acepta '
                          f"tool.dispatched; {installed_portal['virtual_cursor_guard'].get('overlayNodes', 0)} nodos de "
                          'overlay visual conectados en Spaces')
+        if isolation_audit:
+            if n == 15:
+                status = 'PARTIAL'
+                scope = ('Auditoría de fronteras: Browser = perfil dedicado aislado y leases/fencing (separación lógica, sin sandbox OS); '
+                         'Window/Cua = política UIA exacta por pid/ventana y solo background; Desktop WSL = usuario no-root + '
+                         'unshare user/mount namespace con tmpfs sobre /mnt y /home y O_NOFOLLOW; Remote = SSH fijado sin host físico. '
+                         'No se declara aislamiento OS completo.')
+            elif n == 33:
+                status = 'PARTIAL'
+                scope = ('Binario instalado sin togglear flags: 401 sin token, ID inválido, revisión obsoleta, .env excluido y '
+                         'originales preservados; auditoría de fronteras con symlinks/junctions rechazados y política Cua exacta; '
+                         'sandbox OS del sistema no auditado.')
+
+        if installed_cursors:
+            if n == 14:
+                frame = (installed_cursors.get('cursor_frames') or [{}])[-1]
+                node = installed_cursors.get('dom_node') or {}
+                status = 'PASS'
+                scope = ('Binario instalado + Cua real en Calculadora: frame auténtico del backend '
+                         f"(seq {frame.get('seq')}, {frame.get('agent_id')} · {frame.get('action_state')}, obs {frame.get('observation_id')}, "
+                         f"lease {str(frame.get('lease_id'))[:40]}…, fencing {frame.get('fencing_token')}) "
+                         f"renderizado en DOM ({node.get('cursorId')} · «{node.get('tag')}» · transform {node.get('transform')}); "
+                         'ack backpressure verificado y sin nodos para frames rechazados')
+            elif n == 22:
+                status = 'PASS'
+                scope = ('Binario instalado en perfil aislado sin togglear flags (computer_background_v1 false antes/después): '
+                         'lease exclusivo rechaza conflicto, token obsoleto rechazado tras liberar y readquirir, '
+                         'generación monotónica, revocación de emergencia, efecto incierto queda unknown sin replay ni cursor, '
+                         'y tras reinicio real el token obsoleto sigue rechazado')
+
         if recording and n == 34:
             status = 'PASS'
             build_note = ('grabada en build 0.33.0 previa 43a370, verificada contra manifiesto/checksums; '
@@ -969,6 +1058,8 @@ def main():
               'installed_desktop_ui_probe': installed_desktop_ui,
               'installed_team_probe': installed_team,
               'cua_real_app_probe': cua_real_app,
+              'installed_cursors_probe': installed_cursors,
+              'isolation_audit': isolation_audit,
               'recording_verification': recording,
               'installed_missions_probe': installed_missions,
               'ax_connect_probe': ax_connect_probe,
