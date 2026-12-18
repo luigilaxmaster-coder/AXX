@@ -11,8 +11,9 @@
 
   const STATE_LABELS = {
     idle: 'En espera', listening: 'Escuchando', understanding: 'Comprendiendo',
-    preparing: 'Preparando', acting: 'Actuando', verifying: 'Verificando',
-    interrupted: 'Interrumpido'
+    preparing: 'Preparando', acting: 'Actuando', speaking: 'Hablando',
+    verifying: 'Verificando', interrupted: 'Interrumpido', offline: 'Sin conexi?n',
+    needs_attention: 'Requiere atenci?n', paused: 'Pausado'
   };
   const TARGET_LATENCY = { duck: 50, stop: 150, prepare: 100, reflex: 10, firstAction: 500 };
 
@@ -33,7 +34,12 @@
     local: { noise: 0.008, calibrated: 0, voiceRun: 0, voiceOnsetAt: 0, duckLatency: null,
              stopLatency: null, lastRms: 0, meter: 0 },
     ui: {}, resumeRequested: false, resetTimer: null, authNoticeShown: false,
-    policyProfiles: [], activePolicyProfile: null, authData: null, profileApplyError: null
+    policyProfiles: [], activePolicyProfile: null, authData: null, profileApplyError: null,
+    capturing: false, replyMuted: false, pointingTimer: null,
+    native: { active: false, ctx: null, sources: new Set(), nextTime: 0, generation: 0,
+              mode: 'automatic', effectiveMode: 'hybrid', model: null, interactionId: null,
+              outputGeneration: 0, status: null, lastPointing: null, engineStatus: null },
+    cursors: null
   };
 
   const now = () => performance.now();
@@ -536,6 +542,153 @@
     if (state !== 'idle') {
       document.documentElement.dataset.axxLiveState = state;
     }
+    publishPresence(state);
+  }
+
+  // -----------------------------------------------------------------------
+  // ONE TOUCH presence/audio helpers (real events only; no fake animation)
+  // -----------------------------------------------------------------------
+  function publishPresence(state, extra = {}) {
+    const active = Boolean(S.active || S.starting);
+    const current = active ? (state || S.uiState || 'idle') : 'idle';
+    const engine = S.native.mode || 'automatic';
+    const data = {
+      state: current, active, engine,
+      effectiveMode: S.native.effectiveMode || 'hybrid',
+      native: Boolean(S.native.active), capturing: Boolean(S.capturing),
+      pointing: Boolean(extra.pointing), blocked: extra.blocked || null,
+      at: now()
+    };
+    for (const el of [document.documentElement, document.body]) {
+      if (!el || !el.dataset) continue;
+      el.dataset.axxLiveState = current;
+      el.dataset.axxLiveEngine = engine;
+      el.dataset.axxLiveNative = data.native ? 'true' : 'false';
+      if (extra.pointing !== undefined) el.dataset.axxLivePointing = extra.pointing ? 'true' : 'false';
+    }
+    window.dispatchEvent(new CustomEvent('axx-live-presence', { detail: data }));
+  }
+
+  function ensureNativeAudio() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!S.native.ctx) {
+      try { S.native.ctx = new AC(); } catch { return null; }
+    }
+    if (S.native.ctx.state === 'suspended') {
+      try { void S.native.ctx.resume().catch(() => {}); } catch {}
+    }
+    return S.native.ctx;
+  }
+
+  function decodeBase64Bytes(b64) {
+    const binary = atob(String(b64 || ''));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+
+  function enqueueNativeAudio(b64, sampleRate = 24000, generation = null) {
+    if (generation != null && Number(generation) < Number(S.native.generation || 0)) return false;
+    let bytes;
+    try { bytes = decodeBase64Bytes(b64); } catch { return false; }
+    if (!bytes.length) return false;
+    const ctx = ensureNativeAudio();
+    if (!ctx) return false;
+    try {
+      const count = Math.floor(bytes.byteLength / 2);
+      const view = new DataView(bytes.buffer, bytes.byteOffset, count * 2);
+      const buffer = ctx.createBuffer(1, count, Number(sampleRate) || 24000);
+      const channel = buffer.getChannelData(0);
+      for (let i = 0; i < count; i++) channel[i] = view.getInt16(i * 2, true) / 32768;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      const startAt = Math.max(ctx.currentTime + 0.02, Number(S.native.nextTime) || 0);
+      S.native.nextTime = startAt + buffer.duration;
+      S.native.sources.add(source);
+      source.onended = () => {
+        S.native.sources.delete(source);
+        if (S.native.sources.size === 0) S.native.nextTime = ctx.currentTime;
+      };
+      source.start(startAt);
+      return true;
+    } catch {
+      // AudioContext bloqueado o cerrado: el texto/caption sigue visible y Native conserva el estado real.
+      return false;
+    }
+  }
+
+  function stopNativeAudio(closeContext = false) {
+    for (const source of Array.from(S.native.sources)) {
+      try { source.stop(); } catch {}
+    }
+    S.native.sources.clear();
+    S.native.nextTime = 0;
+    if (closeContext && S.native.ctx) {
+      try { void S.native.ctx.close?.(); } catch {}
+      S.native.ctx = null;
+    }
+  }
+
+  function markCapturing() {
+    if (!S.active || S.capturing) return;
+    S.capturing = true;
+    const detail = S.native.active || ['native', 'duplex_experimental'].includes(S.native.effectiveMode)
+      ? 'Te escucho por Native Live. Habla con naturalidad.'
+      : (S.duplexFull ? 'Te escucho. Habla con naturalidad; puedes interrumpir a Axx.' : 'Te escucho. Full-duplex degradado: usa Interrumpir durante la voz.');
+    setState('listening', detail);
+    window.dispatchEvent(new CustomEvent('axx-live-capturing', {
+      detail: { live_session_id: S.sessionId, frames: S.sentFrames, engine: S.native.mode }
+    }));
+  }
+
+  function pointingTarget(event) {
+    const receipt = event && typeof event.receipt === 'object' && event.receipt ? event.receipt : {};
+    const extra = receipt.extra && typeof receipt.extra === 'object' ? receipt.extra : {};
+    const pointing = (event && event.pointing) || receipt.pointing || extra.axx_pointing || null;
+    if (!pointing || typeof pointing !== 'object') return null;
+    let point = pointing.point && typeof pointing.point === 'object' ? pointing.point : null;
+    if (!point && pointing.bounds && typeof pointing.bounds === 'object') {
+      const b = pointing.bounds;
+      if ([b.x, b.y, b.width, b.height].every(v => Number.isFinite(Number(v)))) {
+        point = { x: Number(b.x) + Number(b.width) / 2, y: Number(b.y) + Number(b.height) / 2 };
+      }
+    }
+    if (!point && Number.isFinite(Number(pointing.x)) && Number.isFinite(Number(pointing.y))) {
+      point = { x: Number(pointing.x), y: Number(pointing.y) };
+    }
+    if (!point || !Number.isFinite(Number(point.x)) || !Number.isFinite(Number(point.y))) return null;
+    return { x: Number(point.x), y: Number(point.y), label: String(pointing.label || event.action || 'objetivo').slice(0, 120) };
+  }
+
+  function showPointingFromEvent(event) {
+    const target = pointingTarget(event);
+    if (!target) return false;
+    S.native.lastPointing = { ...target, at: now() };
+    publishPresence(S.uiState, { pointing: true });
+    try {
+      if (!S.cursors && window.AxxVirtualCursors && typeof window.AxxVirtualCursors.VirtualCursorOverlay === 'function') {
+        S.cursors = new window.AxxVirtualCursors.VirtualCursorOverlay();
+      }
+      if (S.cursors) {
+        S.cursors.applyTelemetryFrame({
+          cursor_id: 'live:' + String(event.operation_id || event.plan_id || 'point'),
+          agent_id: 'AXX', correlating_event_id: String(event.operation_id || event.plan_id || event.event_seq || now()),
+          event_type: 'tool.completed', action_state: 'verified',
+          x: target.x, y: target.y, surface_type: 'screen',
+          surface_width: window.screen && window.screen.width ? window.screen.width : undefined,
+          surface_height: window.screen && window.screen.height ? window.screen.height : undefined,
+          fencing_token: 0
+        });
+      }
+    } catch {}
+    window.dispatchEvent(new CustomEvent('axx-magic-pen-point', {
+      detail: { ...target, operation_id: event.operation_id || null, plan_id: event.plan_id || null, source: 'verified_live_event' }
+    }));
+    clearTimeout(S.pointingTimer);
+    S.pointingTimer = setTimeout(() => publishPresence(S.uiState, { pointing: false }), 1600);
+    return true;
   }
 
   function setState(state, detail) {
@@ -811,6 +964,7 @@
     try {
       ws.send(frame);
       S.sentFrames++;
+      markCapturing();
       S.ring.push({ seq, at: now(), rms: roundMs(rms), sampleRate: S.sampleRate });
       if (S.ring.length > 16) S.ring.shift();
       if (typeof window.__axxLiveTest?.onFrame === 'function') {
@@ -1043,6 +1197,7 @@
     if (!S.active) return;
     S.tts.stopRequestedAt = now();
     const ttsWasActive = S.tts.active;
+    if (S.native.active) stopNativeAudio();
     stopTTS({ notifyBackend: false, reason: 'manual' });
     if (!ttsWasActive) {
       try { S.reader?.stop?.(); } catch {}
@@ -1064,12 +1219,134 @@
       case 'session.started':
         if (event.profile) S.profile = { ...(S.profile || {}), ...event.profile };
         break;
+      case 'engine.mode_changed':
+        if (S.profile) S.profile = { ...(S.profile || {}), engine: { ...(S.profile.engine || {}), experience_mode: event.experience_mode, mode: event.mode || event.effective_mode } };
+        S.native.mode = event.experience_mode || S.native.mode;
+        S.native.effectiveMode = event.effective_mode || S.native.effectiveMode;
+        setDetail(event.native_started ? 'Modo actualizado; Native Live activo en la misma sesión.' : (event.native_stopped ? 'Modo actualizado; continúo en Hybrid en la misma sesión.' : 'Modo de inteligencia actualizado.'));
+        publishPresence(S.uiState);
+        break;
+      case 'native.admitted':
+        S.native.mode = event.mode || S.native.mode;
+        S.native.model = event.model || S.native.model;
+        setDetail('Native Live autorizado (' + String(event.model || 'Gemini Live') + '); preparando conexión…');
+        publishPresence(S.uiState);
+        break;
+      case 'native.starting':
+        setDetail('Preparando Native Live (audio, visión y herramientas)…');
+        break;
+      case 'native.created':
+        S.native.active = true;
+        S.native.interactionId = event.interaction_id || null;
+        setDetail('Native Live conectado; esperando audio…');
+        publishPresence(S.uiState);
+        break;
+      case 'native.connected':
+        S.native.active = true;
+        setDetail('Native Live conectado.');
+        publishPresence(S.uiState);
+        break;
+      case 'native.blocked': {
+        S.native.active = false;
+        const reasons = {
+          GDP_CREDITS_UNVERIFIED: 'verifica los créditos GDP en AI Studio/Cloud Billing y registra la referencia',
+          CREDENTIAL_UNAVAILABLE: 'conecta la API Key de Gemini mediante Vault',
+          PRIVACY_CONSENT_REQUIRED: 'activa el consentimiento en Ajustes > Visión',
+          NATIVE_DISABLED: 'actívalo en Ajustes > Inteligencia',
+          DUPLEX_EXPERIMENTAL_NOT_ACKNOWLEDGED: 'confirma Duplex experimental',
+          DAILY_BUDGET_EXCEEDED: 'presupuesto diario alcanzado',
+          SESSION_BUDGET_EXHAUSTED: 'presupuesto de sesión agotado'
+        };
+        setDetail('Native Live no disponible: ' + (reasons[event.reason] || String(event.reason || 'revisa Ajustes')) + '. Continúo en Hybrid.');
+        publishPresence(S.uiState, { blocked: event.reason || 'native_blocked' });
+        break;
+      }
+      case 'native.fallback':
+        S.native.active = false;
+        stopNativeAudio();
+        setDetail('Native Live finalizó (' + String(event.reason || 'sesión') + '); continúo en Hybrid en la misma sesión.');
+        publishPresence(S.uiState);
+        break;
+      case 'native.reconnect':
+        setDetail(event.ok ? 'Native Live reconectado sin perder la sesión.' : 'Native Live no pudo reconectarse; continúo en Hybrid.');
+        break;
+      case 'native.error':
+      case 'native.protocol_error':
+        setDetail('Native Live: ' + String(event.message || event.code || 'error de conexión').slice(0, 160));
+        break;
+      case 'native.audio_start':
+        S.native.active = true;
+        S.native.outputGeneration = Number(event.output_generation) || 0;
+        S.native.generation = Math.max(Number(S.native.generation) || 0, S.native.outputGeneration);
+        ensureNativeAudio();
+        setState('speaking', 'Axx está hablando' + (S.native.model ? ' por Native Live' : '') + '…');
+        publishPresence('speaking');
+        break;
+      case 'native.audio.append': {
+        const gen = Number(event.output_generation) || 0;
+        if (gen >= (Number(S.native.generation) || 0)) {
+          S.native.generation = gen;
+          enqueueNativeAudio(event.data, Number(event.sample_rate) || 24000, gen);
+        }
+        break;
+      }
+      case 'native.audio_stop':
+        break;
+      case 'native.output_interrupted':
+        stopNativeAudio();
+        setState('interrupted', 'Interrumpido: te escucho.');
+        publishPresence('interrupted');
+        break;
+      case 'native.output_state':
+        if (event.active === false) {
+          if (S.uiState === 'speaking') setState('listening', 'Te escucho.');
+        } else {
+          setState('speaking', 'Axx está hablando…');
+        }
+        break;
+      case 'native.transcript_delta':
+        break;
+      case 'native.transcript_final':
+        if (event.source === 'user' && event.text) setTranscript(event.text, '');
+        break;
+      case 'native.tool_call':
+        setState('preparing', 'Native Live preparando una acción autorizada…');
+        break;
+      case 'native.tool_result':
+        if (event.ok) {
+          setDetail('Acción verificada por AXX.');
+          try { Axx.motion?.attention?.(S.ui.panel); } catch {}
+        } else {
+          setDetail('La acción no pudo verificarse; no se afirma éxito.');
+        }
+        break;
+      case 'native.interrupted':
+        stopNativeAudio();
+        break;
+      case 'native.budget_exceeded':
+        stopNativeAudio();
+        setDetail('Presupuesto Native Live alcanzado; continúo en Hybrid. No se compran créditos.');
+        publishPresence(S.uiState, { blocked: event.reason || 'budget' });
+        break;
+      case 'native.user_transcript':
+        if (event.classification && ['EMERGENCY_STOP', 'CANCEL_SESSION', 'CANCEL_TASK', 'PAUSE'].includes(event.classification)) {
+          setState('interrupted', event.classification === 'PAUSE' ? 'Pausado. Di «continúa» o pulsa Reanudar.' : 'Interrumpido: te escucho.');
+        }
+        break;
+      case 'systemone.decision':
+        if (event.ok && event.route === 'review') setDetail('Decisión rápida en revisión; no se ejecutó nada.');
+        break;
+      case 'perception.changed':
+        publishPresence(S.uiState, { pointing: Boolean(S.native.lastPointing && now() - S.native.lastPointing.at < 1600) });
+        if (event.native_video_forwarded) setDetail('Vista compartida con Native Live (1 FPS).');
+        break;
       case 'duplex_status':
         S.duplexFull = event.full_duplex === true && event.degraded !== true;
         if (!S.duplexFull) setDetail('Full-duplex degradado: este micrófono no confirma cancelación de eco. Usa Interrumpir para hablar durante la respuesta.');
         break;
       case 'audio.started':
-        setState('listening', S.duplexFull ? 'Te escucho. Habla con naturalidad; puedes interrumpir a Axx.' : 'Te escucho. Full-duplex degradado: usa Interrumpir durante la voz.');
+        if (!S.capturing) setState('preparing', 'Micrófono abierto; esperando las primeras muestras de audio…');
+        else setState('listening', S.duplexFull ? 'Te escucho. Habla con naturalidad; puedes interrumpir a Axx.' : 'Te escucho. Full-duplex degradado: usa Interrumpir durante la voz.');
         break;
       case 'vad.ready':
         if (event.threshold != null) S.local.noise = Math.min(S.local.noise, Number(event.threshold) * 0.5 || S.local.noise);
@@ -1121,6 +1398,7 @@
         break;
       case 'action_verified':
         S.receipts.push({ ...event, receivedAt: now() });
+        showPointingFromEvent(event);
         setState('verifying', 'Verificando resultado…');
         // The backend speaks only after verification; if no TTS follows, return
         // to listening without claiming anything extra.
@@ -1147,13 +1425,19 @@
         setDetail(String(event.speech || 'Necesito un poco más de contexto.').slice(0, 220));
         break;
       case 'assistant_reply':
-        // Only assistant_reply starts TTS; tts_start is the same generation.
+        // Only assistant_reply starts TTS; Native Live owns its own audio and never starts local TTS.
+        if (event.native_audio === true || S.native.active) {
+          if (event.text) setDetail(String(event.text).slice(0, 200));
+          if (!S.native.active && event.tts_active !== true) setState('speaking', 'Respuesta visible; la voz nativa está en curso.');
+          break;
+        }
         speakReply(event);
         break;
       case 'tts_start':
         if (!S.tts.active) speakReply({ ...event, kind: 'assistant' });
         break;
       case 'tts_stop':
+        if (S.native.active) stopNativeAudio();
         if (S.tts.active || ['starting', 'speaking'].includes(S.reader?.state)) {
           stopTTS({ notifyBackend: true, reason: event.reason || 'barge_in' });
         } else {
@@ -1255,6 +1539,11 @@
     buildUi();
     show();
     S.starting = true;
+    S.capturing = false;
+    S.native.active = false;
+    stopNativeAudio(true);
+    S.native.lastPointing = null;
+    publishPresence('preparing');
     S.resumeRequested = options.resume === true;
     S.followupsSent.clear();
     S.receipts = [];
@@ -1277,6 +1566,16 @@
       } catch { profile = null; }
       S.profile = profile && typeof profile === 'object' ? profile : null;
       S.profileApplyError = null;
+      try {
+        const engine = await request('GET', '/axx-api/live/engine');
+        if (engine && typeof engine === 'object') {
+          S.native.engineStatus = engine;
+          S.native.mode = engine.experience_mode || engine.mode || 'automatic';
+          S.native.effectiveMode = engine.effective_mode || 'hybrid';
+          S.native.model = engine.native_live?.admission?.model || null;
+        }
+      } catch {}
+      window.dispatchEvent(new CustomEvent('axx-live-preparing', { detail: { live_session_id: null, phase: 'session' } }));
       let authCenter = null;
       try {
         authCenter = await request('GET', `/axx-api/authorization/center?conversation_id=${encodeURIComponent(cid)}`);
@@ -1410,7 +1709,10 @@
         });
         await S.ctx?.resume?.().catch(() => {});
         sendControl('audio.start', { sample_rate: S.sampleRate, frame_ms: 20, worklet: S.workletMode });
-        setState('listening', S.duplexFull ? 'Te escucho. Habla con naturalidad; puedes interrumpir a Axx.' : 'Te escucho. Full-duplex degradado: usa Interrumpir durante la voz.');
+        // "Escuchando" only appears after the worklet sends a real captured frame.
+        S.capturing = false;
+        setState('preparing', 'Micrófono abierto; esperando las primeras muestras de audio…');
+        window.dispatchEvent(new CustomEvent('axx-live-preparing', { detail: { live_session_id: S.sessionId, phase: 'capture', worklet: S.workletMode } }));
       } else {
         setState('listening', 'Sesión LIVE en modo silencioso (sin micrófono).');
       }
@@ -1450,6 +1752,10 @@
     const oldSession = S.sessionId;
     S.active = false;
     S.starting = false;
+    S.capturing = false;
+    S.native.active = false;
+    stopNativeAudio(true);
+    publishPresence('idle');
     S.ws = null;
     S.tts.active = false;
     S.tts.audible = false;
@@ -1552,6 +1858,10 @@
     getActivePolicyProfile: () => S.activePolicyProfile,
     getPolicyProfiles: () => (S.policyProfiles || []).slice(),
     get active() { return S.active || S.starting; },
+    get capturing() { return S.capturing; },
+    get nativeActive() { return S.native.active; },
+    get engineMode() { return S.native.mode; },
+    get effectiveMode() { return S.native.effectiveMode; },
     get sessionId() { return S.sessionId; },
     get state() { return S.active || S.starting ? S.uiState : 'idle'; },
     get label() { return STATE_LABELS[S.uiState] || STATE_LABELS.idle; },
@@ -1568,6 +1878,8 @@
         localDuckLatencyMs: S.local.duckLatency, localStopLatencyMs: S.local.stopLatency,
         deviceRate: S.deviceRate, sampleRate: S.sampleRate, worklet: S.workletMode,
         duplexFull: S.duplexFull, aec: S.aec, ttsActive: S.tts.active,
+        capturing: S.capturing, nativeActive: S.native.active, nativeMode: S.native.mode,
+        effectiveMode: S.native.effectiveMode, lastPointing: S.native.lastPointing,
         lastEventAt: S.lastEventAt, ring: S.ring.slice(), events: S.events.slice(-120)
       };
     },

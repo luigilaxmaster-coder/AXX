@@ -1,0 +1,916 @@
+/* ONE TOUCH LIVE — HUD mínimo, asistente de 3 pasos y centro de configuración.
+ * Reutiliza Axx.freefallLive, el perfil LIVE persistido, el broker P0–P6,
+ * Vault (vía backend /axx-api/live/setup/gemini) y los endpoints de readiness.
+ * No crea otro asistente, memoria, permisos ni ejecutor.
+ */
+(function (Axx) {
+  'use strict';
+  if (!Axx || Axx.oneTouchLive) return;
+
+  const state = {
+    setup: null, engine: null, readiness: null, devices: [], tabs: [], activeTab: 'general',
+    wizardStep: 1, wizardBusy: false, status: '', pendingMessage: '', settingsOpen: false,
+    lastRepair: null, initTimer: null
+  };
+  const $ = id => document.getElementById(id);
+  const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch] || ch));
+
+  async function request(method, path, body = null) {
+    if (window.__axxLiveTransport && typeof window.__axxLiveTransport.request === 'function') {
+      return window.__axxLiveTransport.request(method, path, body);
+    }
+    if (typeof Axx.backendRequest === 'function') return Axx.backendRequest(method, path, body);
+    throw new Error('Backend no disponible.');
+  }
+
+  function live() { return Axx.freefallLive || null; }
+  function liveState() { return live()?._state || null; }
+  function activeSessionId() { return live()?.sessionId || null; }
+  function conversationId() {
+    return Axx.chatWorkspace?.active?.id || Axx.chatWorkspace?.conversationId || live()?._state?.lastConversationId || null;
+  }
+  function detail(text) {
+    const st = liveState();
+    if (st) st.detail = String(text || '').slice(0, 260);
+    const el = $('ffl-detail');
+    if (el) el.textContent = String(text || '').slice(0, 260);
+  }
+  function statusText(text) {
+    state.status = String(text || '').slice(0, 260);
+    for (const id of ['ffl-setup-status', 'ffl-settings-status']) {
+      const el = $(id);
+      if (el) el.textContent = state.status;
+    }
+    for (const id of ['ffl-wizard-status']) {
+      const el = $(id);
+      if (el) el.textContent = state.status;
+    }
+  }
+  function modeLabel(mode) {
+    return ({ automatic: 'Automático', hybrid: 'Hybrid', native: 'Native Live',
+      duplex_experimental: 'Native Live · Duplex experimental' }[mode] || mode || 'Automático');
+  }
+
+  // -------------------------------------------------------------------------
+  // HUD
+  // -------------------------------------------------------------------------
+  function injectHud() {
+    const panel = $('freefall-live-panel');
+    if (!panel) return false;
+    const controls = panel.querySelector('.ffl-controls');
+    if (!controls || $('ffl-hud-mode')) return true;
+    const modeWrap = document.createElement('label');
+    modeWrap.className = 'ffl-hud-mode';
+    modeWrap.innerHTML = '<span class="ffl-sr">Modo de inteligencia</span><select id="ffl-hud-mode" aria-label="Modo de inteligencia LIVE">' +
+      '<option value="automatic">Automático</option><option value="hybrid">Hybrid</option><option value="native">Native Live</option></select>';
+    controls.prepend(modeWrap);
+    const add = (id, label, title, cls) => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.id = id; button.textContent = label;
+      if (title) button.title = title;
+      if (cls) button.className = cls;
+      controls.insertBefore(button, controls.querySelector('#ffl-stop') || null);
+      return button;
+    };
+    add('ffl-mic-toggle', 'Micrófono', 'Silenciar o reactivar el micrófono local');
+    add('ffl-mute-reply', 'Silenciar respuesta', 'Silenciar la voz local de Axx');
+    add('ffl-share-screen', 'Compartir pantalla', 'Compartir la ventana autorizada con la percepción de AXX');
+    add('ffl-quick-settings', 'Ajustes rápidos', 'Centro de configuración LIVE');
+    add('ffl-setup-open', 'Configuración inicial', 'Asistente de configuración en tres pasos');
+    const hint = document.createElement('p');
+    hint.id = 'ffl-setup-hint'; hint.className = 'ffl-detail'; hint.hidden = true;
+    hint.textContent = 'Configuración inicial pendiente. Pulse «Configuración inicial» para preparar LIVE una sola vez.';
+    panel.querySelector('.ffl-detail')?.before(hint);
+    $('ffl-hud-mode').addEventListener('change', event => { void changeHudMode(event.target.value); });
+    $('ffl-mic-toggle').addEventListener('click', () => toggleMic());
+    $('ffl-mute-reply').addEventListener('click', () => { void toggleReplyMute(); });
+    $('ffl-share-screen').addEventListener('click', () => { void shareScreen(); });
+    $('ffl-quick-settings').addEventListener('click', () => { void openSettings(state.activeTab || 'general'); });
+    $('ffl-setup-open').addEventListener('click', () => { void openSetup(); });
+    return true;
+  }
+
+  function syncHud() {
+    const st = liveState();
+    const mode = state.engine?.experience_mode || st?.native?.mode || 'automatic';
+    const select = $('ffl-hud-mode');
+    if (select && document.activeElement !== select) select.value = ['automatic', 'hybrid', 'native'].includes(mode) ? mode : 'automatic';
+    const mic = $('ffl-mic-toggle');
+    if (mic) {
+      const muted = Boolean(st?.micMuted);
+      mic.setAttribute('aria-pressed', String(muted));
+      mic.textContent = muted ? 'Activar micrófono' : 'Micrófono';
+    }
+    const mute = $('ffl-mute-reply');
+    if (mute) {
+      const muted = Boolean(st?.replyMuted || st?.profile?.tts?.silent_mode);
+      mute.setAttribute('aria-pressed', String(muted));
+      mute.textContent = muted ? 'Activar respuesta' : 'Silenciar respuesta';
+    }
+    const share = $('ffl-share-screen');
+    if (share) {
+      const on = Boolean(st?.screenShared);
+      share.setAttribute('aria-pressed', String(on));
+      share.textContent = on ? 'Dejar de compartir' : 'Compartir pantalla';
+    }
+    const hint = $('ffl-setup-hint');
+    if (hint) hint.hidden = !state.setup || state.setup.completed === true;
+    const openSetupBtn = $('ffl-setup-open');
+    if (openSetupBtn) openSetupBtn.classList.toggle('primary', Boolean(state.setup && !state.setup.completed));
+  }
+
+  async function changeHudMode(mode) {
+    if (!['automatic', 'hybrid', 'native'].includes(mode)) return;
+    try {
+      statusText('Aplicando modo ' + modeLabel(mode) + '…');
+      const sid = activeSessionId();
+      const result = await request('POST', '/axx-api/live/engine/mode', {
+        mode, live_session_id: sid || undefined
+      });
+      await refreshEngine();
+      syncHud();
+      if (result?.session_applied?.native_started) detail('Modo actualizado; Native Live activo en la misma sesión.');
+      else if (result?.session_applied?.native_reason) detail('Modo actualizado; ' + (result.session_applied.native_reason === 'HYBRID_DEFAULT' ? 'sigo en Hybrid.' : 'Native Live no disponible (' + result.session_applied.native_reason + '); sigo en Hybrid.'));
+      else detail('Modo de inteligencia actualizado. Conservo la misma conversación y autoridad.');
+    } catch (error) {
+      detail(String(error?.message || error).slice(0, 220));
+      await refreshEngine();
+      syncHud();
+    }
+  }
+
+  function toggleMic() {
+    const st = liveState();
+    if (!st || !st.active) { detail('Inicia LIVE para usar el micrófono.'); return; }
+    const track = st.stream?.getAudioTracks?.()[0];
+    if (!track) { detail('No hay micrófono activo en esta sesión.'); return; }
+    st.micMuted = !st.micMuted;
+    try { track.enabled = !st.micMuted; } catch {}
+    syncHud();
+    detail(st.micMuted ? 'Micrófono silenciado localmente.' : 'Micrófono reactivado. Te escucho.');
+  }
+
+  async function toggleReplyMute() {
+    const st = liveState();
+    if (!st) return;
+    const next = !(st.replyMuted || st.profile?.tts?.silent_mode === true);
+    st.replyMuted = next;
+    if (st.profile) st.profile = { ...st.profile, tts: { ...(st.profile.tts || {}), silent_mode: next } };
+    if (st.active && typeof live()?.sendControl === 'function') {
+      live().sendControl(next ? 'reply.mute' : 'reply.unmute');
+    }
+    try {
+      await request('POST', '/axx-api/live/profile', {
+        patch: { tts: { silent_mode: next } }, reason: 'hud_reply_mute',
+        ...(st.active && activeSessionId() ? { live_session_id: activeSessionId() } : {})
+      });
+    } catch {}
+    syncHud();
+    detail(next ? 'Respuestas silenciadas localmente. Native Live conserva su propia voz.' : 'Respuesta local reactivada.');
+  }
+
+  async function shareScreen() {
+    const st = liveState();
+    if (!st || !st.active || !activeSessionId()) { detail('Inicia LIVE para compartir la ventana autorizada.'); return; }
+    const profile = st.profile || {};
+    const privacy = profile.native_live?.privacy || {};
+    if (privacy.send_screen !== true || privacy.consent_confirmed !== true) {
+      detail('Compartir pantalla requiere consentimiento en Ajustes > Visión. Aún no se envía ninguna imagen.');
+      void openSettings('vision');
+      return;
+    }
+    try {
+      const result = await request('POST', '/axx-api/live/perceive', {
+        live_session_id: activeSessionId(), mode: 'interaction', capture: true
+      });
+      st.screenShared = result?.sampled === true;
+      syncHud();
+      detail(st.screenShared ? 'Captura autorizada enviada a la percepción de AXX.' : 'No se pudo capturar la ventana autorizada; no se compartió imagen.');
+    } catch (error) {
+      detail(String(error?.message || error).slice(0, 220));
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Data refresh
+  // -------------------------------------------------------------------------
+  async function refreshEngine() {
+    try {
+      const [engine, setup] = await Promise.all([
+        request('GET', '/axx-api/live/engine').catch(() => null),
+        request('GET', '/axx-api/live/setup').catch(() => null)
+      ]);
+      if (engine && typeof engine === 'object') state.engine = engine;
+      if (setup && typeof setup === 'object' && setup.setup) state.setup = setup;
+      syncHud();
+    } catch {}
+  }
+
+  async function refreshReadiness() {
+    try {
+      const readiness = await request('GET', '/axx-api/live/readiness' + (conversationId() ? '?conversation_id=' + encodeURIComponent(conversationId()) : ''));
+      if (readiness && typeof readiness === 'object') state.readiness = readiness;
+    } catch {}
+    return state.readiness;
+  }
+
+  async function loadDevices() {
+    try {
+      if (!navigator.mediaDevices?.enumerateDevices) { state.devices = []; return state.devices; }
+      const all = await navigator.mediaDevices.enumerateDevices();
+      state.devices = all.filter(d => d.kind === 'audioinput' || d.kind === 'audiooutput')
+        .map((d, i) => ({ kind: d.kind, deviceId: d.deviceId || '', label: d.label || (d.kind === 'audioinput' ? 'Micrófono ' + (i + 1) : 'Salida ' + (i + 1)) }));
+    } catch { state.devices = []; }
+    return state.devices;
+  }
+  function deviceOptions(kind, selected) {
+    const rows = state.devices.filter(d => d.kind === kind);
+    const current = selected || 'auto';
+    const opts = ['<option value="auto"' + (current === 'auto' ? ' selected' : '') + '>Automático (detectar)</option>'];
+    rows.forEach((d, i) => {
+      const value = esc(d.label || d.deviceId || ('Dispositivo ' + (i + 1)));
+      opts.push('<option value="' + value + '"' + (current === value ? ' selected' : '') + '>' + esc(d.label || value) + '</option>');
+    });
+    if (current !== 'auto' && !rows.some(d => (d.label || d.deviceId) === current)) {
+      opts.push('<option value="' + esc(current) + '" selected>' + esc(current) + '</option>');
+    }
+    return opts.join('');
+  }
+
+  // -------------------------------------------------------------------------
+  // Setup wizard (3 pasos)
+  // -------------------------------------------------------------------------
+  function ensureWizard() {
+    if ($('ffl-setup-wizard')) return;
+    const dialog = document.createElement('section');
+    dialog.id = 'ffl-setup-wizard';
+    dialog.className = 'ffl-dialog ffl-setup-wizard';
+    dialog.hidden = true;
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-labelledby', 'ffl-wizard-title');
+    dialog.innerHTML = `
+      <div class="ffl-dialog-head">
+        <div><span class="ffl-kicker">PRIMERA CONFIGURACIÓN</span><h3 id="ffl-wizard-title">Preparar AXX LIVE una sola vez</h3></div>
+        <button type="button" class="ffl-dialog-close" data-wizard-action="close" aria-label="Cerrar configuración inicial">×</button>
+      </div>
+      <ol class="ffl-wizard-steps" id="ffl-wizard-steps"></ol>
+      <div class="ffl-wizard-body" id="ffl-wizard-body"></div>
+      <p class="ffl-dialog-status" id="ffl-wizard-status" role="status" aria-live="polite"></p>
+      <div class="ffl-dialog-actions">
+        <button type="button" data-wizard-action="back" id="ffl-wizard-back">Atrás</button>
+        <button type="button" class="primary" data-wizard-action="save-step" id="ffl-wizard-next">Guardar y continuar</button>
+      </div>`;
+    document.body.append(dialog);
+    dialog.addEventListener('click', event => {
+      const button = event.target.closest?.('[data-wizard-action]');
+      if (!button) return;
+      void wizardAction(button.getAttribute('data-wizard-action'));
+    });
+    dialog.addEventListener('change', event => {
+      const target = event.target;
+      if (!target?.id) return;
+      if (target.id === 'wiz-send-screen' && target.checked) {
+        const consent = $('wiz-consent');
+        if (consent) consent.checked = true;
+      }
+    });
+  }
+
+  async function openSetup(step) {
+    ensureWizard();
+    if (step) state.wizardStep = step;
+    state.status = '';
+    await Promise.all([refreshEngine(), refreshReadiness(), loadDevices()]);
+    const dialog = $('ffl-setup-wizard');
+    dialog.hidden = false;
+    renderWizard();
+    dialog.querySelector('#ffl-wizard-next')?.focus({ preventScroll: true });
+  }
+
+  function renderWizard() {
+    const setup = state.setup?.setup || {};
+    const readiness = state.readiness || {};
+    const steps = state.setup?.steps || [
+      { step: 1, label: 'Inteligencia' }, { step: 2, label: 'Voz y percepción' }, { step: 3, label: 'Autoridad' }];
+    const stepsEl = $('ffl-wizard-steps');
+    if (stepsEl) {
+      stepsEl.innerHTML = steps.map(s => `<li class="${s.step === state.wizardStep ? 'is-current' : ''}${s.completed ? ' is-done' : ''}" data-step="${s.step}"><span>${s.step}</span>${esc(s.label)}</li>`).join('');
+    }
+    const body = $('ffl-wizard-body');
+    if (!body) return;
+    const detected = (readiness.components || []).map(c => `<li data-status="${esc(c.status)}"><strong>${esc(c.label)}</strong><span>${esc(c.detail || '')}</span></li>`).join('');
+    if (state.wizardStep === 1) {
+      body.innerHTML = `
+        <p class="ffl-hint">AXX ya detectó proveedores, modelos, ASR, voces, Laya, Gemini, captura, monitores, permisos y recursos. Solo decide lo que requiere tu intervención.</p>
+        <ul class="ffl-detected">${detected}</ul>
+        <div class="ffl-form-grid">
+          <label class="ffl-check"><input type="checkbox" id="wiz-systemone" ${setup.systemone_mode === 'laya' ? 'checked' : ''}> Activar Laya cuando esté disponible (opcional; si falla, REFLEX continúa)</label>
+          <label class="ffl-check"><input type="checkbox" id="wiz-native-enabled" ${(state.engine?.native_live?.profile?.enabled === true) ? 'checked' : ''}> Preparar Native Live (no se conecta ni gasta hasta autorizar)</label>
+          <label>Gemini API Key (solo si vas a conectar Native Live)<input type="password" id="wiz-gemini-key" autocomplete="off" placeholder="Se guarda cifrada en Vault, nunca en el perfil"></label>
+          <label>Modelo Gemini detectado / Live<input type="text" id="wiz-gemini-model" value="gemini-live-1" autocomplete="off"></label>
+          <div class="ffl-inline"><button type="button" data-wizard-action="connect-gemini" id="ffl-wizard-gemini-btn">Conectar Gemini con Vault</button><span class="ffl-hint">No verifica créditos GDP ni realiza llamadas facturables.</span></div>
+        </div>
+        <p class="ffl-hint">El motor operativo principal sigue siendo Ollama Cloud; REFLEX ejecuta órdenes deterministas y Native Live es opcional.</p>`;
+    } else if (state.wizardStep === 2) {
+      body.innerHTML = `
+        <p class="ffl-hint">Dispositivos detectados en este equipo. La prueba usa el micrófono solo mientras la ejecutas.</p>
+        <ul class="ffl-detected">${detected}</ul>
+        <div class="ffl-form-grid">
+          <label>Micrófono<select id="wiz-input-device">${deviceOptions('audioinput', setup.input_device)}</select></label>
+          <label>Salida<select id="wiz-output-device">${deviceOptions('audiooutput', setup.output_device)}</select></label>
+          <label>Voz para Hybrid<select id="wiz-voice"><option value="moss"${setup.voice === 'moss' || !setup.voice ? ' selected' : ''}>MOSS (personalizada)</option><option value="piper"${setup.voice === 'piper' ? ' selected' : ''}>Piper (ligera)</option><option value="auto"${setup.voice === 'auto' ? ' selected' : ''}>Automática</option></select></label>
+          <label>Respaldo<select id="wiz-voice-fallback"><option value="piper"${setup.voice_fallback !== 'none' ? ' selected' : ''}>Piper</option><option value="none"${setup.voice_fallback === 'none' ? ' selected' : ''}>Sin respaldo</option></select></label>
+          <label>Idioma<input type="text" id="wiz-language" value="${esc(setup.language || 'es-DO')}" maxlength="16"></label>
+          <label class="ffl-check"><input type="checkbox" id="wiz-aec" ${setup.aec_verified ? 'checked' : ''}> Cancelación de eco disponible</label>
+          <label class="ffl-check"><input type="checkbox" id="wiz-mic-verified" ${setup.mic_verified ? 'checked' : ''}> Micrófono comprobado</label>
+          <label class="ffl-check"><input type="checkbox" id="wiz-voice-test" ${setup.voice_test_passed ? 'checked' : ''}> Voz probada</label>
+          <div class="ffl-inline"><button type="button" data-wizard-action="test-mic">Probar micrófono</button><button type="button" data-wizard-action="test-voice">Probar voz</button></div>
+          <label class="ffl-check"><input type="checkbox" id="wiz-send-screen" ${setup.privacy?.screen_share_default ? 'checked' : ''}> Permitir compartir pantalla con Native Live (consentimiento)</label>
+          <label class="ffl-check"><input type="checkbox" id="wiz-consent" ${setup.privacy?.native_consent_confirmed ? 'checked' : ''}> Confirmo el consentimiento para enviar audio/video a Gemini Live cuando yo lo active</label>
+        </div>
+        <p class="ffl-hint">Compartir pantalla permanece desactivado por defecto; puedes cambiarlo en cualquier momento.</p>`;
+    } else {
+      const personal = state.setup?.profile || {};
+      body.innerHTML = `
+        <p class="ffl-hint">Perfil recomendado: <strong>${esc(personal.name || 'AXX LIVE — PERSONAL')}</strong> · ${esc(personal.preset || 'P6')} · ${esc(personal.initiative || 'I2')} · estado <strong>${esc(personal.status || 'PENDING_OWNER_ACCEPTANCE')}</strong>.</p>
+        <div class="ffl-authority-grid">
+          <div><h4>Puede observar</h4><p>Ventana autorizada, pantalla cuando compartes, contexto LIVE y percepción adaptativa.</p></div>
+          <div><h4>Puede ejecutar</h4><p>REFLEX y comandos tipados dentro del perfil aceptado; Computer Use, Magic Pen, Cua y segundo plano según permisos vigentes.</p></div>
+          <div><h4>Límites</h4><p>Compras automáticas deshabilitadas; reserva AX Connect 30 %; créditos GDP no se consumen hasta verificar elegibilidad.</p></div>
+          <div><h4>Exclusiones</h4><p>Gestores de contraseñas excluidos por defecto; puedes revisar y revocar en Autorizaciones.</p></div>
+        </div>
+        <div class="ffl-form-grid">
+          <label>Iniciativa<select id="wiz-initiative"><option value="I0"${setup.initiative === 'I0' ? ' selected' : ''}>I0 · mínima</option><option value="I1"${setup.initiative === 'I1' ? ' selected' : ''}>I1 · baja</option><option value="I2"${setup.initiative === 'I2' || !setup.initiative ? ' selected' : ''}>I2 · recomendada</option><option value="I3"${setup.initiative === 'I3' ? ' selected' : ''}>I3 · alta</option><option value="I4"${setup.initiative === 'I4' ? ' selected' : ''}>I4 · máxima</option></select></label>
+          <label>Duración máxima de sesión Native (min)<input type="number" min="1" max="60" id="wiz-session-minutes" value="${esc(state.engine?.native_live?.profile?.budget?.max_session_minutes || 10)}"></label>
+          <label class="ffl-check"><input type="checkbox" id="wiz-exclusions" ${setup.exclusions_ack ? 'checked' : ''}> Revisé las exclusiones y límites de PERSONAL</label>
+          <label class="ffl-check"><input type="checkbox" id="wiz-accept-personal" ${setup.acceptance_ref ? 'checked' : ''}> Revisé PERSONAL para aceptarlo explícitamente</label>
+          <label>Referencia de revisión<input type="text" id="wiz-acceptance-ref" value="${esc(setup.acceptance_ref || '')}" placeholder="Ej.: owner-setup-review-2026-12-18" autocomplete="off"></label>
+          <div class="ffl-inline"><button type="button" data-wizard-action="open-auth">Abrir Autorizaciones y aceptar PERSONAL</button><span class="ffl-hint">La aceptación efectiva ocurre allí, con tu confirmación; este asistente no concede permisos.</span></div>
+        </div>`;
+    }
+    const back = $('ffl-wizard-back');
+    const next = $('ffl-wizard-next');
+    if (back) back.disabled = state.wizardStep <= 1 || state.wizardBusy;
+    if (next) {
+      next.disabled = state.wizardBusy;
+      next.textContent = state.wizardStep >= 3 ? 'Finalizar configuración' : 'Guardar y continuar';
+    }
+    statusText(state.status || '');
+  }
+
+  function wizardData() {
+    const step = state.wizardStep;
+    if (step === 1) {
+      const data = {
+        provider: 'ollama_cloud', auto_model: true, reflex: true,
+        systemone_mode: $('wiz-systemone')?.checked ? 'laya' : 'off',
+        systemone_enabled: Boolean($('wiz-systemone')?.checked),
+        native_audiovisual: 'optional',
+        native_enabled: Boolean($('wiz-native-enabled')?.checked),
+        fast_model: 'deepseek-v4.1-flash:1214', reasoning_model: 'mimo-v2.6-pro'
+      };
+      return data;
+    }
+    if (step === 2) {
+      return {
+        language: $('wiz-language')?.value || 'es-DO',
+        voice: $('wiz-voice')?.value || 'moss',
+        voice_fallback: $('wiz-voice-fallback')?.value || 'piper',
+        input_device: $('wiz-input-device')?.value || 'auto',
+        output_device: $('wiz-output-device')?.value || 'auto',
+        aec_available: Boolean($('wiz-aec')?.checked),
+        mic_verified: Boolean($('wiz-mic-verified')?.checked),
+        speaker_verified: Boolean($('wiz-voice-test')?.checked),
+        voice_test_passed: Boolean($('wiz-voice-test')?.checked),
+        send_screen: Boolean($('wiz-send-screen')?.checked),
+        consent_confirmed: Boolean($('wiz-consent')?.checked)
+      };
+    }
+    const data = {
+      initiative: $('wiz-initiative')?.value || 'I2',
+      session_minutes: Number($('wiz-session-minutes')?.value) || 10,
+      exclusions_ack: Boolean($('wiz-exclusions')?.checked)
+    };
+    if ($('wiz-accept-personal')?.checked) {
+      data.accept_personal = true;
+      data.owner_confirmed = true;
+      data.acceptance_ref = String($('wiz-acceptance-ref')?.value || '').trim();
+    }
+    return data;
+  }
+
+  async function wizardAction(action) {
+    if (state.wizardBusy) return;
+    const dialog = $('ffl-setup-wizard');
+    if (action === 'close') { if (dialog) dialog.hidden = true; return; }
+    if (action === 'open-auth') {
+      try { Axx.freefallLive?.openAuthorizationCenter?.(); detail('Revisa y acepta AXX LIVE — PERSONAL en Autorizaciones.'); } catch {}
+      return;
+    }
+    if (action === 'test-mic') {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('Micrófono no disponible en este entorno.');
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+        const track = stream.getAudioTracks()[0];
+        const settings = track?.getSettings?.() || {};
+        const aec = settings.echoCancellation === true;
+        if ($('wiz-aec')) $('wiz-aec').checked = aec;
+        if ($('wiz-mic-verified')) $('wiz-mic-verified').checked = true;
+        try { stream.getTracks().forEach(t => t.stop()); } catch {}
+        statusText(aec ? 'Micrófono comprobado; cancelación de eco confirmada.' : 'Micrófono comprobado; cancelación de eco no confirmada (full-duplex se degrada).');
+      } catch (error) {
+        if ($('wiz-mic-verified')) $('wiz-mic-verified').checked = false;
+        statusText('No se pudo probar el micrófono: ' + String(error?.message || error).slice(0, 160));
+      }
+      return;
+    }
+    if (action === 'test-voice') {
+      try {
+        const phrase = 'Hola, soy Axx. Estoy listo para ayudarte.';
+        const synth = window.speechSynthesis;
+        if (synth && typeof SpeechSynthesisUtterance === 'function') {
+          const utterance = new SpeechSynthesisUtterance(phrase);
+          utterance.lang = ($('wiz-language')?.value || 'es-DO').replace('-', '_');
+          utterance.rate = 1; utterance.volume = 0.8;
+          synth.cancel(); synth.speak(utterance);
+          if ($('wiz-voice-test')) $('wiz-voice-test').checked = true;
+          statusText('Prueba de voz enviada al altavoz. Confirma que la escuchaste.');
+        } else if (Axx.companion?.say) {
+          await Axx.companion.say(phrase);
+          if ($('wiz-voice-test')) $('wiz-voice-test').checked = true;
+          statusText('Prueba de voz enviada.');
+        } else {
+          statusText('No hay motor de voz de prueba disponible en este entorno; no marco la voz como verificada.');
+        }
+      } catch (error) {
+        if ($('wiz-voice-test')) $('wiz-voice-test').checked = false;
+        statusText('No se pudo probar la voz: ' + String(error?.message || error).slice(0, 160));
+      }
+      return;
+    }
+    if (action === 'connect-gemini') {
+      const key = String($('wiz-gemini-key')?.value || '').trim();
+      const model = String($('wiz-gemini-model')?.value || 'gemini-live-1').trim();
+      if (!key || !model) { statusText('Introduce la API Key y el modelo de Gemini.'); return; }
+      state.wizardBusy = true; renderWizard();
+      try {
+        const result = await request('POST', '/axx-api/live/setup/gemini', { api_key: key, model, name: 'gemini' });
+        if ($('wiz-gemini-key')) $('wiz-gemini-key').value = '';
+        statusText('Credencial guardada cifrada en Vault' + (result?.connection ? ' (' + result.connection + ')' : '') + '. Créditos GDP pendientes de verificar.');
+        await Promise.all([refreshEngine(), refreshReadiness()]);
+      } catch (error) {
+        statusText('No se pudo guardar la credencial: ' + String(error?.message || error).slice(0, 180));
+      } finally {
+        state.wizardBusy = false;
+        renderWizard();
+      }
+      return;
+    }
+    if (action === 'back') {
+      if (state.wizardStep > 1) { state.wizardStep -= 1; state.status = ''; renderWizard(); }
+      return;
+    }
+    if (action === 'save-step') {
+      state.wizardBusy = true; renderWizard();
+      try {
+        const result = await request('POST', '/axx-api/live/setup/step', { step: state.wizardStep, data: wizardData() });
+        state.status = (result?.warnings || []).join(' ') || 'Paso guardado.';
+        await refreshEngine();
+        if (state.wizardStep < 3) {
+          state.wizardStep += 1;
+          await refreshReadiness();
+        } else {
+          await refreshReadiness();
+          detail('Configuración inicial completada. Pulsa LIVE para comenzar; PERSONAL sigue pendiente de tu aceptación en Autorizaciones.');
+          if (dialog) dialog.hidden = true;
+        }
+      } catch (error) {
+        state.status = 'No se pudo guardar: ' + String(error?.message || error).slice(0, 200);
+      } finally {
+        state.wizardBusy = false;
+        renderWizard();
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Settings center (9 secciones)
+  // -------------------------------------------------------------------------
+  const TABS = [
+    ['general', 'General'], ['intelligence', 'Inteligencia'], ['voice', 'Voz'],
+    ['vision', 'Visión'], ['actions', 'Acciones'], ['autonomy', 'Autonomía'],
+    ['economy', 'Economía'], ['performance', 'Rendimiento'], ['diagnostics', 'Diagnóstico']
+  ];
+
+  function ensureSettings() {
+    if ($('ffl-settings-center')) return;
+    const dialog = document.createElement('section');
+    dialog.id = 'ffl-settings-center';
+    dialog.className = 'ffl-dialog ffl-settings-center';
+    dialog.hidden = true;
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-labelledby', 'ffl-settings-title');
+    dialog.innerHTML = `
+      <div class="ffl-dialog-head">
+        <div><span class="ffl-kicker">CENTRO DE CONFIGURACIÓN LIVE</span><h3 id="ffl-settings-title">Ajustes de AXX LIVE</h3></div>
+        <button type="button" class="ffl-dialog-close" data-settings-action="close" aria-label="Cerrar ajustes">×</button>
+      </div>
+      <nav class="ffl-settings-tabs" id="ffl-settings-tabs" role="tablist" aria-label="Secciones de configuración LIVE"></nav>
+      <div class="ffl-settings-body" id="ffl-settings-body"></div>
+      <p class="ffl-dialog-status" id="ffl-settings-status" role="status" aria-live="polite"></p>
+      <div class="ffl-dialog-actions">
+        <button type="button" data-settings-action="close">Cerrar</button>
+        <button type="button" class="primary" data-settings-action="save" id="ffl-settings-save">Guardar cambios</button>
+      </div>`;
+    document.body.append(dialog);
+    dialog.addEventListener('click', event => {
+      const tab = event.target.closest?.('[data-settings-tab]');
+      if (tab) { state.activeTab = tab.getAttribute('data-settings-tab'); renderSettings(); return; }
+      const action = event.target.closest?.('[data-settings-action]');
+      if (!action) return;
+      const name = action.getAttribute('data-settings-action');
+      if (name === 'close') { dialog.hidden = true; state.settingsOpen = false; }
+      else if (name === 'save') void saveSettings();
+      else if (name === 'repair') void runRepair();
+      else if (name === 'open-auth') { try { Axx.freefallLive?.openAuthorizationCenter?.(); } catch {} }
+      else if (name === 'test-voice') testVoiceSettings();
+      else if (name === 'open-setup') { dialog.hidden = true; state.settingsOpen = false; void openSetup(); }
+    });
+  }
+
+  async function openSettings(tab) {
+    ensureSettings();
+    state.activeTab = TABS.some(t => t[0] === tab) ? tab : 'general';
+    state.status = '';
+    await Promise.all([refreshEngine(), refreshReadiness(), loadDevices()]);
+    try {
+      const payload = await request('GET', '/axx-api/live/profile');
+      if (payload?.profile) state.profile = payload.profile;
+      else if (payload && typeof payload === 'object' && payload.id) state.profile = payload;
+    } catch {}
+    const dialog = $('ffl-settings-center');
+    dialog.hidden = false; state.settingsOpen = true;
+    renderSettings();
+    dialog.querySelector('[data-settings-tab][aria-selected="true"]')?.focus({ preventScroll: true });
+  }
+
+  function profileValue(path, fallback) {
+    const source = state.profile || liveState()?.profile || {};
+    let value = source;
+    for (const part of path.split('.')) value = value && typeof value === 'object' ? value[part] : undefined;
+    return value === undefined || value === null ? fallback : value;
+  }
+  function checkbox(path, label, extra = '') {
+    const checked = profileValue(path, false) === true ? ' checked' : '';
+    return `<label class="ffl-check"><input type="checkbox" data-setting="${esc(path)}" data-type="bool"${checked}> ${esc(label)}${extra ? ' <small>' + esc(extra) + '</small>' : ''}</label>`;
+  }
+  function selectField(path, label, options) {
+    const value = String(profileValue(path, options[0][0]));
+    return `<label>${esc(label)}<select data-setting="${esc(path)}" data-type="text">` +
+      options.map(([id, text]) => `<option value="${esc(id)}"${id === value ? ' selected' : ''}>${esc(text)}</option>`).join('') + '</select></label>';
+  }
+  function numberField(path, label, min, max, step = 1) {
+    const value = profileValue(path, '');
+    return `<label>${esc(label)}<input type="number" data-setting="${esc(path)}" data-type="number" min="${min}" max="${max}" step="${step}" value="${esc(value)}"></label>`;
+  }
+  function textField(path, label, placeholder = '', type = 'text') {
+    const value = profileValue(path, '');
+    return `<label>${esc(label)}<input type="${type}" data-setting="${esc(path)}" data-type="text" value="${esc(value)}" placeholder="${esc(placeholder)}" autocomplete="off"></label>`;
+  }
+  function readRow(label, value) {
+    return `<div class="ffl-read-row"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`;
+  }
+  function readOnlyFeatures(features) {
+    const entries = Object.entries(features || {}).map(([k, v]) => `<span class="ffl-pill">${esc(k)}: ${esc(v)}</span>`).join('');
+    return `<div class="ffl-pills">${entries}</div>`;
+  }
+
+  function settingsSectionHtml(tab) {
+    const engine = state.engine || {};
+    const setup = state.setup?.setup || {};
+    const readiness = state.readiness || {};
+    const profile = state.profile || liveState()?.profile || {};
+    const nativeProfile = engine.native_live?.profile || profile.native_live || {};
+    const budget = nativeProfile.budget || {};
+    const personal = state.setup?.profile || {};
+    if (tab === 'general') {
+      return `
+        <h4>General</h4>
+        ${readRow('Perfil', personal.name || 'AXX LIVE — PERSONAL')}
+        ${readRow('Estado de configuración', state.setup?.completed ? 'Completada' : 'Pendiente (asistente de 3 pasos)')}
+        ${readRow('Modo de experiencia', modeLabel(engine.experience_mode || 'automatic'))}
+        ${readRow('Atajos', 'Ctrl+Alt+L activar/detener · Ctrl+Alt+I interrumpir')}
+        <div class="ffl-form-grid">
+          ${textField('language', 'Idioma de conversación', 'es-DO')}
+          ${checkbox('auto_start_voice_on_session', 'Iniciar con micrófono al pulsar LIVE')}
+          <div class="ffl-inline"><button type="button" data-settings-action="open-setup">Abrir configuración inicial</button><span class="ffl-hint">No se repite en cada arranque.</span></div>
+        </div>`;
+    }
+    if (tab === 'intelligence') {
+      const routes = readiness.model_routes || {};
+      return `
+        <h4>Inteligencia y routing</h4>
+        <div class="ffl-form-grid">
+          ${selectField('engine.experience_mode', 'Modo de inteligencia', [['automatic', 'Automático'], ['hybrid', 'Hybrid'], ['native', 'Native Live']])}
+          ${checkbox('engine.auto_native_opt_in', 'Permitir Native Live en Automático', 'solo si está habilitado, autorizado y con presupuesto')}
+          ${selectField('native_live.model', 'Modelo Native Live', [['gemini-live-1', 'Gemini Live 1 (GA)'], ['gemini-live-duplex-1', 'Gemini Live Duplex 1 (experimental)']])}
+          ${selectField('native_live.thinking_level', 'Razonamiento Native', [['minimal', 'Mínimo'], ['low', 'Bajo'], ['medium', 'Medio'], ['high', 'Alto']])}
+          ${checkbox('native_live.duplex_experimental_ack', 'Confirmo Duplex experimental (v1beta, optimizado para inglés, no continuo)')}
+          ${checkbox('systemone.enabled', 'Laya System One (opcional, /v1/systemone)')}
+          ${textField('systemone.base_url', 'Dirección local de Laya', 'http://127.0.0.1:8000')}
+          ${numberField('systemone.timeout_ms', 'Tiempo máximo Laya (ms)', 50, 5000, 10)}
+          ${numberField('systemone.confidence_threshold', 'Umbral de confianza Laya', 0.1, 1, 0.01)}
+        </div>
+        <p class="ffl-hint">Ollama Cloud conserva el razonamiento operativo. REFLEX tiene prioridad. DeepSeek Flash ejecuta tareas; MiMo Pro resuelve razonamiento complejo. No se llama a todos los modelos.</p>
+        ${readRow('R1 / DeepSeek', routes.R1?.model || 'deepseek-v4.1-flash:1214')}
+        ${readRow('R2 / MiMo', routes.R2?.model || 'mimo-v2.6-pro')}
+        ${readRow('R3 / Visión', routes.R3?.model || 'kimi-k2.7-code')}
+        ${readRow('Vault Gemini', engine.native_live?.vault_state || 'NO_CONFIGURADO')}
+        ${readRow('Admisión Native', (engine.native_live?.admission?.reason || 'HYBRID_DEFAULT'))}
+        <p class="ffl-hint">La credencial de Gemini se guarda solo en Vault desde el asistente inicial; nunca en el perfil LIVE.</p>`;
+    }
+    if (tab === 'voice') {
+      return `
+        <h4>Voz, ASR y dispositivos</h4>
+        <div class="ffl-form-grid">
+          ${selectField('tts.voice', 'Voz para Hybrid', [['moss', 'MOSS (personalizada)'], ['piper', 'Piper (ligera)'], ['auto', 'Automática']])}
+          ${selectField('tts.fallback_voice', 'Respaldo de voz', [['piper', 'Piper'], ['none', 'Sin respaldo'], ['auto', 'Automática']])}
+          ${numberField('tts.speed', 'Velocidad', 0.5, 2, 0.05)}
+          ${numberField('tts.volume', 'Volumen', 0, 1, 0.05)}
+          ${checkbox('tts.silent_mode', 'Silenciar respuestas locales por defecto')}
+          <label>Micrófono<select id="ffl-settings-input-device">${deviceOptions('audioinput', setup.input_device)}</select></label>
+          <label>Salida<select id="ffl-settings-output-device">${deviceOptions('audiooutput', setup.output_device)}</select></label>
+          <div class="ffl-inline"><button type="button" data-settings-action="test-voice">Probar voz</button></div>
+        </div>
+        ${readRow('ASR', readiness.asr?.state || (readiness.asr?.available ? 'Disponible' : 'Comprobar'))}
+        ${readRow('MOSS', readiness.speech?.moss?.state || 'DESCONOCIDO')}
+        ${readRow('Piper', readiness.speech?.piper?.state || 'DESCONOCIDO')}
+        <p class="ffl-hint">MOSS y Piper usan tus motores instalados; cambiar de voz no descarga modelos.</p>`;
+    }
+    if (tab === 'vision') {
+      return `
+        <h4>Visión y privacidad</h4>
+        <div class="ffl-form-grid">
+          ${checkbox('features.auto_window', 'Auto Window')}
+          ${checkbox('features.live_context', 'Live Context')}
+          ${checkbox('features.adaptive_perception', 'Percepción continua adaptativa')}
+          ${numberField('perception.rest_fps', 'FPS en reposo', 1, 2, 0.1)}
+          ${numberField('perception.interaction_fps', 'FPS en interacción', 4, 6, 0.1)}
+          ${numberField('perception.action_fps', 'FPS en acción', 8, 10, 0.1)}
+          ${checkbox('native_live.vision.enabled', 'Permitir visión Native Live (1 FPS)')}
+          ${checkbox('native_live.privacy.consent_confirmed', 'Consentimiento para audio/video Native Live')}
+          ${checkbox('native_live.privacy.send_screen', 'Compartir pantalla con Native Live')}
+          ${checkbox('native_live.privacy.send_camera', 'Compartir cámara con Native Live')}
+        </div>
+        ${readRow('Captura de pantalla', readiness.capture_available ? 'Disponible' : 'No disponible')}
+        ${readRow('Monitores', String(readiness.monitors?.count ?? 'Desconocido'))}
+        ${readRow('Almacenamiento Native', 'store=false obligatorio')}
+        <p class="ffl-hint">La captura solo ocurre sobre la ventana autorizada. Las imágenes no se guardan en eventos ni en el perfil.</p>`;
+    }
+    if (tab === 'actions') {
+      return `
+        <h4>Acciones</h4>
+        <div class="ffl-form-grid">
+          ${checkbox('features.computer_use', 'Computer Use disponible según permisos')}
+          ${checkbox('features.magic_pen_contextual', 'Magic Pen contextual')}
+          ${checkbox('features.barge_in', 'Interrupción / barge-in')}
+          ${checkbox('features.brief_voice_visual', 'Respuestas breves de voz y visuales')}
+          ${checkbox('features.contextual_followup', 'Seguimiento contextual')}
+          ${checkbox('features.memory', 'Memoria contextual')}
+          ${checkbox('features.nexus_learning', 'Nexus y aprendizaje')}
+          ${checkbox('features.anticipation', 'Anticipación')}
+          ${checkbox('features.acts', 'Acts')}
+          ${checkbox('features.spaces', 'Spaces')}
+        </div>
+        <p class="ffl-hint">Estas opciones no conceden permisos: Computer Use, Cua, ejecución en segundo plano y comandos siguen sujetos al perfil P0–P6 aceptado y al broker.</p>
+        ${readRow('REFLEX', 'Siempre activo (R0)')}`;
+    }
+    if (tab === 'autonomy') {
+      const policies = state.setup?.authorization || {};
+      return `
+        <h4>Autonomía y autoridad</h4>
+        ${readRow('Perfil PERSONAL', (personal.status || 'PENDING_OWNER_ACCEPTANCE') + ' · ' + (personal.preset || 'P6') + ' · ' + (personal.initiative || 'I2'))}
+        ${readRow('Perfil activo', (policies.active_profile?.name || 'Ninguno'))}
+        <div class="ffl-form-grid">
+          ${selectField('setup.initiative', 'Iniciativa LIVE', [['I0', 'I0 mínima'], ['I1', 'I1 baja'], ['I2', 'I2 recomendada'], ['I3', 'I3 alta'], ['I4', 'I4 máxima']])}
+          <div class="ffl-inline"><button type="button" data-settings-action="open-auth">Abrir Autorizaciones</button><span class="ffl-hint">Aceptar, pausar o revocar PERSONAL siempre requiere tu confirmación expresa.</span></div>
+        </div>
+        <p class="ffl-hint">Exclusiones predeterminadas: gestores de contraseñas. AXX nunca concede permisos, restaura concesiones vencidas ni reinicia sesiones revocadas automáticamente.</p>`;
+    }
+    if (tab === 'economy') {
+      const meter = readiness.budget?.native_meter?.daily || {};
+      return `
+        <h4>Economía y presupuesto</h4>
+        <div class="ffl-form-grid">
+          ${selectField('native_live.budget.billing_plan', 'Plan de facturación Native', [['unverified', 'Sin verificar (bloqueado)'], ['free_tier', 'Free tier verificado'], ['paid_credits', 'Créditos GDP verificados'], ['paid_balance', 'Saldo pagado autorizado']])}
+          ${selectField('native_live.budget.gdp_credit_eligibility', 'Elegibilidad créditos GDP', [['unverified', 'Sin verificar'], ['eligible', 'Elegible (verificado)'], ['ineligible', 'No elegible'], ['not_applicable', 'No aplica']])}
+          ${textField('native_live.budget.billing_verification_ref', 'Referencia verificación facturación', 'Verificado en AI Studio/Cloud Billing')}
+          ${textField('native_live.budget.gdp_credit_verification_ref', 'Referencia elegibilidad créditos GDP', 'Captura/ID de verificación')}
+          ${checkbox('native_live.budget.paid_usage_authorized', 'Autorizo uso pagado dentro de los límites')}
+          ${checkbox('native_live.budget.free_tier_verified', 'Confirmo free tier verificado')}
+          ${numberField('native_live.budget.max_session_minutes', 'Duración máx. sesión (min)', 1, 60, 1)}
+          ${numberField('native_live.budget.max_session_usd', 'Gasto máx. por sesión (USD)', 0, 100, 0.05)}
+          ${numberField('native_live.budget.max_daily_usd', 'Gasto máx. diario (USD)', 0, 1000, 0.05)}
+          ${numberField('native_live.budget.idle_timeout_seconds', 'Inactividad antes de cerrar (s)', 10, 600, 5)}
+        </div>
+        ${readRow('Reserva AX Connect', '30 % (fija)')}
+        ${readRow('Compra automática de créditos', 'Desactivada')}
+        ${readRow('Consumo diario estimado Native', '$' + Number(meter.estimated_cost_usd || 0).toFixed(4) + ' (estimado local, no factura)')}
+        <p class="ffl-hint">Los US$70 de créditos Google Developer Program no se consumen hasta que verifiques su elegibilidad en AI Studio/Cloud Billing y registres la referencia. AXX no compra ni recarga créditos.</p>`;
+    }
+    if (tab === 'performance') {
+      const hw = readiness.hardware || {};
+      return `
+        <h4>Rendimiento</h4>
+        ${readRow('CPU', hw.cpu_percent != null ? hw.cpu_percent + ' %' : 'Desconocido')}
+        ${readRow('RAM', hw.ram_percent != null ? hw.ram_percent + ' %' : 'Desconocido')}
+        ${readRow('GPU', hw.gpu?.state || 'UNKNOWN')}
+        ${readRow('Perfil hardware', hw.hardware_profile || 'No detectado')}
+        <div class="ffl-form-grid">
+          ${numberField('systemone.max_calls_per_minute', 'Laya máx. llamadas/min', 1, 600, 1)}
+          ${numberField('systemone.max_calls_per_session', 'Laya máx. llamadas/sesión', 1, 10000, 1)}
+          ${numberField('native_live.reconnect.max_attempts', 'Reintentos Native', 0, 10, 1)}
+          ${numberField('native_live.reconnect.backoff_ms', 'Espera entre reintentos (ms)', 50, 10000, 50)}
+        </div>
+        <p class="ffl-hint">El worker ASR se precalienta al iniciar y se libera tras inactividad. Los workers propios bloqueados pueden reiniciarse desde Diagnóstico.</p>`;
+    }
+    const components = (readiness.components || []).map(c => `<li data-status="${esc(c.status)}"><strong>${esc(c.label)}</strong><span>${esc(c.status)} · ${esc(c.detail || '')}</span>${c.remediation ? '<em>' + esc(c.remediation) + '</em>' : ''}</li>`).join('');
+    const actions = (state.lastRepair?.actions || []).map(a => `<li data-result="${esc(a.result)}"><strong>${esc(a.check)}</strong><span>${esc(a.result)} · ${esc(a.detail || '')}</span></li>`).join('');
+    return `
+      <h4>Diagnóstico y reparación</h4>
+      <div class="ffl-inline"><button type="button" data-settings-action="repair" id="ffl-repair-btn">Comprobar y reparar LIVE</button><span class="ffl-hint">Solo repara de forma reversible dentro de tus permisos; no concede permisos, no compra créditos ni toca Defender.</span></div>
+      <p class="ffl-hint">Estado general: <strong>${esc(readiness.overall || 'DESCONOCIDO')}</strong>${readiness.issue_count ? '' : ''}. ${esc((readiness.issues || []).length ? 'Hay ' + readiness.issues.length + ' punto(s) que requieren tu acción.' : 'Sin incidencias bloqueantes detectadas.')}</p>
+      <ul class="ffl-detected" id="ffl-diagnostics-list">${components || '<li>Sin diagnóstico disponible.</li>'}</ul>
+      ${actions ? '<h4>Resultado de la última comprobación</h4><ul class="ffl-detected" id="ffl-repair-results">' + actions + '</ul>' : ''}`;
+  }
+
+  function renderSettings() {
+    const tabsEl = $('ffl-settings-tabs');
+    const bodyEl = $('ffl-settings-body');
+    if (!tabsEl || !bodyEl) return;
+    tabsEl.innerHTML = TABS.map(([id, label]) => `<button type="button" role="tab" data-settings-tab="${id}" aria-selected="${id === state.activeTab}" aria-controls="ffl-settings-body">${esc(label)}</button>`).join('');
+    bodyEl.innerHTML = settingsSectionHtml(state.activeTab);
+    statusText(state.status || '');
+  }
+
+  function readGather() {
+    const patch = {};
+    const dialog = $('ffl-settings-center');
+    if (!dialog) return patch;
+    const assign = (path, value) => {
+      const parts = path.split('.');
+      let node = patch;
+      for (let i = 0; i < parts.length - 1; i++) {
+        if (!node[parts[i]] || typeof node[parts[i]] !== 'object') node[parts[i]] = {};
+        node = node[parts[i]];
+      }
+      node[parts[parts.length - 1]] = value;
+    };
+    dialog.querySelectorAll('[data-setting]').forEach(input => {
+      const path = input.getAttribute('data-setting');
+      const type = input.getAttribute('data-type');
+      let value;
+      if (type === 'bool') value = Boolean(input.checked);
+      else if (type === 'number') value = Number(String(input.value).replace(',', '.'));
+      else value = String(input.value || '').trim();
+      assign(path, value);
+    });
+    const inputDevice = $('ffl-settings-input-device');
+    const outputDevice = $('ffl-settings-output-device');
+    if (inputDevice) assign('setup.input_device', inputDevice.value || 'auto');
+    if (outputDevice) assign('setup.output_device', outputDevice.value || 'auto');
+    const engine = patch.engine || {};
+    const native = patch.native_live || {};
+    if (engine.experience_mode === 'native') {
+      const duplex = native.model === 'gemini-live-duplex-1';
+      engine.mode = duplex ? 'duplex_experimental' : 'native';
+      engine.duplex_experimental = duplex;
+      engine.label = duplex ? 'Native Live · Duplex experimental' : 'Native Live';
+      if (duplex) {
+        if (native.duplex_experimental_ack !== true) throw new Error('Duplex experimental requiere confirmar la casilla experimental.');
+        if (native.thinking_level === 'minimal') native.thinking_level = 'medium';
+      }
+    } else {
+      engine.mode = 'hybrid';
+      engine.duplex_experimental = false;
+      engine.label = engine.experience_mode === 'hybrid' ? 'Hybrid' : 'Automático';
+    }
+    // The wizard is the only place that enables/disables Laya or stores provider credentials.
+    return patch;
+  }
+
+  async function saveSettings() {
+    try {
+      const patch = readGather();
+      statusText('Guardando ajustes LIVE…');
+      const sid = activeSessionId();
+      const result = await request('POST', '/axx-api/live/profile', {
+        patch, reason: 'settings_center', ...(sid ? { live_session_id: sid } : {})
+      });
+      await Promise.all([refreshEngine(), refreshReadiness()]);
+      try {
+        const payload = await request('GET', '/axx-api/live/profile');
+        if (payload?.profile) state.profile = payload.profile;
+      } catch {}
+      statusText(result?.session_applied?.applied
+        ? 'Ajustes guardados y aplicados a la sesión actual sin cambiar historial ni autoridad.'
+        : 'Ajustes guardados. Se aplicarán al iniciar la próxima sesión LIVE.');
+      renderSettings();
+    } catch (error) {
+      statusText('No se pudo guardar: ' + String(error?.message || error).slice(0, 220));
+    }
+  }
+
+  function testVoiceSettings() {
+    try {
+      const phrase = 'Hola, soy Axx. Así suena mi voz para LIVE.';
+      const synth = window.speechSynthesis;
+      if (synth && typeof SpeechSynthesisUtterance === 'function') {
+        const utterance = new SpeechSynthesisUtterance(phrase);
+        utterance.lang = String(profileValue('language', 'es-DO')).replace('-', '_');
+        utterance.rate = Number(profileValue('tts.speed', 1)) || 1;
+        utterance.volume = Math.max(0, Math.min(1, Number(profileValue('tts.volume', 0.8)) || 0.8));
+        synth.cancel(); synth.speak(utterance);
+        statusText('Prueba de voz enviada. Ajusta velocidad/volumen y guarda si te gusta.');
+      } else if (Axx.companion?.say) {
+        void Promise.resolve(Axx.companion.say(phrase)).then(() => statusText('Prueba de voz enviada.'));
+      } else {
+        statusText('No hay motor de voz de prueba disponible en este entorno.');
+      }
+    } catch (error) { statusText('No se pudo probar la voz: ' + String(error?.message || error).slice(0, 160)); }
+  }
+
+  async function runRepair() {
+    const button = $('ffl-repair-btn');
+    if (button) { button.disabled = true; button.textContent = 'Comprobando…'; }
+    state.status = 'Comprobando dependencias y reparando solo lo reversible…';
+    statusText(state.status);
+    try {
+      const repair = await request('POST', '/axx-api/live/diagnostics/repair', {
+        conversation_id: conversationId() || undefined,
+        live_session_id: activeSessionId() || undefined
+      });
+      state.lastRepair = repair;
+      const summary = repair?.summary || {};
+      state.status = `Diagnóstico: ${summary.repaired || 0} reparado(s), ${summary.action_required || 0} requieren tu acción, ${summary.blocked || 0} bloqueado(s).`;
+      await refreshReadiness(); await refreshEngine();
+      renderSettings();
+    } catch (error) {
+      state.status = 'No se pudo completar el diagnóstico: ' + String(error?.message || error).slice(0, 180);
+      renderSettings();
+    } finally {
+      if ($('ffl-repair-btn')) { $('ffl-repair-btn').disabled = false; $('ffl-repair-btn').textContent = 'Comprobar y reparar LIVE'; }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Init
+  // -------------------------------------------------------------------------
+  function init() {
+    if (!injectHud()) return;
+    void refreshEngine();
+    window.addEventListener('axx-live-started', () => { void refreshEngine(); void refreshReadiness(); });
+    window.addEventListener('axx-live-stopped', () => { syncHud(); });
+    window.addEventListener('axx-live-state', () => { syncHud(); });
+    window.addEventListener('axx-live-presence', () => { syncHud(); });
+    window.addEventListener('axx-live-event', event => {
+      const type = event?.detail?.type;
+      if (type === 'native.blocked' || type === 'native.fallback' || type === 'engine.mode_changed') void refreshEngine();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        for (const id of ['ffl-setup-wizard', 'ffl-settings-center']) {
+          const dlg = $(id);
+          if (dlg && !dlg.hidden) { event.preventDefault(); event.stopImmediatePropagation(); dlg.hidden = true; }
+        }
+      }
+    }, true);
+    // Refresh setup/engine when the panel is shown (setup might have been completed in a previous session).
+    const observer = new MutationObserver(() => { if (!$('freefall-live-panel')?.hidden) { void refreshEngine(); syncHud(); } });
+    const panel = $('freefall-live-panel');
+    if (panel) observer.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+    renderSettings();
+  }
+
+  function boot() {
+    if (!Axx.freefallLive) { setTimeout(boot, 120); return; }
+    if (!injectHud()) { setTimeout(boot, 120); return; }
+    if (state.initTimer) clearTimeout(state.initTimer);
+    init();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+  else boot();
+  window.addEventListener('axx-live-ready', boot);
+
+  Axx.oneTouchLive = {
+    refresh: () => Promise.all([refreshEngine(), refreshReadiness()]),
+    openSetup, openSettings,
+    changeMode: changeHudMode,
+    repair: runRepair,
+    get state() { return state; }
+  };
+})(window.Axx);

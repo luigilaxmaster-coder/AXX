@@ -187,11 +187,20 @@ def check_main(page, base):
     page.click('#freefall-live-launch')
     page.wait_for_function("() => Axx.freefallLive.active && Axx.freefallLive.sessionId === 'live-test-1'", timeout=8000)
     assert page.locator('#freefall-live-panel').is_visible()
-    assert 'Escuchando' in page.locator('#ffl-state-label').inner_text()
+    # ONE TOUCH: never show "Escuchando" before a real captured frame arrives.
+    assert 'Preparando' in page.locator('#ffl-state-label').inner_text()
+    assert page.evaluate('() => Axx.freefallLive.capturing') is False
     assert page.locator('#freefall-live-chip').is_visible()
-    # Frames are packed as AXL1 binary 16 kHz/20 ms.
+    assert page.locator('#ffl-hud-mode').count() == 1
+    assert page.locator('#ffl-mic-toggle').count() == 1
+    assert page.locator('#ffl-mute-reply').count() == 1
+    assert page.locator('#ffl-share-screen').count() == 1
+    assert page.locator('#ffl-quick-settings').count() == 1
+    assert page.locator('#ffl-setup-open').count() == 1
+    # Frames are packed as AXL1 binary 16 kHz/20 ms; first frame transitions to listening.
     page.evaluate("() => window.__fflTest.emitFrame(0.004)")
     page.wait_for_function('() => window.__fflTest.frames.length >= 1')
+    page.wait_for_function("() => Axx.freefallLive.capturing && document.querySelector('#ffl-state-label').textContent === 'Escuchando'")
     frame = page.evaluate('() => window.__fflTest.frames[0]')
     assert frame['magic'] == 'AXL1' and frame['version'] == 1 and frame['header'] == 24
     assert frame['rate'] == 16000 and frame['samples'] == 320 and frame['bytes'] == 664, frame

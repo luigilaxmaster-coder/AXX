@@ -1,0 +1,325 @@
+"""Source UI acceptance for ONE TOUCH LIVE: HUD, wizard, settings center, audio and presence.
+
+Run: python scripts/test-one-touch-live-ui.py
+No installed runtime, physical microphone or network provider is used.
+"""
+from __future__ import annotations
+
+import functools
+import http.server
+import json
+import socketserver
+import threading
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = ROOT / '1.AXX'
+
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-store')
+        super().end_headers()
+
+
+def start_static():
+    handler = functools.partial(QuietHandler, directory=str(APP))
+    server = socketserver.ThreadingTCPServer(('127.0.0.1', 0), handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, server.server_address[1]
+
+
+INIT_SCRIPT = r"""
+(() => {
+  try { navigator.mediaDevices.enumerateDevices = async () => [
+    { kind: 'audioinput', deviceId: 'mic1', label: 'Micrófono de prueba' },
+    { kind: 'audiooutput', deviceId: 'spk1', label: 'Altavoces de prueba' }
+  ]; } catch {}
+  window.__TAURI__ = { core: { invoke: async (name, args) => {
+    const desktop = { workWidth: 1920, workHeight: 1080, spaceLeft: 1000, spaceRight: 920, spaceAbove: 540, spaceBelow: 540 };
+    if (name === 'native_status') return { native: true, backendReady: false, shortcut: 'Alt+Shift+A', desktop };
+    if (name === 'desktop_layout') return { ...desktop, ...(args || {}) };
+    if (name === 'dictation_shortcut') return { shortcut: { key: 68, modifiers: 7, activation: 'toggle' }, registered: true };
+    if (name === 'dictation_control') return args?.request?.action === 'audio_devices' ? { devices: [] } : { microphone_open: false };
+    if (name === 'backend_request') return {};
+    if (name === 'live_socket_url') return 'ws://fake.invalid/live';
+    return null;
+  } }, event: { listen: async () => () => {} } };
+  window.__ot = {
+    requests: [], controls: [], frames: [], sockets: [], ttsEvents: [], followups: [], magicPoints: [],
+    setupCompleted: false, steps: [], repairCalls: 0, socket: null, emitFrame: null
+  };
+  window.addEventListener('axx-magic-pen-point', ev => window.__ot.magicPoints.push(ev.detail));
+  window.__axxLiveTest = {
+    speakReply(event, helpers) { window.__ot.ttsEvents.push({ ...event }); helpers.started(20); return true; },
+    onFollowup(event) { window.__ot.followups.push({ ...event }); }
+  };
+  const profile = () => ({
+    id: 'axx-live-default', name: 'AXX LIVE — DEFAULT', assistant_active: true,
+    language: 'es-DO', auto_start_voice_on_session: true,
+    engine: { mode: 'hybrid', experience_mode: 'automatic', label: 'Automático', auto_native_opt_in: false, duplex_experimental: false },
+    audio: { full_duplex: true, sample_rate: 16000, frame_ms: 20, vad: { speculative_ms: 140, endpoint_ms: 300, extended_endpoint_ms: 600 } },
+    tts: { silent_mode: false, voice: 'moss', fallback_voice: 'piper', speed: 1, volume: 0.8 },
+    authorization: { level: 'P3', auto_grant: false },
+    native_live: { enabled: true, model: 'gemini-live-1', vision: { enabled: true, max_fps: 1 },
+      privacy: { consent_confirmed: true, send_screen: true, send_camera: false, store: false },
+      budget: { billing_plan: 'paid_credits', gdp_credit_eligibility: 'eligible', max_session_minutes: 10,
+                max_session_usd: 0.5, max_daily_usd: 2, idle_timeout_seconds: 60, auto_purchase_credits: false } },
+    setup: { completed: window.__ot.setupCompleted, version: 1, completed_steps: window.__ot.steps,
+      recommended_profile: 'personal', authorization_status: 'PENDING_OWNER_ACCEPTANCE',
+      voice: 'moss', voice_fallback: 'piper', input_device: 'auto', output_device: 'auto', initiative: 'I2',
+      privacy: { screen_share_default: true, consent_required: true, native_consent_confirmed: true },
+      features: { auto_window: true, live_context: true, magic_pen: true } }
+  });
+  const engine = () => ({
+    schema_version: 1, mode: 'hybrid', experience_mode: 'automatic', effective_mode: 'hybrid', label: 'Automático',
+    hybrid_default: true, auto_native_opt_in: false, duplex_experimental: false,
+    modes: [{ id: 'automatic', label: 'Automático' }, { id: 'hybrid', label: 'Hybrid' }, { id: 'native', label: 'Native Live' }],
+    native_live: { admission: { allowed: false, reason: 'HYBRID_DEFAULT' }, vault_state: 'STORED_PROTECTED',
+      profile: profile().native_live, meter: { daily: { estimated_cost_usd: 0 } } },
+    systemone: { enabled: false, configured: false, model: 'convaiinnovations/laya-multilingual' },
+    ax_connect_reserve_percent: 30, auto_purchase_credits: false
+  });
+  const readiness = () => ({
+    overall: 'READY', can_start: true, conversation_ready: true, setup_completed: window.__ot.setupCompleted,
+    engine: { experience_mode: 'automatic', effective_mode: 'hybrid' },
+    components: [
+      { id: 'microphone', label: 'Micrófono', status: 'READY', detail: 'Micrófono de prueba', remediation: null },
+      { id: 'ollama_cloud', label: 'Ollama Cloud', status: 'READY', detail: 'Conexión operativa', remediation: null },
+      { id: 'gemini_live', label: 'Gemini Native Live', status: 'NEEDS_ACTION', detail: 'Créditos GDP: unverified', remediation: 'Verifica créditos GDP.' }
+    ],
+    issues: [{ id: 'gemini_live', label: 'Gemini Native Live', status: 'NEEDS_ACTION', remediation: 'Verifica créditos GDP.' }],
+    model_routes: { R1: { model: 'deepseek-v4.1-flash:1214' }, R2: { model: 'mimo-v2.6-pro' }, R3: { model: 'kimi-k2.7-code' } },
+    asr: { state: 'READY', available: true }, speech: { moss: { state: 'AVAILABLE' }, piper: { state: 'AVAILABLE' } },
+    permissions: { personal: { status: 'SAVED' } },
+    hardware: { cpu_percent: 12, ram_percent: 44, gpu: { state: 'IGPU_OR_CPU' }, hardware_profile: 'igpu_8gb' },
+    monitors: { state: 'AVAILABLE', count: 1 }, capture_available: true,
+    budget: { ax_connect_reserve_percent: 30, auto_purchase_credits: false, native_meter: { daily: { estimated_cost_usd: 0 } } }
+  });
+  const setup = () => ({
+    completed: window.__ot.setupCompleted, setup: profile().setup,
+    steps: [{ step: 1, id: 'inteligencia', label: 'Inteligencia', completed: window.__ot.steps.includes(1) },
+            { step: 2, id: 'voz_percepcion', label: 'Voz y percepción', completed: window.__ot.steps.includes(2) },
+            { step: 3, id: 'autoridad', label: 'Autoridad', completed: window.__ot.steps.includes(3) }],
+    recommended: profile().setup,
+    profile: { id: 'personal', name: 'AXX LIVE — PERSONAL', preset: 'P6', initiative: 'I2', status: 'SAVED', auto_grant: false, owner_acceptance_required: true },
+    authorization: { broker_available: true, active_profile: null, profiles: [], note: 'No concede permisos.' }
+  });
+  class FakeSocket {
+    constructor() { this.readyState = 1; this.bufferedAmount = 0; window.__ot.socket = this; }
+    send(data) {
+      if (typeof data === 'string') window.__ot.controls.push(JSON.parse(data));
+      else {
+        const v = new DataView(data); const b = new Uint8Array(data);
+        window.__ot.frames.push({ magic: String.fromCharCode(b[0], b[1], b[2], b[3]), bytes: b.byteLength, seq: v.getUint32(8, true), rate: v.getUint16(20, true), samples: v.getUint16(22, true) });
+      }
+    }
+    emit(event) { this.onmessage?.({ data: JSON.stringify(event) }); }
+    close() { this.readyState = 3; }
+  }
+  window.__installOtTransport = async () => {
+    window.__axxLiveTransport = {
+      request: async (method, path, body) => {
+        window.__ot.requests.push({ method, path, body });
+        if (method === 'GET' && path === '/axx-api/live/profile') return { profile: profile() };
+        if (method === 'POST' && path === '/axx-api/live/profile') {
+          if (body?.patch?.engine) Object.assign(profile(), { engine: { ...profile().engine, ...body.patch.engine } });
+          return { profile: profile(), backup_created: true, session_applied: { applied: Boolean(body?.live_session_id), native_started: false, native_stopped: false, history_preserved: true } };
+        }
+        if (path === '/axx-api/live/engine') return engine();
+        if (path === '/axx-api/live/setup') return setup();
+        if (path === '/axx-api/live/readiness' || path.startsWith('/axx-api/live/readiness?')) return readiness();
+        if (path === '/axx-api/live/session/start') {
+          return { session: { live_session_id: 'live-ot-1', conversation_id: body.conversation_id, duplex_degraded: false, state: 'idle' },
+                   ticket: 't'.repeat(43), ws_path: '/axx-api/live/socket?ticket=' + 't'.repeat(43), profile: profile() };
+        }
+        if (path === '/axx-api/live/session/stop') return { stopped: true };
+        if (path === '/axx-api/live/setup/step') {
+          window.__ot.steps = Array.from(new Set([...window.__ot.steps, body?.step]));
+          if (body?.step === 3) window.__ot.setupCompleted = true;
+          return { ok: true, step: body?.step, accepted: Object.keys(body?.data || {}), warnings: [], setup_status: setup() };
+        }
+        if (path === '/axx-api/live/setup/gemini') return { ok: true, connection: 'gemini', storage: 'vault_dpapi', verified: false, billing_verified: false };
+        if (path === '/axx-api/live/engine/mode') {
+          return { profile: profile(), session_applied: { applied: true, native_started: body?.mode === 'native', native_stopped: false, history_preserved: true } };
+        }
+        if (path === '/axx-api/live/perceive') return { sampled: true, changed: true, native_video_forwarded: true };
+        if (path === '/axx-api/live/diagnostics/repair') {
+          window.__ot.repairCalls += 1;
+          return { ok: true, summary: { repaired: 1, ok: 1, action_required: 1, blocked: 0, not_needed: 0 },
+                   actions: [{ check: 'profile', result: 'ok', detail: 'Perfil LIVE válido.' },
+                             { check: 'asr_worker', result: 'repaired', detail: 'Worker ASR precalentado.' },
+                             { check: 'permissions', result: 'action_required', detail: 'Acepta PERSONAL en Autorizaciones.' }],
+                   readiness: readiness() };
+        }
+        return { ok: true };
+      },
+      socketUrl: async () => 'ws://fake-live.invalid/axx-api/live/socket',
+      createSocket: async () => new FakeSocket(),
+      getUserMedia: async () => {
+        const track = { label: 'Micrófono de prueba', readyState: 'live', enabled: true,
+          getSettings: () => ({ echoCancellation: true, noiseSuppression: true, autoGainControl: true, sampleRate: 48000 }),
+          getCapabilities: () => ({ echoCancellation: [true] }), stop() {}, addEventListener() {} };
+        return { getAudioTracks: () => [track], getTracks: () => [track] };
+      },
+      aecAvailable: true,
+      createAudioPipeline: async ({ onFrame }) => {
+        window.__ot.emitFrame = rms => {
+          const pcm = new Int16Array(320).fill(Math.round((rms || 0) * 32767));
+          onFrame({ pcm: pcm.buffer, rms: rms || 0, sampleRate: 16000, monoMs: performance.now() });
+        };
+        return { stop() {} };
+      }
+    };
+  };
+})();
+"""
+
+
+def check(page, base):
+    page.goto(base, wait_until='domcontentloaded')
+    page.wait_for_function('() => Axx && Axx.freefallLive && Axx.oneTouchLive && Axx.freefallLive._state?.ui?.launch', timeout=15000)
+    page.evaluate('() => window.__installOtTransport()')
+    page.evaluate("() => { if (Axx.companion?.data?.prefs) Axx.companion.data.prefs.mutedAll = false; Axx.companion?.openChat?.(false); }")
+    page.wait_for_timeout(350)
+    page.evaluate("() => { const p = document.getElementById('panel'); if (p) { p.hidden = false; p.dataset.view = 'chat'; } const cw = document.getElementById('chat-workspace'); if (cw) cw.hidden = false; Axx.chatWorkspace = { ready: true, active: { id: 'conv-ot-1' } }; }")
+    page.wait_for_function("() => { const b = document.querySelector('#freefall-live-launch'); return b && b.getBoundingClientRect().width > 0; }", timeout=8000)
+    page.click('#freefall-live-launch')
+    page.wait_for_function("() => Axx.freefallLive.active && Axx.freefallLive.sessionId === 'live-ot-1'", timeout=8000)
+    assert 'Preparando' in page.locator('#ffl-state-label').inner_text()
+    page.evaluate('() => window.__ot.emitFrame(0.005)')
+    page.wait_for_function("() => Axx.freefallLive.capturing && document.querySelector('#ffl-state-label').textContent === 'Escuchando'", timeout=5000)
+    assert page.evaluate("() => document.body.dataset.axxLiveState") == 'listening'
+
+    # HUD mode selection applies to the same live session.
+    page.select_option('#ffl-hud-mode', 'hybrid')
+    page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/engine/mode' && r.body?.live_session_id === 'live-ot-1' && r.body?.mode === 'hybrid')")
+    # Microphone mute toggles local track only; reply mute uses existing profile/control.
+    page.click('#ffl-mic-toggle')
+    assert page.evaluate('() => Axx.freefallLive._state.micMuted') is True
+    assert page.locator('#ffl-mic-toggle').inner_text() == 'Activar micrófono'
+    page.click('#ffl-mic-toggle')
+    assert page.evaluate('() => Axx.freefallLive._state.micMuted') is False
+    page.click('#ffl-mute-reply')
+    page.wait_for_function("() => window.__ot.controls.some(c => c.type === 'reply.mute')")
+    page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/profile' && r.body?.patch?.tts?.silent_mode === true)")
+    page.click('#ffl-mute-reply')
+    page.wait_for_function("() => window.__ot.controls.some(c => c.type === 'reply.unmute')")
+    # Share screen only via authorized perception endpoint (no fake capture).
+    page.click('#ffl-share-screen')
+    page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/perceive' && r.body?.live_session_id === 'live-ot-1')")
+
+    # Pointing from a real verified event drives virtual cursor + Magic Pen event + presence dataset.
+    page.evaluate("""() => {
+      const ws = window.__ot.socket;
+      ws.emit({ type: 'action_verified', plan_id: 'plan-1', operation_id: 'op-1', action: 'point', command_id: 'axx.desktop.pointer.move', verified: true,
+        receipt: { state: 'succeeded', pointing: { label: 'Precio', point: { x: 320, y: 210 }, source: 'uia' } } });
+    }""")
+    page.wait_for_function("() => document.body.dataset.axxLivePointing === 'true'")
+    page.wait_for_function('() => window.__ot.magicPoints.length >= 1')
+    assert page.evaluate('() => window.__ot.magicPoints[0].source') == 'verified_live_event'
+    page.wait_for_function("() => document.querySelectorAll('.axx-virtual-cursor').length >= 1")
+
+    # Native audio is played by the single native player and never starts local TTS.
+    page.evaluate("""() => {
+      const ws = window.__ot.socket;
+      ws.emit({ type: 'native.admitted', model: 'gemini-live-1', mode: 'native' });
+      ws.emit({ type: 'native.created', interaction_id: 'int-ot-1' });
+      ws.emit({ type: 'native.audio_start', output_generation: 1, stream_id: 's1' });
+      const pcm = btoa(String.fromCharCode(...new Uint8Array(960)));
+      ws.emit({ type: 'native.audio.append', data: pcm, sample_rate: 24000, output_generation: 1, seq: 1 });
+      ws.emit({ type: 'native.tool_result', call_id: 'c1', name: 'axx_control', ok: true, verified: true });
+    }""")
+    page.wait_for_function("() => Axx.freefallLive.nativeActive && Axx.freefallLive.state === 'speaking'", timeout=5000)
+    assert page.evaluate('() => window.__ot.ttsEvents.length') == 0
+    assert page.evaluate("() => document.body.dataset.axxLiveNative") == 'true'
+    page.evaluate("() => { const ws = window.__ot.socket; ws.emit({ type: 'native.output_interrupted', output_generation: 2 }); }")
+    page.wait_for_function("() => document.querySelector('#ffl-state-label').textContent === 'Interrumpido'")
+    page.evaluate("() => { const ws = window.__ot.socket; ws.emit({ type: 'native.fallback', reason: 'reconnect_failed', to: 'hybrid' }); }")
+    page.wait_for_function("() => document.body.dataset.axxLiveNative === 'false'")
+    assert 'Hybrid' in page.locator('#ffl-detail').inner_text()
+
+    # Setup wizard (3 steps) saves via endpoints and never puts the API key in the profile.
+    assert page.locator('#ffl-setup-open').count() == 1
+    page.click('#ffl-setup-open')
+    page.wait_for_function("() => !document.getElementById('ffl-setup-wizard').hidden")
+    assert 'Micrófono de prueba' in page.locator('#ffl-wizard-body').inner_text()
+    page.fill('#wiz-gemini-key', 'AIza' + 'x' * 32)
+    page.click('#ffl-wizard-gemini-btn')
+    page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/setup/gemini')")
+    assert page.input_value('#wiz-gemini-key') == ''
+    page.select_option('#wiz-systemone', 'laya') if False else page.check('#wiz-systemone')
+    page.click('#ffl-wizard-next')
+    page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/setup/step' && r.body?.step === 1)")
+    page.wait_for_function("() => document.querySelector('#ffl-wizard-steps li.is-current')?.getAttribute('data-step') === '2'")
+    assert page.locator('#wiz-input-device').count() == 1
+    page.check('#wiz-aec'); page.check('#wiz-mic-verified'); page.check('#wiz-voice-test')
+    page.click('#ffl-wizard-next')
+    page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/setup/step' && r.body?.step === 2)")
+    page.wait_for_function("() => document.querySelector('#ffl-wizard-steps li.is-current')?.getAttribute('data-step') === '3'")
+    assert 'PERSONAL' in page.locator('#ffl-wizard-body').inner_text()
+    page.check('#wiz-exclusions'); page.check('#wiz-accept-personal')
+    page.fill('#wiz-acceptance-ref', 'owner-setup-review-test')
+    page.click('#ffl-wizard-next')
+    page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/setup/step' && r.body?.step === 3)")
+    page.wait_for_function("() => document.getElementById('ffl-setup-wizard').hidden")
+    profile_requests = page.evaluate("() => window.__ot.requests.filter(r => r.path === '/axx-api/live/profile' && r.method === 'POST')")
+    assert all('AIza' not in json.dumps(r.get('body') or {}) for r in profile_requests)
+
+    # Settings center: 9 sections, values save to the same session, diagnostics repairs honestly.
+    page.click('#ffl-quick-settings')
+    page.wait_for_function("() => !document.getElementById('ffl-settings-center').hidden")
+    tabs = page.evaluate("() => Array.from(document.querySelectorAll('#ffl-settings-tabs [data-settings-tab]')).map(b => b.getAttribute('data-settings-tab'))")
+    assert tabs == ['general', 'intelligence', 'voice', 'vision', 'actions', 'autonomy', 'economy', 'performance', 'diagnostics'], tabs
+    for tab in tabs:
+        page.click(f'[data-settings-tab="{tab}"]')
+        page.wait_for_function("() => document.getElementById('ffl-settings-body').innerText.trim().length > 20")
+    page.click('[data-settings-tab="economy"]')
+    assert 'Google Developer Program' in page.locator('#ffl-settings-body').inner_text()
+    page.click('[data-settings-tab="diagnostics"]')
+    page.click('#ffl-repair-btn')
+    page.wait_for_function("() => window.__ot.repairCalls >= 1")
+    page.wait_for_function("() => document.getElementById('ffl-repair-results') && document.getElementById('ffl-repair-results').innerText.includes('asr_worker')")
+    page.click('[data-settings-tab="general"]')
+    page.fill('[data-setting="language"]', 'es-DO')
+    page.click('#ffl-settings-save')
+    page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/profile' && r.body?.reason === 'settings_center' && r.body?.live_session_id === 'live-ot-1')")
+    assert 'guardados' in page.locator('#ffl-settings-status').inner_text().lower()
+    page.click('#ffl-settings-center .ffl-dialog-close')
+    assert not page.locator('#ffl-settings-center').is_visible()
+    page.evaluate("() => Axx.freefallLive.stop()")
+    page.wait_for_function("() => !Axx.freefallLive.active")
+    assert page.evaluate("() => document.body.dataset.axxLiveState") == 'idle'
+    return page.evaluate('() => window.__ot.requests.length')
+
+
+def main():
+    server, port = start_static()
+    base = f'http://127.0.0.1:{port}/Axx.html'
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                context = browser.new_context(viewport={'width': 1360, 'height': 900}, reduced_motion='reduce')
+                page = context.new_page()
+                errors = []
+                page.on('pageerror', lambda err: errors.append(str(err)))
+                page.add_init_script(INIT_SCRIPT)
+                requests = check(page, base)
+                assert not errors, errors
+                print(json.dumps({'one_touch_requests': requests, 'page_errors': errors}, ensure_ascii=False))
+            finally:
+                browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+if __name__ == '__main__':
+    main()
