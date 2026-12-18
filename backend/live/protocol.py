@@ -1062,6 +1062,107 @@ class ToolCallBuffer:
         self.completed: list[dict[str, Any]] = []
         self.rejected: list[dict[str, Any]] = []
         self.received_fragments = 0
+        self.stream_repeats = 0
+        self.stream_reordered = 0
+        self.stream_restarts = 0
+
+    def _reject(self, call_id: str, reason: str, **extra: Any) -> dict[str, Any]:
+        result = {'accepted': False, 'state': 'rejected', 'reason': reason, 'call_id': call_id, **extra}
+        self.rejected.append(result)
+        return result
+
+    def _sync_stream(self, row: dict[str, Any], call_id: str) -> dict[str, Any] | None:
+        """Commit only the new suffix of the current attempt; reject divergence."""
+        got = row.get('got', '')
+        committed = row['buffer']
+        shared = min(len(got), len(committed))
+        if got[:shared] != committed[:shared]:
+            return self._reject(call_id, 'stream_diverged')
+        if len(got) > len(committed):
+            suffix = got[len(committed):]
+            if len(committed) + len(suffix) > 8192:
+                return self._reject(call_id, 'fragment_bounds')
+            row['buffer'] = committed + suffix
+        return None
+
+    def _drain_pending(self, row: dict[str, Any], call_id: str) -> dict[str, Any] | None:
+        got = row.get('got', '')
+        pending = row.get('stream_pending') or {}
+        while True:
+            ready = [offset for offset in pending if offset <= len(got)]
+            if not ready:
+                return None
+            progressed = False
+            for offset in sorted(ready):
+                text = pending[offset]
+                if offset + len(text) <= len(got):
+                    if got[offset:offset + len(text)] != text:
+                        return self._reject(call_id, 'stream_diverged')
+                    pending.pop(offset)
+                    self.stream_repeats += 1
+                    continue
+                if got[offset:] != text[:len(got) - offset]:
+                    return self._reject(call_id, 'stream_diverged')
+                row['got'] = got + text[len(got) - offset:]
+                pending.pop(offset)
+                progressed = True
+                break
+            if not progressed:
+                return None
+            got = row['got']
+
+    def _accept_offset_fragment(self, row: dict[str, Any], call_id: str, fragment: str,
+                                event: dict[str, Any]) -> dict[str, Any]:
+        offset = event.get('fragment_offset')
+        attempt = event.get('fragment_attempt', 0)
+        if type(offset) is not int or not 0 <= offset <= 8192 or type(attempt) is not int or attempt < 0 or attempt > 1_000_000:
+            return self._reject(call_id, 'invalid_stream_offset')
+        if not isinstance(fragment, str) or len(fragment) > 4096:
+            return self._reject(call_id, 'fragment_bounds')
+        previous_attempt = int(row.get('stream_attempt', -1))
+        if attempt < previous_attempt:
+            self.stream_repeats += 1
+            return {'accepted': True, 'state': 'duplicate', 'call_id': call_id,
+                    'buffered_chars': len(row['buffer']), 'ignored': 'stale_attempt'}
+        if attempt > previous_attempt:
+            if previous_attempt >= 0:
+                self.stream_restarts += 1
+            row['stream_attempt'] = attempt
+            row['got'] = ''
+            row['stream_pending'] = {}
+        got = row.get('got', '')
+        end = offset + len(fragment)
+        if end <= len(got):
+            if got[offset:end] != fragment:
+                return self._reject(call_id, 'stream_diverged')
+            self.stream_repeats += 1
+            return {'accepted': True, 'state': 'duplicate', 'call_id': call_id,
+                    'buffered_chars': len(row['buffer'])}
+        if offset > len(got):
+            pending = row.setdefault('stream_pending', {})
+            if pending.get(offset, fragment) != fragment:
+                return self._reject(call_id, 'stream_diverged')
+            if offset in pending:
+                self.stream_repeats += 1
+                return {'accepted': True, 'state': 'duplicate', 'call_id': call_id,
+                        'buffered_chars': len(row['buffer'])}
+            if len(pending) >= 256:
+                return self._reject(call_id, 'too_many_fragments')
+            pending[offset] = fragment
+            self.stream_reordered += 1
+            return {'accepted': True, 'state': 'buffering', 'call_id': call_id,
+                    'buffered_chars': len(row['buffer'])}
+        if got[offset:] != fragment[:len(got) - offset]:
+            return self._reject(call_id, 'stream_diverged')
+        row['got'] = got + fragment[len(got) - offset:]
+        failure = self._drain_pending(row, call_id)
+        if failure:
+            return failure
+        failure = self._sync_stream(row, call_id)
+        if failure:
+            return failure
+        return {'accepted': True, 'state': 'buffering', 'call_id': call_id,
+                'buffered_chars': len(row['buffer'])}
 
     def accept(self, event: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(event, dict):
@@ -1070,18 +1171,26 @@ class ToolCallBuffer:
         name = str(event.get('tool') or event.get('name') or '').strip()
         if not re.fullmatch(r'[A-Za-z0-9_.:-]{1,80}', call_id):
             raise ValueError('call_id de herramienta inválido.')
-        row = self._pending.setdefault(call_id, {'tool': name, 'buffer': '', 'complete': False, 'arguments': None})
+        row = self._pending.setdefault(call_id, {'tool': name, 'buffer': '', 'complete': False, 'arguments': None,
+                                                  'got': '', 'stream_pending': {}, 'stream_attempt': -1})
         if name and row['tool'] != name:
             row['tool'] = name
         self.received_fragments += 1
         fragment = event.get('arguments_fragment')
+        duplicate_fragment = False
         if fragment is not None:
-            if not isinstance(fragment, str) or len(fragment) > 4096 or len(row['buffer']) + len(fragment) > 8192:
-                result = {'accepted': False, 'state': 'rejected', 'reason': 'fragment_bounds',
-                          'call_id': call_id}
-                self.rejected.append(result)
-                return result
-            row['buffer'] += fragment
+            if 'fragment_offset' in event:
+                streamed = self._accept_offset_fragment(row, call_id, fragment, event)
+                if streamed.get('state') == 'rejected':
+                    return streamed
+                duplicate_fragment = streamed.get('state') == 'duplicate'
+            else:
+                if not isinstance(fragment, str) or len(fragment) > 4096 or len(row['buffer']) + len(fragment) > 8192:
+                    result = {'accepted': False, 'state': 'rejected', 'reason': 'fragment_bounds',
+                              'call_id': call_id}
+                    self.rejected.append(result)
+                    return result
+                row['buffer'] += fragment
         if event.get('arguments') is not None:
             if not isinstance(event['arguments'], dict):
                 result = {'accepted': False, 'state': 'rejected', 'reason': 'arguments_must_be_object',
@@ -1098,8 +1207,8 @@ class ToolCallBuffer:
         complete = (event.get('arguments_complete') is True or event.get('final') is True
                     or (event.get('arguments') is not None and 'arguments_complete' not in event))
         if not complete:
-            return {'accepted': True, 'state': 'buffering', 'call_id': call_id,
-                    'buffered_chars': len(row['buffer'])}
+            return {'accepted': True, 'state': 'duplicate' if duplicate_fragment else 'buffering',
+                    'call_id': call_id, 'buffered_chars': len(row['buffer'])}
         if row['arguments'] is None:
             try:
                 parsed = json.loads(row['buffer']) if row['buffer'].strip() else None

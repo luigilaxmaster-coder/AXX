@@ -1429,7 +1429,8 @@ class LiveService:
                                _expected_generation: int | None = None,
                                _cancelled: threading.Event | None = None) -> dict[str, Any]:
         event = {key: message.get(key) for key in ('call_id', 'tool', 'arguments_fragment', 'arguments',
-                                                   'arguments_complete', 'final') if key in message}
+                                                   'arguments_complete', 'final', 'fragment_offset',
+                                                   'fragment_attempt') if key in message}
         with self._lock:
             if (session.closed
                     or (_expected_generation is not None and session.generation != _expected_generation)
