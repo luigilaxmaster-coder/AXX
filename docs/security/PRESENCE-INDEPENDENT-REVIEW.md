@@ -52,6 +52,10 @@ Trabajo recuperado del punto de interrupción y guardado en commits revisables (
 | Descarte de ASR obsoleto | 104 pruebas OK | `build/independent-asr-stale.log` |
 | DOMPurify y editor generado | 2 pruebas OK; Code Studio/LSP 11 OK | `scripts/test_sanitizer.py`, `build/independent-code-studio.log` |
 | Entrega y preflight | 29 + 6 + 3 pruebas OK; `release.py check` PASS | `scripts/test_release.py`, `test_windows_security_preflight.py`, `test_security_bearfoos_audit.py` |
+| UI de dictado y voz (renderer fuente, Chromium local) | PASS en tres ejecuciones consecutivas (`exit=0`) | `build/independent-dictation-ui.log` |
+| Compilación Rust | No verificada de forma aislada: `cargo check --locked` falla en el script de build de Tauri porque `resources/_internal` solo existe tras empaquetar el backend con `scripts/build-windows.ps1`. No se observó un error de código Rust | `build/independent-cargo-check.log` |
+
+Dos ejecuciones previas de la prueba de dictado agotaron sus tiempos de espera mientras `validate_companion.py` y `cargo check` ocupaban la CPU; con carga normal pasan tres veces seguidas. Se trata de una prueba sensible a la carga, no de una regresión confirmada.
 
 Defender conserva protección activa, firmas `1.467.57.0`, una detección Bearfoos histórica sin amenaza activa y ningún `Axx.exe` instalado. No hay veredicto de Microsoft. La compilación, instalación, relanzamiento, aceptación nativa, rendimiento, grabación, Companion físico, OMEGA y Orbit de esta candidata quedan pendientes de esa resolución.
 
