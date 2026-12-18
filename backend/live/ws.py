@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import queue
 import socket
 import struct
 import threading
@@ -18,6 +19,8 @@ from typing import Any
 WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 MAX_MESSAGE = 64000          # one 20 ms frame is < 1 KB; 64 KB leaves room for control
 MAX_FRAGMENTED = 256000
+MAX_PENDING_CONTROLS = 8
+MAX_PENDING_FRAMES = 32
 
 
 class WSClosed(Exception):
@@ -113,18 +116,57 @@ def serve_websocket(handler: Any, live: Any, session_id: str) -> None:
                 f'Sec-WebSocket-Accept: {accept}\r\n'
                 'Cache-Control: no-store\r\n\r\n').encode('ascii')
     wfile = handler.wfile
-    send_lock = threading.Lock()
     closed = threading.Event()
+    close_written = threading.Event()
+    controls: queue.Queue[tuple[dict[str, Any], int]] = queue.Queue(MAX_PENDING_CONTROLS)
+    outbound: queue.Queue[tuple[int, bytes]] = queue.Queue(MAX_PENDING_FRAMES)
+
+    def close_transport() -> None:
+        if closed.is_set():
+            return
+        closed.set()
+        try:
+            handler.connection.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        try:
+            live.detach_socket(session_id, sender)
+        except Exception:
+            pass
 
     def send_frame(opcode: int, payload: bytes = b'') -> None:
         if closed.is_set():
             return
-        with send_lock:
+        try:
+            outbound.put_nowait((opcode, payload))
+        except queue.Full:
+            # Never drop a receipt or block a service lock behind a slow peer.
+            # Closing invalidates queued controls and fences the socket owner.
+            close_transport()
+
+    def write_frames() -> None:
+        while not closed.is_set():
             try:
+                opcode, payload = outbound.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            try:
+                if closed.is_set():
+                    continue
                 wfile.write(_frame(opcode, payload))
                 wfile.flush()
+                if opcode == 0x8:
+                    close_written.set()
             except (OSError, ValueError):
-                closed.set()
+                close_transport()
+            finally:
+                outbound.task_done()
+
+    def send_close(payload: bytes) -> None:
+        send_frame(0x8, payload)
+        # Permit a bounded graceful flush on normal shutdown. A stalled writer
+        # is released by socket.shutdown in finally rather than a read timeout.
+        close_written.wait(0.1)
 
     def sender(event: dict[str, Any]) -> None:
         try:
@@ -136,6 +178,28 @@ def serve_websocket(handler: Any, live: Any, session_id: str) -> None:
                                   'bytes': len(encoded)}).encode('utf-8')
         send_frame(0x1, encoded)
 
+    def dispatch_controls() -> None:
+        # Only controls that can wait for CommandService use this serial queue.
+        # The reader remains available for audio, ping, pause, cancellation and
+        # Stop. The session generation and close event are checked under the
+        # service lock immediately before a queued turn can begin.
+        while not closed.is_set():
+            try:
+                message, generation = controls.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            try:
+                if not closed.is_set():
+                    live.handle_control(session_id, message, _expected_generation=generation,
+                                        _cancelled=closed)
+            except ValueError as exc:
+                sender({'type': 'error', 'code': 'CONTROL_ERROR', 'message': str(exc)[:240]})
+            except Exception:
+                sender({'type': 'error', 'code': 'CONTROL_FAILURE',
+                        'message': 'No se pudo procesar el control.'})
+            finally:
+                controls.task_done()
+
     try:
         wfile.write(response)
         wfile.flush()
@@ -143,11 +207,14 @@ def serve_websocket(handler: Any, live: Any, session_id: str) -> None:
         # Blocking exact reads keep frame boundaries intact. A timed-out
         # buffered reader corrupts the stream; peer close ends the loop via EOF.
         handler.connection.settimeout(None)
+        writer = threading.Thread(target=write_frames, name='axx-live-writer', daemon=True)
+        writer.start()
         try:
             live.attach_socket(session_id, sender)
         except ValueError:
-            send_frame(0x8, struct.pack('!H', 1008))
+            send_close(struct.pack('!H', 1008))
             return
+        threading.Thread(target=dispatch_controls, name='axx-live-controls', daemon=True).start()
         while not closed.is_set():
             try:
                 opcode, payload = _read_message(handler.rfile)
@@ -155,13 +222,13 @@ def serve_websocket(handler: Any, live: Any, session_id: str) -> None:
                 break
             except (ValueError, OSError, struct.error) as exc:
                 try:
-                    send_frame(0x8, struct.pack('!H', 1002) + str(exc)[:80].encode('utf-8'))
+                    send_close(struct.pack('!H', 1002) + str(exc)[:80].encode('utf-8'))
                 except Exception:
                     pass
                 break
             if opcode == 0x8:  # close
                 try:
-                    send_frame(0x8, payload[:2])
+                    send_close(payload[:2])
                 except Exception:
                     pass
                 break
@@ -172,7 +239,7 @@ def serve_websocket(handler: Any, live: Any, session_id: str) -> None:
                 continue
             if opcode == 0x2:
                 if len(payload) > MAX_MESSAGE:
-                    send_frame(0x8, struct.pack('!H', 1009))
+                    send_close(struct.pack('!H', 1009))
                     break
                 try:
                     live.handle_audio(session_id, payload)
@@ -183,16 +250,27 @@ def serve_websocket(handler: Any, live: Any, session_id: str) -> None:
                 continue
             if opcode == 0x1:
                 if len(payload) > MAX_MESSAGE:
-                    send_frame(0x8, struct.pack('!H', 1009))
+                    send_close(struct.pack('!H', 1009))
                     break
                 try:
                     message = json.loads(payload.decode('utf-8'))
                     if not isinstance(message, dict):
                         raise ValueError('El mensaje debe ser un objeto JSON.')
+                    if message.get('type') in ('turn.text', 'tool.fragment'):
+                        with live._lock:
+                            generation = live.session(session_id).generation
+                        try:
+                            controls.put_nowait((message, generation))
+                        except queue.Full:
+                            sender({'type': 'error', 'code': 'CONTROL_BUSY',
+                                    'message': 'Hay demasiadas acciones pendientes. Espera o cancela la tarea.'})
+                        continue
                     result = live.handle_control(session_id, message)
                     if message.get('type') == 'session.stop':
+                        send_close(struct.pack('!H', 1000))
                         break
                     if isinstance(result, dict) and result.get('stopped') is True:
+                        send_close(struct.pack('!H', 1000))
                         break
                 except ValueError as exc:
                     sender({'type': 'error', 'code': 'CONTROL_ERROR', 'message': str(exc)[:240]})
@@ -206,8 +284,20 @@ def serve_websocket(handler: Any, live: Any, session_id: str) -> None:
     except (OSError, ValueError, WSClosed):
         pass
     finally:
-        closed.set()
-        try:
-            live.detach_socket(session_id, sender)
-        except Exception:
-            pass
+        close_transport()
+        # Release pending payloads promptly. An already running command keeps its
+        # own verified receipt and receives cancellation from detach_socket.
+        while True:
+            try:
+                controls.get_nowait()
+            except queue.Empty:
+                break
+            else:
+                controls.task_done()
+        while True:
+            try:
+                outbound.get_nowait()
+            except queue.Empty:
+                break
+            else:
+                outbound.task_done()

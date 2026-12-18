@@ -630,7 +630,8 @@ class PresenceTests(unittest.TestCase):
         s2 = self.presence.start_session(conversation_id='c2', level='P3', initiative_level='I4')
         pid2 = s2['presence_session_id']
         self.clock.t += 1.0
-        allowed = self.presence.evaluate_initiative(pid2, {'effect': 'act', 'risk': 'low', 'reversible': True})
+        allowed = self.presence.evaluate_initiative(pid2, {'effect': 'act', 'risk': 'low', 'reversible': True},
+                                                   authorized=True)
         self.assertEqual(allowed['decision'], 'ALLOW')
         high = self.presence.evaluate_initiative(pid2, {'effect': 'act', 'risk': 'high', 'reversible': True})
         self.assertEqual(high['decision'], 'DENY')
@@ -897,7 +898,7 @@ class LiveServiceTests(unittest.TestCase):
                 svc.handle_control(sid, {'type': 'tts.played', 'text': 'Listo, la acción'})
                 asr.final = 'ok'
                 seq, tms = feed_sequence(svc, sid, clock, start_seq=100, start_ms=5000, speech=28, tail_silence=26)
-                wait_for(lambda: any(e['type'] == 'interruption_classified' for e in events), message='classification missing')
+                wait_for(lambda: any(e['type'] == 'tts_resume' for e in events), message='backchannel resume missing')
                 classified = next(e for e in events if e['type'] == 'interruption_classified')
                 self.assertEqual(classified['classification']['type'], 'BACKCHANNEL')
                 self.assertEqual(cancelled, [], 'backchannel must not cancel work')

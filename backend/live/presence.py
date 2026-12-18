@@ -292,7 +292,7 @@ class PresenceCoordinator:
                 return {'decision': 'DEFER', 'reason': 'cooldown', 'level': level}
             if len(recent) >= 2:
                 return {'decision': 'DEFER', 'reason': 'burst_limit', 'level': level}
-            if action in ('prepare', 'act') and authorized is False:
+            if action in ('prepare', 'act') and authorized is not True:
                 return {'decision': 'ASK', 'reason': 'authorization_required', 'level': level,
                         'action': action}
             session['last_initiative_at'] = now
@@ -363,7 +363,8 @@ class PresenceCoordinator:
             if not entry:
                 raise ValueError('Elemento de aprendizaje inexistente.')
             now = self.clock()
-            if entry['stage'] != 'verified' or entry['validation_runs'] < 2 or not holdout_passed or entry['holdout']:
+            if (entry['stage'] != 'verified' or entry['validation_runs'] < 2
+                    or holdout_passed is not True or entry['holdout'] or entry.get('active_eligible') is not True):
                 entry['history'].append({'stage': 'promotion_denied', 'at': now,
                                          'reason': 'verification_or_holdout_missing'})
                 entry['updated_at'] = now

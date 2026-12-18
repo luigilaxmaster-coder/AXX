@@ -178,13 +178,78 @@ class UnifiedPermissionBroker:
                     and row['granted_at'] <= time.time() < row['expires_at']
                     <= row['granted_at'] + MAX_DURATION_MINUTES * 60 + 0.001)
 
-    def _profile_active(self, profile_id: Any) -> bool:
+    def _profile_active(self, profile_id: Any, *, revision: Any = None, level: Any = None) -> bool:
         if not isinstance(profile_id, str) or not profile_id:
             return True
         with self._lock:
-            row = self._db.execute('SELECT status FROM axx_authorization_profiles WHERE profile_id=?',
-                                   (profile_id,)).fetchone()
-        return bool(row and row[0] == 'ACTIVE')
+            try:
+                profile = self.policy_store.get_profile(profile_id)
+            except authz.AuthorizationError:
+                return False
+        return bool(profile and profile['status'] == 'ACTIVE'
+                    and type(revision) is int and revision == profile['revision']
+                    and level == profile['preset'] and time.time() < self._profile_deadline(profile))
+
+    @staticmethod
+    def _profile_deadline(profile: dict[str, Any]) -> float:
+        minutes = ((profile.get('scope') or {}).get('duration') or {}).get('minutes')
+        if minutes is None:
+            return float('inf')
+        accepted_at = profile.get('accepted_at')
+        if type(accepted_at) not in (int, float):
+            return 0.0
+        return float(accepted_at) + float(minutes) * 60.0
+
+    def _subordinate_constraints(self, scope: dict[str, Any], ttl: float) -> tuple[bool, bool, float]:
+        """Only delegate restrictions that window-bound authorities can enforce.
+
+        Dynamic budgets, schedules and actor/resource selectors remain subject
+        to per-operation admission. They cannot become a broad desktop grant.
+        """
+        scopes = [self._engine_scope({**scope, 'dimensions': {}}), scope.get('dimensions') or {}]
+        profile_id = scope.get('profile_id')
+        if profile_id:
+            if not self._profile_active(profile_id, revision=scope.get('profile_revision'), level=scope.get('level')):
+                return False, True, 0.0
+            profile = self.policy_store.get_profile(profile_id)
+            scopes.append(profile.get('scope') or {})
+            ttl = min(ttl, self._profile_deadline(profile) - time.time())
+        bind_window = False
+        # A desktop grant cannot enforce an observation denial tied to an app.
+        # Bind one evaluated window when such a policy exists.
+        bind_window = any(rule.get('effect') in ('*', 'observe')
+                          and rule.get('category') in ('DENY', 'ASK_EACH', 'ASK_ONCE')
+                          for rule in self.policy_store.list_policies())
+        enforceable = {'app', 'process', 'window', 'all_apps', 'exclusions', 'duration'}
+        for item in scopes:
+            if any(value and key not in enforceable for key, value in item.items()):
+                return False, True, ttl
+            if (item.get('duration') or {}).get('max_actions'):
+                return False, True, ttl
+            bind_window = bind_window or any(item.get(key) for key in ('app', 'process', 'window'))
+            for exclusion in item.get('exclusions') or []:
+                if isinstance(exclusion, dict) and set(exclusion) != {'value'}:
+                    if set(exclusion) - {'app', 'process', 'window'}:
+                        return False, True, ttl
+                    bind_window = bind_window or bool(exclusion.get('window'))
+        return ttl >= 5.0, bool(bind_window), ttl
+
+    def _observation_allowed(self, scope: dict[str, Any], target: dict[str, Any]) -> bool:
+        request = self._command_request('axx.desktop.window.focus', {}, 'read', target)
+        request['effect'] = 'observe'
+        scopes = [self._engine_scope({**scope, 'dimensions': {}}), scope.get('dimensions') or {}]
+        policies = self.policy_store.list_policies()
+        if scope.get('profile_id'):
+            profile = self.policy_store.get_profile(scope['profile_id'])
+            if not profile or not self._profile_active(profile['profile_id'], revision=scope.get('profile_revision'),
+                                                       level=scope.get('level')):
+                return False
+            scopes.append(profile.get('scope') or {})
+            policies.extend({**rule, 'created_at': profile['accepted_at'], 'enabled': True}
+                            for rule in profile.get('rules') or [])
+        if not all(authz.scope_matches(item, request)[0] and authz._limits_known(item, request) for item in scopes):
+            return False
+        return authz.evaluate_request(scope.get('level', 'P0'), request, policies=policies)['decision'] == 'ALLOW'
 
     def set_pending(self, conversation_id: str, intent: dict[str, Any] | None) -> None:
         # A pending-intent update must never restore a snapshot taken before revocation.
@@ -367,6 +432,11 @@ class UnifiedPermissionBroker:
         applications = scope.get('applications') or []
         excluded_apps = scope.get('excluded_apps') or []
         allowed_for_cu = None if all_apps else applications
+        representable, bind_window, ttl_seconds = self._subordinate_constraints(scope, ttl_seconds)
+        if not representable:
+            return {'grants': grants, 'target': None, 'needs_target': False, 'candidates': [],
+                    'sentinel_error': 'El alcance requiere validación por operación; no admite una concesión de captura continua.',
+                    'resolved': None}
         if mode != 'conversation' and scope.get('auto_window', True):
             resolved = auto_window.resolve_window(
                 query_text or '', conversation_id=conversation_id,
@@ -383,9 +453,13 @@ class UnifiedPermissionBroker:
                 live = auto_window.current_identity(int(stored['window_id']), int(stored['pid']))
                 if live:
                     target = self._target_payload({'window': live})
+        if target is not None and not self._observation_allowed(scope, target):
+            return {'grants': grants, 'target': None, 'needs_target': True, 'candidates': [],
+                    'sentinel_error': 'La ventana no está cubierta por la política de observación.',
+                    'resolved': resolved}
         if mode != 'conversation' and scope.get('observe') and scope.get('computer_use') and computer_use is not None and connect_id:
             try:
-                if scope_request == 'window':
+                if scope_request == 'window' or bind_window:
                     if target is None:
                         needs_target = True
                     else:
@@ -459,6 +533,8 @@ class UnifiedPermissionBroker:
             profile = self.policy_store.get_profile(profile_id)
             if profile is None or profile['status'] != 'ACTIVE':
                 raise authz.AuthorizationError('El perfil del propietario no está activo; requiere aceptación explícita.')
+            if level != profile['preset'] or time.time() >= self._profile_deadline(profile):
+                raise authz.AuthorizationError('El nivel o la duración no coincide con el perfil aceptado.')
             if persistent and (profile.get('limits') or {}).get('duration') != 'until_revoked':
                 raise ValueError('El perfil no declara duración hasta revocación.')
         elif persistent:
@@ -532,6 +608,8 @@ class UnifiedPermissionBroker:
             scope['persistent_profile_id'] = profile_id
         else:
             scope['duration_minutes'] = float(duration)
+        if profile_id is not None:
+            scope.update(profile_id=profile_id, profile_revision=profile['revision'])
         previous = self._row(conversation_id)
         pending = previous.get('pending_intent') if previous else None
         # Revoke previous authorities before creating a new scope.
@@ -581,7 +659,8 @@ class UnifiedPermissionBroker:
         if not self._active(row):
             raise ValueError('La asistencia expiró o fue revocada; autoriza de nuevo.')
         scope = dict(row['scope'])
-        if not self._profile_active(scope.get('profile_id')):
+        if not self._profile_active(scope.get('profile_id'), revision=scope.get('profile_revision'),
+                                    level=scope.get('level')):
             raise ValueError('El perfil del propietario no está activo; vuelve a aceptarlo.')
         if not scope.get('paused'):
             return self.status(conversation_id, computer_use=computer_use, sentinel=sentinel,
@@ -620,7 +699,8 @@ class UnifiedPermissionBroker:
         if not self._active(row) or row['mode'] == 'conversation':
             return {'status': 'INACTIVE'}
         scope = row.get('scope') or {}
-        if not self._profile_active(scope.get('profile_id')):
+        if not self._profile_active(scope.get('profile_id'), revision=scope.get('profile_revision'),
+                                    level=scope.get('level')):
             return {'status': 'INACTIVE'}
         if not scope.get('live_context') or not scope.get('observe'):
             return {'status': 'DISABLED'}
@@ -630,6 +710,10 @@ class UnifiedPermissionBroker:
             return {'status': 'UNAVAILABLE'}
         now = time.time()
         remaining = (float(row['expires_at']) - now) if row.get('expires_at') else 900.0
+        representable, _, remaining = self._subordinate_constraints(scope, remaining)
+        if not representable:
+            sentinel.stop(conversation_id)
+            return {'status': 'DENIED', 'reason': 'El alcance requiere validación por operación.'}
         if remaining <= 2:
             return {'status': 'EXPIRED'}
         allowed_apps = None if scope.get('all_apps', True) else scope.get('applications')
@@ -643,6 +727,9 @@ class UnifiedPermissionBroker:
         if resolved.get('status') != 'FOUND':
             return {'status': resolved.get('status') or 'NOT_FOUND', 'reason': resolved.get('reason')}
         target = self._target_payload(resolved)
+        if target is None or not self._observation_allowed(scope, target):
+            sentinel.stop(conversation_id)
+            return {'status': 'DENIED', 'reason': 'La ventana no está cubierta por la política de observación.'}
         destination = row.get('destination') or {}
         authorized = scope.get('authorized_destinations') or []
         send_enabled = bool(destination and authorized)
@@ -688,7 +775,8 @@ class UnifiedPermissionBroker:
         scope = row.get('scope') or {}
         if scope.get('paused'):
             return False
-        if not self._profile_active(scope.get('profile_id')):
+        if not self._profile_active(scope.get('profile_id'), revision=scope.get('profile_revision'),
+                                    level=scope.get('level')):
             return False
         level = authz.level_for_mode(row['mode'], scope)
         level_rules = authz.LEVEL_CAPABILITIES.get(level, {})
@@ -828,11 +916,8 @@ class UnifiedPermissionBroker:
             bound_scope = row.get('scope') or {}
             bound_profile = bound_scope.get('profile_id')
             if bound_profile:
-                with self._lock:
-                    prow = self._db.execute(
-                        'SELECT status FROM axx_authorization_profiles WHERE profile_id=?',
-                        (str(bound_profile),)).fetchone()
-                if not prow or prow[0] != 'ACTIVE':
+                if not self._profile_active(bound_profile, revision=bound_scope.get('profile_revision'),
+                                            level=bound_scope.get('level')):
                     self._end_authorities(computer_use, sentinel, conversation_id, connect_id)
                     self._store(conversation_id, mode='conversation',
                                 scope={'mode': 'conversation', 'scope': 'conversation', 'paused': False, 'level': 'P0'},
@@ -1056,18 +1141,32 @@ class UnifiedPermissionBroker:
             if profile is None or profile['status'] != 'ACTIVE':
                 profile = None
         profile_excluded = False
+        profile_out_of_scope = False
         if profile is not None and effect != 'conversation':
             exclusions = (profile.get('scope') or {}).get('exclusions') or []
             if exclusions:
                 excluded_ok, _ = authz.scope_matches({'exclusions': exclusions}, request,
                                                      now=time.time())
                 profile_excluded = not excluded_ok
+            # A conversation grant may narrow the accepted owner profile. It
+            # cannot discard positive selectors, schedules or declared limits.
+            profile_scope = profile.get('scope') or {}
+            profile_out_of_scope = (not authz.scope_matches(profile_scope, request, now=time.time())[0]
+                                    or not authz._limits_known(profile_scope, request))
         if expected_generation is not None and expected_generation != generation:
             decision = denied('PERMISSION_GENERATION_CHANGED')
         elif profile_id is not None and profile is None:
             decision = denied('PROFILE_NOT_ACTIVE')
+        elif profile is not None and (type(scope.get('profile_revision')) is not int
+                                     or scope['profile_revision'] != profile['revision']
+                                     or level != profile['preset']):
+            decision = denied('PROFILE_REVISION_CHANGED')
+        elif profile is not None and time.time() >= self._profile_deadline(profile):
+            decision = denied('PROFILE_SCOPE_EXPIRED')
         elif profile_excluded:
             decision = denied('PROFILE_EXCLUSION')
+        elif profile_out_of_scope:
+            decision = denied('PROFILE_SCOPE')
         elif effect != 'conversation' and scope.get('paused'):
             decision = denied('PAUSED')
         elif effect == 'observe' and not scope.get('observe'):
@@ -1201,9 +1300,14 @@ class UnifiedPermissionBroker:
             if scope.get('profile_id') != profile_id:
                 self._db.rollback()
                 raise authz.AuthorizationError('La autorización vigente pertenece a otro perfil o alcance.')
-            if scope.get('profile_revision') not in (None, profile['revision']):
+            if (type(scope.get('profile_revision')) is not int
+                    or scope['profile_revision'] != profile['revision']
+                    or scope.get('level') != profile['preset']):
                 self._db.rollback()
                 raise authz.AuthorizationError('El perfil cambió desde la concesión; vuelve a aceptarlo explícitamente.')
+            if time.time() >= self._profile_deadline(profile):
+                self._db.rollback()
+                raise authz.AuthorizationError('El plazo del perfil aceptado terminó; requiere una nueva aceptación.')
             now = time.time()
             persistent = bool(scope.get('persistent_profile_id'))
             if persistent:

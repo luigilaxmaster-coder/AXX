@@ -1008,6 +1008,7 @@ class LiveService:
             session.audio_active = False
             session.tts_active = False
             session.generation += 1
+            self._cancel_active_work(session, reason='socket_detached')
             self._cancel_asr(session)
             if session.utterance:
                 session.utterance['cancelled'] = True
@@ -1091,13 +1092,18 @@ class LiveService:
     # ------------------------------------------------------------------
     # Socket controls
     # ------------------------------------------------------------------
-    def handle_control(self, live_session_id: str, message: dict[str, Any]) -> dict[str, Any]:
+    def handle_control(self, live_session_id: str, message: dict[str, Any], *,
+                       _expected_generation: int | None = None,
+                       _cancelled: threading.Event | None = None) -> dict[str, Any]:
         if not isinstance(message, dict):
             raise ValueError('Mensaje de control LIVE inválido.')
         with self._lock:
             session = self._sessions.get(live_session_id)
             if not session or session.closed:
                 raise ValueError('Sesión LIVE inexistente o cerrada.')
+            if ((_expected_generation is not None and session.generation != _expected_generation)
+                    or (_cancelled is not None and _cancelled.is_set())):
+                return {'ok': False, 'ignored': 'stale_control_generation'}
             kind = message.get('type')
             if not isinstance(kind, str) or len(kind) > 80:
                 raise ValueError('Tipo de control LIVE inválido.')
@@ -1113,6 +1119,8 @@ class LiveService:
             return self._control_audio_stop(session)
         if kind == 'tts.started':
             with self._lock:
+                if not self._current_tts_event(session, message):
+                    return {'ok': False, 'ignored': 'stale_tts_generation'}
                 elapsed = message.get('first_audio_ms')
                 if isinstance(elapsed, (int, float)) and math.isfinite(elapsed) and 0 <= elapsed <= 60000:
                     self.metric('voice_to_first_audio_ms', float(elapsed))
@@ -1126,6 +1134,8 @@ class LiveService:
             return self._control_tts_done(session, message)
         if kind == 'tts.error':
             with self._lock:
+                if not self._current_tts_event(session, message):
+                    return {'ok': False, 'ignored': 'stale_tts_generation'}
                 session.tts_active = False
                 session.last_error = 'tts_error'
                 self._emit(session, 'tts.error', {'message': str(message.get('message') or '')[:200]})
@@ -1146,17 +1156,21 @@ class LiveService:
         if kind == 'context.update':
             return self._control_context(session, message)
         if kind == 'tool.fragment':
-            return self._control_tool_fragment(session, message)
+            return self._control_tool_fragment(session, message,
+                                               _expected_generation=_expected_generation, _cancelled=_cancelled)
         if kind == 'session.pause':
             with self._lock:
                 session.paused = True
                 session.tts_active = False
                 session.tts_generation += 1
                 session.generation += 1
+                self._discard_utterance(session)
+                cancelled = self._cancel_active_work(session, reason='session_paused')
                 self._invalidate_prepared(session, reason='session_paused')
-                self._emit(session, 'tts_stop', {'tts_generation': session.tts_generation,
+                self._emit(session, 'tts_stop', {'tts_generation': session.tts_generation - 1,
                                                  'reason': 'session_paused'})
-                self._emit(session, 'paused', {'reason': message.get('reason') or 'user'})
+                self._emit(session, 'paused', {'reason': message.get('reason') or 'user',
+                                               'cancelled_operations': cancelled})
                 session.state = 'interrupted'
             return {'ok': True}
         if kind == 'session.resume':
@@ -1176,7 +1190,8 @@ class LiveService:
             text = message.get('text')
             if not isinstance(text, str) or not 1 <= len(text.strip()) <= MAX_TEXT:
                 raise ValueError('Texto de turno inválido.')
-            return self.handle_text(live_session_id, text, source=str(message.get('source') or 'text'))
+            return self.handle_text(live_session_id, text, source=str(message.get('source') or 'text'),
+                                    _expected_generation=_expected_generation, _cancelled=_cancelled)
         with self._lock:
             self._emit(session, 'control.error', {'control': kind[:80], 'code': 'UNKNOWN_CONTROL'})
         return {'ok': False, 'error': 'UNKNOWN_CONTROL'}
@@ -1241,11 +1256,21 @@ class LiveService:
             self._emit(session, 'audio.stopped', {'audio_generation': session.audio_generation})
             return {'ok': True}
 
+    @staticmethod
+    def _current_tts_event(session: LiveSession, message: dict[str, Any]) -> bool:
+        """Fence playback acknowledgements without breaking legacy omitted fields."""
+        generation = message.get('tts_generation')
+        return (not session.closed and session.tts_active
+                and (generation is None or (type(generation) is int
+                                             and generation == session.tts_generation)))
+
     def _control_tts_played(self, session: LiveSession, message: dict[str, Any]) -> dict[str, Any]:
         text = message.get('text')
         if not isinstance(text, str):
             raise ValueError('tts.played requiere texto.')
         with self._lock:
+            if not self._current_tts_event(session, message):
+                return {'ok': False, 'ignored': 'stale_tts_generation'}
             heard = text.strip()[:MAX_TEXT]
             if heard and not session.tts_heard.endswith(heard):
                 # Keep only what the frontend says was actually audible. Prefix
@@ -1262,6 +1287,8 @@ class LiveService:
 
     def _control_tts_done(self, session: LiveSession, message: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
+            if not self._current_tts_event(session, message):
+                return {'ok': False, 'ignored': 'stale_tts_generation'}
             heard = session.tts_heard
             full_tts = session.tts_text
             session.tts_active = False
@@ -1301,6 +1328,7 @@ class LiveService:
             session.generation += 1
             session.intent_revision += 1
             session.barge_in_count += 1
+            self._discard_utterance(session)
             self._invalidate_prepared(session, reason='manual_barge_in')
             cancelled = self._cancel_active_work(session, reason='manual_barge_in')
             self._emit(session, 'barge_in_detected', {'detection': 'manual', 'tts_generation': old_tts})
@@ -1371,11 +1399,17 @@ class LiveService:
             raise ValueError('perception.frame inválido.')
         return self._record_perception(session, frame, source='client')
 
-    def _control_tool_fragment(self, session: LiveSession, message: dict[str, Any]) -> dict[str, Any]:
+    def _control_tool_fragment(self, session: LiveSession, message: dict[str, Any], *,
+                               _expected_generation: int | None = None,
+                               _cancelled: threading.Event | None = None) -> dict[str, Any]:
         event = {key: message.get(key) for key in ('call_id', 'tool', 'arguments_fragment', 'arguments',
                                                    'arguments_complete', 'final') if key in message}
-        result = session.tool_buffer.accept(event)
         with self._lock:
+            if (session.closed
+                    or (_expected_generation is not None and session.generation != _expected_generation)
+                    or (_cancelled is not None and _cancelled.is_set())):
+                return {'ok': False, 'ignored': 'stale_control_generation'}
+            result = session.tool_buffer.accept(event)
             if result.get('state') == 'ready':
                 call = result['call']
                 session.pending_tools.append(call)
@@ -1394,6 +1428,15 @@ class LiveService:
     # ------------------------------------------------------------------
     # Audio ingestion
     # ------------------------------------------------------------------
+    def _discard_utterance(self, session: LiveSession) -> None:
+        """Invalidate cancelled audio before a late decoder can publish its result."""
+        self._cancel_asr(session)
+        if session.utterance is not None:
+            session.utterance['cancelled'] = True
+        session.utterance = None
+        session.pcm_remainder = b''
+        session.vad.reset(keep_noise=True)
+
     def _cancel_asr(self, session: LiveSession) -> None:
         request_id = session.asr_request_id
         session.asr_inflight = False
@@ -1514,6 +1557,9 @@ class LiveService:
         session.utterance = utterance
         if barge_in:
             self._begin_barge_in(session, utterance, event, now)
+            # This turn owns the generation created by its own interruption.
+            # Later cancellations must still invalidate its decoder callbacks.
+            utterance['generation_at_start'] = session.generation
             utterance['barge_in'] = True
             utterance['during_tts_generation'] = event.get('_tts_generation') or utterance['during_tts_generation']
         else:
@@ -1733,6 +1779,8 @@ class LiveService:
             utterance = session.utterance
             if not utterance or utterance['id'] != utterance_id or utterance['cancelled']:
                 return
+            if generation != session.generation:
+                return  # a pause, manual interrupt or newer turn invalidated this decode
             if error:
                 code, message = error
                 if code in ('BUSY',):
@@ -2004,11 +2052,14 @@ class LiveService:
             session.tts_active = False
             session.tts_generation += 1
             session.generation += 1
+            self._discard_utterance(session)
+            cancelled = self._cancel_active_work(session, reason='user_pause')
             self._invalidate_prepared(session, reason='user_pause')
             self._emit(session, 'intent_ready', {'action': 'pause', 'intent_revision': intent_revision})
             self._emit(session, 'tts_stop', {'tts_generation': session.tts_generation - 1,
                                              'reason': 'user_pause', 'generation': session.generation})
-            self._emit(session, 'paused', {'reason': 'voice_pause', 'intent_revision': intent_revision})
+            self._emit(session, 'paused', {'reason': 'voice_pause', 'intent_revision': intent_revision,
+                                           'cancelled_operations': cancelled})
             session.state = 'interrupted'
             self._presence.attention(session.presence_session_id, mode='interrupted', tts_playing=False)
         else:
@@ -2158,6 +2209,9 @@ class LiveService:
     def _execute_reflex(self, session: LiveSession, utterance: dict[str, Any] | None, semantic: dict[str, Any],
                         text: str, intent_revision: int, *, clause: str | None = None) -> dict[str, Any]:
         action = semantic.get('action')
+        origin_generation = (utterance or {}).get('generation_at_start', session.generation)
+        if origin_generation != session.generation:
+            return {'executed': False, 'reason': 'stale_utterance_generation'}
         if session.closed or session.active_operation:
             return {'executed': False, 'reason': 'session_closed' if session.closed else 'operation_pending'}
         if session.paused and action not in ('continue',):
@@ -2267,6 +2321,10 @@ class LiveService:
                 'command_id': command_id, 'error': 'El ejecutor local de acciones no está conectado.',
                 'verified': False})
             return {'executed': False, 'reason': 'no_executor'}
+        if (session.closed or session.paused or session.emergency_stopped
+                or session.generation != origin_generation):
+            plan['status'] = 'invalidated'
+            return {'executed': False, 'reason': 'cancelled_before_dispatch'}
         # Fencing + operation registration before dispatch.
         expected_intent = session.tracker.intent_revision
         expected_generation = session.generation
@@ -2288,6 +2346,10 @@ class LiveService:
             'command_id': command_id, 'inputs': inputs, 'clause': clause_text[:400],
             'intent_revision': intent_revision, 'generation': expected_generation,
             'lease': {'fence': expected_fence, 'expires_at': self.clock() + 30.0}})
+        if (session.closed or session.paused or session.emergency_stopped
+                or session.generation != expected_generation):
+            plan['status'] = 'invalidated'
+            return {'executed': False, 'reason': 'cancelled_before_dispatch'}
         executor_plan = {**plan, 'operation_id': operation_id,
                          'expected_intent_revision': expected_intent,
                          'expected_generation': expected_generation,
@@ -2574,6 +2636,7 @@ class LiveService:
             return update
         if classification['type'] == 'CORRECTION' and update['analysis']['executable']:
             # The corrected instruction becomes the new intent under a new revision.
+            utterance['generation_at_start'] = session.generation
             corrected = str(classification.get('corrected_text') or text).strip()
             corrected_update = session.tracker.update(corrected, final=True, now=self.clock())
             self._emit(session, 'correction_applied', {
@@ -2732,7 +2795,9 @@ class LiveService:
     # ------------------------------------------------------------------
     # Text continuity (typed message enters same persistent LIVE session)
     # ------------------------------------------------------------------
-    def handle_text(self, live_session_id: str, text: str, *, source: str = 'text') -> dict[str, Any]:
+    def handle_text(self, live_session_id: str, text: str, *, source: str = 'text',
+                    _expected_generation: int | None = None,
+                    _cancelled: threading.Event | None = None) -> dict[str, Any]:
         if not isinstance(text, str) or not 1 <= len(text.strip()) <= MAX_TEXT:
             raise ValueError('Texto LIVE inválido.')
         clean = re.sub(r'\s+', ' ', text).strip()
@@ -2740,6 +2805,9 @@ class LiveService:
             session = self._sessions.get(live_session_id)
             if not session or session.closed:
                 raise ValueError('Sesión LIVE inexistente o cerrada.')
+            if ((_expected_generation is not None and session.generation != _expected_generation)
+                    or (_cancelled is not None and _cancelled.is_set())):
+                return {'ok': False, 'ignored': 'stale_control_generation'}
             self._cancel_asr(session)
             if session.utterance:
                 session.utterance['cancelled'] = True
@@ -2807,7 +2875,8 @@ class LiveService:
         if semantic is None:
             return {'ok': False, 'call_id': call['call_id'], 'reason': 'tool_not_mapped'}
         # Typed fragments share REFLEX admission, cancellation and verification.
-        synthetic = {'id': f"tool-{call['call_id']}", 'first_voice_at': self.clock()}
+        synthetic = {'id': f"tool-{call['call_id']}", 'first_voice_at': self.clock(),
+                     'generation_at_start': session.generation}
         result = self._execute_reflex(session, synthetic, semantic, f"tool:{tool}", session.tracker.intent_revision)
         call['state'] = 'verified' if result.get('verified') else 'failed'
         call['verified'] = bool(result.get('verified'))
@@ -3127,9 +3196,46 @@ class LiveService:
         return self._presence.attention(session.presence_session_id, **kwargs)
 
     def evaluate_initiative(self, live_session_id: str, proposal: dict[str, Any]) -> dict[str, Any]:
-        session = self.session(live_session_id)
-        fence = self._presence_fence(session)
-        return self._presence.evaluate_initiative(session.presence_session_id, proposal, fence=fence)
+        if not isinstance(proposal, dict):
+            raise ValueError('Propuesta de iniciativa inválida.')
+        with self._lock:
+            session = self.session(live_session_id)
+            if session.closed or session.paused or session.emergency_stopped:
+                return {'decision': 'DENY', 'reason': 'session_inactive'}
+            generation = session.generation
+            fence = self._presence_fence(session)
+            snapshot = session.snapshot()
+            context = copy.deepcopy(session.context)
+        authorized = False
+        if proposal.get('effect') in ('prepare', 'act') and self.action_resolver is not None:
+            # A proposal's claimed effect/target is not authority. Resolve its
+            # text through REFLEX and the existing command owner, then derive
+            # the actual permission class from the command catalogue.
+            try:
+                semantic = proto.resolve_reflex(proposal.get('text'), context)
+                runtime = self.runtime_getter() if self.runtime_getter else None
+                commands = getattr(getattr(runtime, 'command_service', None), 'commands', {})
+                if semantic.get('kind') == 'reflex':
+                    resolved = self.action_resolver(snapshot, semantic, str(proposal.get('text') or ''))
+                    command = commands.get(resolved.get('command_id')) if isinstance(resolved, dict) else None
+                    broker = self._broker()
+                    if (isinstance(command, dict) and command.get('execution_enabled') is True
+                            and not resolved.get('error')
+                            and not resolved.get('needs_observation') and broker is not None):
+                        request = broker._command_request(resolved['command_id'],
+                                                          resolved.get('inputs') or {}, command.get('risk'),
+                                                          resolved.get('target_window'))
+                        authorized = (request.get('effect') in ('navigate', 'read', 'input', 'local_state')
+                                      and broker.evaluate(session.conversation_id, request,
+                                                          live_session_id=live_session_id)['decision'] == 'ALLOW')
+            except Exception:
+                authorized = False
+        with self._lock:
+            if (session.closed or session.paused or session.emergency_stopped
+                    or session.generation != generation):
+                return {'decision': 'DENY', 'reason': 'stale_session_generation'}
+            return self._presence.evaluate_initiative(session.presence_session_id, proposal,
+                                                      fence=fence, authorized=authorized)
 
     def create_mission(self, live_session_id: str, *, title: str) -> dict[str, Any]:
         session = self.session(live_session_id)
