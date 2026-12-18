@@ -1,4 +1,6 @@
 <!-- checkpoint 0.36.0 insertado al inicio -->
+
+> Continuación independiente de PRESENCE desde 4861d2b3. Se conserva la evidencia histórica y se reabren los gates afectados. Ver [estado y cambios revisados](../security/PRESENCE-INDEPENDENT-REVIEW.md). La nueva entrega permanece pendiente del incidente Defender.
 # AXX — PROJECT INFINITY Execution Log
 
 Continuity document for the Ollama Cloud development phase of AXX.

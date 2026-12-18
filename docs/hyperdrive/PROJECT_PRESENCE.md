@@ -1,5 +1,8 @@
 # PROJECT PRESENCE — checkpoint de ejecución (AXX 0.36.0)
 
+> Auditoría independiente posterior a 4861d2b3 en codex/presence-independent-audit. El estado instalado que sigue es histórico. Defender remedió diez detecciones Bearfoos y el EXE nativo no está disponible. La candidata de auditoría incluye correcciones de autoridad, LIVE, entrega y Autorizaciones, con nueva aceptación instalada pendiente. Ver [informe independiente](../security/PRESENCE-INDEPENDENT-REVIEW.md) y [expediente Microsoft](../security/PRESENCE-MICROSOFT-SUBMISSION.md).
+
+
 Continuidad operativa de la candidata `0.36.0` **PROJECT PRESENCE** sobre la base verificada `0.34.0` (PROJECT UNITY) y el checkpoint hist?rico `0.35.0`. No sustituye a las autoridades existentes de AXX: las integra.
 
 
