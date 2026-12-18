@@ -1471,7 +1471,9 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                             'cancel_event': context_lease['cancel_event'], 'source_policy': context_lease['source_policy']
                         } if context_lease else {})
                         route_candidates: list[dict[str, str]] = []
-                        config_for_route = self.adapter.config if self.adapter is not None else {}
+                        config_for_route = (self.adapter.config
+                                            if self.adapter is not None and isinstance(getattr(self.adapter, 'config', None), dict)
+                                            else {})
                         if act is not None and act.get('selection_mode') == 'manual' and provider_candidates:
                             route_candidates = list(provider_candidates)
                         elif envelope.get('selection_mode', 'manual') == 'manual':

@@ -444,6 +444,8 @@ def _installed_version() -> str:
 
 def _vault_profiles_summary(config: dict | None) -> dict[str, Any]:
     out = {}
+    if not isinstance(config, dict):
+        config = {}
     try:
         from backend.inference.vault import CredentialVault
         cfg_path = Path(os.environ.get('LOCALAPPDATA', '')) / 'Axx' / 'providers.json'
@@ -456,9 +458,11 @@ def _vault_profiles_summary(config: dict | None) -> dict[str, Any]:
                     st = vault.status(pr)
                     out[nm] = {'model': pr.get('model'), 'state': st.get('state'), 'enabled': pr.get('enabled', True)}
     except Exception:
-        for pr in (config or {}).get('providers', []):
-            if pr.get('name'):
-                out[pr['name']] = {'model': pr.get('model'), 'enabled': pr.get('enabled', True)}
+        providers = config.get('providers', [])
+        if isinstance(providers, (list, tuple)):
+            for pr in providers:
+                if isinstance(pr, dict) and pr.get('name'):
+                    out[pr['name']] = {'model': pr.get('model'), 'enabled': pr.get('enabled', True)}
     return out
 
 
@@ -662,10 +666,12 @@ def build_operational_context(
     connect_id: str | None = None,
 ) -> str:
     """Build concise, real-time operational context WITHOUT leaking unauthorized screen observations."""
+    if not isinstance(config, dict):
+        config = {}
     version = _installed_version()
     req_provider = envelope.get('provider_name') or 'auto'
     req_model = envelope.get('model') or 'desconocido'
-    allow_paid = bool((config or {}).get('allow_paid', False))
+    allow_paid = bool(config.get('allow_paid', False))
     vault = _vault_profiles_summary(config)
     sup = _supervisor_summary()
     sent = _sentinel_grants_summary(omnis_runtime)
