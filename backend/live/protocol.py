@@ -190,7 +190,9 @@ class AdaptiveVad:
                  calibration_ms: int = 300, voice_confirm_ms: int = 40,
                  speculative_ms: int = 140, endpoint_ms: int = 300,
                  extended_endpoint_ms: int = 600, tts_confirm_ms: int = 80,
-                 min_threshold: float = 0.004, max_threshold: float = 0.08):
+                 min_threshold: float = 0.004, max_threshold: float = 0.08,
+                 noise_escape_ms: int = 750, noise_escape_db: float = 10.0,
+                 noise_steady_db: float = 6.0):
         self.clock = clock
         for name, value in (('speculative_ms', speculative_ms), ('endpoint_ms', endpoint_ms),
                             ('extended_endpoint_ms', extended_endpoint_ms),
@@ -198,6 +200,12 @@ class AdaptiveVad:
                             ('calibration_ms', calibration_ms), ('frame_ms', frame_ms)):
             if not isinstance(value, int) or value <= 0:
                 raise ValueError(f'{name} debe ser un entero positivo.')
+        if type(noise_escape_ms) is not int or noise_escape_ms < 0:
+            raise ValueError('noise_escape_ms debe ser un entero no negativo.')
+        if not math.isfinite(noise_escape_db) or not 3.0 <= float(noise_escape_db) <= 30.0:
+            raise ValueError('noise_escape_db debe estar entre 3 y 30 dB.')
+        if not math.isfinite(noise_steady_db) or not 1.0 <= float(noise_steady_db) <= 15.0:
+            raise ValueError('noise_steady_db debe estar entre 1 y 15 dB.')
         if not 120 <= speculative_ms <= 180:
             raise ValueError('La pausa especulativa debe estar entre 120 y 180 ms.')
         if not 250 <= endpoint_ms <= 350:
@@ -211,6 +219,9 @@ class AdaptiveVad:
         self.speculative_ms = speculative_ms
         self.endpoint_ms = endpoint_ms
         self.extended_endpoint_ms = extended_endpoint_ms
+        self.noise_escape_ms = noise_escape_ms
+        self.noise_escape_db = float(noise_escape_db)
+        self.noise_steady_db = float(noise_steady_db)
         self.min_threshold = min_threshold
         self.max_threshold = max_threshold
         self._calibration: list[float] = []
@@ -229,6 +240,10 @@ class AdaptiveVad:
         self._last_t = None
         self._last_partial = ''
         self._frames_seen = 0
+        self._peak_db = -120.0
+        self._steady_ms = 0.0
+        self._steady_lo = -120.0
+        self._steady_hi = -120.0
 
     def reset(self, *, keep_noise: bool = True) -> None:
         self.speaking = False
@@ -239,10 +254,49 @@ class AdaptiveVad:
         self._voice_run = self._silence_run = 0
         self._speculative_sent = self._extended_announced = False
         self._tts_during_utterance = False
+        self._peak_db = -120.0
+        self._steady_ms = 0.0
+        self._steady_lo = self._steady_hi = -120.0
         if not keep_noise:
             self._calibration = []
             self.noise_floor = 0.0
             self.threshold = self.min_threshold
+
+    @staticmethod
+    def _db(rms: float) -> float:
+        return 20.0 * math.log10(max(float(rms), 1e-6))
+
+    def _track_steady(self, rms: float, dt_ms: float) -> None:
+        """Track a steady sound well below speech peak (fan, hum, coil whine)."""
+        if self.noise_escape_ms <= 0:
+            return
+        db = self._db(rms)
+        if db > self._peak_db - self.noise_escape_db:
+            self._steady_ms = 0.0
+            self._steady_lo = self._steady_hi = db
+            return
+        lo = min(self._steady_lo, db) if self._steady_ms > 0 else db
+        hi = max(self._steady_hi, db) if self._steady_ms > 0 else db
+        if self._steady_ms > 0 and hi - lo <= self.noise_steady_db:
+            self._steady_lo, self._steady_hi = lo, hi
+            self._steady_ms += dt_ms
+        else:
+            self._steady_lo = self._steady_hi = db
+            self._steady_ms = dt_ms
+
+    def _end_noise_escape(self, base: dict[str, Any], t: float) -> list[dict[str, Any]]:
+        steady_rms = 10.0 ** (self._steady_hi / 20.0)
+        self.noise_floor = max(self.noise_floor, min(self.max_threshold, steady_rms))
+        self.threshold = max(self.min_threshold, min(self.max_threshold,
+                                                       self.noise_floor * 2.5 + 0.002))
+        incomplete = phrase_looks_incomplete(self._last_partial)
+        event = {**base, 'event': 'speech_ended', 'reason': 'noise_escape',
+                 'gap_ms': round(min(self.gap_ms, 99999.0), 3),
+                 'duration_ms': round((t - (self.started_at or t)) * 1000.0, 3),
+                 'trailing_incomplete': incomplete, 'during_tts': self._tts_during_utterance,
+                 'noise_escape': True, 'steady_db': round(self._steady_hi, 3)}
+        self.reset(keep_noise=True)
+        return [event]
 
     def set_partial_text(self, text: Any) -> None:
         self._last_partial = _clean_text(text)
@@ -311,6 +365,9 @@ class AdaptiveVad:
             self._speculative_sent = self._extended_announced = False
             self.gap_ms = 0.0
             self._silence_run = 0
+            self._peak_db = self._db(rms)
+            self._steady_ms = 0.0
+            self._steady_lo = self._steady_hi = self._db(rms)
             events.append({**base, 'event': 'speech_started', 'during_tts': bool(tts_active),
                            'rms': round(rms, 6), 'threshold': round(effective_threshold, 6),
                            'pre_roll_ms': PRE_ROLL_MS, 'sample_rate': sample_rate,
@@ -320,12 +377,16 @@ class AdaptiveVad:
         # Speaking state.
         if voiced:
             self._silence_run = 0
+            self._peak_db = max(self._peak_db, self._db(rms))
+            self._track_steady(rms, dt_ms)
             if self._speculative_sent and self.gap_ms >= self.speculative_ms:
                 events.append({**base, 'event': 'speech_resumed', 'gap_ms': round(self.gap_ms, 3),
                                'extended': self.gap_ms >= self.endpoint_ms})
             self.gap_ms = 0.0
             self.last_voice_at = t
             self._speculative_sent = self._extended_announced = False
+            if self.noise_escape_ms > 0 and self._steady_ms >= self.noise_escape_ms:
+                return events + self._end_noise_escape(base, t)
             if self.started_at is not None and t - self.started_at >= MAX_UTTERANCE_SECONDS:
                 events.append({**base, 'event': 'speech_ended', 'reason': 'max_length',
                                'gap_ms': 0.0, 'duration_ms': round((t - self.started_at) * 1000.0, 3),
@@ -365,6 +426,7 @@ class AdaptiveVad:
                 'noise_floor': round(self.noise_floor, 6), 'threshold': round(self.threshold, 6),
                 'speculative_ms': self.speculative_ms, 'endpoint_ms': self.endpoint_ms,
                 'extended_endpoint_ms': self.extended_endpoint_ms, 'gap_ms': round(self.gap_ms, 3),
+                'noise_escape_ms': self.noise_escape_ms,
                 'speech_active_ms': None if not self.speaking or self.started_at is None else round(self.gap_ms, 3),
                 'frames_seen': self._frames_seen}
 

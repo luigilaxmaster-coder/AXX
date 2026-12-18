@@ -308,7 +308,8 @@ class LiveService:
                  config_path: str | Path | None = None,
                  speech_keepalive: Callable[[], Any] | None = None,
                  clock=time.monotonic, wall_clock=time.time,
-                 start_background: bool = False):
+                 start_background: bool = False,
+                 early_transcript_reuse: bool = True):
         self.state_dir = Path(state_dir).resolve()
         self.live_dir = self.state_dir / 'live'
         self.live_dir.mkdir(parents=True, exist_ok=True)
@@ -320,6 +321,7 @@ class LiveService:
         self.clock = clock
         self.wall_clock = wall_clock
         self.transcription = transcription
+        self.early_transcript_reuse = bool(early_transcript_reuse)
         self.speech_keepalive = speech_keepalive
         self.action_executor = action_executor
         self.cancel_operation = cancel_operation
@@ -1530,6 +1532,8 @@ class LiveService:
                     elif event['event'] == 'speech_paused':
                         self._on_speech_paused(session, event, now)
                     elif event['event'] == 'speech_resumed':
+                        if session.utterance is not None:
+                            self._invalidate_early(session, session.utterance, 'speech_resumed')
                         self._emit(session, 'speech_resumed', {'gap_ms': event.get('gap_ms'),
                                                                'extended': event.get('extended')})
                     elif event['event'] == 'speech_ended':
@@ -1540,6 +1544,11 @@ class LiveService:
                 if session.vad.speaking and session.utterance is not None and not started_here:
                     session.utterance['pcm'].extend(chunk)
                     session.utterance['frames'] += 1
+                    # A soft last word or resumed sound after the early snapshot
+                    # means the paused transcript may be incomplete: discard it.
+                    if ((session.utterance.get('early_request_id') or session.utterance.get('early_waiting'))
+                            and rms > max(0.0025, session.vad.noise_floor * 2.0)):
+                        self._invalidate_early(session, session.utterance, 'post_pause_sound')
                 elif session.vad.speaking and session.utterance is not None and started_here:
                     pass  # pre-roll snapshot already contains the current frame
                 if session.vad.speaking and session.utterance is not None:
@@ -1573,6 +1582,9 @@ class LiveService:
             'intent_revision_at_start': session.intent_revision, 'generation_at_start': session.generation,
             'first_partial_emitted': False, 'finalized': False, 'pre_roll_frames': len(pre_roll),
             'last_asr_text': '', 'pause_count': 0,
+            'early_request_id': None, 'early_text': None, 'early_asr_ms': 0.0,
+            'early_valid': False, 'early_bytes': None, 'early_paused_at': None,
+            'early_discarded': 0, 'early_reused': False, 'early_waiting': False,
         }
         session.utterance = utterance
         if barge_in:
@@ -1660,7 +1672,81 @@ class LiveService:
         })
         # Speculative endpoint triggers an immediate partial decode so a
         # complete stable intent can be prepared/ready before full closure.
-        self._schedule_partial(session, now, force=True)
+        # When enabled, that same snapshot is promoted to final if no further
+        # sound arrives before the endpoint, avoiding a second full decode.
+        if self.early_transcript_reuse and not utterance.get('early_request_id'):
+            utterance['early_waiting'] = True
+            request_id = self._schedule_partial(session, now, force=True)
+            if request_id:
+                utterance.update({
+                    'early_request_id': request_id, 'early_text': None, 'early_asr_ms': 0.0,
+                    'early_valid': True, 'early_bytes': len(utterance['pcm']),
+                    'early_paused_at': now, 'early_reused': False, 'early_waiting': False,
+                })
+        elif not utterance.get('early_request_id'):
+            self._schedule_partial(session, now, force=True)
+
+    def _invalidate_early(self, session: LiveSession, utterance: dict[str, Any], reason: str) -> None:
+        if not (utterance.get('early_request_id') or utterance.get('early_valid') or utterance.get('early_waiting')):
+            return
+        had_candidate = bool(utterance.get('early_valid') or utterance.get('early_text'))
+        utterance.update({'early_request_id': None, 'early_text': None, 'early_asr_ms': 0.0,
+                          'early_valid': False, 'early_bytes': None, 'early_waiting': False})
+        if had_candidate:
+            utterance['early_discarded'] = int(utterance.get('early_discarded') or 0) + 1
+            self._emit(session, 'early_transcript_discarded', {
+                'utterance_id': utterance.get('id'), 'reason': reason})
+
+    def _use_early_final(self, session: LiveSession, utterance: dict[str, Any], text: str,
+                         asr_ms: float, first_voice_at: float) -> dict[str, Any]:
+        session.final_pending = False
+        session.asr_inflight = False
+        session.asr_kind = None
+        session.asr_request_id = None
+        session.asr_utterance_id = None
+        utterance['early_reused'] = True
+        self._emit(session, 'early_transcript_reused', {
+            'utterance_id': utterance['id'], 'text': text,
+            'asr_ms': round(float(asr_ms or 0.0), 3), 'source': 'speech_paused'})
+        return self._process_final(session, utterance, text, asr_ms, first_voice_at, early_reused=True)
+
+    def _complete_early_final(self, live_session_id: str, utterance_id: str, generation: int,
+                              text: str, asr_ms: float, first_voice_at: float) -> None:
+        try:
+            with self._lock:
+                session = self._sessions.get(live_session_id)
+                if not session or session.closed:
+                    return
+                if session.asr_kind != 'final' or session.asr_utterance_id != utterance_id:
+                    return
+                session.asr_inflight = False
+                session.asr_kind = None
+                session.asr_request_id = None
+                session.asr_utterance_id = None
+                utterance = session.utterance
+                if (not utterance or utterance.get('id') != utterance_id
+                        or utterance.get('cancelled') or generation != session.generation):
+                    return
+                if not (utterance.get('early_valid') and utterance.get('early_text')):
+                    if session.final_pending and not session.vad.speaking:
+                        self._schedule_final(session, self.clock())
+                    return
+                self._use_early_final(session, utterance, text, asr_ms, first_voice_at)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception('LIVE early transcript finalization failed')
+            try:
+                with self._lock:
+                    session = self._sessions.get(live_session_id)
+                    if session is not None and session.utterance is not None and session.utterance.get('id') == utterance_id:
+                        session.asr_inflight = False
+                        session.asr_kind = None
+                        session.asr_request_id = None
+                        session.asr_utterance_id = None
+                        if session.final_pending and not session.vad.speaking:
+                            self._schedule_final(session, self.clock())
+            except Exception:
+                pass
 
     def _on_speech_ended(self, session: LiveSession, event: dict[str, Any], now: float) -> None:
         utterance = session.utterance
@@ -1680,7 +1766,20 @@ class LiveService:
             'stable_prefix': ' '.join(session.tracker.stable_tokens),
             'partial_text': session.last_partial_text,
         })
-        if session.asr_inflight:
+        if (self.early_transcript_reuse and utterance.get('early_valid')
+                and utterance.get('early_text') and not session.asr_inflight):
+            # Promote the paused snapshot off the audio thread (no second decode).
+            session.final_pending = False
+            session.asr_inflight = True
+            session.asr_kind = 'final'
+            session.asr_utterance_id = utterance['id']
+            session.asr_request_id = None
+            utterance['final_asr_requested_at'] = now
+            self._asr_executor.submit(
+                self._complete_early_final, session.live_session_id, utterance['id'],
+                utterance['generation_at_start'], str(utterance['early_text']),
+                float(utterance.get('early_asr_ms') or 0.0), float(utterance['first_voice_at']))
+        elif session.asr_inflight:
             session.final_pending = True
         else:
             self._schedule_final(session, now)
@@ -1689,6 +1788,8 @@ class LiveService:
         utterance = session.utterance
         if not utterance or utterance['cancelled'] or session.final_pending or session.asr_inflight:
             return
+        if utterance.get('early_valid') and utterance.get('early_text'):
+            return  # paused snapshot already covers all speech so far
         if session.paused or session.emergency_stopped:
             return
         audio_bytes = len(utterance['pcm'])
@@ -1700,17 +1801,17 @@ class LiveService:
             return
         self._schedule_partial(session, now, force=False)
 
-    def _schedule_partial(self, session: LiveSession, now: float, *, force: bool = False) -> None:
+    def _schedule_partial(self, session: LiveSession, now: float, *, force: bool = False) -> str | None:
         utterance = session.utterance
         if not utterance or utterance['cancelled'] or session.asr_inflight or session.asr_utterance_id == utterance['id'] and session.asr_kind == 'final':
-            return
+            return None
         if session.paused or session.emergency_stopped:
-            return
+            return None
         if not force and len(utterance['pcm']) < proto.FRAME_BYTES * 10:
-            return
+            return None
         if len(utterance['pcm']) > proto.SAMPLE_RATE * 2 * 32:
             # Bound audio size well below ASR limit (60 s is allowed, 30 s here).
-            return
+            return None
         session.asr_inflight = True
         session.asr_kind = 'partial'
         session.asr_utterance_id = utterance['id']
@@ -1722,6 +1823,7 @@ class LiveService:
         self._asr_executor.submit(self._run_asr, session.live_session_id, utterance['id'],
                                   utterance['generation_at_start'], pcm, 'partial', request_id,
                                   now, utterance['first_voice_at'])
+        return request_id
 
     def _schedule_final(self, session: LiveSession, now: float) -> None:
         utterance = session.utterance
@@ -1846,11 +1948,36 @@ class LiveService:
                 session.asr_kind = None
                 session.asr_request_id = None
                 self.metric('asr_partial_ms', asr_ms)
+                is_early = bool(self.early_transcript_reuse
+                                and request_id == utterance.get('early_request_id'))
+                if is_early:
+                    if text and utterance.get('early_valid'):
+                        utterance['early_text'] = text
+                        utterance['early_asr_ms'] = asr_ms
+                    else:
+                        utterance['early_valid'] = False
+                        utterance['early_text'] = None
+                if (is_early and session.final_pending and utterance.get('early_valid')
+                        and utterance.get('early_text') and session.utterance is utterance
+                        and not session.vad.speaking):
+                    return self._use_early_final(session, utterance, text, asr_ms, first_voice_at)
                 if session.asr_utterance_id == utterance_id and generation == utterance['generation_at_start']:
                     self._process_partial(session, utterance, text, asr_ms, first_voice_at)
                 if session.final_pending and session.utterance is utterance and not session.vad.speaking:
                     self._schedule_final(session, self.clock())
-                elif session.vad.speaking and session.utterance is utterance:
+                elif (self.early_transcript_reuse and utterance.get('early_waiting')
+                      and not utterance.get('early_request_id') and session.utterance is utterance
+                      and session.vad.speaking and not session.paused and not session.emergency_stopped):
+                    now = self.clock()
+                    request_id = self._schedule_partial(session, now, force=True)
+                    if request_id:
+                        utterance.update({
+                            'early_request_id': request_id, 'early_text': None, 'early_asr_ms': 0.0,
+                            'early_valid': True, 'early_bytes': len(utterance['pcm']),
+                            'early_paused_at': now, 'early_reused': False, 'early_waiting': False,
+                        })
+                elif (session.vad.speaking and session.utterance is utterance
+                      and not (utterance.get('early_valid') and utterance.get('early_text'))):
                     now = self.clock()
                     if len(utterance['pcm']) - session.last_asr_bytes >= proto.FRAME_BYTES * 6 and now - session.last_partial_request_at >= 0.28:
                         self._schedule_partial(session, now, force=True)
@@ -1931,7 +2058,8 @@ class LiveService:
         return update
 
     def _process_final(self, session: LiveSession, utterance: dict[str, Any], text: str,
-                       asr_ms: float, first_voice_at: float, *, from_control: bool = False) -> dict[str, Any]:
+                       asr_ms: float, first_voice_at: float, *, from_control: bool = False,
+                       early_reused: bool = False) -> dict[str, Any]:
         now = self.clock()
         update = session.tracker.update(text, final=True, now=now)
         self._sync_intent_revision(session, update)
@@ -1949,6 +2077,7 @@ class LiveService:
             'utterance_id': utterance['id'], 'text': text, 'stable_text': text,
             'provisional_suffix': '', 'intent_revision': update['intent_revision'],
             'asr_ms': round(asr_ms, 3), 'latency_ms': round(latency, 3),
+            'early_reused': bool(early_reused or utterance.get('early_reused')),
             'analysis': update['analysis'], 'semantic_kind': (update.get('semantic') or {}).get('kind') if isinstance(update.get('semantic'), dict) else None,
             'preview_kind': update.get('preview', {}).get('kind') if isinstance(update.get('preview'), dict) else None})
         if utterance.get('barge_in'):
