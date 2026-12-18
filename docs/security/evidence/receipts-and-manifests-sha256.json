@@ -1,0 +1,70 @@
+{
+  "build/release-current/build-result.json": {
+    "sha256": "5c0a9e2cac714dd5f8c17c7e31aa8e0322e046fba3ab36468a899c5a6d934dfa",
+    "bytes": 1171690
+  },
+  "build/release-current/installed-runtime.json": {
+    "sha256": "ad54422c8de277a01fc794e55f0998bd3fe769f5bc322eaa180672848b414830",
+    "bytes": 3568
+  },
+  "build/release-current/installed-files.json": {
+    "sha256": "f03c1916d2babe2c05ad81e354fe6dbb3c0c4c7c87406122c32af0bcb9d9b965",
+    "bytes": 1169
+  },
+  "build/release-current/backend-bundle.json": {
+    "sha256": "a0a3f54d20488e8af23e7f9685e3a8589bfeec6c2dc8511bd6fa45345a37c2f0",
+    "bytes": 504309
+  },
+  "build/release-current/packaged-mobile-qr.json": {
+    "sha256": "297e0e8824fe3a0be5965acaaf7c575316e072794472a87da1bf07fa0537a876",
+    "bytes": 142
+  },
+  "build/release-current/security-preflight.json": {
+    "sha256": "0397964ddabb792adfcd08a059ca69598f3642813d35cc02e259ae067d4d4d46",
+    "bytes": 513
+  },
+  "resources/dependency-manifest.json": {
+    "sha256": "569ae507d260e00864ac4794aad2fd927e66a76d941c36211ac889496c1b3540",
+    "bytes": 418
+  },
+  "docs/nexus-audit/GENESIS_SOURCE_SBOM.cdx.json": {
+    "sha256": "e1ee11785c820407228a6e009b9f449ec4fbd27a643c8e187617e9f2577cf3db",
+    "bytes": 176473
+  },
+  "src-tauri/tauri.conf.json": {
+    "sha256": "4c55260d7d689f9448ab44c32ac450378208be1a492162c03a7c122da486f681",
+    "bytes": 1933
+  },
+  "src-tauri/Cargo.toml": {
+    "sha256": "553179c5a7d8b6bdb089f74244bff825a5e7b31cbb662e36dd3611ada053c2c8",
+    "bytes": 1793
+  },
+  "src-tauri/Cargo.lock": {
+    "sha256": "789187bf528194fadae406ae9d9a282bacf0bb5ffe560068d24a349bef32e3d3",
+    "bytes": 116213
+  },
+  "package.json": {
+    "sha256": "43c6a8aa40461afc9ea75466994a2bfcd7c6dd79579e225616829306746ae9f7",
+    "bytes": 1034
+  },
+  "package-lock.json": {
+    "sha256": "b47eaf6b7cc43b86bdeea4b78621f1d4b07c7992b87552745ef63cac583036bd",
+    "bytes": 24490
+  },
+  "axx-backend.spec": {
+    "sha256": "24c62ac9781f73271883c8e4a3374ae3cc3f1183d3a97c2b731b7c4edbbe0a09",
+    "bytes": 6374
+  },
+  "scripts/build-windows.ps1": {
+    "sha256": "d356876b186c973c4bc199c15155f35dac481a1c32968009375493ffac3a9a2b",
+    "bytes": 18783
+  },
+  "scripts/install-verified-windows.ps1": {
+    "sha256": "b9fc5d7517811234699c89ce1ae8fb5be41d4930fbc1631b6c18366f0c37dab6",
+    "bytes": 9067
+  },
+  "scripts/verify-installed-files.py": {
+    "sha256": "f478d9f6c5966c575b13b5404632ce4489218b2684d1fdf5f03d30eefd53a721",
+    "bytes": 5763
+  }
+}

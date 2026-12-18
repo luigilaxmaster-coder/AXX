@@ -1,0 +1,420 @@
+{
+  "schema": "axx.defender_investigation.v1",
+  "generated_local": "2026-12-18T16:40:00-04:00",
+  "subject": {
+    "product": "Axx",
+    "version": "0.37.0",
+    "build_commit": "3ed3cc2633d7a11e0a2a25bdd830d68960b6ad50",
+    "branch": "feature/axx-freefall-parity",
+    "signed": false
+  },
+  "detection": {
+    "name": "Trojan:Win32/Bearfoos.A!ml",
+    "threat_id": 2147731250,
+    "severity": "Severe",
+    "category": "Trojan",
+    "engine": "1.1.26110.10",
+    "security_intelligence": "1.467.57.0",
+    "am_service_version": "4.18.26110.10",
+    "os": "Microsoft Windows 11 Home 10.0.26300 x64",
+    "defender_status": {
+      "AMServiceVersion": "4.18.26110.10",
+      "AntivirusEnabled": true,
+      "AntispywareEnabled": true,
+      "BehaviorMonitorEnabled": true,
+      "IoavProtectionEnabled": true,
+      "NISEnabled": true,
+      "OnAccessProtectionEnabled": true,
+      "RealTimeProtectionEnabled": true,
+      "AntivirusSignatureVersion": "1.467.57.0",
+      "AntivirusSignatureLastUpdated": "/Date(1797571233000)/",
+      "QuickScanStartTime": "/Date(1797602184292)/",
+      "QuickScanEndTime": "/Date(1797602516596)/",
+      "FullScanStartTime": null,
+      "FullScanEndTime": null,
+      "LastQuickScanSource": 1,
+      "ComputerState": 0
+    }
+  },
+  "installed_sample": {
+    "path": "C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\Axx.exe",
+    "sha256": "d213f79dd84c13c3b23dc3530d46c0b94c5f7f0ae19edb6a344b7bf1fca56551",
+    "bytes": 18217472,
+    "in_quarantine": true,
+    "restored": false,
+    "derived_copy_detection": "EE9AE7EE-C52A-4187-9EA2-926519DB977F (2026-12-18T16:30:56-04:00)",
+    "derivation": "release Axx.exe with exact 3-byte Tauri NSIS marker BUNDLE_TYPE_VAR_UNK -> BUNDLE_TYPE_VAR_NSS"
+  },
+  "detections": [
+    {
+      "detection_id": "{EE9AE7EE-C52A-4187-9EA2-926519DB977F}",
+      "initial_detection_local": "2026-12-18T16:30:56.736-04:00",
+      "last_status_change_local": "2026-12-18T16:30:56.736-04:00",
+      "process_name": "C:\\Users\\luigi\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+      "action_success": true,
+      "threat_status_id": 1,
+      "resources": [
+        "file:_C:\\Users\\luigi\\Desktop\\axx2-freefall-parity\\build\\security-20261218\\samples\\Axx-0.37.0-installed-equivalent.exe"
+      ]
+    },
+    {
+      "detection_id": "{D2CD4AB7-039D-4021-9EB2-59C0F1E969DA}",
+      "initial_detection_local": "2026-12-18T16:18:59.591-04:00",
+      "last_status_change_local": "2026-12-18T16:19:04.658-04:00",
+      "process_name": "C:\\Program Files\\Intel\\SUR\\QUEENCREEK\\x64\\esrv_svc.exe",
+      "action_success": true,
+      "threat_status_id": 3,
+      "resources": [
+        "file:_C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\Axx.exe"
+      ]
+    },
+    {
+      "detection_id": "{92DBCF34-0D77-49F7-87F1-C4085729DA5B}",
+      "initial_detection_local": "2026-12-18T16:18:13.032-04:00",
+      "last_status_change_local": "2026-12-18T16:18:59.708-04:00",
+      "process_name": "C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\Axx.exe",
+      "action_success": true,
+      "threat_status_id": 3,
+      "resources": [
+        "file:_C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\Axx.exe",
+        "file:_C:\\Users\\luigi\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Axx.lnk",
+        "file:_C:\\Users\\luigi\\Desktop\\Axx.lnk",
+        "process:_pid:26068,ProcessStart:134420967448437957",
+        "regkey:_HKCU@S-1-5-21-1272695418-1779185770-105332521-1001\\SOFTWARE\\MICROSOFT\\WINDOWS\\CURRENTVERSION\\UNINSTALL\\Axx",
+        "startup:_C:\\Users\\luigi\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Axx.lnk",
+        "uninstall:_HKCU@S-1-5-21-1272695418-1779185770-105332521-1001\\SOFTWARE\\MICROSOFT\\WINDOWS\\CURRENTVERSION\\UNINSTALL\\Axx"
+      ]
+    },
+    {
+      "detection_id": "{2D7B63E6-83FF-4B83-9686-302013517494}",
+      "initial_detection_local": "2026-12-18T08:25:19.068-04:00",
+      "last_status_change_local": "2026-12-18T08:26:27.167-04:00",
+      "process_name": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      "action_success": true,
+      "threat_status_id": 3,
+      "resources": [
+        "file:_C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\build\\presence-0.36.0-runtime\\Programs\\Axx\\Axx.exe",
+        "file:_C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\src-tauri\\target\\release\\Axx.exe"
+      ]
+    },
+    {
+      "detection_id": "{C0F89A0A-ED30-4325-BA49-6EF372654C50}",
+      "initial_detection_local": "2026-12-18T08:24:49.013-04:00",
+      "last_status_change_local": "2026-12-18T08:25:38.204-04:00",
+      "process_name": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      "action_success": true,
+      "threat_status_id": 3,
+      "resources": [
+        "file:_C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\Axx-runtime.exe"
+      ]
+    },
+    {
+      "detection_id": "{17BD1068-F4BC-4B60-B746-301E1F96114E}",
+      "initial_detection_local": "2026-12-18T08:24:03.377-04:00",
+      "last_status_change_local": "2026-12-18T08:24:38.853-04:00",
+      "process_name": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      "action_success": true,
+      "threat_status_id": 3,
+      "resources": [
+        "file:_C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\Axx.exe"
+      ]
+    },
+    {
+      "detection_id": "{8D81119F-C2B7-4670-8059-13DB6B4ECB65}",
+      "initial_detection_local": "2026-12-18T08:23:41.145-04:00",
+      "last_status_change_local": "2026-12-18T08:24:38.739-04:00",
+      "process_name": "C:\\Program Files\\Intel\\SUR\\QUEENCREEK\\x64\\esrv_svc.exe",
+      "action_success": true,
+      "threat_status_id": 3,
+      "resources": [
+        "file:_C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\Axx.exe",
+        "file:_C:\\Users\\luigi\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Axx.lnk",
+        "file:_C:\\Users\\luigi\\Desktop\\Axx.lnk",
+        "regkey:_HKCU@S-1-5-21-1272695418-1779185770-105332521-1001\\SOFTWARE\\MICROSOFT\\WINDOWS\\CURRENTVERSION\\UNINSTALL\\Axx",
+        "startup:_C:\\Users\\luigi\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Axx.lnk",
+        "uninstall:_HKCU@S-1-5-21-1272695418-1779185770-105332521-1001\\SOFTWARE\\MICROSOFT\\WINDOWS\\CURRENTVERSION\\UNINSTALL\\Axx"
+      ]
+    },
+    {
+      "detection_id": "{D4E9961D-43C1-4BDE-B39B-93440D0B7414}",
+      "initial_detection_local": "2026-12-18T03:26:30.232-04:00",
+      "last_status_change_local": "2026-12-18T03:27:51.036-04:00",
+      "process_name": "C:\\Users\\luigi\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+      "action_success": true,
+      "threat_status_id": 103,
+      "resources": [
+        "file:_C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\src-tauri\\target\\release\\Axx.exe"
+      ]
+    },
+    {
+      "detection_id": "{1428CF5A-E8D0-4654-9D76-47ACAD980FB1}",
+      "initial_detection_local": "2026-12-18T03:05:19.181-04:00",
+      "last_status_change_local": "2026-12-18T03:06:05.471-04:00",
+      "process_name": "C:\\Program Files\\Intel\\SUR\\QUEENCREEK\\x64\\esrv_svc.exe",
+      "action_success": true,
+      "threat_status_id": 3,
+      "resources": [
+        "file:_C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\Axx.exe",
+        "file:_C:\\Users\\luigi\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Axx.lnk",
+        "file:_C:\\Users\\luigi\\Desktop\\Axx.lnk",
+        "regkey:_HKCU@S-1-5-21-1272695418-1779185770-105332521-1001\\SOFTWARE\\MICROSOFT\\WINDOWS\\CURRENTVERSION\\UNINSTALL\\Axx",
+        "startup:_C:\\Users\\luigi\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Axx.lnk",
+        "uninstall:_HKCU@S-1-5-21-1272695418-1779185770-105332521-1001\\SOFTWARE\\MICROSOFT\\WINDOWS\\CURRENTVERSION\\UNINSTALL\\Axx"
+      ]
+    },
+    {
+      "detection_id": "{C6C475EA-6490-41DF-9C65-0E721FDDFA84}",
+      "initial_detection_local": "2026-12-18T03:02:56.998-04:00",
+      "last_status_change_local": "2026-12-18T03:03:45.413-04:00",
+      "process_name": "C:\\Program Files\\Intel\\SUR\\QUEENCREEK\\x64\\esrv_svc.exe",
+      "action_success": true,
+      "threat_status_id": 3,
+      "resources": [
+        "file:_C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\Axx.exe"
+      ]
+    },
+    {
+      "detection_id": "{BCCCE679-3CF2-4E19-BF7B-481F590E7B44}",
+      "initial_detection_local": "2026-12-18T00:20:04.279-04:00",
+      "last_status_change_local": "2026-12-18T00:21:21.649-04:00",
+      "process_name": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\src-tauri\\target\\release\\bundle\\nsis\\Axx_0.35.0_x64-setup.exe",
+      "action_success": true,
+      "threat_status_id": 3,
+      "resources": [
+        "file:_C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\Axx.exe"
+      ]
+    },
+    {
+      "detection_id": "{9CF502BC-6615-4649-82F5-C279E51AFBA7}",
+      "initial_detection_local": "2026-12-18T00:19:02.511-04:00",
+      "last_status_change_local": "2026-12-18T00:19:32.124-04:00",
+      "process_name": "C:\\Users\\luigi\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+      "action_success": true,
+      "threat_status_id": 3,
+      "resources": [
+        "file:_C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\Axx.exe"
+      ]
+    },
+    {
+      "detection_id": "{E0870694-FB09-4A07-B860-FE2C81B8B154}",
+      "initial_detection_local": "2026-12-18T00:18:39.677-04:00",
+      "last_status_change_local": "2026-12-18T00:19:32.038-04:00",
+      "process_name": "C:\\Users\\luigi\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+      "action_success": true,
+      "threat_status_id": 3,
+      "resources": [
+        "file:_C:\\Users\\luigi\\AppData\\Local\\Programs\\Axx\\Axx.exe",
+        "file:_C:\\Users\\luigi\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Axx.lnk",
+        "file:_C:\\Users\\luigi\\Desktop\\Axx.lnk",
+        "process:_pid:27932,ProcessStart:134420406160161693",
+        "regkey:_HKCU@S-1-5-21-1272695418-1779185770-105332521-1001\\SOFTWARE\\MICROSOFT\\WINDOWS\\CURRENTVERSION\\UNINSTALL\\Axx",
+        "startup:_C:\\Users\\luigi\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Axx.lnk",
+        "uninstall:_HKCU@S-1-5-21-1272695418-1779185770-105332521-1001\\SOFTWARE\\MICROSOFT\\WINDOWS\\CURRENTVERSION\\UNINSTALL\\Axx"
+      ]
+    }
+  ],
+  "timeline_local_utc_minus_4": [
+    {
+      "time": "2026-12-18T15:16:42",
+      "event": "Build started from clean tree 3ed3cc26"
+    },
+    {
+      "time": "2026-12-18T15:41:25",
+      "event": "Release Axx.exe and NSIS installer written"
+    },
+    {
+      "time": "2026-12-18T15:41:54",
+      "event": "Build completed (analysis_only=false)"
+    },
+    {
+      "time": "2026-12-18T15:45:44",
+      "event": "Installed host launched; PID 26068; backend PID 23212 port 49407"
+    },
+    {
+      "time": "2026-12-18T15:46:02",
+      "event": "native-runtime.json backendReady=true version 0.37.0"
+    },
+    {
+      "time": "2026-12-18T15:46:06",
+      "event": "INSTALLED_RUNTIME_STARTED; installed-files.json PASS; backend hash B5D09979..."
+    },
+    {
+      "time": "2026-12-18T15:47:44",
+      "event": "Last normal backend log write"
+    },
+    {
+      "time": "2026-12-18T16:18:13.032",
+      "event": "Defender detection {92DBCF34-0D77-49F7-87F1-C4085729DA5B}: Axx.exe, shortcuts, pid 26068, uninstall key; quarantine"
+    },
+    {
+      "time": "2026-12-18T16:18:59.591",
+      "event": "Defender detection {D2CD4AB7-039D-4021-9EB2-59C0F1E969DA} from Intel SUR esrv_svc.exe; quarantine"
+    },
+    {
+      "time": "2026-12-18T16:19:04.661",
+      "event": "Defender event 1117 remediation completed"
+    },
+    {
+      "time": "2026-12-18T16:19",
+      "event": "Verification: no Axx/axx-backend process; Axx.exe, shortcuts and uninstall key absent; remaining resources match build hashes"
+    },
+    {
+      "time": "2026-12-18T16:30:55",
+      "event": "Reconstructed installed-equivalent sample written for submission (not executed)"
+    },
+    {
+      "time": "2026-12-18T16:30:56.591",
+      "event": "Defender detection {EE9AE7EE-C52A-4187-9EA2-926519DB977F} on derived sample during read/hash; blocked"
+    }
+  ],
+  "samples": [
+    {
+      "file": "Axx-0.37.0-release.exe",
+      "bytes": 18217472,
+      "sha256": "83c3f29d4ecd774ad622f55863f5939e5df5842f97fee2c392328692a65d4212",
+      "source": "C:\\Users\\luigi\\Desktop\\axx2-freefall-parity\\src-tauri\\target\\release\\Axx.exe",
+      "role": "original release artifact, unsigned"
+    },
+    {
+      "file": "axx-backend-0.37.0.exe",
+      "bytes": 48008068,
+      "sha256": "b5d09979a2c05a32196b7bbdc2d3520ee5779f328fb33b080730b9466bac440d",
+      "source": "dist\\axx-backend\\axx-backend.exe",
+      "role": "original backend onedir entrypoint, unsigned"
+    },
+    {
+      "file": "axx-dictation-asr-0.37.0.exe",
+      "bytes": 3707392,
+      "sha256": "83db972cabe2cd65b80c3e4a799a5c3882afa96c4517a18079741765b930b37c",
+      "source": "workers\\dictation-asr\\target\\release\\axx-dictation-asr.exe",
+      "role": "original dictation worker, unsigned"
+    },
+    {
+      "file": "ai-memory-3.1.1.exe",
+      "bytes": 58050560,
+      "sha256": "c2ba1391a763e3d68e2b1cb10677f428934d1f54ddf066103c6a9dbea372dc11",
+      "source": "C:\\Users\\luigi\\Desktop\\axx2-graphics-evolution\\src-tauri\\resources\\ai-memory.exe",
+      "role": "frozen ai-memory dependency (hash equals build receipt)"
+    },
+    {
+      "file": "Axx-0.37.0-installed-equivalent.exe",
+      "bytes": 18217472,
+      "sha256": "d213f79dd84c13c3b23dc3530d46c0b94c5f7f0ae19edb6a344b7bf1fca56551",
+      "source": "deterministic 3-byte Tauri NSIS marker patch (BUNDLE_TYPE_VAR_UNK -> BUNDLE_TYPE_VAR_NSS) of release Axx.exe, per scripts/verify-installed-files.py",
+      "role": "byte-identical to the installed/detected sample (hash from build/release-current/installed-files.json)",
+      "status": "BLOCKED_BY_DEFENDER_ON_ACCESS at 2026-12-18T16:30:56-04:00; detection EE9AE7EE-C52A-4187-9EA2-926519DB977F; file not restored or accessed further"
+    },
+    {
+      "file": "Axx_0.37.0_x64-setup.exe",
+      "bytes": 577648366,
+      "sha256": "93959b13cbb177b879ac6cf87fd8ec46b0f7e0e79ac95b3ce1721f6ec90d9af7",
+      "source": "C:\\Users\\luigi\\Desktop\\axx2-freefall-parity\\src-tauri\\target\\release\\bundle\\nsis\\Axx_0.37.0_x64-setup.exe",
+      "role": "original installer kept in build output (not duplicated into submission folder)"
+    }
+  ],
+  "provenance_receipts_sha256": {
+    "build/release-current/build-result.json": {
+      "sha256": "5c0a9e2cac714dd5f8c17c7e31aa8e0322e046fba3ab36468a899c5a6d934dfa",
+      "bytes": 1171690
+    },
+    "build/release-current/installed-runtime.json": {
+      "sha256": "ad54422c8de277a01fc794e55f0998bd3fe769f5bc322eaa180672848b414830",
+      "bytes": 3568
+    },
+    "build/release-current/installed-files.json": {
+      "sha256": "f03c1916d2babe2c05ad81e354fe6dbb3c0c4c7c87406122c32af0bcb9d9b965",
+      "bytes": 1169
+    },
+    "build/release-current/backend-bundle.json": {
+      "sha256": "a0a3f54d20488e8af23e7f9685e3a8589bfeec6c2dc8511bd6fa45345a37c2f0",
+      "bytes": 504309
+    },
+    "build/release-current/packaged-mobile-qr.json": {
+      "sha256": "297e0e8824fe3a0be5965acaaf7c575316e072794472a87da1bf07fa0537a876",
+      "bytes": 142
+    },
+    "build/release-current/security-preflight.json": {
+      "sha256": "0397964ddabb792adfcd08a059ca69598f3642813d35cc02e259ae067d4d4d46",
+      "bytes": 513
+    },
+    "resources/dependency-manifest.json": {
+      "sha256": "569ae507d260e00864ac4794aad2fd927e66a76d941c36211ac889496c1b3540",
+      "bytes": 418
+    },
+    "docs/nexus-audit/GENESIS_SOURCE_SBOM.cdx.json": {
+      "sha256": "e1ee11785c820407228a6e009b9f449ec4fbd27a643c8e187617e9f2577cf3db",
+      "bytes": 176473
+    },
+    "src-tauri/tauri.conf.json": {
+      "sha256": "4c55260d7d689f9448ab44c32ac450378208be1a492162c03a7c122da486f681",
+      "bytes": 1933
+    },
+    "src-tauri/Cargo.toml": {
+      "sha256": "553179c5a7d8b6bdb089f74244bff825a5e7b31cbb662e36dd3611ada053c2c8",
+      "bytes": 1793
+    },
+    "src-tauri/Cargo.lock": {
+      "sha256": "789187bf528194fadae406ae9d9a282bacf0bb5ffe560068d24a349bef32e3d3",
+      "bytes": 116213
+    },
+    "package.json": {
+      "sha256": "43c6a8aa40461afc9ea75466994a2bfcd7c6dd79579e225616829306746ae9f7",
+      "bytes": 1034
+    },
+    "package-lock.json": {
+      "sha256": "b47eaf6b7cc43b86bdeea4b78621f1d4b07c7992b87552745ef63cac583036bd",
+      "bytes": 24490
+    },
+    "axx-backend.spec": {
+      "sha256": "24c62ac9781f73271883c8e4a3374ae3cc3f1183d3a97c2b731b7c4edbbe0a09",
+      "bytes": 6374
+    },
+    "scripts/build-windows.ps1": {
+      "sha256": "d356876b186c973c4bc199c15155f35dac481a1c32968009375493ffac3a9a2b",
+      "bytes": 18783
+    },
+    "scripts/install-verified-windows.ps1": {
+      "sha256": "b9fc5d7517811234699c89ce1ae8fb5be41d4930fbc1631b6c18366f0c37dab6",
+      "bytes": 9067
+    },
+    "scripts/verify-installed-files.py": {
+      "sha256": "f478d9f6c5966c575b13b5404632ce4489218b2684d1fdf5f03d30eefd53a721",
+      "bytes": 5763
+    }
+  },
+  "post_launch_audit": {
+    "modified_files_window": "23 files under %LOCALAPPDATA%\\Axx only (SQLite state/WAL, logs, DPAPI endpoint files, freellmapi.json, native-window.json, ai-memory data/logs)",
+    "new_executables_in_data_dir": 0,
+    "installer_persistence": "Start Menu and Desktop shortcuts + HKCU uninstall key; listed and removed in Defender detection 16:18:13",
+    "axx_service_or_run_key": "none found",
+    "preexisting_scheduled_tasks": [
+      {
+        "name": "AXX-Build-02318",
+        "state": "Ready",
+        "target_date": "2026-12-02",
+        "created_by_axx_0_37_0": false
+      },
+      {
+        "name": "AXX-Engineering-Supervisor",
+        "state": "Disabled",
+        "target_date": "2026-12-01",
+        "created_by_axx_0_37_0": false
+      },
+      {
+        "name": "AXX-OMNIS-Stage-DE",
+        "state": "Ready",
+        "target_date": "2026-12-02",
+        "created_by_axx_0_37_0": false
+      }
+    ],
+    "preexisting_orphan_ai_memory_processes": 9,
+    "quarantine_restored": false,
+    "defender_disabled": false,
+    "exclusions_created": false
+  },
+  "owner_actions_required": [
+    "Submit this evidence package to Microsoft Security Intelligence for verdict",
+    "Do not reinstall or run the blocked candidate until verdict/signing is resolved",
+    "No public 0.37.0 release until integrated safe accepted candidate exists"
+  ]
+}
