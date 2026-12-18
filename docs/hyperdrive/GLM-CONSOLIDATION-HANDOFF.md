@@ -130,3 +130,21 @@ Archivos y correcciones de `codex/presence-independent-audit` que deben prevalec
   `test_freefall_live`, `test_live_parity_*`, `test_presence_independent_*`, las dos
   UI fuente y `validate_companion.py`; conservar `PRESENCE-ACCEPTANCE.csv` y
   `mobile/design-baseline.json` intactos.
+
+## Actualizaci?n 2026-12-18 ? rescate AXX LIVE / Gemini real
+
+Ver `docs/hyperdrive/RESCUE-2026-12-18.md` para el diagn?stico completo. Resumen
+para integraci?n: los cambios de rescate tocan `backend/live/native_live.py`,
+`protocol.py`, `service.py`, `one_touch.py`, `http_api.py`,
+`backend/speech/offline_asr.py`, `backend/inference/provider_settings.py`,
+`backend/server.py`, `1.AXX/scripts/live/{freefall-live,one-touch-live}.js` y
+tests nuevos (`test_live_rescue.py`, `scripts/verify_gemini_live_real.py`). La
+entrada real `gemini` de `%LOCALAPPDATA%\Axx\providers.json` qued? migrada a
+`native_only` con backup `.pre-native-normalize.bak`; no se toc? el perfil
+`AXX LIVE ? PERSONAL` ni se fabric? consentimiento. Evidencia real:
+`build/gemini-live-real/gemini-live-real.json`, `build/gemini-tool-probe.json`,
+`build/hybrid-real-probe-3.log`, `build/ollama-cloud-real-check-2.json`. El
+worktree `presence-independent-audit` de GLM no fue modificado. Antes de
+integrar: re-ejecutar la suite focalizada, las UI fuente y
+`validate_companion.py` en el ?rbol fusionado; no reemplazar
+`PRESENCE-ACCEPTANCE.csv` ni `mobile/design-baseline.json`.

@@ -239,3 +239,14 @@ to commits.
   compraron créditos. Commits: `73e4d4be`, `d368fe18`, `d63ac513`, `e725f6f9`,
   `290b13fb` + documentación. Detalle de integración en
   `GLM-CONSOLIDATION-HANDOFF.md`.
+
+## Actualizaci?n 2026-12-18 ? rescate AXX LIVE (evidencia real)
+
+Ver `RESCUE-2026-12-18.md`. Evidencia real nueva: Gemini Live `gemini-live-1`
+PASS con Vault del propietario y audio sint?tico (`build/gemini-live-real/`),
+herramienta inerte `axx_ground` PASS (`build/gemini-tool-probe.json`), Ollama
+Cloud real `deepseek-v4.1-flash:1214` PASS (`build/ollama-cloud-real-check-2.json`),
+Hybrid local Piper?Whisper?REFLEX PASS (`build/hybrid-real-probe-3.log`),
+migraci?n de `providers.json` real a `native_only` con backup. L?mites vigentes:
+sin reproducci?n f?sica/altavoz ni barge-in humano, sin GDP/facturaci?n
+verificable, sin Laya instalada, `PERSONAL` sin aceptar, release p?blica 0.30.0.

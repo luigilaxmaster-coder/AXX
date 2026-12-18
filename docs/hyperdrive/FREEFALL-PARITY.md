@@ -265,3 +265,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Actualizaci?n 2026-12-18 ? rescate de producci?n
+
+Ver `RESCUE-2026-12-18.md` para diagn?stico y evidencia real. A esta iteraci?n se
+a?aden: transporte WebSocket as?ncrono no bloqueante con colas acotadas y errores
+sanitizados por HTTP/fase; `send_text` con array de contenido; audio pre-roll
+acotado; admisi?n con autorizaci?n de uso del propietario; VAD 0.008 y REFLEX
+natural dominicano; normalizaci?n ASR acotada; cat?logo Ollama real descubierto
+en segundo plano y selecci?n de modelos verificados; migraci?n de la entrada
+Gemini Live fuera del router de chat; UI ONE TOUCH con verificaci?n real de
+credencial y mensajes de error espec?ficos.

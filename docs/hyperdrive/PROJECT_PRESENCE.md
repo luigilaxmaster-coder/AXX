@@ -224,3 +224,14 @@ Continuidad operativa de la candidata `0.36.0` **PROJECT PRESENCE** sobre la bas
   estados instalados/físicos de PRESENCE no se elevan por estas pruebas de fuente.
 - **Commits:** `73e4d4be`, `d368fe18`, `d63ac513`, `e725f6f9`, `290b13fb` y el commit
   de documentación. Handoff de integración con GLM en `GLM-CONSOLIDATION-HANDOFF.md`.
+
+## Actualizaci?n 2026-12-18 ? rescate AXX LIVE (evidencia real)
+
+Ver `RESCUE-2026-12-18.md`. Se verific? Gemini Live real con la credencial Vault
+del propietario (`gemini-live-1`, audio sint?tico Piper 16 kHz, salida PCM 24 kHz,
+WAV v?lido, herramienta inerte `axx_ground` y clave inv?lida sanitizada), Ollama
+Cloud real (`deepseek-v4.1-flash:1214`, HTTP 200, 815 ms) y Hybrid local real
+(Piper?Whisper?REFLEX?ejecutor inerte). `providers.json` real fue migrado para
+sacar `gemini-live-1` del router de chat. Siguen pendientes: voz humana f?sica,
+AEC/double-talk/barge-in, Companion f?sico, FF30, GDP/facturaci?n verificable,
+Laya instalada y aceptaci?n expl?cita de `AXX LIVE ? PERSONAL`.

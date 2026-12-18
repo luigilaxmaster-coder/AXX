@@ -247,3 +247,17 @@ Al integrar con GLM: conservar sus archivos/estados activos, no reemplazar la ma
 `PRESENCE-ACCEPTANCE.csv`, regenerar `validate_companion.py` tras el merge y no
 instalar/publicar hasta resolver Defender/firma/Authenticode y la aceptación del
 propietario.
+
+## Actualizaci?n 2026-12-18 ? rescate con Gemini real
+
+Ver `RESCUE-2026-12-18.md`. La credencial Gemini del propietario result? v?lida
+(HTTP 200, 75 modelos) y `gemini-live-1` respondi? en sesi?n Live real con audio
+sint?tico Piper y herramienta inerte. Las afirmaciones previas de este documento
+sobre "sin credencial Gemini real" quedan superadas por esa evidencia. El fallo
+era de transporte/configuraci?n AXX (entrada `gemini` contaminando el router de
+chat, `input.content` incorrecto, esperas bloqueantes, errores descartados,
+audio pre-`interaction.created` perdido, admisi?n/consentimiento incompletos).
+`providers.json` real ya fue migrado a `native_only` con backup; el perfil real
+sigue sin consentimiento fabricado y Hybrid/REFLEX es la ruta operativa.
+Evidencia: `build/gemini-live-real/gemini-live-real.json`,
+`build/gemini-tool-probe.json`, `build/gemini-badkey-transport-2.log`.

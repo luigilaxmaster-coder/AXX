@@ -187,3 +187,16 @@ Al integrar con GLM: no sobrescribir sus archivos de `presence-independent-audit
 (lista en `GLM-CONSOLIDATION-HANDOFF.md`), conservar estados reabiertos de
 `PRESENCE-ACCEPTANCE.csv`, regenerar `validate_companion.py` y no instalar/publicar
 hasta resolver Defender/firma/Authenticode y la aceptación del propietario.
+
+## Actualizaci?n 2026-12-18 ? rescate ONE TOUCH
+
+Ver `RESCUE-2026-12-18.md`. Cambios: casilla `wiz-native-usage` para autorizar
+uso Native con topes locales; `connect_gemini_vault` verifica el cat?logo real
+antes de guardar (una clave inv?lida no sobrescribe la existente) y puede
+verificar una credencial ya guardada en Vault sin volver a pegarla; el paso 3
+marca onboarding completado mediante `setup_completed()` sin activar `AXX LIVE
+? PERSONAL`; la sincronizaci?n de consentimiento desde `native_live.privacy`
+evita sobrescrituras; LIVE no exige chat previo y muestra errores nativos
+detallados en espa?ol. La entrada `gemini` real de `providers.json` qued?
+migrada a `native_only` (backup `.pre-native-normalize.bak`). El propietario
+conserva la decisi?n de consentir y autorizar; no se fabric? consentimiento.
