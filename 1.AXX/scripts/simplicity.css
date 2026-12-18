@@ -79,7 +79,7 @@
   min-height: 28px; padding: 4px 10px; gap: 5px; font-size: 11px; line-height: 1.15;
   max-width: 100%; overflow: hidden; text-overflow: ellipsis;
   border-color: color-mix(in srgb, var(--accent, #8fd3ff) 26%, var(--line, rgba(255,255,255,.10)));
-  background: color-mix(in srgb, var(--accent, #8fd3ff) 7%, rgba(13, 21, 36, .55));
+  background: color-mix(in srgb, var(--accent, #8fd3ff) 9%, var(--surface-raised, rgba(13, 21, 36, .55)));
   color: var(--ink, #dfe9f6);
 }
 .chat-context-strip .sp-hub-shortcut svg { width: 13px; height: 13px; }

@@ -17105,7 +17105,7 @@ var Axx;
             const voiceModelStatus = document.createElement('small');
             voiceModelStatus.className = 'micro-copy';
             voiceModelStatus.setAttribute('role', 'status');
-            voiceModelStatus.style.setProperty('color', '#b5cada', 'important');
+            voiceModelStatus.style.setProperty('color', 'var(--secondary, #b5cada)', 'important');
             voiceCard.insertBefore(voiceModelStatus, voiceModelLabel.nextSibling);
             Axx.refreshVoiceModelOptions = () => {
                 const prefs = this.companion.data.prefs;
