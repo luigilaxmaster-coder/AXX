@@ -179,6 +179,8 @@ def source_inventory(root: Path) -> set[Path]:
 def validate_receipts(root: Path, build_path: Path, installed_path: Path) -> Path:
     current = check(root)
     build, installed = read_json(build_path), read_json(installed_path)
+    if build.get("analysis_only") is True:
+        raise ValueError("Analysis-only build receipt: the candidate was never executed or verified")
     if (build.get("source_tree_clean") is not True
             or not re.fullmatch(r"[0-9a-f]{40}", str(build.get("source_commit", "")))
             or installed.get("source_tree_clean") is not True

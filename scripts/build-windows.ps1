@@ -1,4 +1,8 @@
 param([string]$PythonExecutable = 'python', [switch]$SkipBackend, [switch]$BackendOnly,
+      # Security-analysis build: package every artifact without ever starting the
+      # candidate backend. The receipt is marked analysis_only; installation and
+      # publication reject it, because its packaged checks were not run.
+      [switch]$AnalysisBuild,
       [string]$CargoTargetDirectory = '', [string]$WorkerTargetDirectory = '',
       [string]$EvidenceDirectory = 'evidence\resident-20261019')
 $ErrorActionPreference = 'Stop'
@@ -96,12 +100,19 @@ try {
         @{inputs=$backendInputs; sha256=(Get-FileHash -LiteralPath $backendExecutable -Algorithm SHA256).Hash; bundle=$backendBundle} | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $backendReceiptPath -Encoding UTF8
     }
     $backendBundle = Get-Content -LiteralPath $bundleManifestPath -Raw | ConvertFrom-Json
+    if ($AnalysisBuild) {
+        # Operator choice for an unresolved antivirus incident: never run the
+        # packaged backend. These two checks stay unexecuted and the receipt says so.
+        $steps += @{command='NOT RUN (analysis build): axx-backend.exe --verify-mobile-qr'; exit_code=0; skipped=$true}
+        $steps += @{command='NOT RUN (analysis build): axx-backend.exe --configure-native-gateway --help'; exit_code=0; skipped=$true}
+    } else {
     & $backendExecutable --verify-mobile-qr *> (Join-Path $evidencePath 'packaged-mobile-qr.json')
     $steps += @{command='axx-backend.exe --verify-mobile-qr'; exit_code=$LASTEXITCODE}
     if ($LASTEXITCODE -ne 0) { throw 'Packaged QR rendering failed; see packaged-mobile-qr.json' }
     & $backendExecutable --configure-native-gateway --help *> (Join-Path $evidencePath 'packaged-native-gateway-help.txt')
     $steps += @{command='axx-backend.exe --configure-native-gateway --help'; exit_code=$LASTEXITCODE}
     if ($LASTEXITCODE -ne 0) { throw 'Packaged gateway configuration command failed' }
+    }
     & $PythonExecutable $bundleHelper verify $backendRoot $bundleManifestPath
     if ($LASTEXITCODE -ne 0) { throw 'Backend bundle changed during packaged checks' }
     $resourceRoot = [IO.Path]::GetFullPath((Join-Path $projectRoot 'src-tauri\resources'))
@@ -175,7 +186,7 @@ try {
     $finalSourceStatus = git status --porcelain --untracked-files=normal
     if ($LASTEXITCODE) { throw 'Cannot verify final build source status' }
     if ($finalSourceStatus) { throw 'Build source became dirty during packaging' }
-    @{source_commit=$sourceCommit; source_tree_clean=$sourceTreeClean; started=$started.ToString('o'); completed=[DateTimeOffset]::Now.ToString('o'); steps=$steps; artifacts=$artifacts; backend_bundle=$backendBundle; source_hashes=$before} | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $evidencePath 'build-result.json') -Encoding UTF8
+    @{source_commit=$sourceCommit; source_tree_clean=$sourceTreeClean; analysis_only=[bool]$AnalysisBuild; started=$started.ToString('o'); completed=[DateTimeOffset]::Now.ToString('o'); steps=$steps; artifacts=$artifacts; backend_bundle=$backendBundle; source_hashes=$before} | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $evidencePath 'build-result.json') -Encoding UTF8
     $artifacts | ConvertTo-Json -Depth 4
 } finally {
     Exit-AxxCoordination -Lock $coordination

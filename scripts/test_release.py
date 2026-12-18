@@ -106,6 +106,16 @@ class ReleaseTests(unittest.TestCase):
         release.write_json(i.with_name('installed-files.json'), proof)
         return installer, b, i
 
+    def test_analysis_only_receipt_cannot_be_installed_or_published(self):
+        installer, b, i = self.onedir_receipt()
+        receipt = release.read_json(b)
+        receipt['analysis_only'] = True
+        receipt['steps'].append({'command': 'NOT RUN (analysis build)', 'exit_code': 0, 'skipped': True})
+        release.write_json(b, receipt)
+        with self.assertRaisesRegex(ValueError, 'Analysis-only'):
+            release.validate_receipts(self.root, b, i)
+        self.assertEqual(release.read_json(b)['analysis_only'], True)
+
     def test_onedir_delivery_requires_complete_matching_proof(self):
         installer, b, i = self.onedir_receipt()
         self.assertEqual(release.validate_receipts(self.root, b, i), installer)

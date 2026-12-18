@@ -11,6 +11,7 @@ try {
     $evidencePath = Join-Path $canonicalRoot $EvidenceDirectory
     New-Item -ItemType Directory -Path $evidencePath -Force | Out-Null
     $build = Get-Content -LiteralPath $BuildResult -Raw | ConvertFrom-Json
+    if ($build.analysis_only) { throw 'Analysis-only build receipt: the candidate was never executed or verified; rebuild without -AnalysisBuild before installing' }
     $installer = Get-Item -LiteralPath $build.artifacts[0].path
     if ((Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash -ne $build.artifacts[0].sha256) {
         throw 'Installer changed since its successful build'
