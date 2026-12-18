@@ -1619,5 +1619,4 @@ body.native.axx-resident.axx-notch-docked #stage {
    colors onto light surfaces (1.5-1.6:1). Keep the same tokens/tint, raise contrast. */
 body.native.axx-resident[data-ui-theme="light"] #panel .panel-description{color:var(--secondary)!important}
 body.native.axx-resident[data-ui-theme="light"] #panel :is(.micro-copy,.privacy-line,.scope-note){color:var(--secondary)!important}
-body.native.axx-resident[data-ui-theme="light"] #panel [data-axx-overrides~="color"]{color:color-mix(in srgb,var(--axx-personal-color,var(--accent)) 22%,var(--ink))!important}
 }

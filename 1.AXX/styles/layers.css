@@ -367,3 +367,10 @@
     #panel #view-appearance .hero-actions > button { min-width: 0 !important; white-space: normal !important; }
   }
 }
+
+/* 0.36.0 light-theme accessibility: personal-color container/leaf overrides
+   keep their tint but mix with theme ink so text stays readable on light surfaces. */
+@layer axx.overrides {
+  body.native.axx-resident[data-ui-theme="light"] #panel [data-axx-overrides~="color"] { color: color-mix(in srgb, var(--axx-personal-color, var(--accent)) 22%, var(--ink)) !important; }
+  body.native.axx-resident[data-ui-theme="light"] #panel [data-axx-overrides~="color"] :where(h1,h2,h3,h4,p,span,strong,small,label,summary,output,button,a,legend,li,b,[role=tab]):not(#no) { color: color-mix(in srgb, var(--axx-personal-color, var(--accent)) 22%, var(--ink)) !important; }
+}
