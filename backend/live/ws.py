@@ -55,10 +55,18 @@ def _read_exact(rfile, count: int) -> bytes:
     return bytes(data)
 
 
-def _read_message(rfile) -> tuple[int, bytes]:
-    fragments: list[bytes] = []
-    first_opcode: int | None = None
-    total = 0
+def _read_message(rfile, state: dict[str, Any] | None = None) -> tuple[int, bytes]:
+    """Read one frame, returning control frames immediately (RFC 6455 5.4).
+
+    A control frame may arrive between the fragments of a data message, so the
+    caller passes ``state`` to keep fragments, the first opcode and the size
+    accounting across calls. A fresh state bounds every new message again.
+    """
+    if state is None:
+        state = {}
+    fragments: list[bytes] = state.setdefault('fragments', [])
+    first_opcode: int | None = state.setdefault('first_opcode', None)
+    total: int = state.setdefault('total', 0)
     while True:
         head = _read_exact(rfile, 2)
         b0, b1 = head[0], head[1]
@@ -72,6 +80,8 @@ def _read_message(rfile) -> tuple[int, bytes]:
             length = struct.unpack('!Q', _read_exact(rfile, 8))[0]
         if length > MAX_FRAGMENTED or total + length > MAX_FRAGMENTED:
             raise ValueError('websocket_message_too_large')
+        total += length
+        state['total'] = total
         if not masked:
             raise ValueError('client_frames_must_be_masked')
         mask = _read_exact(rfile, 4)
@@ -83,14 +93,13 @@ def _read_message(rfile) -> tuple[int, bytes]:
         if opcode in (0x1, 0x2):
             if first_opcode is not None:
                 raise ValueError('unexpected_data_frame')
-            first_opcode = opcode
+            first_opcode = state['first_opcode'] = opcode
         elif opcode == 0x0:
             if first_opcode is None:
                 raise ValueError('unexpected_continuation')
         else:
             raise ValueError('unsupported_websocket_opcode')
         fragments.append(bytes(payload))
-        total += length
         if fin:
             return first_opcode, b''.join(fragments)
 
@@ -215,9 +224,10 @@ def serve_websocket(handler: Any, live: Any, session_id: str) -> None:
             send_close(struct.pack('!H', 1008))
             return
         threading.Thread(target=dispatch_controls, name='axx-live-controls', daemon=True).start()
+        framing: dict[str, Any] = {}
         while not closed.is_set():
             try:
-                opcode, payload = _read_message(handler.rfile)
+                opcode, payload = _read_message(handler.rfile, framing)
             except WSClosed:
                 break
             except (ValueError, OSError, struct.error) as exc:
@@ -226,6 +236,9 @@ def serve_websocket(handler: Any, live: Any, session_id: str) -> None:
                 except Exception:
                     pass
                 break
+            if opcode not in (0x8, 0x9, 0xA):
+                # A completed data message starts a new bounded sequence.
+                framing = {}
             if opcode == 0x8:  # close
                 try:
                     send_close(payload[:2])
