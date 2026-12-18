@@ -58,6 +58,7 @@
   };
   const host = el('section', {className: 'axx-acts-studio', hidden: true});
   const status = el('p', {className: 'axx-acts-status', role: 'status', ariaLive: 'polite'});
+  const retryLoad = el('button', {type: 'button', hidden: true, textContent: 'Reintentar carga', onclick: () => void load().catch(() => {})});
   const govStatus = el('small', {className: 'axx-acts-gov-status'});
   const library = el('div', {className: 'axx-acts-library', role: 'list', ariaLabel: 'Biblioteca de Acts'});
   const teamsBox = el('section', {className: 'axx-acts-subbox', hidden: true});
@@ -71,15 +72,23 @@
     ...[['library', 'Biblioteca de Acts'], ['teams', 'Equipos (Teams)'], ['routines', 'Rutinas']].map(([id, label]) => {
       const b = el('button', {type: 'button', role: 'tab', textContent: label, onclick: () => { state.subview = id; renderSubview(); }});
       b.dataset.sub = id; return b; }));
+  subTabsRow.addEventListener('keydown', event => {
+    const tabs = [...subTabsRow.children], index = tabs.indexOf(document.activeElement);
+    if (index < 0 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+      : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    tabs[next].click(); tabs[next].focus();
+  });
   const createButton = el('button', {type: 'button', textContent: 'Crear Act', className: 'primary', onclick: () => edit(null)});
   const importButton = el('button', {type: 'button', textContent: 'Importar perfil', onclick: () => importInput.click()});
   const quickRow = el('div', {className: 'quick-row'}, createButton, importButton, flagButton);
   host.append(
     el('header', {className: 'axx-acts-head'},
       el('div', {}, el('h3', {textContent: 'Acts Studio'}),
-        el('p', {className: 'axx-acts-sub', textContent: 'Agentes persistentes: cada Act tiene su modelo, personalidad, forma, voz, memoria y permisos propios.'})),
+        el('p', {className: 'axx-acts-sub', textContent: 'Modelo, personalidad, forma, voz, memoria y permisos de cada Act.'})),
       govStatus),
-    status, el('div', {className: 'axx-acts-toolbar'}, quickRow, subTabsRow), library, teamsBox, routinesBox, editor, preview, importInput);
+    status, retryLoad, el('div', {className: 'axx-acts-toolbar'}, quickRow, subTabsRow), library, teamsBox, routinesBox, editor, preview, importInput);
   document.getElementById('view-agent').append(entry, host);
   document.head.append(el('link', {rel: 'stylesheet', href: 'scripts/agents/acts-studio.css'}));
   const seenCards = new Set();
@@ -99,7 +108,10 @@
     library.hidden = state.subview !== 'library';
     teamsBox.hidden = state.subview !== 'teams';
     routinesBox.hidden = state.subview !== 'routines';
-    for (const b of subTabsRow.children) b.setAttribute('aria-selected', String(b.dataset.sub === state.subview));
+    for (const b of subTabsRow.children) {
+      const active = b.dataset.sub === state.subview;
+      b.setAttribute('aria-selected', String(active)); b.tabIndex = active ? 0 : -1;
+    }
     if (state.subview === 'teams') renderTeams();
     if (state.subview === 'routines') renderRoutines();
   }
@@ -156,6 +168,15 @@
   }
 
   async function load() {
+    host.setAttribute('aria-busy', 'true');
+    retryLoad.hidden = true;
+    status.textContent = 'Cargando Acts…';
+    try { await loadData(); if (status.textContent === 'Cargando Acts…') status.textContent = ''; }
+    catch (error) { say('No se pudo cargar Acts. ' + (error?.message || String(error))); retryLoad.hidden = false; throw error; }
+    finally { host.setAttribute('aria-busy', 'false'); }
+  }
+
+  async function loadData() {
     const [profiles, providers, flags, teams, routines, voicesData, gov] = await Promise.all([
       api('GET', 'profiles?include_disabled=true'),
       Axx.backendRequest('GET', '/axx-api/providers').catch(() => ({providers: []})),
@@ -170,9 +191,13 @@
     state.routines = routines.routines || [];
     state.voices = (voicesData.voices || []).filter(v => v.enabled !== false && v.name);
     state.governor = gov;
+    govStatus.textContent = '';
     if (gov?.telemetry) {
       const t = gov.telemetry;
-      govStatus.textContent = `Recursos (${gov.profile}): CPU ${Math.round(t.cpu_percent || 0)}% · RAM ${Math.round(t.ram_percent || 0)}% · FPS ${Math.round(t.avatar_fps || 60)}`;
+      const metrics = [['CPU', t.cpu_percent, '%'], ['RAM', t.ram_percent, '%'], ['FPS', t.avatar_fps, '']]
+        .filter(([, value]) => typeof value === 'number' && Number.isFinite(value))
+        .map(([label, value, unit]) => `${label} ${Math.round(value)}${unit}`);
+      govStatus.textContent = metrics.length ? `Recursos: ${metrics.join(' · ')}` : '';
     }
     // New capabilities start off; only the owner's explicit click enables them.
     const flag = (flags.flags || []).find(f => f.flag_id === 'agent_profiles_v1');

@@ -177,19 +177,29 @@
     return A.actAvatar.paint(image, p.appearance, 64);
   }
   function render(container, portalItems) {
+    const active = document.activeElement;
+    const focusLabel = container.contains(active) ? active.getAttribute('aria-label') : null;
+    const selectionStart = focusLabel ? active.selectionStart : null;
+    const selectionEnd = focusLabel ? active.selectionEnd : null;
     container.querySelector(':scope > .axx-space-portal')?.remove();
     host = container; items = portalItems || [];
     const section = el('section', '', 'notch-surface-block axx-space-portal');
+    section.setAttribute('aria-busy', String(busy));
     const toggle = button(expanded ? 'Cerrar Spaces' : 'Spaces · Galería', () => {
       expanded = !expanded; redraw();
       if (expanded && !spaces) void perform(load);
     });
     toggle.setAttribute('aria-expanded', String(expanded)); section.append(toggle);
+    if (expanded && !spaces) {
+      const loading = el('p', busy ? 'Cargando tus Spaces…' : 'No se pudieron cargar los Spaces.', 'notch-muted');
+      loading.setAttribute('role', 'status'); section.append(loading);
+      if (!busy) section.append(button('Reintentar', () => void perform(load)));
+    }
     if (expanded && spaces) {
       const select = el('select', '', 'notch-field');
       select.setAttribute('aria-label', 'Espacio y especialista');
       for (const s of spaces) {
-        const opt = el('option', s.display_name + ' · ' + s.lifecycle_state);
+        const opt = el('option', s.display_name + ' · ' + (STATE_LABELS[s.lifecycle_state] || s.lifecycle_state));
         opt.value = s.space_id; opt.selected = s.space_id === selected; select.append(opt);
       }
       select.addEventListener('change', () => {
@@ -227,6 +237,7 @@
       gallery.setAttribute('role', 'list'); gallery.setAttribute('aria-label', 'Galería de Spaces');
       for (const s of visible) {
         const card = el('button', '', 'axx-space-card'); card.type = 'button'; card.dataset.selected = String(s.space_id === selected);
+        card.setAttribute('aria-pressed', String(s.space_id === selected));
         card.dataset.spaceId = s.space_id; card.dataset.type = s.space_type || 'LIGHT';
         const cardFace = portrait(s.owner_act_id); if (cardFace) card.append(cardFace); else card.append(el('span', String(s.owner_act_id || 'A').slice(0, 1), 'axx-space-initial'));
         const activityStamp = s.last_activity ? new Date(s.last_activity).toLocaleDateString() : 'sin actividad';
@@ -243,7 +254,7 @@
         });
         gallery.append(card);
       }
-      if (!visible.length) gallery.append(el('p', 'Espacios sin coincidencias para el filtro actual.', 'notch-muted'));
+      if (!visible.length) gallery.append(el('p', spaces.length ? 'No hay Spaces con estos filtros. Cambia la búsqueda o elige todos los tipos y estados.' : 'Todavía no hay Spaces. Crea un espacio para organizar el trabajo de tus Acts.', 'notch-muted axx-space-empty'));
       section.append(gallery);
       const input = el('textarea', '', 'notch-field');
       input.placeholder = 'Describe el objetivo para el especialista';
@@ -681,11 +692,13 @@
     }
     if (message) { const status = el('div', message, 'notch-muted'); status.setAttribute('role', 'status'); section.append(status); }
     container.append(section);
-    if (expanded && gallerySearch && document.activeElement === document.body) {
-      queueMicrotask(() => {
-        const input = container.querySelector('input[aria-label="Buscar Spaces"]');
-        if (input) { input.focus(); try { input.setSelectionRange(input.value.length, input.value.length); } catch (_) {} }
-      });
+    if (focusLabel) {
+      const replacement = [...section.querySelectorAll('[aria-label]')]
+        .find(node => node.tagName === active.tagName && node.getAttribute('aria-label') === focusLabel);
+      replacement?.focus({preventScroll: true});
+      if (selectionStart !== null && typeof replacement?.setSelectionRange === 'function') {
+        try { replacement.setSelectionRange(selectionStart, selectionEnd); } catch (_) { /* Some input types do not expose a text range. */ }
+      }
     }
   }
   // Adaptive viewer polling: only the selected visible desktop, honoring the chosen cadence.
