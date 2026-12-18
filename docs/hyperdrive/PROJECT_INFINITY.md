@@ -84,9 +84,15 @@ HYPERDRIVE/OMEGA/Spaces execution state.
 - Feature: block manifests (4 MiB blocks, SHA-256 per block + whole file), bounded limits 4096 entries / 512 MiB file / 512 MiB project, disk-space admission with 256 MiB reserve, resumable verified copy, legacy manifest compatibility; 35 Spaces/transfer tests PASS.
 - Published on GitHub as prerelease `v0.30.0` (`https://github.com/luigilaxmaster-coder/AXX/releases/tag/v0.30.0`); asset digest verified `sha256:ceb4032dc4b6583c8cf281b71e296e3db84308d5150fd1d6c1d8ffd6ee093a50`; `release.json` and README point to 0.30.0.
 
+## 0.35.0 — PROJECT PRESENCE (candidata local)
+
+- Continuidad completa en `docs/hyperdrive/PROJECT_PRESENCE.md` (no se duplica aquí): AXX LIVE full-duplex híbrido, autorización P0–P6 con perfiles del propietario, `AXX LIVE — PERSONAL` (P6 · I2) sembrado `SAVED` para aceptación explícita de Luigi, matriz honesta en `docs/hyperdrive/PRESENCE-ACCEPTANCE.csv` y nota de release `docs/releases/0.35.0.md`.
+- Build 2 desde `6fdb3154` (árbol limpio), instalación y aceptación instalada aislada 26/26 PASS; Companion PASS. Sin publicación pública (release pública en `0.30.0`); voz física, Android y Native Live opcional permanecen BLOCKED.
+
 ## References
 
 - Checkpoint: `docs/hyperdrive/CHECKPOINT.md`
+- PROJECT PRESENCE: `docs/hyperdrive/PROJECT_PRESENCE.md`
 - OMNIS continuity: `docs/omnis/PROJECT-INFINITY.md`
 - Releasing procedure: `docs/RELEASING.md`
 - Compatibility protocol: `docs/mobile/COMPATIBILITY-PROTOCOL.md`

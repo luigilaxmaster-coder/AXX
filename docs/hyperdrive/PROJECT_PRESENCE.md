@@ -9,7 +9,7 @@ Continuidad operativa de la candidata `0.35.0` **PROJECT PRESENCE** sobre la bas
 - **Rama:** `codex/axx-luna-convergence`
 - **HEAD base:** `80caf40d43808b90feb9ed32a256a33e8ea7d89d` (0.34.0 documentada y empujada)
 - **Versión de escritorio:** `0.35.0` (sincronizada con `python scripts/release.py sync --version 0.35.0`; `release.py check` PASS)
-- **App instalada actual:** `0.34.0` hasta ejecutar build + `install-verified-windows.ps1` de esta candidata
+- **App instalada actual:** `0.35.0` (build 2, commit `6fdb3154`; instalada y verificada; ver “Cierre de la pasada”)
 - **Especificación vinculante:** `C:/Users/luigi/Documents/1213/00_START_CODEX.md` … `09_REFERENCIAS.md`, `requirements.json` (89 requisitos), `acceptance_matrix.csv`, `live_profile.target.json`, `policy_profiles.target.json`.
 - **Trazabilidad local:** `docs/hyperdrive/PRESENCE-ACCEPTANCE.csv` (R01–R89), `docs/hyperdrive/PRESENCE-REFERENCES.md` (referencias/licencias). Este archivo es el checkpoint de ejecución.
 
@@ -40,7 +40,7 @@ Continuidad operativa de la candidata `0.35.0` **PROJECT PRESENCE** sobre la bas
 
 ## Pruebas ejecutadas sobre la fuente actual
 
-- `python -X utf8 -m unittest backend.tests.test_project_simplicity backend.tests.test_presence_authorization backend.tests.test_presence_chrome backend.tests.test_presence_profiles backend.tests.test_freefall_live backend.tests.test_procedure_integration -q` → **98 tests OK** (incluye G3 admisión/fencing, P0 Chrome, perfiles personales, LIVE HTTP/WS, UI protocolo/presencia).
+- `python -X utf8 -m unittest backend.tests.test_project_simplicity backend.tests.test_presence_authorization backend.tests.test_presence_chrome backend.tests.test_presence_profiles backend.tests.test_freefall_live backend.tests.test_procedure_integration -q` → **99 tests OK** (incluye G3 admisión/fencing, P0 Chrome, perfiles personales, LIVE HTTP/WS, origen Tauri del WebSocket, UI protocolo/presencia).
 - `python scripts/test-freefall-live-ui.py` → PASS (transporte simulado + AudioWorklet real con dispositivo falso; frames AXL1 664 B; sin errores de página).
 - `node --check` sobre `freefall-live.js` y `pcm-worklet.js` → OK.
 - `python scripts/release.py check` → PASS (`v0.35.0`).
@@ -71,10 +71,12 @@ Continuidad operativa de la candidata `0.35.0` **PROJECT PRESENCE** sobre la bas
 4. **Publicación pública**: la release pública de GitHub sigue en `0.30.0`; `release.py publish` exige `main` limpia y sincronizada; no se publica una candidata incompleta.
 5. **Aceptación del perfil Personal en el perfil real de Luigi:** la candidata deja el perfil `SAVED` listo para que Luigi lo acepte explícitamente en Autorizaciones; la aceptación usada en la sesión aislada de aceptación instalada no se traslada ni se presenta como aceptación humana real.
 
-## Siguientes pasos
+## Cierre de la pasada (resultados reales)
 
-1. Verificar recibo de `validate_companion.py` sobre la fuente final.
-2. Build Windows con `scripts/build-windows.ps1 -EvidenceDirectory build/release-0.35.0`, instalar con `scripts/install-verified-windows.ps1`, verificar hash y versión `0.35.0`.
-3. Ejecutar `scripts/presence_035_installed.py` sobre el binario instalado y emitir el paquete `AXX-0.35.0-...` con capturas, recibos, hashes y `SHA256SUMS.txt`.
-4. Actualizar `docs/releases/0.35.0.md`, `PRESENCE-ACCEPTANCE.csv`, README (vía `release.py sync`) y este checkpoint con los resultados reales.
-5. Commit con identidad humana configurada y push a `codex/axx-luna-convergence`; informar lo bloqueado sin declararlo PASS.
+- **Build definitivo:** commit de código `6fdb3154cb71290627e22f67f8c2a27a15dd909e`, árbol limpio; recibos en `build/release-0.35.0-2/`. Instalador `1B047756038A1262D5F342977C291F64755954F079E38FE3C8438829626D2206`; `Axx.exe` release `DE7D6604FD485B23FB8BA06C994F8DEEB97A5D8E14C8E18BCA17D71CCBB865A4`; backend `2545157D109DB3CA23D38DC7A21D1D636B3F5FEEFFEE3A69832ADD751FC248C1`; instalado `DA01F65FD96D868DCFECDB5C871B983BB26DFA75173049AA9514F90C7A75FC3D` (versión `0.35.0`).
+- **Corrección encontrada en aceptación instalada:** el primer build (`ce0aea1`) falló al conectar el WebSocket LIVE desde el WebView2 instalado porque `socket()`/`ws.py` rechazaban el origen `http://tauri.localhost`. Se permitió exclusivamente el origen del host Tauri (`http://tauri.localhost`, `https://tauri.localhost`, `tauri://localhost`) manteniendo el ticket de un solo uso y el rechazo de orígenes web arbitrarios (`test_freefall_live.py::LiveSocketOriginTests`); se reconstruyó (`6fdb3154`), se reinstaló y el panel LIVE conectó y mostró `Escuchando` con `Perfil · P6 I2`.
+- **Aceptación instalada aislada:** `python -X utf8 scripts/presence_035_installed.py build/presence-0.35.0-installed` → **26/26 PASS**, 0 FAIL (`PRESENCE_ACCEPTANCE.json`, `presence-01-auth-center.png`, `presence-02-live-panel.png`). El script ahora fija un `LOCALAPPDATA` temporal para no tocar los datos reales de Luigi. Las pasadas iniciales (antes de aislar) habían usado el `state.db` real; se eliminaron las 2 conversaciones de aceptación, sus modos P6, sesiones/eventos LIVE y auditoría de prueba, y se devolvió `personal` a `SAVED` sin `accepted_at`/`acceptance_ref`. Estado real verificado: `personal: SAVED`, 0 conversaciones de aceptación, 0 modos activos.
+- **Companion:** `validate_companion.py` PASS sobre la fuente final (`build/companion-validation.json`), con `inputs` coincidentes.
+- **Defender (falso positivo ML):** la build 1 instalada (`4FAA8017…`) fue marcada `Trojan:Win32/Bearfoos.A!ml` y eliminada; se recrearon accesos directos y se instaló la build 2 (`DA01F65F…`), presente y sin nuevas detecciones al cierre. No se cambió la configuración de Defender (requiere administrador). Si vuelve a ocurrir, añadir exclusión para `%LOCALAPPDATA%\Programs\Axx` o firmar el ejecutable.
+- **Evidencia:** paquete en `C:\Users\luigi\Documents\evidencia\AXX-0.35.0-...` (`SUMMARY.md`, recibos, capturas, `SHA256SUMS.txt`). `docs/hyperdrive/PRESENCE-ACCEPTANCE.csv`: 42 PASS, 7 PARTIAL, 11 BLOCKED, 29 NOT_VERIFIED (sin inflar lo no probado).
+- **Pendiente / bloqueado:** aceptación humana real de Luigi del perfil `AXX LIVE — PERSONAL` (queda `SAVED` en su base real, se acepta en Autorizaciones), prueba física de voz/AEC/barge-in (R13/R14/R82), dispositivo Android/APK (R61–R69), Native Live opcional (R89) y publicación pública (rama `codex/axx-luna-convergence`, release pública sigue en `0.30.0`).

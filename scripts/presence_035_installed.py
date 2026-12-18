@@ -98,10 +98,15 @@ def stop_installed():
 
 def launch_installed():
     stop_installed()
-    session = Path(tempfile.gettempdir()) / f'presence035-{uuid.uuid4().hex[:8]}.json'
+    # Isolate AXX data (state.db, conversations, live events, WebView2 profile)
+    # from the owner's real %LOCALAPPDATA%\\Axx data directory.
+    isolated = Path(tempfile.mkdtemp(prefix='presence035-data-'))
+    session = isolated / 'owner-session.json'
     env = os.environ.copy()
+    env['LOCALAPPDATA'] = str(isolated)
     env['AXX_OWNER_SESSION_FILE'] = str(session)
     env['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = f'--remote-debugging-port={PORT_CDP} --remote-allow-origins=*'
+    REPORT['isolated_localappdata'] = str(isolated)
     proc = subprocess.Popen([str(EXE)], cwd=str(EXE.parent), env=env)
     deadline = time.monotonic() + 80
     while time.monotonic() < deadline:
@@ -131,13 +136,15 @@ def installed_exe_receipt():
         entry['hash_source'] = 'direct_read'
     except OSError as exc:
         entry['hash_error'] = str(exc)
-        try:
-            runtime = json.loads((ROOT / 'build/release-0.35.0/installed-runtime.json').read_text(encoding='utf-8-sig'))
-            if runtime.get('executable_sha256'):
-                entry['sha256'] = runtime['executable_sha256']
-                entry['hash_source'] = 'build/release-0.35.0/installed-runtime.json'
-        except Exception:
-            pass
+        for receipt in ('build/release-0.35.0-2/installed-runtime.json', 'build/release-0.35.0/installed-runtime.json'):
+            try:
+                runtime = json.loads((ROOT / receipt).read_text(encoding='utf-8-sig'))
+                if runtime.get('executable_sha256') and runtime.get('source_commit'):
+                    entry['sha256'] = runtime['executable_sha256']
+                    entry['hash_source'] = receipt
+                    break
+            except Exception:
+                continue
     return entry
 
 
