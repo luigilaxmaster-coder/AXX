@@ -223,7 +223,8 @@ class NativeLiveMeter:
             self._owns = False
         else:
             import sqlite3
-            self._db = sqlite3.connect(self.state_path, timeout=15.0, check_same_thread=False)
+            self._db = sqlite3.connect(self.state_path, timeout=15.0, check_same_thread=False,
+                                       cached_statements=0)
             self._db.row_factory = sqlite3.Row
             self._owns = True
         with self._lock:
@@ -526,6 +527,8 @@ class NativeLiveBridge:
         self.reconnect_required = False
         self.last_error: str | None = None
         self.created_at = self.wall_clock()
+        self.started_at: float | None = None
+        self.last_user_audio_at: float | None = None
         self.last_event_at: float | None = None
         self.last_audio_sent_at: float | None = None
         self.last_video_sent_at: float | None = None
@@ -545,6 +548,8 @@ class NativeLiveBridge:
         self.thinking_input_tokens = 0
         self.thinking_output_tokens = 0
         self.estimated_cost_usd = 0.0
+        self._metered_usage: dict[str, float] = {}
+        self._metered_cost_usd = 0.0
         self.transcripts: dict[str, dict[str, Any]] = {}
         self.tool_calls: dict[str, dict[str, Any]] = {}
         self.tool_dedupe: set[str] = set()
@@ -571,6 +576,7 @@ class NativeLiveBridge:
             if self.state != 'created':
                 return self.snapshot()
             self.state = 'connecting'
+            self.started_at = self.clock()
         payload = build_create_payload(self.config)
         if not self._send(payload):
             self.state = 'failed'
@@ -585,6 +591,9 @@ class NativeLiveBridge:
             if self._closed:
                 return self.snapshot()
             self._closed = True
+            self._ended = True
+            self.output_active = False
+            self._audio_queue.clear()
             active = self.state in ('connected', 'reconnecting', 'connecting', 'created')
             self.state = 'closed'
         if active:
@@ -601,11 +610,23 @@ class NativeLiveBridge:
 
     def cancel(self, *, reason: str = 'cancel_session') -> dict[str, Any]:
         with self._lock:
+            if self._closed or self._ended:
+                return self.snapshot()
             self.state = 'cancelled'
+            self._ended = True
+            self.output_active = False
+            self._audio_queue.clear()
         try:
             self.transport.send_json({'event_type': 'interaction.cancel'})
         except Exception:
             pass
+        finally:
+            # Cancellation is terminal locally; late server events are ignored,
+            # so release the socket without waiting for a cancellation reply.
+            try:
+                self.transport.close()
+            except Exception:
+                pass
         self.emit('native.cancelled', {'reason': reason, 'interaction_id': self.interaction_id})
         return self.snapshot()
 
@@ -638,6 +659,8 @@ class NativeLiveBridge:
         if not isinstance(pcm16, (bytes, bytearray)) or not pcm16:
             return {'sent': False, 'reason': 'empty_audio'}
         chunk = bytes(pcm16)
+        if len(chunk) % 2:
+            return {'sent': False, 'reason': 'invalid_pcm16'}
         if len(chunk) > 64 * 1024:
             return {'sent': False, 'reason': 'audio_too_large'}
         event = {'event_type': 'input.audio.append', 'data': base64.b64encode(chunk).decode('ascii')}
@@ -658,6 +681,7 @@ class NativeLiveBridge:
             if self.model == 'gemini-live-duplex-1':
                 self.audio_video_seconds += seconds
             self.last_audio_sent_at = self.clock()
+            self.last_user_audio_at = self.last_audio_sent_at
         return {'sent': sent, 'queued': True, 'bytes': len(chunk), 'seconds': round(seconds, 4),
                 'queued_chunks': self._queued_audio(), 'dropped': self.audio_chunks_dropped}
 
@@ -716,7 +740,7 @@ class NativeLiveBridge:
             if last is not None and now - last < 1.0 / MODEL_MAX_FPS:
                 self.video_frames_dropped += 1
                 return {'sent': False, 'reason': 'fps_limit'}
-            if self.state != 'connected' and not self.interaction_id:
+            if self.state != 'connected' or self._closed or self._ended:
                 return {'sent': False, 'reason': 'not_connected'}
             self.last_video_sent_at = now
             self.video_frames_sent += 1
@@ -735,6 +759,9 @@ class NativeLiveBridge:
         value = str(text or '').strip()
         if not value or len(value) > 4000:
             return {'sent': False, 'reason': 'invalid_text'}
+        with self._lock:
+            if self._closed or self._ended or self.state != 'connected':
+                return {'sent': False, 'reason': 'not_connected'}
         sent = self._send({'event_type': 'input', 'content': [{'type': 'text', 'text': value}]})
         return {'sent': sent, 'chars': len(value)}
 
@@ -744,6 +771,9 @@ class NativeLiveBridge:
         value = str(instruction or '').strip()
         if not value or len(value) > 8000:
             return {'sent': False, 'reason': 'invalid_instruction'}
+        with self._lock:
+            if self._closed or self._ended or self.state != 'connected':
+                return {'sent': False, 'reason': 'not_connected'}
         return {'sent': self._send({'event_type': 'interaction.update', 'system_instruction': value})}
 
     # ------------------------------------------------------------------
@@ -762,6 +792,9 @@ class NativeLiveBridge:
         budget_notices: list[tuple[str, dict[str, Any]]] = []
         flush_audio = False
         with self._lock:
+            # Late socket callbacks must not revive a stopped session or execute tools.
+            if self._closed or self._ended or self.state in ('failed', 'cancelled', 'completed', 'closed'):
+                return []
             if kind == 'interaction.created':
                 self.interaction_id = str(event.get('interaction_id') or event.get('id') or '')[:160] or self.interaction_id
                 self.state = 'connected'
@@ -947,7 +980,11 @@ class NativeLiveBridge:
 
     def _reconnect(self) -> dict[str, Any]:
         reconnect = self.config.get('reconnect') if isinstance(self.config.get('reconnect'), dict) else {}
-        max_attempts = int(reconnect.get('max_attempts') or 3)
+        max_attempts = int(reconnect.get('max_attempts', 3))
+        if max_attempts == 0:
+            self.state = 'failed'
+            self.last_error = 'reconnect_disabled'
+            return {'ok': False, 'reason': 'reconnect_disabled', 'attempts': 0}
         backoff_ms = int(reconnect.get('backoff_ms') or 400)
         with self._lock:
             self.state = 'reconnecting'
@@ -960,7 +997,8 @@ class NativeLiveBridge:
             # interaction.connect y el transporte reconecta en su event loop.
             try:
                 self.transport.reconnect()
-                self._send({'event_type': 'interaction.connect', 'id': self.interaction_id})
+                if not self._send({'event_type': 'interaction.connect', 'id': self.interaction_id}):
+                    raise NativeLiveError('reconnect_send_failed')
                 with self._lock:
                     self.reconnects += 1
                     self.state = 'reconnecting'
@@ -980,7 +1018,8 @@ class NativeLiveBridge:
             try:
                 if hasattr(self.transport, 'reconnect'):
                     self.transport.reconnect()
-                self._send({'event_type': 'interaction.connect', 'id': self.interaction_id})
+                if not self._send({'event_type': 'interaction.connect', 'id': self.interaction_id}):
+                    raise NativeLiveError('reconnect_send_failed')
                 with self._lock:
                     self.reconnects += 1
                     self.state = 'connected'
@@ -1001,6 +1040,9 @@ class NativeLiveBridge:
 
     def _dispatch_tool(self, call_id: str, name: str, arguments: dict[str, Any]) -> None:
         def run() -> None:
+            with self._lock:
+                if self._closed or self._ended or self.state != 'connected':
+                    return
             try:
                 result = self.execute_tool(name, arguments, call_id)
             except Exception as exc:
@@ -1016,6 +1058,8 @@ class NativeLiveBridge:
         result = result if isinstance(result, dict) else {'ok': False, 'error': 'invalid_tool_result'}
         with self._lock:
             call = self.tool_calls.get(call_id)
+            if self._closed or self._ended:
+                return {'ok': False, 'error': 'session_ended'}
             if call is None:
                 return {'ok': False, 'error': 'unknown_call_id'}
             if call.get('state') == 'completed':
@@ -1067,19 +1111,28 @@ class NativeLiveBridge:
                                      text_input_tokens=text_in, text_output_tokens=text_out)
         previous = self.estimated_cost_usd
         self.estimated_cost_usd = max(previous, cost)
-        delta = round(max(0.0, self.estimated_cost_usd - previous), 6)
+        delta = round(max(0.0, self.estimated_cost_usd - self._metered_cost_usd), 6)
         budget = self.config.get('budget') if isinstance(self.config.get('budget'), dict) else {}
         plan = str(budget.get('billing_plan') or 'unverified')
         ref = str(budget.get('billing_verification_ref') or '')
-        if self.meter is not None and (delta > 0 or previous == 0):
+        totals = {
+            'audio_seconds': self.input_audio_seconds,
+            'video_seconds': self.video_seconds,
+            'thinking_input_tokens': self.thinking_input_tokens,
+            'thinking_output_tokens': self.thinking_output_tokens,
+        }
+        increments = {key: max(0, value - self._metered_usage.get(key, 0))
+                      for key, value in totals.items()}
+        if self.meter is not None and (delta > 0 or any(increments.values())):
             try:
+                # Provider usage is cumulative; ledger rows must contain deltas.
+                # Advance checkpoints only after persistence so a transient write
+                # failure is recovered by the next cumulative usage update.
                 self.meter.record(live_session_id=self.live_session_id, interaction_id=self.interaction_id,
-                                  model=self.model, event='usage', estimate={
-                                      'audio_seconds': self.input_audio_seconds,
-                                      'video_seconds': self.video_seconds,
-                                      'thinking_input_tokens': self.thinking_input_tokens,
-                                      'thinking_output_tokens': self.thinking_output_tokens,
-                                  }, estimated_cost_usd=delta, billing_plan=plan, verification_ref=ref)
+                                  model=self.model, event='usage', estimate=increments,
+                                  estimated_cost_usd=delta, billing_plan=plan, verification_ref=ref)
+                self._metered_usage = totals
+                self._metered_cost_usd = self.estimated_cost_usd
             except Exception:
                 pass
         if plan != 'free_tier':
@@ -1105,9 +1158,8 @@ class NativeLiveBridge:
         return notices
 
     def _elapsed_seconds(self) -> float:
-        started = self._monotonic_started if hasattr(self, '_monotonic_started') else None
+        started = self.started_at
         if started is None:
-            self._monotonic_started = self.clock()
             return 0.0
         return max(0.0, self.clock() - started)
 

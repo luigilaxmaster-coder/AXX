@@ -505,5 +505,159 @@ class VaultCredentialHelperTests(unittest.TestCase):
             self.assertIsNone(no_record['api_key'])
 
 
+class NativeLifecycleRegressionTests(unittest.TestCase):
+    def test_shared_meter_disables_sqlite_statement_cache(self):
+        import sqlite3
+        from unittest.mock import patch
+        with patch('sqlite3.connect', wraps=sqlite3.connect) as connect:
+            meter = nl.NativeLiveMeter(':memory:')
+            try:
+                self.assertFalse(connect.call_args.kwargs['check_same_thread'])
+                self.assertEqual(connect.call_args.kwargs['cached_statements'], 0)
+                meter.record(live_session_id='live', interaction_id=None,
+                             model='gemini-live-1', event='usage', estimated_cost_usd=0.01)
+                self.assertEqual(meter.session_usage('live')['events'], 1)
+            finally:
+                meter.close()
+
+    def test_terminal_session_ignores_late_audio_tools_and_reconnection(self):
+        for ending in ('close', 'cancel', 'completed'):
+            with self.subTest(ending=ending):
+                bridge, transport, events, executed, *_ = make_bridge()
+                bridge.start()
+                bridge.handle_event({'event_type': 'interaction.created', 'interaction_id': 'int-1'})
+                if ending == 'completed':
+                    bridge.handle_event({'event_type': 'interaction.completed'})
+                else:
+                    getattr(bridge, ending)()
+                state = bridge.state
+                sent = len(transport.sent)
+                for event in (
+                    {'event_type': 'interaction.connected'},
+                    {'event_type': 'interaction.created', 'interaction_id': 'late'},
+                    {'event_type': 'output.audio.start'},
+                    {'event_type': 'function_call', 'call_id': 'late', 'name': 'axx_control'},
+                    {'event_type': 'interaction.requires_reconnection'},
+                ):
+                    self.assertEqual(bridge.handle_event(event), [])
+                self.assertFalse(bridge.send_video(jpeg_bytes())['sent'])
+                self.assertFalse(bridge.send_text('late')['sent'])
+                self.assertFalse(bridge.update_instruction('late')['sent'])
+                self.assertEqual(bridge.state, state)
+                self.assertEqual(len(transport.sent), sent)
+                self.assertEqual(executed, [])
+                self.assertFalse(bridge.output_active)
+
+    def test_cancel_closes_transport_even_when_send_fails_and_is_idempotent(self):
+        from unittest.mock import patch
+        for fail_send in (False, True):
+            with self.subTest(fail_send=fail_send):
+                bridge, transport, *_ = make_bridge()
+                bridge.start()
+                bridge.handle_event({'event_type': 'interaction.created', 'interaction_id': 'int-1'})
+                transport.fail_send = fail_send
+                with patch.object(transport, 'close', wraps=transport.close) as close:
+                    self.assertEqual(bridge.cancel()['state'], 'cancelled')
+                    self.assertTrue(transport.closed)
+                    self.assertEqual(bridge.cancel()['state'], 'cancelled')
+                    self.assertEqual(close.call_count, 1)
+
+    def test_queued_tool_work_is_inert_after_cancel(self):
+        queued = []
+        bridge, transport, events, executed, *_ = make_bridge(
+            background=True, tool_submitter=queued.append)
+        bridge.handle_event({'event_type': 'interaction.created', 'interaction_id': 'int-1'})
+        bridge.handle_event({'event_type': 'function_call', 'call_id': 'tool-1', 'name': 'axx_control'})
+        self.assertEqual(len(queued), 1)
+        bridge.cancel()
+        queued[0]()
+        self.assertEqual(executed, [])
+        self.assertEqual(bridge.complete_tool_call('tool-1', 'axx_control', {'ok': True})['error'],
+                         'session_ended')
+
+    def test_reconnect_send_failure_is_not_reported_connected(self):
+        bridge, transport, events, *rest = make_bridge()
+        bridge.handle_event({'event_type': 'interaction.created', 'interaction_id': 'int-1'})
+        transport.fail_send = True
+        bridge.handle_event({'event_type': 'interaction.requires_reconnection'})
+        self.assertEqual(bridge.state, 'failed')
+        result = next(e for e in events if e['type'] == 'native.reconnect')
+        self.assertFalse(result['ok'])
+        self.assertEqual(bridge.reconnects, 0)
+
+    def test_zero_reconnect_attempts_disables_reconnect(self):
+        bridge, transport, events, *_ = make_bridge(config_overrides={'reconnect': {'max_attempts': 0}})
+        bridge.handle_event({'event_type': 'interaction.created', 'interaction_id': 'int-1'})
+        bridge.handle_event({'event_type': 'interaction.requires_reconnection'})
+        self.assertEqual(transport.reconnected, 0)
+        self.assertEqual(bridge.state, 'failed')
+        self.assertEqual(bridge.last_error, 'reconnect_disabled')
+
+    def test_duration_origin_is_start_even_without_early_usage(self):
+        clock = FakeClock()
+        bridge, transport, events, *_ = make_bridge(
+            clock=clock, config_overrides={'budget': {'max_session_minutes': 1}})
+        bridge.start()
+        bridge.handle_event({'event_type': 'interaction.created', 'interaction_id': 'int-1'})
+        clock.advance(61)
+        bridge.handle_event({'event_type': 'usage_update', 'usage': {}})
+        self.assertEqual(bridge.last_error, 'SESSION_DURATION_EXCEEDED')
+        self.assertTrue(any(e['type'] == 'native.budget_exceeded' for e in events))
+
+    def test_cumulative_provider_usage_is_persisted_as_deltas(self):
+        meter = nl.NativeLiveMeter(':memory:')
+        try:
+            bridge, *_ = make_bridge(meter=meter)
+            bridge.start()
+            for seconds in (10, 20, 20):
+                bridge.handle_event({'event_type': 'usage_update',
+                                     'usage': {'total_audio_seconds': seconds}})
+            usage = meter.session_usage('live-1')
+            self.assertEqual(usage['events'], 2)
+            self.assertEqual(usage['audio_seconds'], 20)
+            self.assertEqual(usage['estimated_cost_usd'], bridge.estimated_cost_usd)
+        finally:
+            meter.close()
+
+    def test_usage_write_failure_is_recovered_on_next_update(self):
+        from unittest.mock import patch
+        meter = nl.NativeLiveMeter(':memory:')
+        try:
+            bridge, *_ = make_bridge(meter=meter)
+            bridge.start()
+            with patch.object(meter, 'record', side_effect=RuntimeError('temporary write failure')):
+                bridge.handle_event({'event_type': 'usage_update',
+                                     'usage': {'total_audio_seconds': 10}})
+            bridge.handle_event({'event_type': 'usage_update',
+                                 'usage': {'total_audio_seconds': 20}})
+            usage = meter.session_usage('live-1')
+            self.assertEqual(usage['audio_seconds'], 20)
+            self.assertEqual(usage['estimated_cost_usd'], bridge.estimated_cost_usd)
+        finally:
+            meter.close()
+
+    def test_keepalive_does_not_refresh_user_activity_or_session_origin(self):
+        clock = FakeClock()
+        bridge, transport, *_ = make_bridge(model='gemini-live-duplex-1', clock=clock)
+        bridge.start()
+        origin = bridge.started_at
+        bridge.handle_event({'event_type': 'interaction.created', 'interaction_id': 'int-1'})
+        bridge.send_audio(bytes(3200))
+        user_at = bridge.last_user_audio_at
+        clock.advance(1)
+        self.assertTrue(bridge.keepalive_tick()['sent'])
+        self.assertEqual(bridge.last_user_audio_at, user_at)
+        self.assertEqual(bridge.started_at, origin)
+        bridge.handle_event({'event_type': 'interaction.requires_reconnection'})
+        self.assertEqual(bridge.started_at, origin)
+
+    def test_invalid_pcm16_is_not_sent_or_metered(self):
+        bridge, transport, *_ = make_bridge()
+        bridge.handle_event({'event_type': 'interaction.created', 'interaction_id': 'int-1'})
+        self.assertEqual(bridge.send_audio(b'abc')['reason'], 'invalid_pcm16')
+        self.assertEqual(bridge.input_audio_seconds, 0)
+        self.assertEqual(transport.sent, [])
+
+
 if __name__ == '__main__':
     unittest.main()

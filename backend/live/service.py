@@ -638,11 +638,12 @@ class LiveService:
     def provider_matrix(self, *, probe: bool = False, refresh: bool = False) -> dict[str, Any]:
         cache_path = self.live_dir / 'provider_matrix.json'
         cached = None
-        if cache_path.exists():
-            try:
-                cached = json.loads(cache_path.read_text(encoding='utf-8'))
-            except (ValueError, OSError):
-                cached = None
+        with self._lock:
+            if not self._closed and cache_path.exists():
+                try:
+                    cached = json.loads(cache_path.read_text(encoding='utf-8'))
+                except (ValueError, OSError):
+                    cached = None
         cache_fresh = False
         if isinstance(cached, dict) and isinstance(cached.get('api_probe'), dict):
             try:
@@ -656,8 +657,6 @@ class LiveService:
             except Exception:
                 config = None
         providers = [p for p in ((config or {}).get('providers') or []) if isinstance(p, dict)]
-        if not providers and cached and not probe:
-            return cached
         entries = []
         for p in providers:
             if p.get('kind') != 'ollama_cloud' and 'ollama.com' not in str(p.get('base_url') or ''):
@@ -669,22 +668,24 @@ class LiveService:
                 'budget_mode': p.get('budget_mode'), 'allow_sensitive': p.get('allow_sensitive'),
                 'fallback_models': list(p.get('fallback_models') or []),
             })
-        configured_models = {e['model'] for e in entries if e.get('model')}
-        for e in entries:
+        active_entries = [e for e in entries if e['enabled'] and not e['candidate_only']]
+        configured_models = {e['model'] for e in active_entries if e.get('model')}
+        for e in active_entries:
             configured_models.update(str(m) for m in e.get('fallback_models') or [] if m)
         api_listing: dict[str, Any] = {'attempted': False, 'ok': None, 'models': [], 'error': None}
         if not probe and cache_fresh:
             api_listing = {**cached['api_probe'], 'cached': True}
-        if probe and providers and self._ollama_cloud_key(providers) is not None:
-            api_listing = self._probe_ollama_models(providers)
+        active_providers = [p for p in providers if p.get('enabled') is True and not p.get('candidate_only')]
+        if probe and active_providers and self._ollama_cloud_key(active_providers) is not None:
+            api_listing = self._probe_ollama_models(active_providers)
         schedule_catalog_probe = bool(
-            not probe and providers and not api_listing.get('attempted'))
+            not probe and active_entries and not api_listing.get('attempted'))
         verified_ids = set(api_listing.get('models') or [])
         listed = [str(m) for m in (api_listing.get('models') or []) if isinstance(m, str)]
         candidate_models = list(dict.fromkeys([*REQUIRED_MODELS, *sorted(configured_models), *listed]))[:60]
         candidates = []
         for model in candidate_models:
-            rows = [e for e in entries if e.get('model') == model or model in (e.get('fallback_models') or [])]
+            rows = [e for e in active_entries if e.get('model') == model or model in (e.get('fallback_models') or [])]
             capabilities = sorted({cap for e in rows for cap in e.get('capabilities') or []})
             tasks = sorted({task for e in rows for task in e.get('tasks') or []})
             status = 'NOT_CONFIGURED'
@@ -726,6 +727,11 @@ class LiveService:
                             'reason': 'verified by provider but no saved connection profile uses it'}
             return {'model': None, 'status': 'NO_VERIFIED_MODEL', 'capabilities': [], 'tasks': [],
                     'reason': 'no candidate satisfies real evidence; manual selection remains available'}
+        with self._lock:
+            if self._closed:
+                return {'schema_version': 1, 'closed': True, 'routes': {},
+                        'candidates': [], 'api_probe': api_listing}
+            engine_snapshot = self.engine_status()
         matrix = {
             'schema_version': 1, 'generated_at': self.wall_clock(),
             'profile': PROFILE_NAME, 'provider_kind': 'ollama_cloud',
@@ -746,12 +752,12 @@ class LiveService:
             'manual_selection_preserved': True, 'ax_connect_reserve_percent': 30,
             'auto_purchase_credits': False,
             'native_live': {
-                'available': bool(self.engine_status()['native_live']['admission'].get('allowed')),
+                'available': bool(engine_snapshot['native_live']['admission'].get('allowed')),
                 'mode': (self.load_profile().get('engine') or {}).get('mode', 'hybrid'),
                 'provider': 'gemini_live', 'models': ['gemini-live-1', 'gemini-live-duplex-1'],
                 'candidate_model': 'gemini-live-1', 'experimental_model': 'gemini-live-duplex-1',
                 'transport': 'live_interactions_websocket', 'credentials': 'vault_only',
-                'admission': self.engine_status()['native_live']['admission'],
+                'admission': engine_snapshot['native_live']['admission'],
                 'catalog': native_proto.model_catalog(),
                 'reason': 'Opcional bajo demanda; Hybrid es el modo predeterminado y el fallback conserva la sesión.',
             },
@@ -761,10 +767,14 @@ class LiveService:
                 'Gemini Native Live requires explicit Vault credential, privacy consent, verified billing/credit eligibility and budget; it is never enabled by default.',
             ],
         }
-        try:
-            cache_path.write_text(json.dumps(matrix, ensure_ascii=False, indent=2), encoding='utf-8')
-        except OSError:
-            pass
+        with self._lock:
+            # A network probe may finish after close(). Never reopen state files
+            # after shutdown (Windows cannot remove/restore an open cache file).
+            if not self._closed:
+                try:
+                    cache_path.write_text(json.dumps(matrix, ensure_ascii=False, indent=2), encoding='utf-8')
+                except OSError:
+                    pass
         if schedule_catalog_probe:
             # Discover the real Ollama catalogue once per cache window without
             # blocking the control/audio path or any status request. Scheduled
@@ -857,7 +867,14 @@ class LiveService:
                                     reason='first configured candidate with declared required capabilities')
                         break
         info['route'] = route
-        info.setdefault('inference', True)
+        caps = set(info.get('capabilities') or [])
+        eligible = bool(info.get('model') and info.get('status') in ('VERIFIED', 'DECLARED_ONLY')
+                        and (not needs_vision or 'vision' in caps)
+                        and (not needs_tools or 'tools' in caps))
+        info['inference'] = eligible
+        if not eligible:
+            info['model'] = None
+            info['reason'] = 'no enabled configured model satisfies required capabilities and catalog evidence'
         return info
 
     def record_inference(self, live_session_id: str, *, route: str, model: str | None,
@@ -1464,6 +1481,13 @@ class LiveService:
                 if session.audio_active and not session.paused:
                     self._emit(session, 'listening_resumed', {'reason': 'native_fallback_hybrid'})
             self._persist_session(session)
+        # Once detached, stop_session no longer owns this transport. Dispose it
+        # here on completion, cancellation, errors and budget fallback alike.
+        # Socket shutdown must stay outside the service lock (callbacks reenter).
+        try:
+            bridge.close(reason=reason)
+        except Exception:
+            pass
 
     def _native_tool_call(self, session: LiveSession, name: str, arguments: dict[str, Any],
                           call_id: str) -> dict[str, Any]:
@@ -1596,6 +1620,29 @@ class LiveService:
             bridge = session.native_bridge
             if bridge is None:
                 continue
+            budget = (session.profile.get('native_live') or {}).get('budget') or {}
+            # Provider usage may arrive only after a turn completes. Bound the
+            # connection itself, including silent/free-tier sessions, beforehand.
+            started = getattr(bridge, 'started_at', None)
+            duration_limit = float(budget.get('max_session_minutes') or 10) * 60
+            idle_limit = float(budget.get('idle_timeout_seconds') or 60)
+            last_input = getattr(bridge, 'last_user_audio_at', None)
+            if last_input is None:
+                last_input = started
+            reason = None
+            if started is not None and moment - started >= duration_limit:
+                reason = 'SESSION_DURATION_EXCEEDED'
+            elif (idle_limit > 0 and last_input is not None and moment - last_input >= idle_limit
+                  and not getattr(bridge, 'output_active', False)):
+                reason = 'idle_timeout'
+            if reason is not None:
+                try:
+                    bridge.close(reason=reason)
+                except Exception:
+                    pass
+                self._native_ended(session, bridge, reason)
+                results.append({'live_session_id': session.live_session_id, 'closed': reason})
+                continue
             if getattr(bridge, 'model', None) == 'gemini-live-duplex-1' and getattr(bridge, 'state', None) == 'connected':
                 try:
                     tick = bridge.keepalive_tick(moment)
@@ -1603,16 +1650,6 @@ class LiveService:
                         results.append({'live_session_id': session.live_session_id, 'keepalive': True})
                 except Exception:
                     pass
-            budget = (session.profile.get('native_live') or {}).get('budget') or {}
-            idle_limit = float(budget.get('idle_timeout_seconds') or 60)
-            last = getattr(bridge, 'last_audio_sent_at', None) or getattr(bridge, 'last_event_at', None)
-            if idle_limit > 0 and last is not None and moment - last > idle_limit and not getattr(bridge, 'output_active', False):
-                try:
-                    bridge.close(reason='idle_timeout')
-                except Exception:
-                    pass
-                self._native_ended(session, bridge, 'idle_timeout')
-                results.append({'live_session_id': session.live_session_id, 'closed': 'idle_timeout'})
         return results
 
     # ------------------------------------------------------------------
@@ -1635,8 +1672,9 @@ class LiveService:
             try:
                 status = component.status()
                 if isinstance(status, dict):
-                    available = bool(status.get('available') is True or status.get('ready') is True
-                                     or status.get('installed') is True)
+                    available = bool(status.get('available') is not False
+                                     and (status.get('available') is True or status.get('ready') is True
+                                          or status.get('installed') is True))
                     result[name] = {'available': available,
                                     'state': str(status.get('state') or ('AVAILABLE' if available else 'UNKNOWN'))[:60],
                                     'detail': str(status.get('detail') or status.get('message') or '')[:160] or None}
@@ -1718,9 +1756,7 @@ class LiveService:
                                                           'model', 'mode', 'native_streaming') if k in raw}
             except Exception:
                 asr_status = {}
-        asr_available = bool(transcription is not None and (not asr_status or asr_status.get('available') is not False
-                                                           or asr_status.get('installed') is True
-                                                           or asr_status.get('worker_active') is True))
+        asr_available = bool(transcription is not None and asr_status.get('available') is not False)
         speech = self._speech_status()
         m_avail = speech['moss'].get('available')
         p_avail = speech['piper'].get('available')
@@ -1802,8 +1838,9 @@ class LiveService:
                        ('Opcional: elige Native Live y completa Vault/consentimiento/verificación de créditos.' if admission.get('reason') not in ('GDP_CREDITS_UNVERIFIED', 'CREDENTIAL_UNAVAILABLE') else
                         ('Verifica la elegibilidad de los créditos GDP en AI Studio/Cloud Billing y registra la referencia.' if admission.get('reason') == 'GDP_CREDITS_UNVERIFIED' else 'Conecta la API Key de Gemini mediante Vault.')).replace('Vault/consentimiento/verificación de créditos.', 'Vault, consentimiento y verificación de créditos.')},
             {'id': 'screen_capture', 'label': 'Captura de pantalla / monitores',
-             'status': 'READY' if capture_available and monitors.get('state') == 'AVAILABLE' else ('READY' if capture_available else 'UNAVAILABLE'),
-             'detail': f"Monitores: {monitors.get('count') if monitors.get('count') is not None else 'UNKNOWN'} · captura={'sí' if capture_available else 'no'}",
+             'status': ('READY' if capture_available and monitors.get('state') == 'AVAILABLE'
+                        and (monitors.get('count') or 0) > 0 else 'UNKNOWN' if capture_available else 'UNAVAILABLE'),
+             'detail': f"Monitores: {monitors.get('count') if monitors.get('count') is not None else 'UNKNOWN'} · módulo de captura={'disponible' if capture_available else 'ausente'}; permisos efectivos se verifican al capturar",
              'remediation': None if capture_available else 'Revisa permisos de captura en Windows y Ajustes > Visión.'},
             {'id': 'permissions', 'label': 'Autoridad P0–P6',
              'status': 'READY' if (personal_status == 'ACTIVE' or (permissions.get('conversation') or {}).get('active')) else 'NEEDS_ACTION',
@@ -1824,8 +1861,10 @@ class LiveService:
         warnings = [{'id': c['id'], 'label': c['label'], 'status': c['status'], 'detail': c.get('detail')}
                     for c in components if c['status'] in ('DEGRADED', 'DISABLED', 'UNVERIFIED')]
         conversation_ready = bool(any_provider_ready or admission.get('allowed') or ollama_ready)
-        local_ready = bool(asr_available or transcription is None)
-        overall = 'READY' if conversation_ready and local_ready else 'DEGRADED'
+        local_ready = bool(asr_available and voice_ready)
+        # Native supplies ASR and output audio itself. Its readiness must not
+        # depend on optional local engines; Hybrid still needs both local paths.
+        overall = 'READY' if conversation_ready and (admission.get('allowed') or local_ready) else 'DEGRADED'
         return {
             'schema_version': 1, 'generated_at': self.wall_clock(),
             'conversation_id': conversation_id, 'overall': overall,

@@ -63,6 +63,15 @@ class UnifiedPolicyTests(unittest.TestCase):
                 self.assertEqual(decision['models_called'], [])
                 self.assertEqual(decision['engine'], 'systemone')
 
+    def test_review_decision_precedes_vision_inference(self):
+        for label in ('review', 'clarify', 'do_not_act'):
+            with self.subTest(label=label):
+                decision = self.policy.decide_task(
+                    'mira la pantalla', needs_vision=True,
+                    systemone={'ok': True, 'kind': 'quick_decision', 'decision': label})
+                self.assertEqual(decision['route'], 'REVIEW')
+                self.assertFalse(decision['inference'])
+
     def test_systemone_delegation_hints_map_to_bounded_routes(self):
         fast = self.policy.decide_task(
             'haz esto', systemone={'ok': True, 'provider': 'laya_http', 'kind': 'quick_decision',
@@ -182,6 +191,20 @@ class ReasonerBridgeTests(unittest.TestCase):
             self.assertFalse(result['ok'])
             self.assertEqual(result['error'], 'ROUTE_NOT_GENERATIVE')
         self.assertEqual(adapter.calls, [])
+
+    def test_internal_type_error_never_retries_without_budget_context(self):
+        class TypeErrorAdapter(FakeAdapter):
+            def route(self, envelope, **kwargs):
+                self.calls.append((envelope, kwargs))
+                raise TypeError('internal provider failure after submission')
+
+        adapter = TypeErrorAdapter()
+        decision = UnifiedIntelligencePolicy().decide_task('resume esto')
+        result = make_adapter_reasoner(adapter)('resume esto', decision)
+        self.assertFalse(result['ok'])
+        self.assertIn('TypeError', result['error'])
+        self.assertEqual(len(adapter.calls), 1)
+        self.assertEqual(adapter.calls[0][1]['budget_context']['subsystem'], 'live_native')
 
     def test_adapter_error_and_empty_response_are_bounded(self):
         decision = UnifiedIntelligencePolicy().decide_task('resume esto')

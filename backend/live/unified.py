@@ -30,9 +30,9 @@ FAST_TASK_RE = re.compile(
     r'corrige|corregir|extrae|extraer|ordena|ordenar|convierte|convertir)\b', re.I)
 
 VISION_RE = re.compile(
-    r'\b(?:pantalla|seleccionado|selecci[o?]n|ventana\s+actual|mira(?:r)?\s+(?:la\s+)?(?:pantalla|imagen|foto)|'
+    r'\b(?:pantalla|seleccionado|selecci[oó]n|ventana\s+actual|mira(?:r)?\s+(?:la\s+)?(?:pantalla|imagen|foto)|'
     r'observa(?:r)?\s+(?:la\s+)?(?:pantalla|ventana|imagen)|describe\s+(?:la\s+)?(?:pantalla|imagen)|'
-    r'qu[e?]\s+(?:hay|tengo)\s+(?:en\s+pantalla|seleccionado))\b', re.I)
+    r'qu[eé]\s+(?:hay|tengo)\s+(?:en\s+pantalla|seleccionado))\b', re.I)
 
 TASK_ROUTES = {
     'classification': 'R1', 'classify': 'R1', 'chat': 'R1', 'fast': 'R1',
@@ -102,11 +102,6 @@ class UnifiedIntelligencePolicy:
                     'reflex_priority': True,
                     'systemone_overridden': bool(systemone_ok and systemone.get('kind') == 'quick_decision'
                                                  and systemone.get('decision') not in ('reflex_priority', 'do_not_act'))}
-        if needs_vision or VISION_RE.search(str(text or '')):
-            model = self.models['R3']
-            return {**base, 'engine': self.provider_kind, 'route': 'R3', 'model': model,
-                    'inference': True, 'reason': 'vision_or_tools_required',
-                    'single_model_call': True, 'models_called': [model], 'reflex_priority': True}
         if systemone_ok and systemone.get('kind') == 'quick_decision':
             decision = systemone.get('decision')
             if decision in ('review', 'clarify', 'do_not_act') or systemone.get('route') == 'review':
@@ -115,6 +110,13 @@ class UnifiedIntelligencePolicy:
                         'require_review': decision == 'review',
                         'clarify': decision == 'clarify', 'do_not_act': decision == 'do_not_act',
                         'reflex_priority': True}
+        if needs_vision or VISION_RE.search(str(text or '')):
+            model = self.models['R3']
+            return {**base, 'engine': self.provider_kind, 'route': 'R3', 'model': model,
+                    'inference': True, 'reason': 'vision_or_tools_required',
+                    'single_model_call': True, 'models_called': [model], 'reflex_priority': True}
+        if systemone_ok and systemone.get('kind') == 'quick_decision':
+            decision = systemone.get('decision')
             if decision == 'delegate_fast':
                 route = 'R1'
             elif decision == 'delegate_reasoning':
@@ -224,12 +226,6 @@ def make_adapter_reasoner(adapter: Any, policy: UnifiedIntelligencePolicy | None
             result = adapter.route(envelope, budget_context={
                 'subsystem': 'live_native', 'project_id': 'axx-live',
                 'priority': 'human'})
-        except TypeError:
-            try:
-                result = adapter.route(envelope)
-            except Exception as exc:
-                return {'ok': False, 'error': type(exc).__name__ + ': ' + str(exc)[:160],
-                        'engine': 'ollama_cloud', 'route': route, 'model': model}
         except Exception as exc:
             return {'ok': False, 'error': type(exc).__name__ + ': ' + str(exc)[:160],
                     'engine': 'ollama_cloud', 'route': route, 'model': model}
