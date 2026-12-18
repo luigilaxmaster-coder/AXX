@@ -17,8 +17,13 @@ def ps_json(script, timeout=90):
     try:
         out = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script],
                              capture_output=True, timeout=timeout)
+        stderr = out.stderr.decode('utf-8', 'replace').strip()
+        if out.returncode or stderr:
+            return {'error': stderr[:500] or 'PowerShell observation failed', 'exit_code': out.returncode}
         text = out.stdout.decode('utf-8', 'replace').strip()
-        return json.loads(text) if text else None
+        if not text:
+            return {'error': 'PowerShell returned no observation', 'exit_code': out.returncode}
+        return json.loads(text)
     except Exception as exc:
         return {'error': str(exc)[:200]}
 

@@ -245,18 +245,30 @@ class MossSpeechService:
             self._arm_idle_timer()
 
     def release_idle(self, force=False):
-        """Release an idle worker; active work and recently used workers stay warm."""
-        with self._lock:
-            worker = self._worker
-            active = (self._busy.locked() or self._starting or self._preparing is not None
-                      or bool(self._stream and not self._stream.get('done')))
-            idle = time.monotonic() - self._last_activity
-        if not worker:
+        """Release an idle worker while excluding new synthesis and startup.
+
+        Force skips the idle age, never an active request or model load.
+        Lock order matches synthesis: _busy, then _start_lock, then _lock.
+        """
+        if not self._busy.acquire(blocking=False):
             return False
-        if not force and (active or idle < self._idle_timeout):
-            return False
-        self._stop_worker()
-        return True
+        try:
+            if not self._start_lock.acquire(blocking=False):
+                return False
+            try:
+                with self._lock:
+                    active = (self._starting or self._preparing is not None
+                              or bool(self._stream and not self._stream.get('done')))
+                    idle = time.monotonic() - self._last_activity
+                    eligible = bool(self._worker) and not active and (force or idle >= self._idle_timeout)
+                if not eligible:
+                    return False
+                self._stop_worker()
+                return True
+            finally:
+                self._start_lock.release()
+        finally:
+            self._busy.release()
 
     def _stop_worker(self):
         with self._lock:
@@ -268,18 +280,22 @@ class MossSpeechService:
         if timer:
             timer.cancel()
         if worker:
-            process, job, _ = worker
-            terminate_process_tree(process, job)
-            # Terminate first to release any blocked writer, then close its pipe.
-            # The receiver thread owns stdout and closes it when it reaches EOF.
-            with self._stdin_lock:
-                if process.stdin:
-                    try:
-                        process.stdin.close()
-                    except OSError:
-                        pass
-            if job:
-                job.close()
+            self._dispose_worker(worker)
+
+    def _dispose_worker(self, worker):
+        """Terminate exactly this owned process, including an unpublished spawn."""
+        process, job, _ = worker
+        terminate_process_tree(process, job)
+        # Terminate first to release any blocked writer, then close its pipe.
+        # A started receiver owns stdout and closes it when it reaches EOF.
+        with self._stdin_lock:
+            if process.stdin:
+                try:
+                    process.stdin.close()
+                except OSError:
+                    pass
+        if job:
+            job.close()
 
     def close(self):
         self._closed = True
@@ -288,8 +304,8 @@ class MossSpeechService:
 
     def _ensure_worker(self):
         with self._start_lock:
-            if self._closed:
-                raise SpeechError('CANCELLED', 'Speech service closed')
+            if self._closed or self._cancelled.is_set():
+                raise SpeechError('CANCELLED', 'Speech service closed' if self._closed else 'Speech was cancelled')
             with self._lock:
                 worker = self._worker
             if worker and worker[0].poll() is None and self._ready:
@@ -309,10 +325,17 @@ class MossSpeechService:
                 responses = queue.Queue(maxsize=512)
                 worker = (process, job, responses)
                 with self._lock:
-                    self._worker = worker
-                    self._worker_pid = getattr(process, 'pid', None)
-                    self._worker_started_at = time.monotonic()
-                    self._last_activity = time.monotonic()
+                    abandoned = self._closed or self._cancelled.is_set()
+                    if not abandoned:
+                        self._worker = worker
+                        self._worker_pid = getattr(process, 'pid', None)
+                        self._worker_started_at = time.monotonic()
+                        self._last_activity = time.monotonic()
+                if abandoned:
+                    self._dispose_worker(worker)
+                    if process.stdout:
+                        process.stdout.close()  # No receiver was started for this spawn.
+                    raise SpeechError('CANCELLED', 'Speech was cancelled while starting MOSS')
             except Exception:
                 with self._lock:
                     self._starting = False
@@ -336,14 +359,26 @@ class MossSpeechService:
                         process.stdout.close()
                 threading.Thread(target=receive, name='axx-moss-results', daemon=True).start()
                 try:
-                    ready = responses.get(timeout=90)
+                    deadline = time.monotonic() + 90
+                    while True:
+                        if self._closed or self._cancelled.is_set():
+                            raise SpeechError('CANCELLED', 'Speech was cancelled while loading MOSS')
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            raise queue.Empty()
+                        try:
+                            ready = responses.get(timeout=min(0.05, remaining))
+                            break
+                        except queue.Empty:
+                            if process.poll() is not None:
+                                raise SpeechError('PROCESS_FAILURE', 'MOSS voice model stopped while loading')
                     if not isinstance(ready, dict) or ready.get('ready') is not True or process.poll() is not None:
                         if self._cancelled.is_set():
                             raise SpeechError('CANCELLED', 'Speech was cancelled while loading MOSS')
                         raise SpeechError('PROCESS_FAILURE', 'MOSS voice model failed to start')
-                    if self._closed or self._cancelled.is_set():
-                        raise SpeechError('CANCELLED', 'Speech service closed' if self._closed else 'Speech was cancelled while loading MOSS')
                     with self._lock:
+                        if self._closed or self._cancelled.is_set() or self._worker is not worker:
+                            raise SpeechError('CANCELLED', 'Speech was cancelled while loading MOSS')
                         self._ready = True
                         self._last_activity = time.monotonic()
                     self._arm_idle_timer()
@@ -368,8 +403,9 @@ class MossSpeechService:
     def cancel_active(self):
         with self._lock:
             busy, starting = self._busy.locked(), self._starting
+            pending = self._preparing is not None or self._warm_started
             worker, request_id = self._worker, self._request_id
-        if not busy and not starting:
+        if not busy and not starting and not pending:
             return 0
         self._cancelled.set()
         if worker and request_id:
@@ -377,7 +413,7 @@ class MossSpeechService:
                 self._send(worker[0], {'id': request_id, 'cancel': True})
             except OSError:
                 self._stop_worker()
-        elif starting and not request_id:
+        elif (starting or pending) and not request_id:
             # Loading the ONNX model can take many seconds and does not own a
             # request id yet; release it immediately so cancellation is prompt.
             self._stop_worker()
@@ -514,11 +550,19 @@ class MossSpeechService:
         if not isinstance(body, dict) or set(body) != {'voice'} or not isinstance(body['voice'], str) or body['voice'] not in self._voice_paths():
             raise SpeechError('INVALID_REQUEST', 'Select an available custom voice')
         voice = body['voice']
+        reserved = False
         with self._lock:
             skip = voice in self._prepared or self._preparing is not None or self._closed
             if not skip:
-                self._preparing = voice
-                self._cancelled.clear()
+                reserved = self._busy.acquire(blocking=False)
+                if reserved:
+                    self._preparing = voice
+                    self._cancelled.clear()
+                else:
+                    skip = True
+        if reserved:
+            # Model warmup remains outside _busy so cached speech can play.
+            self._busy.release()
         if skip:
             return self.status()
         def prepare_voice():
