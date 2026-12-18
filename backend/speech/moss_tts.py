@@ -225,6 +225,16 @@ class MossSpeechService:
             self._idle_timer = timer
             timer.start()
 
+    def keep_warm(self):
+        """Count an active session as activity so idle release defers.
+
+        Never starts, loads or interrupts a worker; a session that is only
+        listening keeps its prepared voice for the next answer.
+        """
+        with self._lock:
+            self._last_activity = time.monotonic()
+            return bool(self._worker and self._ready)
+
     def _touch_worker(self):
         with self._lock:
             self._last_activity = time.monotonic()

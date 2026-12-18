@@ -76,6 +76,18 @@ class IndependentMossRaces(unittest.TestCase):
         self.assertIsNone(service._worker)
         self.assertFalse(service._starting)
 
+    def test_keep_warm_defers_idle_release_without_touching_a_busy_service(self):
+        service = self.service
+        worker = (SimpleNamespace(stdin=io.BytesIO(), poll=lambda: None), None, None)
+        service._worker, service._ready, service._idle_timeout = worker, True, 60
+        service._last_activity = 0
+        with patch('backend.speech.moss_tts.terminate_process_tree') as terminate:
+            self.assertTrue(service.keep_warm())
+            self.assertFalse(service.release_idle())
+            self.assertTrue(service.release_idle(force=True))
+            terminate.assert_called_once()
+        self.assertFalse(service.keep_warm())
+
     def test_cancel_before_the_prepare_thread_runs_prevents_spawn(self):
         service = self.service
         with patch.object(service, '_voice_paths', return_value={'moss:axx-alba': (Path('voice.wav'), 'Alba')}), \

@@ -335,6 +335,17 @@ class OfflineTranscriptionService:
             alive=bool(self._worker and self._worker[0].poll() is None)
         if alive:self._arm_idle_timer()
 
+    def keep_warm(self):
+        """Count an active listener as activity so idle release defers.
+
+        It never starts or loads a worker and never interrupts a request; a
+        session that is merely listening keeps the next phrase warm.
+        """
+        with self._lock:
+            self._last_activity=time.monotonic()
+            alive=bool(self._worker and self._worker[0].poll() is None)
+        return alive
+
     def _idle_tick(self):
         with self._lock:self._idle_timer=None
         if self._closed:return

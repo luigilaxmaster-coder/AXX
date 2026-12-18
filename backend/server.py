@@ -2873,6 +2873,7 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
             config_getter=lambda: adapter.config if adapter is not None else None,
             center_getter=lambda: getattr(server, 'ollama_cloud', None),
             runtime_getter=lambda: getattr(server, 'evolution_runtime', None),
+            speech_keepalive=lambda: speech.moss.keep_warm() if speech is not None else None,
             config_path=config_path, start_background=True)
         live._anticipation = anticipation
         services.append(live)

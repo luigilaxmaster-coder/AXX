@@ -306,6 +306,7 @@ class LiveService:
                  runtime_getter: Callable[[], Any] | None = None,
                  action_resolver: Callable[..., dict[str, Any]] | None = None,
                  config_path: str | Path | None = None,
+                 speech_keepalive: Callable[[], Any] | None = None,
                  clock=time.monotonic, wall_clock=time.time,
                  start_background: bool = False):
         self.state_dir = Path(state_dir).resolve()
@@ -319,6 +320,7 @@ class LiveService:
         self.clock = clock
         self.wall_clock = wall_clock
         self.transcription = transcription
+        self.speech_keepalive = speech_keepalive
         self.action_executor = action_executor
         self.cancel_operation = cancel_operation
         self.broker_getter = broker_getter
@@ -335,6 +337,7 @@ class LiveService:
         self._tickets: dict[str, dict[str, Any]] = {}
         self._metrics = proto.LatencyRecorder()
         self._last_asr_activity = self.clock()
+        self._last_asr_keepalive = 0.0
         self._asr_released = False
         self.asr_idle_release_seconds = max(1.0, float(os.environ.get('AXX_LIVE_ASR_IDLE_SECONDS', '90')))
         self._asr_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='axx-live-asr')
@@ -1239,7 +1242,24 @@ class LiveService:
                                                   'pre_roll_ms': proto.PRE_ROLL_MS,
                                                   'frame_ms': proto.FRAME_MS,
                                                   'sample_rate': proto.SAMPLE_RATE})
-            return {'ok': True}
+        # The first phrase of a session must not pay a cold model load after the
+        # idle release. A phrase that arrives during the warmup waits for the same
+        # worker instead of failing; nothing is loaded when the worker is alive.
+        self._warm_asr()
+        return {'ok': True}
+
+    def _warm_asr(self) -> bool:
+        transcription = self.transcription
+        if transcription is None or not hasattr(transcription, 'warm'):
+            return False
+        try:
+            status = transcription.status()
+            if status.get('worker_active') is True:
+                return False
+            transcription.warm()
+            return True
+        except Exception:
+            return False
 
     def _control_audio_stop(self, session: LiveSession) -> dict[str, Any]:
         with self._lock:
@@ -3178,6 +3198,8 @@ class LiveService:
             # Drop presence timestamps for finished sessions.
             for stale in [key for key in last_presence if key not in active]:
                 last_presence.pop(stale, None)
+            if any(self._sessions[sid].audio_active for sid in active if sid in self._sessions):
+                self._keep_asr_warm(now)
             if not active and not self._asr_inflight_any():
                 try:
                     self.release_asr_if_idle()
@@ -3319,6 +3341,23 @@ class LiveService:
                 continue
             out.append(row)
         return out
+
+    def _keep_asr_warm(self, now: float) -> None:
+        """A session that is listening but silent keeps its worker past the idle timeout."""
+        if now - self._last_asr_keepalive < 1.0:
+            return
+        self._last_asr_keepalive = now
+        transcription = self.transcription
+        if transcription is not None and hasattr(transcription, 'keep_warm'):
+            try:
+                transcription.keep_warm()
+            except Exception:
+                pass
+        if self.speech_keepalive is not None:
+            try:
+                self.speech_keepalive()
+            except Exception:
+                pass
 
     def release_asr_if_idle(self, *, now: float | None = None, force: bool = False) -> dict[str, Any]:
         """Release the single warm ASR worker after live inactivity.
