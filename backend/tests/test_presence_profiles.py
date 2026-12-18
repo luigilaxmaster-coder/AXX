@@ -268,6 +268,131 @@ class PolicyProfileTests(unittest.TestCase):
         with self.assertRaises(authz.AuthorizationError):
             self.broker.resume_profile('oficina', owner_confirmed=True)
 
+    def enable_personal_persistent(self, conversation_id='c'):
+        return self.broker.authorize_level(conversation_id, {
+            'profile_id': 'personal', 'owner_confirmed': True, 'persistent': True,
+            'scope': 'desktop', 'auto_window': False, 'live_context': False})
+
+    def test_persistent_profile_delegation_survives_past_720_minutes_until_revoked(self):
+        # Persistent delegation requires an explicitly accepted profile.
+        with self.assertRaises(authz.AuthorizationError):
+            self.broker.authorize_level('c', {'level': 'P6', 'persistent': True, 'owner_confirmed': True,
+                                              'scope': 'desktop', 'duration_minutes': 30})
+        with self.assertRaises(authz.AuthorizationError):
+            self.enable_personal_persistent()  # profile is still SAVED
+        self.activate()
+        with self.assertRaises(authz.AuthorizationError):
+            self.broker.authorize_level('c', {'profile_id': 'personal', 'persistent': True,
+                                              'owner_confirmed': False, 'scope': 'desktop'})
+        status = self.enable_personal_persistent()
+        self.assertEqual(status['level'], 'P6')
+        self.assertTrue(status['persistent'])
+        self.assertIsNone(status['expires_at'])
+        self.assertIsNone(status['expires_in'])
+        self.assertEqual(status['profile_id'], 'personal')
+        self.assertEqual(status['initiative'], 'I2')
+        # Even if the row was granted more than 720 minutes ago it stays active.
+        import time as _time
+        row = self.broker._row('c')
+        self.broker._store('c', mode=row['mode'], scope=row['scope'], destination=row['destination'],
+                           pending_intent=row.get('pending_intent'), granted_at=_time.time() - 800 * 60,
+                           expires_at=None)
+        still = self.broker.status('c')
+        self.assertTrue(still['active'])
+        self.assertTrue(still['persistent'])
+        allowed = self.broker.evaluate('c', {'effect': 'navigate', 'identity': {'app': 'chrome'}})
+        self.assertEqual(allowed['decision'], 'ALLOW', allowed)
+        self.assertEqual(self.broker.evaluate('c', {'effect': 'purchase', 'identity': {'destination': 'store.example'}})['decision'], 'DENY')
+        # Editing the profile suspends the persistent delegation immediately.
+        self.broker.save_profile('personal', {'initiative': 'I2'})
+        denied = self.broker.evaluate('c', {'effect': 'navigate', 'identity': {'app': 'chrome'}})
+        self.assertEqual(denied['decision'], 'DENY')
+        self.assertEqual(denied['reason_code'], 'PROFILE_NOT_ACTIVE')
+        self.assertFalse(self.broker.status('c')['active'])
+        self.assertFalse(self.broker.status('c')['persistent'])
+        # Global stop revokes the persistent conversation too.
+        self.broker.activate_profile('personal', owner_confirmed=True, acceptance_ref='owner-reaccept')
+        self.assertTrue(self.enable_personal_persistent()['persistent'])
+        stopped = self.broker.revoke_all()
+        self.assertEqual(stopped['paused_profiles'], 1)
+        self.assertFalse(self.broker.status('c')['active'])
+        self.assertEqual(self.broker.evaluate('c', {'effect': 'navigate', 'identity': {'app': 'chrome'}})['decision'], 'DENY')
+
+    def test_profile_grant_renewal_without_owner_dialog_only_when_compatible(self):
+        self.activate()
+        self.enable_personal()
+        row = self.broker._row('c')
+        import time as _time
+        now = _time.time()
+        self.broker._store('c', mode=row['mode'], scope=row['scope'], destination=row['destination'],
+                           pending_intent=row.get('pending_intent'), granted_at=now,
+                           expires_at=now + 30)
+        renewed = self.broker.renew_profile_grant('c', 'personal')
+        self.assertTrue(renewed['renewed'])
+        self.assertFalse(renewed['requires_owner_dialog'])
+        self.assertEqual(renewed['level'], 'P6')
+        self.assertEqual(renewed['profile_id'], 'personal')
+        self.assertGreaterEqual(renewed['expires_in'], 55 * 60)
+        audit = self.broker.policy_store.audit_entries(limit=5)
+        self.assertTrue(any(e['reason_code'] == 'PROFILE_GRANT_RENEWED' for e in audit))
+        # Another profile cannot renew this conversation.
+        self.activate('oficina', ref='owner-oficina')
+        with self.assertRaises(authz.AuthorizationError):
+            self.broker.renew_profile_grant('c', 'oficina')
+        # Editing and re-accepting the personal profile changes its revision:
+        # the old conversation grant cannot be renewed without explicit apply.
+        self.activate('personal', ref='owner-reaccept')
+        self.broker.save_profile('personal', {'initiative': 'I1'})
+        self.activate('personal', ref='owner-reaccept-2')
+        with self.assertRaises(authz.AuthorizationError):
+            self.broker.renew_profile_grant('c', 'personal')
+        # With no active authorization there is nothing to renew.
+        self.broker.revoke_all()
+        with self.assertRaises(authz.AuthorizationError):
+            self.broker.renew_profile_grant('c', 'personal')
+
+    def test_high_impact_profile_allows_require_concrete_scope_and_budget(self):
+        base_rules = [r for r in next(p for p in self.personal()['profiles']
+                                      if p['profile_id'] == 'personal')['rules']
+                      if r['effect'] not in ('publish', 'purchase')]
+        # A wildcard/empty publish ALLOW is rejected outright.
+        with self.assertRaises(authz.AuthorizationError):
+            self.broker.save_profile('personal', {'rules': base_rules + [
+                {'effect': 'publish', 'category': 'ALLOW_SCOPED'}]})
+        with self.assertRaises(authz.AuthorizationError):
+            self.broker.save_profile('personal', {'rules': base_rules + [
+                {'effect': 'publish', 'category': 'ALLOW_SCOPED', 'scope': {'destination': ['*']}}]})
+        with self.assertRaises(authz.AuthorizationError):
+            self.broker.save_profile('personal', {'rules': base_rules + [
+                {'effect': 'purchase', 'category': 'ALLOW_SCOPED', 'scope': {'destination': ['store.example']}}]})
+        with self.assertRaises(authz.AuthorizationError):
+            self.broker.save_profile('personal', {'rules': base_rules + [
+                {'effect': 'delete', 'category': 'ALLOW_SCOPED'}]})
+        # Concrete destination (and USD budget for purchases) is accepted and works.
+        configured = base_rules + [
+            {'effect': 'publish', 'category': 'ALLOW_SCOPED',
+             'scope': {'destination': ['docs.example']}, 'reason': 'Publicar en docs.example'},
+            {'effect': 'purchase', 'category': 'ALLOW_SCOPED',
+             'scope': {'destination': ['store.example'], 'budget': {'usd': 25}},
+             'reason': 'Compra aprobada hasta 25 USD'},
+        ]
+        saved = self.broker.save_profile('personal', {'rules': configured})
+        self.assertEqual(saved['status'], 'SAVED')
+        self.activate()
+        self.enable_personal()
+        published = self.broker.evaluate('c', {'effect': 'publish', 'identity': {'destination': 'docs.example'}})
+        self.assertEqual(published['decision'], 'ALLOW', published)
+        other = self.broker.evaluate('c', {'effect': 'publish', 'identity': {'destination': 'other.example'}})
+        self.assertEqual(other['decision'], 'ASK', other)
+        bought = self.broker.evaluate('c', {'effect': 'purchase', 'identity': {'destination': 'store.example'},
+                                           'usage': {'usd': 10}})
+        self.assertEqual(bought['decision'], 'ALLOW', bought)
+        over = self.broker.evaluate('c', {'effect': 'purchase', 'identity': {'destination': 'store.example'},
+                                         'usage': {'usd': 30}})
+        self.assertEqual(over['decision'], 'ASK', over)
+        unknown_usage = self.broker.evaluate('c', {'effect': 'purchase', 'identity': {'destination': 'store.example'}})
+        self.assertEqual(unknown_usage['decision'], 'ASK', unknown_usage)
+
     def test_authorization_center_exposes_profiles_and_effective_profile(self):
         center = self.broker.authorization_center('c')
         self.assertIn('profiles', center)

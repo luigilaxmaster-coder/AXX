@@ -582,6 +582,21 @@ def validate_profile_rules(rules: Any) -> list[dict[str, Any]]:
             raise AuthorizationError('Regla de perfil duplicada.')
         seen.add(marker)
         scope = clean_scope(raw.get('scope') or {})
+        if category.startswith('ALLOW') and effect in IRREVERSIBLE_EFFECTS | {'external_communication'}:
+            def concrete_scope_value(key: str) -> bool:
+                values = scope.get(key) or []
+                return bool(values) and all(not any(ch in str(item) for ch in '*?[') for item in values)
+            if effect in ('external_communication', 'publish'):
+                scoped = concrete_scope_value('destination')
+            elif effect == 'purchase':
+                scoped = concrete_scope_value('destination') and float((scope.get('budget') or {}).get('usd') or 0) > 0
+            elif effect == 'delete':
+                scoped = concrete_scope_value('resource') or concrete_scope_value('path')
+            else:  # security, system
+                scoped = any(concrete_scope_value(key) for key in ('command', 'resource', 'path', 'app'))
+            if not scoped:
+                raise AuthorizationError(
+                    'Una regla ALLOW de alto impacto requiere alcance concreto: destino, recurso/path, comando/aplicación o presupuesto USD para compras.')
         out.append({'effect': effect, 'category': category, 'scope': scope,
                     'reason': str(raw.get('reason') or '')[:400]})
     return out

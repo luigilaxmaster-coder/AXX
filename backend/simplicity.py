@@ -844,8 +844,35 @@ def execute_local_command(commands: Any, runtime: Any, *, conversation_id: str, 
         elif live_session_id is not None:
             raise PermissionError('No se pudo validar la autorización Live.')
         binding = {'operation_id': operation_id} if operation_id else {}
+        # Capture the conversation memory binding so the atomic admission
+        # (CommandService.execute -> context.validate) can verify it. Without
+        # this, any conversation with a connect_id rejects deterministic
+        # commands as "Captured chat context is required".
+        memory_binding: dict[str, Any] = {}
+        if conversation_id and isinstance(chat, dict):
+            scope_ref = chat.get('memory_scope')
+            context_ref = chat.get('context_id') or chat.get('connect_id')
+            if isinstance(scope_ref, dict) and set(scope_ref) == {'task_id', 'generation'}:
+                memory_binding['memory_scope'] = dict(scope_ref)
+                if isinstance(context_ref, str) and context_ref:
+                    memory_binding['memory_context_id'] = context_ref
+                dependencies = chat.get('memory_dependencies')
+                owner_ref = {'task_id': scope_ref['task_id'], 'generation': scope_ref['generation']}
+                if isinstance(context_ref, str) and context_ref:
+                    owner_ref['context_id'] = context_ref
+                if not (isinstance(dependencies, list) and any(
+                        isinstance(ref, dict) and ref.get('task_id') == scope_ref.get('task_id')
+                        and ref.get('generation') == scope_ref.get('generation') for ref in dependencies)):
+                    dependencies = [owner_ref]
+                memory_binding['_memory_dependencies'] = [dict(ref) for ref in dependencies[:24] if isinstance(ref, dict)]
+        if memory_binding:
+            import inspect as _inspect
+            prepare_params = _inspect.signature(commands.prepare).parameters.values()
+            if not any(p.name == 'memory_scope' or p.kind == _inspect.Parameter.VAR_KEYWORD
+                       for p in prepare_params):
+                memory_binding = {}
         receipt = commands.prepare(command_id, inputs, source, conversation_id=conversation_id,
-                                   command_mode='auto_safe', channel='desktop', **binding)
+                                   command_mode='auto_safe', channel='desktop', **binding, **memory_binding)
         if operation_id is not None and receipt.get('operation_id') != operation_id:
             raise ValueError('La operación preparada no corresponde a esta solicitud.')
         if admission and receipt.get('state') == 'prepared' and receipt.get('operation_id'):

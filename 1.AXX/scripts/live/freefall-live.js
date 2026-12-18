@@ -93,29 +93,47 @@
     authCenter.setAttribute('role', 'dialog');
     authCenter.setAttribute('aria-label', 'Centro de autorizaciones AXX P0 a P6');
     authCenter.innerHTML = `
-      <div class="ffl-auth-head"><strong>Autorizaciones AXX · P0–P6</strong><button type="button" id="ffl-auth-close" aria-label="Cerrar autorizaciones">×</button></div>
-      <p class="ffl-auth-status" id="ffl-auth-status">Sin consultar.</p>
-      <div class="ffl-auth-form">
-        <label>Nivel<select id="ffl-auth-level">
-          <option value="P0">P0 · Conversación</option><option value="P1">P1 · Observador</option>
-          <option value="P2">P2 · Supervisado</option><option value="P3" selected>P3 · Colaborador</option>
-          <option value="P4">P4 · Autónomo</option><option value="P5">P5 · Avanzado</option>
-          <option value="P6">P6 · Control total delegado</option>
-        </select></label>
-        <label>Aplicaciones (coma; vacío = todas)<input type="text" id="ffl-auth-apps" placeholder="chrome, excel" autocomplete="off"></label>
-        <label>Duración<select id="ffl-auth-duration"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="60">60 min</option><option value="120">120 min</option></select></label>
-        <button type="button" class="primary" id="ffl-auth-apply">Activar nivel</button>
-        <button type="button" id="ffl-auth-refresh">Actualizar</button>
-        <button type="button" class="danger" id="ffl-auth-stop-all">Detención global</button>
+      <div class="ffl-auth-head">
+        <div><strong>Autorizaciones AXX · P0–P6</strong><span class="ffl-auth-sub">Perfil, alcance y detención</span></div>
+        <div class="ffl-auth-actions"><button type="button" id="ffl-auth-refresh" aria-label="Actualizar autorizaciones">Actualizar</button><button type="button" id="ffl-auth-close" aria-label="Cerrar autorizaciones">×</button></div>
       </div>
-      <p class="ffl-auth-msg" id="ffl-auth-msg" role="status"></p>
+      <p class="ffl-auth-status" id="ffl-auth-status">Sin consultar.</p>
+      <div class="ffl-auth-stoprow"><button type="button" class="danger" id="ffl-auth-stop-all">Detención global</button><span id="ffl-auth-msg" class="ffl-auth-msg" role="status"></span></div>
       <h4>Perfiles del propietario</h4>
-      <div class="ffl-auth-list" id="ffl-auth-profiles"></div>
-      <h4>Matriz de efectos</h4>
-      <div id="ffl-auth-matrix-host"></div>
-      <h4>Políticas persistentes</h4><div class="ffl-auth-list" id="ffl-auth-policies"></div>
-      <h4>Concesiones temporales</h4><div class="ffl-auth-list" id="ffl-auth-grants"></div>
-      <h4>Auditoría reciente</h4><div class="ffl-auth-list" id="ffl-auth-audit"></div>`;
+      <div class="ffl-auth-list ffl-profiles-grid" id="ffl-auth-profiles" role="list"></div>
+      <details class="ffl-auth-section" id="ffl-auth-policy-advanced" hidden>
+        <summary>Política avanzada del perfil activo</summary>
+        <p class="ffl-auth-hint">Cada categoría se configura individualmente. Al guardar, el perfil vuelve a <strong>SAVED</strong> y requiere tu aceptación explícita otra vez. Una regla ALLOW de alto impacto exige alcance concreto; las compras exigen además presupuesto en USD.</p>
+        <div id="ffl-auth-policy-editor" class="ffl-policy-editor"></div>
+        <button type="button" class="primary" id="ffl-auth-policy-save">Guardar política del perfil</button>
+      </details>
+      <details class="ffl-auth-section">
+        <summary>Nivel manual para esta sesión</summary>
+        <div class="ffl-auth-form">
+          <label>Nivel<select id="ffl-auth-level">
+            <option value="P0">P0 · Conversación</option><option value="P1">P1 · Observador</option>
+            <option value="P2">P2 · Supervisado</option><option value="P3" selected>P3 · Colaborador</option>
+            <option value="P4">P4 · Autónomo</option><option value="P5">P5 · Avanzado</option>
+            <option value="P6">P6 · Control total delegado</option>
+          </select></label>
+          <label>Aplicaciones (coma; vacío = todas)<input type="text" id="ffl-auth-apps" placeholder="chrome, excel" autocomplete="off"></label>
+          <label>Duración<select id="ffl-auth-duration"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="60">60 min</option><option value="120">120 min</option></select></label>
+          <button type="button" class="primary" id="ffl-auth-apply">Activar nivel</button>
+        </div>
+      </details>
+      <details class="ffl-auth-section">
+        <summary>Matriz de efectos P0–P6</summary>
+        <div id="ffl-auth-matrix-host" class="ffl-auth-matrix-wrap"></div>
+      </details>
+      <details class="ffl-auth-section">
+        <summary>Políticas persistentes y concesiones temporales</summary>
+        <h4>Políticas persistentes</h4><div class="ffl-auth-list" id="ffl-auth-policies"></div>
+        <h4>Concesiones temporales</h4><div class="ffl-auth-list" id="ffl-auth-grants"></div>
+      </details>
+      <details class="ffl-auth-section">
+        <summary>Auditoría reciente</summary>
+        <div class="ffl-auth-list" id="ffl-auth-audit"></div>
+      </details>`;
     document.body.append(authCenter);
 
     S.ui = {
@@ -142,7 +160,10 @@
       authProfiles: authCenter.querySelector('#ffl-auth-profiles'),
       authPolicies: authCenter.querySelector('#ffl-auth-policies'),
       authGrants: authCenter.querySelector('#ffl-auth-grants'),
-      authAudit: authCenter.querySelector('#ffl-auth-audit')
+      authAudit: authCenter.querySelector('#ffl-auth-audit'),
+      authPolicySection: authCenter.querySelector('#ffl-auth-policy-advanced'),
+      authPolicyEditor: authCenter.querySelector('#ffl-auth-policy-editor'),
+      authPolicySave: authCenter.querySelector('#ffl-auth-policy-save')
     };
 
     launch.addEventListener('click', () => { void toggle(); });
@@ -163,6 +184,7 @@
     authCenter.querySelector('#ffl-auth-refresh').addEventListener('click', () => { void refreshAuthCenter(); });
     authCenter.querySelector('#ffl-auth-apply').addEventListener('click', () => { void authorizeFromCenter(); });
     authCenter.querySelector('#ffl-auth-stop-all').addEventListener('click', () => { void globalStopFromCenter(); });
+    S.ui.authPolicySave.addEventListener('click', () => { void saveProfilePolicyFromCenter(); });
     S.ui.authProfiles.addEventListener('click', ev => {
       const btn = ev.target && ev.target.closest ? ev.target.closest('[data-profile-action]') : null;
       if (!btn) return;
@@ -201,27 +223,119 @@
     } catch { /* el transporte aún no está listo o es un doble de pruebas */ }
   }
 
+  const PROFILE_EFFECTS = [
+    { id: 'observe', label: 'Observar' }, { id: 'read', label: 'Leer' },
+    { id: 'navigate', label: 'Navegar / abrir' }, { id: 'input', label: 'Entrada' },
+    { id: 'local_state', label: 'Estado local' },
+    { id: 'external_communication', label: 'Comunicaciones externas', scope: 'destination', placeholder: 'destino (ej. mail.example)' },
+    { id: 'publish', label: 'Publicar', scope: 'destination', placeholder: 'destino (ej. docs.example)' },
+    { id: 'delete', label: 'Borrar', scope: 'resource', placeholder: 'recurso/ruta concreta (ej. C:/tmp/a.txt)' },
+    { id: 'system', label: 'Sistema / terminal', scope: 'command', placeholder: 'comando o app concreta' },
+    { id: 'security', label: 'Seguridad', scope: 'resource', placeholder: 'app/recurso concreto' },
+    { id: 'purchase', label: 'Compras', scope: 'destination', budget: true, placeholder: 'destino (ej. store.example)' }
+  ];
+  const PROFILE_CATEGORIES = ['DENY', 'ASK_EACH', 'ASK_ONCE', 'ALLOW_SCOPED', 'ALLOW_PERSISTENT'];
+
+  function sortedProfiles(profiles) {
+    const rank = p => (p.status === 'ACTIVE' ? 0 : p.profile_id === 'personal' ? 1 : p.status === 'PAUSED' ? 2 : 3);
+    return profiles.slice().sort((a, b) => rank(a) - rank(b) || String(a.name || '').localeCompare(String(b.name || ''), 'es'));
+  }
+
   function renderProfiles(data) {
     const ui = S.ui;
-    const profiles = Array.isArray(data?.profiles) ? data.profiles : [];
+    const profiles = Array.isArray(data?.profiles) ? sortedProfiles(data.profiles) : [];
     if (!ui.authProfiles) return;
     if (!profiles.length) {
       ui.authProfiles.innerHTML = '<div>Sin perfiles de autorización disponibles.</div>';
+      renderProfileEditor();
       return;
     }
     ui.authProfiles.innerHTML = profiles.map(p => {
       const status = String(p.status || 'SAVED');
       const active = status === 'ACTIVE';
       const paused = status === 'PAUSED';
-      const acceptedAt = p.accepted_at ? new Date(p.accepted_at * 1000).toLocaleString() : '';
-      const action = active ? '' : `<button type="button" class="primary" data-profile-action="${paused ? 'resume' : 'activate'}" data-profile-id="${escapeHtml(p.profile_id)}">${paused ? 'Reanudar perfil' : 'Aceptar y activar perfil'}</button>`;
-      return `<div class="ffl-auth-profile${active ? ' is-active' : ''}">
-        <div><strong>${escapeHtml(p.name)}</strong> · ${escapeHtml(p.preset)} · ${escapeHtml(p.initiative)} · <span class="ffl-auth-profile-state">${escapeHtml(status)}</span></div>
+      const isPersonal = p.profile_id === 'personal';
+      const action = active ? '' : `<button type="button"${isPersonal ? ' class="primary"' : ''} data-profile-action="${paused ? 'resume' : 'activate'}" data-profile-id="${escapeHtml(p.profile_id)}">${paused ? 'Reanudar' : isPersonal ? 'Aceptar y activar' : 'Activar'}</button>`;
+      return `<div class="ffl-auth-profile${active ? ' is-active' : ''}${isPersonal ? ' is-personal' : ''}" role="listitem">
+        <div class="ffl-auth-profile-title"><strong>${escapeHtml(p.name)}</strong><span class="ffl-auth-profile-tags">${escapeHtml(p.preset)} · ${escapeHtml(p.initiative)} <span class="ffl-auth-profile-state">${escapeHtml(status === 'ACTIVE' ? 'ACTIVO' : status === 'PAUSED' ? 'PAUSADO' : status === 'SAVED' ? 'LISTO' : status)}</span></span></div>
         <div class="ffl-auth-profile-desc">${escapeHtml(p.description || '')}</div>
-        <div class="ffl-auth-profile-meta">${active ? `Aceptado por el propietario${acceptedAt ? ' · ' + escapeHtml(acceptedAt) : ''}. Al iniciar AXX LIVE se aplica este nivel a la conversación.` : paused ? 'Pausado por detención global. Reanudar exige acción explícita del propietario.' : 'Requiere aceptación explícita del propietario. El perfil por sí solo no concede permisos.'}</div>
+        ${active ? '<div class="ffl-auth-profile-meta">Aceptado por el propietario. Al iniciar AXX LIVE se aplica a la conversación.</div>' : paused ? '<div class="ffl-auth-profile-meta">Pausado por detención global; reanudar exige tu acción.</div>' : ''}
         ${action}
       </div>`;
     }).join('');
+    renderProfileEditor();
+  }
+
+  function renderProfileEditor() {
+    const ui = S.ui;
+    if (!ui.authPolicyEditor || !ui.authPolicySection) return;
+    const active = (S.policyProfiles || []).find(p => p.profile_id === (S.activePolicyProfile?.profile_id));
+    if (!active || active.status !== 'ACTIVE') {
+      ui.authPolicySection.hidden = true;
+      ui.authPolicyEditor.innerHTML = '';
+      return;
+    }
+    ui.authPolicySection.hidden = false;
+    const rules = Array.isArray(active.rules) ? active.rules : [];
+    const matrix = (S.authData?.matrix?.matrix || {})[active.preset] || {};
+    ui.authPolicyEditor.innerHTML = PROFILE_EFFECTS.map(def => {
+      const rule = rules.find(r => r.effect === def.id) || {};
+      const category = rule.category || matrix[def.id] || 'ASK_EACH';
+      const scopeValue = def.scope ? ((rule.scope || {})[def.scope] || []).join(', ') : '';
+      const budgetValue = def.budget ? (((rule.scope || {}).budget || {}).usd ?? '') : '';
+      const options = PROFILE_CATEGORIES.map(cat => `<option value="${cat}"${cat === category ? ' selected' : ''}>${cat}</option>`).join('');
+      return `<div class="ffl-policy-row" data-policy-effect="${def.id}">
+        <label><span>${escapeHtml(def.label)}</span><select data-policy-category aria-label="Categoría para ${escapeHtml(def.label)}">${options}</select></label>
+        ${def.scope ? `<input type="text" data-policy-scope value="${escapeHtml(scopeValue)}" placeholder="${escapeHtml(def.placeholder)}" aria-label="Alcance para ${escapeHtml(def.label)}" autocomplete="off">` : ''}
+        ${def.budget ? `<input type="number" min="0" step="0.01" data-policy-budget value="${escapeHtml(budgetValue)}" placeholder="USD máx." aria-label="Presupuesto USD para ${escapeHtml(def.label)}">` : ''}
+      </div>`;
+    }).join('');
+  }
+
+  async function saveProfilePolicyFromCenter() {
+    buildUi();
+    const active = S.activePolicyProfile;
+    if (!active || !active.profile_id) {
+      S.ui.authMsg.textContent = 'No hay un perfil activo que guardar.';
+      return;
+    }
+    const previous = Array.isArray(active.rules) ? active.rules : [];
+    const byEffect = new Map(previous.map(rule => [rule.effect, rule]));
+    const rules = [];
+    for (const def of PROFILE_EFFECTS) {
+      const row = S.ui.authPolicyEditor.querySelector(`[data-policy-effect="${def.id}"]`);
+      if (!row) continue;
+      const category = row.querySelector('[data-policy-category]')?.value || 'ASK_EACH';
+      const scopeEl = row.querySelector('[data-policy-scope]');
+      const scope = scopeEl ? String(scopeEl.value || '').split(',').map(v => v.trim()).filter(Boolean) : [];
+      const budgetEl = row.querySelector('[data-policy-budget]');
+      const budgetUsd = budgetEl ? Number(String(budgetEl.value || '').replace(',', '.')) : NaN;
+      const existing = byEffect.get(def.id) || {};
+      const next = { effect: def.id, category, reason: existing.reason || `Perfil ${active.name}: ${def.label}.` };
+      if (def.scope && scope.length) next.scope = { [def.scope]: scope };
+      if (def.budget && Number.isFinite(budgetUsd) && budgetUsd > 0) next.scope = { ...(next.scope || {}), budget: { usd: budgetUsd } };
+      rules.push(next);
+    }
+    let confirmed = false;
+    if (typeof window.confirm === 'function') {
+      confirmed = window.confirm(
+        `¿Guardar la política avanzada de ${active.name}?\n\n` +
+        'El perfil pasará a SAVED y dejará de conceder permisos hasta que lo aceptes explícitamente de nuevo. ' +
+        'Las reglas ALLOW de alto impacto solo se permiten con alcance concreto.'
+      );
+    }
+    if (!confirmed) {
+      S.ui.authMsg.textContent = 'Guardado cancelado: la política no cambió.';
+      return;
+    }
+    S.ui.authMsg.textContent = 'Guardando política avanzada…';
+    try {
+      await request('POST', '/axx-api/authorization/profiles/save', { profile_id: active.profile_id, patch: { rules } });
+      await refreshAuthCenter(true);
+      S.ui.authMsg.textContent = 'Política guardada. El perfil quedó SAVED: acéptalo de nuevo para aplicarlo.';
+    } catch (error) {
+      S.ui.authMsg.textContent = String(error?.message || error).slice(0, 220);
+    }
   }
 
   async function profileActionFromCenter(profileId, action) {
@@ -256,8 +370,8 @@
         S.policyProfiles = result.profiles;
         S.activePolicyProfile = result.active_profile || null;
       }
+      await refreshAuthCenter(true);
       S.ui.authMsg.textContent = `Perfil ${label} ${action === 'resume' ? 'reanudado' : 'aceptado'} por el propietario. Al iniciar AXX LIVE se aplicará ${profile?.preset || ''} · ${profile?.initiative || ''}.`;
-      await refreshAuthCenter();
     } catch (error) {
       S.ui.authMsg.textContent = String(error?.message || error).slice(0, 200);
     }
@@ -273,19 +387,25 @@
     const matrix = data?.matrix || {};
     const scope = effective.scope || {};
     const apps = Array.isArray(scope.applications) ? scope.applications : [];
+    const scopeLabel = scope.all_apps ? 'todas las aplicaciones' : (apps.join(', ') || 'conversación');
+    const expiryLabel = effective.persistent ? 'hasta revocación (perfil activo)' : (effective.expires_in != null ? `expira en ${Math.max(1, Math.round(effective.expires_in / 60))} min` : 'sin vencimiento');
     ui.authStatus.textContent = effective.active
-      ? `Nivel efectivo: ${effective.level || 'P0'} · ${effective.level_label || ''} · ${effective.paused ? 'Pausado' : 'Activo'} · alcance ${scope.all_apps ? 'todas las aplicaciones' : (apps.join(', ') || 'conversación')} · expira en ${effective.expires_in != null ? Math.round(effective.expires_in / 60) + ' min' : 'sin límite'}. El perfil nunca concede permisos automáticamente.`
-      : 'Nivel efectivo: P0 Conversación. Sin observación ni control del escritorio. Elige un nivel y pulsa Activar nivel; el perfil nunca concede permisos automáticamente.';
+      ? `Nivel efectivo: ${effective.level || 'P0'} · ${effective.level_label || ''} · ${effective.paused ? 'Pausado' : 'Activo'} · alcance ${scopeLabel} · ${expiryLabel}${effective.profile_id ? ` · perfil ${effective.profile_id}` : ''}`
+      : 'Nivel efectivo: P0 Conversación. Sin observación ni control del escritorio. Acepta un perfil o elige un nivel manual; nada se concede automáticamente.';
     if (effective.level && [...ui.authLevel.options].some(o => o.value === effective.level)) ui.authLevel.value = effective.level;
     if (Array.isArray(matrix.effect_classes) && matrix.matrix) {
       const levels = (matrix.levels || []).map(l => l.id);
       const effects = matrix.effect_classes;
-      const head = `<tr><th>Nivel</th>${effects.map(e => `<th title="${e}">${e.replace('external_communication', 'externo').replace('local_state', 'estado').slice(0, 8)}</th>`).join('')}</tr>`;
-      const rows = levels.map(level => `<tr><td>${level} · ${(matrix.levels.find(l => l.id === level) || {}).label || ''}</td>${effects.map(effect => {
-        const cat = (matrix.matrix[level] || {})[effect] || '';
-        const short = { DENY: 'DENY', ASK_EACH: 'ASK!', ASK_ONCE: 'ASK1', ALLOW_SCOPED: 'ALLOW', ALLOW_PERSISTENT: 'PERSIST' }[cat] || cat;
-        return `<td title="${cat}">${short}</td>`;
-      }).join('')}</tr>`).join('');
+      const shortEffect = { external_communication: 'externo', publish: 'publicar', purchase: 'comprar', delete: 'borrar', security: 'segur.', system: 'sistema', navigate: 'navegar', input: 'entrada', local_state: 'estado', observe: 'observar', conversation: 'charla' };
+      const head = `<tr><th scope="col">Nivel</th>${effects.map(e => `<th scope="col" title="${escapeHtml(e)}">${escapeHtml(shortEffect[e] || e)}</th>`).join('')}</tr>`;
+      const rows = levels.map(level => {
+        const meta = (matrix.levels.find(l => l.id === level) || {});
+        return `<tr><th scope="row" title="${escapeHtml(meta.label || '')}">${escapeHtml(level)}</th>${effects.map(effect => {
+          const cat = (matrix.matrix[level] || {})[effect] || '';
+          const short = { DENY: 'NO', ASK_EACH: 'ASK!', ASK_ONCE: 'ASK1', ALLOW_SCOPED: 'OK', ALLOW_PERSISTENT: 'PERSIST' }[cat] || cat;
+          return `<td title="${escapeHtml(meta.label || level)} → ${escapeHtml(effect)}: ${escapeHtml(cat)}">${escapeHtml(short)}</td>`;
+        }).join('')}</tr>`;
+      }).join('');
       ui.authMatrix.innerHTML = `<table class="ffl-auth-matrix"><thead>${head}</thead><tbody>${rows}</tbody></table>`;
     }
     const fmt = row => {
@@ -299,13 +419,13 @@
     ).join('') || '<div>Sin decisiones auditadas todavía.</div>';
   }
 
-  async function refreshAuthCenter() {
+  async function refreshAuthCenter(preserveMessage = false) {
     buildUi();
     const cid = authConversationId();
     try {
       const center = await request('GET', `/axx-api/authorization/center?conversation_id=${encodeURIComponent(cid)}`);
       renderAuthCenter(center);
-      S.ui.authMsg.textContent = '';
+      if (!preserveMessage) S.ui.authMsg.textContent = '';
     } catch (error) {
       S.ui.authCenter.hidden = false;
       S.ui.authMsg.textContent = String(error?.message || error).slice(0, 180);
@@ -328,8 +448,8 @@
     S.ui.authMsg.textContent = 'Aplicando nivel…';
     try {
       const result = await request('POST', '/axx-api/authorization/authorize', body);
+      await refreshAuthCenter(true);
       S.ui.authMsg.textContent = `Nivel ${result?.permission?.level || level} aceptado explícitamente para esta sesión.`;
-      await refreshAuthCenter();
     } catch (error) {
       S.ui.authMsg.textContent = String(error?.message || error).slice(0, 180);
     }
@@ -341,8 +461,8 @@
     try {
       const result = await request('POST', '/axx-api/authorization/revoke-all', {});
       if (S.active) await stop('global_authorization_stop');
-      S.ui.authMsg.textContent = `Detención global aplicada: ${result?.revoked_modes || 0} modos y ${result?.revoked_grants || 0} concesiones revocadas.`;
-      await refreshAuthCenter();
+      await refreshAuthCenter(true);
+      S.ui.authMsg.textContent = `Detención global aplicada: ${result?.revoked_modes || 0} modos, ${result?.revoked_grants || 0} concesiones y ${result?.paused_profiles || 0} perfiles pausados.`;
     } catch (error) {
       S.ui.authMsg.textContent = String(error?.message || error).slice(0, 180);
     }
@@ -1150,24 +1270,41 @@
       const activeProfile = S.activePolicyProfile;
       if (activeProfile && typeof activeProfile.profile_id === 'string' && /^P[0-6]$/.test(activeProfile.preset || '')) {
         const effective = authCenter?.effective || {};
+        const wantsPersistent = activeProfile.limits?.duration === 'until_revoked';
         const alreadyApplied = effective.active === true
           && effective.level === activeProfile.preset
-          && effective.profile_id === activeProfile.profile_id;
+          && effective.profile_id === activeProfile.profile_id
+          && (!wantsPersistent || effective.persistent === true)
+          && (effective.expires_in == null || effective.expires_in > 120);
         if (!alreadyApplied) {
           setState('understanding', `Aplicando perfil ${activeProfile.name} (${activeProfile.preset} · ${activeProfile.initiative})…`);
           const preset = activeProfile.preset;
+          let applied = false;
+          // Compatible operational grants renew without another owner dialog
+          // while the accepted profile and its revision stay unchanged.
           try {
-            await request('POST', '/axx-api/authorization/authorize', {
-              conversation_id: cid, level: preset, scope: preset === 'P0' ? 'conversation' : 'desktop',
-              duration_minutes: 720, all_apps: true, observe: preset !== 'P0',
-              input: ['P3', 'P4', 'P5', 'P6'].includes(preset),
-              live_context: ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'].includes(preset),
-              computer_use: ['P3', 'P4', 'P5', 'P6'].includes(preset),
-              profile_id: activeProfile.profile_id, owner_confirmed: true
+            const renewed = await request('POST', '/axx-api/authorization/renew', {
+              conversation_id: cid, profile_id: activeProfile.profile_id
             });
-          } catch (error) {
-            S.profileApplyError = String(error?.message || error).slice(0, 180);
-            setState('understanding', `No se pudo aplicar el perfil ${activeProfile.name}: ${S.profileApplyError}. AXX LIVE continuará en el nivel actual.`);
+            applied = renewed?.permission?.active === true && renewed?.permission?.profile_id === activeProfile.profile_id;
+            if (applied) S.authData = { ...(S.authData || {}), effective: renewed.permission };
+          } catch { applied = false; }
+          if (!applied) {
+            try {
+              const body = {
+                conversation_id: cid, level: preset, scope: preset === 'P0' ? 'conversation' : 'desktop',
+                duration_minutes: 720, all_apps: true, observe: preset !== 'P0',
+                input: ['P3', 'P4', 'P5', 'P6'].includes(preset),
+                live_context: ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'].includes(preset),
+                computer_use: ['P3', 'P4', 'P5', 'P6'].includes(preset),
+                profile_id: activeProfile.profile_id, owner_confirmed: true
+              };
+              if (wantsPersistent) body.persistent = true;
+              await request('POST', '/axx-api/authorization/authorize', body);
+            } catch (error) {
+              S.profileApplyError = String(error?.message || error).slice(0, 180);
+              setState('understanding', `No se pudo aplicar el perfil ${activeProfile.name}: ${S.profileApplyError}. AXX LIVE continuará en el nivel actual.`);
+            }
           }
         }
       }

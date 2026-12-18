@@ -1491,6 +1491,54 @@ class LiveHttpWsTests(unittest.TestCase):
             finally:
                 self._stop()
 
+    def test_personal_profile_persistent_grant_and_renew_http(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._start_server(tmp)
+            try:
+                code, activated = self._request('POST', '/axx-api/authorization/profiles/activate', {
+                    'profile_id': 'personal', 'owner_confirmed': True, 'acceptance_ref': 'owner-persistent'})
+                self.assertEqual(code, 200, activated)
+                # Persistent requires an accepted profile identity.
+                code, rejected = self._request('POST', '/axx-api/authorization/authorize', {
+                    'conversation_id': 'conv-persist', 'level': 'P6', 'persistent': True,
+                    'owner_confirmed': True, 'scope': 'desktop', 'duration_minutes': 30})
+                self.assertEqual(code, 400, rejected)
+                code, applied = self._request('POST', '/axx-api/authorization/authorize', {
+                    'conversation_id': 'conv-persist', 'profile_id': 'personal', 'owner_confirmed': True,
+                    'persistent': True, 'scope': 'desktop', 'auto_window': False, 'live_context': False})
+                self.assertEqual(code, 200, applied)
+                perm = applied['permission']
+                self.assertEqual(perm['level'], 'P6')
+                self.assertTrue(perm['persistent'])
+                self.assertIsNone(perm['expires_at'])
+                self.assertIsNone(perm['expires_in'])
+                self.assertEqual(perm['profile_id'], 'personal')
+                code, decided = self._request('POST', '/axx-api/authorization/evaluate', {
+                    'conversation_id': 'conv-persist',
+                    'request': {'effect': 'navigate', 'identity': {'app': 'chrome'}}})
+                self.assertEqual(decided['decision'], 'ALLOW', decided)
+                code, renewed = self._request('POST', '/axx-api/authorization/renew', {
+                    'conversation_id': 'conv-persist', 'profile_id': 'personal'})
+                self.assertEqual(code, 200, renewed)
+                self.assertTrue(renewed['renewed'])
+                self.assertFalse(renewed['requires_owner_dialog'])
+                self.assertTrue(renewed['permission']['persistent'])
+                self.assertEqual(renewed['permission']['level'], 'P6')
+                # Editing the profile invalidates its acceptance; renewal now needs owner acceptance.
+                code, saved = self._request('POST', '/axx-api/authorization/profiles/save', {
+                    'profile_id': 'personal', 'patch': {'initiative': 'I2'}})
+                self.assertEqual(code, 200, saved)
+                code, denied_renew = self._request('POST', '/axx-api/authorization/renew', {
+                    'conversation_id': 'conv-persist', 'profile_id': 'personal'})
+                self.assertEqual(code, 400, denied_renew)
+                code, denied_eval = self._request('POST', '/axx-api/authorization/evaluate', {
+                    'conversation_id': 'conv-persist',
+                    'request': {'effect': 'navigate', 'identity': {'app': 'chrome'}}})
+                self.assertEqual(denied_eval['decision'], 'DENY', denied_eval)
+                self.assertEqual(denied_eval['reason_code'], 'PROFILE_NOT_ACTIVE')
+            finally:
+                self._stop()
+
     def test_rest_routes_for_presence_learning_perception_text_and_bad_ticket(self):
         with tempfile.TemporaryDirectory() as tmp:
             self._start_server(tmp)

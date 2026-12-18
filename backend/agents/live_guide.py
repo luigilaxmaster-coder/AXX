@@ -110,7 +110,7 @@ class LiveGuide:
                 session.update(baseline=guide_plan.snapshot(post_target) if post_target else None, armed=can_arm)
                 # Merely finding the target does not establish that the user changed it.
                 state = 'WAITING_USER' if can_arm else 'UNKNOWN'
-            elif session['armed'] and fresh:
+            elif session['armed'] and fresh and current.get('foreground') is True:
                 state = guide_plan.evaluate(post, post_status, post_target, session['baseline'], current['title'])
                 if state == 'VERIFIED':
                     if session['record']:

@@ -167,10 +167,24 @@ class UnifiedPermissionBroker:
                  granted_at, expires_at, time.time()))
 
     def _active(self, row: dict[str, Any] | None) -> bool:
-        return bool(row and row.get('mode') in ('assistant', 'autonomous')
-                    and type(row.get('expires_at')) in (int, float)
+        if not row or row.get('mode') not in ('assistant', 'autonomous'):
+            return False
+        scope = row.get('scope') if isinstance(row.get('scope'), dict) else {}
+        if scope.get('persistent_profile_id'):
+            # Only owner-accepted profiles with duration=until_revoked persist;
+            # the profile status is verified on every read in status()/_decide().
+            return row.get('expires_at') is None and float(row.get('granted_at') or 0) <= time.time()
+        return bool(type(row.get('expires_at')) in (int, float)
                     and row['granted_at'] <= time.time() < row['expires_at']
                     <= row['granted_at'] + MAX_DURATION_MINUTES * 60 + 0.001)
+
+    def _profile_active(self, profile_id: Any) -> bool:
+        if not isinstance(profile_id, str) or not profile_id:
+            return True
+        with self._lock:
+            row = self._db.execute('SELECT status FROM axx_authorization_profiles WHERE profile_id=?',
+                                   (profile_id,)).fetchone()
+        return bool(row and row[0] == 'ACTIVE')
 
     def set_pending(self, conversation_id: str, intent: dict[str, Any] | None) -> None:
         # A pending-intent update must never restore a snapshot taken before revocation.
@@ -423,7 +437,7 @@ class UnifiedPermissionBroker:
             raise ValueError('Solicitud de permiso inválida')
         allowed = {'mode', 'scope', 'duration_minutes', 'destination', 'applications', 'resources',
                    'observe', 'input', 'live_context', 'computer_use', 'auto_window', 'all_apps',
-                   'excluded_apps', 'query_text', 'level', 'dimensions', 'profile_id'}
+                   'excluded_apps', 'query_text', 'level', 'dimensions', 'profile_id', 'persistent'}
         if set(body) - allowed:
             raise ValueError('Solicitud de autorización contiene campos no admitidos')
         if body.get('level') is not None:
@@ -437,8 +451,26 @@ class UnifiedPermissionBroker:
         else:
             raise ValueError('Modo de asistencia inválido')
         dimensions = authz.clean_scope(body.get('dimensions') or {})
+        profile_id = body.get('profile_id')
+        persistent = body.get('persistent') is True
+        if profile_id is not None:
+            if not isinstance(profile_id, str) or not profile_id.strip():
+                raise ValueError('profile_id inválido.')
+            profile = self.policy_store.get_profile(profile_id)
+            if profile is None or profile['status'] != 'ACTIVE':
+                raise authz.AuthorizationError('El perfil del propietario no está activo; requiere aceptación explícita.')
+            if persistent and (profile.get('limits') or {}).get('duration') != 'until_revoked':
+                raise ValueError('El perfil no declara duración hasta revocación.')
+        elif persistent:
+            raise ValueError('La duración hasta revocación requiere un perfil del propietario.')
+        if persistent and level == 'P0':
+            raise ValueError('P0 no admite delegación persistente.')
         duration = body.get('duration_minutes', 120)
-        if type(duration) not in (int, float) or not 5 <= duration <= MAX_DURATION_MINUTES:
+        if persistent:
+            if duration is not None and (type(duration) not in (int, float) or not 0 <= duration <= MAX_DURATION_MINUTES):
+                raise ValueError(f'La duración debe estar entre 5 y {MAX_DURATION_MINUTES} minutos')
+            duration = MAX_DURATION_MINUTES
+        elif type(duration) not in (int, float) or not 5 <= duration <= MAX_DURATION_MINUTES:
             raise ValueError(f'La duración debe estar entre 5 y {MAX_DURATION_MINUTES} minutos')
         scope_request = body.get('scope') or ('conversation' if level == 'P0' else 'auto')
         if scope_request == 'auto':
@@ -496,6 +528,10 @@ class UnifiedPermissionBroker:
             'learning': bool(rules.get('learning', False)),
             'dimensions': dimensions,
         }
+        if persistent:
+            scope['persistent_profile_id'] = profile_id
+        else:
+            scope['duration_minutes'] = float(duration)
         previous = self._row(conversation_id)
         pending = previous.get('pending_intent') if previous else None
         # Revoke previous authorities before creating a new scope.
@@ -516,7 +552,8 @@ class UnifiedPermissionBroker:
                         'sentinel_error': materialized['sentinel_error'],
                         'authorized_destinations': authorized_destinations[:16]}
         self._store(conversation_id, mode=mode, scope=stored_scope, destination=destination or {},
-                    pending_intent=pending, granted_at=now, expires_at=now + ttl_seconds)
+                    pending_intent=pending, granted_at=now,
+                    expires_at=None if persistent else now + ttl_seconds)
         status = self.status(conversation_id, computer_use=computer_use, sentinel=sentinel,
                              connect_id=connect_id, config=config, intelligence_profile=intelligence_profile)
         status['grants_created'] = grants
@@ -544,6 +581,8 @@ class UnifiedPermissionBroker:
         if not self._active(row):
             raise ValueError('La asistencia expiró o fue revocada; autoriza de nuevo.')
         scope = dict(row['scope'])
+        if not self._profile_active(scope.get('profile_id')):
+            raise ValueError('El perfil del propietario no está activo; vuelve a aceptarlo.')
         if not scope.get('paused'):
             return self.status(conversation_id, computer_use=computer_use, sentinel=sentinel,
                                connect_id=connect_id, config=config)
@@ -581,6 +620,8 @@ class UnifiedPermissionBroker:
         if not self._active(row) or row['mode'] == 'conversation':
             return {'status': 'INACTIVE'}
         scope = row.get('scope') or {}
+        if not self._profile_active(scope.get('profile_id')):
+            return {'status': 'INACTIVE'}
         if not scope.get('live_context') or not scope.get('observe'):
             return {'status': 'DISABLED'}
         if scope.get('paused'):
@@ -646,6 +687,8 @@ class UnifiedPermissionBroker:
             return False
         scope = row.get('scope') or {}
         if scope.get('paused'):
+            return False
+        if not self._profile_active(scope.get('profile_id')):
             return False
         level = authz.level_for_mode(row['mode'], scope)
         level_rules = authz.LEVEL_CAPABILITIES.get(level, {})
@@ -779,10 +822,27 @@ class UnifiedPermissionBroker:
                         scope={'mode': 'conversation', 'scope': 'conversation', 'paused': False},
                         destination={}, pending_intent=None, granted_at=now, expires_at=None)
             row = self._row(conversation_id)
+        # Owner profiles are authoritative: editing, pausing or revoking the
+        # profile suspends any conversation delegation bound to it immediately.
+        if row and row.get('mode') in ('assistant', 'autonomous'):
+            bound_scope = row.get('scope') or {}
+            bound_profile = bound_scope.get('profile_id')
+            if bound_profile:
+                with self._lock:
+                    prow = self._db.execute(
+                        'SELECT status FROM axx_authorization_profiles WHERE profile_id=?',
+                        (str(bound_profile),)).fetchone()
+                if not prow or prow[0] != 'ACTIVE':
+                    self._end_authorities(computer_use, sentinel, conversation_id, connect_id)
+                    self._store(conversation_id, mode='conversation',
+                                scope={'mode': 'conversation', 'scope': 'conversation', 'paused': False, 'level': 'P0'},
+                                destination={}, pending_intent=None, granted_at=now, expires_at=None)
+                    row = self._row(conversation_id)
         active = self._active(row)
         mode = row['mode'] if active else 'conversation'
         rules = MODE_RULES.get(mode, MODE_RULES['conversation'])
         scope = (row.get('scope') or {}) if active else {'scope': 'conversation', 'paused': False}
+        persistent = bool(active and scope.get('persistent_profile_id'))
         level = authz.level_for_mode(mode, scope) if active else 'P0'
         level_label = authz.LEVEL_META[level]['label']
         if active and level != 'P0':
@@ -800,8 +860,10 @@ class UnifiedPermissionBroker:
             except Exception:
                 sentinel_status = {'active': False, 'state': 'OFF'}
         # If a subordinate authority was revoked/expired independently, reflect it and do not keep stale access.
+        # Persistent profile delegations keep their conversation-level acceptance;
+        # subordinate observation/input grants are recreated on demand per turn.
         effective_expires = None
-        if active:
+        if active and not persistent:
             candidates = [x for x in (row.get('expires_at'),
                                       (now + computer_status.get('expires_in')) if computer_status.get('active') else None,
                                       (now + sentinel_status.get('expires_in')) if sentinel_status.get('active') else None)
@@ -859,6 +921,7 @@ class UnifiedPermissionBroker:
             'level_description': authz.LEVEL_META[level]['description'],
             'profile_id': scope.get('profile_id') if active else None,
             'initiative': scope.get('initiative_level') if active else None,
+            'persistent': bool(active and persistent),
             'authorization_categories': dict(authz.LEVEL_MATRIX[level]),
             'active': active,
             'expired': expired,
@@ -1110,6 +1173,72 @@ class UnifiedPermissionBroker:
             return self.policy_store.resume_paused_profile(
                 profile_id, owner_confirmed=owner_confirmed)
 
+    def renew_profile_grant(self, conversation_id: str, profile_id: str, *,
+                            computer_use: Any = None, sentinel: Any = None,
+                            connect_id: str | None = None, config: dict | None = None,
+                            intelligence_profile: Any = None) -> dict[str, Any]:
+        """Renew a compatible profile delegation without a new owner dialog.
+
+        Only valid while the accepted profile is still ACTIVE and the stored
+        scope belongs to the same profile revision; any profile edit, pause,
+        global stop or different scope still requires explicit acceptance.
+        """
+        if not isinstance(conversation_id, str) or not conversation_id:
+            raise authz.AuthorizationError('conversation_id inválido.')
+        if not isinstance(profile_id, str) or not profile_id:
+            raise authz.AuthorizationError('Indica profile_id.')
+        with self._lock:
+            self._db.execute('BEGIN IMMEDIATE')
+            profile = self.policy_store.get_profile(profile_id)
+            if profile is None or profile['status'] != 'ACTIVE':
+                self._db.rollback()
+                raise authz.AuthorizationError('El perfil del propietario no está activo; requiere aceptación explícita.')
+            row = self._read_mode(self._db, conversation_id)
+            if not row or row.get('mode') not in ('assistant', 'autonomous'):
+                self._db.rollback()
+                raise authz.AuthorizationError('No hay una autorización de perfil vigente para renovar.')
+            scope = dict(row.get('scope') or {})
+            if scope.get('profile_id') != profile_id:
+                self._db.rollback()
+                raise authz.AuthorizationError('La autorización vigente pertenece a otro perfil o alcance.')
+            if scope.get('profile_revision') not in (None, profile['revision']):
+                self._db.rollback()
+                raise authz.AuthorizationError('El perfil cambió desde la concesión; vuelve a aceptarlo explícitamente.')
+            now = time.time()
+            persistent = bool(scope.get('persistent_profile_id'))
+            if persistent:
+                granted_at, expires_at = now, None
+            else:
+                if not self._active(row):
+                    self._db.rollback()
+                    raise authz.AuthorizationError('La concesión expiró; inicia AXX LIVE de nuevo.')
+                try:
+                    ttl_minutes = float(scope.get('duration_minutes', 120))
+                except (TypeError, ValueError):
+                    ttl_minutes = 120.0
+                ttl_minutes = max(5.0, min(float(MAX_DURATION_MINUTES), ttl_minutes))
+                granted_at, expires_at = now, now + ttl_minutes * 60.0
+            self._store(conversation_id, mode=row['mode'], scope=scope,
+                        destination=row.get('destination') or {},
+                        pending_intent=row.get('pending_intent'),
+                        granted_at=granted_at, expires_at=expires_at)
+            generation = self._db.execute(
+                'SELECT value FROM axx_permission_generation WHERE singleton=1').fetchone()[0]
+            self.policy_store.audit(
+                level=str(scope.get('level') or profile['preset']), conversation_id=conversation_id,
+                request={'effect': 'conversation'},
+                decision={'decision': 'ALLOW', 'reason_code': 'PROFILE_GRANT_RENEWED',
+                          'policy_id': profile_id, 'level': scope.get('level'),
+                          'permission_generation': generation})
+            self._db.commit()
+        status = self.status(conversation_id, computer_use=computer_use, sentinel=sentinel,
+                             connect_id=connect_id, config=config,
+                             intelligence_profile=intelligence_profile)
+        status.update(renewed=True, requires_owner_dialog=False,
+                      profile_id=profile_id, initiative=profile['initiative'],
+                      persistent=bool(status.get('persistent')))
+        return status
+
     def authorize_level(self, conversation_id: str, body: dict[str, Any], *,
                         computer_use: Any = None, sentinel: Any = None,
                         connect_id: str | None = None, config: dict | None = None,
@@ -1139,8 +1268,13 @@ class UnifiedPermissionBroker:
         payload = {k: v for k, v in body.items() if k in {
             'scope', 'duration_minutes', 'destination', 'applications', 'resources', 'observe',
             'input', 'live_context', 'computer_use', 'auto_window', 'all_apps', 'excluded_apps',
-            'query_text', 'dimensions', 'profile_id'}}
+            'query_text', 'dimensions', 'profile_id', 'persistent'}}
         payload['level'] = level
+        if payload.get('persistent') is True:
+            if accepted_profile is None:
+                raise authz.AuthorizationError('La delegación persistente requiere un perfil aceptado del propietario.')
+            if (accepted_profile.get('limits') or {}).get('duration') != 'until_revoked':
+                raise ValueError('El perfil no declara duración hasta revocación.')
         if accepted_profile is not None:
             # The profile exclusions are appended to the accepted scope; existing
             # exclusions are preserved (intersection, never widening).
@@ -1187,6 +1321,7 @@ class UnifiedPermissionBroker:
                                  intelligence_profile=intelligence_profile)
             status['profile_id'] = accepted_profile['profile_id']
             status['initiative'] = accepted_profile['initiative']
+            status['persistent'] = bool(scope.get('persistent_profile_id'))
         self.policy_store.audit(level=level, request={'grant_level': level, 'body': payload},
                                 decision={'decision': 'ALLOW', 'reason_code': 'OWNER_ACCEPTED_LEVEL',
                                           'mode': status.get('mode'), 'level': level,

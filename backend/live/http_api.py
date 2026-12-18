@@ -365,11 +365,30 @@ def post(handler: Any, path: str, body: dict[str, Any]) -> bool:
         profile = broker.resume_profile(body['profile_id'], owner_confirmed=True)
         handler._send_json(200, {'profile': profile, **broker.public_profiles(), 'auto_grant': False})
         return True
+    if path == '/axx-api/authorization/renew':
+        if set(body) != {'conversation_id', 'profile_id'} or not isinstance(body.get('conversation_id'), str) or not isinstance(body.get('profile_id'), str):
+            raise ValueError('Indica conversation_id y profile_id para renovar.')
+        cid = body['conversation_id']
+        chat = handler.chats.get(cid) if handler.chats else None
+        if handler.chats is not None and not chat:
+            raise ValueError('La conversación no existe.')
+        broker = _broker(handler)
+        runtime = _runtime(handler)
+        config = handler.adapter.config if getattr(handler, 'adapter', None) is not None else {'providers': []}
+        status = broker.renew_profile_grant(
+            cid, body['profile_id'],
+            computer_use=getattr(runtime, 'computer_use', None) or getattr(handler, 'computer_use', None),
+            sentinel=getattr(runtime, 'sentinel', None),
+            connect_id=chat.get('connect_id') if chat else None, config=config,
+            intelligence_profile=getattr(runtime, 'intelligence_profile', None))
+        handler._send_json(200, {'permission': status, 'renewed': True,
+                                 'requires_owner_dialog': False})
+        return True
     if path == '/axx-api/authorization/authorize':
         if set(body) - {'conversation_id', 'level', 'scope', 'duration_minutes', 'destination', 'applications',
                         'resources', 'observe', 'input', 'live_context', 'computer_use', 'auto_window',
                         'all_apps', 'excluded_apps', 'query_text', 'dimensions', 'profile_id',
-                        'owner_confirmed'} or not isinstance(body.get('conversation_id'), str):
+                        'owner_confirmed', 'persistent'} or not isinstance(body.get('conversation_id'), str):
             raise ValueError('Solicitud de autorización P0-P6 inválida.')
         cid = body['conversation_id']
         chat = handler.chats.get(cid) if handler.chats else None

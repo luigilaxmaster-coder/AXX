@@ -1,12 +1,16 @@
 """G1. Real command/receipt code with isolated Windows and no model calls."""
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+from backend import simplicity
 from backend.actions import desktop, windows_automation as windows
 from backend.actions.executor import ActionExecutor
+from backend.chat_store import ChatStore
 from backend.commands import CommandService
+from backend.permission_broker import UnifiedPermissionBroker
 from backend.server import _local_act_event
 
 
@@ -89,6 +93,48 @@ class ChromeAcceptanceTests(unittest.TestCase):
             finally:
                 commands.close()
                 executor.close()
+
+    def test_deterministic_chat_command_passes_atomic_admission_with_real_chat_memory(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        db = root / 'state.db'
+        chats = ChatStore(str(db))
+        self.addCleanup(chats.close)
+        cid = chats.mutate('create', {'title': 'memoria'})['id']
+        broker = UnifiedPermissionBroker(str(db))
+        self.addCleanup(broker.close)
+        broker.activate_profile('personal', owner_confirmed=True, acceptance_ref='test')
+        broker.authorize_level(cid, {'profile_id': 'personal', 'owner_confirmed': True,
+                                     'persistent': True, 'scope': 'desktop', 'auto_window': False,
+                                     'live_context': False, 'computer_use': False,
+                                     'observe': True, 'input': True})
+        executor = ActionExecutor(db, root / 'artifacts')
+        self.addCleanup(executor.close)
+        commands = CommandService(executor)
+        self.addCleanup(commands.close)
+        runtime = SimpleNamespace(permissions=broker, computer_use=None, sentinel=None)
+        generation = broker.evaluate(cid, {
+            'effect': 'navigate', 'identity': {'app': 'calculator'},
+            'action_id': 'axx.desktop.open_app'}, live_session_id='live-1')['permission_generation']
+        tool = Mock()
+        tool.verify_preconditions.return_value = (True, '')
+        tool.execute_admitted.return_value = SimpleNamespace(
+            success=True, evidence={'ready_for_action': True, 'verification': 'fixture'},
+            output={}, error=None)
+        tool.verify_admitted.return_value = (True, 'ok')
+        tool.verify_postconditions.return_value = (True, 'ok')
+        with patch('backend.actions.executor.get_tool', return_value=tool):
+            outcome = simplicity.execute_local_command(
+                commands, runtime, conversation_id=cid, chat=chats.get(cid),
+                resolved={'command_id': 'axx.desktop.open_app', 'inputs': {'app': 'calculator'},
+                          'target_window': None, 'parameters': {}},
+                source='voice', operation_id='liveop-memory-regression',
+                live_session_id='live-1', expected_generation=generation)
+        receipt = outcome.get('receipt') or {}
+        self.assertIsNone(outcome.get('error'), outcome)
+        self.assertEqual(receipt.get('state'), 'succeeded', receipt)
+        self.assertTrue(tool.execute_admitted.called)
 
     def test_act_event_requires_observed_success(self):
         self.assertEqual(_local_act_event(None)[0], 'run.unknown')
