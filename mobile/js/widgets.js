@@ -454,9 +454,14 @@
     if (!data || data.state !== 'available') { note(card, online ? 'Acts no está disponible en la PC.' : 'Conecta tu PC para ver los Acts.'); return card; }
     note(card, `${data.enabled || 0}/${data.total || 0} habilitados · perfil ${data.governor_profile || '—'}`);
     const pref = customPrefs && typeof customPrefs.acts === 'object' ? customPrefs.acts : {};
+    const all = Array.isArray(data.acts) ? data.acts.filter(act => act && typeof act.act_id === 'string') : [];
+    const featured = typeof pref.featured === 'string' && all.some(act => act.act_id === pref.featured) ? pref.featured : '';
+    const ordered = featured ? [...all.filter(act => act.act_id === featured), ...all.filter(act => act.act_id !== featured)] : all;
     const limit = pref.density === 'compact' ? 3 : pref.density === 'detailed' ? 8 : 5;
-    for (const act of (data.acts || []).slice(0, limit)) {
-      const line = el('div', 'widget-line'); line.append(el('span', '', `${act.name} · ${act.role || 'Act'}`), el('strong', '', act.active_jobs ? `${act.active_jobs} en curso` : act.enabled ? 'Listo' : 'Deshabilitado')); card.append(line);
+    for (const act of ordered.slice(0, limit)) {
+      const isFeatured = act.act_id === featured;
+      const line = el('div', 'widget-line'); line.dataset.actId = act.act_id; line.dataset.featured = String(isFeatured);
+      line.append(el('span', '', `${act.name} · ${act.role || 'Act'}${isFeatured ? ' · Destacado' : ''}`), el('strong', '', act.active_jobs ? `${act.active_jobs} en curso` : act.enabled ? 'Listo' : 'Deshabilitado')); card.append(line);
       if (act.model) note(card, `${act.model}${act.owned_spaces ? ' · ' + act.owned_spaces + ' Spaces' : ''}`, true);
     }
     if (typeof pref.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(pref.color)) card.style.setProperty('--widget-color', pref.color);
@@ -804,7 +809,17 @@
         for (const [value, label] of [['compact', 'Compacto'], ['regular', 'Normal'], ['detailed', 'Detallado']]) { const o = el('option', '', label); o.value = value; denSel.append(o); }
         denSel.value = pref.density || 'regular';
         denSel.addEventListener('change', () => { if (!customPrefs || typeof customPrefs !== 'object') customPrefs = {}; customPrefs.acts = {...(customPrefs.acts || {}), density: denSel.value}; write(KEYS.custom, customPrefs); paint(); });
-        customBox.append(colSel, denSel);
+        const featuredSel = el('select'); featuredSel.setAttribute('aria-label', 'Act destacado'); featuredSel.dataset.actsFeatured = 'true';
+        const actOptions = board?.acts?.state === 'available' && Array.isArray(board.acts.acts) ? board.acts.acts.filter(act => act && typeof act.act_id === 'string') : [];
+        for (const [value, label] of [['', 'Ninguno'], ...actOptions.map(act => [act.act_id, `${act.name || act.act_id}${act.role ? ' · ' + act.role : ''}`])]) { const o = el('option', '', label); o.value = value; featuredSel.append(o); }
+        featuredSel.value = typeof pref.featured === 'string' && actOptions.some(act => act.act_id === pref.featured) ? pref.featured : '';
+        featuredSel.addEventListener('change', () => {
+          if (!customPrefs || typeof customPrefs !== 'object') customPrefs = {};
+          customPrefs.acts = {...(customPrefs.acts || {}), featured: featuredSel.value};
+          write(KEYS.custom, customPrefs); paint();
+          dialog?.querySelector('[data-acts-featured]')?.focus();
+        });
+        customBox.append(colSel, denSel, featuredSel);
         row.append(customBox);
       }
       list.append(row);
