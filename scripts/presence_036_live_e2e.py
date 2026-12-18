@@ -196,12 +196,35 @@ def wav_to_pcm16_16k(audio_bytes: bytes) -> tuple[bytes, int]:
     return frames, 16000
 
 
-def synthesize(api, text):
+def compress_internal_silences(pcm: bytes, *, threshold: float = 0.012, max_silence_frames: int = 10) -> bytes:
+    """Shorten long TTS pauses inside an utterance so a 600 ms endpoint never splits it."""
+    import array
+    samples = array.array('h')
+    samples.frombytes(pcm)
+    frame = 320
+    frames = [samples[i:i + frame] for i in range(0, len(samples) - frame + 1, frame)]
+    rms = []
+    for chunk in frames:
+        rms.append((sum((v / 32768.0) ** 2 for v in chunk) / max(1, len(chunk))) ** 0.5)
+    out = array.array('h')
+    run = 0
+    for value, chunk in zip(rms, frames):
+        if value < threshold:
+            run += 1
+            if run > max_silence_frames:
+                continue
+        else:
+            run = 0
+        out.extend(chunk)
+    return out.tobytes()
+
+
+def synthesize(api, text, voice: str = 'piper:es_MX-ald-medium'):
     last_error = None
     for attempt in range(8):
         try:
             result = api('POST', '/axx-api/speech/synthesize', {
-                'text': text, 'voice': 'moss:axx-valeria', 'language': 'es', 'rate': 0, 'volume': 100})
+                'text': text, 'voice': voice, 'rate': 0, 'volume': 100})
             encoded = result.get('audio_base64')
             if encoded:
                 return base64.b64decode(encoded), result.get('mime')
@@ -257,6 +280,37 @@ def wait_for_events(ws, events, *, start_count, predicate, timeout=55.0):
     return predicate(events[start_count:])
 
 
+
+def wait_ui_material(port_cdp: int = PORT_CDP, timeout_ms: int = 90000):
+    """Wait for the installed renderer to expose the input material and sync it."""
+    try:
+        from playwright.sync_api import sync_playwright
+        pw = sync_playwright().start()
+        browser = None
+        try:
+            browser = pw.chromium.connect_over_cdp(f'http://127.0.0.1:{port_cdp}')
+            page = next((p for ctx in browser.contexts for p in ctx.pages if 'Axx.html' in p.url), None)
+            if page is None:
+                return False
+            page.set_default_timeout(timeout_ms)
+            page.wait_for_function("() => window.Axx && Axx.chatWorkspace?.ready && Axx.app?.renderer?.materialTable", timeout=timeout_ms)
+            page.wait_for_timeout(1800)  # let remote-control poll publish control/material
+            return True
+        finally:
+            try:
+                if browser is not None:
+                    browser.close()
+            except Exception:
+                pass
+            try:
+                pw.stop()
+            except Exception:
+                pass
+    except Exception as exc:
+        REPORT['ui_material_wait_error'] = str(exc)[:220]
+        return False
+
+
 def main():
     REPORT['installed_exe'] = {'path': str(EXE), 'bytes': EXE.stat().st_size, 'sha256': None}
     try:
@@ -281,6 +335,9 @@ def main():
 
         status = api('GET', '/axx-api/status')
         check('Installed backend ready for LIVE end-to-end', bool(status.get('ready')))
+        ui_ready = wait_ui_material()
+        REPORT['ui_material_synced'] = ui_ready
+        check('Installed renderer synced native input material for desktop automation', ui_ready is True)
         created = api('POST', '/axx-api/chat/create', {'title': 'PRESENCE 0.36 LIVE e2e'})
         cid = created['id']
         REPORT['conversation_id'] = cid

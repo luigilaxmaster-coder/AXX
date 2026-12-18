@@ -364,7 +364,7 @@ def main():
             ui['authCenterShowsActiveP6'] = 'P6' in auth_text and 'I2' in auth_text and 'ACTIVO' in auth_text
             ui['authProfilesCount'] = page.locator('#ffl-auth-profiles .ffl-auth-profile').count()
             ui['activeProfileCardText'] = page.locator('#ffl-auth-profiles .ffl-auth-profile.is-active').inner_text() if page.locator('#ffl-auth-profiles .ffl-auth-profile.is-active').count() else ''
-            ui['firstProfileIsPersonal'] = page.locator('#ffl-auth-profiles .ffl-auth-profile').first().inner_text().find('AXX LIVE — PERSONAL') >= 0
+            ui['firstProfileIsPersonal'] = page.locator('#ffl-auth-profiles .ffl-auth-profile').first.inner_text().find('AXX LIVE — PERSONAL') >= 0
             ui['policyEditorRows'] = page.locator('#ffl-auth-policy-editor .ffl-policy-row').count()
             ui['policySectionVisible'] = page.locator('#ffl-auth-policy-advanced').is_visible()
             auth_box = page.locator('#freefall-auth-center').bounding_box()

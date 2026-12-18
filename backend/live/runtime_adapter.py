@@ -66,36 +66,51 @@ class LiveActionRuntime:
         if result is None and action == 'open_app':
             application = str(inputs.get('application') or '').strip()
             app_key = application.casefold()
-            alias = {'calculator': 'calculator', 'settings': 'settings', 'msedge': 'edge',
+            alias = {'calculator': 'calculator', 'calculadora': 'calculator', 'settings': 'settings',
+                     'configuracion': 'settings', 'configuración': 'settings', 'msedge': 'edge',
                      'winword': 'word', 'code': 'visual studio code'}
             query = alias.get(app_key, app_key)
-            # Existing applications resolver accepts exact profile/name/alias.
-            target = {'command_id': 'axx.app.open', 'inputs': {'application': application}}
-            if 'axx.app.open' not in known:
-                target = {'command_id': 'axx.desktop.installed_app', 'inputs': {'app_id': query}}
-            if target['command_id'] in known:
-                result = target
+            # Variants such as "Abri la calculadora." reach here when the chat
+            # resolver did not match verbatim; retry through the same deterministic
+            # resolver with a canonical imperative, then use the desktop commands
+            # (never axx.app.open, which depends on the remote MCP bridge).
+            try:
+                picked = simplicity.resolve_local(commands, f'Abre {application}', 'voice', conversation_id)
+            except Exception:
+                picked = None
+            if isinstance(picked, dict) and picked.get('match') == 'exact' and picked.get('command_id') in known:
+                result = picked
+            else:
+                target = {'command_id': 'axx.desktop.open_app', 'inputs': {'app': query}}
+                if 'axx.desktop.open_app' not in known:
+                    target = {'command_id': 'axx.desktop.installed_app', 'inputs': {'app_id': query}}
+                if target['command_id'] in known:
+                    result = target
         elif result is None and action in ('close_active', 'close_app'):
             target_app = str(inputs.get('application') or '').strip()
-            if target_app:
-                candidate = {'command_id': 'axx.app.close', 'inputs': {'application': target_app}}
-            else:
-                from backend.workspaces import auto_window
-                picked = auto_window.resolve_window(text, conversation_id=conversation_id,
+            from backend.workspaces import auto_window
+            # Close requires a concrete observed window identity (window_id + pid);
+            # never send an application-only axx.app.close that cannot be admitted.
+            picked = auto_window.resolve_window(text, conversation_id=conversation_id,
+                                                last=auto_window.last_target(conversation_id))
+            if picked.get('status') != 'FOUND' and target_app:
+                picked = auto_window.resolve_window(target_app, conversation_id=conversation_id,
                                                     last=auto_window.last_target(conversation_id))
-                if picked.get('status') == 'FOUND':
-                    window = picked.get('window') or {}
-                    candidate = {'command_id': 'axx.desktop.window.close',
-                                 'inputs': simplicity._window_command_inputs(window, expected_title=True),
-                                 'target_window': simplicity._window_identity_payload(window)}
-                elif picked.get('status') == 'AMBIGUOUS':
-                    return {'command_id': 'axx.desktop.window.close', 'inputs': {},
-                            'needs_observation': True,
-                            'candidates': [simplicity._window_identity_payload(c) for c in (picked.get('candidates') or [])[:6]],
-                            'error': 'Hay varias ventanas equivalentes; elige una.'}
-                else:
-                    candidate = None
-            if candidate and candidate['command_id'] in known:
+            if picked.get('status') == 'FOUND':
+                window = picked.get('window') or {}
+                candidate = {'command_id': 'axx.desktop.window.close',
+                             'inputs': simplicity._window_command_inputs(window, expected_title=True),
+                             'target_window': simplicity._window_identity_payload(window)}
+            elif picked.get('status') == 'AMBIGUOUS':
+                return {'command_id': 'axx.desktop.window.close', 'inputs': {},
+                        'needs_observation': True,
+                        'candidates': [simplicity._window_identity_payload(c) for c in (picked.get('candidates') or [])[:6]],
+                        'error': 'Hay varias ventanas equivalentes; elige una.'}
+            else:
+                return {'command_id': 'axx.desktop.window.close', 'inputs': {},
+                        'needs_observation': True,
+                        'error': 'No hay una ventana observada que coincida; enfoca o abre la aplicación antes de cerrarla.'}
+            if candidate['command_id'] in known:
                 result = candidate
         elif result is None and action == 'scroll':
             # Existing fast path binds scroll to a fresh observed window.

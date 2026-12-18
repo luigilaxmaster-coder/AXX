@@ -1703,8 +1703,20 @@ class LiveService:
         try:
             self._on_asr_done(live_session_id, utterance_id, generation, kind, request_id, text,
                               error, asr_ms, requested_at, first_voice_at)
-        except Exception:
-            pass
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).exception('LIVE ASR callback failed: %s', type(exc).__name__)
+            try:
+                with self._lock:
+                    session = self._sessions.get(live_session_id)
+                    if session is not None:
+                        session.asr_inflight = False
+                        session.asr_kind = None
+                        session.asr_request_id = None
+                        if session.final_pending and session.utterance is not None and not session.vad.speaking:
+                            self._schedule_final(session, self.clock())
+            except Exception:
+                pass
 
     def _on_asr_done(self, live_session_id: str, utterance_id: str, generation: int, kind: str,
                      request_id: str, text: str, error: Any, asr_ms: float,
