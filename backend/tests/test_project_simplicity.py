@@ -399,7 +399,8 @@ class LocalCommandSimplicityTests(_BrokerTestBase):
         def execute(self, operation_id, approved=False):
             return {'operation_id': operation_id, 'command_id': 'axx.desktop.installed_app',
                     'state': 'succeeded', 'postconditions_passed': True,
-                    'inputs': {'app_id': 'spotify'}, 'error': None}
+                    'inputs': {'app_id': 'spotify'}, 'error': None,
+                    'evidence': {'ready_for_action': True, 'verification': 'process_window_readback'}}
 
     def test_missing_permission_keeps_pending_intent_and_authorized_runs_without_llm(self):
         from backend import simplicity

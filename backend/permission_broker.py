@@ -9,12 +9,14 @@ permissions and synchronizes expiry, revocation and effective state.
 from __future__ import annotations
 
 import json
+import uuid
 import sqlite3
 import threading
 import time
 from typing import Any
 
 from backend.workspaces import auto_window
+from backend import authorization as authz
 
 MODE_LABELS = {
     'conversation': 'Conversación',
@@ -30,7 +32,7 @@ MODE_RULES = {
                    'background': True, 'live_context': True, 'computer_use': True},
 }
 SCOPES = ('conversation', 'window', 'desktop', 'auto')
-MAX_DURATION_MINUTES = 720
+MAX_DURATION_MINUTES = authz.MAX_GRANT_MINUTES
 
 
 def _clean_text_list(value, limit=40, item_max=240):
@@ -65,6 +67,43 @@ class UnifiedPermissionBroker:
                     updated_at REAL NOT NULL
                 )
             ''')
+            self.policy_store = authz.AuthorizationPolicyStore(self._db, self._lock)
+            self.policy_store.ensure_schema()
+            self._migrate_levels_locked()
+            # A shared, durable epoch fences queued work after policy changes or stop.
+            self._db.execute("""CREATE TABLE IF NOT EXISTS axx_permission_generation (
+                singleton INTEGER PRIMARY KEY CHECK(singleton=1), value INTEGER NOT NULL)""")
+            self._db.execute('INSERT OR IGNORE INTO axx_permission_generation VALUES(1, 1)')
+            for table in ('axx_permission_modes', 'axx_authorization_policies', 'axx_authorization_grants'):
+                for event in ('INSERT', 'DELETE', 'UPDATE'):
+                    condition = ''
+                    if event == 'UPDATE' and table == 'axx_permission_modes':
+                        condition = """WHEN NEW.mode IS NOT OLD.mode OR NEW.scope_json IS NOT OLD.scope_json
+                            OR NEW.destination_json IS NOT OLD.destination_json
+                            OR NEW.expires_at IS NOT OLD.expires_at OR NEW.granted_at IS NOT OLD.granted_at"""
+                    if event == 'UPDATE' and table == 'axx_authorization_grants':
+                        condition = 'WHEN NEW.used_count = OLD.used_count'
+                    self._db.execute(f"""CREATE TRIGGER IF NOT EXISTS {table}_fence_{event}
+                        AFTER {event} ON {table} {condition}
+                        BEGIN UPDATE axx_permission_generation SET value=value+1 WHERE singleton=1; END""")
+
+    def _migrate_levels_locked(self) -> None:
+        # Preserve legacy mode flags and effective authority while adding the
+        # P0-P6 level used by the redesigned authorization center.
+        with self._lock, self._db:
+            rows = self._db.execute('SELECT conversation_id, mode, scope_json FROM axx_permission_modes').fetchall()
+            for row in rows:
+                try:
+                    scope = json.loads(row['scope_json'] or '{}')
+                except ValueError:
+                    continue
+                if not isinstance(scope, dict) or scope.get('level') in authz.LEVEL_META:
+                    continue
+                level = authz.level_for_mode(row['mode'], scope)
+                scope['level'] = level
+                scope['level_label'] = authz.LEVEL_META[level]['label']
+                self._db.execute('UPDATE axx_permission_modes SET scope_json=? WHERE conversation_id=?',
+                                 (json.dumps(scope, ensure_ascii=False), row['conversation_id']))
 
     def close(self) -> None:
         with self._lock:
@@ -74,16 +113,32 @@ class UnifiedPermissionBroker:
 
     def _row(self, conversation_id: str) -> dict[str, Any] | None:
         with self._lock:
-            row = self._db.execute('SELECT * FROM axx_permission_modes WHERE conversation_id=?',
-                                   (conversation_id,)).fetchone()
+            return self._read_mode(self._db, conversation_id)
+
+    @staticmethod
+    def _read_mode(db: sqlite3.Connection, conversation_id: str) -> dict[str, Any] | None:
+        row = db.execute('SELECT * FROM axx_permission_modes WHERE conversation_id=?',
+                         (conversation_id,)).fetchone()
         if not row:
             return None
         try:
-            scope = json.loads(row['scope_json'] or '{}')
-            destination = json.loads(row['destination_json'] or '{}')
+            scope = json.loads(row['scope_json'])
+            destination = json.loads(row['destination_json'])
             pending = json.loads(row['pending_intent_json']) if row['pending_intent_json'] else None
-        except ValueError:
-            scope, destination, pending = {}, {}, None
+            if (not isinstance(scope, dict) or not isinstance(destination, dict)
+                    or ('level' in scope and scope['level'] not in authz.LEVEL_IDS)
+                    or (scope.get('target') is not None and not isinstance(scope['target'], dict))
+                    or any(key in scope and type(scope[key]) is not bool for key in
+                           ('all_apps', 'observe', 'input', 'tools', 'paused', 'live_context', 'computer_use'))):
+                raise ValueError('Invalid permission record')
+            if 'dimensions' in scope:
+                scope['dimensions'] = authz.clean_scope(scope['dimensions'])
+        except (TypeError, ValueError):
+            # Existing corrupt rows must not look like absent legacy modes to chat tools.
+            return {'conversation_id': conversation_id, 'mode': 'conversation',
+                    'scope': {'level': 'P0', 'scope': 'conversation'}, 'destination': {},
+                    'pending_intent': None, 'granted_at': row['granted_at'],
+                    'expires_at': None, 'updated_at': row['updated_at']}
         return {
             'conversation_id': row['conversation_id'], 'mode': row['mode'],
             'scope': scope if isinstance(scope, dict) else {},
@@ -113,18 +168,20 @@ class UnifiedPermissionBroker:
 
     def _active(self, row: dict[str, Any] | None) -> bool:
         return bool(row and row.get('mode') in ('assistant', 'autonomous')
-                    and (row.get('expires_at') is None or float(row['expires_at']) > time.time()))
+                    and type(row.get('expires_at')) in (int, float)
+                    and row['granted_at'] <= time.time() < row['expires_at']
+                    <= row['granted_at'] + MAX_DURATION_MINUTES * 60 + 0.001)
 
     def set_pending(self, conversation_id: str, intent: dict[str, Any] | None) -> None:
-        row = self._row(conversation_id)
+        # A pending-intent update must never restore a snapshot taken before revocation.
         now = time.time()
-        if row is None:
-            self._store(conversation_id, mode='conversation', scope={'mode': 'conversation'},
-                        destination={}, pending_intent=intent, granted_at=now, expires_at=None)
-            return
-        self._store(conversation_id, mode=row['mode'], scope=row['scope'],
-                    destination=row['destination'], pending_intent=intent,
-                    granted_at=row['granted_at'], expires_at=row.get('expires_at'))
+        with self._lock, self._db:
+            self._db.execute("""INSERT INTO axx_permission_modes
+                (conversation_id, mode, scope_json, destination_json, pending_intent_json, granted_at, updated_at)
+                VALUES (?, 'conversation', '{"mode":"conversation"}', '{}', ?, ?, ?)
+                ON CONFLICT(conversation_id) DO UPDATE SET
+                pending_intent_json=excluded.pending_intent_json, updated_at=excluded.updated_at""",
+                (conversation_id, json.dumps(intent, ensure_ascii=False) if intent is not None else None, now, now))
 
     def pop_pending(self, conversation_id: str) -> dict[str, Any] | None:
         row = self._row(conversation_id)
@@ -161,6 +218,9 @@ class UnifiedPermissionBroker:
                            'observe': False, 'input': False, 'tools': False, 'live_context': False,
                            'computer_use': False},
                     destination={}, pending_intent=None, granted_at=time.time(), expires_at=None)
+        with self._lock, self._db:
+            self._db.execute('UPDATE axx_authorization_grants SET revoked_at=? WHERE conversation_id=? AND revoked_at IS NULL',
+                             (time.time(), conversation_id))
         status = self.status(conversation_id, computer_use=computer_use, sentinel=sentinel,
                              connect_id=connect_id, config=config)
         status['stopped'] = stopped
@@ -309,7 +369,7 @@ class UnifiedPermissionBroker:
                 live = auto_window.current_identity(int(stored['window_id']), int(stored['pid']))
                 if live:
                     target = self._target_payload({'window': live})
-        if mode != 'conversation' and scope.get('computer_use') and computer_use is not None and connect_id:
+        if mode != 'conversation' and scope.get('observe') and scope.get('computer_use') and computer_use is not None and connect_id:
             try:
                 if scope_request == 'window':
                     if target is None:
@@ -328,7 +388,7 @@ class UnifiedPermissionBroker:
                         ttl_seconds=ttl_seconds)
             except ValueError as exc:
                 raise ValueError('Computer Use rechazó el alcance: ' + str(exc)[:180]) from None
-        if mode != 'conversation' and scope.get('live_context'):
+        if mode != 'conversation' and scope.get('observe') and scope.get('live_context'):
             if sentinel is None:
                 sentinel_error = 'Live Context no está disponible en esta instalación.'
             elif target is not None:
@@ -363,20 +423,29 @@ class UnifiedPermissionBroker:
             raise ValueError('Solicitud de permiso inválida')
         allowed = {'mode', 'scope', 'duration_minutes', 'destination', 'applications', 'resources',
                    'observe', 'input', 'live_context', 'computer_use', 'auto_window', 'all_apps',
-                   'excluded_apps', 'query_text'}
-        if set(body) - allowed or body.get('mode') not in MODE_RULES:
+                   'excluded_apps', 'query_text', 'level', 'dimensions', 'profile_id'}
+        if set(body) - allowed:
+            raise ValueError('Solicitud de autorización contiene campos no admitidos')
+        if body.get('level') is not None:
+            level = authz.normalize_level(body['level'])
+            mode = authz.LEVEL_META[level]['legacy_mode']
+            rules = {**MODE_RULES[mode], **authz.LEVEL_CAPABILITIES[level]}
+        elif body.get('mode') in MODE_RULES:
+            mode = body['mode']
+            level = authz.MODES_TO_LEVEL.get(mode, 'P0')
+            rules = dict(MODE_RULES[mode])
+        else:
             raise ValueError('Modo de asistencia inválido')
-        mode = body['mode']
-        rules = MODE_RULES[mode]
+        dimensions = authz.clean_scope(body.get('dimensions') or {})
         duration = body.get('duration_minutes', 120)
         if type(duration) not in (int, float) or not 5 <= duration <= MAX_DURATION_MINUTES:
             raise ValueError(f'La duración debe estar entre 5 y {MAX_DURATION_MINUTES} minutos')
-        scope_request = body.get('scope') or ('conversation' if mode == 'conversation' else 'auto')
+        scope_request = body.get('scope') or ('conversation' if level == 'P0' else 'auto')
         if scope_request == 'auto':
             scope_request = 'desktop'
         if scope_request not in SCOPES:
             raise ValueError('Alcance de asistencia inválido')
-        if mode == 'conversation' and scope_request != 'conversation':
+        if level == 'P0' and scope_request != 'conversation':
             raise ValueError('Conversación no concede control del escritorio')
         applications = _clean_text_list(body.get('applications'))
         excluded_apps = _clean_text_list(body.get('excluded_apps'))
@@ -384,7 +453,7 @@ class UnifiedPermissionBroker:
         all_apps = body.get('all_apps', not applications) is True
         if all_apps:
             applications = []
-        if mode != 'conversation' and not all_apps and not applications:
+        if level != 'P0' and not all_apps and not applications:
             raise ValueError('Indica al menos una aplicación o elige todas las aplicaciones habituales.')
         for key in ('observe', 'input', 'live_context', 'computer_use', 'auto_window', 'all_apps'):
             if key in body and type(body[key]) is not bool:
@@ -392,11 +461,18 @@ class UnifiedPermissionBroker:
         live_context_enabled = bool(rules['live_context'] and body.get('live_context', rules['live_context']))
         computer_enabled = bool(rules['computer_use'] and body.get('computer_use', rules['computer_use']))
         auto_window_enabled = bool(body.get('auto_window', True))
-        if mode == 'conversation':
+        if level == 'P0':
             live_context_enabled = computer_enabled = False
+        if level == 'P1':
+            computer_enabled = False
+            live_context_enabled = bool(body.get('live_context', True))
+        if level == 'P2':
+            computer_enabled = False
+        if body.get('observe') is False:
+            computer_enabled = live_context_enabled = auto_window_enabled = False
         try:
             destination, authorized_destinations = self._resolve_destination(
-                body.get('destination'), config, intelligence_profile) if mode != 'conversation' else (None, [])
+                body.get('destination'), config, intelligence_profile) if level != 'P0' else (None, [])
         except ValueError:
             if live_context_enabled and body.get('destination'):
                 raise
@@ -415,12 +491,16 @@ class UnifiedPermissionBroker:
             'auto_window': auto_window_enabled,
             'paused': False,
             'send_to_model': bool(destination and authorized_destinations),
+            'level': level, 'level_label': authz.LEVEL_META[level]['label'],
+            'anticipation': bool(rules.get('anticipation', False)),
+            'learning': bool(rules.get('learning', False)),
+            'dimensions': dimensions,
         }
         previous = self._row(conversation_id)
         pending = previous.get('pending_intent') if previous else None
         # Revoke previous authorities before creating a new scope.
         self._end_authorities(computer_use, sentinel, conversation_id, connect_id)
-        if runtime is not None and mode != 'conversation':
+        if runtime is not None and level != 'P0' and scope['observe']:
             self._intelligence_flags_enabled(runtime)
         now = time.time()
         ttl_seconds = float(duration) * 60
@@ -567,62 +647,106 @@ class UnifiedPermissionBroker:
         scope = row.get('scope') or {}
         if scope.get('paused'):
             return False
+        level = authz.level_for_mode(row['mode'], scope)
+        level_rules = authz.LEVEL_CAPABILITIES.get(level, {})
         rules = MODE_RULES[row['mode']]
         if capability == 'live_context':
-            return bool(rules['live_context'] and scope.get('live_context', True))
+            return bool(level_rules.get('live_context', rules['live_context']) and scope.get('live_context', True))
         if capability == 'computer_use':
-            return bool(rules['computer_use'] and scope.get('computer_use', True))
+            return bool(level_rules.get('computer_use', rules['computer_use']) and scope.get('computer_use', True))
         if capability in ('observe', 'input', 'tools', 'delegate', 'background'):
-            return bool(rules[capability] and scope.get(capability, rules[capability]))
-        return bool(rules.get(capability, False))
+            base = bool(level_rules.get(capability, rules[capability]))
+            return bool(base and scope.get(capability, base))
+        return bool(level_rules.get(capability, rules.get(capability, False)))
+
+    @staticmethod
+    def _command_request(command_id, inputs, risk, target_identity):
+        """Resolve application identity outside the executor's SQLite critical section."""
+        launches = ('axx.desktop.open_app', 'axx.desktop.installed_app', 'axx.app.open')
+        if command_id in launches or command_id == 'axx.desktop.open_url':
+            effect = 'navigate'
+        elif command_id in ('axx.desktop.input', 'axx.desktop.pointer.move', 'axx.desktop.window.focus'):
+            effect = 'input'
+        elif command_id.startswith(('axx.desktop.powershell', 'axx.shell.')):
+            effect = 'system'
+        elif risk in authz.IRREVERSIBLE_EFFECTS or risk == 'external_communication':
+            effect = risk
+        elif risk == 'read':
+            effect = 'read'
+        else:
+            effect = 'local_state'
+        target = dict(target_identity or {})
+        window_id, pid = inputs.get('window_id'), inputs.get('pid')
+        if isinstance(window_id, str):
+            try:
+                window_id = int(window_id, 16)
+            except ValueError:
+                window_id = None
+        if type(window_id) is int and type(pid) is int:
+            if not target:
+                target = auto_window.current_identity(window_id, pid) or {}
+            if target.get('window_id') != window_id or target.get('pid') != pid:
+                raise PermissionError('La ventana autorizada ya no coincide con el comando.')
+        app = inputs.get('app_id') or inputs.get('application') or inputs.get('app')
+        if isinstance(app, str) and app.strip() and (command_id in launches or not target):
+            target = {'process_name': app.strip(), 'app_key': app.strip()}
+        process = target.get('process_name') or target.get('process') or ''
+        identity = {k: target[k] for k in ('window_id', 'pid', 'process_started') if target.get(k)}
+        app_key = target.get('app_key') or target.get('app') or str(process).casefold().removesuffix('.exe')
+        if app_key:
+            identity['app'] = app_key
+        if process:
+            identity['process'] = process
+        if command_id == 'axx.desktop.media_key':
+            identity['resource'] = 'desktop.media'
+        elif command_id == 'axx.desktop.spotify.play':
+            identity['app'] = 'spotify'
+        elif command_id == 'axx.desktop.open_url' and isinstance(inputs.get('url'), str):
+            identity['destination'] = inputs['url']
+        return {'action_id': command_id, 'command': command_id, 'effect': effect,
+                'risk': risk, 'identity': identity}
 
     def authorize_command(self, conversation_id: str, command_id: str, inputs: dict[str, Any],
-                          risk: str | None = None, target_identity: dict[str, Any] | None = None) -> tuple[bool, str]:
-        """Structured scope check for a deterministic command; never substring over arbitrary JSON."""
+                          risk: str | None = None, target_identity: dict[str, Any] | None = None,
+                          live_session_id: str | None = None) -> tuple[bool, str]:
         row = self._row(conversation_id)
         if not self._active(row):
             return False, 'No hay un modo de asistencia activo para esta conversación.'
-        mode = row['mode']
-        scope = row.get('scope') or {}
+        scope = row['scope']
         if scope.get('paused'):
             return False, 'La asistencia está en pausa.'
-        if mode == 'conversation':
-            if risk == 'read':
-                return True, 'covered_read_only'
-            return False, 'El modo Conversación no concede control del escritorio ni de aplicaciones.'
-        if not scope.get('input', True):
-            return False, 'El alcance aceptado es solo de observación; no autoriza entrada física.'
         if scope.get('scope') == 'window':
             return False, 'El alcance de ventana requiere seleccionar la ventana exacta en Computer Use.'
-        allowed = scope.get('applications') or []
-        excluded = scope.get('excluded_apps') or []
-        all_apps = bool(scope.get('all_apps', not allowed))
-        if all_apps and not excluded:
-            return True, 'covered'
-        identity = target_identity
-        if not isinstance(identity, dict):
-            window_id = (inputs or {}).get('window_id')
-            pid = (inputs or {}).get('pid')
-            if isinstance(window_id, str):
-                try:
-                    window_id = int(window_id, 16)
-                except ValueError:
-                    window_id = None
-            if isinstance(window_id, int) and isinstance(pid, int):
-                identity = auto_window.current_identity(window_id, pid)
-            else:
-                app_ref = (inputs or {}).get('app_id') or (inputs or {}).get('application') or (inputs or {}).get('path')
-                if isinstance(app_ref, str) and app_ref.strip():
-                    import ntpath
-                    base = ntpath.basename(app_ref).casefold()
-                    identity = {'process_name': base, 'executable': app_ref, 'app_key': '', 'title': ''}
-        if not isinstance(identity, dict) or not (identity.get('process_name') or identity.get('executable') or identity.get('window_id')):
-            return False, 'No se pudo verificar la identidad estructurada de la aplicación objetivo.'
-        if any(auto_window._rule_matches(identity, rule) for rule in excluded):
-            return False, 'La aplicación objetivo está en la lista de exclusiones.'
-        if allowed and not any(auto_window._rule_matches(identity, rule) for rule in allowed):
-            return False, 'La aplicación objetivo está fuera del alcance autorizado.'
+        try:
+            request = self._command_request(command_id, inputs or {}, risk, target_identity)
+        except PermissionError as exc:
+            return False, str(exc)
+        decision = self.evaluate(conversation_id, request, live_session_id=live_session_id)
+        if decision['decision'] != 'ALLOW':
+            if decision['reason_code'] == 'OUT_OF_SCOPE':
+                return False, 'La aplicación objetivo está fuera del alcance autorizado o en las exclusiones.'
+            return False, decision.get('reason') or 'La acción requiere autorización.'
         return True, 'covered'
+
+    def command_admission(self, conversation_id: str, command_id: str, inputs: dict[str, Any], *,
+                          risk: str | None = None, target_identity: dict[str, Any] | None = None,
+                          live_session_id: str | None = None, expected_generation: int | None = None):
+        """Capture a preview, never authority. The callback runs in the executor's BEGIN IMMEDIATE."""
+        request = self._command_request(command_id, inputs or {}, risk, target_identity)
+        preview = self.evaluate(conversation_id, request, live_session_id=live_session_id, audit=False)
+        if expected_generation is None:
+            expected_generation = preview['permission_generation']
+
+        def validate(db):
+            row = self._read_mode(db, conversation_id)
+            if (preview['decision'] != 'ALLOW' or not self._active(row)
+                    or row['scope'].get('scope') == 'window'):
+                raise PermissionError('La operación no tiene autorización vigente.')
+            decision = self.admit(conversation_id, request, live_session_id=live_session_id,
+                                  expected_generation=expected_generation, db=db)
+            if decision['decision'] != 'ALLOW':
+                raise PermissionError(decision['reason_code'])
+        return validate
 
     def tool_command_mode(self, conversation_id: str, *, computer_use: Any = None, sentinel: Any = None,
                           connect_id: str | None = None, default: str = 'ask') -> str:
@@ -637,9 +761,11 @@ class UnifiedPermissionBroker:
         if (status.get('active') is True and status.get('mode') in ('assistant', 'autonomous')
                 and not status.get('paused')):
             scope = status.get('scope') if isinstance(status.get('scope'), dict) else {}
+            if status.get('level') in ('P0', 'P1', 'P2') or not scope.get('input', True):
+                return 'ask'
             if scope.get('tools', True) is not False:
                 return 'auto_safe'
-        return default
+        return 'ask' if status.get('paused') else default
 
     def status(self, conversation_id: str, *, computer_use: Any = None, sentinel: Any = None,
                connect_id: str | None = None, config: dict | None = None,
@@ -657,6 +783,10 @@ class UnifiedPermissionBroker:
         mode = row['mode'] if active else 'conversation'
         rules = MODE_RULES.get(mode, MODE_RULES['conversation'])
         scope = (row.get('scope') or {}) if active else {'scope': 'conversation', 'paused': False}
+        level = authz.level_for_mode(mode, scope) if active else 'P0'
+        level_label = authz.LEVEL_META[level]['label']
+        if active and level != 'P0':
+            rules = {**rules, **authz.LEVEL_CAPABILITIES.get(level, {})}
         computer_status = {'active': False, 'allow_input': False}
         if computer_use is not None and connect_id:
             try:
@@ -685,14 +815,22 @@ class UnifiedPermissionBroker:
                                 destination={}, pending_intent=None, granted_at=now, expires_at=None)
                     active = False
                     mode = 'conversation'
+                    level = 'P0'
+                    level_label = authz.LEVEL_META[level]['label']
                     rules = MODE_RULES['conversation']
-                    scope = {'scope': 'conversation', 'paused': False}
+                    scope = {'scope': 'conversation', 'paused': False, 'level': 'P0'}
                     effective_expires = None
         capabilities = []
         if mode == 'conversation':
             capabilities = ['conversación', 'generación de contenido']
         else:
-            capabilities = ['observar aplicaciones', 'controlar ventanas', 'usar herramientas compatibles']
+            capabilities = []
+            if scope.get('observe'):
+                capabilities.append('observar aplicaciones')
+            if scope.get('input'):
+                capabilities.append('controlar ventanas')
+            if scope.get('tools'):
+                capabilities.append('usar herramientas compatibles')
             if scope.get('live_context', True):
                 capabilities.append('Live Context con Auto Window')
             if scope.get('computer_use', True) and scope.get('input'):
@@ -710,10 +848,18 @@ class UnifiedPermissionBroker:
                                'window_class': sentinel_status.get('window_class')}
             if sentinel_target.get('window_id'):
                 target = {**(target or {}), **{k: v for k, v in sentinel_target.items() if v}}
+        if active and level != 'P0':
+            capabilities = list(dict.fromkeys(capabilities + [f'nivel {level}: {level_label}']))
         return {
             'conversation_id': conversation_id,
             'mode': mode,
             'mode_label': MODE_LABELS.get(mode, mode),
+            'level': level,
+            'level_label': level_label,
+            'level_description': authz.LEVEL_META[level]['description'],
+            'profile_id': scope.get('profile_id') if active else None,
+            'initiative': scope.get('initiative_level') if active else None,
+            'authorization_categories': dict(authz.LEVEL_MATRIX[level]),
             'active': active,
             'expired': expired,
             'paused': bool(active and scope.get('paused')),
@@ -758,3 +904,379 @@ class UnifiedPermissionBroker:
             'stop_available': bool(active or computer_status.get('active') or sentinel_status.get('active')),
             'modes': [{'id': key, 'label': MODE_LABELS[key], 'rules': MODE_RULES[key]} for key in MODE_RULES],
         }
+
+    # ------------------------------------------------------------------
+    # AUTHORIZATION P0-P6 extension (uses the same broker database/lock)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _engine_scope(scope: dict[str, Any]) -> dict[str, Any]:
+        """Translate legacy broker scope to multidimensional policy scope."""
+        if not isinstance(scope, dict):
+            return {}
+        dimensions = dict(scope.get('dimensions') or {}) if isinstance(scope.get('dimensions'), dict) else {}
+        apps = list(scope.get('applications') or [])
+        if apps and not scope.get('all_apps', False):
+            dimensions.setdefault('app', apps)
+            dimensions.setdefault('process', apps)
+        excluded = scope.get('excluded_apps') or []
+        if excluded:
+            existing = list(dimensions.get('exclusions') or [])
+            for item in excluded:
+                entry = item if isinstance(item, dict) else {'app': [str(item), str(item).removesuffix('.exe') + '.exe']}
+                if entry not in existing:
+                    existing.append(entry)
+            dimensions['exclusions'] = existing
+        target = scope.get('target') if isinstance(scope.get('target'), dict) else None
+        if target:
+            app = target.get('app_key') or target.get('process_name')
+            if app and 'app' not in dimensions and not scope.get('all_apps', False):
+                dimensions['app'] = [str(app)]
+            if app and 'process' not in dimensions and not scope.get('all_apps', False):
+                dimensions['process'] = [str(app)]
+            if scope.get('scope') == 'window' and target.get('window_id') is not None:
+                dimensions.setdefault('window', [str(target['window_id'])])
+        resources = scope.get('resources') or []
+        if resources:
+            dimensions.setdefault('resource', list(resources))
+        return dimensions
+
+    def evaluate(self, conversation_id: str, request: dict[str, Any], *,
+                 live_session_id: str | None = None, audit: bool = True) -> dict[str, Any]:
+        """Preview only. Limited grants are claimed exclusively at admission."""
+        with self._lock, self._db:
+            self._db.execute('BEGIN IMMEDIATE' if audit else 'BEGIN')
+            return self._decide(self._db, conversation_id, request, live_session_id=live_session_id,
+                                audit=audit, consume=False, expected_generation=None)
+
+    def admit(self, conversation_id: str, request: dict[str, Any], *,
+              live_session_id: str | None = None, expected_generation: int | None = None,
+              db: sqlite3.Connection | None = None) -> dict[str, Any]:
+        """Recheck and claim one use. CommandService supplies its own write transaction.
+
+        With db, no service lock, commit or second connection is used. The caller must
+        refuse dispatch unless the returned decision is ALLOW. Rollback restores uses.
+        """
+        if db is not None:
+            if not db.in_transaction:
+                raise authz.AuthorizationError('Se requiere una transacción de admisión activa.')
+            return self._decide(db, conversation_id, request, live_session_id=live_session_id,
+                                audit=True, consume=True, expected_generation=expected_generation)
+        with self._lock, self._db:
+            self._db.execute('BEGIN IMMEDIATE')
+            return self._decide(self._db, conversation_id, request, live_session_id=live_session_id,
+                                audit=True, consume=True, expected_generation=expected_generation)
+
+    def _decide(self, db, conversation_id, request, *, live_session_id, audit, consume, expected_generation):
+        if not isinstance(conversation_id, str) or not 1 <= len(conversation_id) <= 160:
+            raise authz.AuthorizationError('conversation_id inválido.')
+        if not isinstance(request, dict):
+            raise authz.AuthorizationError('Solicitud de autorización inválida.')
+        if live_session_id is not None and (not isinstance(live_session_id, str) or not 1 <= len(live_session_id) <= 160):
+            raise authz.AuthorizationError('live_session_id inválido.')
+        generation = db.execute('SELECT value FROM axx_permission_generation WHERE singleton=1').fetchone()[0]
+        store = authz.AuthorizationPolicyStore(db, None)
+        row = self._read_mode(db, conversation_id)
+        active = self._active(row)
+        scope = row['scope'] if active else {}
+        level = authz.level_for_mode(row['mode'], scope) if active else 'P0'
+        effect = request.get('effect')
+        def denied(code):
+            return {'level': level, 'effect': effect, 'decision': 'DENY', 'category': 'DENY',
+                    'reason_code': code, 'reason': 'El permiso no está vigente para esta acción.'}
+        profile_id = scope.get('profile_id') if active else None
+        profile = None
+        if profile_id is not None:
+            try:
+                profile = store.get_profile(str(profile_id))
+            except authz.AuthorizationError:
+                profile = None
+            if profile is None or profile['status'] != 'ACTIVE':
+                profile = None
+        profile_excluded = False
+        if profile is not None and effect != 'conversation':
+            exclusions = (profile.get('scope') or {}).get('exclusions') or []
+            if exclusions:
+                excluded_ok, _ = authz.scope_matches({'exclusions': exclusions}, request,
+                                                     now=time.time())
+                profile_excluded = not excluded_ok
+        if expected_generation is not None and expected_generation != generation:
+            decision = denied('PERMISSION_GENERATION_CHANGED')
+        elif profile_id is not None and profile is None:
+            decision = denied('PROFILE_NOT_ACTIVE')
+        elif profile_excluded:
+            decision = denied('PROFILE_EXCLUSION')
+        elif effect != 'conversation' and scope.get('paused'):
+            decision = denied('PAUSED')
+        elif effect == 'observe' and not scope.get('observe'):
+            decision = denied('OBSERVATION_DISABLED')
+        elif effect in authz.CONSEQUENTIAL_EFFECTS and level not in ('P0', 'P1', 'P2') and not scope.get('input', True):
+            decision = denied('INPUT_DISABLED')
+        elif effect != 'conversation' and scope.get('scope') == 'window' and not (scope.get('target') or {}).get('window_id'):
+            decision = denied('WINDOW_REQUIRED')
+        else:
+            try:
+                grants = store.active_grants(conversation_id=conversation_id, live_session_id=live_session_id)
+                # Apply legacy and user-defined scopes as an intersection, even for
+                # duplicate dimensions (a broad custom selector cannot erase a limit).
+                dimensions = scope.get('dimensions') or {}
+                legacy = self._engine_scope({**scope, 'dimensions': {}})
+                identity = authz._identity_of(request)
+                has_identity = any(isinstance(identity.get(k), str) and identity[k].strip()
+                                   for k in ('app', 'application', 'process', 'window', 'resource',
+                                             'path', 'destination', 'provider')) or any(
+                    type(identity.get(k)) is int and identity[k] > 0 for k in ('window_id', 'window'))
+                # A missing target identity is reported as REQUIRE_REOBSERVATION by
+                # the pure engine instead of being collapsed into OUT_OF_SCOPE.
+                needs_identity = effect in authz.CONSEQUENTIAL_EFFECTS and not has_identity
+                if effect != 'conversation' and legacy and not needs_identity and not authz.scope_matches(legacy, request)[0]:
+                    decision = denied('OUT_OF_SCOPE')
+                else:
+                    policies = store.list_policies()
+                    if profile is not None:
+                        # Owner-accepted profile rules are an explicit policy layer;
+                        # they can narrow or back the level but never widen a deny.
+                        accepted_at = float(profile.get('accepted_at') or 0)
+                        for index, rule in enumerate(profile.get('rules') or []):
+                            policies.append({
+                                'policy_id': f"profile:{profile['profile_id']}:{index}",
+                                'effect': rule.get('effect') or '*',
+                                'category': rule.get('category'),
+                                'scope': rule.get('scope') or {},
+                                'enabled': True, 'reason': rule.get('reason') or '',
+                                'created_at': accepted_at, 'persistent': True,
+                                'source': 'profile'})
+                    decision = authz.evaluate_request(
+                        level, request, broker_scope=None if needs_identity else dimensions,
+                        policies=policies, grants=grants, now=time.time())
+                rule = decision.get('rule') or {}
+                if consume and decision['decision'] == 'ALLOW' and rule.get('grant_id'):
+                    grant = next(g for g in grants if g['grant_id'] == rule['grant_id'])
+                    if grant.get('max_uses'):
+                        if store.consume_grant(grant['grant_id']):
+                            decision['grant_consumed'] = grant['grant_id']
+                        else:
+                            decision = denied('GRANT_UNAVAILABLE')
+            except authz.AuthorizationError:
+                decision = denied('INVALID_AUTHORIZATION')
+        decision.update(conversation_id=conversation_id, broker_active=active,
+                        broker_paused=bool(scope.get('paused')), permission_generation=generation,
+                        decision_id=uuid.uuid4().hex)
+        if live_session_id:
+            decision['live_session_id'] = live_session_id
+        if audit:
+            store.audit(level=level, request=request, decision=decision,
+                        conversation_id=conversation_id, live_session_id=live_session_id)
+        return decision
+
+    def revoke_session_grants(self, live_session_id: str) -> int:
+        """Expire exactly this Live session, preserving conversation-wide delegation."""
+        if not isinstance(live_session_id, str) or not 1 <= len(live_session_id) <= 160:
+            raise authz.AuthorizationError('live_session_id inválido.')
+        return self.policy_store.revoke_all_grants(live_session_id=live_session_id)
+
+    # ------------------------------------------------------------------
+    # Owner policy profiles: saved presets, explicit acceptance required.
+    # ------------------------------------------------------------------
+    def public_profiles(self) -> dict[str, Any]:
+        with self._lock:
+            active = self.policy_store.active_profile()
+            return {'profiles': self.policy_store.list_profiles(),
+                    'active_profile': self.policy_store._public_profile(active) if active else None}
+
+    def get_profile(self, profile_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            return self.policy_store.get_profile(profile_id)
+
+    def save_profile(self, profile_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            saved = self.policy_store.save_profile_policy(profile_id, body)
+        self.policy_store.audit(level=saved['preset'], conversation_id=None, request={},
+                                decision={'decision': 'ALLOW', 'reason_code': 'PROFILE_SAVED',
+                                          'policy_id': profile_id})
+        return saved
+
+    def activate_profile(self, profile_id: str, *, owner_confirmed: bool = False,
+                         acceptance_ref: str = 'owner-ui') -> dict[str, Any]:
+        with self._lock:
+            return self.policy_store.activate_profile(
+                profile_id, owner_confirmed=owner_confirmed, acceptance_ref=acceptance_ref)
+
+    def pause_active_profile(self) -> int:
+        with self._lock:
+            return self.policy_store.pause_active_profile()
+
+    def resume_profile(self, profile_id: str, *, owner_confirmed: bool = False) -> dict[str, Any]:
+        with self._lock:
+            return self.policy_store.resume_paused_profile(
+                profile_id, owner_confirmed=owner_confirmed)
+
+    def authorize_level(self, conversation_id: str, body: dict[str, Any], *,
+                        computer_use: Any = None, sentinel: Any = None,
+                        connect_id: str | None = None, config: dict | None = None,
+                        intelligence_profile: Any = None, runtime: Any = None,
+                        query_text: str = '') -> dict[str, Any]:
+        if not isinstance(body, dict):
+            raise ValueError('Solicitud de autorización inválida.')
+        profile_id = body.get('profile_id')
+        accepted_profile: dict[str, Any] | None = None
+        if profile_id is not None:
+            if not isinstance(profile_id, str) or not profile_id.strip():
+                raise ValueError('profile_id inválido.')
+            if body.get('owner_confirmed') is not True:
+                raise authz.AuthorizationError(
+                    'Aplicar un perfil de autorización requiere confirmación explícita del propietario.')
+            accepted_profile = self.policy_store.get_profile(profile_id)
+            if accepted_profile is None:
+                raise authz.AuthorizationError('Perfil de autorización inexistente.')
+            if accepted_profile['status'] != 'ACTIVE':
+                raise authz.AuthorizationError(
+                    'El perfil no está aceptado y activo; el propietario debe aceptarlo primero.')
+            level = authz.normalize_level(accepted_profile['preset'])
+        elif 'level' not in body:
+            raise ValueError('Indica el nivel P0-P6.')
+        else:
+            level = authz.normalize_level(body['level'])
+        payload = {k: v for k, v in body.items() if k in {
+            'scope', 'duration_minutes', 'destination', 'applications', 'resources', 'observe',
+            'input', 'live_context', 'computer_use', 'auto_window', 'all_apps', 'excluded_apps',
+            'query_text', 'dimensions', 'profile_id'}}
+        payload['level'] = level
+        if accepted_profile is not None:
+            # The profile exclusions are appended to the accepted scope; existing
+            # exclusions are preserved (intersection, never widening).
+            profile_exclusions = []
+            for entry in (accepted_profile.get('scope') or {}).get('exclusions') or []:
+                if isinstance(entry, dict) and set(entry) <= set(authz.SCOPE_MATCH_KEYS):
+                    profile_exclusions.append({k: list(v) if isinstance(v, list) else [v]
+                                               for k, v in entry.items()})
+            existing = payload.get('excluded_apps') or []
+            if not isinstance(existing, list):
+                raise ValueError('excluded_apps debe ser una lista.')
+            excluded = list(existing)
+            for entry in profile_exclusions:
+                for app in entry.get('app') or []:
+                    if app not in excluded:
+                        excluded.append(app)
+            if excluded:
+                payload['excluded_apps'] = excluded
+            dims = dict(payload.get('dimensions') or {})
+            merged_exclusions = list(dims.get('exclusions') or [])
+            for entry in profile_exclusions:
+                if entry not in merged_exclusions:
+                    merged_exclusions.append(entry)
+            if merged_exclusions:
+                dims['exclusions'] = merged_exclusions
+            payload['dimensions'] = dims
+        status = self.authorize(conversation_id, payload, computer_use=computer_use,
+                                sentinel=sentinel, connect_id=connect_id, config=config,
+                                intelligence_profile=intelligence_profile, runtime=runtime,
+                                query_text=query_text)
+        if accepted_profile is not None:
+            scope = dict(self._row(conversation_id) or {}).get('scope') or {}
+            scope['profile_id'] = accepted_profile['profile_id']
+            scope['profile_revision'] = accepted_profile['revision']
+            scope['initiative_level'] = accepted_profile['initiative']
+            row = self._row(conversation_id)
+            if row:
+                self._store(conversation_id, mode=row['mode'], scope=scope,
+                            destination=row.get('destination') or {},
+                            pending_intent=row.get('pending_intent'),
+                            granted_at=row['granted_at'], expires_at=row.get('expires_at'))
+            status = self.status(conversation_id, computer_use=computer_use, sentinel=sentinel,
+                                 connect_id=connect_id, config=config,
+                                 intelligence_profile=intelligence_profile)
+            status['profile_id'] = accepted_profile['profile_id']
+            status['initiative'] = accepted_profile['initiative']
+        self.policy_store.audit(level=level, request={'grant_level': level, 'body': payload},
+                                decision={'decision': 'ALLOW', 'reason_code': 'OWNER_ACCEPTED_LEVEL',
+                                          'mode': status.get('mode'), 'level': level,
+                                          'policy_id': accepted_profile['profile_id'] if accepted_profile else None},
+                                conversation_id=conversation_id)
+        return status
+
+    def add_policy(self, body: dict[str, Any]) -> dict[str, Any]:
+        policy = self.policy_store.add_policy(body)
+        self.policy_store.audit(level='POLICY', request={'add_policy': body},
+                                decision={'decision': 'ALLOW', 'reason_code': 'POLICY_SAVED',
+                                          'policy_id': policy['policy_id']})
+        return policy
+
+    def add_grant(self, body: dict[str, Any], *, conversation_id: str | None = None) -> dict[str, Any]:
+        grant = self.policy_store.add_grant(body, conversation_id=conversation_id)
+        self.policy_store.audit(level='GRANT', request={'add_grant': body},
+                                decision={'decision': 'ALLOW', 'reason_code': 'GRANT_CREATED',
+                                          'grant_id': grant['grant_id']},
+                                conversation_id=conversation_id,
+                                live_session_id=grant.get('live_session_id'))
+        return grant
+
+    def revoke_grant(self, grant_id: str) -> bool:
+        revoked = self.policy_store.revoke_grant(grant_id)
+        self.policy_store.audit(level='GRANT', request={'revoke_grant': grant_id},
+                                decision={'decision': 'DENY', 'reason_code': 'GRANT_REVOKED' if revoked else 'GRANT_NOT_FOUND'})
+        return revoked
+
+    def revoke_all(self, *, computer_use: Any = None, sentinel: Any = None,
+                   connect_id: str | None = None, config: dict | None = None) -> dict[str, Any]:
+        """Global stop: revoke active modes, temporary grants and subordinate authorities."""
+        now = time.time()
+        stopped, failed = [], []
+        with self._lock, self._db:
+            # Close every durable admission gate before making any external service call.
+            self._db.execute('BEGIN IMMEDIATE')
+            ids = [row[0] for row in self._db.execute('SELECT conversation_id FROM axx_permission_modes')]
+            scope = {'mode': 'conversation', 'scope': 'conversation', 'applications': [],
+                     'excluded_apps': [], 'resources': [], 'all_apps': False, 'auto_window': True,
+                     'observe': False, 'input': False, 'tools': False, 'live_context': False,
+                     'computer_use': False, 'paused': False, 'level': 'P0',
+                     'level_label': authz.LEVEL_META['P0']['label']}
+            revoked_modes = self._db.execute("""UPDATE axx_permission_modes SET mode='conversation',
+                scope_json=?, destination_json='{}', pending_intent_json=NULL, granted_at=?,
+                expires_at=NULL, updated_at=? WHERE mode!='conversation'""",
+                (json.dumps(scope, ensure_ascii=False), now, now)).rowcount
+            self._db.execute('UPDATE axx_permission_modes SET pending_intent_json=NULL WHERE pending_intent_json IS NOT NULL')
+            grants = self._db.execute("""UPDATE axx_authorization_grants SET revoked_at=?
+                WHERE revoked_at IS NULL""", (now,)).rowcount
+            paused_profiles = self._db.execute("""UPDATE axx_authorization_profiles
+                SET status='PAUSED', updated_at=?, acceptance_ref=NULL
+                WHERE status='ACTIVE'""", (now,)).rowcount
+            self._db.execute('UPDATE axx_permission_generation SET value=value+1 WHERE singleton=1')
+        if computer_use is not None:
+            try:
+                computer_use.close()
+                stopped.append('computer_use')
+            except Exception:
+                failed.append('computer_use')
+        if sentinel is not None:
+            for cid in ids:
+                try:
+                    sentinel.stop(cid)
+                except Exception:
+                    failed.append('sentinel')
+            if ids and 'sentinel' not in failed:
+                stopped.append('sentinel')
+        self.policy_store.audit(level='GLOBAL', request={'revoke_all': True},
+                                decision={'decision': 'DENY', 'reason_code': 'GLOBAL_STOP_PARTIAL' if failed else 'GLOBAL_STOP',
+                                          'revoked_modes': revoked_modes, 'revoked_grants': grants})
+        return {'revoked': not failed, 'failed': sorted(set(failed)), 'revoked_modes': revoked_modes,
+                'revoked_grants': grants, 'paused_profiles': paused_profiles,
+                'stopped': stopped, 'at': now}
+
+    def authorization_center(self, conversation_id: str | None = None, *,
+                             computer_use: Any = None, sentinel: Any = None,
+                             connect_id: str | None = None, config: dict | None = None) -> dict[str, Any]:
+        policies = self.policy_store.list_policies(include_disabled=True)
+        grants = self.policy_store.active_grants(conversation_id=conversation_id)
+        audit = self.policy_store.audit_entries(limit=100, conversation_id=conversation_id)
+        payload: dict[str, Any] = {
+            'schema_version': 1,
+            'matrix': authz.matrix_document(),
+            'policies': policies,
+            'grants': grants,
+            'audit': audit,
+            **self.public_profiles(),
+        }
+        if conversation_id:
+            payload['effective'] = self.status(conversation_id, computer_use=computer_use,
+                                               sentinel=sentinel, connect_id=connect_id, config=config)
+        return payload

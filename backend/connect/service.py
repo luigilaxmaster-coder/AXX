@@ -159,7 +159,7 @@ class ConnectService:
                     'postconditions_passed':False, 'error':{'code':'MEMORY_SCOPE_CHANGED','message':str(exc)}}
         return result
 
-    def execute(self, body, *, admission=None, chat_policy=None):
+    def execute(self, body, *, admission=None, chat_policy=None, command_admission=None):
         """Validate, then durably admit under an optional caller-owned guard.
 
         Lock order is service -> admission. The guard must not call this service
@@ -287,10 +287,10 @@ class ConnectService:
             # The worker cannot acquire service.lock until the guard has exited.
             # Subsequent account updates do not revoke this already-admitted task.
             if key not in UI_CAPABILITIES and result['state'] == 'prepared':
-                self._start_worker(operation_id)
+                self._start_worker(operation_id, command_admission=command_admission)
             return self.get_task(operation_id)
 
-    def _start_worker(self, operation_id):
+    def _start_worker(self, operation_id, *, command_admission=None):
         if len(self.workers) >= 32:
             self.workers = {key: thread for key, thread in self.workers.items() if thread.is_alive()}
         def work():
@@ -304,7 +304,8 @@ class ConnectService:
                         if not pending or pending['state'] in TERMINAL:
                             return
                     try:
-                        result = self.commands.execute(operation_id, approved=False)
+                        checks = {'_validate_admission': command_admission} if command_admission else {}
+                        result = self.commands.execute(operation_id, approved=False, **checks)
                         break
                     except ValueError as exc:
                         if not str(exc).startswith('BUSY:'):

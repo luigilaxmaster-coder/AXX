@@ -709,6 +709,19 @@ def resolve_local(commands: Any, text: str, source: str, conversation_id: str) -
     return resolved
 
 
+def verified_command_receipt(receipt: dict[str, Any] | None) -> bool:
+    if (not isinstance(receipt, dict) or receipt.get('state') != 'succeeded'
+            or receipt.get('postconditions_passed') is not True or receipt.get('error')
+            or receipt.get('uncertain') or receipt.get('verified') is False):
+        return False
+    evidence = receipt.get('evidence') or {}
+    if not isinstance(evidence, dict):
+        return False
+    if receipt.get('command_id') in ('axx.desktop.installed_app', 'axx.desktop.open_app'):
+        return evidence.get('ready_for_action') is True
+    return True
+
+
 def local_reply_text(command_title: str, command_id: str, receipt: dict[str, Any] | None) -> str:
     if not receipt:
         return f'No pude preparar «{command_title}».'
@@ -720,7 +733,7 @@ def local_reply_text(command_title: str, command_id: str, receipt: dict[str, Any
                 'no se ejecutó nada todavía.')
     if state in ('prepared',):
         return f'Preparé «{title}», pero falta un paso para ejecutarla. Revisa la tarjeta de AXX.'
-    if state == 'succeeded' and receipt.get('postconditions_passed') is True:
+    if verified_command_receipt(receipt):
         if command_id == 'axx.file.find':
             output = receipt.get('output') if isinstance(receipt.get('output'), dict) else {}
             files = output.get('files') if isinstance(output.get('files'), list) else []
@@ -775,7 +788,8 @@ def permission_request_text(command_title: str, reason: str, status: dict[str, A
 
 
 def execute_local_command(commands: Any, runtime: Any, *, conversation_id: str, chat: dict[str, Any],
-                          resolved: dict[str, Any], source: str = 'text') -> dict[str, Any]:
+                          resolved: dict[str, Any], source: str = 'text', operation_id: str | None = None,
+                          live_session_id: str | None = None, expected_generation: int | None = None) -> dict[str, Any]:
     """Prepare/execute a resolved deterministic command under the active broker mode.
 
     Returns a dict with ``needs_permission`` (bool), ``receipt``, ``content``,
@@ -808,8 +822,10 @@ def execute_local_command(commands: Any, runtime: Any, *, conversation_id: str, 
                 target_identity = auto_window.current_identity(window, pid)
             except Exception:
                 target_identity = None
-    allowed, reason = permissions.authorize_command(conversation_id, command_id, inputs,
-                                                    risk=command.get('risk'), target_identity=target_identity)
+    scope = {'risk': command.get('risk'), 'target_identity': target_identity}
+    if live_session_id is not None:
+        scope['live_session_id'] = live_session_id
+    allowed, reason = permissions.authorize_command(conversation_id, command_id, inputs, **scope)
     if not allowed:
         permissions.set_pending(conversation_id, {
             'kind': 'command', 'command_id': command_id, 'inputs': inputs,
@@ -821,23 +837,43 @@ def execute_local_command(commands: Any, runtime: Any, *, conversation_id: str, 
     # Covered routine operation: prepare with auto_safe so existing approval
     # rules for sensitive commands stay intact, then execute if prepared.
     try:
+        admission = {}
+        if hasattr(permissions, 'command_admission'):
+            admission['_validate_admission'] = permissions.command_admission(
+                conversation_id, command_id, inputs, **scope, expected_generation=expected_generation)
+        elif live_session_id is not None:
+            raise PermissionError('No se pudo validar la autorización Live.')
+        binding = {'operation_id': operation_id} if operation_id else {}
         receipt = commands.prepare(command_id, inputs, source, conversation_id=conversation_id,
-                                   command_mode='auto_safe', channel='desktop')
+                                   command_mode='auto_safe', channel='desktop', **binding)
+        if operation_id is not None and receipt.get('operation_id') != operation_id:
+            raise ValueError('La operación preparada no corresponde a esta solicitud.')
+        if admission and receipt.get('state') == 'prepared' and receipt.get('operation_id'):
+            import inspect
+            parameters = inspect.signature(commands.execute).parameters.values()
+            supports_admission = any(p.name == '_validate_admission' or p.kind == inspect.Parameter.VAR_KEYWORD
+                                     for p in parameters)
+            if not supports_admission:
+                # Production CommandService must support atomic admission. Only an
+                # injected test double without that parameter may omit it.
+                if type(commands).__module__ == 'backend.commands':
+                    raise PermissionError('El ejecutor no admite la admisión atómica de autorización.')
+                admission = {}
         if receipt.get('state') == 'prepared' and receipt.get('operation_id'):
-            receipt = commands.execute(receipt['operation_id'], approved=False)
+            receipt = commands.execute(receipt['operation_id'], approved=False, **admission)
         elif receipt.get('state') == 'running' and receipt.get('operation_id'):
             receipt = commands.get(receipt['operation_id']) or receipt
     except Exception as exc:
         code = getattr(exc, 'code', None)
         if code == 'APPROVAL_REQUIRED':
             return {'needs_permission': True, 'reason': str(exc), 'content': permission_request_text(title, str(exc), status),
-                    'command_id': command_id, 'inputs': inputs, 'title': title, 'receipt': commands.get(resolved.get('operation_id') or '')}
+                    'command_id': command_id, 'inputs': inputs, 'title': title, 'receipt': commands.get(operation_id or '')}
         return {'needs_permission': False, 'error': str(exc),
                 'content': f'No pude preparar «{title}»: {str(exc)[:240]}.',
                 'command_id': command_id, 'inputs': inputs, 'title': title, 'receipt': None}
     content = local_reply_text(title, command_id, receipt)
     extra: dict[str, Any] = {}
-    if isinstance(receipt, dict) and receipt.get('state') == 'succeeded':
+    if verified_command_receipt(receipt):
         remember_receipt_window(receipt, conversation_id)
         pointing = resolved.get('pointing')
         if isinstance(pointing, dict) and pointing.get('status') == 'found' and command_id == 'axx.desktop.pointer.move':
@@ -900,7 +936,8 @@ def natural_tool_receipt(receipt: dict[str, Any] | None) -> str:
     if tool == 'axx_omnis_status':
         version = output.get('version') or ''
         return 'AXX OMNIS ' + str(version) + ' operativo. Proveedor: ' + str(output.get('provider') or 'sin definir') + '.'
-    if state == 'succeeded' and receipt.get('postconditions_passed', True) is True:
+    if state == 'succeeded' and (verified_command_receipt(receipt) or
+                                 (receipt.get('consultative') and 'postconditions_passed' not in receipt)):
         if receipt.get('consultative'):
             return 'Consulta completada. Los detalles técnicos están disponibles en la tarjeta de la herramienta.'
         return 'Acción completada y verificada.'

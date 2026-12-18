@@ -1,0 +1,106 @@
+"""G1. Real command/receipt code with isolated Windows and no model calls."""
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from backend.actions import desktop, windows_automation as windows
+from backend.actions.executor import ActionExecutor
+from backend.commands import CommandService
+from backend.server import _local_act_event
+
+
+class ChromeAcceptanceTests(unittest.TestCase):
+    chrome = {'name': 'Google Chrome', 'app_id': 'Chrome'}
+    other = {'name': 'Chrome Remote Desktop', 'app_id': 'Remote'}
+    browser = {'window_id': 123, 'pid': 567, 'title': 'Nueva pestaña', 'foreground': True}
+
+    def setUp(self):
+        self.apps = self.enterContext(patch('backend.actions.windows_apps.installed_apps',
+                                            return_value=[self.other, self.chrome]))
+        self.launch = self.enterContext(patch.object(desktop.os, 'startfile', create=True))
+        self.listing = self.enterContext(patch.object(windows, 'list_windows', return_value=[self.browser]))
+        self.process = self.enterContext(patch.object(windows, 'process_name', return_value='CHROME.EXE'))
+        self.birth = self.enterContext(patch.object(windows, 'process_started', return_value='12345'))
+        self.focus = self.enterContext(patch.object(windows, 'focus_window'))
+
+    def test_does_not_launch_an_unrelated_chrome_substring(self):
+        for source, text in [('text', 'Abre Chrome'), ('voice', 'Abre Google Chrome')]:
+            with self.subTest(source=source):
+                self.apps.return_value = [self.other, self.chrome]
+                self.assertEqual(desktop.resolve_desktop(text, source)['inputs'], {'app_id': 'Chrome'})
+                self.apps.return_value = [self.other]
+                self.assertEqual(desktop.resolve_desktop(text, source)['match'], 'unsupported')
+        self.launch.assert_not_called()
+
+    def test_identity_ignores_title_and_uses_process_instance_for_focus(self):
+        self.listing.side_effect = [[], [{**self.browser, 'foreground': False}], [self.browser]]
+        control = object()
+        result = desktop.open_target('installed_app', {'app_id': 'Chrome'}, control=control)
+        self.launch.assert_called_once_with(r'shell:AppsFolder\Chrome')
+        self.focus.assert_called_once_with(123, 567, control, expected_process_started='12345')
+        self.assertTrue(result['success'])
+        self.assertEqual(result['evidence']['verification'], 'process_window_readback')
+        self.assertEqual(result['evidence']['window']['process_name'], 'chrome.exe')
+        self.assertEqual(result['evidence']['window']['process_started'], '12345')
+
+    def test_title_in_another_process_is_never_focused(self):
+        self.process.return_value = 'notepad.exe'
+        self.listing.return_value = [{**self.browser, 'title': 'Google Chrome'}]
+        observed = windows.observe_foreground('Google Chrome', expected_process='chrome.exe',
+                                              timeout=0, control=object())
+        self.assertFalse(observed['ready_for_action'])
+        self.assertFalse(observed['window_observed'])
+        self.focus.assert_not_called()
+
+    def test_reused_pid_or_lost_window_invalidates_readback(self):
+        self.birth.side_effect = ['12345', '67890']
+        observed = windows.observe_foreground('Chrome', expected_process='chrome.exe', timeout=0)
+        self.assertFalse(observed['ready_for_action'])
+        self.assertIsNone(observed['window'])
+        self.birth.side_effect = None
+        self.listing.side_effect = [[self.browser], [{**self.browser, 'pid': 987}]]
+        observed = windows.observe_foreground('Chrome', expected_process='chrome.exe', timeout=0)
+        self.assertFalse(observed['window_observed'])
+        self.assertFalse(observed['ready_for_action'])
+
+    def test_focus_denied_preserves_uncertainty_after_dispatch(self):
+        self.listing.return_value = [{**self.browser, 'foreground': False}]
+        self.focus.side_effect = ValueError('Foco denegado')
+        result = desktop.open_target('installed_app', {'app_id': 'Chrome'}, control=object())
+        self.assertFalse(result['success'])
+        self.assertTrue(result['evidence']['window_observed'])
+        self.assertTrue(result['evidence']['reconciliation_required'])
+        self.assertFalse(result['evidence']['ready_for_action'])
+
+    def test_lost_observation_after_dispatch_is_unknown_and_not_replayed(self):
+        self.listing.side_effect = [[], OSError('No window readback')]
+        with tempfile.TemporaryDirectory() as tmp:
+            executor = ActionExecutor(Path(tmp) / 'state.db', Path(tmp) / 'artifacts')
+            commands = CommandService(executor)
+            try:
+                operation = commands.prepare('axx.desktop.installed_app', {'app_id': 'Chrome'})
+                result = commands.execute(operation['operation_id'])
+                self.assertEqual(result['state'], 'unknown', result)
+                self.assertFalse(result['postconditions_passed'])
+                self.assertTrue(result['evidence']['effect_uncertain'])
+                self.assertEqual(commands.execute(operation['operation_id'])['state'], 'unknown')
+                self.launch.assert_called_once()
+            finally:
+                commands.close()
+                executor.close()
+
+    def test_act_event_requires_observed_success(self):
+        self.assertEqual(_local_act_event(None)[0], 'run.unknown')
+        self.assertEqual(_local_act_event({'needs_permission': True})[0], 'approval.requested')
+        outcome = {'command_id': 'axx.desktop.installed_app'}
+        for state, event in [('unknown', 'run.unknown'), ('failed', 'run.failed'),
+                             ('blocked', 'run.failed'), ('cancelled', 'run.cancelled'),
+                             ('awaiting_approval', 'approval.requested'), ('succeeded', 'run.unknown')]:
+            with self.subTest(state=state):
+                self.assertEqual(_local_act_event({**outcome, 'receipt': {'state': state}})[0], event)
+        receipt = {'state': 'succeeded', 'postconditions_passed': True,
+                   'evidence': {'verification': 'os_handoff', 'ready_for_action': False}}
+        self.assertEqual(_local_act_event({**outcome, 'receipt': receipt})[0], 'run.unknown')
+        receipt['evidence'] = {'ready_for_action': True, 'verification': 'process_window_readback'}
+        self.assertEqual(_local_act_event({**outcome, 'receipt': receipt})[0], 'run.completed')

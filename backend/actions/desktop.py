@@ -366,6 +366,9 @@ def resolve_desktop(text, source, context=None):
                 candidates = find_app(name, plain)
             except (OSError, ValueError, subprocess.TimeoutExpired):
                 return {'match': 'unsupported', 'message': 'No pude consultar las aplicaciones de Windows. Prueba «mis aplicaciones» para reintentar.'}
+            if name == 'chrome':
+                # A substring match may only be Chrome Remote Desktop or a PWA.
+                candidates = [row for row in candidates if plain(row['name']) in ('chrome', 'google chrome')]
             if len(candidates) == 1:
                 return {'match': 'exact', 'command_id': 'axx.desktop.installed_app', 'inputs': {'app_id': candidates[0]['app_id']}}
             if candidates:
@@ -647,6 +650,8 @@ def open_target(kind, inputs, cancelled=None, control=None):
     if kind in ('installed_app', 'open_app'):
         from .windows_automation import list_windows
         before = list_windows()
+        if cancelled is not None and cancelled.is_set():
+            raise ValueError('Acción cancelada antes de abrir.')
     os.startfile(target)
     # A shell handoff proves only that Windows accepted the launch request.
     # UI actions remain blocked until a matching foreground window is observed.
@@ -655,14 +660,30 @@ def open_target(kind, inputs, cancelled=None, control=None):
                 'foreground_verified': False, 'ready_for_action': False}
     if kind in ('installed_app', 'open_app'):
         from .windows_automation import observe_foreground
-        observed = observe_foreground(label, timeout=10.0 if kind == 'installed_app' else 4.0, before=before,
-                                       aliases=app_aliases if kind == 'open_app' else (),
-                                       cancelled=cancelled, control=control,
-                                       expected_process=Path(target).name.lower() if kind == 'open_app' and inputs['app'] in ('notepad', 'explorer') else None)
-        evidence.update({key: observed[key] for key in
-                         ('launch_requested', 'window_observed', 'foreground_verified', 'ready_for_action')})
-        evidence['window_verification'] = observed['verification']
-        evidence['window'] = observed.get('window')
+        expected_process = None
+        if kind == 'open_app' and inputs['app'] in ('notepad', 'explorer'):
+            expected_process = Path(target).name.lower()
+        elif kind == 'installed_app' and plain(label) in ('chrome', 'google chrome'):
+            expected_process = 'chrome.exe'
+        try:
+            observed = observe_foreground(label, timeout=10.0 if kind == 'installed_app' else 4.0,
+                                          before=before, aliases=app_aliases, cancelled=cancelled,
+                                          control=control, expected_process=expected_process)
+        except (OSError, ValueError):
+            # Dispatch already happened. A cancelled or lost observation cannot
+            # establish that the launch was cancelled before taking effect.
+            evidence['window_verification'] = 'observation_interrupted'
+        else:
+            evidence.update({key: observed[key] for key in
+                             ('window_observed', 'foreground_verified', 'ready_for_action')})
+            evidence['window_verification'] = observed['verification']
+            evidence['window'] = observed.get('window')
+        if not evidence['ready_for_action']:
+            evidence.update(effect_uncertain=True, reconciliation_required=True)
+            return {'success': False, 'output': {'target': target, 'label': label, 'ready_for_action': False},
+                    'error': 'Windows recibió la solicitud, pero no pude verificar la aplicación en primer plano.',
+                    'evidence': evidence}
+        evidence['verification'] = evidence['window_verification']
     return {'success': True, 'output': {'target': target, 'label': label,
                                         'ready_for_action': evidence['ready_for_action']},
             'evidence': evidence}

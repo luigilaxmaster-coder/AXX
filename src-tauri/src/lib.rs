@@ -386,6 +386,30 @@ fn request_backend(
 }
 
 #[tauri::command]
+fn live_socket_url(app: AppHandle, ticket: String) -> Result<String, String> {
+    if !(20..=160).contains(&ticket.len())
+        || !ticket
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("Invalid LIVE ticket".into());
+    }
+    let state = app.state::<HostState>();
+    let connection = state.backend.lock().unwrap().clone().ok_or_else(|| {
+        state
+            .backend_error
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap_or_else(|| "Backend is starting".into())
+    })?;
+    Ok(format!(
+        "ws://127.0.0.1:{}/axx-api/live/socket?ticket={}",
+        connection.port, ticket
+    ))
+}
+
+#[tauri::command]
 async fn backend_request(
     app: AppHandle,
     method: String,
@@ -1575,6 +1599,7 @@ pub fn run() {
             magic_pen::magic_pen_session,
             magic_pen::magic_pen_live_guide,
             backend_request,
+            live_socket_url,
             realtime_chat::ollama_realtime_chat,
             realtime_chat::ollama_realtime_cancel,
             realtime_chat::ollama_realtime_warmup,

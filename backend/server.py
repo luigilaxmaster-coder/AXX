@@ -21,6 +21,7 @@ import sqlite3
 import subprocess
 import sys
 import threading
+from typing import Any
 import urllib.parse
 import uuid
 
@@ -75,9 +76,37 @@ from backend.evolution_flags import StaleFlagRevisionError
 from backend.memory import task_memory
 from backend import session_memory
 from backend.media_lyrics import service as lyrics_service
+from backend.live.http_api import get as live_http_get, post as live_http_post, socket as live_http_socket
+from backend.live.service import LiveService
+from backend.live.runtime_adapter import LiveActionRuntime
 
 LOG = logging.getLogger('axx.server')
 MAX_BODY = 2 * 1024 * 1024
+
+
+def _local_act_event(outcome: dict[str, Any] | None) -> tuple[str, str]:
+    """Describe the command effect independently of successful chat delivery."""
+    if outcome is None:
+        return 'run.unknown', 'unresolved'
+    if outcome.get('needs_permission'):
+        return 'approval.requested', 'awaiting_permission'
+    receipt = outcome.get('receipt')
+    if not isinstance(receipt, dict):
+        return ('run.failed', 'failed') if outcome.get('error') else ('run.unknown', 'missing_receipt')
+    state = receipt.get('state')
+    if state == 'cancelled':
+        return 'run.cancelled', state
+    if state in ('blocked', 'expired', 'failed'):
+        return 'run.failed', state
+    if state in ('awaiting_approval', 'awaiting_permission'):
+        return 'approval.requested', state
+    if state != 'succeeded' or receipt.get('postconditions_passed') is not True or receipt.get('error'):
+        return 'run.unknown', 'unverified'
+    if outcome.get('command_id') in ('axx.desktop.installed_app', 'axx.desktop.open_app'):
+        evidence = receipt.get('evidence') or {}
+        if not isinstance(evidence, dict) or evidence.get('ready_for_action') is not True:
+            return 'run.unknown', 'unverified_window'
+    return 'run.completed', state
 
 
 def local_realtime_models(config, inference_status):
@@ -175,6 +204,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
     telegram_desktop = telegram_pairing = None
     chatgpt_auth = chatgpt_adapter = None
     connect = provider = None
+    live = None
     frontend_path = root_dir / '1.AXX' / 'Axx.html'
 
     @contextmanager
@@ -382,9 +412,14 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                 self.close_connection = True
                 return
 
+        if path == '/axx-api/live/socket':
+            live_http_socket(self)
+            return
         if not self._authorized():
             return
         try:
+            if live_http_get(self, path):
+                return
             if path == '/axx-api/anticipation/status':
                 query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True)
                 if set(query) - {'task_id'} or any(len(values) != 1 for values in query.values()):
@@ -901,6 +936,8 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
             if path == '/axx-api/media/lyrics':
                 self._send_json(200, lyrics_service.lookup(body))
                 return
+            if live_http_post(self, path, body):
+                return
             if path.startswith('/axx-api/anticipation/'):
                 if not self.anticipation:
                     raise ValueError('Anticipación no disponible en este runtime')
@@ -1172,7 +1209,7 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                         'axx_pointing_annotation': resolved.get('overlay_annotation'),
                                         'axx_pointing': resolved.get('pointing'),
                                     }
-                                    content = outcome.get('content') or 'Listo.'
+                                    content = outcome.get('content') or 'No pude confirmar el resultado de la acción.'
                                 else:
                                     request_id = body.get('request_id') or uuid.uuid4().hex
                                     route = {'provider_name': 'axx-reflex', 'model': 'deterministic',
@@ -1180,10 +1217,11 @@ class AxxBridgeHandler(BaseHTTPRequestHandler):
                                              'attempt_budget_used': 0, 'source': 'local_command', 'natural_language': True}
                                     extra, content = {}, resolved.get('message') or 'Necesito un poco más de detalle para esa acción.'
                                 if acts is not None:
+                                    event_type, command_state = _local_act_event(outcome)
                                     acts.record(captured_memory['memory_context_id'] or body.get('conversation_id'),
-                                                body.get('request_id'), act, 'run.completed',
+                                                body.get('request_id'), act, event_type,
                                                 {**act_requested, 'served_provider': 'axx-reflex', 'served_model': 'deterministic',
-                                                 'model_verified': True, 'local_command': True,
+                                                 'model_verified': True, 'local_command': True, 'command_state': command_state,
                                                  'command_id': outcome.get('command_id') if outcome else None})
                                 result = simplicity.chat_response(request_id, content, route=route, extra=extra)
                                 self._check_memory(captured_memory)
@@ -2823,6 +2861,19 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
         services.insert(services.index(anticipation), transcription)
         anticipation.attach_transcription(transcription)
         transcription.warm()
+        live_runtime = LiveActionRuntime(commands, chats, runtime_getter=lambda: getattr(server, 'evolution_runtime', None),
+                                         computer_use=computer_use)
+        live = LiveService(
+            state_dir, state_path, transcription=transcription,
+            action_executor=live_runtime.execute, cancel_operation=live_runtime.cancel,
+            action_resolver=live_runtime.resolve,
+            broker_getter=lambda: getattr(getattr(server, 'evolution_runtime', None), 'permissions', None),
+            config_getter=lambda: adapter.config if adapter is not None else None,
+            center_getter=lambda: getattr(server, 'ollama_cloud', None),
+            runtime_getter=lambda: getattr(server, 'evolution_runtime', None),
+            config_path=config_path, start_background=True)
+        live._anticipation = anticipation
+        services.append(live)
         memory_adapter = AiMemoryAdapter(start_owned=True, data_dir=state_dir / 'ai-memory')
         services.append(memory_adapter)
         memory = ProceduralMemory(db_path=state_path, ai_memory=memory_adapter)
@@ -2843,9 +2894,10 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
             'transcription': transcription, 'chatgpt_auth': chatgpt_auth,
             'chatgpt_adapter': chatgpt_adapter, 'config_path': Path(config_path),
             'connect': connect, 'provider': provider, 'recording': recording, 'magic_pen': magic_pen,
-            'converter': converter, 'mcp_host': mcp_host, 'anticipation': anticipation
+            'converter': converter, 'mcp_host': mcp_host, 'anticipation': anticipation, 'live': live
         })
         server = ThreadedHTTPServer((host, port), handler)
+        server.live = live
         from backend.ollama_cloud import shared_center
         server.ollama_cloud = shared_center(config_path, adapter, spend_budget=magic_pen.budget)
         server.evolution_runtime = EvolutionHttpRuntime(

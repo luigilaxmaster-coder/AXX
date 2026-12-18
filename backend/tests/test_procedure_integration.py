@@ -65,12 +65,16 @@ class ProcedureIntegrationTests(unittest.TestCase):
 
     def test_installed_app_matching_ambiguity_and_unobserved_id(self):
         apps = [{'name': 'Test Editor', 'app_id': 'Observed.App_123!App'}, {'name': 'Test Player', 'app_id': 'Observed.Player!App'}]
-        with patch('backend.actions.windows_apps.installed_apps', return_value=apps), patch('os.startfile', create=True) as launch:
+        editor = {'window_id': 17, 'pid': 27, 'title': 'Test Editor', 'foreground': True}
+        with patch('backend.actions.windows_apps.installed_apps', return_value=apps), \
+             patch('backend.actions.windows_automation.list_windows', return_value=[editor]), \
+             patch('os.startfile', create=True) as launch:
             resolved = resolve_desktop('abre Test Editor', 'text')
             self.assertEqual(resolved['inputs']['app_id'], apps[0]['app_id'])
             self.assertEqual(resolve_desktop('abre Test', 'text')['match'], 'ambiguous')
             result = open_target('installed_app', resolved['inputs'])
-            self.assertEqual(result['evidence']['verification'], 'os_handoff')
+            self.assertEqual(result['evidence']['verification'], 'foreground_window_observation')
+            self.assertTrue(result['evidence']['ready_for_action'])
             launch.assert_called_once_with('shell:AppsFolder\\Observed.App_123!App')
             with self.assertRaises(ValueError): open_target('installed_app', {'app_id': 'made-up.exe'})
             with tempfile.TemporaryDirectory() as temp:

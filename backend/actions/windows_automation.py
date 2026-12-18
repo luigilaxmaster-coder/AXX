@@ -377,7 +377,8 @@ def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=()
     """Observe launch/focus state without inferring app readiness from dispatch."""
     if type(timeout) not in (int, float) or not 0.0 <= timeout <= 10.0:
         raise ValueError('Timeout de observación inválido')
-    before_ids = {int(row['window_id']) for row in (before or []) if isinstance(row, dict) and type(row.get('window_id')) is int}
+    before_ids = {row['window_id']: row.get('pid') for row in (before or [])
+                  if isinstance(row, dict) and type(row.get('window_id')) is int}
     expected_values = [_normalize(value) for value in (expected_title, *aliases) if isinstance(value, str) and value.strip()]
     deadline = time.monotonic() + timeout
     latest = None
@@ -386,18 +387,31 @@ def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=()
             raise ValueError('Observación cancelada antes de confirmar el foco.')
         windows = list_windows()
         if expected_process:
-            candidates = [row for row in windows if process_name(row['pid']) == expected_process]
-            fresh = [row for row in candidates if row['window_id'] not in before_ids]
+            candidates = [row for row in windows if process_name(row['pid']).casefold() == expected_process.casefold()]
+            fresh = [row for row in candidates if row['window_id'] not in before_ids
+                     or before_ids[row['window_id']] not in (None, row['pid'])]
             selected = fresh if fresh else candidates
             active = [row for row in selected if row['foreground']]
             target = active[0] if len(active) == 1 else selected[0] if len(selected) == 1 else None
             if target:
+                birth = process_started(target['pid'])
+                if process_name(target['pid']).casefold() != expected_process.casefold():
+                    raise ValueError('El proceso de la ventana cambió antes de confirmar el foco.')
                 if not target['foreground'] and control is not None:
-                    focus_window(target['window_id'], target['pid'], control)
+                    try:
+                        focus_window(target['window_id'], target['pid'], control, expected_process_started=birth)
+                    except ValueError:
+                        if cancelled is not None and cancelled.is_set():
+                            raise
                 current = next((row for row in list_windows() if row['window_id'] == target['window_id'] and row['pid'] == target['pid']), None)
+                if current and process_started(current['pid']) != birth:
+                    current = None
+                if current:
+                    current = {**current, 'process_name': expected_process, 'process_started': birth}
                 ready = bool(current and current['foreground'])
-                return {'launch_requested': True, 'window_observed': True, 'foreground_verified': ready,
-                        'ready_for_action': ready, 'window': current, 'verification': 'process_window_readback' if ready else 'launch_handoff_only'}
+                return {'launch_requested': True, 'window_observed': current is not None, 'foreground_verified': ready,
+                        'ready_for_action': ready, 'window': current,
+                        'verification': 'process_window_readback' if ready else 'visible_window_observation' if current else 'launch_handoff_only'}
         matching = [] if expected_process else [row for row in windows if any(expected in _normalize(row['title']) for expected in expected_values)]
         fresh = [row for row in matching if row['window_id'] not in before_ids]
         selected = fresh if fresh else matching

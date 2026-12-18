@@ -1,0 +1,3266 @@
+"""PROJECT FREEFALL live runtime service.
+
+One persistent session per conversation coordinates:
+  * bounded 20 ms PCM frames (WebSocket transport, no per-frame chat HTTP);
+  * adaptive VAD + 250 ms pre-roll;
+  * incremental re-decoding ASR through the existing warm OfflineTranscriptionService
+    (never advertised as native Whisper streaming);
+  * stable transcript prefix / provisional suffix with intent revision fencing;
+  * deterministic REFLEX preparation and safe low-risk execution;
+  * full-duplex barge-in classification and generation cancellation;
+  * presence/perception coordination, profile backups and budget telemetry.
+
+All side effects go through the injected existing authorities (CommandService /
+ActionExecutor / UnifiedPermissionBroker / Guardian / Sentinel) and are
+receipt-verified.  Raw audio is kept in memory only; events store metadata.
+"""
+from __future__ import annotations
+
+from backend.simplicity import verified_command_receipt
+
+import base64
+import copy
+import hashlib
+import io
+import json
+import math
+import os
+import re
+import secrets
+import sqlite3
+import threading
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any, Callable
+
+from . import protocol as proto
+from .presence import PresenceCoordinator, INITIATIVE_POLICIES
+
+PROFILE_ID = 'axx-live-default'
+PROFILE_NAME = 'AXX LIVE — DEFAULT'
+PROFILE_SCHEMA = 1
+MAX_TEXT = 4000
+MAX_CONTEXT_BYTES = 64000
+PERCEPTION_FPS = {'rest': 1.5, 'interaction': 5.0, 'action': 9.0}
+REQUIRED_MODELS = ('deepseek-v4.1-flash:1214', 'mimo-v2.6-pro', 'kimi-k2.7-code',
+                   'kimi-k3.1-pro', 'glm-5.4', 'gemma4:31b')
+
+
+def default_profile() -> dict[str, Any]:
+    return {
+        'schema_version': PROFILE_SCHEMA, 'id': PROFILE_ID, 'name': PROFILE_NAME,
+        'assistant_active': True, 'language': 'es-DO', 'auto_start_voice_on_session': True,
+        'provider': {'connection': 'axx1.1', 'kind': 'ollama_cloud', 'auto_model': True,
+                     'manual_model': '', 'selection_mode': 'automatic_live'},
+        'routing': {
+            'R0': {'name': 'REFLEX determinista', 'model': None, 'inference': False},
+            'R1': {'name': 'Rápida', 'candidate': 'deepseek-v4.1-flash:1214', 'model': '', 'inference': True},
+            'R2': {'name': 'Razonamiento', 'candidate': 'mimo-v2.6-pro', 'model': '', 'inference': True},
+            'R3': {'name': 'Visión y herramientas',
+                   'candidates': ['kimi-k2.7-code', 'kimi-k3.1-pro', 'glm-5.4', 'gemma4:31b'],
+                   'model': '', 'inference': True},
+        },
+        'features': {'auto_window': True, 'live_context': True, 'computer_use': True,
+                     'dive': True, 'reflex': True, 'magic_pen_contextual': True,
+                     'barge_in': True, 'brief_voice_visual': True, 'contextual_followup': True,
+                     'presence': True, 'continuous_perception': True, 'nexus_learning': True},
+        'authorization': {'requested_level': 'P3', 'auto_grant': False,
+                          'require_identity_even_all_apps': True,
+                          'preserve_legacy_profiles': True},
+        'presence': {'enabled': True, 'cycles': True, 'initiative_level': 'I2',
+                     'backchannels': True, 'independent_missions': True},
+        'audio': {'streaming': True, 'transport': 'websocket_binary', 'sample_rate': proto.SAMPLE_RATE,
+                  'frame_ms': proto.FRAME_MS, 'pre_roll_ms': proto.PRE_ROLL_MS,
+                  'ring_ms': proto.RING_MS, 'channels': 1, 'format': 'pcm_s16le',
+                  'vad': {'speculative_ms': 140, 'endpoint_ms': 300, 'extended_endpoint_ms': 600},
+                  'full_duplex': True, 'aec_required_for_voice_barge_in': True,
+                  'barge_in_attenuation_target_ms': 50, 'barge_in_stop_target_ms': 150},
+        'tts': {'streaming': True, 'semantic_phrases': True, 'reuse_existing_voices': True,
+                'speak_only_verified_success': True, 'silent_mode': False},
+        'perception': {'rest_fps': PERCEPTION_FPS['rest'], 'interaction_fps': PERCEPTION_FPS['interaction'],
+                       'action_fps': PERCEPTION_FPS['action'], 'dedupe': True,
+                       'backpressure': True, 'adaptive_resolution': True,
+                       'capture_in_action': True, 'send_every_frame_to_model': False},
+        'budget': {'auto_purchase_credits': False, 'ax_connect_reserve_percent': 30,
+                   'count_actions_without_inference': True, 'infer_per_audio_fragment': False},
+    }
+
+
+def _deep_merge(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
+    out = copy.deepcopy(base)
+    for key, value in (patch or {}).items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _deep_merge(out[key], value)
+        else:
+            out[key] = copy.deepcopy(value)
+    return out
+
+
+def _reject_secrets(value: Any, path: str = '') -> None:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            low = str(key).lower()
+            if re.search(r'(^|_)(token|secret|password|api_?key|credential|cookie|auth|private_?key)($|_)', low):
+                raise ValueError(f'El perfil LIVE no admite secretos ({path}{key}).')
+            _reject_secrets(item, path + str(key) + '.')
+    elif isinstance(value, list):
+        if len(value) > 100:
+            raise ValueError('Lista demasiado larga en el perfil LIVE.')
+        for item in value:
+            _reject_secrets(item, path)
+
+
+def _validate_profile(profile: dict[str, Any]) -> dict[str, Any]:
+    _reject_secrets(profile)
+    if profile.get('name') != PROFILE_NAME or profile.get('id') != PROFILE_ID:
+        raise ValueError('El perfil LIVE predeterminado conserva su identidad.')
+    if profile.get('authorization', {}).get('auto_grant') is not False:
+        raise ValueError('AXX LIVE no puede auto-conceder permisos; auto_grant debe ser false.')
+    if profile.get('budget', {}).get('auto_purchase_credits') is not False:
+        raise ValueError('AXX LIVE nunca compra créditos automáticamente.')
+    if profile.get('budget', {}).get('ax_connect_reserve_percent') != 30:
+        raise ValueError('La reserva de AX Connect debe permanecer en 30 %.')
+    audio = profile.get('audio', {})
+    if audio.get('sample_rate') != proto.SAMPLE_RATE or audio.get('frame_ms') != proto.FRAME_MS:
+        raise ValueError('El perfil LIVE usa PCM mono 16 kHz en frames de 20 ms.')
+    vad = audio.get('vad', {})
+    try:
+        if not 120 <= int(vad.get('speculative_ms')) <= 180:
+            raise ValueError('Pausa especulativa fuera de 120-180 ms.')
+        if not 250 <= int(vad.get('endpoint_ms')) <= 350:
+            raise ValueError('Endpoint fuera de 250-350 ms.')
+        if not 351 <= int(vad.get('extended_endpoint_ms')) <= 600:
+            raise ValueError('Extensión fuera de 351-600 ms.')
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f'Parámetros VAD inválidos: {exc}') from None
+    level = profile.get('presence', {}).get('initiative_level')
+    if level not in INITIATIVE_POLICIES:
+        raise ValueError('initiative_level debe ser I0-I4.')
+    if profile.get('perception', {}).get('send_every_frame_to_model') is not False:
+        raise ValueError('La percepción continua no se envía completa al modelo.')
+    if profile.get('authorization', {}).get('requested_level') not in ('P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6'):
+        raise ValueError('Nivel de autorización solicitado inválido.')
+    for key, limits in (('rest_fps', (1.0, 2.0)), ('interaction_fps', (4.0, 6.0)), ('action_fps', (8.0, 10.0))):
+        value = profile.get('perception', {}).get(key)
+        if type(value) not in (int, float) or not limits[0] <= float(value) <= limits[1]:
+            raise ValueError(f'perf.{key} fuera de rango {limits}.')
+    return profile
+
+
+class LiveSession:
+    """In-memory live state for one persistent conversation/mission session."""
+
+    def __init__(self, *, live_session_id: str, conversation_id: str, presence_session_id: str,
+                 mission_id: str, profile: dict[str, Any], level: str, presence_fence: int,
+                 now_mono: float, now_wall: float):
+        self.live_session_id = live_session_id
+        self.conversation_id = conversation_id
+        self.presence_session_id = presence_session_id
+        self.mission_id = mission_id
+        self.profile = profile
+        self.level = level
+        self.presence_fence = presence_fence
+        self.created_at = now_wall
+        self.created_at_mono = now_mono
+        self.updated_at = now_wall
+        self.state = 'idle'
+        self.intent_revision = 0
+        self.generation = 0
+        self.event_seq = 0
+        self.audio_generation = 0
+        self.closed = False
+        self.socket_attached = False
+        self.sender: Callable[[dict[str, Any]], None] | None = None
+        self.sender_lock = threading.Lock()
+        self.audio_active = False
+        self.audio_frames = 0
+        self.audio_duplicates = 0
+        self.audio_out_of_order = 0
+        self.last_seq: int | None = None
+        self.last_capture_mono_ms: float | None = None
+        self.sample_rate = proto.SAMPLE_RATE
+        self.ring = proto.AudioRingBuffer()
+        self.vad = proto.AdaptiveVad(
+            speculative_ms=int(profile['audio']['vad']['speculative_ms']),
+            endpoint_ms=int(profile['audio']['vad']['endpoint_ms']),
+            extended_endpoint_ms=int(profile['audio']['vad']['extended_endpoint_ms']))
+        self.pcm_remainder = b''
+        self.tracker = proto.StableTranscriptTracker()
+        self.utterance: dict[str, Any] | None = None
+        self.utterance_counter = 0
+        self.asr_inflight = False
+        self.asr_kind: str | None = None
+        self.asr_request_id: str | None = None
+        self.asr_utterance_id: str | None = None
+        self.final_pending = False
+        self.last_partial_request_at = 0.0
+        self.last_partial_text = ''
+        self.last_stable_text = ''
+        self.last_asr_bytes = 0
+        self.prepared: dict[str, dict[str, Any]] = {}
+        self.prepared_by_intent: dict[str, str] = {}
+        self.invalidated_plans: list[dict[str, Any]] = []
+        self.tool_buffer = proto.ToolCallBuffer()
+        self.pending_tools: list[dict[str, Any]] = []
+        self.operation_ids: list[str] = []
+        self.active_operation: dict[str, Any] | None = None
+        self.verified_effects: list[dict[str, Any]] = []
+        self.context: dict[str, Any] = {
+            'current_window': None, 'window_candidates': [], 'point': None,
+            'grounded_target': None, 'last_scroll_direction': None, 'scroll_context': False,
+        }
+        self.paused = False
+        self.emergency_stopped = False
+        self.tts_active = False
+        self.tts_generation = 0
+        self.tts_text = ''
+        self.tts_phrases: list[str] = []
+        self.tts_heard = ''
+        self.tts_generation_started_at: float | None = None
+        self.tts_queued_text = ''
+        self.barge_in_pending: dict[str, Any] | None = None
+        self.barge_in_count = 0
+        self.duplex_degraded = False
+        self.client_info: dict[str, Any] = {}
+        self.last_error: str | None = None
+        self.last_final_text = ''
+        self.followups: list[dict[str, Any]] = []
+        self.perception_mode = 'rest'
+        self.perception_changed = 0
+        self.perception_deduped = 0
+        self.perception_idle_dedupes = 0
+        self.last_authorization: dict[str, Any] | None = None
+        self.perception_frames = 0
+        self.perception_last_hash: str | None = None
+        self.perception_last_thumb: bytes | None = None
+        self.perception_last_at: float | None = None
+        self.perception_next_due = 0.0
+        self.perception_inflight = False
+        self.perception_skip_backpressure = 0
+        self.perception_last_meta: dict[str, Any] | None = None
+        self.perception_action_frames = 0
+        self.perception_resolution: tuple[int, int] | None = None
+        self.perception_changes_since_rest = 0
+        self.budget = {'inference_calls': 0, 'tokens_in': 0, 'tokens_out': 0,
+                       'estimated_cost_usd': 0.0, 'actions_without_inference': 0,
+                       'by_route': {}, 'sessions_started': 1}
+        self.metrics_local: dict[str, Any] = {}
+        self.last_events: list[dict[str, Any]] = []
+        self.asr_model = 'faster-whisper-base'
+        self.barge_in_event_at: float | None = None
+
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            'live_session_id': self.live_session_id, 'conversation_id': self.conversation_id,
+            'mission_id': self.mission_id, 'presence_session_id': self.presence_session_id,
+            'state': self.state, 'level': self.level, 'intent_revision': self.intent_revision,
+            'generation': self.generation, 'created_at': self.created_at,
+            'updated_at': self.updated_at, 'audio_active': self.audio_active,
+            'socket_attached': self.socket_attached, 'audio_frames': self.audio_frames,
+            'audio_buffer': self.ring.snapshot(), 'vad': self.vad.snapshot(),
+            'stable_text': ' '.join(self.tracker.stable_tokens),
+            'provisional_text': _provisional_suffix(self.tracker),
+            'last_final_text': self.last_final_text,
+            'prepared_plans': list(self.prepared.values()),
+            'invalidated_plans': self.invalidated_plans[-8:],
+            'operation_ids': list(self.operation_ids),
+            'active_operation': copy.deepcopy(self.active_operation),
+            'verified_effects': list(self.verified_effects[-20:]),
+            'pending_tools': list(self.tool_buffer.pending()),
+            'followups': list(self.followups[-8:]),
+            'context': copy.deepcopy(self.context),
+            'tts': {'active': self.tts_active, 'generation': self.tts_generation,
+                    'text': self.tts_text, 'phrases': self.tts_phrases,
+                    'heard': self.tts_heard, 'barge_in_count': self.barge_in_count},
+            'duplex_degraded': self.duplex_degraded, 'client_info': dict(self.client_info),
+            'paused': self.paused, 'emergency_stopped': self.emergency_stopped,
+            'perception': {'mode': self.perception_mode, 'frames': self.perception_frames,
+                           'changed': self.perception_changed, 'deduped': self.perception_deduped,
+                           'skip_backpressure': self.perception_skip_backpressure,
+                           'last_hash': self.perception_last_hash,
+                           'last_at': self.perception_last_at,
+                           'resolution': self.perception_resolution,
+                           'action_frames': self.perception_action_frames,
+                           'target_fps': PERCEPTION_FPS.get(self.perception_mode),
+                           'last_meta': copy.deepcopy(self.perception_last_meta)},
+            'budget': copy.deepcopy(self.budget), 'last_error': self.last_error,
+            'permissions': {'level': self.level, 'last_decision': copy.deepcopy(self.last_authorization)},
+            'observations': copy.deepcopy(self.perception_last_meta),
+            'target': copy.deepcopy(self.context.get('current_window')),
+            'asr': {'model': self.asr_model, 'native_streaming': False,
+                    'mode': 'incremental_redecode_single_warm_worker',
+                    'inflight': self.asr_inflight, 'kind': self.asr_kind},
+            'presence_fence': self.presence_fence,
+        }
+
+
+class LiveService:
+    def __init__(self, state_dir: str | Path, state_path: str | Path | None = None, *,
+                 transcription: Any = None, action_executor: Callable[..., dict[str, Any]] | None = None,
+                 cancel_operation: Callable[..., Any] | None = None,
+                 broker_getter: Callable[[], Any] | None = None,
+                 config_getter: Callable[[], dict[str, Any] | None] | None = None,
+                 center_getter: Callable[[], Any] | None = None,
+                 runtime_getter: Callable[[], Any] | None = None,
+                 action_resolver: Callable[..., dict[str, Any]] | None = None,
+                 config_path: str | Path | None = None,
+                 clock=time.monotonic, wall_clock=time.time,
+                 start_background: bool = False):
+        self.state_dir = Path(state_dir).resolve()
+        self.live_dir = self.state_dir / 'live'
+        self.live_dir.mkdir(parents=True, exist_ok=True)
+        self.events_path = self.live_dir / 'events.jsonl'
+        self.actions_path = self.live_dir / 'actions.jsonl'
+        self.profile_backup_path = self.live_dir / 'profile-backups.jsonl'
+        self.evidence_metrics_path = self.live_dir / 'latency.json'
+        self.db_path = str(state_path) if state_path else str(self.live_dir / 'live.db')
+        self.clock = clock
+        self.wall_clock = wall_clock
+        self.transcription = transcription
+        self.action_executor = action_executor
+        self.cancel_operation = cancel_operation
+        self.broker_getter = broker_getter
+        self.config_getter = config_getter
+        self.center_getter = center_getter
+        self.runtime_getter = runtime_getter
+        self.action_resolver = action_resolver
+        self.config_path = str(config_path) if config_path else None
+        self._lock = threading.RLock()
+        self._db = sqlite3.connect(self.db_path, timeout=15.0, check_same_thread=False)
+        self._db.row_factory = sqlite3.Row
+        self._closed = False
+        self._sessions: dict[str, LiveSession] = {}
+        self._tickets: dict[str, dict[str, Any]] = {}
+        self._metrics = proto.LatencyRecorder()
+        self._last_asr_activity = self.clock()
+        self._asr_released = False
+        self.asr_idle_release_seconds = max(1.0, float(os.environ.get('AXX_LIVE_ASR_IDLE_SECONDS', '90')))
+        self._asr_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='axx-live-asr')
+        self._presence = PresenceCoordinator(str(self.db_path), clock=clock)
+        self._stop_event = threading.Event()
+        self._background_thread: threading.Thread | None = None
+        self._init_db()
+        if self._profile_row() is None:
+            profile = default_profile()
+            with self._lock, self._db:
+                self._db.execute('INSERT OR REPLACE INTO axx_live_profile(id, profile_json, updated_at) VALUES(1,?,?)',
+                                 (json.dumps(profile, ensure_ascii=False), self.wall_clock()))
+        if start_background:
+            self.start_background()
+
+    # ------------------------------------------------------------------
+    # Persistence
+    # ------------------------------------------------------------------
+    def _init_db(self) -> None:
+        with self._lock, self._db:
+            self._db.execute('PRAGMA journal_mode=WAL')
+            self._db.execute('''CREATE TABLE IF NOT EXISTS axx_live_profile (
+                id INTEGER PRIMARY KEY CHECK(id=1), profile_json TEXT NOT NULL, updated_at REAL NOT NULL)''')
+            self._db.execute('''CREATE TABLE IF NOT EXISTS axx_live_profile_backups (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, profile_json TEXT NOT NULL,
+                replaced_at REAL NOT NULL, reason TEXT NOT NULL DEFAULT '')''')
+            self._db.execute('''CREATE TABLE IF NOT EXISTS axx_live_sessions (
+                live_session_id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL,
+                presence_session_id TEXT, mission_id TEXT, state TEXT, level TEXT,
+                created_at REAL NOT NULL, updated_at REAL NOT NULL, snapshot_json TEXT NOT NULL)''')
+            self._db.execute('''CREATE TABLE IF NOT EXISTS axx_live_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, live_session_id TEXT, at REAL NOT NULL,
+                mono_ms REAL NOT NULL, type TEXT NOT NULL, data_json TEXT NOT NULL)''')
+            self._db.execute('''CREATE TABLE IF NOT EXISTS axx_live_actions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, live_session_id TEXT, operation_id TEXT,
+                command_id TEXT, clause TEXT, state TEXT, inputs_json TEXT, receipt_json TEXT,
+                created_at REAL NOT NULL, updated_at REAL NOT NULL)''')
+            self._db.execute('''CREATE TABLE IF NOT EXISTS axx_live_inference (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, live_session_id TEXT, at REAL NOT NULL,
+                route TEXT, model TEXT, tokens_in INTEGER, tokens_out INTEGER,
+                estimated_cost_usd REAL, inference_called INTEGER NOT NULL DEFAULT 1)''')
+            self._db.execute('''CREATE TABLE IF NOT EXISTS axx_live_metrics (
+                name TEXT PRIMARY KEY, raw_json TEXT NOT NULL, updated_at REAL NOT NULL)''')
+        # Load persisted metric samples (bounded) so p50/p95/p99 survive restarts.
+        try:
+            row = self._db.execute("SELECT raw_json FROM axx_live_metrics WHERE name='latency'").fetchone()
+            if row:
+                loaded = json.loads(row['raw_json'])
+                if isinstance(loaded, dict):
+                    for name, values in loaded.items():
+                        if isinstance(values, list) and values:
+                            for value in values[-self._metrics.max_samples:]:
+                                if isinstance(value, (int, float)) and math.isfinite(value) and value >= 0:
+                                    self._metrics.record(name, float(value))
+        except (ValueError, sqlite3.Error):
+            pass
+        if self.events_path.exists() and self.events_path.stat().st_size > 24 * 1024 * 1024:
+            os.replace(self.events_path, self.live_dir / f'events-{int(self.wall_clock())}.jsonl')
+
+    def _profile_row(self) -> dict[str, Any] | None:
+        row = self._db.execute('SELECT * FROM axx_live_profile WHERE id=1').fetchone()
+        if not row:
+            return None
+        try:
+            data = json.loads(row['profile_json'])
+        except ValueError:
+            return None
+        return {'profile': data, 'updated_at': row['updated_at']}
+
+    def _persist_metrics(self) -> None:
+        try:
+            with self._lock, self._db:
+                self._db.execute('INSERT OR REPLACE INTO axx_live_metrics(name, raw_json, updated_at) VALUES(?,?,?)',
+                                 ('latency', json.dumps(self._metrics.snapshot_raw()), self.wall_clock()))
+        except sqlite3.Error:
+            pass
+
+    def _append_jsonl(self, path: Path, payload: dict[str, Any]) -> None:
+        try:
+            with self._lock:
+                with path.open('a', encoding='utf-8') as handle:
+                    handle.write(json.dumps(payload, ensure_ascii=False, allow_nan=False) + '\n')
+        except (OSError, ValueError):
+            pass
+
+    # ------------------------------------------------------------------
+    # Profile: default, backup, save, restore
+    # ------------------------------------------------------------------
+    def load_profile(self) -> dict[str, Any]:
+        with self._lock:
+            row = self._profile_row()
+        if not row:
+            return default_profile()
+        return _validate_profile(_deep_merge(default_profile(), row['profile']))
+
+    def save_profile(self, patch: dict[str, Any], *, reason: str = 'owner_update') -> dict[str, Any]:
+        if not isinstance(patch, dict):
+            raise ValueError('Perfil LIVE inválido.')
+        if 'profile' in patch and isinstance(patch['profile'], dict) and len(patch) == 1:
+            patch = patch['profile']
+        allowed_top = set(default_profile())
+        extra = set(patch) - allowed_top
+        if extra:
+            raise ValueError('Campos de perfil LIVE no admitidos: ' + ', '.join(sorted(extra)))
+        _reject_secrets(patch)
+        with self._lock:
+            current = self.load_profile()
+            updated = _deep_merge(current, patch)
+            updated['schema_version'] = PROFILE_SCHEMA
+            updated['id'] = PROFILE_ID
+            updated['name'] = PROFILE_NAME
+            _validate_profile(updated)
+            now = self.wall_clock()
+            with self._db:
+                self._db.execute('INSERT INTO axx_live_profile_backups(profile_json, replaced_at, reason) VALUES(?,?,?)',
+                                 (json.dumps(current, ensure_ascii=False), now, str(reason)[:120]))
+                self._db.execute('UPDATE axx_live_profile SET profile_json=?, updated_at=? WHERE id=1',
+                                 (json.dumps(updated, ensure_ascii=False), now))
+                # Keep only the last 40 local backups.
+                self._db.execute('DELETE FROM axx_live_profile_backups WHERE id NOT IN (SELECT id FROM axx_live_profile_backups ORDER BY id DESC LIMIT 40)')
+            self._append_jsonl(self.profile_backup_path, {'at': now, 'reason': reason, 'previous': current})
+            return {'profile': updated, 'updated_at': now, 'backup_created': True, 'revision': hashlib.sha256(json.dumps(updated, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]}
+
+    def restore_profile(self) -> dict[str, Any]:
+        with self._lock:
+            current = self.load_profile()
+            row = self._db.execute('SELECT * FROM axx_live_profile_backups ORDER BY id DESC LIMIT 1').fetchone()
+            restored = default_profile()
+            source = 'defaults'
+            if row:
+                try:
+                    candidate = _validate_profile(_deep_merge(default_profile(), json.loads(row['profile_json'])))
+                    restored, source = candidate, f'backup:{row["id"]}'
+                except (ValueError, TypeError):
+                    restored, source = default_profile(), 'defaults_invalid_backup'
+            now = self.wall_clock()
+            with self._db:
+                self._db.execute('INSERT INTO axx_live_profile_backups(profile_json, replaced_at, reason) VALUES(?,?,?)',
+                                 (json.dumps(current, ensure_ascii=False), now, 'pre_restore'))
+                self._db.execute('UPDATE axx_live_profile SET profile_json=?, updated_at=? WHERE id=1',
+                                 (json.dumps(restored, ensure_ascii=False), now))
+            return {'profile': restored, 'restored_from': source, 'updated_at': now, 'backup_created': True}
+
+    def profile_backups(self, limit: int = 20) -> list[dict[str, Any]]:
+        rows = self._db.execute('SELECT id, replaced_at, reason FROM axx_live_profile_backups ORDER BY id DESC LIMIT ?',
+                                (max(1, min(int(limit), 40)),)).fetchall()
+        return [dict(row) for row in rows]
+
+    # ------------------------------------------------------------------
+    # Provider matrix / model routes / budget
+    # ------------------------------------------------------------------
+    def provider_matrix(self, *, probe: bool = False, refresh: bool = False) -> dict[str, Any]:
+        cache_path = self.live_dir / 'provider_matrix.json'
+        cached = None
+        if cache_path.exists():
+            try:
+                cached = json.loads(cache_path.read_text(encoding='utf-8'))
+            except (ValueError, OSError):
+                cached = None
+        config = None
+        if self.config_getter:
+            try:
+                config = self.config_getter()
+            except Exception:
+                config = None
+        providers = [p for p in ((config or {}).get('providers') or []) if isinstance(p, dict)]
+        if not providers and cached and not probe:
+            return cached
+        entries = []
+        for p in providers:
+            if p.get('kind') != 'ollama_cloud' and 'ollama.com' not in str(p.get('base_url') or ''):
+                continue
+            entries.append({
+                'name': p.get('name'), 'base_url': p.get('base_url'), 'model': p.get('model'),
+                'enabled': p.get('enabled') is True, 'candidate_only': p.get('candidate_only') is True,
+                'capabilities': list(p.get('capabilities') or []), 'tasks': list(p.get('tasks') or []),
+                'budget_mode': p.get('budget_mode'), 'allow_sensitive': p.get('allow_sensitive'),
+                'fallback_models': list(p.get('fallback_models') or []),
+            })
+        configured_models = {e['model'] for e in entries if e.get('model')}
+        for e in entries:
+            configured_models.update(str(m) for m in e.get('fallback_models') or [] if m)
+        api_listing: dict[str, Any] = {'attempted': False, 'ok': None, 'models': [], 'error': None}
+        if probe and providers and self._ollama_cloud_key(providers) is not None:
+            api_listing = self._probe_ollama_models(providers)
+        verified_ids = set(api_listing.get('models') or [])
+        candidates = []
+        for model in REQUIRED_MODELS:
+            rows = [e for e in entries if e.get('model') == model or model in (e.get('fallback_models') or [])]
+            capabilities = sorted({cap for e in rows for cap in e.get('capabilities') or []})
+            tasks = sorted({task for e in rows for task in e.get('tasks') or []})
+            status = 'NOT_CONFIGURED'
+            if model in configured_models:
+                status = 'DECLARED_ONLY'
+            if probe and api_listing.get('attempted') and api_listing.get('ok'):
+                status = 'VERIFIED' if model in verified_ids else 'NOT_LISTED_BY_PROVIDER'
+            elif probe and api_listing.get('attempted') and not api_listing.get('ok'):
+                status = 'PROBE_FAILED'
+            candidates.append({'id': model, 'configured': model in configured_models,
+                               'status': status, 'declared_capabilities': capabilities,
+                               'declared_tasks': tasks,
+                               'providers': sorted({str(e.get('name')) for e in rows if e.get('name')}),
+                               'real_verification': 'provider /v1/models' if status in ('VERIFIED', 'NOT_LISTED_BY_PROVIDER') else None})
+        def pick(preferred: tuple[str, ...]) -> dict[str, Any]:
+            by_id = {c['id']: c for c in candidates}
+            for model in preferred:
+                item = by_id.get(model)
+                if not item:
+                    continue
+                if probe and api_listing.get('attempted') and api_listing.get('ok') and item['status'] != 'VERIFIED':
+                    continue
+                if item['configured']:
+                    return {'model': model, 'status': item['status'], 'capabilities': item['declared_capabilities'],
+                            'tasks': item['declared_tasks'], 'reason': 'configured and selected by route'}
+            for model in preferred:
+                item = by_id.get(model)
+                if item and item['status'] == 'VERIFIED':
+                    return {'model': model, 'status': 'VERIFIED_NOT_CONFIGURED_PROFILE',
+                            'capabilities': item['declared_capabilities'], 'tasks': item['declared_tasks'],
+                            'reason': 'verified by provider but no saved connection profile uses it'}
+            return {'model': None, 'status': 'NO_VERIFIED_MODEL', 'capabilities': [], 'tasks': [],
+                    'reason': 'no candidate satisfies real evidence; manual selection remains available'}
+        matrix = {
+            'schema_version': 1, 'generated_at': self.wall_clock(),
+            'profile': PROFILE_NAME, 'provider_kind': 'ollama_cloud',
+            'connection_profile': 'axx1.1', 'api_probe': api_listing,
+            'configured_profiles': entries[:40],
+            'candidates': candidates,
+            'routes': {
+                'R0': {'name': 'REFLEX determinista', 'inference': False, 'model': None,
+                       'latency_target_ms': 10},
+                'R1': {'name': 'Rápida', 'inference': True, 'candidate': 'deepseek-v4.1-flash:1214',
+                       **pick(('deepseek-v4.1-flash:1214', 'deepseek-v4.1-flash', 'mimo-v2.6-flash'))},
+                'R2': {'name': 'Razonamiento', 'inference': True, 'candidate': 'mimo-v2.6-pro',
+                       **pick(('mimo-v2.6-pro', 'kimi-k3.1-pro', 'deepseek-v4.1-flash:1214'))},
+                'R3': {'name': 'Visión y herramientas', 'inference': True,
+                       'candidates': ['kimi-k2.7-code', 'kimi-k3.1-pro', 'glm-5.4', 'gemma4:31b'],
+                       **pick(('kimi-k2.7-code', 'kimi-k3.1-pro', 'glm-5.4', 'gemma4:31b', 'deepseek-v4.1-flash:1214'))},
+            },
+            'manual_selection_preserved': True, 'ax_connect_reserve_percent': 30,
+            'auto_purchase_credits': False,
+            'native_live': {'available': False, 'mode': 'hybrid_default', 'provider': 'gemini_live',
+                            'candidate_model': 'gemini-3.8-live',
+                            'reason': 'Opcional: requiere conexi?n autorizada y presupuesto expl?cito; no se activa por el perfil predeterminado.'},
+            'limitations': [
+                'Ollama Cloud does not provide native full-duplex audio/video; AXX Hybrid uses local capture/VAD/ASR/TTS.',
+                'A candidate ID is not assumed to support vision/tools: declared capabilities come from saved provider entries and, when probed, the provider /models listing.',
+                'Gemini Live native is an optional future transport gated by explicit connection and budget; it is not enabled by this profile.',
+            ],
+        }
+        try:
+            cache_path.write_text(json.dumps(matrix, ensure_ascii=False, indent=2), encoding='utf-8')
+        except OSError:
+            pass
+        return matrix
+
+    def _ollama_cloud_key(self, providers: list[dict[str, Any]]) -> str | None:
+        entries = [p for p in providers if isinstance(p, dict) and
+                   (p.get('kind') == 'ollama_cloud' or 'ollama.com' in str(p.get('base_url') or ''))]
+        if not entries:
+            return None
+        try:
+            from backend.ollama_cloud import OllamaCloudCenter
+            center = OllamaCloudCenter(self.config_path, None)
+            for entry in entries:
+                key, state = center._key_for(entry)
+                if key and state == 'READY':
+                    return key
+        except Exception:
+            pass
+        for entry in entries:
+            env = entry.get('api_key_env')
+            if isinstance(env, str) and os.environ.get(env):
+                return os.environ[env]
+        return None
+
+    def _probe_ollama_models(self, providers: list[dict[str, Any]]) -> dict[str, Any]:
+        key = self._ollama_cloud_key(providers)
+        if not key:
+            return {'attempted': False, 'ok': None, 'models': [], 'error': 'NO_KEY'}
+        import urllib.error
+        import urllib.request
+        errors = []
+        for base in sorted({str(p.get('base_url') or 'https://ollama.com/v1').rstrip('/') for p in providers
+                            if p.get('kind') == 'ollama_cloud' or 'ollama.com' in str(p.get('base_url') or '')}):
+            url = base.removesuffix('/v1') + '/v1/models'
+            request = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + key, 'Accept': 'application/json'})
+            try:
+                with urllib.request.urlopen(request, timeout=8) as response:
+                    data = json.loads(response.read(2_000_000).decode('utf-8'))
+                ids = sorted({item.get('id') for item in data.get('data', []) if isinstance(item, dict) and isinstance(item.get('id'), str)})
+                if ids or isinstance(data.get('data'), list):
+                    return {'attempted': True, 'ok': True, 'models': ids, 'error': None,
+                            'source': url, 'checked_at': self.wall_clock()}
+            except (urllib.error.URLError, ValueError, OSError, TimeoutError) as exc:
+                errors.append(type(exc).__name__)
+        return {'attempted': True, 'ok': False, 'models': [], 'error': ','.join(errors) or 'PROBE_FAILED'}
+
+    def route_model(self, route: str, *, needs_vision: bool = False, needs_tools: bool = False) -> dict[str, Any]:
+        if route not in ('R0', 'R1', 'R2', 'R3'):
+            raise ValueError('Ruta LIVE inválida.')
+        matrix = self.provider_matrix(probe=False)
+        if route == 'R0':
+            return {'route': 'R0', 'model': None, 'inference': False, 'reason': 'REFLEX determinista local'}
+        info = dict(matrix['routes'][route])
+        if needs_vision or needs_tools:
+            caps = set(info.get('capabilities') or [])
+            if needs_vision and 'vision' not in caps or needs_tools and 'tools' not in caps:
+                # Try another verified route candidate with required capabilities.
+                for candidate in matrix['candidates']:
+                    if candidate.get('configured') and (not needs_vision or 'vision' in candidate['declared_capabilities']) and \
+                            (not needs_tools or 'tools' in candidate['declared_capabilities']):
+                        info.update(model=candidate['id'], status=candidate['status'], capabilities=candidate['declared_capabilities'],
+                                    reason='first configured candidate with declared required capabilities')
+                        break
+        info['route'] = route
+        info.setdefault('inference', True)
+        return info
+
+    def record_inference(self, live_session_id: str, *, route: str, model: str | None,
+                         tokens_in: int = 0, tokens_out: int = 0, estimated_cost_usd: float = 0.0,
+                         inference_called: bool = True) -> dict[str, Any]:
+        if route not in ('R0', 'R1', 'R2', 'R3'):
+            raise ValueError('Ruta de inferencia inválida.')
+        if route == 'R0' and inference_called:
+            raise ValueError('R0 REFLEX nunca llama al modelo.')
+        if inference_called and (not isinstance(model, str) or not model.strip()):
+            raise ValueError('Se requiere modelo efectivo cuando se llama inferencia.')
+        for value, name in ((tokens_in, 'tokens_in'), (tokens_out, 'tokens_out')):
+            if type(value) is not int or not 0 <= value <= 10_000_000:
+                raise ValueError(f'{name} inválido.')
+        if type(estimated_cost_usd) not in (int, float) or not math.isfinite(estimated_cost_usd) or not 0 <= estimated_cost_usd <= 10000:
+            raise ValueError('Coste estimado inválido.')
+        session = self._sessions.get(live_session_id)
+        now = self.wall_clock()
+        with self._lock, self._db:
+            self._db.execute('''INSERT INTO axx_live_inference
+                (live_session_id, at, route, model, tokens_in, tokens_out, estimated_cost_usd, inference_called)
+                VALUES(?,?,?,?,?,?,?,?)''',
+                (live_session_id, now, route, model, tokens_in, tokens_out, float(estimated_cost_usd), 1 if inference_called else 0))
+            if session is not None:
+                budget = session.budget
+                if inference_called:
+                    budget['inference_calls'] += 1
+                    budget['tokens_in'] += tokens_in
+                    budget['tokens_out'] += tokens_out
+                    budget['estimated_cost_usd'] = round(budget['estimated_cost_usd'] + float(estimated_cost_usd), 6)
+                    by_route = budget['by_route'].setdefault(route, {'calls': 0, 'tok': 0, 'usd': 0.0})
+                    by_route['calls'] += 1
+                    by_route['tok'] += tokens_in + tokens_out
+                    by_route['usd'] = round(by_route['usd'] + float(estimated_cost_usd), 6)
+                else:
+                    budget['actions_without_inference'] += 1
+        return {'recorded': True, 'at': now, 'route': route, 'model': model,
+                'inference_called': inference_called, 'estimated_cost_usd': float(estimated_cost_usd)}
+
+    def budget(self, live_session_id: str | None = None) -> dict[str, Any]:
+        session = self._sessions.get(live_session_id) if live_session_id else None
+        base = copy.deepcopy(session.budget) if session else {'inference_calls': 0, 'tokens_in': 0, 'tokens_out': 0,
+                                                               'estimated_cost_usd': 0.0, 'actions_without_inference': 0,
+                                                               'by_route': {}}
+        if session:
+            base['session_seconds'] = round(self.clock() - session.created_at_mono, 3)
+            base['model_effective'] = session.profile.get('routing', {}).get('R1', {}).get('model') or session.profile.get('routing', {}).get('R1', {}).get('candidate')
+        base['ax_connect_reserve_percent'] = 30
+        base['auto_purchase_credits'] = False
+        base['infer_per_audio_fragment'] = False
+        base['source_of_cost'] = 'estimated ledger in AXX; official consumption lives in the existing Ollama Center'
+        center = None
+        if self.center_getter:
+            try:
+                center = self.center_getter()
+            except Exception:
+                center = None
+        if center is not None and hasattr(center, 'snapshot'):
+            try:
+                snapshot = center.snapshot(refresh=False)
+                base['ollama_center'] = {
+                    'connection': snapshot.get('connection'), 'balance': snapshot.get('balance'),
+                    'budget': snapshot.get('budget'), 'usage': snapshot.get('usage'),
+                    'sync': snapshot.get('sync'), 'schema_version': snapshot.get('schema_version'),
+                }
+            except Exception:
+                base['ollama_center'] = {'error': 'No se pudo consultar Ollama Center en este momento.'}
+        return base
+
+    # ------------------------------------------------------------------
+    # Tickets + lifecycle
+    # ------------------------------------------------------------------
+    def issue_ticket(self, session_id: str | None = None, ttl_seconds: float = 25.0) -> dict[str, Any]:
+        ticket = secrets.token_urlsafe(32)
+        expires = self.clock() + max(5.0, min(120.0, float(ttl_seconds)))
+        with self._lock:
+            self._tickets[ticket] = {'session_id': session_id, 'expires_at': expires}
+            if len(self._tickets) > 256:
+                for key in [k for k, v in self._tickets.items() if v['expires_at'] <= self.clock()]:
+                    self._tickets.pop(key, None)
+        return {'ticket': ticket, 'ws_path': '/axx-api/live/socket?ticket=' + ticket,
+                'expires_in': round(expires - self.clock(), 1)}
+
+    def consume_ticket(self, ticket: str) -> dict[str, Any] | None:
+        if not isinstance(ticket, str) or not 20 <= len(ticket) <= 160:
+            return None
+        with self._lock:
+            row = self._tickets.pop(ticket, None)
+            if not row or row['expires_at'] <= self.clock():
+                return None
+            return row
+
+    def _broker_status(self, conversation_id: str) -> dict[str, Any] | None:
+        broker = self._broker()
+        if broker is None:
+            return None
+        try:
+            runtime = self.runtime_getter() if self.runtime_getter else None
+            return broker.status(conversation_id,
+                                 computer_use=getattr(runtime, 'computer_use', None) if runtime else None,
+                                 sentinel=getattr(runtime, 'sentinel', None) if runtime else None,
+                                 config=self.config_getter() if self.config_getter else None)
+        except Exception:
+            return None
+
+    def _broker(self) -> Any:
+        if not self.broker_getter:
+            return None
+        try:
+            return self.broker_getter()
+        except Exception:
+            return None
+
+    def _current_level(self, conversation_id: str) -> str:
+        status = self._broker_status(conversation_id)
+        if status and status.get('active'):
+            return str(status.get('level') or 'P3')
+        return 'P0'
+
+    def _active_policy_profile(self) -> dict[str, Any] | None:
+        broker = self._broker()
+        if broker is None or not hasattr(broker, 'public_profiles'):
+            return None
+        try:
+            return broker.public_profiles().get('active_profile')
+        except Exception:
+            return None
+
+    def _effective_profile(self) -> dict[str, Any]:
+        """Default LIVE profile overlaid with the owner-accepted policy profile.
+
+        The overlay is display/initiative metadata only: authorization still
+        requires an explicit owner-accepted broker grant for the conversation.
+        """
+        profile = self.load_profile()
+        active = self._active_policy_profile()
+        if not active:
+            return profile
+        profile = copy.deepcopy(profile)
+        authorization = dict(profile.get('authorization') or {})
+        authorization.update({
+            'requested_level': active.get('preset') or authorization.get('requested_level'),
+            'profile_id': active.get('profile_id'),
+            'profile_name': active.get('name'),
+            'profile_status': active.get('status'),
+            'profile_revision': active.get('revision'),
+            'initiative_level': active.get('initiative') or (profile.get('presence') or {}).get('initiative_level'),
+        })
+        profile['authorization'] = authorization
+        presence = dict(profile.get('presence') or {})
+        if active.get('initiative'):
+            presence['initiative_level'] = active['initiative']
+        profile['presence'] = presence
+        return profile
+
+    def create_session(self, conversation_id: str, *, resume_session_id: str | None = None,
+                       client: dict[str, Any] | None = None, level: str | None = None) -> dict[str, Any]:
+        if not isinstance(conversation_id, str) or not 1 <= len(conversation_id) <= 160 or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,160}', conversation_id):
+            raise ValueError('conversation_id inválido.')
+        profile = self._effective_profile()
+        with self._lock:
+            if resume_session_id:
+                existing = self._sessions.get(resume_session_id)
+                if existing and existing.conversation_id != conversation_id:
+                    raise ValueError('La sesión Live pertenece a otra conversación.')
+                if existing and not existing.closed:
+                    ticket = self.issue_ticket(existing.live_session_id)
+                    return {'session': existing.snapshot(), 'profile': profile, 'resumed': True, **ticket}
+                restored = self._restore_session_locked(resume_session_id, conversation_id, profile)
+                if restored is not None:
+                    ticket = self.issue_ticket(restored.live_session_id)
+                    return {'session': restored.snapshot(), 'profile': profile, 'resumed': True, **ticket}
+            now_mono, now_wall = self.clock(), self.wall_clock()
+            live_id = 'live-' + uuid.uuid4().hex[:16]
+            effective = level if level in ('P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6') else self._current_level(conversation_id)
+            presence_snapshot = self._presence.start_session(
+                conversation_id=conversation_id, live_session_id=live_id, level=effective,
+                initiative_level=profile['presence']['initiative_level'])
+            session = LiveSession(
+                live_session_id=live_id, conversation_id=conversation_id,
+                presence_session_id=presence_snapshot['presence_session_id'],
+                mission_id=presence_snapshot['mission_id'], profile=profile, level=effective,
+                presence_fence=presence_snapshot['fence'], now_mono=now_mono, now_wall=now_wall)
+            session.context['last_scroll_direction'] = None
+            session.client_info = dict(client or {})
+            if client and client.get('aec_available') is False:
+                session.duplex_degraded = True
+            self._sessions[live_id] = session
+            self._persist_session(session)
+            self._emit(session, 'session.started', {
+                'conversation_id': conversation_id, 'mission_id': session.mission_id,
+                'presence_session_id': session.presence_session_id,
+                'profile': {'id': profile['id'], 'name': profile['name'],
+                            'assistant_active': profile['assistant_active'],
+                            'audio': profile['audio'], 'routing': profile['routing']},
+                'authorization': {'level': effective, 'auto_grant': False},
+                'asr': {'model': session.asr_model, 'native_streaming': False,
+                        'capability': 'incremental_redecode_single_warm_worker'},
+                'duplex_degraded': session.duplex_degraded,
+                'ws_protocol': proto.AUDIO_SCHEMA,
+            })
+            ticket = self.issue_ticket(live_id)
+            return {'session': session.snapshot(), 'profile': profile, 'resumed': False, **ticket}
+
+    def _persist_session(self, session: LiveSession) -> None:
+        try:
+            snap = json.dumps(session.snapshot(), ensure_ascii=False)
+            with self._lock, self._db:
+                self._db.execute('''INSERT INTO axx_live_sessions
+                    (live_session_id, conversation_id, presence_session_id, mission_id, state, level,
+                     created_at, updated_at, snapshot_json) VALUES(?,?,?,?,?,?,?,?,?)
+                    ON CONFLICT(live_session_id) DO UPDATE SET state=excluded.state, level=excluded.level,
+                    updated_at=excluded.updated_at, snapshot_json=excluded.snapshot_json''',
+                    (session.live_session_id, session.conversation_id, session.presence_session_id,
+                     session.mission_id, session.state, session.level, session.created_at,
+                     self.wall_clock(), snap))
+        except (sqlite3.Error, ValueError):
+            pass
+
+    def _restore_session_locked(self, live_session_id: str, conversation_id: str, profile: dict[str, Any]) -> LiveSession | None:
+        row = self._db.execute('SELECT * FROM axx_live_sessions WHERE live_session_id=? AND conversation_id=?',
+                               (live_session_id, conversation_id)).fetchone()
+        if not row:
+            return None
+        try:
+            snap = json.loads(row['snapshot_json'])
+        except ValueError:
+            return None
+        effective = self._current_level(conversation_id)
+        presence_snapshot = self._presence.start_session(
+            conversation_id=conversation_id, live_session_id=live_session_id, level=effective,
+            initiative_level=profile['presence']['initiative_level'])
+        now_mono, now_wall = self.clock(), self.wall_clock()
+        session = LiveSession(live_session_id=live_session_id, conversation_id=conversation_id,
+                              presence_session_id=presence_snapshot['presence_session_id'],
+                              mission_id=str(snap.get('mission_id') or presence_snapshot['mission_id']),
+                              profile=profile, level=effective, presence_fence=presence_snapshot['fence'],
+                              now_mono=now_mono, now_wall=now_wall)
+        session.intent_revision = int(snap.get('intent_revision') or 0) + 1
+        session.generation = int(snap.get('generation') or 0) + 1
+        session.context = _deep_merge(session.context, snap.get('context') if isinstance(snap.get('context'), dict) else {})
+        session.operation_ids = [str(x) for x in (snap.get('operation_ids') or [])][-40:]
+        session.verified_effects = list(snap.get('verified_effects') or [])[-20:]
+        session.last_final_text = str(snap.get('last_final_text') or '')
+        session.state = 'recovered'
+        session.followups = list(snap.get('followups') or [])[-8:]
+        self._sessions[live_session_id] = session
+        self._emit(session, 'session.resumed', {
+            'recovered_from': 'persistent_snapshot', 'intent_revision': session.intent_revision,
+            'generation': session.generation, 'conversation_id': conversation_id,
+            'verified_effects_preserved': len(session.verified_effects),
+            'note': 'No se reenvía el historial completo ni se repiten efectos ya verificados.'})
+        return session
+
+    def session(self, live_session_id: str) -> LiveSession:
+        session = self._sessions.get(live_session_id)
+        if not session:
+            raise ValueError('Sesión LIVE inexistente o cerrada.')
+        return session
+
+    def get_session(self, live_session_id: str, conversation_id: str | None = None) -> dict[str, Any] | None:
+        with self._lock:
+            session = self._sessions.get(live_session_id)
+            if session and (conversation_id is None or session.conversation_id == conversation_id):
+                return session.snapshot()
+            row = self._db.execute('SELECT * FROM axx_live_sessions WHERE live_session_id=?', (live_session_id,)).fetchone()
+            if not row or (conversation_id and row['conversation_id'] != conversation_id):
+                return None
+            try:
+                snap = json.loads(row['snapshot_json'])
+            except ValueError:
+                return None
+            snap['state'] = row['state']
+            return snap
+
+    def list_sessions(self, conversation_id: str | None = None) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._db.execute('SELECT live_session_id, conversation_id, state, level, created_at, updated_at FROM axx_live_sessions ORDER BY updated_at DESC LIMIT 50').fetchall()
+            return [dict(row) for row in rows if not conversation_id or row['conversation_id'] == conversation_id]
+
+    def stop_session(self, live_session_id: str, reason: str = 'user_stop', *, emit: bool = True) -> dict[str, Any]:
+        with self._lock:
+            session = self._sessions.get(live_session_id)
+            if not session:
+                return {'stopped': True, 'already_stopped': True, 'live_session_id': live_session_id}
+            if session.closed:
+                return {'stopped': True, 'already_stopped': True, 'live_session_id': live_session_id}
+            session.closed = True
+            session.audio_active = False
+            was_tts = session.tts_active
+            session.tts_active = False
+            session.tts_generation += 1
+            session.generation += 1
+            self._cancel_asr(session)
+            cancelled_ops = self._cancel_active_work(session, reason=reason)
+            self._invalidate_prepared(session, reason='session_stopped')
+            broker = self._broker()
+            revoked = 0
+            if broker is not None and hasattr(broker, 'revoke_session_grants'):
+                try:
+                    revoked = broker.revoke_session_grants(live_session_id)
+                except Exception:
+                    # Complete local shutdown even if persistent cleanup failed.
+                    revoked = None
+                    self._emit(session, 'session.revocation_failed', {'retry_required': True})
+            if emit:
+                self._emit(session, 'session.stopped', {'reason': reason, 'cancelled_operations': cancelled_ops,
+                                                       'tts_was_active': was_tts,
+                                                       'verified_effects_preserved': len(session.verified_effects)})
+            try:
+                self._presence.end_session(session.presence_session_id)
+            except Exception:
+                pass
+            self._persist_session(session)
+            sender = session.sender
+            if emit and sender is not None:
+                try:
+                    sender({'type': 'session.closed', 'live_session_id': live_session_id,
+                            'reason': reason, 'at': self.wall_clock()})
+                except Exception:
+                    pass
+            return {'stopped': True, 'live_session_id': live_session_id, 'reason': reason,
+                    'cancelled_operations': cancelled_ops, 'revoked_session_grants': revoked,
+                    'verified_effects': list(session.verified_effects[-10:]),
+                    'presence': self._presence.status(session.presence_session_id)}
+
+    def attach_socket(self, live_session_id: str, sender: Callable[[dict[str, Any]], None]) -> None:
+        with self._lock:
+            session = self._sessions.get(live_session_id)
+            if not session or session.closed:
+                raise ValueError('Sesión LIVE inexistente o cerrada.')
+            session.sender = sender
+            session.socket_attached = True
+            session.generation += 1
+            session.state = 'idle'
+            self._emit(session, 'socket.attached', {'generation': session.generation,
+                                                    'audio_protocol': proto.AUDIO_SCHEMA})
+            if 'aec_available' in session.client_info:
+                self._emit(session, 'duplex_status', {
+                    'full_duplex': not session.duplex_degraded,
+                    'degraded': session.duplex_degraded,
+                    'aec_available': session.client_info.get('aec_available'),
+                    'mode': 'manual_interrupt' if session.duplex_degraded else 'voice_and_manual_barge_in'})
+
+    def detach_socket(self, live_session_id: str, sender: Callable[[dict[str, Any]], None] | None = None) -> None:
+        with self._lock:
+            session = self._sessions.get(live_session_id)
+            if not session or session.closed:
+                return
+            if sender is not None and session.sender is not sender:
+                return
+            session.sender = None
+            session.socket_attached = False
+            session.audio_active = False
+            session.tts_active = False
+            session.generation += 1
+            self._cancel_asr(session)
+            if session.utterance:
+                session.utterance['cancelled'] = True
+            session.utterance = None
+            session.vad.reset(keep_noise=True)
+            if not session.closed:
+                self._emit(session, 'socket.detached', {'recoverable': True,
+                                                       'live_session_id': session.live_session_id,
+                                                       'intent_revision': session.intent_revision})
+            self._persist_session(session)
+
+    def list_active_presence(self) -> list[str]:
+        with self._lock:
+            return [sid for sid, s in self._sessions.items() if not s.closed]
+
+    # ------------------------------------------------------------------
+    # Emissions and telemetry
+    # ------------------------------------------------------------------
+    def _emit(self, session: LiveSession, event_type: str, data: dict[str, Any] | None = None) -> dict[str, Any]:
+        data = data if isinstance(data, dict) else {}
+        event = {'type': event_type, 'live_session_id': session.live_session_id,
+                 'conversation_id': session.conversation_id, 'mission_id': session.mission_id,
+                 'intent_revision': session.intent_revision, 'generation': session.generation,
+                 'at': self.wall_clock(), 'mono_ms': round(self.clock() * 1000.0, 3),
+                 **data}
+        session.event_seq += 1
+        event['event_seq'] = session.event_seq
+        session.updated_at = event['at']
+        session.last_events = (session.last_events + [{'type': event_type, 'at': event['at'], 'seq': session.event_seq}])[-50:]
+        # Event payload is metadata/text only; raw audio is never written.
+        self._append_jsonl(self.events_path, event)
+        try:
+            with self._lock, self._db:
+                self._db.execute('INSERT INTO axx_live_events(live_session_id, at, mono_ms, type, data_json) VALUES(?,?,?,?,?)',
+                                 (session.live_session_id, event['at'], event['mono_ms'], event_type,
+                                  json.dumps(event, ensure_ascii=False)[:MAX_CONTEXT_BYTES]))
+        except (sqlite3.Error, ValueError):
+            pass
+        sender = session.sender
+        if sender is not None:
+            with session.sender_lock:
+                try:
+                    sender(event)
+                except Exception:
+                    pass
+        return event
+
+    def metric(self, name: str, value_ms: float) -> None:
+        try:
+            self._metrics.record(name, float(value_ms))
+        except ValueError:
+            pass
+
+    def latency_summary(self) -> dict[str, Any]:
+        with self._lock:
+            return self._metrics.summary()
+
+    def snapshot_metrics(self) -> dict[str, Any]:
+        summary = self.latency_summary()
+        targets = {
+            'audio_frame_ingest_ms': 20.0, 'speech_start_vad_ms': 100.0,
+            'first_partial_asr_ms': 500.0, 'reflex_resolution_ms': 10.0,
+            'prepare_action_ms': 100.0, 'barge_in_signal_ms': 150.0,
+            'tts_stop_latency_ms': 150.0, 'barge_in_attenuation_ms': 50.0,
+            'simple_action_verified_ms': 500.0,
+        }
+        comparison = {}
+        for name, target in targets.items():
+            item = summary.get(name) or {'count': 0, 'sufficient_samples': False, 'p50_ms': 0.0,
+                                         'p95_ms': 0.0, 'p99_ms': 0.0, 'status': 'INSUFFICIENT_SAMPLES'}
+            p95 = item.get('p95_ms') or 0.0
+            comparison[name] = {'target_p95_ms': target, 'p95_ms': p95,
+                                'samples': item.get('count', 0),
+                                'sufficient_samples': item.get('sufficient_samples'),
+                                'status': ('PASS' if item.get('sufficient_samples') and p95 <= target else
+                                           'FAIL' if item.get('sufficient_samples') else 'UNKNOWN_INSUFFICIENT_SAMPLES')}
+        return {'schema_version': 1, 'clock': 'monotonic', 'latency': summary,
+                'targets': comparison,
+                'note': 'UNKNOWN_INSUFFICIENT_SAMPLES is never reported as PASS.'}
+
+    # ------------------------------------------------------------------
+    # Socket controls
+    # ------------------------------------------------------------------
+    def handle_control(self, live_session_id: str, message: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(message, dict):
+            raise ValueError('Mensaje de control LIVE inválido.')
+        with self._lock:
+            session = self._sessions.get(live_session_id)
+            if not session or session.closed:
+                raise ValueError('Sesión LIVE inexistente o cerrada.')
+            kind = message.get('type')
+            if not isinstance(kind, str) or len(kind) > 80:
+                raise ValueError('Tipo de control LIVE inválido.')
+        if kind == 'ping':
+            with self._lock:
+                self._emit(session, 'pong', {'client_mono_ms': message.get('client_mono_ms')})
+            return {'ok': True}
+        if kind in ('client.info', 'audio.config'):
+            return self._control_client_info(session, message)
+        if kind == 'audio.start':
+            return self._control_audio_start(session, message)
+        if kind == 'audio.stop':
+            return self._control_audio_stop(session)
+        if kind == 'tts.started':
+            with self._lock:
+                elapsed = message.get('first_audio_ms')
+                if isinstance(elapsed, (int, float)) and math.isfinite(elapsed) and 0 <= elapsed <= 60000:
+                    self.metric('voice_to_first_audio_ms', float(elapsed))
+                    session.metrics_local['last_first_audio_ms'] = float(elapsed)
+                self._emit(session, 'tts.started', {'tts_generation': session.tts_generation,
+                                                    'first_audio_ms': elapsed})
+            return {'ok': True}
+        if kind == 'tts.played':
+            return self._control_tts_played(session, message)
+        if kind == 'tts.done':
+            return self._control_tts_done(session, message)
+        if kind == 'tts.error':
+            with self._lock:
+                session.tts_active = False
+                session.last_error = 'tts_error'
+                self._emit(session, 'tts.error', {'message': str(message.get('message') or '')[:200]})
+                self._resume_listening(session, 'tts_error')
+            return {'ok': True}
+        if kind == 'barge_in.stopped':
+            return self._control_barge_in_stopped(session, message)
+        if kind == 'barge_in.duck':
+            with self._lock:
+                latency = message.get('latency_ms')
+                if isinstance(latency, (int, float)) and math.isfinite(latency) and 0 <= latency <= 2000:
+                    self.metric('barge_in_attenuation_ms', float(latency))
+                self._emit(session, 'barge_in.ducked', {'latency_ms': latency,
+                                                        'tts_generation': session.tts_generation})
+            return {'ok': True}
+        if kind in ('barge_in.manual', 'interrupt.manual'):
+            return self._control_manual_barge_in(session, message)
+        if kind == 'context.update':
+            return self._control_context(session, message)
+        if kind == 'tool.fragment':
+            return self._control_tool_fragment(session, message)
+        if kind == 'session.pause':
+            with self._lock:
+                session.paused = True
+                session.tts_active = False
+                session.tts_generation += 1
+                session.generation += 1
+                self._invalidate_prepared(session, reason='session_paused')
+                self._emit(session, 'tts_stop', {'tts_generation': session.tts_generation,
+                                                 'reason': 'session_paused'})
+                self._emit(session, 'paused', {'reason': message.get('reason') or 'user'})
+                session.state = 'interrupted'
+            return {'ok': True}
+        if kind == 'session.resume':
+            with self._lock:
+                session.paused = False
+                session.emergency_stopped = False
+                session.state = 'listening' if session.audio_active else 'idle'
+                self._emit(session, 'resumed', {'reason': message.get('reason') or 'user'})
+            return {'ok': True}
+        if kind == 'session.stop':
+            return self.stop_session(live_session_id, str(message.get('reason') or 'client_stop'))
+        if kind == 'perception.mode':
+            return self._control_perception_mode(session, message)
+        if kind == 'perception.frame':
+            return self._control_perception_frame(session, message)
+        if kind == 'turn.text':
+            text = message.get('text')
+            if not isinstance(text, str) or not 1 <= len(text.strip()) <= MAX_TEXT:
+                raise ValueError('Texto de turno inválido.')
+            return self.handle_text(live_session_id, text, source=str(message.get('source') or 'text'))
+        with self._lock:
+            self._emit(session, 'control.error', {'control': kind[:80], 'code': 'UNKNOWN_CONTROL'})
+        return {'ok': False, 'error': 'UNKNOWN_CONTROL'}
+
+    def _control_client_info(self, session: LiveSession, message: dict[str, Any]) -> dict[str, Any]:
+        allowed = {'type', 'aec_available', 'echo_cancellation', 'noise_suppression', 'auto_gain_control',
+                   'device_sample_rate', 'device_label', 'constraints_applied', 'double_talk_supported'}
+        with self._lock:
+            info = {key: message.get(key) for key in allowed if key != 'type' and key in message}
+            if 'aec_available' in info and type(info['aec_available']) is not bool:
+                raise ValueError('aec_available debe ser booleano.')
+            session.client_info.update(info)
+            aec = info.get('aec_available', session.client_info.get('aec_available'))
+            full_duplex = session.profile['audio'].get('full_duplex', True)
+            session.duplex_degraded = not (full_duplex and aec is True)
+            if session.duplex_degraded:
+                session.metrics_local['duplex_mode'] = 'degraded_manual_interrupt'
+            else:
+                session.metrics_local['duplex_mode'] = 'full_duplex'
+            self._emit(session, 'duplex_status', {
+                'full_duplex': not session.duplex_degraded,
+                'degraded': session.duplex_degraded,
+                'aec_available': aec,
+                'mode': 'manual_interrupt' if session.duplex_degraded else 'voice_and_manual_barge_in',
+                'constraints': session.client_info.get('constraints_applied'),
+                'device_sample_rate': session.client_info.get('device_sample_rate'),
+                'double_talk_supported': bool(session.client_info.get('double_talk_supported')),
+                'note': ('AEC no confirmado por el dispositivo: barge-in por voz automático desactivado; '
+                         'el botón Interrumpir sigue disponible.') if session.duplex_degraded else 'Full-duplex con AEC y double-talk.'})
+            return {'ok': True, 'duplex_degraded': session.duplex_degraded}
+
+    def _control_audio_start(self, session: LiveSession, message: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            session.audio_active = True
+            session.audio_generation += 1
+            session.emergency_stopped = False
+            session.ring.clear()
+            session.vad.reset(keep_noise=False)
+            session.state = 'listening'
+            session.last_error = None
+            self._presence.attention(session.presence_session_id, mode='listening', human_speaking=False,
+                                     tts_playing=session.tts_active)
+            self._emit(session, 'audio.started', {'audio_generation': session.audio_generation,
+                                                  'vad': session.vad.snapshot(),
+                                                  'pre_roll_ms': proto.PRE_ROLL_MS,
+                                                  'frame_ms': proto.FRAME_MS,
+                                                  'sample_rate': proto.SAMPLE_RATE})
+            return {'ok': True}
+
+    def _control_audio_stop(self, session: LiveSession) -> dict[str, Any]:
+        with self._lock:
+            session.audio_active = False
+            session.audio_generation += 1
+            self._cancel_asr(session)
+            if session.utterance:
+                session.utterance['cancelled'] = True
+            session.utterance = None
+            session.vad.reset(keep_noise=True)
+            if not session.paused and not session.emergency_stopped:
+                session.state = 'idle'
+            self._presence.attention(session.presence_session_id, mode='idle', human_speaking=False)
+            self._emit(session, 'audio.stopped', {'audio_generation': session.audio_generation})
+            return {'ok': True}
+
+    def _control_tts_played(self, session: LiveSession, message: dict[str, Any]) -> dict[str, Any]:
+        text = message.get('text')
+        if not isinstance(text, str):
+            raise ValueError('tts.played requiere texto.')
+        with self._lock:
+            heard = text.strip()[:MAX_TEXT]
+            if heard and not session.tts_heard.endswith(heard):
+                # Keep only what the frontend says was actually audible. Prefix
+                # replacement avoids duplicates if an event is repeated.
+                if heard.startswith(session.tts_heard):
+                    session.tts_heard = heard
+                else:
+                    session.tts_heard = (session.tts_heard + ' ' + heard).strip()[-MAX_TEXT:]
+                try:
+                    self._presence.record_communicated(session.presence_session_id, heard, heard=True)
+                except Exception:
+                    pass
+            return {'ok': True, 'heard_chars': len(session.tts_heard)}
+
+    def _control_tts_done(self, session: LiveSession, message: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            heard = session.tts_heard
+            full_tts = session.tts_text
+            session.tts_active = False
+            session.tts_text = ''
+            session.tts_phrases = []
+            session.state = 'listening' if session.audio_active and not session.paused else 'idle'
+            self._presence.attention(session.presence_session_id, mode=session.state,
+                                     tts_playing=False)
+            self._emit(session, 'tts.done', {'tts_generation': session.tts_generation,
+                                             'heard_text': heard, 'full_text': full_tts,
+                                             'heard_only_preserved': heard != full_tts,
+                                             'memory_recorded': bool(heard)})
+            if session.audio_active and not session.paused and not session.closed:
+                self._emit(session, 'listening_resumed', {'reason': 'tts_done'})
+            self._persist_session(session)
+            return {'ok': True, 'heard_text': heard}
+
+    def _control_barge_in_stopped(self, session: LiveSession, message: dict[str, Any]) -> dict[str, Any]:
+        latency = message.get('latency_ms')
+        if type(latency) not in (int, float) or not math.isfinite(latency) or not 0 <= latency <= 5000:
+            raise ValueError('latency_ms inválido.')
+        with self._lock:
+            self.metric('tts_stop_latency_ms', float(latency))
+            if session.barge_in_event_at is not None:
+                self.metric('barge_in_to_ack_ms', max(0.0, (self.clock() - session.barge_in_event_at) * 1000.0))
+            self._emit(session, 'barge_in_stopped', {
+                'latency_ms': round(float(latency), 3),
+                'tts_generation': message.get('tts_generation'),
+                'target_ms': 150, 'met': float(latency) <= 150.0})
+        return {'ok': True}
+
+    def _control_manual_barge_in(self, session: LiveSession, message: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            old_tts = session.tts_generation
+            session.tts_active = False
+            session.tts_generation += 1
+            session.generation += 1
+            session.intent_revision += 1
+            session.barge_in_count += 1
+            self._invalidate_prepared(session, reason='manual_barge_in')
+            cancelled = self._cancel_active_work(session, reason='manual_barge_in')
+            self._emit(session, 'barge_in_detected', {'detection': 'manual', 'tts_generation': old_tts})
+            self._emit(session, 'tts_stop', {'tts_generation': old_tts, 'reason': 'manual_barge_in',
+                                             'generation': session.generation})
+            self._emit(session, 'interruption_classified', {
+                'classification': {'type': 'CANCEL_TASK', 'reason': 'manual_interrupt'},
+                'cancelled_operations': cancelled,
+                'verified_effects_preserved': len(session.verified_effects),
+                'tts_generation': old_tts})
+            text = message.get('text')
+            if isinstance(text, str) and text.strip():
+                # Optional immediate follow-up text after manual button.
+                pass
+            session.state = 'interrupted' if not session.audio_active else 'listening'
+            self._presence.attention(session.presence_session_id, mode='interrupted' if not session.audio_active else 'listening',
+                                     tts_playing=False)
+        return {'ok': True, 'cancelled_operations': cancelled}
+
+    def _control_context(self, session: LiveSession, message: dict[str, Any]) -> dict[str, Any]:
+        context = message.get('context')
+        if not isinstance(context, dict):
+            raise ValueError('context.update requiere context objeto.')
+        encoded = json.dumps(context, ensure_ascii=False)
+        if len(encoded.encode('utf-8')) > MAX_CONTEXT_BYTES:
+            raise ValueError('Contexto LIVE demasiado grande.')
+        allowed = {'current_window', 'window_candidates', 'point', 'grounded_target',
+                   'last_scroll_direction', 'scroll_context', 'perception'}
+        with self._lock:
+            for key in allowed & set(context):
+                value = context[key]
+                if key == 'current_window':
+                    if value is not None and not isinstance(value, dict):
+                        raise ValueError('current_window debe ser objeto o null.')
+                    if isinstance(value, dict) and len(json.dumps(value)) > 8000:
+                        raise ValueError('current_window demasiado grande.')
+                elif key == 'window_candidates':
+                    if not isinstance(value, list) or len(value) > 24:
+                        raise ValueError('window_candidates debe ser una lista acotada.')
+                    value = [v for v in value if isinstance(v, dict)][:24]
+                elif key == 'point':
+                    if value is not None:
+                        if not isinstance(value, dict) or type(value.get('x')) not in (int, float) or type(value.get('y')) not in (int, float):
+                            raise ValueError('point requiere x/y numéricos.')
+                        if not (0 <= float(value.get('confidence', 1.0)) <= 1.0):
+                            raise ValueError('point.confidence debe estar entre 0 y 1.')
+                elif key == 'last_scroll_direction':
+                    if value is not None and value not in ('up', 'down'):
+                        raise ValueError('last_scroll_direction inválido.')
+                session.context[key] = copy.deepcopy(value)
+            self._emit(session, 'context_updated', {'keys': sorted(allowed & set(context)),
+                                                    'context_keys': sorted(k for k, v in session.context.items() if v not in (None, [], False))})
+            return {'ok': True, 'keys': sorted(allowed & set(context))}
+
+    def _control_perception_mode(self, session: LiveSession, message: dict[str, Any]) -> dict[str, Any]:
+        mode = message.get('mode')
+        if mode not in PERCEPTION_FPS:
+            raise ValueError('Modo de percepción inválido (rest/interaction/action).')
+        with self._lock:
+            session.perception_mode = mode
+            session.perception_next_due = 0.0
+            self._emit(session, 'perception.mode', {'mode': mode, 'target_fps': PERCEPTION_FPS[mode]})
+        return {'ok': True, 'mode': mode, 'target_fps': PERCEPTION_FPS[mode]}
+
+    def _control_perception_frame(self, session: LiveSession, message: dict[str, Any]) -> dict[str, Any]:
+        frame = message.get('frame')
+        if not isinstance(frame, dict):
+            raise ValueError('perception.frame inválido.')
+        return self._record_perception(session, frame, source='client')
+
+    def _control_tool_fragment(self, session: LiveSession, message: dict[str, Any]) -> dict[str, Any]:
+        event = {key: message.get(key) for key in ('call_id', 'tool', 'arguments_fragment', 'arguments',
+                                                   'arguments_complete', 'final') if key in message}
+        result = session.tool_buffer.accept(event)
+        with self._lock:
+            if result.get('state') == 'ready':
+                call = result['call']
+                session.pending_tools.append(call)
+                self._emit(session, 'tool_call_ready', {'call_id': call['call_id'], 'tool': call['tool'],
+                                                        'arguments': call['arguments'], 'risk': call['risk']})
+                return self._execute_tool_call(session, call)
+            if result.get('state') == 'rejected':
+                self._emit(session, 'tool_call_rejected', {'call_id': result.get('call_id'),
+                                                           'reason': result.get('reason'),
+                                                           'errors': result.get('errors') or []})
+            else:
+                self._emit(session, 'tool_call_buffering', {'call_id': result.get('call_id'),
+                                                            'buffered_chars': result.get('buffered_chars', 0)})
+            return result
+
+    # ------------------------------------------------------------------
+    # Audio ingestion
+    # ------------------------------------------------------------------
+    def _cancel_asr(self, session: LiveSession) -> None:
+        request_id = session.asr_request_id
+        session.asr_inflight = False
+        session.asr_kind = None
+        session.asr_utterance_id = None
+        session.asr_request_id = None
+        session.final_pending = False
+        if request_id and self.transcription is not None and hasattr(self.transcription, 'cancel'):
+            try:
+                self.transcription.cancel(request_id)
+            except Exception:
+                pass
+
+    def handle_audio(self, live_session_id: str, data: bytes | dict[str, Any]) -> dict[str, Any]:
+        started = self.clock()
+        with self._lock:
+            session = self._sessions.get(live_session_id)
+            if not session or session.closed:
+                raise ValueError('Sesión LIVE inexistente o cerrada.')
+            if not session.audio_active:
+                return {'accepted': False, 'reason': 'audio_not_started'}
+            try:
+                frame = proto.unpack_frame(data) if isinstance(data, (bytes, bytearray, memoryview)) else dict(data)
+            except ValueError as exc:
+                self.metric('audio_frame_rejected', 0.0)
+                self._emit(session, 'audio.error', {'message': str(exc)[:160]})
+                return {'accepted': False, 'reason': 'invalid_frame'}
+            try:
+                seq = int(frame['seq'])
+                rate = int(frame['sample_rate'])
+                pcm = bytes(frame['pcm'])
+                capture_ms = float(frame.get('capture_mono_ms') or 0.0)
+            except (KeyError, TypeError, ValueError):
+                self.metric('audio_frame_rejected', 0.0)
+                return {'accepted': False, 'reason': 'invalid_frame'}
+            if session.last_seq is not None:
+                if seq <= session.last_seq:
+                    session.audio_duplicates += 1
+                    return {'accepted': False, 'reason': 'duplicate_or_older'}
+                if seq - session.last_seq > 200:
+                    session.audio_out_of_order += 1
+            session.last_seq = seq
+            session.last_capture_mono_ms = capture_ms
+            session.sample_rate = rate
+            session.audio_frames += 1
+            if rate != proto.SAMPLE_RATE:
+                pcm = proto.resample_pcm16(pcm, rate, proto.SAMPLE_RATE)
+            # Normalize arbitrary client chunks into 320-sample (20 ms) frames.
+            pcm = session.pcm_remainder + pcm
+            frames: list[bytes] = []
+            while len(pcm) >= proto.FRAME_BYTES:
+                frames.append(pcm[:proto.FRAME_BYTES])
+                pcm = pcm[proto.FRAME_BYTES:]
+            session.pcm_remainder = pcm
+            now = self.clock()
+            for chunk in frames[:8]:  # bounded work per socket message
+                rms = proto.rms_pcm16(chunk)
+                session.ring.append(chunk, seq=seq, t=now, rms=rms)
+                tts_guard = session.tts_active and not session.duplex_degraded
+                if session.tts_active and session.duplex_degraded:
+                    # Safe degradation: while TTS plays and AEC is unconfirmed,
+                    # do not let speaker output trigger automatic barge-in.
+                    continue
+                events = session.vad.feed(rms, t=now, seq=seq, tts_active=tts_guard,
+                                          sample_rate=rate)
+                started_here = False
+                for event in events:
+                    if event['event'] == 'speech_started':
+                        started_here = True
+                        self._on_speech_started(session, event, chunk, now)
+                    elif event['event'] == 'speech_paused':
+                        self._on_speech_paused(session, event, now)
+                    elif event['event'] == 'speech_resumed':
+                        self._emit(session, 'speech_resumed', {'gap_ms': event.get('gap_ms'),
+                                                               'extended': event.get('extended')})
+                    elif event['event'] == 'speech_ended':
+                        self._on_speech_ended(session, event, now)
+                    elif event['event'] == 'vad_ready':
+                        self._emit(session, 'vad.ready', {'noise_floor': event.get('noise_floor'),
+                                                          'threshold': event.get('threshold')})
+                if session.vad.speaking and session.utterance is not None and not started_here:
+                    session.utterance['pcm'].extend(chunk)
+                    session.utterance['frames'] += 1
+                elif session.vad.speaking and session.utterance is not None and started_here:
+                    pass  # pre-roll snapshot already contains the current frame
+                if session.vad.speaking and session.utterance is not None:
+                    self._maybe_schedule_partial(session, now)
+            self.metric('audio_frame_ingest_ms', (self.clock() - started) * 1000.0)
+            return {'accepted': True, 'frames': len(frames), 'seq': seq}
+
+    def _on_speech_started(self, session: LiveSession, event: dict[str, Any], current_chunk: bytes, now: float) -> None:
+        session.utterance_counter += 1
+        utterance_id = f'utt-{session.utterance_counter}'
+        tracker_utterance = utterance_id
+        session.tracker.reset(tracker_utterance)
+        session.last_partial_text = ''
+        session.last_stable_text = ''
+        session.last_asr_bytes = 0
+        session.last_partial_request_at = 0.0
+        pre_roll = session.ring.pre_roll(proto.PRE_ROLL_FRAMES)
+        pcm = bytearray()
+        for frame in pre_roll:
+            pcm.extend(frame['pcm'])
+        if not pre_roll:
+            pcm.extend(current_chunk)
+        barge_in = bool(event.get('during_tts') and session.tts_active)
+        utterance = {
+            'id': utterance_id, 'pcm': pcm, 'frames': max(1, len(pre_roll)), 'started_at': now,
+            'first_voice_at': now - (event.get('vad_latency_ms') or 0) / 1000.0,
+            'barge_in': barge_in, 'during_tts_generation': session.tts_generation if barge_in else None,
+            'tts_snapshot': {'text': session.tts_text, 'phrases': list(session.tts_phrases),
+                             'heard': session.tts_heard, 'generation': session.tts_generation} if barge_in else None,
+            'paused_speculative': False, 'cancelled': False, 'classification': None,
+            'intent_revision_at_start': session.intent_revision, 'generation_at_start': session.generation,
+            'first_partial_emitted': False, 'finalized': False, 'pre_roll_frames': len(pre_roll),
+            'last_asr_text': '', 'pause_count': 0,
+        }
+        session.utterance = utterance
+        if barge_in:
+            self._begin_barge_in(session, utterance, event, now)
+            utterance['barge_in'] = True
+            utterance['during_tts_generation'] = event.get('_tts_generation') or utterance['during_tts_generation']
+        else:
+            session.state = 'listening'
+        session.vad.set_partial_text('')
+        self.metric('speech_start_vad_ms', float(event.get('vad_latency_ms') or 0.0))
+        self._presence.attention(session.presence_session_id, mode='listening', human_speaking=True,
+                                 tts_playing=session.tts_active)
+        self._emit(session, 'speech_started', {
+            'utterance_id': utterance_id, 'during_tts': barge_in,
+            'pre_roll_ms': proto.PRE_ROLL_MS, 'pre_roll_frames': len(pre_roll),
+            'vad_latency_ms': event.get('vad_latency_ms'), 'rms': event.get('rms'),
+            'threshold': event.get('threshold'), 'tts_generation': utterance['during_tts_generation'],
+        })
+
+    def _begin_barge_in(self, session: LiveSession, utterance: dict[str, Any], event: dict[str, Any], now: float) -> None:
+        old_generation = session.tts_generation
+        old_text = session.tts_text
+        old_phrases = list(session.tts_phrases)
+        heard = session.tts_heard
+        session.tts_active = False
+        session.tts_generation += 1
+        session.generation += 1
+        session.intent_revision += 1
+        session.barge_in_count += 1
+        session.barge_in_event_at = now
+        session.state = 'interrupted'
+        session.barge_in_pending = {
+            'tts_generation': old_generation, 'text': old_text, 'phrases': old_phrases,
+            'heard': heard, 'detected_at': now, 'event': event,
+            'remaining_text': self._remaining_unheard(old_text, old_phrases, heard),
+        }
+        utterance['during_tts_generation'] = old_generation
+        utterance['tts_snapshot'] = {'text': old_text, 'phrases': old_phrases, 'heard': heard,
+                                     'generation': old_generation}
+        self._invalidate_prepared(session, reason='barge_in_voice')
+        self._presence.attention(session.presence_session_id, mode='interrupted', tts_playing=False)
+        self._emit(session, 'barge_in_detected', {
+            'detection': 'vad_double_talk', 'tts_generation': old_generation,
+            'during_tts': True, 'target_attenuation_ms': 50, 'target_stop_ms': 150,
+            'double_talk': True})
+        self._emit(session, 'tts_stop', {
+            'tts_generation': old_generation, 'reason': 'barge_in_voice',
+            'generation': session.generation, 'target_ms': 150,
+            'heard_preserved': heard, 'queue_cleared': True,
+            'remaining_unheard': session.barge_in_pending['remaining_text']})
+        # Cancellation of an in-flight action is deferred until the interruption
+        # is classified (BACKCHANNEL must not cancel verified work).  Planning
+        # and prepared actions are already invalidated above.
+
+    @staticmethod
+    def _remaining_unheard(text: str, phrases: list[str], heard: str) -> str:
+        if not text:
+            return ''
+        heard = (heard or '').strip()
+        if not heard:
+            return text
+        if text.startswith(heard):
+            return text[len(heard):].lstrip()
+        return ' '.join(p for p in phrases if p not in heard).strip()
+
+    def _on_speech_paused(self, session: LiveSession, event: dict[str, Any], now: float) -> None:
+        utterance = session.utterance
+        if not utterance:
+            return
+        utterance['pause_count'] += 1
+        utterance['paused_speculative'] = True
+        utterance['speech_paused_at'] = now
+        self._presence.attention(session.presence_session_id, mode='understanding', human_speaking=False,
+                                 tts_playing=session.tts_active)
+        self._emit(session, 'speech_paused', {
+            'utterance_id': utterance['id'], 'speculative': True,
+            'gap_ms': event.get('gap_ms'), 'extended': bool(event.get('extended')),
+            'incomplete_tail': bool(event.get('incomplete_tail')),
+            'endpoint_ms': event.get('endpoint_ms') or session.vad.endpoint_ms,
+            'stable_text': ' '.join(session.tracker.stable_tokens),
+            'provisional_text': _provisional_suffix(session.tracker),
+        })
+        # Speculative endpoint triggers an immediate partial decode so a
+        # complete stable intent can be prepared/ready before full closure.
+        self._schedule_partial(session, now, force=True)
+
+    def _on_speech_ended(self, session: LiveSession, event: dict[str, Any], now: float) -> None:
+        utterance = session.utterance
+        if not utterance:
+            return
+        utterance['speech_ended_at'] = now
+        utterance['speech_end_seq'] = event.get('seq')
+        session.state = 'understanding'
+        self._presence.attention(session.presence_session_id, mode='understanding', human_speaking=False,
+                                 tts_playing=session.tts_active)
+        self._emit(session, 'speech_ended', {
+            'utterance_id': utterance['id'], 'reason': event.get('reason'),
+            'gap_ms': event.get('gap_ms'), 'duration_ms': event.get('duration_ms'),
+            'trailing_incomplete': bool(event.get('trailing_incomplete')),
+            'during_tts': bool(utterance.get('barge_in')),
+            'utterance_audio_ms': round(len(utterance['pcm']) / (proto.SAMPLE_RATE * 2) * 1000.0, 1),
+            'stable_prefix': ' '.join(session.tracker.stable_tokens),
+            'partial_text': session.last_partial_text,
+        })
+        if session.asr_inflight:
+            session.final_pending = True
+        else:
+            self._schedule_final(session, now)
+
+    def _maybe_schedule_partial(self, session: LiveSession, now: float) -> None:
+        utterance = session.utterance
+        if not utterance or utterance['cancelled'] or session.final_pending or session.asr_inflight:
+            return
+        if session.paused or session.emergency_stopped:
+            return
+        audio_bytes = len(utterance['pcm'])
+        if audio_bytes < proto.FRAME_BYTES * 10:  # at least ~200 ms of speech
+            return
+        if audio_bytes - session.last_asr_bytes < proto.FRAME_BYTES * 6 and now - session.last_partial_request_at < 0.35:
+            return
+        if now - session.last_partial_request_at < 0.28:
+            return
+        self._schedule_partial(session, now, force=False)
+
+    def _schedule_partial(self, session: LiveSession, now: float, *, force: bool = False) -> None:
+        utterance = session.utterance
+        if not utterance or utterance['cancelled'] or session.asr_inflight or session.asr_utterance_id == utterance['id'] and session.asr_kind == 'final':
+            return
+        if session.paused or session.emergency_stopped:
+            return
+        if not force and len(utterance['pcm']) < proto.FRAME_BYTES * 10:
+            return
+        if len(utterance['pcm']) > proto.SAMPLE_RATE * 2 * 32:
+            # Bound audio size well below ASR limit (60 s is allowed, 30 s here).
+            return
+        session.asr_inflight = True
+        session.asr_kind = 'partial'
+        session.asr_utterance_id = utterance['id']
+        session.last_partial_request_at = now
+        session.last_asr_bytes = len(utterance['pcm'])
+        request_id = 'live-p-' + uuid.uuid4().hex[:20]
+        session.asr_request_id = request_id
+        pcm = bytes(utterance['pcm'])
+        self._asr_executor.submit(self._run_asr, session.live_session_id, utterance['id'],
+                                  utterance['generation_at_start'], pcm, 'partial', request_id,
+                                  now, utterance['first_voice_at'])
+
+    def _schedule_final(self, session: LiveSession, now: float) -> None:
+        utterance = session.utterance
+        if not utterance or utterance['cancelled'] or session.asr_kind == 'final' and session.asr_utterance_id == utterance['id']:
+            return
+        session.final_pending = False
+        session.asr_inflight = True
+        session.asr_kind = 'final'
+        session.asr_utterance_id = utterance['id']
+        session.last_asr_bytes = len(utterance['pcm'])
+        request_id = 'live-f-' + uuid.uuid4().hex[:20]
+        session.asr_request_id = request_id
+        pcm = bytes(utterance['pcm'])
+        utterance['final_asr_requested_at'] = now
+        self._asr_executor.submit(self._run_asr, session.live_session_id, utterance['id'],
+                                  utterance['generation_at_start'], pcm, 'final', request_id,
+                                  now, utterance['first_voice_at'])
+
+    def _run_asr(self, live_session_id: str, utterance_id: str, generation: int, pcm: bytes,
+                 kind: str, request_id: str, requested_at: float, first_voice_at: float) -> None:
+        started = self.clock()
+        self._last_asr_activity = started
+        self._asr_released = False
+        text = ''
+        error = None
+        if self.transcription is None:
+            error = ('NOT_AVAILABLE', 'El servicio de transcripción local no está disponible.')
+        else:
+            try:
+                wav = proto.pcm16_to_wav(pcm, proto.SAMPLE_RATE)
+                payload = {
+                    'audio_base64': base64.b64encode(wav).decode('ascii'), 'mime': 'audio/wav',
+                    'language': 'es', 'task': 'transcribe', 'request_id': request_id,
+                }
+                result = self.transcription.transcribe(payload)
+                if isinstance(result, dict):
+                    text = str(result.get('text') or '').strip()
+                else:
+                    error = ('INVALID_RESPONSE', 'Respuesta de transcripción inválida.')
+            except Exception as exc:
+                code = getattr(exc, 'code', None) or type(exc).__name__
+                error = (str(code), str(exc)[:240])
+        asr_ms = (self.clock() - started) * 1000.0
+        self._last_asr_activity = self.clock()
+        try:
+            self._on_asr_done(live_session_id, utterance_id, generation, kind, request_id, text,
+                              error, asr_ms, requested_at, first_voice_at)
+        except Exception:
+            pass
+
+    def _on_asr_done(self, live_session_id: str, utterance_id: str, generation: int, kind: str,
+                     request_id: str, text: str, error: Any, asr_ms: float,
+                     requested_at: float, first_voice_at: float) -> None:
+        with self._lock:
+            session = self._sessions.get(live_session_id)
+            if not session or session.closed:
+                return
+            if session.asr_request_id != request_id:
+                return  # stale or cancelled ASR request: ignore without touching newer work
+            session.asr_inflight = False
+            session.asr_kind = None
+            session.asr_request_id = None
+            utterance = session.utterance
+            if not utterance or utterance['id'] != utterance_id or utterance['cancelled']:
+                return
+            if error:
+                code, message = error
+                if code in ('BUSY',):
+                    session.asr_inflight = False
+                    session.asr_kind = None
+                    session.asr_request_id = None
+                    if session.final_pending:
+                        self._schedule_final(session, self.clock())
+                    return
+                if code in ('CANCELLED', 'DEADLINE_EXCEEDED'):
+                    session.asr_inflight = False
+                    session.asr_kind = None
+                    session.asr_request_id = None
+                    return
+                if kind == 'final':
+                    session.asr_inflight = False
+                    session.asr_kind = None
+                    session.asr_request_id = None
+                    session.last_error = message
+                    self._emit(session, 'asr_error', {'utterance_id': utterance_id, 'code': code,
+                                                      'message': message, 'final': True})
+                    session.utterance = None
+                    if not session.paused and not session.emergency_stopped:
+                        session.state = 'listening' if session.audio_active else 'idle'
+                else:
+                    session.asr_inflight = False
+                    session.asr_kind = None
+                    session.asr_request_id = None
+                    if session.final_pending and not session.vad.speaking:
+                        self._schedule_final(session, self.clock())
+                return
+            if kind == 'partial':
+                session.asr_inflight = False
+                session.asr_kind = None
+                session.asr_request_id = None
+                self.metric('asr_partial_ms', asr_ms)
+                if session.asr_utterance_id == utterance_id and generation == utterance['generation_at_start']:
+                    self._process_partial(session, utterance, text, asr_ms, first_voice_at)
+                if session.final_pending and session.utterance is utterance and not session.vad.speaking:
+                    self._schedule_final(session, self.clock())
+                elif session.vad.speaking and session.utterance is utterance:
+                    now = self.clock()
+                    if len(utterance['pcm']) - session.last_asr_bytes >= proto.FRAME_BYTES * 6 and now - session.last_partial_request_at >= 0.28:
+                        self._schedule_partial(session, now, force=True)
+            else:  # final
+                session.asr_inflight = False
+                session.asr_kind = None
+                session.asr_request_id = None
+                session.final_pending = False
+                self.metric('asr_final_ms', asr_ms)
+                if generation != utterance['generation_at_start'] and not utterance.get('barge_in'):
+                    return
+                self._process_final(session, utterance, text, asr_ms, first_voice_at)
+
+    # ------------------------------------------------------------------
+    # Transcript processing, preparation and execution
+    # ------------------------------------------------------------------
+    def _process_partial(self, session: LiveSession, utterance: dict[str, Any], text: str,
+                         asr_ms: float, first_voice_at: float, *, emit_events: bool = True) -> dict[str, Any]:
+        now = self.clock()
+        update = session.tracker.update(text, final=False, now=now)
+        self._sync_intent_revision(session, update)
+        self._contextualize_update(session, update)
+        session.last_partial_text = text
+        session.vad.set_partial_text(text)
+        utterance['last_asr_text'] = text
+        latency = (now - first_voice_at) * 1000.0 if first_voice_at else 0.0
+        if not utterance['first_partial_emitted'] and text:
+            utterance['first_partial_emitted'] = True
+            self.metric('first_partial_asr_ms', latency)
+        self.metric('voice_to_partial_ms', latency)
+        if emit_events:
+            self._emit(session, 'transcript_partial', {
+                'utterance_id': utterance['id'], 'stable_prefix': update['stable_text'],
+                'provisional_suffix': update['provisional_text'], 'text': text,
+                'intent_revision': update['intent_revision'], 'changed': update['changed'],
+                'invalidated': update['invalidated'], 'asr_ms': round(asr_ms, 3),
+                'latency_ms': round(latency, 3), 'executable': False,
+                'analysis': update['analysis']})
+            if update['stable_text'] and update['stable_text'] != session.last_stable_text:
+                session.last_stable_text = update['stable_text']
+                self._emit(session, 'transcript_stable', {
+                    'utterance_id': utterance['id'], 'stable_prefix': update['stable_text'],
+                    'provisional_suffix': update['provisional_text'],
+                    'intent_revision': update['intent_revision'], 'partial': True})
+        if update['changed'] and update['invalidated']:
+            self._invalidate_prepared(session, reason='intent_changed', keep_revision=update['intent_revision'])
+            if emit_events:
+                self._emit(session, 'preparation_invalidated', {
+                    'utterance_id': utterance['id'], 'reason': 'intent_changed',
+                    'intent_revision': update['intent_revision'],
+                    'text': update['text'], 'previous_text': update['analysis'].get('previous_text') or ''})
+        semantic = update.get('semantic')
+        if utterance.get('barge_in'):
+            if emit_events and text:
+                # Early hypothesis only; cancellation/backchannel decisions wait
+                # for final closure so a backchannel never cancels work.
+                hyp = proto.classify_interruption(text, active_kind='speaking')
+                if hyp['type'] in ('EMERGENCY_STOP', 'CANCEL_TASK', 'CANCEL_SESSION'):
+                    self._emit(session, 'interruption_hypothesis', {'type': hyp['type'], 'text': text})
+                    self._apply_interruption(session, utterance, hyp, final=False)
+            return update
+        if update['analysis']['executable'] and update['preparable'] and isinstance(semantic, dict):
+            # Prepare low-risk app/window actions during speech; never execute here.
+            key = f"{update['intent_revision']}:{semantic.get('command_id')}:{semantic.get('action')}"
+            existing = session.prepared_by_intent.get(key)
+            if not existing or session.prepared.get(existing, {}).get('status') == 'invalidated':
+                plan = self._prepare_action(session, utterance, semantic, update['stable_text'] or update['text'],
+                                            partial=True, intent_revision=update['intent_revision'])
+                if plan and emit_events:
+                    self._emit(session, 'intent_ready', {
+                        'utterance_id': utterance['id'], 'intent_revision': update['intent_revision'],
+                        'plan_id': plan['plan_id'], 'action': semantic.get('action'),
+                        'command_id': plan.get('command_id'), 'partial': True,
+                        'stable_prefix': update['stable_text'], 'provisional_suffix': update['provisional_text'],
+                        'executable': False, 'prepared': plan.get('status') == 'prepared'})
+        elif not update['analysis']['executable'] and update['analysis']['reason'] not in ('backchannel',):
+            self._invalidate_prepared(session, reason='intent_invalid:' + str(update['analysis']['reason']))
+        return update
+
+    def _process_final(self, session: LiveSession, utterance: dict[str, Any], text: str,
+                       asr_ms: float, first_voice_at: float, *, from_control: bool = False) -> dict[str, Any]:
+        now = self.clock()
+        update = session.tracker.update(text, final=True, now=now)
+        self._sync_intent_revision(session, update)
+        self._contextualize_update(session, update)
+        latency = (now - first_voice_at) * 1000.0 if first_voice_at else 0.0
+        self.metric('voice_to_transcript_ms', latency)
+        self.metric('voice_to_intent_ms', latency)
+        utterance['final_asr_ms'] = asr_ms
+        session.last_final_text = text
+        session.vad.set_partial_text(text)
+        self._emit(session, 'transcript_stable', {
+            'utterance_id': utterance['id'], 'stable_prefix': text, 'provisional_suffix': '',
+            'intent_revision': update['intent_revision'], 'partial': False})
+        self._emit(session, 'transcript_final', {
+            'utterance_id': utterance['id'], 'text': text, 'stable_text': text,
+            'provisional_suffix': '', 'intent_revision': update['intent_revision'],
+            'asr_ms': round(asr_ms, 3), 'latency_ms': round(latency, 3),
+            'analysis': update['analysis'], 'semantic_kind': (update.get('semantic') or {}).get('kind') if isinstance(update.get('semantic'), dict) else None,
+            'preview_kind': update.get('preview', {}).get('kind') if isinstance(update.get('preview'), dict) else None})
+        if utterance.get('barge_in'):
+            return self._finalize_barge_in(session, utterance, text, update)
+        if not text:
+            session.utterance = None
+            session.state = 'listening' if session.audio_active and not session.paused else 'idle'
+            if not session.paused and session.audio_active:
+                self._emit(session, 'listening_resumed', {'reason': 'empty_transcript'})
+            return update
+        return self._dispatch_final_text(session, utterance, text, update)
+
+    def _sync_intent_revision(self, session: LiveSession, update: dict[str, Any]) -> None:
+        """Keep one monotonic intent_revision per persistent LIVE session."""
+        if update.get('changed'):
+            session.intent_revision += 1
+        elif update.get('final') and not session.intent_revision:
+            session.intent_revision = 1
+        update['intent_revision'] = session.intent_revision
+        session.tracker.intent_revision = session.intent_revision
+        session.updated_at = session.updated_at
+
+    def _contextualize_update(self, session: LiveSession, update: dict[str, Any]) -> None:
+        """Resolve deictic intent against live session context (point/window/scroll)."""
+        if not isinstance(update, dict) or not update.get('analysis', {}).get('executable'):
+            return
+        text = str(update.get('text') or '')
+        if not text:
+            return
+        preview = proto.resolve_reflex(text, session.context)
+        update['preview'] = preview
+        semantic = preview.get('primary') if isinstance(preview, dict) and preview.get('kind') == 'composite' else preview
+        update['semantic'] = semantic
+        update['preparable'] = bool(isinstance(semantic, dict) and semantic.get('kind') == 'reflex' and
+                                    semantic.get('executable_on_partial') and
+                                    update.get('analysis', {}).get('executable'))
+        update['executable'] = bool(update.get('final') and update.get('analysis', {}).get('executable') and
+                                    isinstance(semantic, dict) and semantic.get('kind') == 'reflex')
+
+    def _dispatch_final_text(self, session: LiveSession, utterance: dict[str, Any], text: str,
+                             update: dict[str, Any]) -> dict[str, Any]:
+        now = self.clock()
+        analysis = update['analysis']
+        semantic = update.get('semantic')
+        preview = update.get('preview') or {}
+        if not analysis['executable']:
+            self._invalidate_prepared(session, reason='non_executable:' + str(analysis['reason']))
+            if analysis['reason'] == 'backchannel':
+                self._emit(session, 'backchannel', {'text': text, 'source': 'transcript'})
+            else:
+                self._emit(session, 'intent_blocked', {
+                    'text': text, 'reason': analysis['reason'],
+                    'question': analysis['question'], 'negated': analysis['negated'],
+                    'quoted': analysis['quoted'], 'conditional': analysis['conditional'],
+                    'auto_executed': False, 'intent_revision': update['intent_revision']})
+            session.utterance = None
+            if analysis['reason'] == 'question':
+                # Questions never execute as actions, but remain conversation and
+                # continue through the existing chat/model path.
+                self._request_followup(session, text, source='question_followup',
+                                       intent_revision=update['intent_revision'], primary=None)
+                return update
+            if not session.paused and not session.emergency_stopped:
+                session.state = 'listening' if session.audio_active else 'idle'
+                if session.audio_active:
+                    self._emit(session, 'listening_resumed', {'reason': 'non_executable'})
+            return update
+        if not isinstance(semantic, dict):
+            semantic = {}
+        kind = semantic.get('kind') if semantic else preview.get('kind')
+        if preview.get('kind') == 'composite':
+            primary = preview.get('primary') if isinstance(preview.get('primary'), dict) else {}
+            deferred = str(preview.get('deferred_text') or '').strip()
+            if primary.get('kind') == 'reflex':
+                self._execute_reflex(session, utterance, primary, text, update['intent_revision'], clause=primary.get('text') or text)
+            elif primary.get('kind') in ('needs_context', 'needs_clarification', 'needs_grounding'):
+                self._emit_clarification(session, primary, utterance, update['intent_revision'])
+            if session.closed or session.utterance is not utterance:
+                return update
+            if deferred:
+                self._request_followup(session, deferred, source='composite_followup',
+                                       intent_revision=update['intent_revision'], primary=primary.get('action'))
+            session.utterance = None
+            return update
+        if isinstance(semantic, dict) and semantic.get('kind') == 'reflex':
+            action = semantic.get('action')
+            if action in ('pause', 'continue'):
+                self._apply_session_control_action(session, semantic, utterance, update['intent_revision'])
+            else:
+                self._execute_reflex(session, utterance, semantic, text, update['intent_revision'])
+            if session.utterance is utterance:
+                session.utterance = None
+            return update
+        if isinstance(semantic, dict) and semantic.get('kind') in ('needs_context', 'needs_clarification', 'needs_grounding'):
+            self._emit_clarification(session, semantic, utterance, update['intent_revision'])
+            session.utterance = None
+            return update
+        # Unsupported local intent / free question: let the existing chat/model
+        # path answer; never execute fragments or guess an action.
+        self._request_followup(session, text, source='model_followup',
+                               intent_revision=update['intent_revision'], primary=None)
+        session.utterance = None
+        return update
+
+    def _emit_clarification(self, session: LiveSession, semantic: dict[str, Any], utterance: dict[str, Any] | None,
+                            intent_revision: int) -> None:
+        speech = str(semantic.get('speech') or 'Necesito un poco más de contexto para hacerlo con seguridad.')
+        self._emit(session, 'clarification_required', {
+            'action': semantic.get('action'), 'reason': semantic.get('reason'),
+            'speech': speech, 'intent_revision': intent_revision, 'executed': False})
+        self._speak(session, speech, kind='clarification')
+        if session.audio_active and not session.paused:
+            session.state = 'listening'
+
+    def _request_followup(self, session: LiveSession, text: str, *, source: str,
+                          intent_revision: int, primary: Any = None) -> None:
+        followup = {'text': text, 'source': source, 'intent_revision': intent_revision,
+                    'primary': primary, 'conversation_id': session.conversation_id,
+                    'live_session_id': session.live_session_id, 'at': self.wall_clock()}
+        session.followups = (session.followups + [followup])[-8:]
+        session.state = 'understanding'
+        self._presence.attention(session.presence_session_id, mode='understanding')
+        self._emit(session, 'followup_requested', followup)
+
+    def _apply_session_control_action(self, session: LiveSession, semantic: dict[str, Any],
+                                      utterance: dict[str, Any] | None, intent_revision: int) -> None:
+        action = semantic.get('action')
+        if action == 'pause':
+            session.paused = True
+            session.tts_active = False
+            session.tts_generation += 1
+            session.generation += 1
+            self._invalidate_prepared(session, reason='user_pause')
+            self._emit(session, 'intent_ready', {'action': 'pause', 'intent_revision': intent_revision})
+            self._emit(session, 'tts_stop', {'tts_generation': session.tts_generation - 1,
+                                             'reason': 'user_pause', 'generation': session.generation})
+            self._emit(session, 'paused', {'reason': 'voice_pause', 'intent_revision': intent_revision})
+            session.state = 'interrupted'
+            self._presence.attention(session.presence_session_id, mode='interrupted', tts_playing=False)
+        else:
+            session.paused = False
+            session.emergency_stopped = False
+            session.state = 'listening' if session.audio_active else 'idle'
+            self._emit(session, 'intent_ready', {'action': 'continue', 'intent_revision': intent_revision})
+            self._emit(session, 'resumed', {'reason': 'voice_continue', 'intent_revision': intent_revision})
+            if session.audio_active:
+                self._emit(session, 'listening_resumed', {'reason': 'voice_continue'})
+        self._emit(session, 'action_verified', {
+            'action': action, 'command_id': None, 'effect': 'conversation',
+            'receipt': {'state': 'succeeded', 'local_only': True, 'effect': 'conversation'},
+            'verified': True, 'intent_revision': intent_revision, 'inference': False})
+        self.budget_action_without_inference(session)
+
+    def _invalidate_prepared(self, session: LiveSession, *, reason: str, keep_revision: int | None = None) -> int:
+        count = 0
+        for plan_id, plan in list(session.prepared.items()):
+            if plan.get('status') in ('invalidated', 'executed', 'verified', 'failed'):
+                continue
+            if keep_revision is not None and plan.get('intent_revision') == keep_revision:
+                continue
+            plan['status'] = 'invalidated'
+            plan['invalidated_reason'] = reason
+            plan['invalidated_at'] = self.clock()
+            session.invalidated_plans.append({'plan_id': plan_id, 'reason': reason,
+                                              'intent_revision': plan.get('intent_revision'),
+                                              'clause': plan.get('clause')})
+            count += 1
+        session.invalidated_plans = session.invalidated_plans[-40:]
+        session.prepared_by_intent = {k: v for k, v in session.prepared_by_intent.items()
+                                      if session.prepared.get(v, {}).get('status') not in ('invalidated', 'verified', 'failed', 'executed')}
+        return count
+
+    def _prepare_action(self, session: LiveSession, utterance: dict[str, Any] | None,
+                        semantic: dict[str, Any], clause: str, *, partial: bool,
+                        intent_revision: int) -> dict[str, Any] | None:
+        if not isinstance(semantic, dict) or semantic.get('kind') != 'reflex':
+            return None
+        action = semantic.get('action')
+        if action in ('pause', 'continue'):
+            return None
+        started = self.clock()
+        resolved: dict[str, Any] = {'command_id': semantic.get('command_id'),
+                                    'inputs': dict(semantic.get('inputs') or {}),
+                                    'target_window': None}
+        if self.action_resolver is not None:
+            try:
+                candidate = self.action_resolver(session.snapshot(), semantic, clause)
+                if isinstance(candidate, dict):
+                    resolved.update({k: candidate.get(k) for k in ('command_id', 'inputs', 'target_window', 'resolved', 'error')})
+            except Exception as exc:
+                resolved['resolve_error'] = str(exc)[:200]
+        command_id = resolved.get('command_id')
+        inputs = resolved.get('inputs') if isinstance(resolved.get('inputs'), dict) else {}
+        if semantic.get('action') == 'switch_window' and isinstance(semantic.get('window'), dict):
+            window = semantic['window']
+            resolved['target_window'] = {k: window.get(k) for k in ('window_id', 'pid', 'title', 'process_name')}
+        request = self._authorization_request(session, semantic, resolved, clause)
+        decision = self._evaluate_authorization(session, request)
+        plan_id = 'plan-' + uuid.uuid4().hex[:12]
+        plan = {
+            'plan_id': plan_id, 'utterance_id': utterance['id'] if utterance else None,
+            'intent_revision': intent_revision, 'generation': session.generation,
+            'action': action, 'command_id': command_id, 'inputs': inputs,
+            'clause': clause[:600], 'partial': bool(partial), 'risk': semantic.get('risk'),
+            'effect_class': request.get('effect'), 'status': 'prepared' if command_id else 'unresolved',
+            'authorization': decision, 'operation_id': None, 'prepared_at': self.clock(),
+            'resolve_error': resolved.get('resolve_error'), 'target_window': resolved.get('target_window'),
+            'resolved': resolved.get('resolved'),
+        }
+        key = f"{intent_revision}:{command_id}:{action}"
+        if key in session.prepared_by_intent and session.prepared.get(session.prepared_by_intent[key], {}).get('status') == 'prepared':
+            return session.prepared[session.prepared_by_intent[key]]
+        session.prepared[plan_id] = plan
+        session.prepared_by_intent[key] = plan_id
+        if len(session.prepared) > 60:
+            for old in list(session.prepared)[:-40]:
+                if session.prepared[old].get('status') not in ('prepared',):
+                    session.prepared.pop(old, None)
+        elapsed = (self.clock() - started) * 1000.0
+        self.metric('prepare_action_ms', elapsed)
+        plan['prepare_ms'] = round(elapsed, 3)
+        session.state = 'preparing' if not session.tts_active else session.state
+        self._presence.attention(session.presence_session_id, mode='preparing')
+        self._emit(session, 'action_prepared', {
+            'plan_id': plan_id, 'intent_revision': intent_revision, 'action': action,
+            'command_id': command_id, 'inputs': inputs, 'clause': plan['clause'],
+            'partial': bool(partial), 'status': plan['status'],
+            'authorization': {'decision': decision.get('decision'), 'category': decision.get('category'),
+                              'reason_code': decision.get('reason_code')},
+            'prepare_ms': plan['prepare_ms'], 'executed': False})
+        return plan
+
+    def _authorization_request(self, session: LiveSession, semantic: dict[str, Any],
+                               resolved: dict[str, Any], clause: str) -> dict[str, Any]:
+        action = semantic.get('action')
+        command_id = resolved.get('command_id') or semantic.get('command_id')
+        inputs = resolved.get('inputs') if isinstance(resolved.get('inputs'), dict) else semantic.get('inputs') or {}
+        effect = semantic.get('effect_class') or 'local_state'
+        if action in ('pause', 'continue'):
+            effect = 'conversation'
+        identity: dict[str, Any] = {}
+        if isinstance(resolved.get('target_window'), dict):
+            tw = resolved['target_window']
+            identity = {k: tw.get(k) for k in ('window_id', 'pid', 'process_name', 'app_key', 'title') if tw.get(k) is not None}
+            if identity.get('app_key'):
+                identity['app'] = identity['app_key']
+            if identity.get('process_name'):
+                identity['process'] = identity['process_name']
+        if not identity:
+            app = inputs.get('application') or inputs.get('app_id') or inputs.get('app') if isinstance(inputs, dict) else None
+            if not app and isinstance(semantic.get('window'), dict):
+                w = semantic['window']
+                identity = {k: w.get(k) for k in ('window_id', 'pid', 'process_name', 'app_key', 'title') if w.get(k) is not None}
+            if app:
+                identity.update({'app': str(app), 'process': str(app)})
+            if isinstance(inputs, dict):
+                for key in ('window_id', 'pid'):
+                    if inputs.get(key) is not None:
+                        identity[key] = inputs[key]
+        request = {
+            'effect': effect, 'action_id': command_id,
+            'command': command_id, 'risk': semantic.get('risk'),
+            'action': action,
+            'identity': identity, 'target': identity,
+        }
+        return request
+
+    def _evaluate_authorization(self, session: LiveSession, request: dict[str, Any]) -> dict[str, Any]:
+        if request.get('effect') == 'conversation':
+            return {'decision': 'ALLOW', 'category': 'ALLOW_PERSISTENT', 'reason_code': 'CONVERSATION',
+                    'reason': 'Conversación local.', 'level': 'P0'}
+        broker = self._broker()
+        if broker is None or not hasattr(broker, 'evaluate'):
+            return {'decision': 'DENY', 'category': 'DENY', 'reason_code': 'NO_AUTHORIZATION_BROKER',
+                    'reason': 'El broker de permisos no está disponible; no se ejecuta la acción.'}
+        try:
+            decision = broker.evaluate(session.conversation_id, request, live_session_id=session.live_session_id)
+        except Exception as exc:
+            decision = {'decision': 'DENY', 'category': 'DENY', 'reason_code': 'AUTHORIZATION_ERROR',
+                        'reason': str(exc)[:240]}
+        session.last_authorization = copy.deepcopy(decision)
+        return decision
+
+    def _execute_reflex(self, session: LiveSession, utterance: dict[str, Any] | None, semantic: dict[str, Any],
+                        text: str, intent_revision: int, *, clause: str | None = None) -> dict[str, Any]:
+        action = semantic.get('action')
+        if session.closed or session.active_operation:
+            return {'executed': False, 'reason': 'session_closed' if session.closed else 'operation_pending'}
+        if session.paused and action not in ('continue',):
+            self._emit(session, 'action_deferred', {'reason': 'paused', 'action': action,
+                                                    'intent_revision': intent_revision})
+            return {'executed': False, 'reason': 'paused'}
+        if session.emergency_stopped:
+            self._emit(session, 'action_deferred', {'reason': 'emergency_stopped', 'action': action,
+                                                    'intent_revision': intent_revision})
+            return {'executed': False, 'reason': 'emergency_stopped'}
+        if action in ('pause', 'continue'):
+            self._apply_session_control_action(session, semantic, utterance, intent_revision)
+            return {'executed': True, 'effect': 'conversation'}
+        if intent_revision != session.tracker.intent_revision and intent_revision != session.intent_revision:
+            self._emit(session, 'action_deferred', {'reason': 'stale_intent_revision', 'action': action})
+            return {'executed': False, 'reason': 'stale_intent_revision'}
+        clause_text = clause or text
+        key = f"{intent_revision}:{semantic.get('command_id')}:{action}"
+        plan = None
+        plan_id = session.prepared_by_intent.get(key)
+        if plan_id:
+            candidate = session.prepared.get(plan_id)
+            if candidate and candidate.get('status') == 'prepared' and candidate.get('intent_revision') == intent_revision:
+                plan = candidate
+        if plan is None:
+            plan = self._prepare_action(session, utterance, semantic, clause_text, partial=False,
+                                        intent_revision=intent_revision)
+        if plan is None:
+            plan = {'plan_id': 'plan-' + uuid.uuid4().hex[:12], 'intent_revision': intent_revision,
+                    'generation': session.generation, 'action': action,
+                    'command_id': semantic.get('command_id'), 'inputs': dict(semantic.get('inputs') or {}),
+                    'clause': clause_text[:600], 'status': 'prepared', 'authorization': None}
+            session.prepared[plan['plan_id']] = plan
+        if plan.get('status') in ('verified', 'executed', 'running'):
+            return {'executed': False, 'reason': 'already_handled', 'plan_id': plan['plan_id']}
+        if plan.get('status') == 'invalidated':
+            self._emit(session, 'action_deferred', {'reason': 'prepared_invalidated', 'plan_id': plan['plan_id']})
+            return {'executed': False, 'reason': 'prepared_invalidated'}
+        # Resolve final action identity/observation and re-evaluate authorization
+        # at execution time (grants can expire or be revoked while speaking).
+        started = self.clock()
+        resolved = {'command_id': plan.get('command_id'), 'inputs': dict(plan.get('inputs') or {}),
+                    'target_window': plan.get('target_window'), 'resolved': plan.get('resolved')}
+        if semantic.get('action') == 'switch_window' and isinstance(semantic.get('window'), dict):
+            w = semantic['window']
+            resolved['target_window'] = {k: w.get(k) for k in ('window_id', 'pid', 'title', 'process_name', 'app_key')}
+        request = self._authorization_request(session, semantic, resolved, clause_text)
+        self._emit(session, 'intent_ready', {
+            'utterance_id': utterance['id'] if utterance else None, 'intent_revision': intent_revision,
+            'plan_id': plan['plan_id'], 'action': action, 'command_id': resolved.get('command_id'),
+            'partial': False, 'executable': True, 'prepared': True})
+        self._emit(session, 'action_preparing', {
+            'plan_id': plan['plan_id'], 'intent_revision': intent_revision,
+            'action': action, 'command_id': resolved.get('command_id'), 'inputs': resolved.get('inputs'),
+            'clause': clause_text[:400], 'generation': session.generation})
+        self._presence.attention(session.presence_session_id, mode='preparing')
+        self._emit(session, 'interaction_ready', {'plan_id': plan['plan_id']})
+        if self.action_resolver is not None:
+            try:
+                fresh = self.action_resolver(session.snapshot(), semantic, clause_text)
+                if not isinstance(fresh, dict):
+                    raise ValueError('Resolución de acción inválida.')
+                # Never inherit a stale partial's target or arguments.
+                resolved = {k: copy.deepcopy(fresh.get(k)) for k in
+                            ('command_id', 'inputs', 'target_window', 'resolved', 'needs_observation', 'error')}
+                if fresh.get('error') and not fresh.get('needs_observation'):
+                    resolved['resolve_error'] = str(fresh['error'])[:240]
+            except Exception as exc:
+                resolved['resolve_error'] = str(exc)[:240]
+        command_id = resolved.get('command_id')
+        inputs = resolved.get('inputs') if isinstance(resolved.get('inputs'), dict) else {}
+        request = self._authorization_request(session, semantic, resolved, clause_text)
+        decision = self._evaluate_authorization(session, request)
+        plan['authorization'] = decision
+        plan['command_id'] = command_id
+        plan['inputs'] = inputs
+        plan['target_window'] = resolved.get('target_window')
+        plan['resolved'] = resolved.get('resolved')
+        if decision.get('decision') != 'ALLOW':
+            self._emit_authorization_stop(session, utterance, plan, semantic, decision, intent_revision)
+            return {'executed': False, 'reason': decision.get('reason_code'), 'decision': decision.get('decision')}
+        if resolved.get('resolve_error') or not command_id:
+            message = resolved.get('resolve_error') or 'No pude resolver una acción tipada para esa orden.'
+            plan['status'] = 'failed'
+            plan['error'] = message
+            self._write_action_receipt(session, plan, {'state': 'failed', 'error': {'message': message}},
+                                       clause_text, verified=False)
+            self._emit(session, 'action_failed', {
+                'plan_id': plan['plan_id'], 'intent_revision': intent_revision,
+                'action': action, 'command_id': command_id, 'error': message[:600], 'verified': False})
+            self._speak(session, 'No pude ejecutar esa acción con seguridad.', kind='error')
+            session.state = 'listening' if session.audio_active else 'idle'
+            return {'executed': False, 'reason': 'unresolved'}
+        if resolved.get('needs_observation') is True:
+            plan['status'] = 'invalidated'
+            self._emit(session, 'needs_observation', {
+                'plan_id': plan['plan_id'], 'action': action, 'command_id': command_id,
+                'intent_revision': intent_revision,
+                'reason': 'Necesito una observación autorizada y actual de la ventana antes de actuar.'})
+            self._speak(session, 'Necesito observar la ventana autorizada antes de hacerlo.', kind='clarification')
+            session.state = 'listening' if session.audio_active else 'idle'
+            return {'executed': False, 'reason': 'needs_observation'}
+        if self.action_executor is None:
+            plan['status'] = 'failed'
+            self._emit(session, 'action_failed', {
+                'plan_id': plan['plan_id'], 'intent_revision': intent_revision, 'action': action,
+                'command_id': command_id, 'error': 'El ejecutor local de acciones no está conectado.',
+                'verified': False})
+            return {'executed': False, 'reason': 'no_executor'}
+        # Fencing + operation registration before dispatch.
+        expected_intent = session.tracker.intent_revision
+        expected_generation = session.generation
+        expected_fence = self._presence_fence(session)
+        operation_id = 'liveop-' + uuid.uuid4().hex[:16]
+        plan['status'] = 'running'
+        plan['operation_id'] = operation_id
+        plan['started_at'] = started
+        plan['generation'] = expected_generation
+        session.active_operation = {'operation_id': operation_id, 'plan_id': plan['plan_id'],
+                                    'action': action, 'command_id': command_id,
+                                    'intent_revision': intent_revision,
+                                    'generation': expected_generation, 'started_at': started}
+        session.operation_ids.append(operation_id)
+        session.state = 'acting'
+        self._presence.attention(session.presence_session_id, mode='acting')
+        self._emit(session, 'action_started', {
+            'plan_id': plan['plan_id'], 'operation_id': operation_id, 'action': action,
+            'command_id': command_id, 'inputs': inputs, 'clause': clause_text[:400],
+            'intent_revision': intent_revision, 'generation': expected_generation,
+            'lease': {'fence': expected_fence, 'expires_at': self.clock() + 30.0}})
+        executor_plan = {**plan, 'operation_id': operation_id,
+                         'expected_intent_revision': expected_intent,
+                         'expected_generation': expected_generation,
+                         'presence_session_id': session.presence_session_id,
+                         'presence_fence': expected_fence}
+        receipt: dict[str, Any] = {}
+        error_text = None
+        try:
+            # All callers enter holding the session lock. Keep audio, Stop and
+            # cancellation responsive while CommandService waits for the host.
+            snapshot = session.snapshot()
+            self._lock.release()
+            try:
+                outcome = self.action_executor(snapshot, {**semantic, 'command_id': command_id,
+                                                          'inputs': inputs}, text, executor_plan)
+            finally:
+                self._lock.acquire()
+            if isinstance(outcome, dict):
+                receipt = dict(outcome)
+                if isinstance(receipt.get('resolved'), dict) and not receipt.get('command_id'):
+                    receipt = receipt['resolved']
+            else:
+                error_text = 'El ejecutor devolvió un recibo inválido.'
+        except Exception as exc:
+            error_text = str(exc)[:600]
+            receipt = {'state': 'failed', 'error': {'code': getattr(exc, 'code', type(exc).__name__),
+                                                    'message': error_text}}
+        finished = self.clock()
+        with self._lock:
+            if session.active_operation and session.active_operation.get('operation_id') == operation_id:
+                session.active_operation = None
+            # A late verified effect is always preserved and never reported as
+            # cancelled/failed just because a newer intent arrived meanwhile.
+            real_operation = operation_id
+            stale = (session.closed or expected_generation != session.generation
+                     or expected_intent != session.tracker.intent_revision
+                     or expected_fence != self._presence_fence(session))
+            if (receipt.get('operation_id', operation_id) != operation_id
+                    or receipt.get('command_id', command_id) != command_id):
+                error_text = 'El recibo no corresponde a esta operación.'
+            needs_permission = bool(receipt.get('needs_permission'))
+            if needs_permission and not stale and not error_text:
+                plan['status'] = 'awaiting_permission'
+                self._emit_authorization_stop(session, utterance, plan, semantic, {
+                    'decision': 'ASK', 'category': 'ASK_ONCE', 'reason_code': 'EXECUTOR_PERMISSION_REQUIRED',
+                    'reason': str(receipt.get('reason') or receipt.get('content') or 'Se requiere autorización.')[:400]},
+                    intent_revision)
+                return {'executed': False, 'reason': 'permission_required'}
+            state = str(receipt.get('state') or '')
+            error_obj = receipt.get('error') if isinstance(receipt.get('error'), dict) else None
+            verified = not error_text and not needs_permission and verified_command_receipt(receipt)
+            if verified:
+                plan['status'] = 'verified'
+                plan['verified_at'] = finished
+                plan['receipt'] = self._sanitize_receipt(receipt)
+                verified_effect = {
+                    'operation_id': real_operation, 'command_id': command_id, 'action': action,
+                    'clause': clause_text[:400], 'state': 'verified', 'at': finished,
+                    'receipt_state': state or 'succeeded', 'postconditions_passed': receipt.get('postconditions_passed'),
+                    'intent_revision': intent_revision, 'generation': expected_generation,
+                }
+                session.verified_effects.append(verified_effect)
+                session.verified_effects = session.verified_effects[-100:]
+                self._write_action_receipt(session, plan, receipt, clause_text, verified=True)
+                elapsed = (finished - started) * 1000.0
+                self.metric('simple_action_verified_ms', elapsed)
+                self._emit(session, 'action_verified', {
+                    'plan_id': plan['plan_id'], 'operation_id': real_operation,
+                    'intent_revision': intent_revision, 'generation': expected_generation,
+                    'action': action, 'command_id': command_id, 'inputs': inputs,
+                    'clause': clause_text[:400], 'verified': True,
+                    'receipt': plan['receipt'], 'elapsed_ms': round(elapsed, 3),
+                    'inference': False,
+                    'verified_effect_preserved': bool(expected_generation != session.generation or
+                                                       intent_revision != session.intent_revision)})
+                if stale:
+                    # Interrupted mid-flight but effect verified: keep receipt and
+                    # do not speak stale success over the newer user turn.
+                    return {'executed': True, 'verified': True, 'stale_after_verify': True,
+                            'operation_id': real_operation}
+                session.state = 'verifying'
+                self._presence.attention(session.presence_session_id, mode='verifying')
+                self.budget_action_without_inference(session)
+                speech = self._verified_speech(semantic, receipt)
+                self._speak(session, speech, kind='action_result')
+                session.state = 'listening' if session.audio_active and not session.tts_active else session.state
+                if session.audio_active and not session.tts_active:
+                    self._emit(session, 'listening_resumed', {'reason': 'action_verified'})
+                return {'executed': True, 'verified': True, 'operation_id': real_operation,
+                        'receipt': plan['receipt'], 'elapsed_ms': elapsed}
+            # Failed / unverified / unknown effect: never claim success.
+            message = error_text or (error_obj or {}).get('message') or receipt.get('message') or 'La acción no se completó o no pudo verificarse.'
+            plan['status'] = 'failed'
+            plan['error'] = str(message)[:600]
+            plan['receipt'] = self._sanitize_receipt(receipt)
+            self._write_action_receipt(session, plan, receipt, clause_text, verified=False)
+            self._emit(session, 'action_failed', {
+                'plan_id': plan['plan_id'], 'operation_id': real_operation,
+                'intent_revision': intent_revision, 'generation': expected_generation,
+                'action': action, 'command_id': command_id, 'inputs': inputs,
+                'error': str(message)[:600], 'receipt': plan['receipt'], 'verified': False,
+                'inference': False})
+            if not stale:
+                self._speak(session, 'No pude completar esa acción; no la marqué como realizada.', kind='error')
+                session.state = 'listening' if session.audio_active and not session.tts_active else 'idle'
+            return {'executed': False, 'reason': 'failed', 'verified': False, 'error': str(message)[:300]}
+
+    def _presence_fence(self, session: LiveSession) -> int:
+        try:
+            return int(self._presence.status(session.presence_session_id).get('fence', 0))
+        except Exception:
+            return session.presence_fence
+
+    def budget_action_without_inference(self, session: LiveSession) -> None:
+        session.budget['actions_without_inference'] += 1
+        session.budget['by_route']['R0'] = session.budget['by_route'].get('R0') or {'calls': 0, 'tok': 0, 'usd': 0.0}
+        session.budget['by_route']['R0']['calls'] = session.budget['by_route']['R0'].get('calls', 0) + 1
+
+    def _verified_speech(self, semantic: dict[str, Any], receipt: dict[str, Any]) -> str:
+        content = receipt.get('content') if isinstance(receipt.get('content'), str) else None
+        if content and content.strip():
+            return content.strip()[:600]
+        return str(semantic.get('speech') or 'Listo, la acción quedó verificada.').strip()[:600]
+
+    @staticmethod
+    def _sanitize_receipt(receipt: dict[str, Any]) -> dict[str, Any]:
+        allowed = {}
+        for key in ('operation_id', 'command_id', 'state', 'postconditions_passed', 'error',
+                    'inputs', 'output', 'verification', 'evidence', 'elapsed_ms', 'pointing'):
+            if key in receipt and key != 'image' and key != 'screenshot':
+                value = receipt[key]
+                if key in ('output', 'evidence') and isinstance(value, (dict, list)):
+                    encoded = json.dumps(value, ensure_ascii=False)
+                    value = value if len(encoded) <= 6000 else {'truncated': encoded[:6000]}
+                allowed[key] = value
+        return allowed
+
+    def _write_action_receipt(self, session: LiveSession, plan: dict[str, Any], receipt: dict[str, Any],
+                              clause: str, *, verified: bool) -> None:
+        record = {
+            'live_session_id': session.live_session_id, 'conversation_id': session.conversation_id,
+            'mission_id': session.mission_id, 'plan_id': plan.get('plan_id'),
+            'operation_id': plan.get('operation_id') or receipt.get('operation_id'),
+            'command_id': plan.get('command_id') or receipt.get('command_id'),
+            'clause': clause[:600], 'state': plan.get('status'),
+            'inputs': plan.get('inputs') or receipt.get('inputs') or {},
+            'verified': bool(verified), 'receipt': self._sanitize_receipt(receipt),
+            'intent_revision': plan.get('intent_revision'),
+            'generation': plan.get('generation') or session.generation,
+            'at': self.wall_clock(), 'mono_ms': round(self.clock() * 1000.0, 3),
+            'inference': False, 'route': 'R0',
+            'preserved_verified_effects': len(session.verified_effects),
+        }
+        self._append_jsonl(self.actions_path, record)
+        try:
+            with self._lock, self._db:
+                self._db.execute('''INSERT INTO axx_live_actions
+                    (live_session_id, operation_id, command_id, clause, state, inputs_json, receipt_json,
+                     created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?)''',
+                    (session.live_session_id, record['operation_id'], record['command_id'],
+                     record['clause'], record['state'], json.dumps(record['inputs'], ensure_ascii=False),
+                     json.dumps(record['receipt'], ensure_ascii=False), record['at'], record['at']))
+        except (sqlite3.Error, ValueError):
+            pass
+
+    def _emit_authorization_stop(self, session: LiveSession, utterance: dict[str, Any] | None,
+                                 plan: dict[str, Any], semantic: dict[str, Any],
+                                 decision: dict[str, Any], intent_revision: int) -> None:
+        status = decision.get('decision')
+        base = {'plan_id': plan.get('plan_id'), 'intent_revision': intent_revision,
+                'action': semantic.get('action'), 'command_id': plan.get('command_id') or semantic.get('command_id'),
+                'inputs': plan.get('inputs') or semantic.get('inputs') or {},
+                'clause': plan.get('clause'), 'authorization': {
+                    'decision': status, 'category': decision.get('category'),
+                    'reason_code': decision.get('reason_code'), 'reason': decision.get('reason'),
+                    'ask_once': bool(decision.get('ask_once')), 'ask_each': bool(decision.get('ask_each')),
+                    'level': decision.get('level')},
+                'executed': False}
+        if status == 'ASK':
+            plan['status'] = 'awaiting_permission'
+            self._emit(session, 'permission_required', {**base, 'ask': True})
+            self._emit(session, 'action_awaiting_permission', {**base, 'pending': True})
+            self._speak(session, 'Necesito tu autorización para hacerlo. La acción quedó preparada.', kind='permission')
+        elif status == 'REQUIRE_REOBSERVATION':
+            plan['status'] = 'awaiting_observation'
+            self._emit(session, 'needs_observation', {**base, 'pending': True})
+            self._speak(session, 'Necesito observar de nuevo el objetivo antes de actuar.', kind='clarification')
+        elif status == 'REQUIRE_OS_AUTH':
+            plan['status'] = 'awaiting_os_auth'
+            self._emit(session, 'os_auth_required', {**base, 'pending': True})
+            self._speak(session, 'Windows necesita tu autenticación para continuar.', kind='permission')
+        elif status == 'WAIT_RESOURCE':
+            plan['status'] = 'waiting_resource'
+            self._emit(session, 'wait_resource', {**base, 'pending': True})
+        else:
+            plan['status'] = 'denied'
+            self._emit(session, 'action_denied', {**base, 'denied': True, 'reason': decision.get('reason')})
+            self._speak(session, 'No puedo hacerlo con la autorización actual.', kind='permission')
+        if not session.tts_active and session.audio_active and not session.paused:
+            session.state = 'listening'
+            self._emit(session, 'listening_resumed', {'reason': 'authorization_required'})
+
+    # ------------------------------------------------------------------
+    # TTS streaming phrases + heard-only memory
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _semantic_phrases(text: str, max_len: int = 110) -> list[str]:
+        clean = re.sub(r'\s+', ' ', str(text or '')).strip()
+        if not clean:
+            return []
+        parts = re.split(r'(?<=[.!?…])\s+|(?<=[;:])\s+', clean)
+        phrases: list[str] = []
+        for part in parts:
+            part = part.strip()
+            if not part:
+                continue
+            if len(part) <= max_len:
+                phrases.append(part)
+                continue
+            # Split long sentence at clause boundaries/commas without cutting
+            # words; keep each phrase short for streaming TTS.
+            while len(part) > max_len:
+                cut = max(part.rfind(', ', 0, max_len), part.rfind(' y ', 0, max_len),
+                          part.rfind(' pero ', 0, max_len), part.rfind(' ', 0, max_len))
+                if cut <= 0:
+                    cut = max_len
+                phrases.append(part[:cut].strip(' ,;'))
+                part = part[cut:].strip(' ,;')
+            if part:
+                phrases.append(part)
+        return [p[:max_len] for p in phrases if p][:12]
+
+    def _speak(self, session: LiveSession, text: str, *, kind: str = 'assistant') -> dict[str, Any]:
+        value = str(text or '').strip()
+        if not value:
+            return {'spoken': False, 'reason': 'empty'}
+        silent = bool(session.profile.get('tts', {}).get('silent_mode'))
+        phrases = self._semantic_phrases(value)
+        if silent:
+            self._emit(session, 'assistant_message', {'text': value[:1200], 'kind': kind,
+                                                      'tts': None, 'silent': True,
+                                                      'intent_revision': session.intent_revision})
+            return {'spoken': False, 'reason': 'silent_mode', 'text': value}
+        session.tts_generation += 1
+        tts_generation = session.tts_generation
+        session.tts_text = value[:1200]
+        session.tts_phrases = phrases
+        session.tts_heard = ''
+        session.tts_active = bool(session.sender) or session.socket_attached
+        session.tts_generation_started_at = self.clock()
+        session.state = 'speaking' if session.tts_active else session.state
+        self._presence.attention(session.presence_session_id, mode='speaking', tts_playing=session.tts_active)
+        self._emit(session, 'assistant_reply', {
+            'text': session.tts_text, 'phrases': phrases, 'kind': kind,
+            'tts_generation': tts_generation, 'generation': session.generation,
+            'intent_revision': session.intent_revision, 'streaming': True,
+            'reuse_existing_voices': True, 'tts_active': session.tts_active})
+        self._emit(session, 'tts_start', {
+            'tts_generation': tts_generation, 'phrases': phrases,
+            'text': session.tts_text, 'generation': session.generation,
+            'tts_active': session.tts_active,
+            'voice_mode': 'existing_axx_reader_or_webaudio',
+            'semantic_phrases': True})
+        return {'spoken': session.tts_active, 'tts_generation': tts_generation,
+                'phrases': phrases, 'text': session.tts_text}
+
+    def _resume_listening(self, session: LiveSession, reason: str) -> None:
+        session.state = 'listening' if session.audio_active and not session.paused else 'idle'
+        if session.audio_active and not session.paused and not session.closed:
+            self._presence.attention(session.presence_session_id, mode='listening', tts_playing=False)
+            self._emit(session, 'listening_resumed', {'reason': reason})
+
+    # ------------------------------------------------------------------
+    # Barge-in finalization / corrections
+    # ------------------------------------------------------------------
+    def _finalize_barge_in(self, session: LiveSession, utterance: dict[str, Any], text: str,
+                           update: dict[str, Any]) -> dict[str, Any]:
+        classification = proto.classify_interruption(text, active_kind='speaking')
+        # Questions keep their own classification even if the question is also a command-like sentence.
+        utterance['classification'] = classification
+        self._apply_interruption(session, utterance, classification, final=True)
+        if classification['type'] == 'BACKCHANNEL':
+            session.utterance = None
+            return update
+        if classification['type'] == 'CORRECTION' and update['analysis']['executable']:
+            # The corrected instruction becomes the new intent under a new revision.
+            corrected = str(classification.get('corrected_text') or text).strip()
+            corrected_update = session.tracker.update(corrected, final=True, now=self.clock())
+            self._emit(session, 'correction_applied', {
+                'original_text': text, 'corrected_text': corrected,
+                'intent_revision': corrected_update['intent_revision'],
+                'generation': session.generation})
+            return self._dispatch_final_text(session, utterance, corrected, corrected_update)
+        if classification['type'] in ('QUESTION', 'CORRECTION'):
+            # Questions and non-executable corrections go to the existing chat/model path.
+            if text.strip():
+                self._request_followup(session, text, source='barge_in_' + classification['type'].lower(),
+                                       intent_revision=session.intent_revision, primary=None)
+        session.utterance = None
+        return update
+
+    def _apply_interruption(self, session: LiveSession, utterance: dict[str, Any],
+                            classification: dict[str, Any], *, final: bool) -> None:
+        kind = classification.get('type')
+        old_tts = (utterance.get('tts_snapshot') or {}).get('generation', session.tts_generation)
+        if not final:
+            if kind in ('EMERGENCY_STOP', 'CANCEL_SESSION'):
+                cancelled = self._cancel_active_work(session, reason=kind.lower())
+                self._emit(session, 'interruption_classified', {
+                    'classification': classification, 'final': False,
+                    'tts_generation': old_tts, 'cancelled_operations': cancelled,
+                    'verified_effects_preserved': len(session.verified_effects)})
+                if kind == 'EMERGENCY_STOP':
+                    session.emergency_stopped = True
+                    session.paused = True
+                    session.audio_active = False
+                    self._emit(session, 'emergency_stop', {'reason': classification.get('reason'),
+                                                           'audio_stopped': True,
+                                                           'cancelled_operations': cancelled})
+                else:
+                    session.paused = True
+                    self._emit(session, 'cancel_session_requested', {'reason': 'cancel_session'})
+            elif kind == 'CANCEL_TASK':
+                cancelled = self._cancel_active_work(session, reason='cancel_task')
+                session.paused = False
+                self._emit(session, 'interruption_classified', {
+                    'classification': classification, 'final': False,
+                    'tts_generation': old_tts, 'cancelled_operations': cancelled,
+                    'verified_effects_preserved': len(session.verified_effects)})
+            elif kind == 'PAUSE':
+                session.paused = True
+                self._emit(session, 'interruption_classified', {
+                    'classification': classification, 'final': False,
+                    'tts_generation': old_tts, 'verified_effects_preserved': len(session.verified_effects)})
+                self._emit(session, 'paused', {'reason': 'barge_in_pause'})
+            return
+        # Final classification.
+        emit_data = {'classification': classification, 'final': True, 'tts_generation': old_tts,
+                     'verified_effects_preserved': len(session.verified_effects)}
+        if kind == 'BACKCHANNEL':
+            self._emit(session, 'interruption_classified', emit_data)
+            self._emit(session, 'backchannel', {'text': classification.get('text'),
+                                                'during_tts': True, 'resumed': True})
+            pending = session.barge_in_pending or {}
+            remaining = pending.get('remaining_text') or ''
+            if remaining and session.socket_attached and not session.closed:
+                session.tts_active = True
+                session.state = 'speaking'
+                session.tts_text = remaining
+                session.tts_phrases = self._semantic_phrases(remaining)
+                session.tts_heard = ''
+                session.tts_generation += 1
+                self._presence.attention(session.presence_session_id, mode='speaking', tts_playing=True)
+                self._emit(session, 'tts_resume', {
+                    'tts_generation': session.tts_generation, 'previous_generation': old_tts,
+                    'remaining_text': remaining, 'phrases': session.tts_phrases,
+                    'reason': 'backchannel', 'generation': session.generation,
+                    'note': 'La tarea no se canceló; solo se reanuda lo no escuchado.'})
+            else:
+                session.tts_active = False
+                session.state = 'listening' if session.audio_active else 'idle'
+            session.barge_in_pending = None
+            return
+        if kind == 'EMERGENCY_STOP':
+            cancelled = self._cancel_active_work(session, reason='emergency_stop')
+            session.emergency_stopped = True
+            session.paused = True
+            session.audio_active = False
+            session.state = 'interrupted'
+            self._invalidate_prepared(session, reason='emergency_stop')
+            self._emit(session, 'interruption_classified', {**emit_data, 'cancelled_operations': cancelled})
+            self._emit(session, 'emergency_stop', {'reason': 'emergency_stop', 'audio_stopped': True,
+                                                   'cancelled_operations': cancelled,
+                                                   'verified_effects_preserved': len(session.verified_effects)})
+            self._presence.attention(session.presence_session_id, mode='interrupted', tts_playing=False)
+            return
+        if kind == 'CANCEL_SESSION':
+            self._emit(session, 'interruption_classified', emit_data)
+            self._emit(session, 'cancel_session_requested', {'reason': 'cancel_session'})
+            self.stop_session(session.live_session_id, 'cancel_session')
+            return
+        if kind == 'CANCEL_TASK':
+            cancelled = self._cancel_active_work(session, reason='cancel_task')
+            session.state = 'listening' if session.audio_active and not session.paused else 'interrupted'
+            self._emit(session, 'interruption_classified', {**emit_data, 'cancelled_operations': cancelled})
+            self._emit(session, 'work_cancelled', {
+                'reason': 'cancel_task', 'cancelled_operations': cancelled,
+                'verified_effects_preserved': len(session.verified_effects),
+                'state': 'listening' if session.audio_active and not session.paused else 'interrupted'})
+            self._presence.attention(session.presence_session_id, mode=session.state, tts_playing=False)
+            if session.audio_active and not session.paused:
+                self._emit(session, 'listening_resumed', {'reason': 'barge_in_cancelled_task'})
+            session.barge_in_pending = None
+            return
+        if kind == 'PAUSE':
+            session.paused = True
+            session.state = 'interrupted'
+            self._emit(session, 'interruption_classified', emit_data)
+            self._emit(session, 'paused', {'reason': 'barge_in_pause'})
+            self._presence.attention(session.presence_session_id, mode='interrupted', tts_playing=False)
+            session.barge_in_pending = None
+            return
+        # QUESTION or CORRECTION: stop stale planning/generation; cancel only
+        # active unverified operation for corrections, preserve verified effects.
+        session.intent_revision += 1
+        session.generation += 1
+        self._invalidate_prepared(session, reason='barge_in_' + kind.lower())
+        cancelled = self._cancel_active_work(session, reason='barge_in_' + kind.lower()) if kind == 'CORRECTION' else []
+        self._emit(session, 'interruption_classified', {**emit_data, 'cancelled_operations': cancelled})
+        self._emit(session, 'planning_cancelled', {'reason': kind.lower(),
+                                                   'tts_generation': old_tts,
+                                                   'generation': session.generation,
+                                                   'intent_revision': session.intent_revision,
+                                                   'verified_effects_preserved': len(session.verified_effects)})
+        session.tts_active = False
+        session.state = 'understanding'
+        self._presence.attention(session.presence_session_id, mode='understanding', tts_playing=False)
+        session.barge_in_pending = None
+
+    def _cancel_active_work(self, session: LiveSession, *, reason: str) -> list[str]:
+        cancelled: list[str] = []
+        active = session.active_operation
+        if active and active.get('operation_id'):
+            operation_id = active['operation_id']
+            if self.cancel_operation is not None:
+                try:
+                    if self.cancel_operation(session.conversation_id, operation_id, reason) is True:
+                        cancelled.append(operation_id)
+                except Exception:
+                    pass
+            if operation_id in cancelled:
+                session.active_operation = None
+            else:
+                self._emit(session, 'action.cancel_unconfirmed', {'operation_id': operation_id})
+        # Tool calls waiting for execution are dropped; completed verified
+        # effects stay in session.verified_effects.
+        for call in list(session.tool_buffer.pending()):
+            session.tool_buffer._pending.pop(call.get('call_id'), None)
+        session.pending_tools = [c for c in session.pending_tools if c.get('state') not in ('ready',)]
+        return cancelled
+
+    # ------------------------------------------------------------------
+    # Text continuity (typed message enters same persistent LIVE session)
+    # ------------------------------------------------------------------
+    def handle_text(self, live_session_id: str, text: str, *, source: str = 'text') -> dict[str, Any]:
+        if not isinstance(text, str) or not 1 <= len(text.strip()) <= MAX_TEXT:
+            raise ValueError('Texto LIVE inválido.')
+        clean = re.sub(r'\s+', ' ', text).strip()
+        with self._lock:
+            session = self._sessions.get(live_session_id)
+            if not session or session.closed:
+                raise ValueError('Sesión LIVE inexistente o cerrada.')
+            self._cancel_asr(session)
+            if session.utterance:
+                session.utterance['cancelled'] = True
+            session.utterance_counter += 1
+            now = self.clock()
+            utterance = {
+                'id': f'utt-{session.utterance_counter}', 'pcm': bytearray(), 'frames': 0,
+                'started_at': now, 'first_voice_at': now, 'barge_in': False,
+                'during_tts_generation': None, 'tts_snapshot': None, 'paused_speculative': False,
+                'cancelled': False, 'classification': None,
+                'intent_revision_at_start': session.intent_revision,
+                'generation_at_start': session.generation, 'first_partial_emitted': True,
+                'finalized': False, 'pre_roll_frames': 0, 'last_asr_text': clean,
+                'pause_count': 0, 'source': source,
+            }
+            session.tracker.reset(utterance['id'])
+            session.utterance = utterance
+            session.state = 'understanding'
+            self._emit(session, 'text_turn', {'utterance_id': utterance['id'], 'text': clean,
+                                              'source': source, 'conversation_id': session.conversation_id,
+                                              'continuity': True})
+            result = self._process_final(session, utterance, clean, 0.0, now, from_control=True)
+            if session.utterance is utterance:
+                session.utterance = None
+            self._persist_session(session)
+            return {'ok': True, 'live_session_id': live_session_id, 'text': clean,
+                    'intent_revision': session.intent_revision, 'generation': session.generation,
+                    'session': session.snapshot()}
+
+    # ------------------------------------------------------------------
+    # Typed streaming tool calls
+    # ------------------------------------------------------------------
+    def _execute_tool_call(self, session: LiveSession, call: dict[str, Any]) -> dict[str, Any]:
+        tool = call.get('tool')
+        args = dict(call.get('arguments') or {})
+        semantic: dict[str, Any] | None = None
+        if tool == 'open_app':
+            semantic = {'kind': 'reflex', 'action': 'open_app', 'command_id': 'axx.app.open',
+                        'inputs': {'application': args['application']}, 'effect_class': 'navigate',
+                        'risk': 'desktop_open', 'speech': f"Listo, abrí {args['application']}."}
+        elif tool == 'close_app':
+            semantic = {'kind': 'reflex', 'action': 'close_app', 'command_id': 'axx.app.close',
+                        'inputs': {'application': args['application']}, 'effect_class': 'local_state',
+                        'risk': 'local_state', 'speech': f"Cerré {args['application']}."}
+        elif tool == 'scroll':
+            semantic = {'kind': 'reflex', 'action': 'scroll', 'command_id': 'axx.desktop.input',
+                        'inputs': {'direction': args['direction'], 'magnitude': args['magnitude']},
+                        'effect_class': 'input', 'risk': 'local_state',
+                        'speech': 'Hecho, desplazamiento verificado.' if False else 'Desplazamiento preparado.'}
+        elif tool == 'focus_window':
+            semantic = {'kind': 'reflex', 'action': 'switch_window', 'command_id': 'axx.desktop.window.focus',
+                        'inputs': {'window_id': args['window_id'], 'pid': args['pid']},
+                        'window': {'window_id': args['window_id'], 'pid': args['pid']},
+                        'effect_class': 'input', 'risk': 'local_state', 'speech': 'Ventana enfocada.'}
+        elif tool == 'hotkey':
+            semantic = {'kind': 'reflex', 'action': 'back' if args['keys'] == ['Alt', 'Left'] else 'hotkey',
+                        'command_id': 'axx.desktop.input', 'inputs': {'action': 'hotkey', 'keys': args['keys']},
+                        'effect_class': 'input', 'risk': 'local_state', 'requires_observation': True,
+                        'speech': 'Atajo preparado.'}
+        elif tool in ('click_point', 'point'):
+            semantic = {'kind': 'reflex', 'action': tool, 'command_id': 'axx.desktop.input' if tool == 'click_point' else 'axx.desktop.pointer.move',
+                        'inputs': args, 'point': {'x': args['x'], 'y': args['y']},
+                        'effect_class': 'input', 'risk': 'local_state', 'requires_observation': True,
+                        'speech': 'Punto preparado.'}
+        if semantic is None:
+            return {'ok': False, 'call_id': call['call_id'], 'reason': 'tool_not_mapped'}
+        # Typed fragments share REFLEX admission, cancellation and verification.
+        synthetic = {'id': f"tool-{call['call_id']}", 'first_voice_at': self.clock()}
+        result = self._execute_reflex(session, synthetic, semantic, f"tool:{tool}", session.tracker.intent_revision)
+        call['state'] = 'verified' if result.get('verified') else 'failed'
+        call['verified'] = bool(result.get('verified'))
+        outcome = {'call_id': call['call_id'], 'tool': tool, 'verified': call['verified'],
+                   'state': call['state'], 'receipt': result.get('receipt')}
+        self._emit(session, 'tool_action_result', outcome)
+        return {'ok': True, **outcome, 'result': result}
+
+    # ------------------------------------------------------------------
+    # Perception / grounding (bounded frames, no raw images stored/sent)
+    # ------------------------------------------------------------------
+    def perception_status(self, live_session_id: str) -> dict[str, Any]:
+        with self._lock:
+            session = self.session(live_session_id)
+            return session.snapshot()['perception']
+
+    def perceive(self, live_session_id: str, *, mode: str | None = None,
+                 capture: bool | None = None, sampler: Callable[..., dict[str, Any]] | None = None) -> dict[str, Any]:
+        with self._lock:
+            session = self.session(live_session_id)
+            if mode is not None:
+                if mode not in PERCEPTION_FPS:
+                    raise ValueError('Modo de percepción inválido.')
+                session.perception_mode = mode
+                session.perception_next_due = 0.0
+            if session.closed:
+                return {'sampled': False, 'reason': 'session_closed'}
+            if session.perception_inflight:
+                session.perception_skip_backpressure += 1
+                return {'sampled': False, 'reason': 'backpressure'}
+            session.perception_inflight = True
+            mode_now = session.perception_mode
+            context = copy.deepcopy(session.context)
+            conversation_id = session.conversation_id
+            profile = session.profile
+            should_capture = (mode_now == 'action' and profile.get('perception', {}).get('capture_in_action', True)) if capture is None else bool(capture)
+        started = self.clock()
+        frame: dict[str, Any] = {}
+        try:
+            if sampler is not None:
+                frame = sampler(mode=mode_now, capture=should_capture, context=context) or {}
+            else:
+                frame = self._default_perception_sample(mode=mode_now, capture=should_capture, context=context,
+                                                        session=session)
+        except Exception as exc:
+            frame = {'error': type(exc).__name__ + ': ' + str(exc)[:160]}
+        elapsed = (self.clock() - started) * 1000.0
+        with self._lock:
+            session = self._sessions.get(live_session_id)
+            if session is None or session.closed:
+                return {'sampled': False, 'reason': 'session_closed'}
+            session.perception_inflight = False
+            session.perception_last_at = self.clock()
+            if mode_now != session.perception_mode:
+                session.perception_mode = session.perception_mode
+            fps = PERCEPTION_FPS[mode_now]
+            session.perception_next_due = self.clock() + 1.0 / fps
+            result = self._record_perception_locked(session, frame, source='backend', mode=mode_now,
+                                                    elapsed_ms=elapsed, capture=should_capture)
+            result['mode'] = mode_now
+            result['target_fps'] = fps
+            result['elapsed_ms'] = round(elapsed, 3)
+            return result
+
+    def _default_perception_sample(self, *, mode: str, capture: bool, context: dict[str, Any],
+                                   session: LiveSession) -> dict[str, Any]:
+        from backend.workspaces import auto_window
+        window = None
+        try:
+            if isinstance(context.get('current_window'), dict) and context['current_window'].get('window_id'):
+                window = context['current_window']
+            else:
+                resolved = auto_window.resolve_window('', conversation_id=session.conversation_id,
+                                                      last=auto_window.last_target(session.conversation_id))
+                if resolved.get('status') == 'FOUND':
+                    window = resolved.get('window')
+        except Exception:
+            window = None
+        frame: dict[str, Any] = {'observed_at_mono': self.clock(), 'mode': mode,
+                                 'identity': None, 'geometry': None, 'dpi': 'per-monitor-v2-aware-requested',
+                                 'source': 'win32_window_metadata', 'image_sent_to_model': False}
+        if isinstance(window, dict) and window:
+            identity = {k: window.get(k) for k in ('window_id', 'pid', 'title', 'process_name', 'app_key',
+                                                    'process_started', 'foreground') if k in window}
+            frame['identity'] = identity
+            if isinstance(window.get('bounds'), dict):
+                frame['geometry'] = dict(window['bounds'])
+        if not should_capture_safe(capture):
+            return frame
+        if not (isinstance(window, dict) and window.get('window_id') and window.get('pid')):
+            frame['capture_error'] = 'no_authorized_window_identity'
+            return frame
+        try:
+            from backend.actions import native_capture
+            from backend.actions import windows_automation as uia
+            pid = int(window['pid'])
+            birth = window.get('process_started') or uia.process_started(pid)
+            bounds = window.get('bounds') if isinstance(window.get('bounds'), dict) else None
+            adaptive_side = 480 if session.perception_idle_dedupes >= 4 else 640
+            captured = native_capture.capture_window_fast(
+                int(window['window_id']), pid, str(birth), expected_bounds=bounds, max_side=adaptive_side,
+                jpeg_quality=60)
+            jpeg = base64.b64decode(captured.get('jpeg') or '')
+            digest = hashlib.sha256(jpeg).hexdigest()
+            from PIL import Image, ImageChops
+            image = Image.open(io.BytesIO(jpeg)).convert('L')
+            thumb = image.resize((64, 36))
+            thumb_bytes = thumb.tobytes()
+            frame.update({'source': 'native_capture_py:gdi_dib', 'geometry': captured.get('window_bounds'),
+                          'capture_engine': captured.get('capture_engine'),
+                          'capture_method': captured.get('capture_method'),
+                          'resolution': [captured.get('width'), captured.get('height')],
+                          'buffer_reused': captured.get('buffer_reused'),
+                          'frame_sha256': digest, 'thumb_bytes': thumb_bytes,
+                          'image_sent_to_model': False})
+            return frame
+        except Exception as exc:
+            frame['capture_error'] = type(exc).__name__ + ':' + str(exc)[:120]
+            return frame
+
+    def _record_perception(self, session: LiveSession, frame: dict[str, Any], *, source: str) -> dict[str, Any]:
+        with self._lock:
+            return self._record_perception_locked(session, frame, source=source,
+                                                  mode=session.perception_mode, elapsed_ms=0.0,
+                                                  capture=False)
+
+    def _record_perception_locked(self, session: LiveSession, frame: dict[str, Any], *, source: str,
+                                  mode: str, elapsed_ms: float, capture: bool) -> dict[str, Any]:
+        if not isinstance(frame, dict):
+            raise ValueError('Frame de percepción inválido.')
+        # Drop raw image-like fields if a client sends them; only metadata/hash/regions are kept.
+        safe = {k: v for k, v in frame.items() if k not in ('image', 'jpeg', 'png', 'screenshot',
+                                                             'image_base64', 'thumb_bytes', 'raw')}
+        thumb = frame.get('thumb_bytes') if isinstance(frame.get('thumb_bytes'), bytes) else None
+        identity_geometry = {
+            'identity': safe.get('identity'), 'geometry': safe.get('geometry'),
+            'mode': mode, 'source': safe.get('source') or source,
+            'regions': safe.get('regions') or [], 'dpi': safe.get('dpi'),
+        }
+        content_hash = str(frame.get('frame_sha256') or '') or hashlib.sha256(
+            json.dumps(identity_geometry, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
+        session.perception_frames += 1
+        if mode == 'action':
+            session.perception_action_frames += 1
+        self.metric('perception_sample_ms', elapsed_ms)
+        changed_regions: list[dict[str, Any]] = []
+        if thumb is not None and session.perception_last_thumb is not None and len(thumb) == len(session.perception_last_thumb):
+            try:
+                from PIL import Image, ImageChops
+                old = Image.frombytes('L', (64, 36), session.perception_last_thumb)
+                new = Image.frombytes('L', (64, 36), thumb)
+                diff = ImageChops.difference(old, new)
+                bbox = diff.getbbox()
+                hist = sum(1 for px in diff.getdata() if px > 12)
+                if bbox and hist > 4:
+                    changed_regions = [{'bbox_normalized_64x36': list(bbox), 'changed_cells': hist}]
+            except Exception:
+                changed_regions = []
+        is_duplicate = content_hash == session.perception_last_hash and not changed_regions
+        if is_duplicate:
+            session.perception_deduped += 1
+            session.perception_idle_dedupes += 1
+            return {'sampled': True, 'changed': False, 'deduped': True, 'hash': content_hash,
+                    'mode': mode, 'fps': PERCEPTION_FPS.get(mode), 'resolution': session.perception_resolution,
+                    'adaptive_resolution': 480 if session.perception_idle_dedupes >= 4 else 640}
+        session.perception_idle_dedupes = 0
+        session.perception_last_hash = content_hash
+        session.perception_last_thumb = thumb
+        session.perception_changed += 1
+        session.perception_changes_since_rest += 1
+        if isinstance(safe.get('resolution'), (list, tuple)) and len(safe['resolution']) == 2:
+            try:
+                session.perception_resolution = (int(safe['resolution'][0]), int(safe['resolution'][1]))
+            except (TypeError, ValueError):
+                pass
+        meta = {**safe, 'changed_regions': changed_regions, 'hash': content_hash,
+                'received_at': self.wall_clock(), 'mono': self.clock(), 'mode': mode,
+                'fps_target': PERCEPTION_FPS.get(mode), 'image_sent_to_model': False}
+        session.perception_last_meta = meta
+        try:
+            self._presence.observe_world(session.presence_session_id, source='perception', data=meta,
+                                         ttl_seconds=6.0)
+        except Exception:
+            pass
+        self._emit(session, 'perception.changed', {
+            'hash': content_hash, 'mode': mode, 'fps_target': PERCEPTION_FPS.get(mode),
+            'changed_regions': changed_regions, 'identity': safe.get('identity'),
+            'geometry': safe.get('geometry'), 'resolution': session.perception_resolution,
+            'source': safe.get('source') or source, 'image_sent_to_model': False,
+            'elapsed_ms': round(elapsed_ms, 3), 'dedupe': True})
+        return {'sampled': True, 'changed': True, 'deduped': False, 'hash': content_hash,
+                'mode': mode, 'fps': PERCEPTION_FPS.get(mode), 'resolution': session.perception_resolution,
+                'changed_regions': changed_regions, 'frame': meta}
+
+    def ground(self, live_session_id: str, *, selector: str | None = None) -> dict[str, Any]:
+        """Deictic grounding via existing context/observation; never invents coordinates."""
+        with self._lock:
+            session = self.session(live_session_id)
+            context = copy.deepcopy(session.context)
+            conversation_id = session.conversation_id
+        runtime = self.runtime_getter() if self.runtime_getter else None
+        sentinel = getattr(runtime, 'sentinel', None) if runtime is not None else None
+        result: dict[str, Any] = {'status': 'UNKNOWN', 'source': 'none', 'selector': selector,
+                                  'confidence': 0.0, 'point': None, 'target_window': None,
+                                  'controls': [], 'changes': [], 'pending_actions': []}
+        if isinstance(context.get('point'), dict) and context['point'].get('x') is not None:
+            result.update({'status': 'FOUND', 'source': 'client_context', 'point': {'x': context['point']['x'], 'y': context['point']['y']},
+                           'confidence': float(context['point'].get('confidence', 0.8)),
+                           'label': context['point'].get('label')})
+        if isinstance(context.get('current_window'), dict):
+            result['target_window'] = context['current_window']
+        if sentinel is not None:
+            try:
+                grant_id = None
+                status = sentinel.status(conversation_id)
+                if isinstance(status, dict) and status.get('active'):
+                    grant_id = status.get('grant_id')
+                if grant_id and selector:
+                    resolved = sentinel.resolve(conversation_id, grant_id, selector)
+                    if isinstance(resolved, dict):
+                        target = resolved.get('target') if isinstance(resolved.get('target'), dict) else resolved
+                        point = target.get('point') or (target.get('bounds') and {
+                            'x': int(target['bounds'].get('x', 0) + target['bounds'].get('width', 0) / 2),
+                            'y': int(target['bounds'].get('y', 0) + target['bounds'].get('height', 0) / 2)})
+                        if point and isinstance(point, dict) and isinstance(point.get('x'), (int, float)):
+                            result.update({'status': 'FOUND', 'source': 'sentinel_uia',
+                                           'point': {'x': int(point['x']), 'y': int(point['y'])},
+                                           'confidence': 0.9, 'label': target.get('name') or selector,
+                                           'target': target})
+            except Exception as exc:
+                result['sentinel_error'] = type(exc).__name__ + ': ' + str(exc)[:120]
+        if result['status'] != 'FOUND' and isinstance(context.get('grounded_target'), dict):
+            target = context['grounded_target']
+            point = target.get('point') if isinstance(target.get('point'), dict) else None
+            if point and isinstance(point.get('x'), (int, float)):
+                result.update({'status': 'FOUND', 'source': target.get('source') or 'grounded_target',
+                               'point': {'x': int(point['x']), 'y': int(point['y'])},
+                               'confidence': float(target.get('confidence', 0.8)),
+                               'label': target.get('label'), 'target': target})
+        with self._lock:
+            session = self._sessions.get(live_session_id)
+            if session is not None and not session.closed:
+                session.context['grounded_target'] = result if result['status'] == 'FOUND' else None
+                if result.get('point'):
+                    session.context['point'] = {'x': result['point']['x'], 'y': result['point']['y'],
+                                                'confidence': result.get('confidence', 0.8),
+                                                'label': result.get('label'), 'source': result['source']}
+                result['pending_actions'] = [p for p in session.prepared.values()
+                                             if p.get('status') in ('prepared', 'awaiting_permission', 'awaiting_observation')]
+        return result
+
+    # ------------------------------------------------------------------
+    # Background presence + continuous perception loop
+    # ------------------------------------------------------------------
+    def _asr_inflight_any(self) -> bool:
+        with self._lock:
+            return any(s.asr_inflight or (s.utterance is not None and s.vad.speaking)
+                       for s in self._sessions.values() if not s.closed)
+
+    def start_background(self) -> None:
+        with self._lock:
+            if self._background_thread and self._background_thread.is_alive():
+                return
+            self._stop_event.clear()
+            self._background_thread = threading.Thread(target=self._background_loop,
+                                                       name='axx-live-presence', daemon=True)
+            self._background_thread.start()
+
+    def _background_loop(self) -> None:
+        last_presence: dict[str, float] = {}
+        while not self._stop_event.wait(0.20):
+            if self._closed:
+                break
+            active = self.list_active_presence()
+            for live_session_id in active:
+                session = self._sessions.get(live_session_id)
+                if not session or session.closed:
+                    continue
+                now = self.clock()
+                if session.profile.get('presence', {}).get('enabled', True) and \
+                        now - last_presence.get(live_session_id, 0.0) >= 1.0:
+                    last_presence[live_session_id] = now
+                    try:
+                        runtime = self.runtime_getter() if self.runtime_getter else None
+                        self._presence.set_adapter('sentinel', getattr(runtime, 'sentinel', None))
+                        self._presence.set_adapter('computer_use', getattr(runtime, 'computer_use', None))
+                        self._presence.tick(session.presence_session_id,
+                                            inputs={'executing': session.active_operation is not None,
+                                                    'conversation': session.last_final_text[:200] if session.last_final_text else None})
+                    except Exception:
+                        pass
+                if session.profile.get('features', {}).get('continuous_perception', True) and \
+                        session.presence_fence and now >= session.perception_next_due and \
+                        not session.perception_inflight:
+                    try:
+                        self.perceive(live_session_id)
+                    except Exception:
+                        pass
+            # Drop presence timestamps for finished sessions.
+            for stale in [key for key in last_presence if key not in active]:
+                last_presence.pop(stale, None)
+            if not active and not self._asr_inflight_any():
+                try:
+                    self.release_asr_if_idle()
+                except Exception:
+                    pass
+
+    # ------------------------------------------------------------------
+    # Presence API passthrough
+    # ------------------------------------------------------------------
+    def presence(self, live_session_id: str) -> dict[str, Any]:
+        session = self.session(live_session_id)
+        return self._presence.status(session.presence_session_id)
+
+    def attention(self, live_session_id: str, **kwargs: Any) -> dict[str, Any]:
+        session = self.session(live_session_id)
+        return self._presence.attention(session.presence_session_id, **kwargs)
+
+    def evaluate_initiative(self, live_session_id: str, proposal: dict[str, Any]) -> dict[str, Any]:
+        session = self.session(live_session_id)
+        fence = self._presence_fence(session)
+        return self._presence.evaluate_initiative(session.presence_session_id, proposal, fence=fence)
+
+    def create_mission(self, live_session_id: str, *, title: str) -> dict[str, Any]:
+        session = self.session(live_session_id)
+        mission = self._presence.create_mission(session.presence_session_id, title=title,
+                                                conversation_id=session.conversation_id)
+        session.mission_id = session.mission_id
+        return mission
+
+    def missions(self, live_session_id: str) -> list[dict[str, Any]]:
+        session = self.session(live_session_id)
+        return self._presence.missions(session.presence_session_id)
+
+    def update_mission(self, live_session_id: str, mission_id: str, **kwargs: Any) -> dict[str, Any]:
+        session = self.session(live_session_id)
+        return self._presence.update_mission(mission_id, fence=self._presence_fence(session), **kwargs)
+
+    def observe_learning(self, *, item_key: str, kind: str, payload: dict[str, Any],
+                         validation: dict[str, Any], live_session_id: str | None = None) -> dict[str, Any]:
+        source = None
+        if live_session_id:
+            source = self.session(live_session_id).presence_session_id
+        return self._presence.observe_learning(item_key=item_key, kind=kind, payload=payload,
+                                                validation=validation, source_session=source)
+
+    def promote_learning(self, item_key: str, *, holdout_passed: bool) -> dict[str, Any]:
+        return self._presence.promote_learning(item_key, holdout_passed=holdout_passed)
+
+    def learning_status(self) -> dict[str, Any]:
+        return self._presence.learning_status()
+
+    def presence_cycle_history(self, live_session_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        presence_id = self.session(live_session_id).presence_session_id if live_session_id else None
+        return self._presence.cycle_history(presence_id, limit=limit)
+
+    def tick_presence(self, live_session_id: str, inputs: dict[str, Any] | None = None) -> dict[str, Any]:
+        session = self.session(live_session_id)
+        runtime = self.runtime_getter() if self.runtime_getter else None
+        self._presence.set_adapter('sentinel', getattr(runtime, 'sentinel', None))
+        self._presence.set_adapter('computer_use', getattr(runtime, 'computer_use', None))
+        anticipation = getattr(runtime, 'anticipation', None) if runtime is not None else getattr(self, '_anticipation', None)
+        if anticipation is not None:
+            self._presence.set_adapter('anticipation', anticipation)
+        return self._presence.tick(session.presence_session_id, inputs=inputs or {}, deadline_s=1.5)
+
+    def rollback_learning(self, item_key: str, reason: str) -> dict[str, Any]:
+        return self._presence.rollback_learning(item_key, reason)
+
+    # ------------------------------------------------------------------
+    # Export / close
+    # ------------------------------------------------------------------
+    def profile_evidence(self) -> dict[str, Any]:
+        active = self._active_policy_profile()
+        return {'profile': self._effective_profile(), 'stored_profile': self.load_profile(),
+                'backups': self.profile_backups(), 'policy_profile': active,
+                'policy_profile_status': (active or {}).get('status') or 'NONE',
+                'source': 'sqlite axx_live_profile', 'auto_grant': False}
+
+    def events_export(self, live_session_id: str | None = None) -> list[dict[str, Any]]:
+        rows = self._db.execute('SELECT data_json FROM axx_live_events ORDER BY id DESC LIMIT 5000').fetchall()
+        events = []
+        for row in reversed(rows):
+            try:
+                event = json.loads(row['data_json'])
+            except ValueError:
+                continue
+            if live_session_id and event.get('live_session_id') != live_session_id:
+                continue
+            events.append(event)
+        return events
+
+    def actions_export(self, live_session_id: str | None = None) -> list[dict[str, Any]]:
+        if not self.actions_path.exists():
+            return []
+        out = []
+        for line in self.actions_path.read_text(encoding='utf-8', errors='replace').splitlines():
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if live_session_id and row.get('live_session_id') != live_session_id:
+                continue
+            out.append(row)
+        return out
+
+    def release_asr_if_idle(self, *, now: float | None = None, force: bool = False) -> dict[str, Any]:
+        """Release the single warm ASR worker after live inactivity.
+
+        The next live utterance warms it on demand through the existing
+        OfflineTranscriptionService; raw audio is never persisted.
+        """
+        with self._lock:
+            moment = self.clock() if now is None else float(now)
+            busy = [sid for sid, s in self._sessions.items() if not s.closed and
+                    (s.audio_active or s.asr_inflight or (s.utterance is not None and s.vad.speaking))]
+            idle_for = round(moment - self._last_asr_activity, 3)
+            if self._closed or self._asr_released or self.transcription is None or not hasattr(self.transcription, 'unload_model'):
+                return {'released': False, 'reason': 'unavailable_or_already_released', 'idle_seconds': idle_for}
+            if busy and not force:
+                return {'released': False, 'reason': 'active_audio', 'active_sessions': len(busy), 'idle_seconds': idle_for}
+            if idle_for < self.asr_idle_release_seconds and not force:
+                return {'released': False, 'reason': 'not_idle_enough', 'idle_seconds': idle_for,
+                        'threshold_seconds': self.asr_idle_release_seconds}
+        try:
+            result = self.transcription.unload_model()
+        except Exception as exc:
+            return {'released': False, 'reason': 'unload_failed', 'error': type(exc).__name__, 'idle_seconds': idle_for}
+        with self._lock:
+            self._asr_released = True
+        return {'released': True, 'idle_seconds': idle_for, 'result': result if isinstance(result, dict) else {'unloaded': True},
+                'threshold_seconds': self.asr_idle_release_seconds}
+
+    def close(self) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            active = [sid for sid, s in self._sessions.items() if not s.closed]
+        self._stop_event.set()
+        for sid in active:
+            try:
+                self.stop_session(sid, 'service_shutdown')
+            except Exception:
+                pass
+        try:
+            self._persist_metrics()
+        except Exception:
+            pass
+        self._asr_executor.shutdown(wait=False, cancel_futures=True)
+        self._presence.close()
+        with self._lock:
+            try:
+                self._db.close()
+            except sqlite3.Error:
+                pass
+
+
+def _provisional_suffix(tracker: proto.StableTranscriptTracker) -> str:
+    tokens = [tok for tok in tracker.previous_text.split(' ') if tok]
+    stable = tracker.stable_tokens
+    if len(tokens) >= len(stable) and all(a.casefold() == b.casefold() for a, b in zip(tokens[:len(stable)], stable)):
+        return ' '.join(tokens[len(stable):])
+    return ' '.join(tokens)
+
+
+def should_capture_safe(capture: bool) -> bool:
+    return bool(capture)

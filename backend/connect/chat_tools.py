@@ -773,6 +773,17 @@ def _scoped_command_denial(omnis_runtime: Any, policy: dict[str, Any] | None,
     }
 
 
+def _command_checks(runtime, policy, command_id, inputs, commands, target_identity=None):
+    broker = getattr(runtime, 'permissions', None)
+    cid = (policy or {}).get('conversation_id')
+    if (not cid or not command_id.startswith(('axx.app.', 'axx.desktop.'))
+            or not hasattr(broker, 'command_admission') or broker._row(cid) is None):
+        return {}
+    command = commands.commands.get(command_id, {})
+    return {'command_admission': broker.command_admission(
+        cid, command_id, inputs, risk=command.get('risk'), target_identity=target_identity)}
+
+
 def _execute_omnis_tool(
     tool_name: str,
     inputs: dict[str, Any],
@@ -1004,7 +1015,8 @@ def _execute_omnis_tool(
         receipt = connect.execute({
             'command_id': cid_cmd, 'inputs': cmd_inputs, 'operation_id': op_id,
             'origin': 'axx-provider', 'parent_execution_id': request_id, 'delegation_depth': 1,
-        }, chat_policy={k: v for k, v in (policy or {}).items() if k != 'connect_id'})
+        }, chat_policy={k: v for k, v in (policy or {}).items() if k != 'connect_id'},
+            **_command_checks(omnis_runtime, policy, cid_cmd, cmd_inputs, commands, resolved.get('target_window')))
         receipt = _await_command_receipt(connect, receipt)
         extra = resolved.get('extra') or {}
         if isinstance(receipt, dict) and receipt.get('state') == 'succeeded':
@@ -1039,7 +1051,7 @@ def _execute_omnis_tool(
         receipt = connect.execute({
             'command_id': cid, 'inputs': cmd_inputs, 'operation_id': op_id,
             'origin': 'axx-provider', 'parent_execution_id': request_id, 'delegation_depth': 1,
-        }, chat_policy=policy)
+        }, chat_policy=policy, **_command_checks(omnis_runtime, policy, cid, cmd_inputs, commands))
         return _await_command_receipt(connect, receipt)
     if tool_name == 'axx_nexus_plan_and_run':
         nx = getattr(omnis_runtime, 'nexus', None) if omnis_runtime is not None else None
@@ -1322,16 +1334,20 @@ def dispatch_single(
             }
 
         command_policy = {key: value for key, value in (policy or {}).items() if key != 'connect_id'}
+        denial = _scoped_command_denial(omnis_runtime, policy, command_id, inputs, commands)
+        if denial is not None:
+            return {**denial, 'tool_name': tool_name, 'operation_id': op_id, 'tool_call_id': call_id}
         receipt = connect.execute({
             'command_id': command_id, 'inputs': inputs, 'operation_id': op_id,
             'origin': 'axx-provider', 'parent_execution_id': request_id, 'delegation_depth': 1,
-        }, chat_policy=command_policy)
+        }, chat_policy=command_policy,
+            **_command_checks(omnis_runtime, policy, command_id, inputs, commands))
         receipt = _await_command_receipt(connect, receipt)
         receipt.setdefault('tool_call_id', call_id)
         receipt.setdefault('tool_name', tool_name)
         receipt.setdefault('args_sha256', args_sha)
         return receipt
-    except (ValueError, KeyError, AttributeError, TypeError, RecursionError) as exc:
+    except (ValueError, KeyError, AttributeError, TypeError, RecursionError, PermissionError) as exc:
         return {
             'tool_call_id': (call.get('id') if isinstance(call, dict) else None) or operation_id(request_id),
             'state': 'blocked',
