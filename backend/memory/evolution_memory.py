@@ -66,7 +66,7 @@ class EverOSMemoryLayer:
     def __init__(self, db_path: str | Path = ':memory:', *, embedding_fn: Callable[[str], list[float]] | None = None, embedding_model: str | None = None):
         self.db_path = str(db_path)
         self._lock = threading.RLock()
-        self._conn = sqlite3.connect(self.db_path, timeout=15.0, check_same_thread=False)
+        self._conn = sqlite3.connect(self.db_path, timeout=15.0, check_same_thread=False, cached_statements=0)
         self._conn.row_factory = sqlite3.Row
         if self.db_path != ':memory:':
             self._conn.execute('PRAGMA journal_mode=WAL')

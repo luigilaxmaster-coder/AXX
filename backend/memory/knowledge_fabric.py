@@ -1265,10 +1265,10 @@ class KnowledgeFabricIndex:
             if procedural_memory is not None and getattr(procedural_memory, 'db', None) is not None:
                 src_db = procedural_memory.db
             elif db_path is not None:
-                own_conn = sqlite3.connect(str(db_path), timeout=10.0, check_same_thread=False)
+                own_conn = sqlite3.connect(str(db_path), timeout=10.0, check_same_thread=False, cached_statements=0)
                 src_db = own_conn
             elif procedural_memory is not None and getattr(procedural_memory, 'db_path', None) is not None:
-                own_conn = sqlite3.connect(str(procedural_memory.db_path), timeout=10.0, check_same_thread=False)
+                own_conn = sqlite3.connect(str(procedural_memory.db_path), timeout=10.0, check_same_thread=False, cached_statements=0)
                 src_db = own_conn
             else:
                 raise ValueError('Either procedural_memory or db_path must be provided')

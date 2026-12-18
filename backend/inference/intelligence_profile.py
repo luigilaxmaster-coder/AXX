@@ -150,7 +150,7 @@ class UnifiedIntelligenceProfile:
     def __init__(self, db_path: str):
         self.db_path = str(db_path)
         self._lock = threading.RLock()
-        self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False)
+        self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False, cached_statements=0)
         self._db.row_factory = sqlite3.Row
         with self._db:
             self._db.execute('''

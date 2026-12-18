@@ -100,7 +100,7 @@ class SpacesService:
         self._active_transfers = set()
         self._cancel_flags = set()
         self._transfer_progress = {}
-        self.db = sqlite3.connect(str(db_path), timeout=15, check_same_thread=False)
+        self.db = sqlite3.connect(str(db_path), timeout=15, check_same_thread=False, cached_statements=0)
         self.db.row_factory = sqlite3.Row
         with self.db:
             self.db.executescript("""
