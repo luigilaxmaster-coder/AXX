@@ -925,9 +925,15 @@ class LiveService:
         base['ax_connect_reserve_percent'] = 30
         base['auto_purchase_credits'] = False
         base['infer_per_audio_fragment'] = False
+        session_usage = None
+        if session is not None:
+            try:
+                session_usage = self.native_meter.session_usage(session.live_session_id)
+            except Exception:
+                pass  # Native accounting failure must not break independent Hybrid status.
         base['native_live'] = {
             'meter': self.native_meter.snapshot(),
-            'session_usage': self.native_meter.session_usage(session.live_session_id) if session else None,
+            'session_usage': session_usage,
             'active': (session.native_bridge.snapshot() if session and session.native_bridge is not None else None),
             'gdp_credit_eligibility': ((session.profile.get('native_live') or {}).get('budget') or {}
                                        ).get('gdp_credit_eligibility', 'unverified') if session else 'unverified',
@@ -1468,7 +1474,8 @@ class LiveService:
             if not session.closed and engine.get('fallback_to_hybrid', True) is not False:
                 if reason in ('completed', 'cancelled'):
                     fallback = bool(fallback_cfg.get('to_hybrid', True))
-                elif reason in ('SESSION_BUDGET_EXCEEDED', 'DAILY_BUDGET_EXCEEDED', 'SESSION_DURATION_EXCEEDED'):
+                elif reason in ('SESSION_BUDGET_EXCEEDED', 'DAILY_BUDGET_EXCEEDED',
+                                'SESSION_DURATION_EXCEEDED', 'METER_UNAVAILABLE'):
                     fallback = bool(fallback_cfg.get('on_budget', True))
                 else:
                     fallback = bool(fallback_cfg.get('on_error', True))
@@ -1734,7 +1741,8 @@ class LiveService:
             local = entry.get('kind') == 'ollama' or base_url.startswith(('http://127.0.0.1', 'http://localhost'))
             auth_ok = bool(local or entry.get('auth_optional') is True
                            or vault_state == 'STORED_PROTECTED')
-            ready = bool(entry.get('enabled') is True and entry.get('model') and auth_ok)
+            ready = bool(entry.get('enabled') is True and not entry.get('candidate_only')
+                         and not entry.get('native_only') and entry.get('model') and auth_ok)
             providers.append({
                 'name': str(entry.get('name') or '')[:80], 'kind': str(entry.get('kind') or '')[:40],
                 'model': str(entry.get('model') or '')[:120], 'enabled': entry.get('enabled') is True,
@@ -1747,6 +1755,7 @@ class LiveService:
         matrix = self.provider_matrix(probe=False)
         engine = self.engine_status()
         asr_status: dict[str, Any] = {}
+        asr_status_failed = False
         transcription = getattr(self, 'transcription', None)
         if transcription is not None and hasattr(transcription, 'status'):
             try:
@@ -1756,7 +1765,9 @@ class LiveService:
                                                           'model', 'mode', 'native_streaming') if k in raw}
             except Exception:
                 asr_status = {}
-        asr_available = bool(transcription is not None and asr_status.get('available') is not False)
+                asr_status_failed = True
+        asr_available = bool(transcription is not None and not asr_status_failed
+                             and asr_status.get('available') is not False)
         speech = self._speech_status()
         m_avail = speech['moss'].get('available')
         p_avail = speech['piper'].get('available')
@@ -1851,9 +1862,12 @@ class LiveService:
              'detail': f"CPU {hardware.get('cpu_percent')}% · RAM {hardware.get('ram_percent')}% · GPU {hardware.get('gpu', {}).get('state')}",
              'remediation': 'Psutil/hardware no disponible; se usa el perfil de ResourceGovernor.' if hardware.get('cpu_percent') is None else None},
             {'id': 'budget', 'label': 'Presupuesto',
-             'status': 'READY',
-             'detail': f"Reserva AX Connect {budget.get('ax_connect_reserve_percent', 30)}% · compra automática desactivada · diario Native ${self.native_meter.daily_usage()['estimated_cost_usd']:.4f} (estimado)",
-             'remediation': None},
+             'status': 'READY' if budget['native_live']['meter']['available'] else 'NEEDS_ACTION',
+             'detail': (f"Reserva AX Connect {budget.get('ax_connect_reserve_percent', 30)}% · compra automática desactivada · "
+                        + (f"diario Native ${budget['native_live']['meter']['daily']['estimated_cost_usd']:.4f} (estimado)"
+                           if budget['native_live']['meter']['available'] else 'medidor Native no disponible; Native bloqueado')),
+             'remediation': None if budget['native_live']['meter']['available'] else
+                            'Revisa el almacenamiento y reconcilia el uso estimado antes de reactivar Native.'},
         ]
         issues = [{'id': c['id'], 'label': c['label'], 'status': c['status'], 'remediation': c['remediation']}
                   for c in components if c['status'] in ('NEEDS_ACTION', 'UNAVAILABLE', 'CLIENT_CHECK_REQUIRED', 'DEGRADED')

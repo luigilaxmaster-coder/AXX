@@ -10,6 +10,44 @@ from backend.tests.test_native_live_integration import make_native_service, nati
 
 
 class LiveCatalogLifecycleTests(unittest.TestCase):
+    def test_broken_native_ledger_does_not_break_independent_hybrid_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            svc, _, events, *_ = make_native_service(tmp)
+            try:
+                sid = svc.create_session('c1')['session']['live_session_id']
+                svc.native_meter.close()
+                budget = svc.budget(sid)
+                self.assertIsNone(budget['native_live']['session_usage'])
+                self.assertFalse(budget['native_live']['meter']['available'])
+                self.assertIsNone(budget['native_live']['meter']['daily'])
+                readiness = svc.live_readiness('c1')
+                self.assertTrue(readiness['can_start'])
+                parts = {c['id']: c for c in readiness['components']}
+                self.assertEqual(parts['budget']['status'], 'NEEDS_ACTION')
+                self.assertIn('Native bloqueado', parts['budget']['detail'])
+            finally:
+                svc.close()
+
+    def test_readiness_does_not_promote_candidates_or_failed_audio_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            svc, *_ = make_native_service(tmp)
+            svc.config_getter = lambda: {'providers': [
+                {'name': 'candidate', 'kind': 'ollama_cloud', 'enabled': True,
+                 'candidate_only': True, 'model': 'fixture', 'auth_optional': True},
+                {'name': 'native', 'kind': 'gemini', 'enabled': True,
+                 'native_only': True, 'model': 'fixture', 'auth_optional': True}]}
+            def unavailable():
+                raise RuntimeError('ASR status unavailable')
+            svc.transcription.status = unavailable
+            try:
+                readiness = svc.live_readiness()
+                self.assertFalse(readiness['conversation_ready'])
+                self.assertFalse(readiness['local_ready'])
+                self.assertEqual(readiness['overall'], 'DEGRADED')
+                self.assertTrue(all(not p['ready'] for p in readiness['providers']))
+            finally:
+                svc.close()
+
     def test_native_readiness_is_independent_of_unavailable_local_audio_engines(self):
         with tempfile.TemporaryDirectory() as tmp:
             svc, *_ = make_native_service(tmp)

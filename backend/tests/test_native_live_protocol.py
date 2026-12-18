@@ -619,22 +619,83 @@ class NativeLifecycleRegressionTests(unittest.TestCase):
         finally:
             meter.close()
 
-    def test_usage_write_failure_is_recovered_on_next_update(self):
+    def test_usage_write_failure_latches_meter_and_closes_without_recovery(self):
         from unittest.mock import patch
         meter = nl.NativeLiveMeter(':memory:')
         try:
-            bridge, *_ = make_bridge(meter=meter)
+            bridge, transport, events, *_ = make_bridge(meter=meter)
             bridge.start()
+            bridge.handle_event({'event_type': 'interaction.created', 'interaction_id': 'int-1'})
             with patch.object(meter, 'record', side_effect=RuntimeError('temporary write failure')):
                 bridge.handle_event({'event_type': 'usage_update',
                                      'usage': {'total_audio_seconds': 10}})
+            self.assertFalse(meter.available)
+            self.assertTrue(transport.closed)
+            self.assertEqual(bridge.state, 'closed')
+            self.assertEqual(bridge.last_error, 'METER_UNAVAILABLE')
+            self.assertEqual(bridge._metered_cost_usd, 0)
+            self.assertEqual(bridge._metered_usage, {})
+            self.assertGreater(bridge.estimated_cost_usd, 0)
+            self.assertEqual(bridge.input_audio_seconds, 10)
+            self.assertFalse(bridge.send_audio(bytes(3200))['sent'])
+            # A recovered DB write/read cannot silently clear the failure latch.
             bridge.handle_event({'event_type': 'usage_update',
                                  'usage': {'total_audio_seconds': 20}})
-            usage = meter.session_usage('live-1')
-            self.assertEqual(usage['audio_seconds'], 20)
-            self.assertEqual(usage['estimated_cost_usd'], bridge.estimated_cost_usd)
+            self.assertEqual(meter.session_usage('live-1')['events'], 0)
+            admission = nl.evaluate_admission(profile(), credential_resolver=lambda: 'key', meter=meter)
+            self.assertFalse(admission['allowed'])
+            self.assertEqual(admission['reason'], 'METER_UNAVAILABLE')
+            self.assertTrue(any(e['type'] == 'native.budget_exceeded'
+                                and e['reason'] == 'METER_UNAVAILABLE' for e in events))
         finally:
             meter.close()
+
+    def test_daily_read_failure_stops_active_native_and_blocks_admission(self):
+        from unittest.mock import patch
+        meter = nl.NativeLiveMeter(':memory:')
+        try:
+            bridge, transport, events, *_ = make_bridge(meter=meter)
+            bridge.start()
+            bridge.handle_event({'event_type': 'interaction.created', 'interaction_id': 'int-1'})
+            with patch.object(meter, 'daily_usage', side_effect=RuntimeError('read failure')):
+                bridge.handle_event({'event_type': 'usage_update', 'usage': {'total_audio_seconds': 10}})
+            self.assertTrue(transport.closed)
+            self.assertFalse(meter.available)
+            self.assertEqual(bridge.last_error, 'METER_UNAVAILABLE')
+            admission = nl.evaluate_admission(profile(), credential_resolver=lambda: 'key', meter=meter)
+            self.assertEqual(admission['reason'], 'METER_UNAVAILABLE')
+        finally:
+            meter.close()
+
+    def test_admission_daily_read_failure_is_denied_and_latched(self):
+        from unittest.mock import patch
+        meter = nl.NativeLiveMeter(':memory:')
+        try:
+            with patch.object(meter, 'daily_usage', side_effect=RuntimeError('read failure')):
+                admission = nl.evaluate_admission(profile(), credential_resolver=lambda: 'key', meter=meter)
+            self.assertFalse(admission['allowed'])
+            self.assertEqual(admission['reason'], 'METER_UNAVAILABLE')
+            self.assertFalse(meter.available)
+            self.assertEqual(meter.daily_usage()['estimated_cost_usd'], 0)
+            self.assertFalse(meter.available)
+        finally:
+            meter.close()
+
+    def test_meter_database_read_and_write_errors_latch_unavailability(self):
+        import sqlite3
+        for operation in ('daily_usage', 'session_usage', 'record'):
+            with self.subTest(operation=operation):
+                meter = nl.NativeLiveMeter(':memory:')
+                meter.close()
+                with self.assertRaises(sqlite3.Error):
+                    if operation == 'record':
+                        meter.record(live_session_id='live', interaction_id=None,
+                                     model='gemini-live-1', event='usage', estimated_cost_usd=0.01)
+                    elif operation == 'session_usage':
+                        meter.session_usage('live')
+                    else:
+                        meter.daily_usage()
+                self.assertFalse(meter.available)
 
     def test_keepalive_does_not_refresh_user_activity_or_session_origin(self):
         clock = FakeClock()

@@ -218,6 +218,7 @@ class NativeLiveMeter:
         self.state_path = str(state_path)
         self.clock = clock
         self._lock = threading.RLock()
+        self._available = True
         if connection is not None:
             self._db = connection
             self._owns = False
@@ -240,6 +241,16 @@ class NativeLiveMeter:
             self._db.execute('CREATE INDEX IF NOT EXISTS idx_native_usage_at ON axx_native_live_usage(at)')
             self._db.commit()
 
+    @property
+    def available(self) -> bool:
+        with self._lock:
+            return self._available
+
+    def mark_unavailable(self) -> None:
+        """Latch accounting failure; never silently reset incomplete cost history."""
+        with self._lock:
+            self._available = False
+
     def close(self) -> None:
         if self._owns:
             try:
@@ -253,19 +264,23 @@ class NativeLiveMeter:
         estimate = estimate if isinstance(estimate, dict) else {}
         cost = round(max(0.0, float(estimated_cost_usd)), 6)
         now = self.clock()
-        with self._lock:
-            cur = self._db.execute(
-                '''INSERT INTO axx_native_live_usage
-                   (live_session_id, interaction_id, at, model, event, audio_seconds, video_seconds,
-                    thinking_input_tokens, thinking_output_tokens, estimated_cost_usd, billing_plan, verification_ref)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
-                (str(live_session_id)[:160], str(interaction_id)[:160] if interaction_id else None, now,
-                 str(model)[:80], str(event)[:60],
-                 float(estimate.get('audio_seconds') or 0.0), float(estimate.get('video_seconds') or 0.0),
-                 int(estimate.get('thinking_input_tokens') or 0), int(estimate.get('thinking_output_tokens') or 0),
-                 cost, str(billing_plan)[:40], str(verification_ref)[:160]))
-            self._db.commit()
-            return {'recorded': True, 'id': cur.lastrowid, 'estimated_cost_usd': cost, 'at': now}
+        try:
+            with self._lock:
+                cur = self._db.execute(
+                    '''INSERT INTO axx_native_live_usage
+                       (live_session_id, interaction_id, at, model, event, audio_seconds, video_seconds,
+                        thinking_input_tokens, thinking_output_tokens, estimated_cost_usd, billing_plan, verification_ref)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
+                    (str(live_session_id)[:160], str(interaction_id)[:160] if interaction_id else None, now,
+                     str(model)[:80], str(event)[:60],
+                     float(estimate.get('audio_seconds') or 0.0), float(estimate.get('video_seconds') or 0.0),
+                     int(estimate.get('thinking_input_tokens') or 0), int(estimate.get('thinking_output_tokens') or 0),
+                     cost, str(billing_plan)[:40], str(verification_ref)[:160]))
+                self._db.commit()
+                return {'recorded': True, 'id': cur.lastrowid, 'estimated_cost_usd': cost, 'at': now}
+        except Exception:
+            self.mark_unavailable()
+            raise
 
     def _day_bounds(self, now: float | None = None) -> tuple[float, float]:
         import datetime as dt
@@ -276,27 +291,43 @@ class NativeLiveMeter:
 
     def daily_usage(self, now: float | None = None) -> dict[str, Any]:
         start, end = self._day_bounds(now)
-        with self._lock:
-            row = self._db.execute(
-                '''SELECT COUNT(*) AS events, COALESCE(SUM(estimated_cost_usd),0) AS usd,
-                          COALESCE(SUM(audio_seconds),0) AS audio_s, COALESCE(SUM(video_seconds),0) AS video_s
-                   FROM axx_native_live_usage WHERE at >= ? AND at < ?''', (start, end)).fetchone()
+        try:
+            with self._lock:
+                row = self._db.execute(
+                    '''SELECT COUNT(*) AS events, COALESCE(SUM(estimated_cost_usd),0) AS usd,
+                              COALESCE(SUM(audio_seconds),0) AS audio_s, COALESCE(SUM(video_seconds),0) AS video_s
+                       FROM axx_native_live_usage WHERE at >= ? AND at < ?''', (start, end)).fetchone()
+        except Exception:
+            self.mark_unavailable()
+            raise
+
         return {'estimated_cost_usd': round(float(row['usd']), 6), 'events': int(row['events']),
                 'audio_seconds': round(float(row['audio_s']), 3), 'video_seconds': round(float(row['video_s']), 3),
                 'window_start': start, 'window_end': end, 'basis': 'local_estimate_not_provider_invoice'}
 
     def session_usage(self, live_session_id: str) -> dict[str, Any]:
-        with self._lock:
-            row = self._db.execute(
-                '''SELECT COUNT(*) AS events, COALESCE(SUM(estimated_cost_usd),0) AS usd,
-                          COALESCE(SUM(audio_seconds),0) AS audio_s, COALESCE(SUM(video_seconds),0) AS video_s
-                   FROM axx_native_live_usage WHERE live_session_id=?''', (str(live_session_id)[:160],)).fetchone()
+        try:
+            with self._lock:
+                row = self._db.execute(
+                    '''SELECT COUNT(*) AS events, COALESCE(SUM(estimated_cost_usd),0) AS usd,
+                              COALESCE(SUM(audio_seconds),0) AS audio_s, COALESCE(SUM(video_seconds),0) AS video_s
+                       FROM axx_native_live_usage WHERE live_session_id=?''', (str(live_session_id)[:160],)).fetchone()
+        except Exception:
+            self.mark_unavailable()
+            raise
+
         return {'estimated_cost_usd': round(float(row['usd']), 6), 'events': int(row['events']),
                 'audio_seconds': round(float(row['audio_s']), 3), 'video_seconds': round(float(row['video_s']), 3)}
 
     def snapshot(self) -> dict[str, Any]:
+        try:
+            daily = self.daily_usage()
+        except Exception:
+            daily = None
         return {'basis': 'local_estimate_not_provider_invoice', 'auto_purchase_credits': False,
-                'daily': self.daily_usage(), 'note': 'Official consumption lives in Google AI Studio billing.'}
+                'available': self.available, 'daily': daily,
+                'error': None if self.available else 'METER_UNAVAILABLE',
+                'note': 'Official consumption lives in Google AI Studio billing.'}
 
 
 def evaluate_admission(profile: dict[str, Any], *, credential_resolver: Callable[[], str | None] | None,
@@ -367,6 +398,8 @@ def evaluate_admission(profile: dict[str, Any], *, credential_resolver: Callable
         base['billing_plan_verified'] = bool(verification_ref)
     if budget.get('auto_purchase_credits') is not False or budget.get('ax_connect_reserve_percent', 30) != 30:
         return {**base, 'reason': 'BUDGET_POLICY_VIOLATION', 'model': model}
+    if meter is not None and not meter.available:
+        return {**base, 'reason': 'METER_UNAVAILABLE', 'model': model}
     if credential_resolver is None:
         return {**base, 'reason': 'CREDENTIAL_UNAVAILABLE', 'model': model, 'credentials_state': 'NO_VAULT_RESOLVER'}
     try:
@@ -391,7 +424,11 @@ def evaluate_admission(profile: dict[str, Any], *, credential_resolver: Callable
         if session_cap <= 0:
             return {**base, 'reason': 'SESSION_BUDGET_EXHAUSTED', 'model': model}
         if meter is not None:
-            daily = meter.daily_usage(now)['estimated_cost_usd']
+            try:
+                daily = meter.daily_usage(now)['estimated_cost_usd']
+            except Exception:
+                meter.mark_unavailable()
+                return {**base, 'reason': 'METER_UNAVAILABLE', 'model': model}
             if daily + reserve > daily_cap + 1e-9:
                 return {**base, 'reason': 'DAILY_BUDGET_EXCEEDED', 'model': model,
                         'daily_estimated_usd': daily, 'reserve_usd': reserve, 'daily_cap_usd': daily_cap}
@@ -957,6 +994,8 @@ class NativeLiveBridge:
                     self.on_ended(payload)
                 elif name == 'budget':
                     data = payload if isinstance(payload, dict) else {}
+                    if data.get('reason') == 'METER_UNAVAILABLE':
+                        self.close(reason='METER_UNAVAILABLE')
                     self.emit('native.budget_exceeded', data)
                     if self.on_budget_exceeded is not None:
                         self.on_budget_exceeded(str(data.get('reason') or 'BUDGET_EXCEEDED'),
@@ -1079,8 +1118,16 @@ class NativeLiveBridge:
     # ------------------------------------------------------------------
     # Usage / budget
     # ------------------------------------------------------------------
+    def _meter_failure(self) -> list[tuple[str, Any]]:
+        if self.meter is not None:
+            self.meter.mark_unavailable()
+        self.last_error = 'METER_UNAVAILABLE'
+        return [('budget', {'reason': 'METER_UNAVAILABLE', 'usage': self._usage_snapshot()})]
+
     def _capture_usage(self, event: dict[str, Any]) -> list[tuple[str, Any]]:
         notices: list[tuple[str, Any]] = []
+        if self.meter is not None and not self.meter.available:
+            return self._meter_failure()
         usage = event.get('usage') if isinstance(event.get('usage'), dict) else event
         def number(*keys: str) -> float:
             for key in keys:
@@ -1126,23 +1173,27 @@ class NativeLiveBridge:
         if self.meter is not None and (delta > 0 or any(increments.values())):
             try:
                 # Provider usage is cumulative; ledger rows must contain deltas.
-                # Advance checkpoints only after persistence so a transient write
-                # failure is recovered by the next cumulative usage update.
+                # Advance checkpoints only after persistence; failed accounting
+                # stops Native and remains latched until explicit repair.
                 self.meter.record(live_session_id=self.live_session_id, interaction_id=self.interaction_id,
                                   model=self.model, event='usage', estimate=increments,
                                   estimated_cost_usd=delta, billing_plan=plan, verification_ref=ref)
                 self._metered_usage = totals
                 self._metered_cost_usd = self.estimated_cost_usd
             except Exception:
-                pass
+                return self._meter_failure()
         if plan != 'free_tier':
             session_cap = float(budget.get('max_session_usd') or 0.0)
             daily_cap = float(budget.get('max_daily_usd') or 0.0)
             reason = None
             if session_cap > 0 and self.estimated_cost_usd > session_cap:
                 reason = 'SESSION_BUDGET_EXCEEDED'
-            elif self.meter is not None and daily_cap > 0 and self.meter.daily_usage()['estimated_cost_usd'] > daily_cap:
-                reason = 'DAILY_BUDGET_EXCEEDED'
+            elif self.meter is not None and daily_cap > 0:
+                try:
+                    if self.meter.daily_usage()['estimated_cost_usd'] > daily_cap:
+                        reason = 'DAILY_BUDGET_EXCEEDED'
+                except Exception:
+                    return self._meter_failure()
             max_minutes = float(budget.get('max_session_minutes') or 10.0)
             elapsed = self._elapsed_seconds()
             if reason is None and elapsed > max_minutes * 60.0:
