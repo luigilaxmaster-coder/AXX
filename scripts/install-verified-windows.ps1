@@ -4,6 +4,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'coordination.ps1')
+. (Join-Path $PSScriptRoot 'windows-security-preflight.ps1')
 $canonicalRoot = Split-Path $PSScriptRoot -Parent
 $coordination = Enter-AxxCoordination -Root $canonicalRoot -Operation 'install' -TtlSeconds 600
 try {
@@ -14,6 +15,8 @@ try {
     if ((Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash -ne $build.artifacts[0].sha256) {
         throw 'Installer changed since its successful build'
     }
+    $securityPreflight = Assert-AxxDefenderInstallationReady
+    $securityPreflight | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $evidencePath 'security-preflight.json') -Encoding UTF8
     $appDirectory = Join-Path $env:LOCALAPPDATA 'Programs\Axx'
     $appExecutable = Join-Path $appDirectory 'Axx.exe'
     $existing = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'Axx.exe' })

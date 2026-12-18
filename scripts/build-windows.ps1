@@ -21,6 +21,7 @@ try {
     if ($LASTEXITCODE -or $sourceCommit -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify build source commit' }
     $sourceTreeClean = -not (git status --porcelain --untracked-files=normal)
     if ($LASTEXITCODE) { throw 'Cannot identify build source status' }
+    if (-not $sourceTreeClean) { throw 'Commit the complete build source before creating a delivery receipt' }
     $dependency = Get-Content -LiteralPath 'resources\dependency-manifest.json' -Raw | ConvertFrom-Json
     & $PythonExecutable -c 'import PIL, pypdf'
     if ($LASTEXITCODE -ne 0) { throw 'Install requirements-converter.txt before building the Axx backend' }
@@ -51,6 +52,7 @@ try {
     $sourceFiles += @(Get-ChildItem -LiteralPath 'src-tauri\resources\license-notices' -File -Recurse | ForEach-Object FullName)
     $sourceFiles += @('workers\dictation-asr\Cargo.toml', 'workers\dictation-asr\Cargo.lock', 'workers\dictation-asr\src\main.rs') + @(Get-ChildItem -LiteralPath 'docs\phase-8\licenses' -File -Recurse | ForEach-Object FullName)
     $sourceFiles += @('LICENSE', 'scripts\configure-native-gateway.py', 'scripts\anythingmcp-local.py', 'scripts\backend_bundle.py', 'scripts\build-windows.ps1', 'src-tauri\windows\backend-bundle.nsh', 'requirements-telegram.txt', 'requirements-speech.txt', 'requirements-cad.txt', 'requirements-coding-agents.txt', 'scripts\prepare-monaco.cjs', 'package-lock.json')
+    $sourceFiles += @('src-tauri\Cargo.lock', 'src-tauri\build.rs', 'requirements-computer-use.txt', 'requirements-mobile.txt', 'requirements-converter.txt', 'requirements-axx-connect.txt', 'scripts\install-verified-windows.ps1', 'scripts\windows-security-preflight.ps1', 'scripts\verify-installed-files.py', 'scripts\release.py')
     $before = @{}
     foreach ($file in $sourceFiles) { $before[$file] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash }
     $steps = @()
@@ -60,6 +62,9 @@ try {
         $backendInputs[$file] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
     }
     $backendReceiptPath = Join-Path $projectRoot 'build\backend-build-receipt.json'
+    foreach ($file in @('requirements-computer-use.txt', 'requirements-mobile.txt', 'requirements-converter.txt', 'requirements-axx-connect.txt')) {
+        $backendInputs[$file] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+    }
     $backendRoot = Join-Path $projectRoot 'dist\axx-backend'
     $backendExecutable = Join-Path $backendRoot 'axx-backend.exe'
     $bundleHelper = Join-Path $PSScriptRoot 'backend_bundle.py'
@@ -150,9 +155,9 @@ try {
         $env:CARGO_TARGET_DIR = $targetRoot
     }
     $ErrorActionPreference = 'Continue'
-    & $tauri build --bundles nsis *> (Join-Path $evidencePath 'tauri-nsis-build.log')
+    & $tauri build --bundles nsis -- --locked *> (Join-Path $evidencePath 'tauri-nsis-build.log')
     $ErrorActionPreference = 'Stop'
-    $steps += @{command='node_modules\.bin\tauri.cmd build --bundles nsis'; exit_code=$LASTEXITCODE}
+    $steps += @{command='node_modules\.bin\tauri.cmd build --bundles nsis -- --locked'; exit_code=$LASTEXITCODE}
     if ($LASTEXITCODE -ne 0) { throw 'Tauri NSIS build failed; see tauri-nsis-build.log' }
     foreach ($file in $sourceFiles) {
         if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $before[$file]) { throw "Source changed during build: $file" }
@@ -167,6 +172,9 @@ try {
         @{path=$item.FullName; bytes=$item.Length; sha256=(Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash; architecture='x86_64'; version=$version}
     }
     if ((git rev-parse HEAD) -ne $sourceCommit) { throw 'Build source commit changed during packaging' }
+    $finalSourceStatus = git status --porcelain --untracked-files=normal
+    if ($LASTEXITCODE) { throw 'Cannot verify final build source status' }
+    if ($finalSourceStatus) { throw 'Build source became dirty during packaging' }
     @{source_commit=$sourceCommit; source_tree_clean=$sourceTreeClean; started=$started.ToString('o'); completed=[DateTimeOffset]::Now.ToString('o'); steps=$steps; artifacts=$artifacts; backend_bundle=$backendBundle; source_hashes=$before} | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $evidencePath 'build-result.json') -Encoding UTF8
     $artifacts | ConvertTo-Json -Depth 4
 } finally {

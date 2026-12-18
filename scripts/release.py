@@ -155,7 +155,9 @@ def check(root: Path) -> str:
 
 def source_inventory(root: Path) -> set[Path]:
     paths = {root / p for p in ("LICENSE", "axx-backend.spec", "scripts/backend_bundle.py", "scripts/build-windows.ps1", "scripts/setup-freellmapi.ps1", "scripts/configure-native-gateway.py", "scripts/anythingmcp-local.py", "src-tauri/tauri.conf.json",
-                                "src-tauri/Cargo.toml", "src-tauri/windows/backend-bundle.nsh", "src-tauri/resources/ai-memory.exe", "requirements-telegram.txt",
+                                "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "src-tauri/build.rs", "src-tauri/windows/backend-bundle.nsh", "src-tauri/resources/ai-memory.exe", "requirements-telegram.txt",
+                                "requirements-computer-use.txt", "requirements-mobile.txt", "requirements-converter.txt", "requirements-axx-connect.txt",
+                                "scripts/install-verified-windows.ps1", "scripts/windows-security-preflight.ps1", "scripts/verify-installed-files.py", "scripts/release.py",
                                 "requirements-speech.txt", "backend/telegram/webapp.html", "backend/telegram/webapp.css", "backend/telegram/webapp.js",
                                 "mobile/www/js/desktop-avatar.js", "mobile/js/avatar-renderer.js",
                                 "requirements-cad.txt", "requirements-coding-agents.txt", "scripts/prepare-monaco.cjs", "package-lock.json")}
@@ -177,6 +179,11 @@ def source_inventory(root: Path) -> set[Path]:
 def validate_receipts(root: Path, build_path: Path, installed_path: Path) -> Path:
     current = check(root)
     build, installed = read_json(build_path), read_json(installed_path)
+    if (build.get("source_tree_clean") is not True
+            or not re.fullmatch(r"[0-9a-f]{40}", str(build.get("source_commit", "")))
+            or installed.get("source_tree_clean") is not True
+            or installed.get("source_commit") != build["source_commit"]):
+        raise ValueError("Build and installed receipts require the same clean source commit")
     artifacts = build["artifacts"]
     installers = [a for a in artifacts if Path(a["path"]).name == f"Axx_{current}_x64-setup.exe"]
     if len(installers) != 1 or not build.get("source_hashes") or not build.get("steps"):
@@ -218,8 +225,35 @@ def validate_receipts(root: Path, build_path: Path, installed_path: Path) -> Pat
             or not installed.get("backend", {}).get("authenticated_by_native_host")
             or installed.get("backend", {}).get("unauthenticated_http_status") != 401):
         raise ValueError("Installer has no matching successful installed runtime receipt")
+    validate_native_delivery(build, installed, installed_path)
     validate_backend_delivery(root, built_root, build, installed, installed_path)
     return Path(item["path"])
+
+
+def validate_native_delivery(build: dict, installed: dict, installed_path: Path) -> None:
+    native = [item for item in build["artifacts"] if Path(item["path"]).name == "Axx.exe"]
+    proof_path = installed_path.with_name("installed-files.json")
+    if len(native) != 1 or not proof_path.is_file():
+        raise ValueError("Native delivery requires one Axx.exe and installed-files.json proof")
+    proof = read_json(proof_path)
+    executable = installed.get("executable")
+    expected_hash = str(installed.get("executable_sha256", "")).lower()
+    if (not re.fullmatch(r"[0-9a-f]{64}", expected_hash)
+            or proof.get("result") != "PASS"
+            or proof.get("version") != installed.get("version")
+            or not executable or not proof.get("installed_directory")
+            or Path(executable).name != "Axx.exe"
+            or Path(proof["installed_directory"]).resolve() != Path(executable).resolve().parent
+            or str(proof.get("installed_exe_sha256", "")).lower() != expected_hash
+            or str(proof.get("release_exe_sha256", "")).lower() != native[0]["sha256"].lower()
+            or digest(Path(executable)) != expected_hash):
+        raise ValueError("Installed native executable does not match its verified runtime proof")
+    release_bytes = Path(native[0]["path"]).read_bytes()
+    actual = Path(executable).read_bytes()
+    old, new = b"BUNDLE_TYPE_VAR_UNK", b"BUNDLE_TYPE_VAR_NSS"
+    if actual != release_bytes and (release_bytes.count(old) != 1
+                                   or actual != release_bytes.replace(old, new, 1)):
+        raise ValueError("Installed native executable differs outside the exact NSIS marker")
 
 
 def validate_backend_delivery(root: Path, built_root: Path, build: dict,
@@ -283,17 +317,24 @@ def verify_asset(asset, path: Path):
         raise ValueError(f"GitHub asset differs from verified local file: {path.name}")
 
 
+def validate_publication_source(root: Path, build: dict) -> None:
+    if run("git", "status", "--porcelain", root=root):
+        raise ValueError("Commit source and release tooling before publishing; working tree must be clean")
+    if run("git", "rev-parse", "HEAD", root=root) != build["source_commit"]:
+        raise ValueError("Publish the exact source commit used for the verified build")
+
+
 def publish(args):
     current = check(ROOT)
     installer = validate_receipts(ROOT, args.build_result.resolve(), args.install_result.resolve())
     validate_companion_receipt(ROOT, args.companion_result.resolve())
     if not args.notes.is_file() or not args.notes.read_text(encoding="utf-8").strip():
         raise ValueError("A nonempty release notes file is required")
+    build = read_json(args.build_result.resolve())
+    validate_publication_source(ROOT, build)
     if args.dry_run:
         print(f"PASS: v{current} build, installed runtime and desktop/mobile compatibility receipts match. No publication performed.")
         return
-    if run("git", "status", "--porcelain"):
-        raise ValueError("Commit source and release tooling before publishing; working tree must be clean")
     if run("git", "branch", "--show-current") != "main":
         raise ValueError("Publish from main")
     if run("git", "remote", "get-url", "origin") not in (f"https://github.com/{REPO}.git", f"git@github.com:{REPO}.git"):

@@ -25,23 +25,44 @@ class ReleaseTests(unittest.TestCase):
         self.current = release.check(self.root)
 
     def receipt(self):
+        additional = ('src-tauri/build.rs', 'requirements-computer-use.txt', 'requirements-mobile.txt',
+                      'requirements-converter.txt', 'requirements-axx-connect.txt',
+                      'scripts/install-verified-windows.ps1', 'scripts/windows-security-preflight.ps1',
+                      'scripts/verify-installed-files.py', 'scripts/release.py')
+        for name in additional:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b'unit test build input')
         for name in ("axx-backend.spec", "scripts/backend_bundle.py", "scripts/build-windows.ps1", "scripts/setup-freellmapi.ps1", "scripts/configure-native-gateway.py", "scripts/anythingmcp-local.py", "src-tauri/windows/backend-bundle.nsh", "src-tauri/resources/ai-memory.exe", "requirements-telegram.txt", "requirements-speech.txt", "backend/telegram/webapp.html", "backend/telegram/webapp.css", "backend/telegram/webapp.js", "mobile/www/js/desktop-avatar.js", "mobile/js/avatar-renderer.js", "requirements-cad.txt", "requirements-coding-agents.txt", "scripts/prepare-monaco.cjs"):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"unit test source fixture")
         installer = self.root / f"Axx_{self.current}_x64-setup.exe"
         installer.write_bytes(b"unit test artifact fixture")
+        native = self.root / 'Axx.exe'
+        native.write_bytes(b'unit test executable BUNDLE_TYPE_VAR_UNK')
+        installed_dir = self.root / 'native-installed'
+        installed_dir.mkdir(exist_ok=True)
+        installed_exe = installed_dir / 'Axx.exe'
+        installed_exe.write_bytes(native.read_bytes().replace(b'BUNDLE_TYPE_VAR_UNK', b'BUNDLE_TYPE_VAR_NSS'))
         build = {"artifacts": [{"path": str(installer), "version": self.current,
-                                 "sha256": release.digest(installer)}],
+                                 "sha256": release.digest(installer)},
+                                {"path": str(native), "version": self.current, "sha256": release.digest(native)}],
+                 "source_commit": '1' * 40, "source_tree_clean": True,
                  "steps": [{"exit_code": 0}],
                  "source_hashes": {str(p): release.digest(p) for p in release.source_inventory(self.root)}}
         installed = {"result": "INSTALLED_RUNTIME_STARTED", "version": self.current,
+                     "source_commit": '1' * 40, "source_tree_clean": True,
+                     "executable": str(installed_exe), "executable_sha256": release.digest(installed_exe),
                      "installer_sha256": release.digest(installer), "installer_exit": 0,
                      "native_window_visible": True,
                      "backend": {"authenticated_by_native_host": True, "unauthenticated_http_status": 401}}
         b, i = self.root / "build.json", self.root / "installed.json"
         release.write_json(b, build)
         release.write_json(i, installed)
+        release.write_json(i.with_name('installed-files.json'), {
+            'result': 'PASS', 'version': self.current, 'installed_directory': str(installed_dir),
+            'installed_exe_sha256': release.digest(installed_exe), 'release_exe_sha256': release.digest(native)})
         return installer, b, i
 
     def test_inventory_matches_build_inputs_for_vendor_assets(self):
@@ -73,9 +94,12 @@ class ReleaseTests(unittest.TestCase):
         (self.root / 'build').mkdir()
         release.write_json(self.root / 'build/backend-build-receipt.json', {'bundle': bundle})
         runtime = release.read_json(i)
+        shutil.copyfile(runtime['executable'], app / 'Axx.exe')
         runtime['executable'] = str(app / 'Axx.exe')
         release.write_json(i, runtime)
         proof = {'result': 'PASS', 'version': self.current, 'installed_directory': str(app),
+                 'installed_exe_sha256': runtime['executable_sha256'],
+                 'release_exe_sha256': release.digest(self.root / 'Axx.exe'),
                  'backend_sha256': release.digest(backend),
                  'backend_bundle': {'layout': 'onedir', 'manifest_sha256': bundle['manifest_sha256'],
                                     'files_verified': len(bundle['files'])}}
@@ -279,6 +303,56 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "installed runtime"):
             release.validate_receipts(self.root, b, i)
 
+    def test_dirty_and_mismatched_source_receipts_are_rejected(self):
+        for field, value, target in [('source_tree_clean', False, 'build'),
+                                     ('source_tree_clean', False, 'installed'),
+                                     ('source_commit', '2' * 40, 'installed'),
+                                     ('source_commit', 'not-a-commit', 'build')]:
+            with self.subTest(field=field, target=target):
+                _, b, i = self.receipt()
+                path = b if target == 'build' else i
+                data = release.read_json(path)
+                data[field] = value
+                release.write_json(path, data)
+                with self.assertRaisesRegex(ValueError, 'same clean source commit'):
+                    release.validate_receipts(self.root, b, i)
+
+    def test_native_runtime_cannot_substitute_another_executable(self):
+        for kind in ('runtime_hash', 'proof_hash', 'release_hash', 'changed_bytes', 'coherent_substitution'):
+            with self.subTest(kind=kind):
+                _, b, i = self.receipt()
+                runtime = release.read_json(i)
+                proof_path = i.with_name('installed-files.json')
+                proof = release.read_json(proof_path)
+                if kind == 'runtime_hash':
+                    runtime['executable_sha256'] = '0' * 64
+                elif kind == 'proof_hash':
+                    proof['installed_exe_sha256'] = '0' * 64
+                elif kind == 'release_hash':
+                    proof['release_exe_sha256'] = '0' * 64
+                else:
+                    exe = Path(runtime['executable'])
+                    exe.write_bytes(b'different executable')
+                    if kind == 'coherent_substitution':
+                        runtime['executable_sha256'] = proof['installed_exe_sha256'] = release.digest(exe)
+                release.write_json(i, runtime)
+                release.write_json(proof_path, proof)
+                with self.assertRaisesRegex(ValueError, 'native executable'):
+                    release.validate_receipts(self.root, b, i)
+
+    def test_receipt_freezes_rust_lock_and_build_entrypoint(self):
+        _, b, i = self.receipt()
+        for name in ('src-tauri/Cargo.lock', 'src-tauri/build.rs'):
+            with self.subTest(name=name):
+                path = self.root / name
+                original = path.read_bytes()
+                try:
+                    path.write_bytes(original + b'\n# changed build input')
+                    with self.assertRaisesRegex(ValueError, 'Source changed'):
+                        release.validate_receipts(self.root, b, i)
+                finally:
+                    path.write_bytes(original)
+
     def test_remote_digest_must_match(self):
         path = self.root / "asset.exe"
         path.write_bytes(b"fixture")
@@ -288,6 +362,17 @@ class ReleaseTests(unittest.TestCase):
         asset["digest"] = "sha256:" + "0" * 64
         with self.assertRaisesRegex(ValueError, "GitHub asset differs"):
             release.verify_asset(asset, path)
+
+    def test_publication_and_dry_run_require_the_built_revision(self):
+        build = {'source_commit': '1' * 40}
+        with patch.object(release, 'run', side_effect=[' M source.py']):
+            with self.assertRaisesRegex(ValueError, 'working tree must be clean'):
+                release.validate_publication_source(self.root, build)
+        with patch.object(release, 'run', side_effect=['', '2' * 40]):
+            with self.assertRaisesRegex(ValueError, 'exact source commit'):
+                release.validate_publication_source(self.root, build)
+        with patch.object(release, 'run', side_effect=['', '1' * 40]):
+            release.validate_publication_source(self.root, build)
 
     def test_invalid_version_rejected_without_writes(self):
         original = (self.root / "package.json").read_bytes()
