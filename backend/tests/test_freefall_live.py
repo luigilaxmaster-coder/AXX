@@ -1549,5 +1549,16 @@ class LiveHttpWsTests(unittest.TestCase):
                 self._stop()
 
 
+class LiveSocketOriginTests(unittest.TestCase):
+    def test_only_tauri_host_origin_or_native_ticket_client_is_accepted(self):
+        from backend.live import http_api
+        for accepted in (None, '', 'http://tauri.localhost', 'https://tauri.localhost',
+                         'tauri://localhost', 'HTTP://TAURI.LOCALHOST'):
+            self.assertTrue(http_api.allowed_socket_origin(accepted), accepted)
+        for rejected in ('https://evil.example', 'http://localhost:3000', 'http://127.0.0.1:1420',
+                         'null', 'file://', 'https://tauri.localhost.evil.example'):
+            self.assertFalse(http_api.allowed_socket_origin(rejected), rejected)
+
+
 if __name__ == '__main__':
     unittest.main()

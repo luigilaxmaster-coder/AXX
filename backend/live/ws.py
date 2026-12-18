@@ -102,7 +102,8 @@ def serve_websocket(handler: Any, live: Any, session_id: str) -> None:
     if headers.get('upgrade', '').lower() != 'websocket' or not headers.get('sec-websocket-key'):
         handler._send_json(400, {'error': {'code': 'WS_HANDSHAKE', 'message': 'Se requiere upgrade WebSocket.'}})
         return
-    if headers.get('origin'):
+    origin = headers.get('origin')
+    if origin and origin.strip().lower() not in ('http://tauri.localhost', 'https://tauri.localhost', 'tauri://localhost'):
         handler._send_json(403, {'error': {'code': 'FORBIDDEN', 'message': 'WebSocket local sin Origin.'}})
         return
     accept = _accept_value(headers['sec-websocket-key'])

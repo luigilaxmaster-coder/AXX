@@ -37,13 +37,25 @@ def _query(handler: Any, allowed: set[str] | None = None) -> dict[str, str]:
     return {key: values[0] for key, values in query.items()}
 
 
+# WebView2 inside the installed Tauri host is the only browser origin allowed
+# to open the loopback LIVE socket; it still needs a fresh one-time ticket
+# issued by the authenticated native bridge. Arbitrary web origins stay banned.
+TAURI_SOCKET_ORIGINS = frozenset({'http://tauri.localhost', 'https://tauri.localhost', 'tauri://localhost'})
+
+
+def allowed_socket_origin(origin: str | None) -> bool:
+    if not origin:
+        return True
+    return origin.strip().lower() in TAURI_SOCKET_ORIGINS
+
+
 def socket(handler: Any) -> None:
     """Validate the one-time ticket and upgrade to a loopback WebSocket."""
     expected_hosts = {f'127.0.0.1:{handler.server.server_port}', f'localhost:{handler.server.server_port}'}
     if handler.headers.get('Host') not in expected_hosts:
         handler._send_json(403, {'error': {'code': 'FORBIDDEN', 'message': 'Invalid loopback host'}})
         return
-    if handler.headers.get('Origin'):
+    if not allowed_socket_origin(handler.headers.get('Origin')):
         handler._send_json(403, {'error': {'code': 'FORBIDDEN', 'message': 'Use the native host bridge'}})
         return
     if handler.headers.get('Upgrade', '').lower() != 'websocket':

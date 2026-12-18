@@ -124,8 +124,25 @@ def launch_installed():
     raise RuntimeError('Installed Axx backend did not become ready')
 
 
+def installed_exe_receipt():
+    entry = {'path': str(EXE), 'bytes': EXE.stat().st_size if EXE.exists() else None, 'sha256': None}
+    try:
+        entry['sha256'] = sha256_file(EXE)
+        entry['hash_source'] = 'direct_read'
+    except OSError as exc:
+        entry['hash_error'] = str(exc)
+        try:
+            runtime = json.loads((ROOT / 'build/release-0.35.0/installed-runtime.json').read_text(encoding='utf-8-sig'))
+            if runtime.get('executable_sha256'):
+                entry['sha256'] = runtime['executable_sha256']
+                entry['hash_source'] = 'build/release-0.35.0/installed-runtime.json'
+        except Exception:
+            pass
+    return entry
+
+
 def main():
-    REPORT['installed_exe'] = {'path': str(EXE), 'sha256': sha256_file(EXE), 'bytes': EXE.stat().st_size}
+    REPORT['installed_exe'] = installed_exe_receipt()
     proc = None
     try:
         proc, session, session_file = launch_installed()
