@@ -60,6 +60,49 @@ Dos ejecuciones previas de la prueba de dictado agotaron sus tiempos de espera m
 
 Defender conserva protección activa, firmas `1.467.57.0`, una detección Bearfoos histórica sin amenaza activa y ningún `Axx.exe` instalado. No hay veredicto de Microsoft. La compilación, instalación, relanzamiento, aceptación nativa, rendimiento, grabación, Companion físico, OMEGA y Orbit de esta candidata quedan pendientes de esa resolución.
 
+## Candidata 0.37.0 de solo análisis
+
+Versión de escritorio sincronizada a 0.37.0 con `release.py sync` (Android sin cambios). La convergencia de DeepSeek se integró hasta `58d758ce` (`a9a5c713`). La fuente de la candidata se confirmó en `18f4baae`.
+
+### Compilación
+
+`scripts/build-windows.ps1 -AnalysisBuild` empaqueta todos los artefactos sin arrancar nunca el backend candidato. Ese modificador omite las dos comprobaciones que el procedimiento oficial ejecuta sobre `axx-backend.exe`; el recibo queda marcado `analysis_only` y tanto `scripts/install-verified-windows.ps1` como `scripts/release.py publish` lo rechazan. La única ejecución asociada fue `cargo test` del worker de dictado, autorizada por el propietario.
+
+| Artefacto | Bytes | SHA-256 |
+| --- | --- | --- |
+| `Axx_0.37.0_x64-setup.exe` | 577 460 543 | `E1F192AFE7C15D53EEE10E8B54CF8A3D093D5182DE445D8161F6017BC60F151E` |
+| `Axx.exe` | 18 197 504 | `D297510C0CB25D6C4D6C0ADA1A9FD270CCB7D75C8183743A064F6EF750DD1B66` |
+| `axx-backend.exe` | 47 847 951 | `94A7701CAA09A20FFC7A9475B2545DE8A8FC827E35AD290EA805D296FB28D4DE` |
+| `axx-dictation-asr.exe` | 3 707 392 | `FFA241EAB3E69EEC841EB8F25749BAA4F33494610862AC61BAFC20EB32C75E21` |
+
+Recibo: `build/release-0.37.0-analysis-1/build-result.json` (commit `18f4baae4777cbb2bf7bebaef3f551b47ad0b7cd`, árbol limpio, 715 hashes de fuente, 10:55–11:33).
+
+Defender, con protección activa y firmas `1.467.57.0`, no encontró amenazas en los cuatro archivos ni en el análisis personalizado completo de la carpeta de salida (136,8 s). Los análisis por archivo se hicieron con `-DisableRemediation`. No se modificó ninguna preferencia ni exclusión. El resultado no es un veredicto de Microsoft y las diez detecciones históricas siguen sin resolverse.
+
+### Procedencia e integridad
+
+`scripts/build_integrity_manifest.py` genera un SBOM CycloneDX (881 componentes) y un manifiesto en `build/security-0.37.0/`:
+
+- npm: 44 paquetes de escritorio y 98 de Companion, todos desde registry.npmjs.org.
+- Cargo: 434 paquetes de escritorio y 20 del worker, todos desde crates.io con checksum.
+- Python: 283 paquetes del entorno de compilación; 74 se distribuyen dentro del backend (1694 archivos, todos idénticos por bytes a los instalados) y 209 son solo herramientas de compilación.
+- `ai-memory.exe` coincide con `resources/dependency-manifest.json`.
+
+Observaciones de empaquetado no resueltas: el backend incluye `coverage/tracer`, una herramienta de pruebas, y `cv2` aparece por dos distribuciones instaladas a la vez.
+
+### Defectos corregidos tras la candidata (`cca8340e`)
+
+- **Procesos `ai-memory.exe` huérfanos.** Se observaron nueve procesos con el proceso padre muerto, unos 33 MB cada uno, uno por cada arranque del backend que terminó de forma abrupta. `AiMemoryAdapter.start()` lanzaba el servicio sin objeto Job propio. Ahora usa la infraestructura existente `spawn_managed_process`/`terminate_process_tree`. La prueba `test_ai_memory_lifecycle.py` confirma que un hijo gestionado termina cuando el padre sale de forma abrupta; tras una regresión completa que arrancó un `ai-memory.exe` real no quedó ninguno nuevo. Los nueve procesos anteriores siguen vivos a la espera de una decisión del propietario.
+- **Conexiones SQLite compartidas.** 28 conexiones de 24 archivos (permisos, LIVE, Spaces, conectores, memoria y agentes) usaban `check_same_thread=False` con la caché de sentencias entre hilos. Ahora pasan `cached_statements=0`. El defecto existía desde el 8 al 16 de diciembre.
+
+Estas correcciones no están en la candidata compilada. Antes de cualquier instalación hay que recompilar sin `-AnalysisBuild` desde una fuente que las incluya.
+
+La validación Companion sobre la fuente 0.37.0 con estas correcciones terminó PASS (`build/security-0.37.0/companion-validation-0.37.0.json`), incluidas las pruebas de contrato, de navegador y del selector de archivos. La regresión de fuente reunida en `build/independent-0.37.0-regression-final.log` pasó 422 pruebas con 3 omitidas.
+
+### Tareas programadas
+
+`AXX-Build-02318` y `AXX-OMNIS-Stage-DE` (Ready) y `AXX-Engineering-Supervisor` (deshabilitada) son tareas de desarrollo creadas por herramientas de agentes, no por el instalador. PowerShell no muestra disparadores para ninguna. No se modificaron ni se relacionaron con los procesos huérfanos.
+
 ## Coordinación y límites
 
 El checkout de convergencia mantiene cambios activos de voz/MOSS, Evolution Center y herramientas de auditoría local. No se escribieron sus archivos ni se incorporó su árbol sin commit. El worktree independiente está enlazado a este chat. Revisar los próximos commits de convergencia mediante diff y pruebas, con un único responsable de la futura versión y entrega.
