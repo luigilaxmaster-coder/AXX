@@ -332,4 +332,106 @@ worker.main()
                 while self.service._preparing and time.monotonic()<deadline: time.sleep(.01)
 
 
+class MossResourceLifecycleTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.service = MossSpeechService(Path(self.temp.name))
+        self.addCleanup(self.service.close)
+        self.service._idle_timeout = 0  # tests drive timers explicitly
+        self.voice_patch = patch.object(self.service, '_voice_paths', return_value={'moss:axx-alba': (Path('sample.wav'), 'Axx Alba')})
+        self.voice_patch.start(); self.addCleanup(self.voice_patch.stop)
+
+    @staticmethod
+    def fake_worker():
+        return (SimpleNamespace(stdin=io.BytesIO(), poll=lambda: None, pid=4321), None, queue.Queue())
+
+    def test_listing_voices_and_status_never_spawns_worker(self):
+        with patch.object(self.service, '_ensure_worker', side_effect=AssertionError('must stay lazy')):
+            self.assertEqual(self.service.voices()[0]['name'], 'moss:axx-alba')
+            status = self.service.status()
+        self.assertFalse(status['worker_active'])
+        self.assertIsNone(status['worker_pid'])
+        self.assertTrue(status['light_alternative']['engine'] == 'piper-onnx')
+
+    def test_idle_worker_is_released_when_inactive_and_kept_when_recent(self):
+        worker = self.fake_worker()
+        self.service._worker, self.service._ready = worker, True
+        self.service._last_activity = time.monotonic() - 121
+        with patch.object(self.service, '_idle_timeout', 120), \
+                patch('backend.speech.moss_tts.terminate_process_tree') as terminate:
+            self.assertTrue(self.service.release_idle())
+            terminate.assert_called_once_with(worker[0], None)
+        self.assertIsNone(self.service._worker)
+        self.assertFalse(self.service._ready)
+
+        recent = self.fake_worker()
+        self.service._worker, self.service._ready = recent, True
+        self.service._last_activity = time.monotonic()
+        with patch.object(self.service, '_idle_timeout', 120), \
+                patch('backend.speech.moss_tts.terminate_process_tree') as terminate:
+            self.assertFalse(self.service.release_idle())
+            terminate.assert_not_called()
+        self.assertIs(self.service._worker, recent)
+
+    def test_idle_timer_releases_worker_after_timeout(self):
+        worker = self.fake_worker()
+        self.service._worker, self.service._ready = worker, True
+        self.service._idle_timeout = 0.05
+        self.service._last_activity = time.monotonic() - 1
+        with patch('backend.speech.moss_tts.terminate_process_tree') as terminate:
+            self.service._arm_idle_timer()
+            deadline = time.monotonic() + 2
+            while self.service._worker is not None and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertIsNone(self.service._worker)
+            terminate.assert_called_once_with(worker[0], None)
+
+    def test_cancel_during_model_load_stops_worker_promptly(self):
+        worker = self.fake_worker()
+        self.service._worker, self.service._starting = worker, True
+        with patch('backend.speech.moss_tts.terminate_process_tree') as terminate:
+            self.assertEqual(self.service.cancel_active(), 1)
+            terminate.assert_called_once_with(worker[0], None)
+        self.assertTrue(self.service._cancelled.is_set())
+        self.assertIsNone(self.service._worker)
+
+    def test_uncooperative_cancel_escalates_and_releases_worker(self):
+        worker = self.fake_worker()
+        self.service._worker, self.service._ready = worker, True
+        self.service._busy.acquire()
+        self.assertTrue(self.service._busy.locked())
+        result = {}
+        entered = threading.Event()
+
+        def consume():
+            try:
+                for _ in self.service._request({'id': 'cancel-1', 'voice': 'moss:axx-alba', 'text': 'Hola.'}):
+                    pass
+            except SpeechError as error:
+                result['code'] = error.code
+            finally:
+                entered.set()
+
+        with patch.object(self.service, '_ensure_worker', return_value=worker), \
+                patch.object(self.service, '_send', return_value=None) as send, \
+                patch.object(self.service, '_stop_worker') as stop:
+            thread = threading.Thread(target=consume)
+            thread.start()
+            deadline = time.monotonic() + 2
+            while self.service._request_id is None and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertEqual(self.service._request_id, 'cancel-1')
+            time.sleep(0.05)
+            self.assertEqual(self.service.cancel_active(), 1)
+            self.assertTrue(entered.wait(3))
+            thread.join(2)
+            self.assertFalse(thread.is_alive())
+            self.assertEqual(result.get('code'), 'CANCELLED')
+            self.assertGreaterEqual(send.call_count, 2)  # request + cancel
+            stop.assert_called()
+        self.service._busy.release()
+        self.service._worker = None
+
+
 if __name__ == '__main__': unittest.main()

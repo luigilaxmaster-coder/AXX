@@ -272,6 +272,8 @@ const {chromium}=createRequire(path.join(process.env.USERPROFILE,'.cache/codex-r
     await page.evaluate(async()=>{failVoiceList=true;await Axx.nativeVoice.refreshVoices(true).catch(()=>{});});
     assert.match(await page.locator('#chat-voice-status').textContent(),/No se pudo consultar/);
     await page.evaluate(async()=>{failVoiceList=false;failVoicePrepare=true;fixtureVoices=[{name:'moss:axx-sam',label:'Xxx default',engine:'moss-onnx'}];await Axx.nativeVoice.refreshVoices(true);});
+    assert.equal(await page.locator('#chat-voice-status').getAttribute('data-phase'),'ready','Listing voices must stay lazy and not preload MOSS');
+    await page.evaluate(()=>Axx.nativeVoice.prepareVoice('moss:axx-sam'));
     await page.waitForFunction(()=>document.getElementById('chat-voice-status').textContent.includes('No se pudo preparar'));
     await page.evaluate(async()=>{
       failVoicePrepare=false;fixtureVoices=[];localStorage.setItem('axx.voice.uri','');await Axx.nativeVoice.refreshVoices(true);

@@ -150,7 +150,20 @@
             }
             Axx.stability20?.updateVoiceCards?.();
             Axx.voiceAudio?.refreshPanel?.();
-            state.prepareVoice(effectiveURI);
+            // Listing voices must stay lightweight: never preload the heavy MOSS
+            // ONNX model just because it is the saved choice. The worker starts on
+            // first playback/probe (or when LIVE explicitly prepares the voice).
+            const readyVoice = state.voices.find(item => item.name === effectiveURI);
+            if (readyVoice) {
+                const label = readyVoice.engine === 'piper-onnx'
+                    ? (readyVoice.label || readyVoice.name).split(' · ').slice(0, 3).join(' · ')
+                    : (readyVoice.label || readyVoice.name).split(' · ')[0];
+                showVoiceStatus(label + ' · Lista para hablar. Pulsa Probar voz para escucharla.', 'ready');
+            } else if (effectiveURI) {
+                showVoiceStatus('La voz seleccionada no está disponible. Revisa su instalación en Voces de Axx y pulsa Actualizar voces.', 'error');
+            } else {
+                showVoiceStatus('Voz rápida de Windows seleccionada. Pulsa Probar voz para escucharla.');
+            }
             return state.voices;
         }).catch(error => {
             state.voicePromise = null;

@@ -27,7 +27,7 @@ JS_AUDIT = r"""
     const e=n.parentElement, s=getComputedStyle(e);
     if(!n.textContent.trim()||!e.getClientRects().length||e.closest('[hidden],button:disabled,input:disabled,option,svg,style,script')||parseFloat(s.fontSize)<8||s.visibility!=='visible') continue;
     const chain=[]; for(let a=e;a;a=a.parentElement) chain.unshift(a);
-    let bg=[255,255,255], opacity=1, gradient=false;
+    let bg=(theme==='dark'?[8,11,17]:[255,255,255]), opacity=1, gradient=false;
     for(const a of chain){const st=getComputedStyle(a); bg=blend(rgb(st.backgroundColor),bg); opacity*=Number(st.opacity); if(st.backgroundImage!=='none') gradient=true;}
     if(opacity===0) continue;
     if(gradient){ gradients.push((e.className||e.id||e.tagName).toString().slice(0,60)); continue; }
@@ -41,8 +41,10 @@ JS_AUDIT = r"""
   const missingNames=[]; const interactive=root.querySelectorAll('button,a,[role="button"],input,select,textarea,[tabindex]');
   for(const el of interactive){
     if(!el.getClientRects().length||el.closest('[hidden]')) continue;
+    const cs=getComputedStyle(el); if(cs.visibility==='hidden'||cs.display==='none'||Number(cs.opacity)===0) continue;
+    if(el.type==='hidden') continue;
     const labels=el.labels?[...el.labels].map(l=>(l.innerText||l.textContent||'').trim()).filter(Boolean):[];
-    const name=(el.getAttribute('aria-label')||el.getAttribute('aria-labelledby')||el.getAttribute('title')||el.getAttribute('placeholder')||(labels.length?labels.join(' '):'')||el.innerText||'').trim();
+    const name=(el.getAttribute('aria-label')||el.getAttribute('aria-labelledby')||el.getAttribute('title')||el.getAttribute('placeholder')||(labels.length?labels.join(' '):'')||el.innerText||el.textContent||'').trim();
     if(!name) missingNames.push((el.id?'#'+el.id:el.tagName.toLowerCase())+'.'+(el.className||'').toString().slice(0,40));
   }
   const images=[...root.querySelectorAll('img')].map(i=>({src:(i.getAttribute('src')||'').slice(0,80),alt:i.getAttribute('alt')||''}));

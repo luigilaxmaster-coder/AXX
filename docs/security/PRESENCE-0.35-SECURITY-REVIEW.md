@@ -168,3 +168,10 @@ Durante la construcci?n y aceptaci?n de la candidata 0.36.0 se registraron nueva
 - **Evidencia**: eventos y estado de Defender se preservan en el paquete `docs/evidencia` de la entrega 0.36.0 (secci?n de seguridad) sin secretos ni datos personales.
 
 - **08:23:41–08:25:28 (build 0.36.0-7):** eventos 1116/1117 del mismo ThreatID `2147731250` sobre `C:\Users\luigi\AppData\Local\Programs\Axx\Axx.exe` marker-patched (`75CC11AF…`) y luego sobre copias del release (`6471C111…`) en `Programs\Axx` y en staging de build; el proceso que reportó las copias fue `powershell.exe`/`python.exe` y `esrv_svc.exe` para el instalado. El instalado quedó inutilizable (lectura/ejecución bloqueadas). No se intentó desactivar Defender ni crear exclusiones; se detuvieron los intentos de copia. El release `6471C111…` había escaneado limpio con `MpCmdRun` (RC=0) a las 08:21 antes de las copias y tras el bloqueo el archivo en `src-tauri\target\release` tampoco es legible. La entrega queda condicionada a firma Authenticode, veredicto de Microsoft y/o allowlist administrada por el propietario.
+
+
+### Auditoría Bearfoos read-only 0.36.0 (post build 7)
+
+- Ejecutado `scripts/security_bearfoos_audit.py` (sin modificar Defender ni exclusiones): `build/security-0.36.0/BEARFOOS_AUDIT.json`.
+- Build 7 `f16edb28`: instalador, `axx-backend.exe` y worker ASR coinciden con el recibo; `Axx.exe` release ausente/bloqueado; `backend_bundle.py verify` exit 0; los binarios inspeccionados son `NotSigned`; no hay certificados de firma de código ni `signtool` disponible; Defender activo con firma observada `1.467.57.0`; sin entradas Axx en `Run` ni servicios; tareas históricas de desarrollo presentes; exclusiones no visibles sin administrador (no se añadieron).
+- Borrador para Microsoft: `docs/security/MICROSOFT-SUBMISSION-0.36.0.md` (no enviado; requiere cuenta/portal del propietario).
