@@ -34,6 +34,27 @@ Las pruebas inertes usan datos temporales y proveedores sustituidos. Las pruebas
 
 La matriz canónica conserva sus 89 filas y referencias históricas. Se reabrieron los requisitos afectados por los contraejemplos y la indisponibilidad del producto instalado. Los recibos de builds anteriores pertenecen a sus hashes originales y no aceptan esta candidata.
 
+## Continuación: integración de la convergencia y cierres
+
+Trabajo recuperado del punto de interrupción y guardado en commits revisables (`f8b650ad`, `385740c9`). La convergencia de DeepSeek se integró hasta `bef4f0a0` mediante fusión (`40b0cc5e`); el único conflicto fue la matriz, resuelta conservando los estados reabiertos y añadiendo la evidencia nueva de fuente.
+
+- **Live.** Un control WebSocket intercalado en un mensaje fragmentado descartaba los fragmentos y cerraba el socket con 1002; el estado de framing ahora persiste entre llamadas. Un trabajo ASR que esperaba en el executor único se descarta antes de llamar al motor cuando su request ya no es el vigente. El ASR se precalienta al iniciar audio y ambos workers se mantienen activos mientras una sesión escucha, evitando el arranque en frío de la primera frase que introducía la liberación por inactividad.
+- **Permisos.** Regresiones independientes nuevas: cambiar el perfil activo invalida la concesión emitida para el perfil anterior en `evaluate`, `admit`, `allows` y `authorize_command`; la detención global seguida de reanudación deja el perfil `ACTIVE` sin re-conceder la conversación anterior.
+- **MOSS y ASR.** Se conservan las correcciones de carreras de MOSS y se añaden pruebas de carreras para la liberación por inactividad de ASR de la convergencia: cancelación durante el arranque, admisión recién llegada y cierre con temporizador armado.
+- **DOMPurify.** GHSA-hrxw-jjj6-2g2j (CVE-2026-144292) afecta a `< 3.5.0` y se corrige en `3.5.0`. El override y el lockfile estaban bien, pero Monaco 0.57.0 importa su propia copia 3.4.15 y el editor generado seguía con ella; `scripts/prepare-monaco.cjs` ahora resuelve ese módulo a la versión fijada y elimina salidas de builds anteriores. Monaco no usa `SAFE_FOR_TEMPLATES` ni `IN_PLACE`, por lo que el aviso no es aplicable a esa superficie; la copia obsoleta queda retirada igualmente.
+
+| Evidencia | Resultado | Ruta local |
+| --- | --- | --- |
+| Batería integrada de fuente | 185 pruebas OK | `build/integrated-tests-01.log` |
+| Framing y Live | 57 pruebas OK | `build/independent-framing.log` |
+| Autoridad independiente | 13 pruebas OK | `backend/tests/test_presence_independent_authority.py` |
+| ASR/MOSS/Live tras precalentamiento | 118 pruebas OK | `build/independent-asr-warm.log` |
+| Descarte de ASR obsoleto | 104 pruebas OK | `build/independent-asr-stale.log` |
+| DOMPurify y editor generado | 2 pruebas OK; Code Studio/LSP 11 OK | `scripts/test_sanitizer.py`, `build/independent-code-studio.log` |
+| Entrega y preflight | 29 + 6 + 3 pruebas OK; `release.py check` PASS | `scripts/test_release.py`, `test_windows_security_preflight.py`, `test_security_bearfoos_audit.py` |
+
+Defender conserva protección activa, firmas `1.467.57.0`, una detección Bearfoos histórica sin amenaza activa y ningún `Axx.exe` instalado. No hay veredicto de Microsoft. La compilación, instalación, relanzamiento, aceptación nativa, rendimiento, grabación, Companion físico, OMEGA y Orbit de esta candidata quedan pendientes de esa resolución.
+
 ## Coordinación y límites
 
 El checkout de convergencia mantiene cambios activos de voz/MOSS, Evolution Center y herramientas de auditoría local. No se escribieron sus archivos ni se incorporó su árbol sin commit. El worktree independiente está enlazado a este chat. Revisar los próximos commits de convergencia mediante diff y pruebas, con un único responsable de la futura versión y entrega.
