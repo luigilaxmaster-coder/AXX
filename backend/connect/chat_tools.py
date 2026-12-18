@@ -446,6 +446,7 @@ def _vault_profiles_summary(config: dict | None) -> dict[str, Any]:
     out = {}
     if not isinstance(config, dict):
         config = {}
+    loaded = False
     try:
         from backend.inference.vault import CredentialVault
         cfg_path = Path(os.environ.get('LOCALAPPDATA', '')) / 'Axx' / 'providers.json'
@@ -457,7 +458,11 @@ def _vault_profiles_summary(config: dict | None) -> dict[str, Any]:
                 if nm:
                     st = vault.status(pr)
                     out[nm] = {'model': pr.get('model'), 'state': st.get('state'), 'enabled': pr.get('enabled', True)}
+            loaded = True
     except Exception:
+        out = {}
+        loaded = False
+    if not loaded:
         providers = config.get('providers', [])
         if isinstance(providers, (list, tuple)):
             for pr in providers:
@@ -714,7 +719,11 @@ def catalog(commands, config, envelope, *, include_omnis: bool = False):
         return None, {}
     if include_omnis and sel_mode not in ('manual', 'automatic_free', 'auto'):
         return None, {}
-    providers = [p for p in config.get('providers', []) if p.get('enabled') is True and not p.get('candidate_only')]
+    if not isinstance(config, dict):
+        config = {}
+    raw_providers = config.get('providers', [])
+    providers = [p for p in (raw_providers if isinstance(raw_providers, (list, tuple)) else [])
+                 if isinstance(p, dict) and p.get('enabled') is True and not p.get('candidate_only')]
     if sel_mode == 'manual':
         selected = [p for p in providers
                     if (p.get('model') == envelope.get('model')
