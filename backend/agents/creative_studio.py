@@ -426,7 +426,7 @@ class ArtifactStore:
         self.db_path = str(db_path) if db_path is not None else str(self.root_dir / 'creative_artifacts.sqlite3')
         self.registry = registry
         self._lock = threading.RLock()
-        self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False)
+        self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False, cached_statements=0)
         self._db.row_factory = sqlite3.Row
         with self._db:
             self._db.execute('''

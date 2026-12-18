@@ -192,7 +192,7 @@ class NexusCognitiveRuntime:
         self._idle = threading.Condition(self._lock)
         self._closing = False
         self._revocation_events: dict[str, threading.Event] = {}
-        self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False)
+        self._db = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False, cached_statements=0)
         self._db.row_factory = sqlite3.Row
         if self.db_path != ':memory:':
             try:

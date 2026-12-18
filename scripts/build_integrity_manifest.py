@@ -97,10 +97,52 @@ def git(*args: str) -> str:
     return subprocess.run(['git', *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
 
 
+def profile_bundled_python(components: list[dict], bundle_path: Path | None) -> dict | None:
+    """Separate Python packages shipped inside the backend from build-only tools.
+
+    A package is distributed only when files of its installed distribution exist
+    in the packaged onedir bundle with the same relative path; identical SHA-256
+    is recorded separately.
+    """
+    if bundle_path is None or not bundle_path.exists():
+        return None
+    bundle = json.loads(bundle_path.read_text(encoding='utf-8-sig'))
+    entries = {entry['path'].removeprefix('_internal/').replace('\\', '/'): entry for entry in bundle['files']}
+    distributed, identical, different = [], 0, 0
+    python_scoped = [c for c in components if c['scope'] == 'python-build-environment']
+    for component in python_scoped:
+        try:
+            files = [str(item) for item in metadata.files(component['name']) or []]
+        except Exception:
+            files = []
+        matched = same = 0
+        for relative in files:
+            entry = entries.get(relative.replace('\\', '/'))
+            if entry is None:
+                continue
+            matched += 1
+            source = Path(metadata.distribution(component['name']).locate_file(relative))
+            if source.is_file() and sha256(source).lower() == str(entry['sha256']).lower():
+                same += 1
+        role = 'distributed' if matched else 'build-only'
+        component['properties'] += [{'name': 'axx:role', 'value': role},
+                                   {'name': 'axx:bundled_files', 'value': str(matched)},
+                                   {'name': 'axx:bundled_files_identical_to_installed', 'value': str(same)}]
+        if matched:
+            distributed.append(component['name'])
+            identical += same
+            different += matched - same
+    return {'distributed_packages': len(distributed), 'build_only_packages': len(python_scoped) - len(distributed),
+            'bundled_files_matched': identical + different, 'identical_to_installed': identical,
+            'different_from_installed': different, 'distributed_names': sorted(distributed),
+            'bundle_manifest_sha256': bundle.get('manifest_sha256'), 'bundle_files': len(bundle['files'])}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--build-result', type=Path)
+    parser.add_argument('--backend-bundle', type=Path, help='Packaged backend inventory used to separate distributed from build-only Python packages')
     args = parser.parse_args()
     output: Path = args.output if args.output.is_absolute() else ROOT / args.output
     output.mkdir(parents=True, exist_ok=True)
@@ -112,6 +154,10 @@ def main() -> int:
     installed, pins = python_components()
     dependency = json.loads((ROOT / 'resources/dependency-manifest.json').read_text(encoding='utf-8'))
     commit, status = git('rev-parse', 'HEAD'), git('status', '--porcelain')
+    bundle_path = args.backend_bundle
+    if bundle_path is not None and not bundle_path.is_absolute():
+        bundle_path = ROOT / bundle_path
+    python_profile = profile_bundled_python(installed, bundle_path)
 
     tracked = ['package-lock.json', 'mobile/package-lock.json', 'src-tauri/Cargo.lock', 'workers/dictation-asr/Cargo.lock',
                'resources/dependency-manifest.json'] + sorted(p.name for p in ROOT.glob('requirements*.txt'))
@@ -142,6 +188,7 @@ def main() -> int:
                    'cargo_worker': len(cargo_worker), 'python_installed': len(installed), 'python_requirement_pins': len(pins)},
         'registry_origins': _origins(sbom['components']),
         'python_pins': pins,
+        'python_distribution_profile': python_profile,
         'ai_memory_dependency': dependency,
         'lockfiles_sha256': source_files,
         'sbom': {'path': str(sbom_path), 'sha256': sha256(sbom_path)},
@@ -149,8 +196,9 @@ def main() -> int:
                           'started': build_receipt.get('started'), 'completed': build_receipt.get('completed'),
                           'artifacts': build_receipt.get('artifacts')}
                          if build_receipt else None),
-        'limits': ['Python components come from the shared build environment metadata and carry no file hashes.',
-                   'A registry origin or lockfile checksum is provenance evidence, not a malware or vulnerability verdict.'],
+        'limits': ['Python components come from the shared build environment metadata.',
+                   'A registry origin, a lockfile checksum or a byte comparison with the installed package is provenance evidence, not a malware or vulnerability verdict.',
+                   'Build-only Python packages are absent from the packaged backend but can still affect the generated binary.'],
     }
     manifest_path = output / 'INTEGRITY.json'
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + '\n', encoding='utf-8')

@@ -29,10 +29,10 @@ class NexusSkillStore:
     def _connect(self) -> sqlite3.Connection:
         if str(self.db_path) == ':memory:':
             if self._conn is None:
-                self._conn = sqlite3.connect(':memory:', check_same_thread=False)
+                self._conn = sqlite3.connect(':memory:', check_same_thread=False, cached_statements=0)
                 self._conn.row_factory = sqlite3.Row
             return self._conn
-        conn = sqlite3.connect(self.db_path, check_same_thread=False)
+        conn = sqlite3.connect(self.db_path, check_same_thread=False, cached_statements=0)
         conn.row_factory = sqlite3.Row
         conn.execute('PRAGMA busy_timeout=5000')
         return conn
