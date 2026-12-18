@@ -91,7 +91,7 @@
 #freefall-auth-center .ffl-auth-hint{font-size:11px;line-height:1.45;color:var(--muted,#95a2b5);margin:6px 0 8px}
 #freefall-auth-center #ffl-auth-profiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(226px,1fr));gap:8px;max-height:268px;overflow:auto;padding:2px 3px 2px 0;color:var(--text,#e5eaf3)}
 #freefall-auth-center .ffl-auth-profile{padding:9px 10px;border:1px solid var(--line,#2a3342);border-radius:12px;background:var(--surface,#10161f);display:flex;flex-direction:column;gap:5px;min-width:0}
-#freefall-auth-center .ffl-auth-profile.is-personal{border-color:var(--accent,#8ea2ff)66}
+#freefall-auth-center .ffl-auth-profile.is-personal{border-color:color-mix(in srgb,var(--accent,#8ea2ff) 45%,var(--line))}
 #freefall-auth-center .ffl-auth-profile.is-active{border-color:var(--mint,#86cfbf);box-shadow:0 0 0 1px #86cfbf33 inset;background:linear-gradient(180deg,var(--surface,#10161f),color-mix(in srgb,var(--surface,#10161f) 88%,var(--mint,#86cfbf) 12%))}
 #freefall-auth-center .ffl-auth-profile-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 #freefall-auth-center .ffl-auth-profile-title strong{font-size:12.5px;line-height:1.25}
@@ -119,4 +119,47 @@
   #freefall-auth-center{left:10px;right:10px;bottom:10px;width:auto;max-height:92vh;padding:12px}
   #freefall-auth-center #ffl-auth-profiles{grid-template-columns:1fr;max-height:230px}
   #freefall-auth-center .ffl-policy-editor{grid-template-columns:1fr}
+}
+
+/* The floating dialog inherits the same semantic roles as the main panels. */
+#freefall-auth-center{
+  --text:var(--ink,#242638);--muted:var(--secondary,#596075);
+  display:flex;flex-direction:column;gap:12px;padding:20px;
+  background:var(--surface,#f2f3f9);color:var(--text);color-scheme:var(--scheme);
+  box-shadow:var(--shadow,0 18px 46px #20254118);backdrop-filter:none;overflow:hidden;
+}
+#freefall-auth-center .ffl-auth-head{flex:none;align-items:center;margin:0}
+#freefall-auth-center .ffl-auth-head strong{font-size:17px;font-weight:650;letter-spacing:-.25px}
+#freefall-auth-center .ffl-auth-sub{font-size:12px;line-height:1.5}
+#freefall-auth-center .ffl-auth-status{flex:none;margin:0;padding:12px;border:0;background:var(--surface-subtle);font-size:12px}
+#freefall-auth-center .ffl-auth-stoprow{flex:none;margin:0;gap:12px}
+#freefall-auth-center .ffl-auth-stoprow .ffl-auth-msg{color:var(--secondary)}
+#freefall-auth-center .ffl-auth-content{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:0 4px 2px 0}
+#freefall-auth-center .ffl-auth-content>h4{margin:4px 0 12px;color:var(--secondary);font-size:12px;letter-spacing:.02em}
+#freefall-auth-center #ffl-auth-profiles{max-height:none;overflow:visible;padding:0 0 16px;gap:10px}
+#freefall-auth-center .ffl-auth-profile{background:var(--field,var(--surface-subtle));border-radius:14px;padding:14px;gap:9px}
+#freefall-auth-center .ffl-auth-profile.is-personal{grid-column:1/-1;background:var(--accent-soft,var(--field))}
+#freefall-auth-center .ffl-auth-profile-title strong{font-size:13px}
+#freefall-auth-center .ffl-auth-profile-desc{display:block;overflow:visible;font-size:12px;line-height:1.5}
+#freefall-auth-center button,#freefall-auth-center .ffl-auth-profile button{min-height:36px;font-family:inherit}
+#freefall-auth-center .ffl-auth-actions button:last-child{width:36px;flex:none}
+#freefall-auth-center button:hover{background:var(--button-hover,var(--button))}
+#freefall-auth-center button.primary:hover{background:var(--accent-fill,var(--accent));filter:brightness(.94)}
+#freefall-auth-center button.danger{color:var(--danger,#a5443e);border-color:color-mix(in srgb,var(--danger,#a5443e) 45%,var(--line));background:transparent}
+#freefall-auth-center .ffl-auth-profile.is-active .ffl-auth-profile-state{color:var(--success);border-color:var(--success)}
+#freefall-auth-center .ffl-auth-section{padding:6px 0}
+#freefall-auth-center .ffl-auth-section>summary{display:list-item;min-height:40px;align-content:center;font-size:12px;letter-spacing:0;text-transform:none}
+#freefall-auth-center .ffl-auth-form>label{flex:1;min-width:140px}
+#freefall-auth-center select,#freefall-auth-center input[type=text],#freefall-auth-center input[type=number]{min-height:36px;background:var(--field);border:1px solid var(--line);color:var(--text)}
+#freefall-auth-center .ffl-auth-matrix thead th,#freefall-auth-center .ffl-auth-matrix tbody th{background:var(--surface)}
+@media(max-width:560px){
+  #freefall-auth-center{padding:16px;gap:12px}
+  #freefall-auth-center .ffl-auth-head{align-items:flex-start}
+  #freefall-auth-center .ffl-auth-head strong{font-size:16px;line-height:1.35}
+  #freefall-auth-center .ffl-auth-actions{flex-direction:column-reverse;align-items:flex-end}
+  #freefall-auth-center button,#freefall-auth-center .ffl-auth-profile button,
+  #freefall-auth-center select,#freefall-auth-center input[type=text],#freefall-auth-center input[type=number]{min-height:44px}
+  #freefall-auth-center .ffl-auth-actions button:last-child{width:44px}
+  #freefall-auth-center #ffl-auth-profiles{grid-template-columns:1fr;max-height:none}
+  #freefall-auth-center .ffl-auth-section>summary{min-height:44px}
 }

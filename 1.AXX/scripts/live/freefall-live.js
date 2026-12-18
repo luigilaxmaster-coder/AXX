@@ -91,14 +91,15 @@
     authCenter.id = 'freefall-auth-center';
     authCenter.hidden = true;
     authCenter.setAttribute('role', 'dialog');
-    authCenter.setAttribute('aria-label', 'Centro de autorizaciones AXX P0 a P6');
+    authCenter.setAttribute('aria-labelledby', 'ffl-auth-title');
     authCenter.innerHTML = `
       <div class="ffl-auth-head">
-        <div><strong>Autorizaciones AXX · P0–P6</strong><span class="ffl-auth-sub">Perfil, alcance y detención</span></div>
+        <div><strong id="ffl-auth-title">Autorizaciones AXX · P0–P6</strong><span class="ffl-auth-sub">Perfil, alcance y detención</span></div>
         <div class="ffl-auth-actions"><button type="button" id="ffl-auth-refresh" aria-label="Actualizar autorizaciones">Actualizar</button><button type="button" id="ffl-auth-close" aria-label="Cerrar autorizaciones">×</button></div>
       </div>
       <p class="ffl-auth-status" id="ffl-auth-status">Sin consultar.</p>
       <div class="ffl-auth-stoprow"><button type="button" class="danger" id="ffl-auth-stop-all">Detención global</button><span id="ffl-auth-msg" class="ffl-auth-msg" role="status"></span></div>
+      <div class="ffl-auth-content">
       <h4>Perfiles del propietario</h4>
       <div class="ffl-auth-list ffl-profiles-grid" id="ffl-auth-profiles" role="list"></div>
       <details class="ffl-auth-section" id="ffl-auth-policy-advanced" hidden>
@@ -133,7 +134,7 @@
       <details class="ffl-auth-section">
         <summary>Auditoría reciente</summary>
         <div class="ffl-auth-list" id="ffl-auth-audit"></div>
-      </details>`;
+      </details></div>`;
     document.body.append(authCenter);
 
     S.ui = {
@@ -180,7 +181,16 @@
     });
     S.ui.openAuth.addEventListener('click', () => { void openAuthCenter(); });
     S.ui.authBtn.addEventListener('click', () => { void openAuthCenter(); });
-    authCenter.querySelector('#ffl-auth-close').addEventListener('click', () => { authCenter.hidden = true; });
+    authCenter.querySelector('#ffl-auth-close').addEventListener('click', closeAuthCenter);
+    // Match the workspace explorer. Close the focused transient before the
+    // resident's document-capture handler collapses its parent workspace.
+    window.addEventListener('keydown', ev => {
+      if (ev.key === 'Escape' && !authCenter.hidden && authCenter.contains(ev.target)) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        closeAuthCenter();
+      }
+    }, true);
     authCenter.querySelector('#ffl-auth-refresh').addEventListener('click', () => { void refreshAuthCenter(); });
     authCenter.querySelector('#ffl-auth-apply').addEventListener('click', () => { void authorizeFromCenter(); });
     authCenter.querySelector('#ffl-auth-stop-all').addEventListener('click', () => { void globalStopFromCenter(); });
@@ -202,8 +212,17 @@
 
   async function openAuthCenter() {
     buildUi();
+    if (S.ui.authCenter.hidden) S.authReturnFocus = document.activeElement;
     S.ui.authCenter.hidden = false;
+    S.ui.authCenter.querySelector('#ffl-auth-close').focus({ preventScroll: true });
     await refreshAuthCenter();
+  }
+
+  function closeAuthCenter() {
+    S.ui.authCenter.hidden = true;
+    const target = S.authReturnFocus?.isConnected ? S.authReturnFocus : S.ui.authBtn;
+    if (target && target !== document.body) target.focus({ preventScroll: true });
+    S.authReturnFocus = null;
   }
 
   function escapeHtml(value) {
@@ -856,7 +875,7 @@
       if (S.tts.active) {
         S.tts.active = false;
         restoreLocalChains();
-        sendControl('tts.error', { message: String(message || '').slice(0, 180) });
+        sendControl('tts.error', { tts_generation: S.tts.serverGeneration, message: String(message || '').slice(0, 180) });
         setState('listening', 'No se pudo reproducir la voz. El texto permanece visible.');
       }
     };
@@ -959,7 +978,7 @@
     const reader = hookReader();
     if (!reader) {
       S.tts.active = false;
-      sendControl('tts.error', { message: 'Lector de voz de Axx no disponible.' });
+      sendControl('tts.error', { tts_generation: generation, message: 'Lector de voz de Axx no disponible.' });
       sendControl('tts.done', { tts_generation: generation });
       return;
     }
@@ -973,7 +992,7 @@
     } catch (error) {
       S.tts.active = false;
       restoreLocalChains();
-      sendControl('tts.error', { message: String(error?.message || error).slice(0, 180) });
+      sendControl('tts.error', { tts_generation: generation, message: String(error?.message || error).slice(0, 180) });
       sendControl('tts.done', { tts_generation: generation });
     }
   }
