@@ -190,7 +190,7 @@ class AdaptiveVad:
                  calibration_ms: int = 300, voice_confirm_ms: int = 40,
                  speculative_ms: int = 140, endpoint_ms: int = 300,
                  extended_endpoint_ms: int = 600, tts_confirm_ms: int = 80,
-                 min_threshold: float = 0.004, max_threshold: float = 0.08,
+                 min_threshold: float = 0.008, max_threshold: float = 0.08,
                  noise_escape_ms: int = 750, noise_escape_db: float = 10.0,
                  noise_steady_db: float = 6.0):
         self.clock = clock
@@ -450,7 +450,10 @@ REFLEX_ACTIONS = {
 
 APP_ALIASES = {
     'google chrome': 'chrome', 'chrome': 'chrome', 'crom': 'chrome', 'crome': 'chrome',
-    'cum': 'chrome', 'navegador chrome': 'chrome', 'google': 'chrome',
+    'croncil': 'chrome', 'cronchil': 'chrome', 'chorome': 'chrome', 'cum': 'chrome',
+    'navegador chrome': 'chrome', 'google': 'chrome',
+    'potifi': 'spotify', 'potify': 'spotify', 'spotifay': 'spotify',
+    'espotifi': 'spotify', 'espotifai': 'spotify', 'espotify': 'spotify', 'spotifai': 'spotify',
     'edge': 'msedge', 'microsoft edge': 'msedge', 'excel': 'excel', 'microsoft excel': 'excel',
     'word': 'winword', 'microsoft word': 'winword', 'notepad': 'notepad',
     'bloc de notas': 'notepad', 'calculadora': 'calculator', 'calculator': 'calculator',
@@ -497,8 +500,26 @@ def split_clauses(text: Any) -> list[str]:
 
 def _canonical_target(raw: str) -> str:
     key = plain(raw).strip(' .!?')
-    key = re.sub(r'^(?:la|el|mi|la\s+aplicacion|el\s+programa)\s+', '', key).strip()
+    key = re.sub(r'^(?:la|el|las|los|mi|la\s+aplicacion|el\s+programa)\s+', '', key).strip()
+    key = re.sub(r'^a\s+', '', key).strip()
     return APP_ALIASES.get(key, key)
+
+
+_POLITE_PREFIX = (
+    r'(?:(?:ok(?:ay)?|okey|oye|hey|hola|mira|escucha|a\s+ver|por\s+favor|por\s+esto|por\s+eso|'
+    r'entonces|ahora|disculpa|perdona)[\s,]+)*'
+    r'(?:(?:me\s+)?puedes|podrias|serias\s+tan\s+amable\s+de|quiero\s+que|necesito\s+que|'
+    r'ayudame\s+a|hazme\s+el\s+favor\s+de)[\s,]+'
+)
+_ACTION_VERB = (
+    r'(?:abre|abrir|abreme|lanza|lanzar|inicia|iniciar|arranca|cierra|cerrar|encierra|'
+    r'baja|sube|pon|poner|cambia|cambiar|busca|buscar|dime|responde|explica|haz|hacer|muestra|'
+    r'ensenia|reproduce|pausa|continua|sigue|detente)'
+)
+_POLITE_COMMAND_RE = re.compile(r'^[\s¡¿]*' + _POLITE_PREFIX + _ACTION_VERB + r'\b', re.I)
+_CORRECTION_COMMAND_RE = re.compile(
+    r'^[\s¡¿]*(?:no\s*,?\s*)?mejor\s+(?:abre|abrir|cierra|cerrar|encierra|pon|poner|sube|baja|'
+    r'cambia|cambiar|busca|buscar|haz|hacer|muestra|reproduce)\b', re.I)
 
 
 def classify_speech(text: Any) -> dict[str, Any]:
@@ -508,8 +529,16 @@ def classify_speech(text: Any) -> dict[str, Any]:
         return {'executable': False, 'reason': 'backchannel', 'question': False, 'negated': False,
                 'quoted': False, 'conditional': False, 'reported': False}
     reason = None
+    polite_command = bool(_POLITE_COMMAND_RE.match(raw)) and '?' not in raw and '¿' not in raw
+    correction_command = bool(_CORRECTION_COMMAND_RE.match(raw)) and '?' not in raw and '¿' not in raw
     if QUOTED_FULL_RE.match(raw) or REPORTED_RE.search(raw):
         reason = 'quoted_or_reported'
+    elif correction_command:
+        reason = None
+    elif polite_command:
+        # "Puedes abrir Spotify" sin signos de interrogación es una orden cortés,
+        # no una pregunta; si lleva '?'/'¿' sigue bloqueada como pregunta.
+        reason = None
     elif QUESTION_RE.search(raw) or '?' in raw or '¿' in raw:
         reason = 'question'
     elif CONDITIONAL_RE.search(raw):
@@ -553,7 +582,23 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
     low = re.sub(r'\s+', ' ', low).strip()
     low = re.sub(r'^(?:oye|hey|hola|ok|escucha)[,\s]+(?=axx\b)', '', low)
     low = re.sub(r'^axx[,\s]+', '', low)
-    if low in ('para', 'detente', 'deten', 'pausa', 'pausar', 'stop', 'calla', 'callate', 'silencio'):
+    # ASR dominicano sin puntuación: quita muletillas, cortesías y coletillas
+    # antes de interpretar la orden; nunca convierte una pregunta con '?' en orden.
+    fillers = (
+        r'(?:(?:okay|ok|okey|oye|hey|hola|mira|escucha|a\s+ver|por\s+esto|por\s+eso|'
+        r'entonces|ahora|por\s+favor|porfa|disculpa|perdona|me\s+puedes|me\s+podrias|'
+        r'puedes|podrias|quiero\s+que|necesito\s+que|ayudame\s+a|hazme\s+el\s+favor\s+de)[,\s]+)+'
+    )
+    for _ in range(3):
+        cleaned = re.sub(r'^' + fillers, '', low).strip(' ,')
+        if cleaned == low:
+            break
+        low = cleaned
+    low = re.sub(r'^(?:no\s*,?\s*)?mejor\s+(?=abre|abrir|cierra|cerrar|encierra|pon|poner|sube|baja|cambia|cambiar|busca|buscar|haz|hacer|muestra|reproduce)', '', low).strip()
+    low = re.sub(r'^(?:oh|o|ay|ah)\s+(excel|word|chrome|spotify|calculadora|notepad|configuracion)\s*$', r'abre \1', low).strip()
+    low = re.sub(r'\s+(?:(?:\w+\s+)?es\s+posible|si\s+puedes|por\s+favor|porfa|ahora|ya|gracias)\s*$', '', low).strip()
+    if low in ('para', 'detente', 'deten', 'pausa', 'pausar', 'stop', 'calla', 'callate', 'silencio',
+               'interrumpe', 'interrumpir', 'deten esto'):
         return {'kind': 'reflex', 'action': 'pause', 'semantic': 'pause', 'command_id': None,
                 'effect_class': 'conversation', 'risk': 'none', 'local_only': True,
                 'speech': 'Listo, me detengo.'}
@@ -562,7 +607,7 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
                 'effect_class': 'conversation', 'risk': 'none', 'local_only': True,
                 'speech': 'Sigo.'}
     # Open exact app.
-    match = re.fullmatch(r'(?:abre|abrir|abreme|abri|abrio|habre|avre|lanza|lanzar|inicia|iniciar|arranca)\s+'
+    match = re.fullmatch(r'(?:abre|abra|abrir|abreme|abri|abrio|habre|avre|ave|lanza|lanzar|inicia|iniciar|arranca)\s+'
                          r'(?:(?:la|el)\s+)?(?:aplicaci[oó]n\s+|programa\s+)?(.+)', low)
     if match:
         target = _canonical_target(match.group(1))
@@ -590,7 +635,7 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
                 'inputs': {'application': app} if app else {},
                 'requires_observation': not bool(app), 'risk': 'local_state', 'effect_class': 'local_state',
                 'local_only': True, 'speech': 'Cierro esa ventana.'}
-    match = re.fullmatch(r'(?:cierra|cerrar|cierrame|serra|sierra)\s+(?:(?:la|el)\s+)?(?:(?:aplicaci[oó]n|ventana)\s+(?:de\s+)?)?(.+)', low)
+    match = re.fullmatch(r'(?:cierra|cerrar|cierrame|encierra|encierrame|serra|sierra)\s+(?:(?:la|el|mi)\s+)?(?:(?:aplicaci[oó]n|ventana)\s+(?:de\s+)?)?(.+)', low)
     if match:
         target = _canonical_target(match.group(1))
         if target == 'eso' or target.startswith(('esa ', 'esta ')):
@@ -637,6 +682,7 @@ def _resolve_reflex_clause(raw: str, context: dict[str, Any]) -> dict[str, Any] 
                 'speech': '¿Qué quieres que baje?'}
     # Window switch / correction.
     if re.fullmatch(r'(?:la\s+otra\s+ventana|en\s+la\s+otra\s+ventana|cambia\s+a\s+la\s+otra\s+ventana|'
+                    r'cambia(?:r)?\s+de\s+ventana|siguiente\s+ventana|ventana\s+siguiente|'
                     r'no\s*,?\s*en\s+(?:la|el)\s+otro(?:a)?|en\s+(?:la|el)\s+otro(?:a)?|la\s+otra)', low):
         candidates = context.get('window_candidates') or context.get('targets') or []
         current = context.get('current_window') if isinstance(context.get('current_window'), dict) else {}

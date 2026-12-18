@@ -31,8 +31,10 @@ MAX_WORKER_OUTPUT = 256 * 1024
 MAX_REQUEST_IDS = 4096
 AUTO_REQUEST_PREFIX = 'asr-auto-'
 VOICE_CONTEXT = (
-    'Axx, Axxmorcito, Piper, MOSS, Spotify, Google Chrome, YouTube, ChatGPT, Obsidian, '
-    'WhatsApp, Telegram, Discord, Visual Studio Code, Blender. '
+    'Axx, Axxmorcito, Piper, MOSS, Spotify, Google Chrome, Excel, Calculadora, YouTube, '
+    'ChatGPT, Obsidian, WhatsApp, Telegram, Discord, Visual Studio Code, Blender. '
+    'Órdenes en español dominicano: abre Chrome, abre Excel, abre la calculadora, cierra Chrome, '
+    'baja un chin, sube un chin, cambia de ventana, interrumpe. '
     'Okay, vamos a ponernos serios. Hola Axx, ayúdame con esto, abre, busca, configura, '
     'transcribe en español claro y natural.'
 )
@@ -40,7 +42,13 @@ SPANISH_CORRECTIONS = (
     (re.compile(r'\baxx?\s*morcito\b', re.IGNORECASE), 'Axxmorcito'),
     (re.compile(r'\b(?:a\s*x\s*x|a\s*ex\s*ex)\b', re.IGNORECASE), 'Axx'),
     (re.compile(r'\b(?:habré|abreme|ábreme)\b', re.IGNORECASE), 'abre'),
-    (re.compile(r'\b(?:espotifai|espotify|spotifai)\b', re.IGNORECASE), 'Spotify'),
+    (re.compile(r'\b(?:espotifai|espotify|spotifai|spotifay|potifi|potifí|potify|potifay|espotifi|espotifay|espotifí)\b', re.IGNORECASE), 'Spotify'),
+    (re.compile(r'\b(?:encierva|encierba)\b', re.IGNORECASE), 'encierra'),
+    (re.compile(r'\ben\s+cierra\s+(?:me|mi)\b', re.IGNORECASE), 'encierra mi'),
+    (re.compile(r'\ben\s+(?:xiaomi|xiomi|siao\s*mi)\s+chrome\b', re.IGNORECASE), 'encierra mi Chrome'),
+    (re.compile(r'\b(?:croncil|cronchil|chorome)\b', re.IGNORECASE), 'Chrome'),
+    (re.compile(r'\b(?:baca|baja|bata|basta|bara|baya|pasta)\s+(?:on|un)\s+(?:tin|fin|chin)\b', re.IGNORECASE), 'Baja un chin'),
+    (re.compile(r'\b(?:sube|subi|sube|supe)\s+(?:on|un)\s+(?:tin|fin|chin)\b', re.IGNORECASE), 'Sube un chin'),
     (re.compile(r'\b(?:yutub|yutu|youtub)\b', re.IGNORECASE), 'YouTube'),
     (re.compile(r'\b(?:guasap|wasap|watsap)\b', re.IGNORECASE), 'WhatsApp'),
     (re.compile(r'\b(?:chat\s*ge\s*pe\s*te|chat\s*gpt)\b', re.IGNORECASE), 'ChatGPT'),

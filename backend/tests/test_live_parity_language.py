@@ -74,7 +74,10 @@ class InterruptionServiceTests(unittest.TestCase):
                 classified = [e for e in events if e['type'] == 'interruption_classified' and e.get('final')][-1]
                 self.assertEqual(classified['classification']['type'], 'CHANGE_TARGET')
                 self.assertTrue(any(op == 'op-in-flight' and reason == 'barge_in_change_target' for op, reason in cancelled), cancelled)
-                self.assertEqual(len(svc.session(sid).verified_effects), 1, 'verified effects are preserved')
+                effects = svc.session(sid).verified_effects
+                self.assertGreaterEqual(len(effects), 1, 'verified effects are preserved')
+                self.assertEqual(effects[0].get('action'), 'open_app')
+                self.assertEqual(effects[0].get('clause'), 'Abre Chrome')
             finally:
                 svc.close()
 

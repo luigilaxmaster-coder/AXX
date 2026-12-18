@@ -23,6 +23,7 @@ import base64
 import copy
 import json
 import math
+import re
 import threading
 import time
 from collections import deque
@@ -337,11 +338,18 @@ def evaluate_admission(profile: dict[str, Any], *, credential_resolver: Callable
     verification_ref = str(budget.get('billing_verification_ref') or '').strip()
     base['gdp_credit_eligibility'] = gdp
     base['billing_plan'] = plan
-    if plan == 'unverified' or not verification_ref:
-        return {**base, 'reason': 'GDP_CREDITS_UNVERIFIED', 'model': model,
-                'detail': ('Verifica en AI Studio/Cloud Billing la elegibilidad de los créditos del '
-                           'Google Developer Program (no verificable por API) y registra billing_verification_ref.')}
-    if plan == 'free_tier':
+    owner_authorized = budget.get('owner_usage_authorized') is True
+    paid_authorized = budget.get('paid_usage_authorized') is True or owner_authorized
+    base['billing_plan_verified'] = False
+    if plan == 'unverified':
+        # El plan real no es verificable desde la API key; con autorización
+        # explícita del propietario y topes locales se permite con advertencia,
+        # sin compra automática ni afirmar elegibilidad GDP.
+        if not owner_authorized:
+            return {**base, 'reason': 'GDP_CREDITS_UNVERIFIED', 'model': model,
+                    'detail': ('Verifica créditos/facturación en AI Studio/Cloud Billing o autoriza uso '
+                               'con topes locales (owner_usage_authorized=true) en Ajustes LIVE; nunca se compran créditos.')}
+    elif plan == 'free_tier':
         if budget.get('free_tier_verified') is not True:
             return {**base, 'reason': 'FREE_TIER_UNVERIFIED', 'model': model}
     elif plan == 'paid_credits':
@@ -349,11 +357,13 @@ def evaluate_admission(profile: dict[str, Any], *, credential_resolver: Callable
             return {**base, 'reason': 'GDP_CREDITS_UNVERIFIED', 'model': model}
         if str(budget.get('gdp_credit_verification_ref') or '').strip() == '':
             return {**base, 'reason': 'GDP_CREDITS_UNVERIFIED', 'model': model}
-        if budget.get('paid_usage_authorized') is not True:
+        if not paid_authorized:
             return {**base, 'reason': 'PAID_USAGE_NOT_AUTHORIZED', 'model': model}
     elif plan == 'paid_balance':
-        if budget.get('paid_usage_authorized') is not True:
+        if not paid_authorized:
             return {**base, 'reason': 'PAID_USAGE_NOT_AUTHORIZED', 'model': model}
+    if plan in ('paid_credits', 'paid_balance'):
+        base['billing_plan_verified'] = bool(verification_ref)
     if budget.get('auto_purchase_credits') is not False or budget.get('ax_connect_reserve_percent', 30) != 30:
         return {**base, 'reason': 'BUDGET_POLICY_VIOLATION', 'model': model}
     if credential_resolver is None:
@@ -389,6 +399,8 @@ def evaluate_admission(profile: dict[str, Any], *, credential_resolver: Callable
             'credentials_state': 'VAULT_READY', 'estimated_reserve_usd': reserve,
             'max_session_minutes': minutes, 'max_session_usd': session_cap,
             'max_daily_usd': daily_cap, 'with_video': with_video,
+            'billing_plan_unverified': plan == 'unverified',
+            'owner_usage_authorized': owner_authorized or paid_authorized if plan != 'unverified' else owner_authorized,
             'transport': native.get('transport'), 'experimental': info['experimental']}
 
 
@@ -625,28 +637,29 @@ class NativeLiveBridge:
     def send_audio(self, pcm16: bytes) -> dict[str, Any]:
         if not isinstance(pcm16, (bytes, bytearray)) or not pcm16:
             return {'sent': False, 'reason': 'empty_audio'}
-        if self.state not in ('connected', 'created') and not self.interaction_id:
-            return {'sent': False, 'reason': 'not_connected'}
         chunk = bytes(pcm16)
         if len(chunk) > 64 * 1024:
             return {'sent': False, 'reason': 'audio_too_large'}
         event = {'event_type': 'input.audio.append', 'data': base64.b64encode(chunk).decode('ascii')}
         with self._lock:
-            if self.state not in ('connected', 'reconnecting') and not self.interaction_id:
+            if self._closed or self.state in ('failed', 'completed', 'cancelled', 'closed'):
                 return {'sent': False, 'reason': 'not_connected'}
+            # Buffer a bounded pre-roll while interaction.create is in flight so
+            # the first words are not discarded before `interaction.created`.
             if len(self._audio_queue) >= self._audio_queue.maxlen:
                 self._audio_queue.popleft()
                 self.audio_chunks_dropped += 1
             self._audio_queue.append(event)
-        sent = self._flush_audio()
+            ready = self.state in ('connected',)
+        sent = self._flush_audio() if ready else False
         seconds = len(chunk) / 2.0 / AUDIO_IN_RATE
         with self._lock:
             self.input_audio_seconds += seconds
             if self.model == 'gemini-live-duplex-1':
                 self.audio_video_seconds += seconds
             self.last_audio_sent_at = self.clock()
-        return {'sent': sent, 'bytes': len(chunk), 'seconds': round(seconds, 4),
-                'queued': self._queued_audio(), 'dropped': self.audio_chunks_dropped}
+        return {'sent': sent, 'queued': True, 'bytes': len(chunk), 'seconds': round(seconds, 4),
+                'queued_chunks': self._queued_audio(), 'dropped': self.audio_chunks_dropped}
 
     def _queued_audio(self) -> int:
         with self._lock:
@@ -654,18 +667,20 @@ class NativeLiveBridge:
 
     def _flush_audio(self) -> bool:
         with self._lock:
+            if self.state != 'connected':
+                return False
             batch = list(self._audio_queue)
             self._audio_queue.clear()
-        sent_any = True
+        sent_count = 0
         for event in batch:
             if not self._send(event):
-                sent_any = False
                 with self._lock:
-                    self._audio_queue.appendleft(event)
-                    self.audio_chunks_dropped += 1
+                    self.audio_chunks_dropped += len(batch) - sent_count
+                return False
+            sent_count += 1
         with self._lock:
-            self.audio_chunks_sent += len(batch) if sent_any else 0
-        return sent_any
+            self.audio_chunks_sent += sent_count
+        return sent_count == len(batch)
 
     def keepalive_tick(self, now: float | None = None) -> dict[str, Any]:
         """Duplex WebSocket requires continuous silence chunks (100-500 ms)."""
@@ -720,7 +735,7 @@ class NativeLiveBridge:
         value = str(text or '').strip()
         if not value or len(value) > 4000:
             return {'sent': False, 'reason': 'invalid_text'}
-        sent = self._send({'event_type': 'input', 'content': value})
+        sent = self._send({'event_type': 'input', 'content': [{'type': 'text', 'text': value}]})
         return {'sent': sent, 'chars': len(value)}
 
     def update_instruction(self, instruction: str) -> dict[str, Any]:
@@ -745,15 +760,18 @@ class NativeLiveBridge:
         callbacks: list[tuple[str, Any]] = []
         pending_tools: list[tuple[str, str, dict[str, Any]]] = []
         budget_notices: list[tuple[str, dict[str, Any]]] = []
+        flush_audio = False
         with self._lock:
             if kind == 'interaction.created':
                 self.interaction_id = str(event.get('interaction_id') or event.get('id') or '')[:160] or self.interaction_id
                 self.state = 'connected'
+                flush_audio = True
                 payload = {'interaction_id': self.interaction_id, 'model': self.model}
                 normalized.append({'type': 'native.created', **payload})
             elif kind == 'interaction.connected':
                 self.state = 'connected'
                 self.reconnect_required = False
+                flush_audio = True
                 normalized.append({'type': 'native.connected', 'interaction_id': self.interaction_id,
                                    'reconnects': self.reconnects})
             elif kind == 'interaction.status_update':
@@ -860,12 +878,34 @@ class NativeLiveBridge:
                 normalized.append({'type': 'native.usage', 'usage': self._usage_snapshot()})
             elif kind == 'error':
                 err = event.get('error') if isinstance(event.get('error'), dict) else event
-                code = str(err.get('code') or err.get('status') or 'GEMINI_ERROR')[:80]
-                message = str(err.get('message') or '')[:240]
+                original_code = str(err.get('code') or err.get('status') or 'GEMINI_ERROR')[:80]
+                message = str(err.get('message') or '')[:320]
+                low_message = message.casefold()
+                code = original_code
+                if ('api key' in low_message or 'api_key' in low_message) and any(
+                        marker in low_message for marker in ('not valid', 'invalid', 'rejected', 'expired')):
+                    code = 'API_KEY_INVALID'
+                elif original_code.casefold() in ('invalid_request', 'invalid_argument') and 'api key' in low_message:
+                    code = 'API_KEY_INVALID'
+                elif ('quota' in low_message or 'resource_exhausted' in low_message
+                      or 'rate limit' in low_message or 'too many requests' in low_message):
+                    code = 'RATE_LIMITED'
+                elif 'permission' in low_message or 'forbidden' in low_message:
+                    code = 'PERMISSION_DENIED'
+                elif 'not found' in low_message or 'not_found' in low_message:
+                    code = 'MODEL_NOT_FOUND'
                 self.last_error = code
-                normalized.append({'type': 'native.error', 'code': code, 'message': message})
-            elif kind in ('interaction.created', 'interaction.connected'):
-                pass
+                payload: dict[str, Any] = {'type': 'native.error', 'code': code,
+                                           'original_code': original_code, 'message': message}
+                for key in ('phase', 'http_status', 'request_id', 'retry_after'):
+                    if err.get(key) is not None:
+                        payload[key] = err.get(key)
+                if (not self._closed and not self._ended
+                        and self.state in ('created', 'connecting', 'connected', 'reconnecting')):
+                    callbacks.append(('ended', 'native_error'))
+                normalized.append(payload)
+        if flush_audio:
+            self._flush_audio()
         # External callbacks run outside the bridge lock to avoid lock-order deadlocks.
         for reason, usage in budget_notices:
             self.emit('native.budget_exceeded', {'reason': reason, 'usage': usage})
@@ -915,6 +955,25 @@ class NativeLiveBridge:
             self.last_error = 'missing_interaction_id'
             self.state = 'failed'
             return {'ok': False, 'reason': 'missing_interaction_id', 'attempts': 0}
+        if getattr(self.transport, 'nonblocking_reconnect', False):
+            # Transporte real: nunca dormir ni bloquear el hilo receptor; encola
+            # interaction.connect y el transporte reconecta en su event loop.
+            try:
+                self.transport.reconnect()
+                self._send({'event_type': 'interaction.connect', 'id': self.interaction_id})
+                with self._lock:
+                    self.reconnects += 1
+                    self.state = 'reconnecting'
+                    self.reconnect_required = True
+                self.last_error = None
+                return {'ok': True, 'attempts': 1, 'reconnects': self.reconnects,
+                        'preserved_interaction_id': True, 'pending': True}
+            except Exception as exc:
+                self.last_error = 'reconnect_failed:' + type(exc).__name__
+                with self._lock:
+                    self.state = 'failed'
+                return {'ok': False, 'reason': 'reconnect_failed', 'attempts': 1,
+                        'reconnects': self.reconnects}
         for attempt in range(1, max_attempts + 1):
             if self._closed:
                 return {'ok': False, 'reason': 'closed', 'attempts': attempt - 1}
@@ -999,8 +1058,8 @@ class NativeLiveBridge:
             self.input_audio_seconds = max(self.input_audio_seconds, number('total_audio_seconds', 'audio_seconds'))
             self.output_audio_seconds = max(self.output_audio_seconds, number('output_audio_seconds', 'total_output_audio_seconds'))
             self.video_seconds = max(self.video_seconds, number('total_video_seconds', 'video_seconds'))
-            text_in = int(number('input_tokens', 'text_input_tokens'))
-            text_out = int(number('output_tokens', 'text_output_tokens', 'thinking_output_tokens'))
+            text_in = int(number('total_input_tokens', 'input_tokens', 'text_input_tokens'))
+            text_out = int(number('total_output_tokens', 'output_tokens', 'text_output_tokens', 'thinking_output_tokens'))
             cost = estimate_cost_usd(self.model,
                                      audio_input_seconds=self.input_audio_seconds,
                                      audio_output_seconds=self.output_audio_seconds,
@@ -1093,10 +1152,23 @@ class NativeLiveBridge:
 
 
 class GeminiLiveWebSocketTransport:
-    """Real Live Interactions WebSocket transport (API key header, no key in URL)."""
+    """Non-blocking Live Interactions WebSocket transport (API key header only).
 
-    def __init__(self, *, api_key: str, url: str = WS_URL, on_event: Callable[[dict[str, Any]], None],
-                 open_timeout: float = 10.0):
+    Activation starts a daemon thread/event loop and returns immediately.  The
+    caller queues control/realtime events without ever blocking on the socket or
+    calling ``future.result`` from audio/control callbacks.  Control events
+    (create/connect/complete/cancel/function_result/text) have priority and are
+    never dropped; realtime audio/video frames are bounded and drop the oldest
+    frame when the network cannot keep up.  Transport errors are delivered as
+    sanitized structured ``error`` events (HTTP status, phase, request id).
+    """
+
+    nonblocking_reconnect = True
+
+    def __init__(self, *, api_key: str, url: str = WS_URL,
+                 on_event: Callable[[dict[str, Any]], None],
+                 open_timeout: float = 10.0, audio_queue_limit: int = 64,
+                 control_queue_limit: int = 128, auto_start: bool = True):
         if not isinstance(api_key, str) or not api_key.strip():
             raise NativeLiveError('api_key_required')
         if not url.startswith('wss://generativelanguage.googleapis.com/'):
@@ -1104,105 +1176,358 @@ class GeminiLiveWebSocketTransport:
         self._api_key = api_key.strip()
         self.url = url
         self.on_event = on_event
-        self.open_timeout = open_timeout
-        self._loop: asyncio.AbstractEventLoop | None = None
+        self.open_timeout = max(1.0, float(open_timeout))
+        self._audio_limit = max(4, min(int(audio_queue_limit), 256))
+        self._control_limit = max(8, min(int(control_queue_limit), 512))
+        self._loop: asyncio.AbstractEventLoop | None = asyncio.new_event_loop()
         self._thread: threading.Thread | None = None
-        self._ready = threading.Event()
         self._closed = threading.Event()
-        self._lock = threading.RLock()
         self._ws: Any = None
-        self._outbound: asyncio.Queue[str] | None = None
+        self._wake: asyncio.Event | None = None
+        self._connected: asyncio.Event | None = None
+        self._control: deque[str] = deque()
+        self._realtime: deque[str] = deque()
         self._error: str | None = None
-        self._start()
+        self._phase = 'init'
+        self._reconnect_requested = False
+        self._sender: asyncio.Task[Any] | None = None
+        self._server_error_seen = False
+        self._dropped = 0
+        if auto_start:
+            self._thread = threading.Thread(target=self._run, name='axx-gemini-live-ws', daemon=True)
+            self._thread.start()
 
-    def _start(self) -> None:
-        self._thread = threading.Thread(target=self._run, name='axx-gemini-live-ws', daemon=True)
-        self._thread.start()
-        if not self._ready.wait(timeout=self.open_timeout) or self._error:
-            raise NativeLiveError(self._error or 'connect_timeout')
-
+    # ------------------------------------------------------------------
+    # Thread / event loop lifecycle
+    # ------------------------------------------------------------------
     def _run(self) -> None:
-        loop = asyncio.new_event_loop()
-        self._loop = loop
+        loop = self._loop
+        if loop is None:
+            return
         asyncio.set_event_loop(loop)
         try:
-            loop.run_until_complete(self._main())
-        except Exception as exc:
-            self._error = 'connect_failed:' + type(exc).__name__
-            self._ready.set()
+            loop.run_until_complete(self._async_main())
+        except Exception as exc:  # pragma: no cover - defensive thread boundary
+            if not self._closed.is_set():
+                self._emit_error('TRANSPORT_LOOP_ERROR', self._sanitize(str(exc)), 'loop')
         finally:
+            try:
+                loop.run_until_complete(loop.shutdown_asyncgens())
+            except Exception:
+                pass
             try:
                 loop.close()
             except Exception:
                 pass
+            self._closed.set()
 
-    async def _main(self) -> None:
+    def _sanitize(self, text: Any) -> str:
+        value = str(text or '')
+        if self._api_key:
+            value = value.replace(self._api_key, '[redacted]')
+        value = re.sub(r'AIza[0-9A-Za-z_-]{16,}', '[redacted]', value)
+        value = re.sub(r'auth_tokens/[0-9a-fA-F]{16,}', 'auth_tokens/[redacted]', value)
+        value = re.sub(r'\s+', ' ', value).strip()
+        return value[:400]
+
+    def _emit_error(self, code: str, message: str, phase: str, *,
+                    http_status: int | None = None, request_id: str | None = None,
+                    retry_after: str | None = None) -> None:
+        self._error = code
+        error: dict[str, Any] = {'code': code, 'message': self._sanitize(message), 'phase': phase}
+        if http_status is not None:
+            error['http_status'] = int(http_status)
+        if request_id:
+            error['request_id'] = str(request_id)[:120]
+        if retry_after:
+            error['retry_after'] = str(retry_after)[:80]
+        try:
+            self.on_event({'event_type': 'error', 'error': error})
+        except Exception:
+            pass
+
+    def _classify_exc(self, exc: Exception, phase: str) -> tuple[str, str, int | None, str | None, str | None]:
+        name = type(exc).__name__
+        message = str(exc) or name
+        status: int | None = None
+        request_id: str | None = None
+        retry_after: str | None = None
+        response = getattr(exc, 'response', None)
+        if response is not None:
+            status = getattr(response, 'status_code', None)
+            body = getattr(response, 'body', None)
+            headers = getattr(response, 'headers', None)
+            if headers is not None:
+                try:
+                    request_id = headers.get('x-request-id') or headers.get('x-goog-request-id')
+                    retry_after = headers.get('retry-after')
+                except Exception:
+                    pass
+            if isinstance(body, (bytes, bytearray)):
+                try:
+                    text = bytes(body).decode('utf-8', 'replace')
+                except Exception:
+                    text = ''
+                try:
+                    parsed = json.loads(text)
+                    if isinstance(parsed, dict):
+                        err = parsed.get('error') if isinstance(parsed.get('error'), dict) else parsed
+                        body_message = err.get('message') or err.get('status')
+                        if body_message:
+                            message = str(body_message)
+                except ValueError:
+                    if text.strip():
+                        message = text.strip()[:300]
+        if status is None and isinstance(getattr(exc, 'status_code', None), int):
+            status = int(exc.status_code)
+        if status is None and ('InvalidStatus' in name or 'HTTP' in name):
+            m = re.search(r'\b([1-5][0-9]{2})\b', message)
+            if m:
+                status = int(m.group(1))
+        if status is not None:
+            labels = {400: 'INVALID_REQUEST', 401: 'UNAUTHORIZED', 403: 'FORBIDDEN',
+                      404: 'NOT_FOUND', 429: 'RATE_LIMITED'}
+            code = f'HTTP_{status}_{labels.get(status, "SERVER_ERROR" if status >= 500 else "ERROR")}'
+            return code, message, status, request_id, retry_after
+        text_exc = (name + ' ' + message).lower()
+        if isinstance(exc, (asyncio.TimeoutError, TimeoutError)) or 'timeout' in text_exc:
+            return 'TIMEOUT', message or 'Tiempo de espera agotado con Gemini Live.', None, None, None
+        if any(token in text_exc for token in ('ssl', 'certificate', 'tls')):
+            return 'TLS_ERROR', message, None, None, None
+        if any(token in text_exc for token in ('connectionclosed', 'closed', 'eof', 'going away')):
+            close_code = getattr(exc, 'code', None) or getattr(getattr(exc, 'rcvd', None), 'code', None)
+            reason = getattr(exc, 'reason', None) or getattr(getattr(exc, 'rcvd', None), 'reason', None)
+            detail = f'{message} {reason or ""}'.strip()
+            return 'WS_CLOSED', detail, None, None, None
+        if any(token in text_exc for token in ('invaliduri', 'handshake', 'dns', 'name or service', 'getaddrinfo')):
+            return 'NETWORK_ERROR', message, None, None, None
+        return 'TRANSPORT_ERROR', message, None, None, None
+
+    def _request_reconnect(self) -> None:
+        if self._closed.is_set():
+            return
+        self._reconnect_requested = True
+        self._phase = 'reconnect'
+        if self._connected is not None:
+            self._connected.clear()
+        ws = self._ws
+        if ws is not None:
+            try:
+                asyncio.create_task(self._close_socket(ws))
+            except Exception:
+                pass
+
+    def reconnect(self) -> None:
+        """Request a non-blocking reconnect; queued events flush when connected."""
+        if self._closed.is_set():
+            raise NativeLiveError('transport_closed')
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            raise NativeLiveError('transport_closed')
+        try:
+            loop.call_soon_threadsafe(self._request_reconnect)
+        except RuntimeError:
+            raise NativeLiveError('transport_closed') from None
+
+    async def _close_socket(self, ws: Any) -> None:
+        try:
+            await ws.close(code=1000, reason='client_reconnect_or_close')
+        except Exception:
+            pass
+
+    # ------------------------------------------------------------------
+    # Async connect / receive / send
+    # ------------------------------------------------------------------
+    async def _async_main(self) -> None:
         try:
             from websockets.asyncio.client import connect
         except Exception:
-            self._error = 'websockets_unavailable'
-            self._ready.set()
-            return
-        headers = {'x-goog-api-key': self._api_key, 'Content-Type': 'application/json'}
-        try:
-            async with connect(self.url, additional_headers=headers, open_timeout=self.open_timeout,
-                               max_size=2 * 1024 * 1024) as ws:
-                self._ws = ws
-                self._outbound = asyncio.Queue(maxsize=256)
-                self._ready.set()
-                sender = asyncio.create_task(self._send_loop(ws))
-                try:
-                    async for message in ws:
-                        if isinstance(message, bytes):
-                            message = message.decode('utf-8', 'replace')
-                        try:
-                            event = json.loads(message)
-                        except ValueError:
-                            continue
-                        if isinstance(event, dict):
-                            try:
-                                self.on_event(event)
-                            except Exception:
-                                pass
-                finally:
-                    sender.cancel()
-        except Exception as exc:
-            self._error = 'connect_failed:' + type(exc).__name__
-            if not self._ready.is_set():
-                self._ready.set()
-        finally:
+            self._emit_error('WEBSOCKETS_UNAVAILABLE', 'No se pudo cargar websockets asyncio.', 'import')
             self._closed.set()
+            return
+        self._wake = asyncio.Event()
+        while not self._closed.is_set():
+            self._connected = asyncio.Event()
+            self._server_error_seen = False
+            headers = {'x-goog-api-key': self._api_key, 'Content-Type': 'application/json'}
+            retrying = self._phase == 'reconnect' or self._reconnect_requested
+            self._phase = 'reconnect' if retrying else 'handshake'
+            try:
+                async with connect(self.url, additional_headers=headers,
+                                   open_timeout=self.open_timeout,
+                                   max_size=4 * 1024 * 1024) as ws:
+                    self._ws = ws
+                    self._phase = 'open'
+                    self._connected.set()
+                    self._wake.set()
+                    self._sender = asyncio.create_task(self._send_loop(ws))
+                    try:
+                        async for message in ws:
+                            if isinstance(message, bytes):
+                                message = message.decode('utf-8', 'replace')
+                            try:
+                                event = json.loads(message)
+                            except ValueError:
+                                continue
+                            if isinstance(event, dict):
+                                if (event.get('event_type') or event.get('type')) == 'error':
+                                    self._server_error_seen = True
+                                try:
+                                    self.on_event(event)
+                                except Exception:
+                                    pass
+                    except Exception as exc:
+                        if (not self._closed.is_set() and not self._reconnect_requested
+                                and not self._server_error_seen):
+                            code, msg, status, rid, retry = self._classify_exc(exc, 'receive')
+                            self._emit_error(code, msg, 'receive', http_status=status,
+                                             request_id=rid, retry_after=retry)
+                    finally:
+                        if self._connected is not None:
+                            self._connected.clear()
+                        sender = self._sender
+                        self._sender = None
+                        if sender is not None:
+                            sender.cancel()
+                            try:
+                                await sender
+                            except (asyncio.CancelledError, Exception):
+                                pass
+                        self._ws = None
+                    if self._closed.is_set():
+                        break
+                    if self._reconnect_requested:
+                        self._reconnect_requested = False
+                        self._phase = 'reconnect'
+                        continue
+                    # Server closed the socket without a completed lifecycle event.
+                    close_code = getattr(ws, 'close_code', None)
+                    close_reason = getattr(ws, 'close_reason', None)
+                    if (not self._server_error_seen
+                            and (close_code not in (1000, None)
+                                 or close_reason not in ('client_reconnect_or_close',))):
+                        self._emit_error('WS_CLOSED', f'WebSocket cerrado por el servidor (code={close_code} reason={close_reason or ""}).',
+                                         'receive')
+                    break
+            except Exception as exc:
+                if self._closed.is_set():
+                    break
+                phase = 'reconnect' if (self._reconnect_requested or retrying) else 'handshake'
+                if self._reconnect_requested:
+                    self._reconnect_requested = False
+                    # A failed reconnect is reported as terminal so the bridge can
+                    # fall back to Hybrid in the same LIVE session.
+                code, msg, status, rid, retry = self._classify_exc(exc, phase)
+                self._emit_error(code, msg, phase, http_status=status,
+                                 request_id=rid, retry_after=retry)
+                break
 
     async def _send_loop(self, ws: Any) -> None:
-        while True:
-            payload = await self._outbound.get()
-            try:
-                await ws.send(payload)
-            except Exception:
+        while not self._closed.is_set():
+            wake = self._wake
+            connected = self._connected
+            if wake is None or connected is None:
                 return
+            if not self._control and not self._realtime:
+                await wake.wait()
+                wake.clear()
+                if self._closed.is_set():
+                    return
+            if not connected.is_set():
+                await asyncio.sleep(0.01)
+                continue
+            # Control first: lifecycle/tool/text events are never dropped or
+            # delayed behind audio frames.
+            while self._control:
+                encoded = self._control.popleft()
+                try:
+                    await ws.send(encoded)
+                except Exception as exc:
+                    if not self._closed.is_set() and not self._reconnect_requested:
+                        code, msg, status, rid, retry = self._classify_exc(exc, 'send')
+                        self._emit_error(code, msg, 'send', http_status=status,
+                                         request_id=rid, retry_after=retry)
+                    return
+            while self._realtime and connected.is_set():
+                encoded = self._realtime.popleft()
+                try:
+                    await ws.send(encoded)
+                except Exception as exc:
+                    if not self._closed.is_set() and not self._reconnect_requested:
+                        code, msg, status, rid, retry = self._classify_exc(exc, 'send')
+                        self._emit_error(code, msg, 'send', http_status=status,
+                                         request_id=rid, retry_after=retry)
+                    return
+
+    def _enqueue(self, encoded: str, event_type: str) -> None:
+        if self._closed.is_set():
+            return
+        if event_type in ('input.audio.append', 'input.video.append'):
+            while len(self._realtime) >= self._audio_limit:
+                self._realtime.popleft()
+                self._dropped += 1
+            self._realtime.append(encoded)
+        else:
+            if len(self._control) >= self._control_limit:
+                self._control.popleft()
+                self._dropped += 1
+            self._control.append(encoded)
+        if self._wake is not None:
+            try:
+                self._wake.set()
+            except Exception:
+                pass
 
     def send_json(self, payload: dict[str, Any]) -> None:
+        """Queue a JSON event without blocking; safe from audio/tool threads."""
         if self._closed.is_set():
             raise NativeLiveError('transport_closed')
-        if self._loop is None or self._outbound is None:
+        loop = self._loop
+        if loop is None or loop.is_closed():
             raise NativeLiveError('transport_not_ready')
         encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False)
-        future = asyncio.run_coroutine_threadsafe(self._outbound.put(encoded), self._loop)
-        future.result(timeout=2.0)
+        try:
+            loop.call_soon_threadsafe(self._enqueue, encoded, str(payload.get('event_type') or ''))
+        except RuntimeError:
+            raise NativeLiveError('transport_closed') from None
 
     def close(self) -> None:
+        """Request non-blocking shutdown; the daemon thread closes the socket."""
+        if self._closed.is_set():
+            return
         self._closed.set()
+        self._control.clear()
+        self._realtime.clear()
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            return
+        if self._thread is None:
+            try:
+                loop.close()
+            except Exception:
+                pass
+            return
         ws = self._ws
-        loop = self._loop
-        if ws is not None and loop is not None:
-            try:
-                future = asyncio.run_coroutine_threadsafe(ws.close(), loop)
-                future.result(timeout=1.5)
-            except Exception:
-                pass
-        loop = self._loop
-        if loop is not None and loop.is_running():
-            try:
-                loop.call_soon_threadsafe(loop.stop)
-            except Exception:
-                pass
+
+        def _shutdown() -> None:
+            if self._wake is not None:
+                try:
+                    self._wake.set()
+                except Exception:
+                    pass
+            if ws is not None:
+                try:
+                    asyncio.create_task(self._close_socket(ws))
+                except Exception:
+                    pass
+
+        try:
+            loop.call_soon_threadsafe(_shutdown)
+        except RuntimeError:
+            pass
+
+    def stats(self) -> dict[str, Any]:
+        return {'connected': bool(self._connected and self._connected.is_set()),
+                'closed': self._closed.is_set(), 'control_pending': len(self._control),
+                'realtime_pending': len(self._realtime), 'dropped': self._dropped,
+                'phase': self._phase, 'error': self._error}

@@ -49,8 +49,8 @@ PROFILE_SCHEMA = 1
 MAX_TEXT = 4000
 MAX_CONTEXT_BYTES = 64000
 PERCEPTION_FPS = {'rest': 1.5, 'interaction': 5.0, 'action': 9.0}
-REQUIRED_MODELS = ('deepseek-v4.1-flash:1214', 'mimo-v2.6-pro', 'kimi-k2.7-code',
-                   'kimi-k3.1-pro', 'glm-5.4', 'gemma4:31b')
+REQUIRED_MODELS = ('deepseek-v4.1-flash:1214', 'mimo-v2.6-flash', 'mimo-v2.6-pro',
+                   'kimi-k2.7-code', 'kimi-k3.1-pro', 'glm-5.4', 'gemma4:31b')
 
 
 def default_profile() -> dict[str, Any]:
@@ -476,6 +476,8 @@ class LiveService:
         self.reasoner = reasoner
         self.speech_getter = speech_getter
         self._policy = unified_policy.UnifiedIntelligencePolicy()
+        self._catalog_probe_lock = threading.Lock()
+        self._catalog_probe_running = False
         self._native_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='axx-live-native')
         self._native_action_lock = threading.RLock()
         self._init_db()
@@ -641,6 +643,12 @@ class LiveService:
                 cached = json.loads(cache_path.read_text(encoding='utf-8'))
             except (ValueError, OSError):
                 cached = None
+        cache_fresh = False
+        if isinstance(cached, dict) and isinstance(cached.get('api_probe'), dict):
+            try:
+                cache_fresh = (self.wall_clock() - float(cached.get('generated_at') or 0)) <= 6 * 3600
+            except (TypeError, ValueError):
+                cache_fresh = False
         config = None
         if self.config_getter:
             try:
@@ -665,20 +673,26 @@ class LiveService:
         for e in entries:
             configured_models.update(str(m) for m in e.get('fallback_models') or [] if m)
         api_listing: dict[str, Any] = {'attempted': False, 'ok': None, 'models': [], 'error': None}
+        if not probe and cache_fresh:
+            api_listing = {**cached['api_probe'], 'cached': True}
         if probe and providers and self._ollama_cloud_key(providers) is not None:
             api_listing = self._probe_ollama_models(providers)
+        schedule_catalog_probe = bool(
+            not probe and providers and not api_listing.get('attempted'))
         verified_ids = set(api_listing.get('models') or [])
+        listed = [str(m) for m in (api_listing.get('models') or []) if isinstance(m, str)]
+        candidate_models = list(dict.fromkeys([*REQUIRED_MODELS, *sorted(configured_models), *listed]))[:60]
         candidates = []
-        for model in REQUIRED_MODELS:
+        for model in candidate_models:
             rows = [e for e in entries if e.get('model') == model or model in (e.get('fallback_models') or [])]
             capabilities = sorted({cap for e in rows for cap in e.get('capabilities') or []})
             tasks = sorted({task for e in rows for task in e.get('tasks') or []})
             status = 'NOT_CONFIGURED'
             if model in configured_models:
                 status = 'DECLARED_ONLY'
-            if probe and api_listing.get('attempted') and api_listing.get('ok'):
+            if api_listing.get('attempted') and api_listing.get('ok'):
                 status = 'VERIFIED' if model in verified_ids else 'NOT_LISTED_BY_PROVIDER'
-            elif probe and api_listing.get('attempted') and not api_listing.get('ok'):
+            elif api_listing.get('attempted') and not api_listing.get('ok'):
                 status = 'PROBE_FAILED'
             candidates.append({'id': model, 'configured': model in configured_models,
                                'status': status, 'declared_capabilities': capabilities,
@@ -687,15 +701,23 @@ class LiveService:
                                'real_verification': 'provider /v1/models' if status in ('VERIFIED', 'NOT_LISTED_BY_PROVIDER') else None})
         def pick(preferred: tuple[str, ...]) -> dict[str, Any]:
             by_id = {c['id']: c for c in candidates}
+            listing_ok = bool(api_listing.get('attempted') and api_listing.get('ok'))
             for model in preferred:
                 item = by_id.get(model)
                 if not item:
                     continue
-                if probe and api_listing.get('attempted') and api_listing.get('ok') and item['status'] != 'VERIFIED':
+                if listing_ok and item['status'] != 'VERIFIED':
                     continue
                 if item['configured']:
                     return {'model': model, 'status': item['status'], 'capabilities': item['declared_capabilities'],
                             'tasks': item['declared_tasks'], 'reason': 'configured and selected by route'}
+            # Fallback dinámico: primer modelo realmente listado por el proveedor
+            # que también esté configurado y declare la tarea requerida.
+            if listing_ok:
+                for item in candidates:
+                    if item['configured'] and item['status'] == 'VERIFIED':
+                        return {'model': item['id'], 'status': 'VERIFIED', 'capabilities': item['declared_capabilities'],
+                                'tasks': item['declared_tasks'], 'reason': 'first verified configured catalog candidate'}
             for model in preferred:
                 item = by_id.get(model)
                 if item and item['status'] == 'VERIFIED':
@@ -714,7 +736,7 @@ class LiveService:
                 'R0': {'name': 'REFLEX determinista', 'inference': False, 'model': None,
                        'latency_target_ms': 10},
                 'R1': {'name': 'Rápida', 'inference': True, 'candidate': 'deepseek-v4.1-flash:1214',
-                       **pick(('deepseek-v4.1-flash:1214', 'deepseek-v4.1-flash', 'mimo-v2.6-flash'))},
+                       **pick(('deepseek-v4.1-flash:1214', 'deepseek-v4.1-flash', 'mimo-v2.6-flash', 'glm-5.3-flash'))},
                 'R2': {'name': 'Razonamiento', 'inference': True, 'candidate': 'mimo-v2.6-pro',
                        **pick(('mimo-v2.6-pro', 'kimi-k3.1-pro', 'deepseek-v4.1-flash:1214'))},
                 'R3': {'name': 'Visión y herramientas', 'inference': True,
@@ -743,7 +765,31 @@ class LiveService:
             cache_path.write_text(json.dumps(matrix, ensure_ascii=False, indent=2), encoding='utf-8')
         except OSError:
             pass
+        if schedule_catalog_probe:
+            # Discover the real Ollama catalogue once per cache window without
+            # blocking the control/audio path or any status request. Scheduled
+            # after the cache write so the probe's verified result is not
+            # overwritten by the stale snapshot this call returned.
+            self._schedule_catalog_probe()
         return matrix
+
+    def _schedule_catalog_probe(self) -> None:
+        with self._catalog_probe_lock:
+            if self._catalog_probe_running or self._closed:
+                return
+            self._catalog_probe_running = True
+
+        def _run() -> None:
+            try:
+                if not self._closed:
+                    self.provider_matrix(probe=True)
+            except Exception:
+                pass
+            finally:
+                with self._catalog_probe_lock:
+                    self._catalog_probe_running = False
+
+        threading.Thread(target=_run, name='axx-live-catalog-probe', daemon=True).start()
 
     def _ollama_cloud_key(self, providers: list[dict[str, Any]]) -> str | None:
         entries = [p for p in providers if isinstance(p, dict) and
@@ -797,11 +843,17 @@ class LiveService:
         if needs_vision or needs_tools:
             caps = set(info.get('capabilities') or [])
             if needs_vision and 'vision' not in caps or needs_tools and 'tools' not in caps:
-                # Try another verified route candidate with required capabilities.
+                # Try another configured route candidate with required capabilities.
+                # When the provider catalogue was probed, never pick a model the
+                # provider did not actually list.
+                listing_ok = bool((matrix.get('api_probe') or {}).get('ok'))
                 for candidate in matrix['candidates']:
-                    if candidate.get('configured') and (not needs_vision or 'vision' in candidate['declared_capabilities']) and \
-                            (not needs_tools or 'tools' in candidate['declared_capabilities']):
-                        info.update(model=candidate['id'], status=candidate['status'], capabilities=candidate['declared_capabilities'],
+                    if (candidate.get('configured')
+                            and (not listing_ok or candidate.get('status') == 'VERIFIED')
+                            and (not needs_vision or 'vision' in candidate['declared_capabilities'])
+                            and (not needs_tools or 'tools' in candidate['declared_capabilities'])):
+                        info.update(model=candidate['id'], status=candidate['status'],
+                                    capabilities=candidate['declared_capabilities'],
                                     reason='first configured candidate with declared required capabilities')
                         break
         info['route'] = route
@@ -1380,6 +1432,7 @@ class LiveService:
             session.native_bridge = None
             session.native_status = {'active': False, 'mode': 'hybrid',
                                      'model': getattr(bridge, 'model', None), 'ended_reason': reason,
+                                     'last_error': getattr(bridge, 'last_error', None),
                                      'interaction_id': getattr(bridge, 'interaction_id', None)}
             was_tts = session.tts_active
             session.tts_active = False
@@ -1396,6 +1449,7 @@ class LiveService:
                 session.state = 'listening' if session.audio_active and not session.paused else 'idle'
                 self._emit(session, 'native.fallback', {
                     'reason': reason, 'to': 'hybrid', 'model': getattr(bridge, 'model', None),
+                    'last_error': getattr(bridge, 'last_error', None),
                     'tts_was_active': was_tts, 'single_authority_preserved': True})
                 if session.audio_active and not session.paused:
                     self._emit(session, 'listening_resumed', {'reason': 'native_fallback_hybrid'})
@@ -1695,7 +1749,7 @@ class LiveService:
         mic_ready = bool(client.get('device_label') or client.get('aec_available') is not None) if mic_reported else False
         aec = client.get('aec_available') if mic_reported else None
         setup = profile.get('setup') if isinstance(profile.get('setup'), dict) else one_touch.default_setup()
-        setup_completed = setup.get('completed') is True
+        setup_completed = one_touch.setup_completed(setup)
         personal = permissions.get('personal') if isinstance(permissions.get('personal'), dict) else None
         personal_status = (personal or {}).get('status') or 'PENDING_OWNER_ACCEPTANCE'
         budget = self.budget(None)
@@ -1791,6 +1845,15 @@ class LiveService:
     def setup_status(self) -> dict[str, Any]:
         profile = self._effective_profile()
         setup = copy.deepcopy(profile.get('setup') or one_touch.default_setup())
+        native = profile.get('native_live') if isinstance(profile.get('native_live'), dict) else {}
+        native_privacy = native.get('privacy') if isinstance(native.get('privacy'), dict) else {}
+        privacy = setup.setdefault('privacy', {}) if isinstance(setup.get('privacy'), dict) else {}
+        setup['privacy'] = privacy
+        if 'consent_confirmed' in native_privacy:
+            privacy['native_consent_confirmed'] = bool(native_privacy.get('consent_confirmed'))
+        if 'send_screen' in native_privacy:
+            privacy['screen_share_default'] = bool(native_privacy.get('send_screen'))
+        setup['completed'] = one_touch.setup_completed(setup)
         steps = []
         for number, key, label, description in one_touch.SETUP_STEPS:
             steps.append({'step': number, 'id': key, 'label': label, 'description': description,
@@ -1798,7 +1861,7 @@ class LiveService:
         policy = self._policy_profiles_status()
         personal = policy.get('personal') if isinstance(policy.get('personal'), dict) else None
         return {
-            'schema_version': 1, 'setup': setup, 'completed': setup.get('completed') is True,
+            'schema_version': 1, 'setup': setup, 'completed': one_touch.setup_completed(setup),
             'steps': steps, 'version': one_touch.SETUP_VERSION,
             'recommended': copy.deepcopy(one_touch.RECOMMENDED_SETUP),
             'profile': {'id': 'personal', 'name': 'AXX LIVE — PERSONAL', 'preset': 'P6', 'initiative': 'I2',
@@ -1830,6 +1893,11 @@ class LiveService:
         presence_patch = patch.get('presence') if isinstance(patch.get('presence'), dict) else {}
         if setup_patch.get('initiative') in ('I0', 'I1', 'I2', 'I3', 'I4') and 'initiative_level' not in presence_patch:
             patch['presence'] = {**presence_patch, 'initiative_level': setup_patch['initiative']}
+        native_patch = patch.get('native_live') if isinstance(patch.get('native_live'), dict) else {}
+        budget_patch = native_patch.get('budget') if isinstance(native_patch.get('budget'), dict) else {}
+        if 'paid_usage_authorized' in budget_patch and 'owner_usage_authorized' not in budget_patch:
+            patch['native_live'] = {**native_patch, 'budget': {**budget_patch,
+                'owner_usage_authorized': bool(budget_patch.get('paid_usage_authorized'))}}
         if live_session_id:
             with self._lock:
                 session = self._sessions.get(live_session_id)
@@ -2557,9 +2625,10 @@ class LiveService:
             except Exception:
                 native_started = False
         if not self._native_active(self._sessions.get(live_session_id)) and not native_started:
-            # The first phrase of a session must not pay a cold model load after
-            # the idle release. Nothing is loaded when the worker is alive.
-            self._warm_asr()
+            # El primer frase no debe esperar a un modelo frío ni bloquear el hilo
+            # de control/audio mientras se precalienta el worker ASR.
+            threading.Thread(target=self._warm_asr, name='axx-live-asr-warm',
+                             daemon=True).start()
         return {'ok': True, 'engine_mode': mode, 'experience_mode': experience,
                 'native_started': native_started}
 
@@ -3013,6 +3082,11 @@ class LiveService:
         # complete stable intent can be prepared/ready before full closure.
         # When enabled, that same snapshot is promoted to final if no further
         # sound arrives before the endpoint, avoiding a second full decode.
+        # No gastar una decodificación especulativa en ruido de menos de 200 ms
+        # ni mientras otra ASR sigue en vuelo; el final completo decide igual.
+        enough_speech = len(utterance['pcm']) >= proto.FRAME_BYTES * 10
+        if not enough_speech:
+            return
         if self.early_transcript_reuse and not utterance.get('early_request_id'):
             utterance['early_waiting'] = True
             request_id = self._schedule_partial(session, now, force=True)
@@ -3132,6 +3206,14 @@ class LiveService:
             'stable_prefix': ' '.join(session.tracker.stable_tokens),
             'partial_text': session.last_partial_text,
         })
+        if len(utterance['pcm']) < proto.FRAME_BYTES * 5:
+            # Chasquidos/ruido muy corto: no despertar Whisper ni penalizar latencia.
+            session.utterance = None
+            if not session.paused and not session.emergency_stopped:
+                session.state = 'listening' if session.audio_active else 'idle'
+                if session.audio_active:
+                    self._emit(session, 'listening_resumed', {'reason': 'too_short'})
+            return
         if (self.early_transcript_reuse and utterance.get('early_valid')
                 and utterance.get('early_text') and not session.asr_inflight):
             # Promote the paused snapshot off the audio thread (no second decode).

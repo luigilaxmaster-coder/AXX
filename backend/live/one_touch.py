@@ -55,7 +55,7 @@ RECOMMENDED_SETUP = {
 
 STEP_FIELDS = {
     1: {'provider', 'auto_model', 'reflex', 'systemone_mode', 'fast_model', 'reasoning_model',
-        'native_audiovisual', 'native_enabled', 'systemone_enabled'},
+        'native_audiovisual', 'native_enabled', 'native_usage_authorized', 'systemone_enabled'},
     2: {'language', 'voice', 'voice_fallback', 'input_device', 'output_device',
         'aec_available', 'mic_verified', 'speaker_verified', 'voice_test_passed',
         'send_screen', 'consent_confirmed'},
@@ -72,6 +72,16 @@ class SetupError(ValueError):
 
 def default_setup() -> dict[str, Any]:
     return copy.deepcopy(RECOMMENDED_SETUP)
+
+
+def setup_completed(setup: Any) -> bool:
+    """Onboarding is complete after steps 1-3, even if PERSONAL awaits acceptance."""
+    if not isinstance(setup, dict):
+        return False
+    if setup.get('completed') is True:
+        return True
+    steps = setup.get('completed_steps')
+    return isinstance(steps, list) and {1, 2, 3}.issubset({int(s) for s in steps if type(s) is int})
 
 
 def validate_setup(setup: Any) -> dict[str, Any]:
@@ -188,7 +198,19 @@ def apply_setup_step(step: int, body: dict[str, Any] | None, profile: dict[str, 
             profile_patch.setdefault('native_live', {})['enabled'] = native_enabled
             accepted.append('native_enabled')
             if native_enabled:
-                warnings.append('Native Live seguirá bloqueado hasta verificar créditos/presupuesto, consentimiento y credencial Vault.')
+                warnings.append('Native Live seguirá bloqueado hasta autorizar uso con topes, dar consentimiento y conectar la credencial Vault.')
+        native_usage = body.get('native_usage_authorized')
+        if native_usage is not None:
+            if type(native_usage) is not bool:
+                raise SetupError('native_usage_authorized debe ser booleano.')
+            budget_patch = profile_patch.setdefault('native_live', {}).setdefault('budget', {})
+            budget_patch['paid_usage_authorized'] = native_usage
+            budget_patch['owner_usage_authorized'] = native_usage
+            setup_patch['native_usage_authorized'] = native_usage
+            accepted.append('native_usage_authorized')
+            if native_usage:
+                warnings.append('Uso de Gemini Live autorizado por el propietario con topes locales; '
+                                'el plan real no es verificable desde la API key y no se compran créditos.')
 
     elif step == 2:
         if 'language' in body:
@@ -284,9 +306,9 @@ def apply_setup_step(step: int, body: dict[str, Any] | None, profile: dict[str, 
 
     completed = sorted(set(int(x) for x in (current.get('completed_steps') or []) if x in (1, 2, 3)) | {step})
     setup_patch['completed_steps'] = completed
-    # Step 2 requires the client to report real microphone/speaker checks; step 3
-    # only completes when the owner reviewed authority (never auto-granted).
-    if step == 3 and (current.get('authorization_reviewed') or setup_patch.get('authorization_reviewed')):
+    # Completar el asistente no acepta ni activa PERSONAL: la aceptación del
+    # broker sigue ocurriendo solo en Autorizaciones con confirmación explícita.
+    if step == 3:
         setup_patch['completed'] = True
         setup_patch['completed_at'] = time.time()
     merged = {**current, **setup_patch}
@@ -386,9 +408,73 @@ def hardware_snapshot(governor: Any = None) -> dict[str, Any]:
     return snapshot
 
 
+def verify_gemini_credential(api_key: str, model: str, *, timeout: float = 10.0,
+                             opener: Any = None) -> dict[str, Any]:
+    """Zero-generation auth/catalog check against the official Gemini models API.
+
+    Never returns or logs the key.  Billing/credit eligibility remains
+    non-verifiable from an API key and is reported honestly as unknown.
+    """
+    import urllib.error
+    import urllib.request
+
+    def _open(request: Any) -> Any:
+        if opener is not None:
+            return opener(request)
+        return urllib.request.urlopen(request, timeout=timeout)
+
+    req = urllib.request.Request(
+        'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',
+        headers={'x-goog-api-key': api_key, 'Accept': 'application/json'})
+    try:
+        with _open(req) as response:
+            status = int(getattr(response, 'status', 200) or 200)
+            raw = response.read(2_000_000) if hasattr(response, 'read') else b'{}'
+        data = json.loads(raw.decode('utf-8') if isinstance(raw, (bytes, bytearray)) else str(raw))
+        names = [str(m.get('name') or '').split('/')[-1] for m in (data.get('models') or [])
+                 if isinstance(m, dict)]
+        live = [n for n in names if 'live' in n]
+        clean_model = str(model or '').strip().removeprefix('models/')
+        available = clean_model in names
+        return {'verified': status == 200 and bool(names), 'auth_verified': status == 200,
+                'http_status': status, 'models_count': len(names),
+                'model_available': available, 'live_models': live[:20],
+                'billing_verified': False,
+                'auth_error': None if status == 200 else f'HTTP {status}'}
+    except urllib.error.HTTPError as exc:
+        body = ''
+        try:
+            body = exc.read(600).decode('utf-8', 'replace')
+        except Exception:
+            pass
+        message = ''
+        try:
+            parsed = json.loads(body)
+            err = parsed.get('error') if isinstance(parsed.get('error'), dict) else parsed
+            message = str(err.get('message') or err.get('status') or '')[:200]
+        except Exception:
+            message = body.strip()[:200]
+        code = {400: 'INVALID_REQUEST', 401: 'UNAUTHORIZED', 403: 'FORBIDDEN',
+                404: 'NOT_FOUND', 429: 'RATE_LIMITED'}.get(int(exc.code), f'HTTP_{exc.code}')
+        return {'verified': False, 'auth_verified': False, 'http_status': int(exc.code),
+                'auth_error': code, 'auth_message': message, 'billing_verified': False,
+                'models_count': 0, 'model_available': False, 'live_models': []}
+    except Exception as exc:
+        return {'verified': False, 'auth_verified': False, 'http_status': None,
+                'auth_error': type(exc).__name__, 'auth_message': str(exc)[:160],
+                'billing_verified': False, 'models_count': 0, 'model_available': False,
+                'live_models': []}
+
+
 def connect_gemini_vault(adapter: Any, config_path: Any, body: dict[str, Any], *,
-                         provider_settings_module: Any = None) -> dict[str, Any]:
-    """Store a Gemini API key only in the existing DPAPI Vault and return public state."""
+                         provider_settings_module: Any = None,
+                         verify_fn: Any = None) -> dict[str, Any]:
+    """Store a Gemini API key only in the existing DPAPI Vault and return public state.
+
+    The stored connection is marked native-only/disabled so it is never chosen
+    by the conversational router.  In production the zero-generation models
+    catalog check runs immediately to distinguish "saved" from "connected".
+    """
     if adapter is None or not config_path:
         raise SetupError('El gestor de conexiones no está disponible.')
     if not isinstance(body, dict):
@@ -397,8 +483,13 @@ def connect_gemini_vault(adapter: Any, config_path: Any, body: dict[str, Any], *
     extra = set(body) - allowed
     if extra:
         raise SetupError('Campos no admitidos: ' + ', '.join(sorted(extra)))
-    api_key = body.get('api_key')
-    if not isinstance(api_key, str) or not 8 <= len(api_key.strip()) <= 8192 or any(ord(c) < 32 for c in api_key):
+    raw_key = body.get('api_key')
+    if raw_key is None:
+        raw_key = ''
+    if not isinstance(raw_key, str):
+        raise SetupError('API Key inválida.')
+    api_key = raw_key.strip()
+    if api_key and (not 8 <= len(api_key) <= 8192 or any(ord(c) < 32 for c in api_key)):
         raise SetupError('API Key inválida.')
     model = body.get('model')
     if not isinstance(model, str) or not 1 <= len(model.strip()) <= 200:
@@ -406,16 +497,81 @@ def connect_gemini_vault(adapter: Any, config_path: Any, body: dict[str, Any], *
     name = body.get('name') if isinstance(body.get('name'), str) and body.get('name').strip() else 'gemini'
     if not re.fullmatch(r'[\w .-]{1,80}', name):
         raise SetupError('Nombre de conexión inválido.')
+    existing_key = False
+    if not api_key:
+        # Verify an already stored Vault credential without asking the owner to
+        # paste the secret again.  The key never leaves the backend process.
+        from pathlib import Path
+        from .credentials import resolve_vault_secret
+        try:
+            config = json.loads(Path(config_path).read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            config = {}
+        resolved = resolve_vault_secret(config_path, config, name)
+        if resolved.get('state') != 'READY' or not resolved.get('api_key'):
+            raise SetupError('Introduce la API Key de Gemini o conecta primero una credencial en Vault.')
+        api_key = str(resolved['api_key']).strip()
+        existing_key = True
     settings = provider_settings_module
     if settings is None:
         from backend.inference import provider_settings as settings
-    payload = {'provider': 'gemini', 'name': name, 'model': model.strip().strip('/'),
-               'api_key': api_key.strip()}
-    if isinstance(body.get('base_url'), str) and body['base_url'].strip():
-        payload['base_url'] = body['base_url'].strip()
-    saved = settings.save(payload, adapter, config_path)
-    return {'ok': bool(saved.get('ok', True)), 'connection': name,
-            'provider': 'gemini', 'model': model.strip(), 'storage': 'vault_dpapi',
-            'verified': False, 'billing_verified': False,
-            'note': ('Credencial guardada cifrada por DPAPI. No se consumieron créditos ni se '
-                     'verificó facturación; la elegibilidad GDP se confirma en AI Studio/Cloud Billing.')}
+
+    check: dict[str, Any] | None = None
+    # Production path verifies before writing so an invalid key can never
+    # overwrite an existing working credential.  Injected test doubles without
+    # a verifier keep the historical save-only contract.
+    if verify_fn is not None:
+        check = verify_fn(api_key, model.strip())
+    elif provider_settings_module is None:
+        check = verify_gemini_credential(api_key, model.strip())
+    if check is not None and not check.get('verified'):
+        return {'ok': False, 'stored': False, 'connection': name, 'provider': 'gemini',
+                'model': model.strip(), 'storage': 'vault_dpapi', 'verified': False,
+                'existing_credential_preserved': existing_key,
+                'billing_verified': False,
+                'auth_verified': bool(check.get('auth_verified')),
+                'http_status': check.get('http_status'),
+                'model_available': bool(check.get('model_available')),
+                'models_count': int(check.get('models_count') or 0),
+                'live_models': list(check.get('live_models') or [])[:20],
+                'auth_error': check.get('auth_error'),
+                'auth_message': check.get('auth_message'),
+                'note': ('No se guardó la credencial: la verificación falló (' +
+                         str(check.get('auth_error') or 'AUTH_FAILED') + ').' +
+                         (' Se conservó la credencial existente.' if existing_key else ''))}
+
+    saved: dict[str, Any] = {'ok': True, 'stored': False}
+    if not existing_key:
+        payload = {'provider': 'gemini', 'name': name, 'model': model.strip().strip('/'),
+                   'api_key': api_key, 'native_only': True}
+        if isinstance(body.get('base_url'), str) and body['base_url'].strip():
+            payload['base_url'] = body['base_url'].strip()
+        saved = settings.save(payload, adapter, config_path)
+        if provider_settings_module is None and hasattr(settings, 'normalize_native_entries'):
+            try:
+                settings.normalize_native_entries(adapter, config_path)
+            except Exception:
+                pass
+    verified = bool(check and check.get('verified'))
+    result = {'ok': bool(saved.get('ok', True)), 'stored': not existing_key,
+              'existing_credential_reused': existing_key, 'connection': name,
+              'provider': 'gemini', 'model': model.strip(), 'storage': 'vault_dpapi',
+              'verified': verified, 'billing_verified': False,
+              'note': ('Credencial guardada cifrada por DPAPI. No se consumieron créditos ni se '
+                       'verificó facturación; la elegibilidad GDP se confirma en AI Studio/Cloud Billing.')}
+    if check is not None:
+        result.update({'auth_verified': bool(check.get('auth_verified')),
+                       'http_status': check.get('http_status'),
+                       'model_available': bool(check.get('model_available')),
+                       'models_count': int(check.get('models_count') or 0),
+                       'live_models': list(check.get('live_models') or [])[:20],
+                       'auth_error': check.get('auth_error'),
+                       'auth_message': check.get('auth_message')})
+        if verified:
+            result['note'] = (
+                ('Credencial existente en Vault verificada' if existing_key else 'Credencial guardada') +
+                ' contra el catálogo real de Gemini; ' +
+                ('el modelo Live está disponible.' if result.get('model_available') else
+                 'pero el modelo ' + model.strip() + ' no aparece en el catálogo.') +
+                ' El plan/facturación sigue sin ser verificable por API y no se compraron créditos.')
+    return result

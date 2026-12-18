@@ -2813,6 +2813,12 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
     try:
         adapter = InferenceAdapter(config, state_path=state_path)
         services.append(adapter)
+        try:
+            # Keep legacy Gemini Live credentials out of the chat router (they
+            # are Vault-only Native Live credentials, not OpenAI chat models).
+            provider_settings.normalize_native_entries(adapter, config_path)
+        except Exception as exc:
+            LOG.warning('No se pudo normalizar la conexión nativa de Gemini: %s', type(exc).__name__)
         freellmapi = FreeLLMAPIService(state_dir, config_path)
         services.append(freellmapi)
         try:

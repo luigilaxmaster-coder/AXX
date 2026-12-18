@@ -281,6 +281,14 @@ def save(body, adapter, config_path):
                       'fallback_models', 'specialization', 'quality_profile', 'temperature', 'retries', 'budget_mode'):
             if field in body:
                 entry[field] = body[field]
+        if body.get('native_only') is True or (kind == 'gemini' and str(model) in ('gemini-live-1', 'gemini-live-duplex-1')):
+            # Una credencial de Gemini Live nunca es un modelo de chat OpenAI:
+            # conserva su binding de Vault pero queda fuera del catálogo/router
+            # conversacional (solo Native Live la resuelve por nombre).
+            entry.update(native_only=True, enabled=False, candidate_only=True, free_confirmed=False,
+                         billing_allowed=False, cost_evidence='unknown', route_kind='unknown',
+                         capabilities=[], tasks=[])
+            entry.pop('task_priority', None)
         # route_kind is also part of the recipient identity. A changed route
         # cannot inherit consent unless the human explicitly supplied it.
         if old and profile_id(old) != profile_id(entry) and 'allow_sensitive' not in body:
@@ -329,6 +337,54 @@ def save(body, adapter, config_path):
         if key: os.environ[env] = key
         adapter.update_config(config)
         return {'ok': True, 'model': model, 'message': 'Conexión guardada. Consulta el catálogo y selecciona el modelo.'}
+
+
+def normalize_native_entries(adapter, config_path):
+    """Migrate legacy Gemini Live provider rows out of the chat router.
+
+    Older ONE TOUCH builds saved the Gemini Live API key as a generic Gemini
+    chat connection with model ``gemini-live-1``, which made the router report
+    ``NO_PROVIDER_AVAILABLE``/API errors.  The Vault binding only covers
+    name/kind/base_url/protocol/api_key_env, so disabling chat tasks here keeps
+    the protected credential usable by Native Live without touching the secret.
+    """
+    path = Path(config_path)
+    if not path.is_file():
+        return {'changed': False, 'entries': []}
+    try:
+        config = parse_strict_json(path.read_bytes())
+    except (OSError, ValueError):
+        return {'changed': False, 'entries': []}
+    changed_entries = []
+    for entry in config.get('providers', []):
+        if not isinstance(entry, dict):
+            continue
+        if entry.get('kind') != 'gemini' or str(entry.get('model') or '') not in (
+                'gemini-live-1', 'gemini-live-duplex-1'):
+            continue
+        if (entry.get('enabled') is False and entry.get('native_only') is True
+                and not entry.get('tasks') and not entry.get('capabilities')):
+            continue
+        entry.update(native_only=True, enabled=False, candidate_only=True, free_confirmed=False,
+                     billing_allowed=False, cost_evidence='unknown', route_kind='unknown',
+                     capabilities=[], tasks=[])
+        entry.pop('task_priority', None)
+        changed_entries.append(str(entry.get('name') or ''))
+    if not changed_entries:
+        return {'changed': False, 'entries': []}
+    backup = path.with_name(path.name + '.pre-native-normalize.bak')
+    if not backup.exists():
+        try:
+            backup.write_bytes(path.read_bytes())
+        except OSError:
+            pass
+    Router._validate_config(None, config)
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding='utf-8')
+    temporary.replace(path)
+    if adapter is not None and hasattr(adapter, 'update_config'):
+        adapter.update_config(config)
+    return {'changed': True, 'entries': changed_entries, 'backup': str(backup)}
 
 
 def revoke(name, adapter, config_path):

@@ -300,9 +300,10 @@ def post(handler: Any, path: str, body: dict[str, Any]) -> bool:
         handler._send_json(200, result)
         return True
     if path == '/axx-api/live/setup/gemini':
-        if set(body) - {'api_key', 'model', 'name', 'base_url'} or not isinstance(body.get('api_key'), str) \
-                or not isinstance(body.get('model'), str):
-            raise ValueError('Indica api_key y model; la clave se guarda solo en Vault.')
+        if (set(body) - {'api_key', 'model', 'name', 'base_url'}
+                or not isinstance(body.get('model'), str)
+                or ('api_key' in body and not isinstance(body.get('api_key'), str))):
+            raise ValueError('Indica model y, si es nueva, api_key; la clave se guarda solo en Vault.')
         adapter = getattr(handler, 'adapter', None) or getattr(handler.server, 'adapter', None)
         config_path = getattr(handler, 'config_path', None)
         result = one_touch.connect_gemini_vault(adapter, config_path, body)

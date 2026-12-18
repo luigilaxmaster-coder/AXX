@@ -297,6 +297,8 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(base64.b64decode(append[0]['data']), b'\x01\x02' * 320)
         self.assertAlmostEqual(result['seconds'], 0.02, places=4)
         self.assertTrue(bridge.send_text('hola')['sent'])
+        text_event = [p for p in transport.sent if p.get('event_type') == 'input'][-1]
+        self.assertEqual(text_event['content'], [{'type': 'text', 'text': 'hola'}])
         self.assertFalse(bridge.send_video(b'not-jpeg')['sent'])
         self.assertTrue(bridge.send_video(jpeg_bytes())['sent'])
         clock.advance(0.5)
@@ -443,15 +445,34 @@ class BridgeTests(unittest.TestCase):
             tmp.cleanup()
 
     def test_error_event_and_transport_failure_are_bounded(self):
-        bridge, transport, events, *_ = make_bridge()
+        bridge, transport, events, _, _, _, ended, *_ = make_bridge()
         bridge.handle_event({'event_type': 'interaction.created', 'interaction_id': 'int-1'})
-        bridge.handle_event({'event_type': 'error', 'error': {'code': 'INVALID_ARGUMENT', 'message': 'bad'}})
-        self.assertEqual(bridge.last_error, 'INVALID_ARGUMENT')
-        self.assertTrue(any(e['type'] == 'native.error' and e['code'] == 'INVALID_ARGUMENT' for e in events))
+        bridge.handle_event({'event_type': 'error', 'error': {'code': 'HTTP_403_FORBIDDEN', 'message': 'denied',
+                                                              'phase': 'handshake', 'http_status': 403,
+                                                              'request_id': 'req-1'}})
+        self.assertEqual(bridge.last_error, 'HTTP_403_FORBIDDEN')
+        err = [e for e in events if e['type'] == 'native.error'][-1]
+        self.assertEqual(err['code'], 'HTTP_403_FORBIDDEN')
+        self.assertEqual(err['http_status'], 403)
+        self.assertEqual(err['phase'], 'handshake')
+        self.assertEqual(err['request_id'], 'req-1')
+        self.assertEqual(ended, ['native_error'])
         transport.fail_send = True
         result = bridge.send_audio(b'\x00\x00' * 320)
         self.assertFalse(result['sent'])
         self.assertTrue(any(e['type'] == 'native.error' and e['code'] == 'SEND_FAILED' for e in events))
+
+    def test_audio_before_readiness_is_buffered_and_flushed_after_created(self):
+        bridge, transport, events, *_ = make_bridge()
+        bridge.start()
+        early = bridge.send_audio(b'\x01\x02' * 320)
+        self.assertTrue(early['queued'])
+        self.assertFalse(early['sent'])
+        self.assertEqual(len([p for p in transport.sent if p.get('event_type') == 'input.audio.append']), 0)
+        bridge.handle_event({'event_type': 'interaction.created', 'interaction_id': 'int-early'})
+        sent = [p for p in transport.sent if p.get('event_type') == 'input.audio.append']
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(base64.b64decode(sent[0]['data']), b'\x01\x02' * 320)
 
     def test_real_transport_requires_key_and_official_endpoint_without_connecting(self):
         with self.assertRaises(nl.NativeLiveError):
