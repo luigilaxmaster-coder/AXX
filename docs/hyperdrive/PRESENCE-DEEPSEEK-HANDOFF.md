@@ -49,3 +49,5 @@ python -X utf8 scripts/presence_036_functional.py build/presence-0.36.0-function
 ```
 
 **Regla de honestidad**: no declarar PASS sin recibo real; mantener `BLOCKED` en física/Android/Native Live; no fabricar aceptación humana del perfil Personal (queda `SAVED` para que Luigi lo acepte).
+
+- **Android f?sico 05:00 AM (18/12):** dispositivo `SM-A217M` (`R58NA1YYWRV`, Android 12/API 31) conectado por USB; se actualiz? `com.axx.mobile` de `0.2.34-companion`/55 a `0.2.36-companion`/57 con `adb install -r` (firma compatible `d1ae0589?61a8`, `firstInstallTime` intacto, sin borrar datos); la app abri? (`MainActivity`, PID 1539, captura `build/android-0.2.36/device/screen-after-launch.png`). Conexi?n Companion con la PC qued? `BLOCKED_EXTERNAL_NETWORK`: la app apunta a `100.88.67.31` (Tailscale) y la PC tiene Tailscale en `NoState` (interfaz APIPA `169.254.83.107`), backend solo en loopback; reconectar Tailscale o re-vincular por QR/LAN antes de probar Companion.

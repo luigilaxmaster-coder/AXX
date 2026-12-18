@@ -1,15 +1,36 @@
-# PROJECT PRESENCE — checkpoint de ejecución (AXX 0.35.0)
+# PROJECT PRESENCE — checkpoint de ejecución (AXX 0.36.0)
 
-Continuidad operativa de la candidata `0.35.0` **PROJECT PRESENCE** sobre la base verificada `0.34.0` (PROJECT UNITY). No sustituye a las autoridades existentes de AXX: las integra.
+Continuidad operativa de la candidata `0.36.0` **PROJECT PRESENCE** sobre la base verificada `0.34.0` (PROJECT UNITY) y el checkpoint hist?rico `0.35.0`. No sustituye a las autoridades existentes de AXX: las integra.
 
+
+## Actualización 0.36.0 — cierre PROJECT PRESENCE (921ad7aa)
+
+- **Rama:** `codex/axx-luna-convergence`; **build final:** `release-0.36.0-5` (commit `921ad7aa47b59cbf1c955a4dffe8a6547ffc55fd`, árbol limpio `True`).
+- **Versión desktops:** `0.36.0`; **Android independiente:** `0.2.36-companion` / `versionCode 57` (`com.axx.mobile`, firma `d1ae0589…61a8`).
+- **Hashes de build:** instalador `AB3DA02580C9FD188531EFBDA8A346FDA37F5C8DF8FDFBE296AE21E1CF26533D`; `Axx.exe` release `05EA69A281751E64A67661C6854654084CFDDD03EF196F47C2979F9BE48401F3`; backend `3392708AF0EAE55F36FB04C833EBD1BE040D290808BAA0E21E5A559D7184DDC7`.
+- **Runtime instalado efectivo:** `Axx.exe` `B282BDACDA749C80DE564C2652A48DAE979D06BF4A6965FD03516A43C9EBFE1A` (`INSTALLED_RUNTIME_STARTED`, versión `0.36.0`, commit del recibo `921ad7aa47b5`). Si Defender bloquea la variante instalada marker-patched, se documenta el hash efectivo en cada recibo; no se desactiva Defender ni se crean exclusiones.
+- **Aceptación instalada aislada:** `scripts/presence_036_installed.py` → **30/30 PASS** (`build/presence-0.36.0-installed/PRESENCE_ACCEPTANCE.json`): perfil Personal `SAVED`, aceptación explícita, delegación persistente `expires_at=null`, renovación sin diálogo, evaluaciones instaladas, editor de política avanzado, HUD y centro de Autorizaciones dentro del viewport 1536×816, capturas incluidas.
+- **Aceptación LIVE E2E instalada (fixture sintético Piper `es_MX-ald-medium`):** `scripts/presence_036_live_e2e.py` → **11/11 PASS** (`build/presence-0.36.0-live/PRESENCE_LIVE_E2E.json`): voz sintética → WebSocket/ticket → Whisper local → REFLEX → `axx.desktop.open_app`/`window.close` con ventana real verificada, negación sin efecto y barge-in manual. Es runtime instalado aislado + fixture sintético, no PHYSICAL_HUMAN.
+- **Aceptación funcional instalada:** `scripts/presence_036_functional.py` → resultado **PASS_INSTALLED_PRESENCE_036_FUNCTIONAL** (25/25 checks PASS, 0 fallos; omitidos: ollama_center_official: isolated fixture without cloud credentials, ollama_tool_action: no cloud provider configured in isolated data dir, live_context_model_question: no cloud provider configured in isolated data dir) sobre apps reales (Chrome, Excel, Explorador, Calculadora, Notepad, volumen, búsqueda de archivo, Auto Window, chat UI, detención).
+- **Correcciones adicionales 0.36.0 tras la primera aceptación instalada:**
+  - `backend/actions/windows_apps.py`: el inventario `Get-StartApps` se consulta sin heredar un `LOCALAPPDATA` redirigido; antes Chrome/Excel desaparecían del catálogo en perfiles redirigidos.
+  - `backend/actions/windows_automation.py`: foco robusto para ventanas lanzadas o ya abiertas (AttachThreadInput + ALT/SwitchToThisWindow) y selección determinista cuando hay varias ventanas del mismo proceso (Chrome); `focus_window` funciona sin depender de que Axx esté en primer plano.
+  - `backend/permission_broker.py`: `local_file_read` y `local_content_read` mapean a efecto `read` (sin exigir identidad estructurada); corrige `axx.file.find` en chat real.
+  - `backend/simplicity.py`: admisión atómica con memoria de conversación (`memory_scope`/`memory_context_id`/`memory_dependencies`).
+- **Pruebas de fuente finales:** 150 tests OK (`test_project_simplicity`, `test_presence_authorization`, `test_presence_chrome`, `test_presence_profiles`, `test_freefall_live`, `test_procedure_integration`, `test_omnis_live_guide`, `test_desktop_commands`); `scripts/test-freefall-live-ui.py` PASS; `validate_companion.py` → `PASS` sobre la fuente final.
+- **Servicios Ollama/Spaces/Acts (datos reales, solo lectura):** 7/7 PASS (`build/presence-0.36.0-services/OLLAMA_SERVICES.json`): `ollama.info.v1`, saldo oficial, uso 24h/7d/30d, grupos por modelo, Spaces 15 con TEAM, Acts 13, sin secretos ni auto-compra.
+- **APK Android:** `build/android-0.2.36/Axx_0.2.36-companion.apk` SHA-256 `9D36FA2564BB4D5438711BD5409D525FF3D60A538F206BB8D6ADBB57A7A9936B`; validación física `BLOCKED_NO_DEVICE`.
+- **Defender:** nuevas detecciones ML (`Trojan:Win32/Bearfoos.A!ml`, ThreatID `2147731250`) sobre binarios 0.36.0 sin firmar; anexo en `docs/security/PRESENCE-0.35-SECURITY-REVIEW.md`; sin cambios en Defender/exclusiones; no se declara falso positivo; firma Authenticode + envío a Microsoft pendientes.
+- **Matriz R01–R89:** actualizada en `docs/hyperdrive/PRESENCE-ACCEPTANCE.csv` con evidencia del nivel exigido; los pendientes reales (PHYSICAL_HUMAN, PHYSICAL_DEVICE, Native Live, publicación pública) permanecen BLOCKED/PARTIAL/NOT_VERIFIED.
+- **Perfil real de Luigi:** `AXX LIVE — PERSONAL` permanece `SAVED` (sin `accepted_at`/`acceptance_ref`); toda aceptación de pruebas ocurrió en `LOCALAPPDATA` temporal. Para usarlo: abrir Axx → Autorizaciones → «Aceptar y activar perfil» → pulsar «AXX LIVE».
 ## Estado actual
 
 - **Repositorio:** `https://github.com/luigilaxmaster-coder/AXX`
 - **Workspace:** `C:/Users/luigi/Desktop/axx2-graphics-evolution`
 - **Rama:** `codex/axx-luna-convergence`
-- **HEAD base:** `80caf40d43808b90feb9ed32a256a33e8ea7d89d` (0.34.0 documentada y empujada)
-- **Versión de escritorio:** `0.35.0` (sincronizada con `python scripts/release.py sync --version 0.35.0`; `release.py check` PASS)
-- **App instalada actual:** `0.35.0` (build 2, commit `6fdb3154`; instalada y verificada; ver “Cierre de la pasada”)
+- **HEAD de build 0.36.0:** `921ad7aa47b59cbf1c955a4dffe8a6547ffc55fd` (ver ?Actualizaci?n 0.36.0?)
+- **Versión de escritorio:** `0.36.0` (sincronizada con `python scripts/release.py sync --version 0.36.0`; `release.py check` PASS)
+- **App instalada actual:** `0.36.0` (build `release-0.36.0-5`, commit `921ad7aa`, ejecutable efectivo `B282BDAC…`, instalada y verificada; ver «Actualización 0.36.0»). La sección «Cierre de la pasada» conserva el histórico 0.35.0.
 - **Especificación vinculante:** `C:/Users/luigi/Documents/1213/00_START_CODEX.md` … `09_REFERENCIAS.md`, `requirements.json` (89 requisitos), `acceptance_matrix.csv`, `live_profile.target.json`, `policy_profiles.target.json`.
 - **Trazabilidad local:** `docs/hyperdrive/PRESENCE-ACCEPTANCE.csv` (R01–R89), `docs/hyperdrive/PRESENCE-REFERENCES.md` (referencias/licencias). Este archivo es el checkpoint de ejecución.
 
