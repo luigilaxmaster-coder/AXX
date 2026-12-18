@@ -282,12 +282,23 @@ class OfflineTranscriptionService:
         self._busy=threading.Lock();self._lock=threading.Lock();self._active=None
         self._io_lock=threading.Lock();self._worker=None;self._closed=False
         self._requests={};self._used_request_ids=set()
+        self._idle_timer=None;self._worker_pid=None;self._worker_started_at=None
+        self._last_activity=time.monotonic()
+        try:self._idle_timeout=max(0.0,float(os.environ.get('AXX_ASR_IDLE_SECONDS','180')))
+        except (TypeError,ValueError):self._idle_timeout=180.0
 
     def status(self):
+        with self._lock:
+            worker=self._worker;alive=bool(worker and worker[0].poll() is None)
+            pid=getattr(worker[0],'pid',None) if alive else None
+            started=self._worker_started_at if alive else None
+            idle=round(max(0.0,time.monotonic()-self._last_activity),3) if alive else 0.0
         return {'engine':'faster-whisper','model':self.model_path.name.removeprefix('faster-whisper-') if self.model_path else 'tiny','available':bool(self.model_path and importlib.util.find_spec('faster_whisper')),
                 'device':'cpu','compute_type':'int8','local_only':True,'external_calls':0,'max_duration_seconds':MAX_SECONDS,
                 'input_storage':'process_memory','input_transport':'bounded_worker_pipe',
                 'busy':self._busy.locked() or self._io_lock.locked(),
+                'worker_active':alive,'worker_pid':pid,'worker_started_at':started,
+                'last_activity_age_seconds':idle,'idle_release_seconds':self._idle_timeout,
                 'request_cancel_supported':True,'explicit_request_id_limit':MAX_REQUEST_IDS,
                 'context_deadline_max_seconds':60,'legacy_deadline_seconds':90}
 
@@ -299,10 +310,52 @@ class OfflineTranscriptionService:
         threading.Thread(target=prepare,name='axx-asr-warmup',daemon=True).start()
 
     def close(self):
-        with self._lock:self._closed=True
         self.cancel_active()
+        with self._lock:
+            self._closed=True
+            timer,self._idle_timer=self._idle_timer,None
+        if timer:timer.cancel()
         with self._io_lock:
             self._stop_worker()
+
+    def _arm_idle_timer(self):
+        with self._lock:
+            timer,self._idle_timer=self._idle_timer,None
+        if timer:timer.cancel()
+        if self._idle_timeout<=0 or self._closed:return
+        with self._lock:
+            if not self._worker or self._worker[0].poll() is not None:return
+            timer=threading.Timer(self._idle_timeout,self._idle_tick)
+            timer.daemon=True;timer.name='axx-asr-idle'
+            self._idle_timer=timer;timer.start()
+
+    def _touch_worker(self):
+        with self._lock:
+            self._last_activity=time.monotonic()
+            alive=bool(self._worker and self._worker[0].poll() is None)
+        if alive:self._arm_idle_timer()
+
+    def _idle_tick(self):
+        with self._lock:self._idle_timer=None
+        if self._closed:return
+        try:released=self.release_idle()
+        except Exception:released=False
+        if not released:self._arm_idle_timer()
+
+    def release_idle(self,force=False):
+        """Release the idle ASR worker without interrupting an active request."""
+        if not self._io_lock.acquire(blocking=False):return False
+        try:
+            with self._lock:
+                worker=self._worker
+                active=self._busy.locked() or self._active is not None
+                idle=time.monotonic()-self._last_activity
+            if not worker:return False
+            if not force and (active or idle<self._idle_timeout):return False
+            self._stop_worker()
+            return True
+        finally:
+            self._io_lock.release()
 
     def prepare_model(self, body):
         if not isinstance(body, dict) or set(body) != {'model'}: raise SpeechError('INVALID_REQUEST', 'Model preparation requires one model ID')
@@ -431,7 +484,11 @@ class OfflineTranscriptionService:
                         responses.put(b'')
                 reader=threading.Thread(target=read_responses,name='axx-asr-output',daemon=True)
                 reader.start()
-                self._worker=(process,job,responses,reader)
+                with self._lock:
+                    self._worker=(process,job,responses,reader)
+                    self._worker_pid=getattr(process,'pid',None)
+                    self._worker_started_at=time.monotonic()
+                    self._last_activity=time.monotonic()
             process,job,responses,reader=self._worker
             is_cancelled=context.is_cancelled;healthy=False
             with self._lock:
@@ -487,13 +544,20 @@ class OfflineTranscriptionService:
                         writer.join(1)
                         raise SpeechError('PROCESS_FAILURE','Local transcription worker input did not finish')
         finally:
-            with self._lock:context.completed=True
+            with self._lock:
+                context.completed=True
+                self._last_activity=time.monotonic()
+                alive=bool(self._worker and self._worker[0].poll() is None)
+            if alive and not self._closed:self._arm_idle_timer()
             self._io_lock.release()
 
     def _stop_worker(self):
-        if not self._worker:return
-        process,job,_,reader=self._worker
-        self._worker=None
+        with self._lock:
+            timer,self._idle_timer=self._idle_timer,None
+            worker=self._worker;self._worker=None;self._worker_pid=None
+        if timer:timer.cancel()
+        if not worker:return
+        process,job,_,reader=worker
         if process.poll() is None:terminate_process_tree(process,job)
         if job:job.close()
         reader.join(1)
