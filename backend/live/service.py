@@ -1749,6 +1749,10 @@ class LiveService:
         error = None
         if self.transcription is None:
             error = ('NOT_AVAILABLE', 'El servicio de transcripción local no está disponible.')
+        elif not self._asr_request_current(live_session_id, request_id):
+            # Pause, interrupt or a newer utterance already replaced this request
+            # while it waited in the single-thread executor: never spend a decode.
+            error = ('CANCELLED', 'Transcripción descartada: la orden ya no está vigente.')
         else:
             try:
                 wav = proto.pcm16_to_wav(pcm, proto.SAMPLE_RATE)
@@ -1783,6 +1787,11 @@ class LiveService:
                             self._schedule_final(session, self.clock())
             except Exception:
                 pass
+
+    def _asr_request_current(self, live_session_id: str, request_id: str) -> bool:
+        with self._lock:
+            session = self._sessions.get(live_session_id)
+            return bool(session and not session.closed and session.asr_request_id == request_id)
 
     def _on_asr_done(self, live_session_id: str, utterance_id: str, generation: int, kind: str,
                      request_id: str, text: str, error: Any, asr_ms: float,

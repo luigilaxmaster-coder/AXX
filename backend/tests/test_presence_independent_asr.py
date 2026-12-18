@@ -153,6 +153,46 @@ class LiveFirstResponseWarmTests(unittest.TestCase):
         svc._keep_asr_warm(clock() + 1.0)
         self.assertEqual((asr.keeps, len(speech)), (2, 2))
 
+    def test_stale_asr_job_is_discarded_before_calling_the_engine(self):
+        import tempfile
+        import threading
+        from backend.tests.test_freefall_live import FakeASR, make_service
+
+        class SlowASR(FakeASR):
+            def __init__(self):
+                super().__init__(final='')
+                self.gate = threading.Event()
+                self.started = threading.Event()
+
+            def transcribe(self, body):
+                self.calls.append(body.get('request_id'))
+                self.started.set()
+                self.gate.wait(5)
+                return {'text': '', 'timings_ms': {}}
+
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        asr = SlowASR()
+        svc, _, _, _, clock = make_service(temporary.name, asr=asr)
+        self.addCleanup(svc.close)
+        sid = svc.create_session('c1')['session']['live_session_id']
+        svc.handle_control(sid, {'type': 'audio.start'})
+        generation = svc.session(sid).generation
+        # A first decode occupies the single ASR executor thread.
+        with svc._lock:
+            svc.session(sid).asr_request_id = 'live-f-busy'
+        svc._asr_executor.submit(svc._run_asr, sid, 'u0', generation, b'\x00\x00', 'final', 'live-f-busy', clock(), clock())
+        self.assertTrue(asr.started.wait(5))
+        # The owner interrupts; the queued job belongs to the invalidated order.
+        svc.handle_control(sid, {'type': 'barge_in.manual'})
+        svc._asr_executor.submit(svc._run_asr, sid, 'u1', generation, b'\x00\x00', 'final', 'live-f-stale', clock(), clock())
+        asr.gate.set()
+        svc._asr_executor.shutdown(wait=True)
+        from concurrent.futures import ThreadPoolExecutor
+        svc._asr_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='axx-live-asr')
+        self.assertEqual(asr.calls, ['live-f-busy'])
+        self.assertFalse(svc.session(sid).asr_inflight)
+
     def test_transcription_without_warm_support_is_untouched(self):
         import tempfile
         from backend.tests.test_freefall_live import FakeASR, make_service
