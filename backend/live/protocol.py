@@ -783,6 +783,156 @@ class StableTranscriptTracker:
 
 
 # ---------------------------------------------------------------------------
+# Structured AX/UI Automation target matching (cheapest grounding tier)
+# ---------------------------------------------------------------------------
+
+AX_ORDINALS = {
+    'primer': 1, 'primero': 1, 'primera': 1, '1': 1,
+    'segundo': 2, 'segunda': 2, '2': 2,
+    'tercero': 3, 'tercera': 3, '3': 3,
+    'cuarto': 4, 'cuarta': 4, '4': 4,
+    'quinto': 5, 'quinta': 5, '5': 5,
+    'sexto': 6, 'sexta': 6, '6': 6,
+    'septimo': 7, 'septima': 7, '7': 7,
+    'octavo': 8, 'octava': 8, '8': 8,
+    'noveno': 9, 'novena': 9, '9': 9,
+    'decimo': 10, 'decima': 10, '10': 10,
+    'ultimo': -1, 'ultima': -1,
+    'first': 1, 'second': 2, 'third': 3, 'fourth': 4, 'fifth': 5,
+    'sixth': 6, 'seventh': 7, 'eighth': 8, 'ninth': 9, 'tenth': 10, 'last': -1,
+}
+AX_STOP = {
+    'el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas', 'de', 'del', 'en', 'a', 'al',
+    'que', 'con', 'para', 'por', 'favor', 'the', 'a', 'an', 'on', 'in', 'of', 'to', 'at',
+    'for', 'please', 'that', 'this', 'it', 'one', 'item', 'element', 'elemento', 'esa', 'ese',
+    'eso', 'esta', 'este', 'esto', 'me', 'mi', 'y', 'and', 'or', 'o',
+}
+AX_ROLE_WORDS = {
+    'field': {'campo', 'caja', 'entrada', 'cuadro', 'texto', 'input', 'textbox', 'searchbox', 'buscador', 'barra', 'field', 'box'},
+    'button': {'boton', 'bot?n', 'button', 'enlace', 'link', 'pestana', 'pesta?a', 'tab', 'opcion', 'opci?n', 'item'},
+    'menu': {'menu', 'men?', 'menuitem', 'opcion', 'opci?n'},
+    'checkbox': {'casilla', 'checkbox', 'check', 'marca'},
+    'radio': {'radio', 'opcion', 'opci?n'},
+    'tab': {'pestana', 'pesta?a', 'tab'},
+    'link': {'enlace', 'link'},
+}
+AX_ROLE_MATCH = {
+    'field': ('edit', 'text', 'search', 'combo', 'input', 'document'),
+    'button': ('button', 'boton', 'push', 'split', 'toggle', 'hyperlink'),
+    'menu': ('menu', 'item'),
+    'checkbox': ('check', 'checkbox'),
+    'radio': ('radio',),
+    'tab': ('tab',),
+    'link': ('link', 'hyperlink'),
+}
+
+
+def _ax_text(candidate: dict[str, Any]) -> str:
+    return ' '.join(str(candidate.get(k) or '') for k in
+                    ('name', 'label', 'title', 'placeholder', 'text', 'value', 'automation_id', 'id', 'description'))
+
+
+def _ax_tokens(text: Any) -> list[str]:
+    return re.findall(r'[a-z0-9]+', plain(text or ''))
+
+
+def _ax_bounds(candidate: dict[str, Any]) -> dict[str, float] | None:
+    source = candidate.get('bounds') if isinstance(candidate.get('bounds'), dict) else candidate
+    if not isinstance(source, dict):
+        return None
+    try:
+        x = float(source.get('x')); y = float(source.get('y'))
+        width = float(source.get('width', source.get('w', 0))); height = float(source.get('height', source.get('h', 0)))
+    except (TypeError, ValueError):
+        return None
+    if not all(math.isfinite(v) for v in (x, y, width, height)) or width <= 0 or height <= 0:
+        return None
+    if abs(x) > 1e7 or abs(y) > 1e7 or width > 1e7 or height > 1e7:
+        return None
+    return {'x': x, 'y': y, 'width': width, 'height': height}
+
+
+def match_ax_element(target: Any, candidates: Any, *, threshold: float = 0.5) -> dict[str, Any] | None:
+    """Match a spoken target against a bounded accessibility table.
+
+    Cheap, deterministic tier before a vision grounder. It never invents
+    coordinates: candidates without positive finite bounds, or disabled/offscreen
+    controls, are ignored. Ordinals choose in reading order within the best
+    matching role group.
+    """
+    if not isinstance(candidates, list) or not target:
+        return None
+    tokens = _ax_tokens(target)
+    ordinal = next((AX_ORDINALS[t] for t in tokens if t in AX_ORDINALS), None)
+    role_families = set()
+    role_words = set()
+    for token in tokens:
+        for family, words in AX_ROLE_WORDS.items():
+            if token in words:
+                role_families.add(family)
+                role_words.add(token)
+    content = [t for t in tokens if t not in AX_STOP and t not in AX_ORDINALS and t not in role_words]
+    phrase = ' '.join(content)
+    scored: list[tuple[float, dict[str, Any], dict[str, float]]] = []
+    for candidate in candidates[:64]:
+        if not isinstance(candidate, dict):
+            continue
+        if candidate.get('enabled') is False or candidate.get('disabled') is True or candidate.get('offscreen') is True or candidate.get('visible') is False:
+            continue
+        bounds = _ax_bounds(candidate)
+        if bounds is None:
+            continue
+        candidate_tokens = set(_ax_tokens(_ax_text(candidate)))
+        if not candidate_tokens:
+            continue
+        if content:
+            hit = sum(1 for word in content if word in candidate_tokens or any(
+                len(other) > 2 and (other.startswith(word) or word.startswith(other)
+                                    or (len(word) >= 4 and len(other) >= 4 and word[:3] == other[:3]))
+                for other in candidate_tokens))
+            score = hit / len(content)
+            if phrase and phrase in plain(_ax_text(candidate)):
+                score = max(score, 0.95)
+        else:
+            score = 0.6 if role_families else 0.0
+        role = plain(candidate.get('role') or candidate.get('control_type') or candidate.get('type') or '')
+        if role_families:
+            matched_role = any(any(marker in role for marker in AX_ROLE_MATCH[family]) for family in role_families)
+            score = score + 0.25 if matched_role else score * 0.45
+        if any(marker in role for marker in ('static', 'textblock', 'label')) and role_families - {'field'}:
+            score *= 0.8
+        if score > 0:
+            scored.append((min(score, 1.0), candidate, bounds))
+    if not scored:
+        return None
+    best = max(score for score, _, _ in scored)
+    if best < threshold:
+        return None
+    group = [(score, candidate, bounds) for score, candidate, bounds in scored if score >= best - 0.15]
+    if ordinal is None:
+        score, candidate, bounds = max(group, key=lambda item: (item[0], bool(item[1].get('layer')),
+                                                                 -float(item[2]['y']), float(item[2]['x'])))
+    else:
+        roles = sorted({plain(c.get('role') or c.get('control_type') or c.get('type') or '') for _, c, _ in group})
+        counts = {role: sum(1 for _, c, _ in group if plain(c.get('role') or c.get('control_type') or c.get('type') or '') == role) for role in roles}
+        role = max(roles, key=lambda r: (counts[r], any(m in r for m in ('button', 'edit', 'text', 'link', 'item', 'tab'))))
+        ordered = sorted([(s, c, b) for s, c, b in group if plain(c.get('role') or c.get('control_type') or c.get('type') or '') == role],
+                         key=lambda item: (round(item[2]['y'] / 8), item[2]['x']))
+        index = len(ordered) - 1 if ordinal == -1 else ordinal - 1
+        if index < 0 or index >= len(ordered):
+            return None
+        score, candidate, bounds = ordered[index]
+    label = next((str(candidate.get(k)) for k in ('name', 'label', 'title', 'placeholder', 'text', 'value', 'id') if candidate.get(k)), str(target))
+    return {
+        'status': 'FOUND', 'source': 'ax_match', 'confidence': round(float(score), 3),
+        'label': label[:160], 'role': str(candidate.get('role') or candidate.get('control_type') or candidate.get('type') or ''),
+        'bounds': bounds, 'point': {'x': int(round(bounds['x'] + bounds['width'] / 2)),
+                                    'y': int(round(bounds['y'] + bounds['height'] / 2))},
+        'candidate': candidate,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Barge-in classification and typed streaming tool calls
 # ---------------------------------------------------------------------------
 

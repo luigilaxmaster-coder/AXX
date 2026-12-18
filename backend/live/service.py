@@ -1377,7 +1377,7 @@ class LiveService:
         encoded = json.dumps(context, ensure_ascii=False)
         if len(encoded.encode('utf-8')) > MAX_CONTEXT_BYTES:
             raise ValueError('Contexto LIVE demasiado grande.')
-        allowed = {'current_window', 'window_candidates', 'point', 'grounded_target',
+        allowed = {'current_window', 'window_candidates', 'ax_elements', 'point', 'grounded_target',
                    'last_scroll_direction', 'scroll_context', 'perception'}
         with self._lock:
             for key in allowed & set(context):
@@ -1391,6 +1391,10 @@ class LiveService:
                     if not isinstance(value, list) or len(value) > 24:
                         raise ValueError('window_candidates debe ser una lista acotada.')
                     value = [v for v in value if isinstance(v, dict)][:24]
+                elif key == 'ax_elements':
+                    if not isinstance(value, list) or len(value) > 64:
+                        raise ValueError('ax_elements debe ser una lista acotada (m?x. 64).')
+                    value = [v for v in value if isinstance(v, dict)][:64]
                 elif key == 'point':
                     if value is not None:
                         if not isinstance(value, dict) or type(value.get('x')) not in (int, float) or type(value.get('y')) not in (int, float):
@@ -3240,13 +3244,34 @@ class LiveService:
         result: dict[str, Any] = {'status': 'UNKNOWN', 'source': 'none', 'selector': selector,
                                   'confidence': 0.0, 'point': None, 'target_window': None,
                                   'controls': [], 'changes': [], 'pending_actions': []}
-        if isinstance(context.get('point'), dict) and context['point'].get('x') is not None:
+        if isinstance(context.get('current_window'), dict):
+            result['target_window'] = context['current_window']
+        ax_matched = False
+        ax_blocked = False
+        if selector and isinstance(context.get('ax_elements'), list):
+            match = proto.match_ax_element(selector, context['ax_elements'])
+            if match:
+                candidate = match.get('candidate') if isinstance(match.get('candidate'), dict) else {}
+                current = context.get('current_window') if isinstance(context.get('current_window'), dict) else None
+                if (current and current.get('window_id') is not None and candidate.get('window_id') is not None
+                        and str(current.get('window_id')) != str(candidate.get('window_id'))):
+                    result['ax_rejected'] = 'window_mismatch'
+                    ax_blocked = True
+                else:
+                    result.update({'status': 'FOUND', 'source': 'ax_match',
+                                   'point': match['point'], 'confidence': match['confidence'],
+                                   'label': match.get('label'), 'target': candidate,
+                                   'role': match.get('role')})
+                    if candidate.get('observation_id'):
+                        result['observation_id'] = str(candidate['observation_id'])
+                    if candidate.get('window_id') is not None:
+                        result['window_id'] = candidate['window_id']
+                    ax_matched = True
+        if not ax_matched and not ax_blocked and isinstance(context.get('point'), dict) and context['point'].get('x') is not None:
             result.update({'status': 'FOUND', 'source': 'client_context', 'point': {'x': context['point']['x'], 'y': context['point']['y']},
                            'confidence': float(context['point'].get('confidence', 0.8)),
                            'label': context['point'].get('label')})
-        if isinstance(context.get('current_window'), dict):
-            result['target_window'] = context['current_window']
-        if sentinel is not None:
+        if sentinel is not None and not ax_matched and not ax_blocked:
             try:
                 grant_id = None
                 status = sentinel.status(conversation_id)
@@ -3266,7 +3291,7 @@ class LiveService:
                                            'target': target})
             except Exception as exc:
                 result['sentinel_error'] = type(exc).__name__ + ': ' + str(exc)[:120]
-        if result['status'] != 'FOUND' and isinstance(context.get('grounded_target'), dict):
+        if not ax_matched and not ax_blocked and result['status'] != 'FOUND' and isinstance(context.get('grounded_target'), dict):
             target = context['grounded_target']
             point = target.get('point') if isinstance(target.get('point'), dict) else None
             if point and isinstance(point.get('x'), (int, float)):
