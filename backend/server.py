@@ -79,6 +79,7 @@ from backend.media_lyrics import service as lyrics_service
 from backend.live.http_api import get as live_http_get, post as live_http_post, socket as live_http_socket
 from backend.live.service import LiveService
 from backend.live.runtime_adapter import LiveActionRuntime
+from backend.live.unified import make_adapter_reasoner
 
 LOG = logging.getLogger('axx.server')
 MAX_BODY = 2 * 1024 * 1024
@@ -2874,7 +2875,9 @@ def run_server(host='127.0.0.1', port=4173, config_path='providers.json', state_
             center_getter=lambda: getattr(server, 'ollama_cloud', None),
             runtime_getter=lambda: getattr(server, 'evolution_runtime', None),
             speech_keepalive=lambda: speech.moss.keep_warm() if speech is not None else None,
-            config_path=config_path, start_background=True)
+            speech_getter=lambda: speech,
+            config_path=config_path, start_background=True,
+            reasoner=make_adapter_reasoner(adapter) if adapter is not None else None)
         live._anticipation = anticipation
         services.append(live)
         memory_adapter = AiMemoryAdapter(start_owned=True, data_dir=state_dir / 'ai-memory')

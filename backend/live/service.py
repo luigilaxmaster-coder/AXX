@@ -37,6 +37,11 @@ from typing import Any, Callable
 
 from . import protocol as proto
 from .presence import PresenceCoordinator, INITIATIVE_POLICIES
+from . import native_live as native_proto
+from . import unified as unified_policy
+from . import one_touch
+from .credentials import make_lazy_resolver, resolve_vault_secret, vault_entry_status
+from backend.inference import systemone as systemone_adapter
 
 PROFILE_ID = 'axx-live-default'
 PROFILE_NAME = 'AXX LIVE — DEFAULT'
@@ -65,7 +70,9 @@ def default_profile() -> dict[str, Any]:
         'features': {'auto_window': True, 'live_context': True, 'computer_use': True,
                      'dive': True, 'reflex': True, 'magic_pen_contextual': True,
                      'barge_in': True, 'brief_voice_visual': True, 'contextual_followup': True,
-                     'presence': True, 'continuous_perception': True, 'nexus_learning': True},
+                     'presence': True, 'continuous_perception': True, 'nexus_learning': True,
+                     'memory': True, 'anticipation': True, 'acts': True, 'spaces': True,
+                     'adaptive_perception': True, 'moss_voice': True, 'piper_fallback': True},
         'authorization': {'requested_level': 'P3', 'auto_grant': False,
                           'require_identity_even_all_apps': True,
                           'preserve_legacy_profiles': True},
@@ -78,13 +85,54 @@ def default_profile() -> dict[str, Any]:
                   'full_duplex': True, 'aec_required_for_voice_barge_in': True,
                   'barge_in_attenuation_target_ms': 50, 'barge_in_stop_target_ms': 150},
         'tts': {'streaming': True, 'semantic_phrases': True, 'reuse_existing_voices': True,
-                'speak_only_verified_success': True, 'silent_mode': False},
+                'speak_only_verified_success': True, 'silent_mode': False,
+                'voice': 'moss', 'fallback_voice': 'piper', 'speed': 1.0, 'volume': 0.8},
         'perception': {'rest_fps': PERCEPTION_FPS['rest'], 'interaction_fps': PERCEPTION_FPS['interaction'],
                        'action_fps': PERCEPTION_FPS['action'], 'dedupe': True,
                        'backpressure': True, 'adaptive_resolution': True,
                        'capture_in_action': True, 'send_every_frame_to_model': False},
         'budget': {'auto_purchase_credits': False, 'ax_connect_reserve_percent': 30,
                    'count_actions_without_inference': True, 'infer_per_audio_fragment': False},
+        'engine': {'mode': 'hybrid', 'experience_mode': 'automatic', 'label': 'Automático',
+                   'on_demand': True, 'fallback_to_hybrid': True,
+                   'auto_native_opt_in': False, 'duplex_experimental': False},
+        'systemone': {
+            'enabled': False, 'mode': 'optional_advisory', 'provider': 'laya_http',
+            'model': 'convaiinnovations/laya-multilingual',
+            'base_url': 'http://127.0.0.1:8000', 'endpoint': '/v1/systemone',
+            'timeout_ms': 180, 'confidence_threshold': 0.72,
+            'max_calls_per_minute': 30, 'max_calls_per_session': 200,
+            'vault_connection': '',
+        },
+        'native_live': {
+            'enabled': False, 'provider': 'gemini_live',
+            'model': 'gemini-live-1', 'models': ['gemini-live-1', 'gemini-live-duplex-1'],
+            'transport': 'live_interactions_websocket',
+            'voice': 'Fola', 'language': 'es-US', 'thinking_level': 'minimal',
+            'vault_connection': 'gemini',
+            'device': {'input': 'default', 'output': 'default'},
+            'vision': {'enabled': False, 'max_fps': 1},
+            'privacy': {'consent_confirmed': False, 'send_screen': False,
+                        'send_camera': False, 'store': False},
+            'duplex_experimental_ack': False,
+            'budget': {
+                'billing_plan': 'unverified',
+                'gdp_credit_eligibility': 'unverified',
+                'gdp_credit_program': 'Google Developer Program',
+                'gdp_credit_reported_usd': 70,
+                'gdp_credit_verification_ref': '',
+                'billing_verification_ref': '',
+                'paid_usage_authorized': False,
+                'free_tier_verified': False,
+                'max_session_minutes': 10, 'max_session_usd': 0.50,
+                'max_daily_usd': 2.00, 'idle_timeout_seconds': 60,
+                'auto_purchase_credits': False,
+            },
+            'reconnect': {'max_attempts': 3, 'backoff_ms': 400},
+            'fallback': {'to_hybrid': True, 'on_error': True, 'on_budget': True,
+                         'on_permission': True},
+        },
+        'setup': one_touch.default_setup(),
     }
 
 
@@ -146,6 +194,61 @@ def _validate_profile(profile: dict[str, Any]) -> dict[str, Any]:
         value = profile.get('perception', {}).get(key)
         if type(value) not in (int, float) or not limits[0] <= float(value) <= limits[1]:
             raise ValueError(f'perf.{key} fuera de rango {limits}.')
+    engine = profile.get('engine')
+    if not isinstance(engine, dict) or engine.get('mode') not in native_proto.ENGINE_MODES:
+        raise ValueError('engine.mode debe ser hybrid, native o duplex_experimental.')
+    if not isinstance(engine.get('label'), str) or not 1 <= len(engine['label']) <= 60:
+        raise ValueError('engine.label inválido.')
+    for key in ('on_demand', 'fallback_to_hybrid', 'auto_native_opt_in', 'duplex_experimental'):
+        if type(engine.get(key)) is not bool:
+            raise ValueError(f'engine.{key} debe ser booleano.')
+    if engine.get('experience_mode') not in one_touch.ENGINE_EXPERIENCE_MODES:
+        raise ValueError('engine.experience_mode debe ser automatic, hybrid o native.')
+    systemone_cfg = profile.get('systemone')
+    if not isinstance(systemone_cfg, dict) or type(systemone_cfg.get('enabled')) is not bool:
+        raise ValueError('systemone.enabled debe ser booleano.')
+    if systemone_cfg.get('provider') != 'laya_http' or systemone_cfg.get('mode') != 'optional_advisory':
+        raise ValueError('systemone debe ser adaptador opcional laya_http en modo advisory.')
+    try:
+        systemone_adapter.validate_endpoint(str(systemone_cfg.get('base_url') or ''),
+                                            str(systemone_cfg.get('endpoint') or '/v1/systemone'))
+    except systemone_adapter.SystemOneError as exc:
+        raise ValueError(f'systemone endpoint inválido: {exc}') from None
+    try:
+        systemone_adapter.LayaSystemOne(base_url=str(systemone_cfg.get('base_url')),
+                      endpoint=str(systemone_cfg.get('endpoint')),
+                      model=str(systemone_cfg.get('model') or systemone_adapter.DEFAULT_MODEL),
+                      timeout_ms=int(systemone_cfg.get('timeout_ms') or 180),
+                      confidence_threshold=float(systemone_cfg.get('confidence_threshold') or 0.72),
+                      max_calls_per_minute=int(systemone_cfg.get('max_calls_per_minute') or 30),
+                      max_calls_per_session=int(systemone_cfg.get('max_calls_per_session') or 200))
+    except (systemone_adapter.SystemOneError, TypeError, ValueError) as exc:
+        raise ValueError(f'systemone inválido: {exc}') from None
+    if not isinstance(systemone_cfg.get('vault_connection', ''), str):
+        raise ValueError('systemone.vault_connection debe ser texto.')
+    try:
+        native_proto.validate_native_live_config(profile.get('native_live'), engine)
+    except (native_proto.NativeLiveError, TypeError, ValueError) as exc:
+        raise ValueError(f'native_live inválido: {exc}') from None
+    try:
+        one_touch.validate_setup(profile.get('setup'))
+    except one_touch.SetupError as exc:
+        raise ValueError(f'setup inválido: {exc}') from None
+    tts = profile.get('tts') if isinstance(profile.get('tts'), dict) else {}
+    if tts.get('voice', 'moss') not in ('moss', 'piper', 'auto'):
+        raise ValueError('tts.voice inválido.')
+    if tts.get('fallback_voice', 'piper') not in ('piper', 'none', 'auto'):
+        raise ValueError('tts.fallback_voice inválido.')
+    for key, limits in (('speed', (0.5, 2.0)), ('volume', (0.0, 1.0))):
+        value = tts.get(key, 1.0 if key == 'speed' else 0.8)
+        if type(value) not in (int, float) or not limits[0] <= float(value) <= limits[1]:
+            raise ValueError(f'tts.{key} fuera de rango {limits}.')
+    features = profile.get('features') if isinstance(profile.get('features'), dict) else {}
+    for key in ('auto_window', 'live_context', 'computer_use', 'reflex', 'magic_pen_contextual',
+                'barge_in', 'presence', 'continuous_perception', 'adaptive_perception',
+                'moss_voice', 'piper_fallback'):
+        if key in features and type(features[key]) is not bool:
+            raise ValueError(f'features.{key} debe ser booleano.')
     return profile
 
 
@@ -250,6 +353,12 @@ class LiveSession:
         self.last_events: list[dict[str, Any]] = []
         self.asr_model = 'faster-whisper-base'
         self.barge_in_event_at: float | None = None
+        self.native_bridge: Any = None
+        self.native_status: dict[str, Any] = {'active': False, 'mode': 'hybrid', 'model': None}
+        self.native_tool_calls: dict[str, dict[str, Any]] = {}
+        self.native_transcript: dict[str, dict[str, Any]] = {}
+        self.systemone_last: dict[str, Any] | None = None
+        self.systemone_calls = 0
 
     def snapshot(self) -> dict[str, Any]:
         return {
@@ -293,6 +402,15 @@ class LiveSession:
                     'mode': 'incremental_redecode_single_warm_worker',
                     'inflight': self.asr_inflight, 'kind': self.asr_kind},
             'presence_fence': self.presence_fence,
+            'engine': {
+                'mode': (self.profile.get('engine') or {}).get('mode', 'hybrid'),
+                'label': (self.profile.get('engine') or {}).get('label', 'Hybrid Live'),
+                'native_active': self.native_bridge is not None,
+                'native': (self.native_bridge.snapshot() if self.native_bridge is not None
+                           else copy.deepcopy(self.native_status)),
+            },
+            'systemone': {'calls': self.systemone_calls,
+                          'last': copy.deepcopy(self.systemone_last)},
         }
 
 
@@ -309,7 +427,12 @@ class LiveService:
                  speech_keepalive: Callable[[], Any] | None = None,
                  clock=time.monotonic, wall_clock=time.time,
                  start_background: bool = False,
-                 early_transcript_reuse: bool = True):
+                 early_transcript_reuse: bool = True,
+                 systemone: Any = None,
+                 native_transport_factory: Callable[..., Any] | None = None,
+                 credential_resolver: Callable[[], str | None] | None = None,
+                 reasoner: Callable[..., dict[str, Any]] | None = None,
+                 speech_getter: Callable[[], Any] | None = None):
         self.state_dir = Path(state_dir).resolve()
         self.live_dir = self.state_dir / 'live'
         self.live_dir.mkdir(parents=True, exist_ok=True)
@@ -346,7 +469,19 @@ class LiveService:
         self._presence = PresenceCoordinator(str(self.db_path), clock=clock)
         self._stop_event = threading.Event()
         self._background_thread: threading.Thread | None = None
+        self.systemone = systemone
+        self._systemone_injected = systemone is not None
+        self.native_transport_factory = native_transport_factory
+        self._credential_resolver_injected = credential_resolver
+        self.reasoner = reasoner
+        self.speech_getter = speech_getter
+        self._policy = unified_policy.UnifiedIntelligencePolicy()
+        self._native_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='axx-live-native')
+        self._native_action_lock = threading.RLock()
         self._init_db()
+        meter_path = (str(self.live_dir / 'native-usage.db') if str(self.db_path) == ':memory:'
+                      else str(self.db_path))
+        self.native_meter = native_proto.NativeLiveMeter(meter_path, clock=self.wall_clock)
         if self._profile_row() is None:
             profile = default_profile()
             with self._lock, self._db:
@@ -383,6 +518,11 @@ class LiveService:
                 estimated_cost_usd REAL, inference_called INTEGER NOT NULL DEFAULT 1)''')
             self._db.execute('''CREATE TABLE IF NOT EXISTS axx_live_metrics (
                 name TEXT PRIMARY KEY, raw_json TEXT NOT NULL, updated_at REAL NOT NULL)''')
+            self._db.execute('''CREATE TABLE IF NOT EXISTS axx_live_systemone (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, live_session_id TEXT, at REAL NOT NULL,
+                kind TEXT NOT NULL, provider TEXT, model TEXT, decision TEXT, route TEXT,
+                confidence REAL, latency_ms REAL, queries INTEGER, state_bytes INTEGER,
+                ok INTEGER NOT NULL DEFAULT 0, error TEXT)''')
         # Load persisted metric samples (bounded) so p50/p95/p99 survive restarts.
         try:
             row = self._db.execute("SELECT raw_json FROM axx_live_metrics WHERE name='latency'").fetchone()
@@ -461,6 +601,8 @@ class LiveService:
                 # Keep only the last 40 local backups.
                 self._db.execute('DELETE FROM axx_live_profile_backups WHERE id NOT IN (SELECT id FROM axx_live_profile_backups ORDER BY id DESC LIMIT 40)')
             self._append_jsonl(self.profile_backup_path, {'at': now, 'reason': reason, 'previous': current})
+            if not self._systemone_injected:
+                self.systemone = None
             return {'profile': updated, 'updated_at': now, 'backup_created': True, 'revision': hashlib.sha256(json.dumps(updated, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]}
 
     def restore_profile(self) -> dict[str, Any]:
@@ -581,13 +723,20 @@ class LiveService:
             },
             'manual_selection_preserved': True, 'ax_connect_reserve_percent': 30,
             'auto_purchase_credits': False,
-            'native_live': {'available': False, 'mode': 'hybrid_default', 'provider': 'gemini_live',
-                            'candidate_model': 'gemini-3.8-live',
-                            'reason': 'Opcional: requiere conexi?n autorizada y presupuesto expl?cito; no se activa por el perfil predeterminado.'},
+            'native_live': {
+                'available': bool(self.engine_status()['native_live']['admission'].get('allowed')),
+                'mode': (self.load_profile().get('engine') or {}).get('mode', 'hybrid'),
+                'provider': 'gemini_live', 'models': ['gemini-live-1', 'gemini-live-duplex-1'],
+                'candidate_model': 'gemini-live-1', 'experimental_model': 'gemini-live-duplex-1',
+                'transport': 'live_interactions_websocket', 'credentials': 'vault_only',
+                'admission': self.engine_status()['native_live']['admission'],
+                'catalog': native_proto.model_catalog(),
+                'reason': 'Opcional bajo demanda; Hybrid es el modo predeterminado y el fallback conserva la sesión.',
+            },
             'limitations': [
                 'Ollama Cloud does not provide native full-duplex audio/video; AXX Hybrid uses local capture/VAD/ASR/TTS.',
                 'A candidate ID is not assumed to support vision/tools: declared capabilities come from saved provider entries and, when probed, the provider /models listing.',
-                'Gemini Live native is an optional future transport gated by explicit connection and budget; it is not enabled by this profile.',
+                'Gemini Native Live requires explicit Vault credential, privacy consent, verified billing/credit eligibility and budget; it is never enabled by default.',
             ],
         }
         try:
@@ -707,7 +856,22 @@ class LiveService:
         base['ax_connect_reserve_percent'] = 30
         base['auto_purchase_credits'] = False
         base['infer_per_audio_fragment'] = False
-        base['source_of_cost'] = 'estimated ledger in AXX; official consumption lives in the existing Ollama Center'
+        base['native_live'] = {
+            'meter': self.native_meter.snapshot(),
+            'session_usage': self.native_meter.session_usage(session.live_session_id) if session else None,
+            'active': (session.native_bridge.snapshot() if session and session.native_bridge is not None else None),
+            'gdp_credit_eligibility': ((session.profile.get('native_live') or {}).get('budget') or {}
+                                       ).get('gdp_credit_eligibility', 'unverified') if session else 'unverified',
+            'cost_basis': 'estimated_from_official_docs_not_invoice',
+        }
+        base['systemone'] = {
+            'calls': session.systemone_calls if session else 0,
+            'last': copy.deepcopy(session.systemone_last) if session else None,
+            'status': self.systemone_status(),
+            'estimated_cost_usd': 0.0,
+        }
+        base['source_of_cost'] = ('estimated ledger in AXX; official consumption lives in Ollama Center '
+                                  'and Google AI Studio billing for Native Live')
         center = None
         if self.center_getter:
             try:
@@ -725,6 +889,1124 @@ class LiveService:
             except Exception:
                 base['ollama_center'] = {'error': 'No se pudo consultar Ollama Center en este momento.'}
         return base
+
+    # ------------------------------------------------------------------
+    # Native intelligence: Laya System 1, Unified policy, Gemini Native Live
+    # ------------------------------------------------------------------
+    def _ensure_systemone(self) -> Any:
+        if self.systemone is not None:
+            return self.systemone
+        profile = self._effective_profile()
+        cfg = profile.get('systemone') if isinstance(profile.get('systemone'), dict) else {}
+        if cfg.get('enabled') is not True:
+            return None
+        connection = str(cfg.get('vault_connection') or '').strip()
+        resolver = (make_lazy_resolver(self.config_getter, self.config_path, connection, kind=None)
+                    if connection else None)
+        try:
+            self.systemone = systemone_adapter.from_profile(
+                profile, api_key_resolver=resolver, clock=self.clock, wall_clock=self.wall_clock)
+        except Exception:
+            self.systemone = None
+        return self.systemone
+
+    def systemone_status(self) -> dict[str, Any]:
+        profile = self._effective_profile()
+        cfg = profile.get('systemone') if isinstance(profile.get('systemone'), dict) else {}
+        adapter = self._ensure_systemone()
+        if adapter is not None and hasattr(adapter, 'status'):
+            try:
+                status = adapter.status()
+                if isinstance(status, dict):
+                    return {**status, 'enabled': True, 'mode': 'optional_advisory',
+                            'reflex_priority': True, 'advisory_only': True}
+            except Exception:
+                pass
+        return {
+            'provider': 'laya_http', 'model': cfg.get('model') or systemone_adapter.DEFAULT_MODEL,
+            'configured': bool(cfg.get('enabled') is True and adapter is not None),
+            'enabled': bool(cfg.get('enabled') is True), 'mode': 'optional_advisory',
+            'endpoint_path': cfg.get('endpoint') or '/v1/systemone',
+            'timeout_ms': cfg.get('timeout_ms'), 'confidence_threshold': cfg.get('confidence_threshold'),
+            'max_calls_per_minute': cfg.get('max_calls_per_minute'),
+            'max_calls_per_session': cfg.get('max_calls_per_session'),
+            'downloaded_by_axx': False, 'download_requires_owner_authorization': True,
+            'contract': 'POST /v1/systemone (Laya laya-serve / Jev-compatible)',
+            'license': 'Apache-2.0 (convaiinnovations/laya-multilingual, 322M)',
+            'reflex_priority': True, 'advisory_only': True, 'calls': 0, 'estimated_cost_usd': 0.0,
+            'reason': None if cfg.get('enabled') is not True else 'adapter_unavailable',
+        }
+
+    def _systemone_context(self, session: LiveSession, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+        context: dict[str, Any] = {
+            'active_tts': bool(session.tts_active),
+            'has_active_operation': bool(session.active_operation),
+            'has_window': isinstance(session.context.get('current_window'), dict),
+            'has_point': isinstance(session.context.get('point'), dict),
+            'has_ax_elements': bool(session.context.get('ax_elements')),
+            'candidate_count': len(session.context.get('window_candidates') or []),
+            'intent_revision': session.intent_revision,
+            'engine': (session.profile.get('engine') or {}).get('mode', 'hybrid'),
+        }
+        operation = session.active_operation if isinstance(session.active_operation, dict) else None
+        if operation and operation.get('command_id'):
+            context['active_operation'] = str(operation.get('command_id'))[:80]
+        if isinstance(extra, dict):
+            for key, value in extra.items():
+                if key in ('active_tts', 'has_active_operation', 'has_window', 'has_point',
+                           'has_ax_elements', 'candidate_count', 'intent_revision', 'engine',
+                           'active_operation', 'window_changed', 'observation_id', 'ax_roles'):
+                    context[key] = value
+        return context
+
+    def _systemone_advisory(self, session: LiveSession, kind: str, text: str, *,
+                            state: dict[str, Any] | None = None,
+                            emit: bool = True, persist: bool = True) -> dict[str, Any] | None:
+        adapter = self._ensure_systemone()
+        if adapter is None or not hasattr(adapter, 'evaluate'):
+            return None
+        with self._lock:
+            if session.closed:
+                return None
+            live_session_id = session.live_session_id
+            context = self._systemone_context(session, state)
+        started = self.clock()
+        try:
+            decision = adapter.evaluate(text, kind=kind, state=context, session_id=live_session_id)
+        except Exception as exc:
+            decision = {'ok': False, 'provider': 'laya_http', 'kind': kind, 'decision': None,
+                        'confidence': 0.0, 'route': 'review', 'abstain': True,
+                        'reasons': ['adapter_exception'], 'error': type(exc).__name__,
+                        'advisory_only': True, 'reflex_priority': True}
+        if not isinstance(decision, dict):
+            decision = {'ok': False, 'provider': 'laya_http', 'kind': kind, 'decision': None,
+                        'confidence': 0.0, 'route': 'review', 'abstain': True,
+                        'reasons': ['invalid_adapter_result'], 'advisory_only': True, 'reflex_priority': True}
+        elapsed_ms = round(max(0.0, (self.clock() - started) * 1000.0), 3)
+        cfg_model = (self._effective_profile().get('systemone') or {}).get('model')
+        summary = {
+            'ok': bool(decision.get('ok')), 'advisory_only': True, 'reflex_priority': True,
+            'provider': decision.get('provider') or 'laya_http',
+            'model': decision.get('model') or cfg_model,
+            'kind': kind, 'decision': decision.get('decision'), 'confidence': decision.get('confidence'),
+            'route': decision.get('route') or 'review', 'abstain': bool(decision.get('abstain', True)),
+            'reasons': list(decision.get('reasons') or [])[:8],
+            'latency_ms': round(float(decision.get('latency_ms') if decision.get('latency_ms') is not None
+                                     else elapsed_ms), 3),
+            'queries': int(decision.get('queries') or 0),
+            'state_bytes': int(decision.get('state_bytes') or 0),
+            'usage': decision.get('usage') if isinstance(decision.get('usage'), dict) else {'estimated_cost_usd': 0.0},
+            'error': decision.get('error'),
+        }
+        now = self.wall_clock()
+        with self._lock:
+            current = self._sessions.get(live_session_id)
+            if current is not None and persist:
+                current.systemone_calls += 1
+                current.systemone_last = summary
+                try:
+                    with self._db:
+                        self._db.execute(
+                            """INSERT INTO axx_live_systemone
+                               (live_session_id, at, kind, provider, model, decision, route, confidence,
+                                latency_ms, queries, state_bytes, ok, error)
+                               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                            (live_session_id, now, kind[:40], summary['provider'], summary['model'],
+                             summary['decision'], summary['route'], float(summary['confidence'] or 0.0),
+                             float(summary['latency_ms']), summary['queries'], summary['state_bytes'],
+                             1 if summary['ok'] else 0, str(summary['error'] or '')[:80] or None))
+                except sqlite3.Error:
+                    pass
+            if summary['ok']:
+                try:
+                    self.metric('systemone_latency_ms', float(summary['latency_ms']))
+                except Exception:
+                    pass
+            if current is not None and emit:
+                self._emit(current, 'systemone.decision', summary)
+        return decision
+
+    def systemone_evaluate(self, live_session_id: str, kind: str, text: str,
+                           state: dict[str, Any] | None = None) -> dict[str, Any]:
+        if kind not in systemone_adapter.DECISION_KINDS:
+            raise ValueError('kind de System One inválido.')
+        if not isinstance(text, str) or not 1 <= len(text.strip()) <= systemone_adapter.MAX_TEXT:
+            raise ValueError('Texto de System One inválido.')
+        with self._lock:
+            session = self.session(live_session_id)
+        decision = self._systemone_advisory(session, kind, text.strip(), state=state)
+        if decision is None:
+            return {'ok': False, 'enabled': False, 'reason': 'systemone_disabled',
+                    'advisory_only': True, 'reflex_priority': True, 'route': 'review'}
+        return decision
+
+    def _native_credential_resolver_for(self, connection: str | None) -> Callable[[], str | None]:
+        if self._credential_resolver_injected is not None:
+            return self._credential_resolver_injected
+        return make_lazy_resolver(self.config_getter, self.config_path, connection or None, kind='gemini')
+
+    def _native_vault_state(self, profile: dict[str, Any]) -> str:
+        native = profile.get('native_live') if isinstance(profile.get('native_live'), dict) else {}
+        connection = str(native.get('vault_connection') or '').strip() or None
+        config = None
+        if self.config_getter is not None:
+            try:
+                config = self.config_getter()
+            except Exception:
+                config = None
+        try:
+            result = resolve_vault_secret(self.config_path, config, connection, kind='gemini')
+            return str(result.get('state') or 'UNAVAILABLE')
+        except Exception:
+            return 'UNAVAILABLE'
+
+    def engine_status(self) -> dict[str, Any]:
+        profile = self._effective_profile()
+        engine = profile.get('engine') if isinstance(profile.get('engine'), dict) else {}
+        vault_state = self._native_vault_state(profile)
+        resolver = (lambda: 'vault-ready') if vault_state == 'READY' else (lambda: None)
+        admission = native_proto.evaluate_admission(
+            profile, credential_resolver=resolver, meter=self.native_meter, now=self.wall_clock())
+        native = profile.get('native_live') if isinstance(profile.get('native_live'), dict) else {}
+        public_native = {key: copy.deepcopy(native.get(key)) for key in
+                         ('enabled', 'provider', 'model', 'models', 'transport', 'voice', 'language',
+                          'thinking_level', 'vault_connection', 'device', 'vision', 'privacy',
+                          'duplex_experimental_ack', 'budget', 'reconnect', 'fallback') if key in native}
+        experience = engine.get('experience_mode', 'automatic')
+        effective = one_touch.effective_engine_mode(profile)
+        return {
+            'schema_version': 1, 'generated_at': self.wall_clock(),
+            'mode': engine.get('mode', 'hybrid'), 'experience_mode': experience,
+            'effective_mode': effective,
+            'label': engine.get('label', 'Automático'),
+            'hybrid_default': True, 'native_on_demand': bool(engine.get('on_demand', True)),
+            'auto_native_opt_in': bool(engine.get('auto_native_opt_in', False)),
+            'duplex_experimental': bool(engine.get('duplex_experimental', False)),
+            'fallback_to_hybrid': bool(engine.get('fallback_to_hybrid', True)),
+            'modes': one_touch.mode_profiles(),
+            'native_variants': [
+                {'id': 'native', 'label': 'Native Live', 'status': 'on_demand', 'model': 'gemini-live-1'},
+
+                {'id': 'duplex_experimental', 'label': 'Duplex experimental', 'status': 'experimental',
+                 'model': 'gemini-live-duplex-1'},
+            ],
+            'native_live': {
+                'admission': admission, 'vault_state': vault_state,
+                'profile': public_native, 'catalog': native_proto.model_catalog(),
+                'meter': self.native_meter.snapshot(),
+            },
+            'systemone': self.systemone_status(),
+            'unified': self._policy.describe(),
+            'ax_connect_reserve_percent': 30, 'auto_purchase_credits': False,
+            'source_of_cost': 'estimated local ledger; official consumption lives in Google AI Studio billing',
+        }
+
+    def _native_active(self, session: LiveSession) -> bool:
+        bridge = session.native_bridge
+        return bool(bridge is not None and getattr(bridge, 'state', None) in
+                    ('created', 'connecting', 'connected', 'reconnecting'))
+
+    def _unified_plan_event(self, session: LiveSession, text: str, update: dict[str, Any],
+                            systemone_decision: dict[str, Any] | None) -> dict[str, Any]:
+        plan = self._policy.decide_task(
+            text, semantic=update.get('semantic'), analysis=update.get('analysis'),
+            systemone=systemone_decision)
+        self._emit(session, 'unified.plan', {
+            'engine': plan.get('engine'), 'route': plan.get('route'), 'model': plan.get('model'),
+            'inference': bool(plan.get('inference')), 'reason': plan.get('reason'),
+            'single_model_call': bool(plan.get('single_model_call')),
+            'models_called': list(plan.get('models_called') or []),
+            'reflex_priority': True,
+            'operational_primary': plan.get('operational_primary'),
+            'systemone': plan.get('advisory_systemone'),
+        })
+        session.native_status['unified_last'] = {
+            'route': plan.get('route'), 'engine': plan.get('engine'), 'model': plan.get('model'),
+            'at': self.wall_clock()}
+        return plan
+
+    def start_native_session(self, live_session_id: str) -> dict[str, Any]:
+        with self._lock:
+            session = self.session(live_session_id)
+            if session.closed:
+                return {'started': False, 'allowed': False, 'reason': 'SESSION_CLOSED'}
+            profile = copy.deepcopy(session.profile)
+            effective_mode = one_touch.effective_engine_mode(profile)
+            if effective_mode == 'hybrid':
+                return {'started': False, 'allowed': False, 'reason': 'HYBRID_DEFAULT',
+                        'mode': 'hybrid', 'experience_mode': (profile.get('engine') or {}).get(
+                            'experience_mode', 'automatic')}
+            if self._native_active(session):
+                return {'started': False, 'allowed': True, 'reason': 'ALREADY_ACTIVE',
+                        'native': session.native_bridge.snapshot()}
+            profile['engine'] = {**copy.deepcopy(profile.get('engine') or {}), 'mode': effective_mode}
+        connection = (profile.get('native_live') or {}).get('vault_connection')
+        secrets: dict[str, str | None] = {}
+
+        def resolve_once() -> str | None:
+            if 'key' not in secrets:
+                try:
+                    secrets['key'] = self._native_credential_resolver_for(connection)()
+                except Exception:
+                    secrets['key'] = None
+            return secrets['key']
+
+        admission = native_proto.evaluate_admission(
+            profile, credential_resolver=resolve_once, meter=self.native_meter, now=self.wall_clock())
+        if not admission.get('allowed'):
+            with self._lock:
+                current = self._sessions.get(live_session_id)
+                if current is not None and not current.closed:
+                    current.native_status = {
+                        'active': False, 'mode': admission.get('mode'), 'model': admission.get('model'),
+                        'blocked_reason': admission.get('reason'), 'credentials_state': admission.get('credentials_state'),
+                        'gdp_credit_eligibility': admission.get('gdp_credit_eligibility'),
+                    }
+                    self._emit(current, 'native.blocked', {
+                        'reason': admission.get('reason'), 'detail': admission.get('detail'),
+                        'model': admission.get('model'), 'mode': admission.get('mode'),
+                        'credentials_state': admission.get('credentials_state'),
+                        'gdp_credit_eligibility': admission.get('gdp_credit_eligibility'),
+                        'fallback': 'hybrid'})
+            return {'started': False, **admission}
+        cfg = copy.deepcopy(profile.get('native_live') or {})
+        cfg['model'] = admission['model']
+        secret = secrets.get('key')
+        holder: dict[str, Any] = {}
+
+        def on_event(event: dict[str, Any]) -> None:
+            bridge = holder.get('bridge')
+            if bridge is not None:
+                self._on_native_transport_event(session, bridge, event)
+
+        try:
+            if self.native_transport_factory is not None:
+                transport = self.native_transport_factory(cfg, secret, on_event)
+            else:
+                transport = native_proto.GeminiLiveWebSocketTransport(api_key=secret or '', on_event=on_event)
+        except Exception as exc:
+            with self._lock:
+                current = self._sessions.get(live_session_id)
+                if current is not None and not current.closed:
+                    current.native_status = {'active': False, 'mode': admission.get('mode'),
+                                             'model': cfg['model'], 'blocked_reason': 'TRANSPORT_UNAVAILABLE',
+                                             'error': type(exc).__name__}
+                    self._emit(current, 'native.blocked', {
+                        'reason': 'TRANSPORT_UNAVAILABLE', 'model': cfg['model'],
+                        'mode': admission.get('mode'), 'fallback': 'hybrid'})
+            return {'started': False, 'allowed': True, 'reason': 'TRANSPORT_UNAVAILABLE',
+                    'model': cfg['model']}
+        bridge = native_proto.NativeLiveBridge(
+            live_session_id=live_session_id, config=cfg, transport=transport,
+            emit=lambda event_type, data: self._native_bridge_emit(session, holder.get('bridge'), event_type, data),
+            execute_tool=lambda name, arguments, call_id: self._native_tool_call(session, name, arguments, call_id),
+            on_output_state=lambda active, data: self._native_output_state(session, active, data),
+            on_user_transcript=lambda text, is_user: self._native_user_transcript(session, text, is_user),
+            on_ended=lambda reason: self._native_ended(session, holder.get('bridge'), reason),
+            on_budget_exceeded=lambda reason, usage: self._native_budget_exceeded(session, reason, usage),
+            meter=self.native_meter, clock=self.clock, wall_clock=self.wall_clock,
+            tool_submitter=lambda fn: self._native_executor.submit(fn), background=True)
+        holder['bridge'] = bridge
+        with self._lock:
+            current = self._sessions.get(live_session_id)
+            if current is None or current.closed:
+                try:
+                    transport.close()
+                except Exception:
+                    pass
+                return {'started': False, 'allowed': True, 'reason': 'SESSION_CLOSED'}
+            current.native_bridge = bridge
+            current.native_status = {'active': True, 'mode': admission.get('mode'), 'model': cfg['model'],
+                                     'state': bridge.state, 'interaction_id': bridge.interaction_id}
+            self._emit(current, 'native.admitted', {
+                'model': cfg['model'], 'mode': admission.get('mode'),
+                'experimental': admission.get('experimental'), 'provider': 'gemini_live',
+                'transport': admission.get('transport'), 'credentials_state': 'VAULT_READY',
+                'estimated_reserve_usd': admission.get('estimated_reserve_usd'),
+                'max_session_minutes': admission.get('max_session_minutes'),
+                'max_session_usd': admission.get('max_session_usd'),
+                'gdp_credit_eligibility': admission.get('gdp_credit_eligibility'),
+                'billing_plan': admission.get('billing_plan'),
+                'with_video': admission.get('with_video'), 'reflex_priority': True})
+        snapshot = bridge.start()
+        with self._lock:
+            current = self._sessions.get(live_session_id)
+            if current is not None and not current.closed:
+                current.native_status = {'active': self._native_active(current), 'mode': admission.get('mode'),
+                                         'model': cfg['model'], 'state': bridge.state,
+                                         'interaction_id': bridge.interaction_id}
+                self._persist_session(current)
+        if snapshot.get('state') == 'failed':
+            self._native_ended(session, bridge, 'start_failed')
+            return {'started': False, 'allowed': True, 'reason': 'START_FAILED', 'model': cfg['model']}
+        return {'started': True, 'allowed': True, 'model': cfg['model'], 'mode': admission.get('mode'),
+                'reserve_usd': admission.get('estimated_reserve_usd'),
+                'native': bridge.snapshot()}
+
+    def stop_native_session(self, live_session_id: str, reason: str = 'user_stop') -> dict[str, Any]:
+        with self._lock:
+            session = self._sessions.get(live_session_id)
+            bridge = session.native_bridge if session is not None else None
+            if session is not None:
+                session.native_bridge = None
+                session.native_status = {'active': False, 'mode': 'hybrid', 'model': None,
+                                         'reason': reason}
+        if bridge is not None:
+            try:
+                bridge.close(reason=reason)
+            except Exception:
+                pass
+        return {'stopped': bridge is not None, 'live_session_id': live_session_id, 'reason': reason}
+
+    def _on_native_transport_event(self, session: LiveSession, bridge: Any, event: dict[str, Any]) -> None:
+        try:
+            bridge.handle_event(event)
+        except Exception as exc:
+            with self._lock:
+                if not session.closed:
+                    self._emit(session, 'native.protocol_error', {'error': type(exc).__name__,
+                                                                  'message': str(exc)[:160]})
+
+    def _native_bridge_emit(self, session: LiveSession, bridge: Any, event_type: str,
+                            data: dict[str, Any] | None) -> None:
+        data = data if isinstance(data, dict) else {}
+        with self._lock:
+            if session.closed:
+                return
+            if event_type in ('native.audio_start', 'native.audio_stop'):
+                # Output state is owned by _native_output_state (single transition).
+                pass
+            elif event_type == 'native.transcript_delta':
+                source = str(data.get('source') or 'user')[:20]
+                text = str(data.get('text') or '')[:2000]
+                if source == 'user':
+                    session.native_transcript['user'] = text
+                self._emit(session, 'transcript_partial', {
+                    'stable_prefix': '', 'provisional_suffix': text, 'text': text,
+                    'native': True, 'source': source, 'interim': bool(data.get('interim')),
+                    'intent_revision': session.intent_revision, 'changed': False,
+                    'invalidated': False, 'executable': False})
+            elif event_type == 'native.transcript_final':
+                source = str(data.get('source') or 'user')[:20]
+                text = str(data.get('text') or '')[:4000]
+                if source == 'user' and text:
+                    session.last_final_text = text
+                self._emit(session, 'transcript_final', {
+                    'text': text, 'stable_text': text, 'provisional_suffix': '',
+                    'native': True, 'source': source, 'early_reused': False,
+                    'intent_revision': session.intent_revision,
+                    'analysis': {'executable': False, 'reason': 'native_interface'},
+                    'semantic_kind': None, 'preview_kind': None})
+            elif event_type == 'native.budget_exceeded':
+                data = {**data, 'advisory_only': False}
+            self._emit(session, event_type, data)
+
+    def _native_output_state(self, session: LiveSession, active: bool, data: dict[str, Any] | None) -> None:
+        data = data if isinstance(data, dict) else {}
+        with self._lock:
+            if session.closed:
+                return
+            if active:
+                session.tts_active = True
+                session.tts_generation = max(session.tts_generation + 1,
+                                             int(data.get('output_generation') or 0))
+                session.state = 'speaking'
+                session.tts_generation_started_at = self.clock()
+                try:
+                    self._presence.attention(session.presence_session_id, mode='speaking', tts_playing=True)
+                except Exception:
+                    pass
+            else:
+                was_active = session.tts_active
+                session.tts_active = False
+                session.tts_generation += 1
+                if not session.paused and not session.emergency_stopped and session.audio_active:
+                    session.state = 'listening'
+                    try:
+                        self._presence.attention(session.presence_session_id, mode='listening', tts_playing=False)
+                    except Exception:
+                        pass
+                    if was_active:
+                        self._emit(session, 'listening_resumed', {'reason': 'native_output_done'})
+            self._emit(session, 'native.output_state', {'active': active, **{
+                k: data.get(k) for k in ('reason', 'output_generation') if k in data}})
+
+    def _native_user_transcript(self, session: LiveSession, text: str, is_user: bool) -> None:
+        if not is_user or not isinstance(text, str) or not text.strip():
+            return
+        clean = re.sub(r'\s+', ' ', text).strip()[:4000]
+        classification = None
+        bridge = None
+        with self._lock:
+            if session.closed:
+                return
+            bridge = session.native_bridge
+            if session.tts_active:
+                classification = proto.classify_interruption(clean, active_kind='speaking')
+                if classification['type'] in ('EMERGENCY_STOP', 'CANCEL_SESSION', 'CANCEL_TASK', 'PAUSE'):
+                    utterance = {
+                        'id': 'native-' + uuid.uuid4().hex[:10], 'generation_at_start': session.generation,
+                        'barge_in': True, 'tts_snapshot': {'generation': session.tts_generation,
+                                                           'text': session.tts_text,
+                                                           'phrases': list(session.tts_phrases)},
+                        'cancelled': False, 'classification': classification,
+                    }
+                    self._apply_interruption(session, utterance, classification, final=True)
+            self._emit(session, 'native.user_transcript', {
+                'text': clean, 'classification': classification.get('type') if classification else None,
+                'executed': False})
+        if classification and classification['type'] in ('EMERGENCY_STOP', 'CANCEL_SESSION', 'CANCEL_TASK', 'PAUSE') and bridge is not None:
+            reason = 'emergency_stop' if classification['type'] == 'EMERGENCY_STOP' else classification['type'].lower()
+            try:
+                bridge.interrupt(reason=reason)
+            except Exception:
+                pass
+
+    def _native_budget_exceeded(self, session: LiveSession, reason: str, usage: dict[str, Any]) -> None:
+        with self._lock:
+            bridge = session.native_bridge
+        if bridge is not None:
+            try:
+                bridge.cancel(reason=reason)
+            except Exception:
+                pass
+        self._native_ended(session, bridge, reason)
+
+    def _native_ended(self, session: LiveSession, bridge: Any, reason: str) -> None:
+        fallback = False
+        with self._lock:
+            if bridge is None or session.native_bridge is not bridge:
+                return
+            session.native_bridge = None
+            session.native_status = {'active': False, 'mode': 'hybrid',
+                                     'model': getattr(bridge, 'model', None), 'ended_reason': reason,
+                                     'interaction_id': getattr(bridge, 'interaction_id', None)}
+            was_tts = session.tts_active
+            session.tts_active = False
+            fallback_cfg = (session.profile.get('native_live') or {}).get('fallback') or {}
+            engine = session.profile.get('engine') or {}
+            if not session.closed and engine.get('fallback_to_hybrid', True) is not False:
+                if reason in ('completed', 'cancelled'):
+                    fallback = bool(fallback_cfg.get('to_hybrid', True))
+                elif reason in ('SESSION_BUDGET_EXCEEDED', 'DAILY_BUDGET_EXCEEDED', 'SESSION_DURATION_EXCEEDED'):
+                    fallback = bool(fallback_cfg.get('on_budget', True))
+                else:
+                    fallback = bool(fallback_cfg.get('on_error', True))
+            if fallback:
+                session.state = 'listening' if session.audio_active and not session.paused else 'idle'
+                self._emit(session, 'native.fallback', {
+                    'reason': reason, 'to': 'hybrid', 'model': getattr(bridge, 'model', None),
+                    'tts_was_active': was_tts, 'single_authority_preserved': True})
+                if session.audio_active and not session.paused:
+                    self._emit(session, 'listening_resumed', {'reason': 'native_fallback_hybrid'})
+            self._persist_session(session)
+
+    def _native_tool_call(self, session: LiveSession, name: str, arguments: dict[str, Any],
+                          call_id: str) -> dict[str, Any]:
+        if session.closed:
+            return {'ok': False, 'error': 'SESSION_CLOSED'}
+        with self._lock:
+            session.native_tool_calls[call_id] = {'name': name, 'state': 'running', 'at': self.wall_clock()}
+        arguments = arguments if isinstance(arguments, dict) else {}
+        result: dict[str, Any]
+        try:
+            if name == 'axx_control':
+                tool = str(arguments.get('tool') or '')
+                inner = arguments.get('arguments')
+                allowed = {'open_app', 'close_app', 'scroll', 'focus_window', 'hotkey', 'click_point', 'point'}
+                if tool not in allowed or not isinstance(inner, dict) or len(json.dumps(inner, ensure_ascii=False)) > 8000:
+                    result = {'ok': False, 'error': 'TOOL_NOT_ALLOWED_OR_INVALID_ARGUMENTS'}
+                else:
+                    with self._lock, self._native_action_lock:
+                        executed = self._execute_tool_call(session, {
+                            'call_id': call_id, 'tool': tool, 'arguments': inner, 'risk': 'native_live'})
+                    receipt = executed.get('receipt') if isinstance(executed.get('receipt'), dict) else None
+                    result = {
+                        'ok': bool(executed.get('ok')) and bool(executed.get('verified')),
+                        'tool': tool, 'verified': bool(executed.get('verified')),
+                        'state': executed.get('state'), 'route': 'R0', 'engine': 'reflex',
+                        'inference': False,
+                        'receipt': self._sanitize_receipt(receipt) if receipt else None,
+                    }
+                    if not result['ok']:
+                        result['error'] = str(executed.get('reason') or executed.get('error') or 'ACTION_NOT_VERIFIED')[:160]
+            elif name == 'axx_reason':
+                text = arguments.get('text')
+                if not isinstance(text, str) or not 1 <= len(text.strip()) <= 4000:
+                    result = {'ok': False, 'error': 'INVALID_REASON_TEXT'}
+                else:
+                    text = text.strip()
+                    analysis = proto.classify_speech(text)
+                    preview = proto.resolve_reflex(text, session.context)
+                    semantic = (preview.get('primary') if isinstance(preview, dict) and preview.get('kind') == 'composite'
+                                else preview)
+                    if analysis.get('executable') and isinstance(semantic, dict) and semantic.get('kind') == 'reflex':
+                        # REFLEX retains priority and is executed only through axx_control -> CommandService.
+                        result = {'ok': False, 'error': 'REFLEX_PRIORITY_USE_AXX_CONTROL',
+                                  'route': 'R0', 'inference': False,
+                                  'instruction': 'Usa axx_control para ejecutar esta orden determinista.'}
+                    else:
+                        task_arg = str(arguments.get('task') or 'fast_task')
+                        task_map = {'complex_reasoning': 'reasoning', 'plan': 'plan', 'analysis': 'analysis',
+                                    'code': 'code', 'fast_task': 'chat', 'vision': 'vision'}
+                        systemone_decision = None
+                        if self._ensure_systemone() is not None:
+                            systemone_decision = self._systemone_advisory(
+                                session, 'quick_decision', text,
+                                state={'active_tts': session.tts_active, 'engine': 'native'})
+                        decision = self._policy.decide_reasoning(
+                            text, task=task_map.get(task_arg), systemone=systemone_decision,
+                            needs_vision=(task_arg == 'vision'))
+                        if decision.get('route') == 'REVIEW':
+                            result = {'ok': True, 'route': 'REVIEW', 'inference': False,
+                                      'review': True, 'engine': 'systemone',
+                                      'text': 'Necesito una aclaración breve antes de responder o actuar.'}
+                        elif self.reasoner is None:
+                            result = {'ok': False, 'error': 'REASONER_UNAVAILABLE',
+                                      'route': decision.get('route'), 'model': decision.get('model')}
+                        else:
+                            reason_result = self.reasoner(text, decision, {
+                                'live_session_id': session.live_session_id,
+                                'conversation_id': session.conversation_id,
+                                'intent_revision': session.intent_revision, 'engine': 'native',
+                                'active_window': (session.context.get('current_window') or {}).get('app_key')
+                                if isinstance(session.context.get('current_window'), dict) else None})
+                            if not isinstance(reason_result, dict) or not reason_result.get('ok'):
+                                err = reason_result.get('error') if isinstance(reason_result, dict) else 'REASONER_FAILED'
+                                result = {'ok': False, 'error': str(err or 'REASONER_FAILED')[:160],
+                                          'route': decision.get('route'), 'model': decision.get('model')}
+                            else:
+                                tokens_in = int(reason_result.get('tokens_in') or 0)
+                                tokens_out = int(reason_result.get('tokens_out') or 0)
+                                try:
+                                    self.record_inference(
+                                        session.live_session_id, route=decision['route'],
+                                        model=str(reason_result.get('model') or decision['model']),
+                                        tokens_in=max(0, min(tokens_in, 10_000_000)),
+                                        tokens_out=max(0, min(tokens_out, 10_000_000)),
+                                        estimated_cost_usd=0.0, inference_called=True)
+                                except Exception:
+                                    pass
+                                result = {'ok': True, 'engine': 'ollama_cloud', 'route': decision['route'],
+                                          'model': reason_result.get('model') or decision['model'],
+                                          'text': str(reason_result.get('text') or '')[:6000],
+                                          'tokens_in': tokens_in, 'tokens_out': tokens_out,
+                                          'single_model_call': True,
+                                          'models_called': [reason_result.get('model') or decision['model']]}
+            elif name == 'axx_ground':
+                selector = arguments.get('selector')
+                if not isinstance(selector, str) or not 1 <= len(selector.strip()) <= 200:
+                    result = {'ok': False, 'error': 'INVALID_SELECTOR'}
+                else:
+                    grounded = self.ground(session.live_session_id, selector=selector.strip())
+                    result = {'ok': True, 'grounded': grounded.get('status') == 'FOUND',
+                              'status': grounded.get('status'), 'source': grounded.get('source'),
+                              'point': grounded.get('point'), 'confidence': grounded.get('confidence'),
+                              'label': grounded.get('label'), 'target_window': grounded.get('target_window'),
+                              'ax_rejected': grounded.get('ax_rejected')}
+            else:
+                result = {'ok': False, 'error': 'TOOL_NOT_ALLOWED'}
+        except Exception as exc:
+            result = {'ok': False, 'error': type(exc).__name__ + ': ' + str(exc)[:160]}
+        with self._lock:
+            if call_id in session.native_tool_calls:
+                session.native_tool_calls[call_id].update(
+                    {'state': 'completed' if result.get('ok') else 'failed',
+                     'verified': result.get('verified'), 'route': result.get('route'),
+                     'finished_at': self.wall_clock()})
+            if not session.closed:
+                self._emit(session, 'native.tool_executed', {
+                    'call_id': call_id, 'tool': name, 'ok': bool(result.get('ok')),
+                    'verified': result.get('verified'), 'route': result.get('route'),
+                    'engine': result.get('engine'), 'model': result.get('model'),
+                    'error': result.get('error')})
+        return result
+
+    def sweep_native_live(self, now: float | None = None) -> list[dict[str, Any]]:
+        """Keepalive Duplex streams and enforce idle/session limits without extra threads."""
+        moment = self.clock() if now is None else float(now)
+        results: list[dict[str, Any]] = []
+        with self._lock:
+            sessions = [s for s in self._sessions.values() if not s.closed and s.native_bridge is not None]
+        for session in sessions:
+            bridge = session.native_bridge
+            if bridge is None:
+                continue
+            if getattr(bridge, 'model', None) == 'gemini-live-duplex-1' and getattr(bridge, 'state', None) == 'connected':
+                try:
+                    tick = bridge.keepalive_tick(moment)
+                    if tick.get('sent'):
+                        results.append({'live_session_id': session.live_session_id, 'keepalive': True})
+                except Exception:
+                    pass
+            budget = (session.profile.get('native_live') or {}).get('budget') or {}
+            idle_limit = float(budget.get('idle_timeout_seconds') or 60)
+            last = getattr(bridge, 'last_audio_sent_at', None) or getattr(bridge, 'last_event_at', None)
+            if idle_limit > 0 and last is not None and moment - last > idle_limit and not getattr(bridge, 'output_active', False):
+                try:
+                    bridge.close(reason='idle_timeout')
+                except Exception:
+                    pass
+                self._native_ended(session, bridge, 'idle_timeout')
+                results.append({'live_session_id': session.live_session_id, 'closed': 'idle_timeout'})
+        return results
+
+    # ------------------------------------------------------------------
+    # ONE TOUCH LIVE: readiness, guided setup, mode switch, safe repair
+    # ------------------------------------------------------------------
+    def _speech_status(self) -> dict[str, Any]:
+        speech = None
+        if self.speech_getter is not None:
+            try:
+                speech = self.speech_getter()
+            except Exception:
+                speech = None
+        result: dict[str, Any] = {'service_available': speech is not None,
+                                  'moss': {'available': None, 'state': 'UNKNOWN'},
+                                  'piper': {'available': None, 'state': 'UNKNOWN'}}
+        for name in ('moss', 'piper'):
+            component = getattr(speech, name, None) if speech is not None else None
+            if component is None or not hasattr(component, 'status'):
+                continue
+            try:
+                status = component.status()
+                if isinstance(status, dict):
+                    available = bool(status.get('available') is True or status.get('ready') is True
+                                     or status.get('installed') is True)
+                    result[name] = {'available': available,
+                                    'state': str(status.get('state') or ('AVAILABLE' if available else 'UNKNOWN'))[:60],
+                                    'detail': str(status.get('detail') or status.get('message') or '')[:160] or None}
+            except Exception:
+                result[name] = {'available': None, 'state': 'UNKNOWN'}
+        return result
+
+    def _monitor_info(self) -> dict[str, Any]:
+        try:
+            from backend.magic_pen import monitors as pen_monitors
+            rows = pen_monitors()
+            if not isinstance(rows, list):
+                return {'state': 'UNKNOWN', 'count': None, 'monitors': []}
+            clean = []
+            for row in rows[:8]:
+                if isinstance(row, dict):
+                    clean.append({k: row.get(k) for k in ('name', 'width', 'height', 'dpi', 'scale',
+                                                          'primary', 'x', 'y') if k in row})
+            return {'state': 'AVAILABLE', 'count': len(rows), 'monitors': clean}
+        except Exception as exc:
+            return {'state': 'UNKNOWN', 'count': None, 'monitors': [], 'error': type(exc).__name__}
+
+    def _policy_profiles_status(self) -> dict[str, Any]:
+        broker = self._broker()
+        if broker is None or not hasattr(broker, 'public_profiles'):
+            return {'broker_available': False, 'profiles': [], 'active_profile': None, 'personal': None}
+        try:
+            payload = broker.public_profiles()
+        except Exception:
+            return {'broker_available': True, 'profiles': [], 'active_profile': None, 'personal': None,
+                    'error': 'BROKER_STATUS_UNAVAILABLE'}
+        profiles = payload.get('profiles') if isinstance(payload, dict) and isinstance(payload.get('profiles'), list) else []
+        personal = next((p for p in profiles if isinstance(p, dict) and p.get('profile_id') == 'personal'), None)
+        clean_profiles = [{k: p.get(k) for k in ('profile_id', 'name', 'preset', 'initiative', 'status', 'revision')}
+                          for p in profiles[:16] if isinstance(p, dict)]
+        active = payload.get('active_profile') if isinstance(payload, dict) else None
+        return {'broker_available': True, 'profiles': clean_profiles,
+                'active_profile': ({k: active.get(k) for k in ('profile_id', 'name', 'preset', 'initiative', 'status')}
+                                   if isinstance(active, dict) else None),
+                'personal': ({k: personal.get(k) for k in ('profile_id', 'name', 'preset', 'initiative', 'status', 'revision')}
+                             if isinstance(personal, dict) else None)}
+
+    def live_readiness(self, conversation_id: str | None = None, *,
+                       client_info: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Real, non-mutating readiness across existing AXX authorities."""
+        profile = self._effective_profile()
+        config = None
+        if self.config_getter is not None:
+            try:
+                config = self.config_getter()
+            except Exception:
+                config = None
+        providers = []
+        for entry in [p for p in ((config or {}).get('providers') or []) if isinstance(p, dict)][:32]:
+            vault_state = vault_entry_status(self.config_path, entry)
+            base_url = str(entry.get('base_url') or '')
+            local = entry.get('kind') == 'ollama' or base_url.startswith(('http://127.0.0.1', 'http://localhost'))
+            auth_ok = bool(local or entry.get('auth_optional') is True
+                           or vault_state == 'STORED_PROTECTED')
+            ready = bool(entry.get('enabled') is True and entry.get('model') and auth_ok)
+            providers.append({
+                'name': str(entry.get('name') or '')[:80], 'kind': str(entry.get('kind') or '')[:40],
+                'model': str(entry.get('model') or '')[:120], 'enabled': entry.get('enabled') is True,
+                'capabilities': list(entry.get('capabilities') or [])[:12],
+                'tasks': list(entry.get('tasks') or [])[:16],
+                'vault_state': vault_state, 'local': local, 'ready': ready,
+            })
+        ollama_ready = any(p['ready'] and p['kind'] == 'ollama_cloud' for p in providers)
+        any_provider_ready = any(p['ready'] for p in providers)
+        matrix = self.provider_matrix(probe=False)
+        engine = self.engine_status()
+        asr_status: dict[str, Any] = {}
+        transcription = getattr(self, 'transcription', None)
+        if transcription is not None and hasattr(transcription, 'status'):
+            try:
+                raw = transcription.status()
+                if isinstance(raw, dict):
+                    asr_status = {k: raw.get(k) for k in ('state', 'available', 'worker_active', 'installed',
+                                                          'model', 'mode', 'native_streaming') if k in raw}
+            except Exception:
+                asr_status = {}
+        asr_available = bool(transcription is not None and (not asr_status or asr_status.get('available') is not False
+                                                           or asr_status.get('installed') is True
+                                                           or asr_status.get('worker_active') is True))
+        speech = self._speech_status()
+        m_avail = speech['moss'].get('available')
+        p_avail = speech['piper'].get('available')
+        voice_ready = bool(m_avail is True or p_avail is True)
+        systemone = self.systemone_status()
+        laya_enabled = systemone.get('enabled') is True
+        laya_ready = bool(laya_enabled and systemone.get('configured') is True)
+        gemini = engine.get('native_live') or {}
+        admission = gemini.get('admission') if isinstance(gemini.get('admission'), dict) else {}
+        vault_state = gemini.get('vault_state') or 'UNAVAILABLE'
+        permissions = self._policy_profiles_status()
+        if conversation_id:
+            broker_status = self._broker_status(conversation_id)
+            if broker_status:
+                permissions['conversation'] = {
+                    k: broker_status.get(k) for k in ('active', 'level', 'mode', 'paused', 'expires_in',
+                                                      'profile_id', 'profile_name') if k in broker_status}
+        capture_available = False
+        try:
+            from backend.actions import native_capture  # noqa: F401
+            capture_available = True
+        except Exception:
+            capture_available = False
+        monitors = self._monitor_info()
+        runtime = self.runtime_getter() if self.runtime_getter else None
+        governor = getattr(runtime, 'governor', None) if runtime is not None else None
+        hardware = one_touch.hardware_snapshot(governor)
+        client = dict(client_info) if isinstance(client_info, dict) else {}
+        if not client and conversation_id:
+            with self._lock:
+                candidates = [s for s in self._sessions.values()
+                              if s.conversation_id == conversation_id and s.client_info]
+            if candidates:
+                client = dict(candidates[-1].client_info)
+        mic_reported = bool(client)
+        mic_ready = bool(client.get('device_label') or client.get('aec_available') is not None) if mic_reported else False
+        aec = client.get('aec_available') if mic_reported else None
+        setup = profile.get('setup') if isinstance(profile.get('setup'), dict) else one_touch.default_setup()
+        setup_completed = setup.get('completed') is True
+        personal = permissions.get('personal') if isinstance(permissions.get('personal'), dict) else None
+        personal_status = (personal or {}).get('status') or 'PENDING_OWNER_ACCEPTANCE'
+        budget = self.budget(None)
+        native_budget = (profile.get('native_live') or {}).get('budget') or {}
+        components = [
+            {'id': 'microphone', 'label': 'Micrófono',
+             'status': 'READY' if mic_ready else 'CLIENT_CHECK_REQUIRED',
+             'detail': str(client.get('device_label') or '')[:120] or 'Se comprueba al pulsar LIVE.',
+             'remediation': None if mic_ready else 'Pulsa LIVE o usa la prueba de voz para confirmar el micrófono.'},
+            {'id': 'echo_cancellation', 'label': 'Cancelación de eco',
+             'status': 'READY' if aec is True else ('DEGRADED' if mic_reported and aec is False else 'CLIENT_CHECK_REQUIRED'),
+             'detail': 'AEC confirmado por el dispositivo.' if aec is True else
+                       ('AEC no confirmado; full-duplex se degrada a interrupción manual.' if mic_reported else 'Pendiente de comprobar en el cliente.'),
+             'remediation': None if aec is True else 'Usa auriculares o un micrófono con cancelación de eco.'},
+            {'id': 'ollama_cloud', 'label': 'Ollama Cloud',
+             'status': 'READY' if ollama_ready else 'NEEDS_ACTION',
+             'detail': 'Conexión operativa principal disponible.' if ollama_ready else 'Sin conexión operativa principal habilitada.',
+             'remediation': None if ollama_ready else 'Conecta Ollama Cloud en Ajustes > IA; REFLEX local seguirá disponible.'},
+            {'id': 'providers', 'label': 'Proveedores y modelos',
+             'status': 'READY' if any_provider_ready else 'NEEDS_ACTION',
+             'detail': f"{sum(1 for p in providers if p['ready'])}/{len(providers)} conexiones listas.",
+             'remediation': None if any_provider_ready else 'Añade o verifica una conexión en Ajustes > IA.'},
+            {'id': 'asr', 'label': 'ASR local',
+             'status': 'READY' if asr_available else 'NEEDS_ACTION',
+             'detail': 'Modelo/worker ASR local disponible.' if asr_available else 'Servicio de transcripción no disponible.',
+             'remediation': None if asr_available else 'Instala/prepara el modelo ASR existente desde Ajustes > Voz.'},
+            {'id': 'voice', 'label': 'Voces MOSS / Piper',
+             'status': 'READY' if voice_ready else 'NEEDS_ACTION',
+             'detail': f"MOSS: {speech['moss'].get('state')} · Piper: {speech['piper'].get('state')}",
+             'remediation': None if voice_ready else 'Prepara MOSS o Piper en Ajustes > Voces.'},
+            {'id': 'laya', 'label': 'Laya System One',
+             'status': 'READY' if laya_ready else ('DISABLED' if not laya_enabled else 'UNVERIFIED'),
+             'detail': f"Endpoint {systemone.get('endpoint_path', '/v1/systemone')} · {systemone.get('model')}",
+             'remediation': None if laya_ready or not laya_enabled else 'Inicia laya-serve local o desactiva Laya; AXX no descarga pesos sin autorización.'},
+            {'id': 'gemini_live', 'label': 'Gemini Native Live',
+             'status': 'READY' if admission.get('allowed') else ('DISABLED' if admission.get('reason') in
+                       ('HYBRID_DEFAULT', 'NATIVE_DISABLED') else 'NEEDS_ACTION'),
+             'detail': f"Credencial Vault: {vault_state} · Créditos GDP: {native_budget.get('gdp_credit_eligibility', 'unverified')} · {admission.get('reason')}",
+             'remediation': None if admission.get('allowed') else
+                       ('Opcional: elige Native Live y completa Vault/consentimiento/verificación de créditos.' if admission.get('reason') not in ('GDP_CREDITS_UNVERIFIED', 'CREDENTIAL_UNAVAILABLE') else
+                        ('Verifica la elegibilidad de los créditos GDP en AI Studio/Cloud Billing y registra la referencia.' if admission.get('reason') == 'GDP_CREDITS_UNVERIFIED' else 'Conecta la API Key de Gemini mediante Vault.')).replace('Vault/consentimiento/verificación de créditos.', 'Vault, consentimiento y verificación de créditos.')},
+            {'id': 'screen_capture', 'label': 'Captura de pantalla / monitores',
+             'status': 'READY' if capture_available and monitors.get('state') == 'AVAILABLE' else ('READY' if capture_available else 'UNAVAILABLE'),
+             'detail': f"Monitores: {monitors.get('count') if monitors.get('count') is not None else 'UNKNOWN'} · captura={'sí' if capture_available else 'no'}",
+             'remediation': None if capture_available else 'Revisa permisos de captura en Windows y Ajustes > Visión.'},
+            {'id': 'permissions', 'label': 'Autoridad P0–P6',
+             'status': 'READY' if (personal_status == 'ACTIVE' or (permissions.get('conversation') or {}).get('active')) else 'NEEDS_ACTION',
+             'detail': f"PERSONAL: {personal_status} · perfil activo: {((permissions.get('active_profile') or {}).get('name') or 'ninguno')}",
+             'remediation': None if personal_status == 'ACTIVE' else 'Revisa y acepta AXX LIVE — PERSONAL en Autorizaciones; no se concede automáticamente.'},
+            {'id': 'hardware', 'label': 'CPU / RAM / GPU',
+             'status': 'READY' if hardware.get('cpu_percent') is not None or hardware.get('hardware_profile') else 'UNKNOWN',
+             'detail': f"CPU {hardware.get('cpu_percent')}% · RAM {hardware.get('ram_percent')}% · GPU {hardware.get('gpu', {}).get('state')}",
+             'remediation': 'Psutil/hardware no disponible; se usa el perfil de ResourceGovernor.' if hardware.get('cpu_percent') is None else None},
+            {'id': 'budget', 'label': 'Presupuesto',
+             'status': 'READY',
+             'detail': f"Reserva AX Connect {budget.get('ax_connect_reserve_percent', 30)}% · compra automática desactivada · diario Native ${self.native_meter.daily_usage()['estimated_cost_usd']:.4f} (estimado)",
+             'remediation': None},
+        ]
+        issues = [{'id': c['id'], 'label': c['label'], 'status': c['status'], 'remediation': c['remediation']}
+                  for c in components if c['status'] in ('NEEDS_ACTION', 'UNAVAILABLE', 'CLIENT_CHECK_REQUIRED', 'DEGRADED')
+                  and (c.get('remediation') or c['status'] != 'CLIENT_CHECK_REQUIRED')]
+        warnings = [{'id': c['id'], 'label': c['label'], 'status': c['status'], 'detail': c.get('detail')}
+                    for c in components if c['status'] in ('DEGRADED', 'DISABLED', 'UNVERIFIED')]
+        conversation_ready = bool(any_provider_ready or admission.get('allowed') or ollama_ready)
+        local_ready = bool(asr_available or transcription is None)
+        overall = 'READY' if conversation_ready and local_ready else 'DEGRADED'
+        return {
+            'schema_version': 1, 'generated_at': self.wall_clock(),
+            'conversation_id': conversation_id, 'overall': overall,
+            'can_start': True, 'conversation_ready': conversation_ready,
+            'local_ready': local_ready, 'setup_completed': setup_completed,
+            'engine': {'experience_mode': engine.get('experience_mode'), 'effective_mode': engine.get('effective_mode'),
+                       'mode': engine.get('mode'), 'label': engine.get('label')},
+            'providers': providers, 'model_routes': {k: {kk: v.get(kk) for kk in ('model', 'status', 'candidate', 'inference') if kk in v}
+                                                    for k, v in (matrix.get('routes') or {}).items()},
+            'asr': asr_status or {'state': 'AVAILABLE' if transcription is not None else 'UNAVAILABLE'},
+            'speech': speech, 'systemone': {'enabled': laya_enabled, 'configured': laya_ready,
+                                           'model': systemone.get('model'), 'endpoint_path': systemone.get('endpoint_path')},
+            'native_live': {'admission': admission, 'vault_state': vault_state,
+                            'gdp_credit_eligibility': native_budget.get('gdp_credit_eligibility', 'unverified'),
+                            'billing_plan': native_budget.get('billing_plan', 'unverified')},
+            'permissions': permissions, 'personal_profile': {'status': personal_status,
+                                                             'name': (personal or {}).get('name') or 'AXX LIVE — PERSONAL',
+                                                             'preset': 'P6', 'initiative': 'I2'},
+            'hardware': hardware, 'monitors': monitors, 'capture_available': capture_available,
+            'budget': {'ax_connect_reserve_percent': 30, 'auto_purchase_credits': False,
+                       'native_meter': self.native_meter.snapshot()},
+            'client': {'reported': mic_reported, 'aec_available': aec,
+                       'device_label': str(client.get('device_label') or '')[:120] or None},
+            'components': components, 'issues': issues, 'warnings': warnings,
+        }
+
+    def setup_status(self) -> dict[str, Any]:
+        profile = self._effective_profile()
+        setup = copy.deepcopy(profile.get('setup') or one_touch.default_setup())
+        steps = []
+        for number, key, label, description in one_touch.SETUP_STEPS:
+            steps.append({'step': number, 'id': key, 'label': label, 'description': description,
+                          'completed': number in (setup.get('completed_steps') or [])})
+        policy = self._policy_profiles_status()
+        personal = policy.get('personal') if isinstance(policy.get('personal'), dict) else None
+        return {
+            'schema_version': 1, 'setup': setup, 'completed': setup.get('completed') is True,
+            'steps': steps, 'version': one_touch.SETUP_VERSION,
+            'recommended': copy.deepcopy(one_touch.RECOMMENDED_SETUP),
+            'profile': {'id': 'personal', 'name': 'AXX LIVE — PERSONAL', 'preset': 'P6', 'initiative': 'I2',
+                        'status': (personal or {}).get('status') or 'PENDING_OWNER_ACCEPTANCE',
+                        'auto_grant': False, 'owner_acceptance_required': True},
+            'authorization': {'broker_available': bool(policy.get('broker_available')),
+                              'active_profile': policy.get('active_profile'),
+                              'profiles': policy.get('profiles'),
+                              'note': 'El asistente nunca activa ni concede permisos por sí solo.'},
+            'engine': {'experience_mode': (profile.get('engine') or {}).get('experience_mode', 'automatic'),
+                       'effective_mode': one_touch.effective_engine_mode(profile)},
+        }
+
+    def save_setup_step(self, step: int, body: dict[str, Any] | None) -> dict[str, Any]:
+        with self._lock:
+            stored = self.load_profile()
+        result = one_touch.apply_setup_step(step, body, stored)
+        saved = self.save_profile(result['patch'], reason=f'setup_step_{step}')
+        return {'ok': True, 'step': step, 'accepted': result['accepted'], 'warnings': result['warnings'],
+                'saved': saved, 'setup_status': self.setup_status()}
+
+    def update_profile(self, patch: dict[str, Any], *, live_session_id: str | None = None,
+                       reason: str = 'owner_update') -> dict[str, Any]:
+        """Persist a profile patch and optionally apply it to the same live session."""
+        if not isinstance(patch, dict):
+            raise ValueError('Perfil LIVE inválido.')
+        patch = copy.deepcopy(patch)
+        setup_patch = patch.get('setup') if isinstance(patch.get('setup'), dict) else {}
+        presence_patch = patch.get('presence') if isinstance(patch.get('presence'), dict) else {}
+        if setup_patch.get('initiative') in ('I0', 'I1', 'I2', 'I3', 'I4') and 'initiative_level' not in presence_patch:
+            patch['presence'] = {**presence_patch, 'initiative_level': setup_patch['initiative']}
+        if live_session_id:
+            with self._lock:
+                session = self._sessions.get(live_session_id)
+                if session is None or session.closed:
+                    raise ValueError('Sesión LIVE inexistente o cerrada.')
+                merged = _deep_merge(session.profile, patch)
+                merged['schema_version'] = PROFILE_SCHEMA
+                merged['id'] = PROFILE_ID
+                merged['name'] = PROFILE_NAME
+                _validate_profile(merged)
+                old_effective = one_touch.effective_engine_mode(session.profile)
+                old_model = (session.profile.get('native_live') or {}).get('model')
+                was_active = self._native_active(session)
+                audio_active = bool(session.audio_active) and not session.closed
+        saved = self.save_profile(patch, reason=reason)
+        if not live_session_id:
+            return saved
+        stopped = False
+        started = None
+        with self._lock:
+            session = self._sessions.get(live_session_id)
+            if session is None or session.closed:
+                return {**saved, 'session_applied': {'applied': False, 'reason': 'session_closed'}}
+            updated = _deep_merge(self._effective_profile(), patch)
+            updated['schema_version'] = PROFILE_SCHEMA
+            updated['id'] = PROFILE_ID
+            updated['name'] = PROFILE_NAME
+            _validate_profile(updated)
+            session.profile = updated
+            new_effective = one_touch.effective_engine_mode(session.profile)
+            new_model = (session.profile.get('native_live') or {}).get('model')
+            native_now = self._native_active(session)
+        if was_active and (new_effective == 'hybrid' or new_model != old_model or not native_now):
+            stop_native_session = True
+        else:
+            stop_native_session = False
+        if stop_native_session:
+            self.stop_native_session(live_session_id, 'mode_changed')
+            stopped = True
+        if new_effective != 'hybrid' and audio_active:
+            started = self.start_native_session(live_session_id)
+        applied = {'applied': True, 'live_session_id': live_session_id,
+                   'previous_effective_mode': old_effective, 'effective_mode': new_effective,
+                   'native_stopped': stopped,
+                   'native_started': bool(isinstance(started, dict) and started.get('started')),
+                   'native_reason': (started or {}).get('reason') if isinstance(started, dict) else None,
+                   'history_preserved': True, 'authority_preserved': True}
+        with self._lock:
+            session = self._sessions.get(live_session_id)
+            if session is not None and not session.closed:
+                self._emit(session, 'engine.mode_changed', {
+                    'experience_mode': (session.profile.get('engine') or {}).get('experience_mode', 'automatic'),
+                    'effective_mode': new_effective, 'native_stopped': stopped,
+                    'native_started': applied['native_started'], 'native_reason': applied['native_reason'],
+                    'history_preserved': True})
+        return {**saved, 'session_applied': applied}
+
+    def set_engine_mode(self, live_session_id: str | None, mode: str, *, duplex: bool = False,
+                        experimental_ack: bool = False, auto_native_opt_in: bool | None = None) -> dict[str, Any]:
+        if mode not in ('automatic', 'hybrid', 'native', 'duplex_experimental'):
+            raise ValueError('Modo inválido: usa automatic, hybrid o native.')
+        profile = self.load_profile()
+        native = profile.get('native_live') or {}
+        engine_patch: dict[str, Any] = {}
+        native_patch: dict[str, Any] = {}
+        if mode in ('automatic', 'hybrid'):
+            experience = mode
+            engine_patch.update(experience_mode=experience, mode='hybrid', duplex_experimental=False,
+                                label='Automático' if experience == 'automatic' else 'Hybrid')
+            if auto_native_opt_in is not None:
+                if type(auto_native_opt_in) is not bool:
+                    raise ValueError('auto_native_opt_in debe ser booleano.')
+                engine_patch['auto_native_opt_in'] = auto_native_opt_in
+        else:
+            want_duplex = bool(duplex) or mode == 'duplex_experimental'
+            if want_duplex:
+                if native.get('duplex_experimental_ack') is not True and experimental_ack is not True:
+                    raise ValueError('Duplex experimental requiere confirmación explícita (experimental_ack=true).')
+                engine_patch.update(experience_mode='native', mode='duplex_experimental',
+                                    duplex_experimental=True, label='Native Live · Duplex experimental')
+                native_patch.update(model='gemini-live-duplex-1', duplex_experimental_ack=True)
+                if native.get('thinking_level') == 'minimal':
+                    native_patch['thinking_level'] = 'medium'
+            else:
+                engine_patch.update(experience_mode='native', mode='native',
+                                    duplex_experimental=False, label='Native Live')
+                if native.get('model') != 'gemini-live-1':
+                    native_patch['model'] = 'gemini-live-1'
+            if auto_native_opt_in is not None:
+                if type(auto_native_opt_in) is not bool:
+                    raise ValueError('auto_native_opt_in debe ser booleano.')
+                engine_patch['auto_native_opt_in'] = auto_native_opt_in
+        patch: dict[str, Any] = {'engine': engine_patch}
+        if native_patch:
+            patch['native_live'] = native_patch
+        return self.update_profile(patch, live_session_id=live_session_id, reason='engine_mode_change')
+
+    def repair_live(self, conversation_id: str | None = None, *,
+                    live_session_id: str | None = None) -> dict[str, Any]:
+        """Check and perform only reversible local repairs; never grant or purchase."""
+        actions: list[dict[str, Any]] = []
+        try:
+            self.load_profile()
+            actions.append({'check': 'profile', 'result': 'ok', 'detail': 'Perfil LIVE válido.'})
+        except Exception as exc:
+            try:
+                restored = self.restore_profile()
+                actions.append({'check': 'profile', 'result': 'repaired',
+                                'detail': 'Perfil restaurado desde respaldo compatible.',
+                                'restored_from': restored.get('restored_from')})
+            except Exception:
+                actions.append({'check': 'profile', 'result': 'blocked',
+                                'detail': 'No hay un perfil válido que restaurar; revisa respaldos.'})
+        if self.transcription is not None and hasattr(self.transcription, 'warm'):
+            try:
+                warmed = self._warm_asr()
+                actions.append({'check': 'asr_worker', 'result': 'repaired' if warmed else 'ok',
+                                'detail': 'Worker ASR precalentado.' if warmed else 'Worker ASR ya activo.'})
+            except Exception as exc:
+                actions.append({'check': 'asr_worker', 'result': 'blocked',
+                                'detail': type(exc).__name__ + ': ' + str(exc)[:120]})
+        if live_session_id:
+            with self._lock:
+                session = self._sessions.get(live_session_id)
+                if session is not None and not session.closed:
+                    effective = one_touch.effective_engine_mode(session.profile)
+                    audio_active = bool(session.audio_active)
+                    native_active = self._native_active(session)
+                else:
+                    effective = 'hybrid'
+                    audio_active = False
+                    native_active = False
+            if effective == 'hybrid' and native_active:
+                self.stop_native_session(live_session_id, 'diagnostic_cleanup')
+                actions.append({'check': 'native_session', 'result': 'repaired',
+                                'detail': 'Sesión Native incompatible cerrada; Hybrid continúa en la misma sesión.'})
+            elif effective != 'hybrid' and audio_active and not native_active:
+                started = self.start_native_session(live_session_id)
+                actions.append({'check': 'native_session',
+                                'result': 'repaired' if started.get('started') else 'blocked',
+                                'detail': ('Native Live reconectado en la misma sesión.' if started.get('started')
+                                           else f"No se inició Native Live: {started.get('reason')}")})
+            else:
+                actions.append({'check': 'native_session', 'result': 'not_needed',
+                                'detail': 'No hay una sesión Native pendiente que reconectar.'})
+        else:
+            actions.append({'check': 'native_session', 'result': 'not_needed',
+                            'detail': 'Sin sesión activa especificada.'})
+        with self._lock:
+            active_sessions = [sid for sid, s in self._sessions.items() if not s.closed]
+            any_audio = any(self._sessions[sid].audio_active for sid in active_sessions)
+        if not any_audio:
+            try:
+                released = self.release_asr_if_idle()
+                if released.get('released'):
+                    actions.append({'check': 'asr_resources', 'result': 'repaired',
+                                    'detail': 'Worker ASR inactivo liberado.'})
+                else:
+                    actions.append({'check': 'asr_resources', 'result': 'not_needed',
+                                    'detail': str(released.get('reason') or 'sin cambios')[:120]})
+            except Exception as exc:
+                actions.append({'check': 'asr_resources', 'result': 'blocked',
+                                'detail': type(exc).__name__})
+        readiness = self.live_readiness(conversation_id)
+        for issue in readiness.get('issues') or []:
+            if issue['id'] in ('ollama_cloud', 'providers', 'asr', 'voice', 'permissions', 'gemini_live'):
+                actions.append({'check': issue['id'], 'result': 'action_required',
+                                'detail': issue.get('remediation') or 'Requiere revisión del propietario.'})
+        summary = {'repaired': sum(1 for a in actions if a['result'] == 'repaired'),
+                   'ok': sum(1 for a in actions if a['result'] == 'ok'),
+                   'action_required': sum(1 for a in actions if a['result'] == 'action_required'),
+                   'blocked': sum(1 for a in actions if a['result'] == 'blocked'),
+                   'not_needed': sum(1 for a in actions if a['result'] == 'not_needed')}
+        return {'ok': True, 'actions': actions, 'summary': summary,
+                'security_preserved': {'auto_grant': False, 'auto_purchase_credits': False,
+                                       'defender_modified': False, 'external_credentials_changed': False},
+                'readiness': readiness}
 
     # ------------------------------------------------------------------
     # Tickets + lifecycle
@@ -946,6 +2228,8 @@ class LiveService:
                 return {'stopped': True, 'already_stopped': True, 'live_session_id': live_session_id}
             session.closed = True
             session.audio_active = False
+            native_bridge = session.native_bridge
+            session.native_bridge = None
             was_tts = session.tts_active
             session.tts_active = False
             session.tts_generation += 1
@@ -966,6 +2250,11 @@ class LiveService:
                 self._emit(session, 'session.stopped', {'reason': reason, 'cancelled_operations': cancelled_ops,
                                                        'tts_was_active': was_tts,
                                                        'verified_effects_preserved': len(session.verified_effects)})
+            if native_bridge is not None:
+                try:
+                    native_bridge.close(reason=reason)
+                except Exception:
+                    pass
             try:
                 self._presence.end_session(session.presence_session_id)
             except Exception:
@@ -1163,6 +2452,15 @@ class LiveService:
         if kind == 'tool.fragment':
             return self._control_tool_fragment(session, message,
                                                _expected_generation=_expected_generation, _cancelled=_cancelled)
+        if kind in ('reply.mute', 'reply.unmute'):
+            with self._lock:
+                muted = kind == 'reply.mute'
+                session.profile.setdefault('tts', {})['silent_mode'] = muted
+                self._emit(session, 'reply_muted', {
+                    'silent_mode': muted, 'tts_generation': session.tts_generation,
+                    'note': 'La voz local se silencia; Native Live conserva su propia voz.' if not muted
+                            else 'Respuestas silenciadas localmente; Native Live conserva su propia voz.'})
+            return {'ok': True, 'silent_mode': muted}
         if kind == 'session.pause':
             with self._lock:
                 session.paused = True
@@ -1244,11 +2542,26 @@ class LiveService:
                                                   'pre_roll_ms': proto.PRE_ROLL_MS,
                                                   'frame_ms': proto.FRAME_MS,
                                                   'sample_rate': proto.SAMPLE_RATE})
-        # The first phrase of a session must not pay a cold model load after the
-        # idle release. A phrase that arrives during the warmup waits for the same
-        # worker instead of failing; nothing is loaded when the worker is alive.
-        self._warm_asr()
-        return {'ok': True}
+        # Native Live is opt-in (engine.mode != hybrid) and follows the same
+        # admitted profile; a blocked/failed admission keeps the local Hybrid path.
+        with self._lock:
+            mode = one_touch.effective_engine_mode(session.profile)
+            experience = (session.profile.get('engine') or {}).get('experience_mode', 'automatic')
+            already = self._native_active(session)
+            live_session_id = session.live_session_id
+        native_started = False
+        if mode != 'hybrid' and not already:
+            try:
+                result = self.start_native_session(live_session_id)
+                native_started = bool(result.get('started'))
+            except Exception:
+                native_started = False
+        if not self._native_active(self._sessions.get(live_session_id)) and not native_started:
+            # The first phrase of a session must not pay a cold model load after
+            # the idle release. Nothing is loaded when the worker is alive.
+            self._warm_asr()
+        return {'ok': True, 'engine_mode': mode, 'experience_mode': experience,
+                'native_started': native_started}
 
     def _warm_asr(self) -> bool:
         transcription = self.transcription
@@ -1368,6 +2681,13 @@ class LiveService:
             session.state = 'interrupted' if not session.audio_active else 'listening'
             self._presence.attention(session.presence_session_id, mode='interrupted' if not session.audio_active else 'listening',
                                      tts_playing=False)
+            native_bridge = session.native_bridge
+            native_active = self._native_active(session)
+        if native_bridge is not None and native_active:
+            try:
+                native_bridge.interrupt(reason='manual_barge_in')
+            except Exception:
+                pass
         return {'ok': True, 'cancelled_operations': cancelled}
 
     def _control_context(self, session: LiveSession, message: dict[str, Any]) -> dict[str, Any]:
@@ -1393,7 +2713,7 @@ class LiveService:
                     value = [v for v in value if isinstance(v, dict)][:24]
                 elif key == 'ax_elements':
                     if not isinstance(value, list) or len(value) > 64:
-                        raise ValueError('ax_elements debe ser una lista acotada (m?x. 64).')
+                        raise ValueError('ax_elements debe ser una lista acotada (máx. 64).')
                     value = [v for v in value if isinstance(v, dict)][:64]
                 elif key == 'point':
                     if value is not None:
@@ -1522,6 +2842,20 @@ class LiveService:
             for chunk in frames[:8]:  # bounded work per socket message
                 rms = proto.rms_pcm16(chunk)
                 session.ring.append(chunk, seq=seq, t=now, rms=rms)
+                native_bridge = session.native_bridge if self._native_active(session) else None
+                if native_bridge is not None:
+                    if session.paused or session.emergency_stopped:
+                        continue
+                    try:
+                        sent = native_bridge.send_audio(chunk)
+                        if not sent.get('sent'):
+                            session.metrics_local['native_audio_dropped'] = \
+                                int(session.metrics_local.get('native_audio_dropped') or 0) + 1
+                    except Exception as exc:
+                        session.metrics_local['native_audio_errors'] = \
+                            int(session.metrics_local.get('native_audio_errors') or 0) + 1
+                        self._emit(session, 'native.audio_error', {'error': type(exc).__name__})
+                    continue
                 tts_guard = session.tts_active and not session.duplex_degraded
                 if session.tts_active and session.duplex_degraded:
                     # Safe degradation: while TTS plays and AEC is unconfirmed,
@@ -1718,6 +3052,22 @@ class LiveService:
     def _complete_early_final(self, live_session_id: str, utterance_id: str, generation: int,
                               text: str, asr_ms: float, first_voice_at: float) -> None:
         try:
+            decision = None
+            if self._ensure_systemone() is not None:
+                with self._lock:
+                    snapshot_session = self._sessions.get(live_session_id)
+                    if (not snapshot_session or snapshot_session.closed
+                            or snapshot_session.asr_kind != 'final'
+                            or snapshot_session.asr_utterance_id != utterance_id
+                            or snapshot_session.generation != generation):
+                        return
+                    state = {'active_tts': bool(snapshot_session.tts_active),
+                             'engine': (snapshot_session.profile.get('engine') or {}).get('mode', 'hybrid')}
+                # Network/CPU call runs outside the service lock, off the audio thread.
+                decision = self._systemone_advisory(snapshot_session, 'semantic_endpoint', text, state=state)
+            incomplete = bool(decision and decision.get('ok') and decision.get('route') == 'auto'
+                              and isinstance(decision.get('primary'), dict)
+                              and decision['primary'].get('complete') is False)
             with self._lock:
                 session = self._sessions.get(live_session_id)
                 if not session or session.closed:
@@ -1735,6 +3085,17 @@ class LiveService:
                 if not (utterance.get('early_valid') and utterance.get('early_text')):
                     if session.final_pending and not session.vad.speaking:
                         self._schedule_final(session, self.clock())
+                    return
+                if incomplete:
+                    self._emit(session, 'semantic_endpoint_incomplete', {
+                        'utterance_id': utterance_id, 'reason': 'systemone_incomplete',
+                        'decision': decision.get('decision'), 'confidence': decision.get('confidence'),
+                        'advisory_only': True, 'reflex_priority': True})
+                    self._invalidate_early(session, utterance, 'systemone_incomplete')
+                    if not session.vad.speaking:
+                        self._schedule_final(session, self.clock())
+                    elif session.final_pending:
+                        pass
                     return
                 self._use_early_final(session, utterance, text, asr_ms, first_voice_at)
         except Exception:
@@ -1965,7 +3326,16 @@ class LiveService:
                 if (is_early and session.final_pending and utterance.get('early_valid')
                         and utterance.get('early_text') and session.utterance is utterance
                         and not session.vad.speaking):
-                    return self._use_early_final(session, utterance, text, asr_ms, first_voice_at)
+                    session.final_pending = False
+                    session.asr_inflight = True
+                    session.asr_kind = 'final'
+                    session.asr_utterance_id = utterance['id']
+                    session.asr_request_id = None
+                    utterance['final_asr_requested_at'] = self.clock()
+                    self._asr_executor.submit(
+                        self._complete_early_final, live_session_id, utterance['id'],
+                        utterance['generation_at_start'], str(text), asr_ms, first_voice_at)
+                    return
                 if session.asr_utterance_id == utterance_id and generation == utterance['generation_at_start']:
                     self._process_partial(session, utterance, text, asr_ms, first_voice_at)
                 if session.final_pending and session.utterance is utterance and not session.vad.speaking:
@@ -2128,6 +3498,18 @@ class LiveService:
         analysis = update['analysis']
         semantic = update.get('semantic')
         preview = update.get('preview') or {}
+        systemone_decision = None
+        if not self._native_active(session) and self._ensure_systemone() is not None:
+            try:
+                systemone_decision = self._systemone_advisory(
+                    session, 'intent' if analysis.get('executable') else 'attention', text,
+                    state={'active_tts': bool(session.tts_active)})
+            except Exception:
+                systemone_decision = None
+        try:
+            self._unified_plan_event(session, text, update, systemone_decision)
+        except Exception:
+            pass
         if not analysis['executable']:
             self._invalidate_prepared(session, reason='non_executable:' + str(analysis['reason']))
             if analysis['reason'] == 'backchannel':
@@ -2751,6 +4133,24 @@ class LiveService:
             return {'spoken': False, 'reason': 'empty'}
         silent = bool(session.profile.get('tts', {}).get('silent_mode'))
         phrases = self._semantic_phrases(value)
+        if self._native_active(session):
+            # Native Live owns the single assistant voice. Local actions still
+            # emit captions/events, but no local TTS is started in parallel.
+            session.tts_generation += 1
+            tts_generation = session.tts_generation
+            session.tts_text = value[:1200]
+            session.tts_phrases = phrases
+            session.tts_heard = ''
+            self._emit(session, 'assistant_reply', {
+                'text': session.tts_text, 'phrases': phrases, 'kind': kind,
+                'tts_generation': tts_generation, 'generation': session.generation,
+                'intent_revision': session.intent_revision, 'streaming': True,
+                'reuse_existing_voices': False, 'tts_active': False,
+                'native_audio': True, 'tts_provider': 'gemini_live_native',
+                'speech_owner': 'native_live'})
+            return {'spoken': False, 'reason': 'native_audio_owner', 'native_audio': True,
+                    'tts_generation': tts_generation, 'phrases': phrases,
+                    'text': session.tts_text}
         if silent:
             self._emit(session, 'assistant_message', {'text': value[:1200], 'kind': kind,
                                                       'tts': None, 'silent': True,
@@ -2791,6 +4191,14 @@ class LiveService:
     def _finalize_barge_in(self, session: LiveSession, utterance: dict[str, Any], text: str,
                            update: dict[str, Any]) -> dict[str, Any]:
         classification = proto.classify_interruption(text, active_kind='speaking')
+        if self._ensure_systemone() is not None:
+            try:
+                self._systemone_advisory(
+                    session, 'backchannel' if classification['type'] in ('BACKCHANNEL', 'QUESTION')
+                    else 'correction', text,
+                    state={'active_tts': True, 'has_active_operation': bool(session.active_operation)})
+            except Exception:
+                pass
         # Questions keep their own classification even if the question is also a command-like sentence.
         utterance['classification'] = classification
         self._apply_interruption(session, utterance, classification, final=True)
@@ -2819,6 +4227,13 @@ class LiveService:
                             classification: dict[str, Any], *, final: bool) -> None:
         kind = classification.get('type')
         old_tts = (utterance.get('tts_snapshot') or {}).get('generation', session.tts_generation)
+        if kind != 'BACKCHANNEL' and session.native_bridge is not None and self._native_active(session):
+            reason = ('emergency_stop' if kind == 'EMERGENCY_STOP' else
+                      'cancel_session' if kind == 'CANCEL_SESSION' else 'barge_in')
+            try:
+                session.native_bridge.interrupt(reason=reason)
+            except Exception:
+                pass
         if not final:
             if kind in ('EMERGENCY_STOP', 'CANCEL_SESSION'):
                 cancelled = self._cancel_active_work(session, reason=kind.lower())
@@ -3075,7 +4490,13 @@ class LiveService:
             context = copy.deepcopy(session.context)
             conversation_id = session.conversation_id
             profile = session.profile
-            should_capture = (mode_now == 'action' and profile.get('perception', {}).get('capture_in_action', True)) if capture is None else bool(capture)
+            native_cfg = profile.get('native_live') if isinstance(profile.get('native_live'), dict) else {}
+            native_vision = bool(self._native_active(session)
+                                 and (native_cfg.get('vision') or {}).get('enabled') is True
+                                 and (native_cfg.get('privacy') or {}).get('consent_confirmed') is True
+                                 and (native_cfg.get('privacy') or {}).get('send_screen') is True)
+            should_capture = ((mode_now == 'action' and profile.get('perception', {}).get('capture_in_action', True))
+                              or native_vision) if capture is None else bool(capture)
         started = self.clock()
         frame: dict[str, Any] = {}
         try:
@@ -3149,6 +4570,7 @@ class LiveService:
             thumb = image.resize((64, 36))
             thumb_bytes = thumb.tobytes()
             frame.update({'source': 'native_capture_py:gdi_dib', 'geometry': captured.get('window_bounds'),
+                          'native_jpeg_base64': captured.get('jpeg'),
                           'capture_engine': captured.get('capture_engine'),
                           'capture_method': captured.get('capture_method'),
                           'resolution': [captured.get('width'), captured.get('height')],
@@ -3171,9 +4593,23 @@ class LiveService:
         if not isinstance(frame, dict):
             raise ValueError('Frame de percepción inválido.')
         # Drop raw image-like fields if a client sends them; only metadata/hash/regions are kept.
+        native_jpeg_b64 = frame.get('native_jpeg_base64')
         safe = {k: v for k, v in frame.items() if k not in ('image', 'jpeg', 'png', 'screenshot',
-                                                             'image_base64', 'thumb_bytes', 'raw')}
+                                                             'image_base64', 'thumb_bytes', 'raw',
+                                                             'native_jpeg_base64')}
         thumb = frame.get('thumb_bytes') if isinstance(frame.get('thumb_bytes'), bytes) else None
+        native_video_sent = False
+        if isinstance(native_jpeg_b64, str) and native_jpeg_b64 and self._native_active(session):
+            native_cfg = session.profile.get('native_live') if isinstance(session.profile.get('native_live'), dict) else {}
+            privacy = native_cfg.get('privacy') if isinstance(native_cfg.get('privacy'), dict) else {}
+            vision = native_cfg.get('vision') if isinstance(native_cfg.get('vision'), dict) else {}
+            if (vision.get('enabled') is True and privacy.get('consent_confirmed') is True
+                    and privacy.get('send_screen') is True):
+                try:
+                    jpeg = base64.b64decode(native_jpeg_b64, validate=True)
+                    native_video_sent = bool(session.native_bridge.send_video(jpeg, stream_id='screen').get('sent'))
+                except Exception:
+                    native_video_sent = False
         identity_geometry = {
             'identity': safe.get('identity'), 'geometry': safe.get('geometry'),
             'mode': mode, 'source': safe.get('source') or source,
@@ -3229,6 +4665,7 @@ class LiveService:
             'changed_regions': changed_regions, 'identity': safe.get('identity'),
             'geometry': safe.get('geometry'), 'resolution': session.perception_resolution,
             'source': safe.get('source') or source, 'image_sent_to_model': False,
+            'native_video_forwarded': native_video_sent,
             'elapsed_ms': round(elapsed_ms, 3), 'dedupe': True})
         return {'sampled': True, 'changed': True, 'deduped': False, 'hash': content_hash,
                 'mode': mode, 'fps': PERCEPTION_FPS.get(mode), 'resolution': session.perception_resolution,
@@ -3249,6 +4686,8 @@ class LiveService:
             result['target_window'] = context['current_window']
         ax_matched = False
         ax_blocked = False
+        ax_present = bool(isinstance(context.get('ax_elements'), list) and context['ax_elements'])
+        ax_missed = False
         if selector and isinstance(context.get('ax_elements'), list):
             match = proto.match_ax_element(selector, context['ax_elements'])
             if match:
@@ -3268,11 +4707,15 @@ class LiveService:
                     if candidate.get('window_id') is not None:
                         result['window_id'] = candidate['window_id']
                     ax_matched = True
-        if not ax_matched and not ax_blocked and isinstance(context.get('point'), dict) and context['point'].get('x') is not None:
+        ax_missed = bool(selector and ax_present and not ax_matched and not ax_blocked)
+        if ax_missed:
+            result['stale_context_suppressed'] = True
+            result['ax_rejected'] = 'no_ax_match'
+        if not ax_matched and not ax_blocked and not ax_missed and isinstance(context.get('point'), dict) and context['point'].get('x') is not None:
             result.update({'status': 'FOUND', 'source': 'client_context', 'point': {'x': context['point']['x'], 'y': context['point']['y']},
                            'confidence': float(context['point'].get('confidence', 0.8)),
                            'label': context['point'].get('label')})
-        if sentinel is not None and not ax_matched and not ax_blocked:
+        if sentinel is not None and not ax_matched and not ax_blocked and not ax_missed:
             try:
                 grant_id = None
                 status = sentinel.status(conversation_id)
@@ -3292,7 +4735,7 @@ class LiveService:
                                            'target': target})
             except Exception as exc:
                 result['sentinel_error'] = type(exc).__name__ + ': ' + str(exc)[:120]
-        if not ax_matched and not ax_blocked and result['status'] != 'FOUND' and isinstance(context.get('grounded_target'), dict):
+        if not ax_matched and not ax_blocked and not ax_missed and result['status'] != 'FOUND' and isinstance(context.get('grounded_target'), dict):
             target = context['grounded_target']
             point = target.get('point') if isinstance(target.get('point'), dict) else None
             if point and isinstance(point.get('x'), (int, float)):
@@ -3308,8 +4751,19 @@ class LiveService:
                     session.context['point'] = {'x': result['point']['x'], 'y': result['point']['y'],
                                                 'confidence': result.get('confidence', 0.8),
                                                 'label': result.get('label'), 'source': result['source']}
+                elif ax_missed:
+                    session.context['point'] = None
                 result['pending_actions'] = [p for p in session.prepared.values()
                                              if p.get('status') in ('prepared', 'awaiting_permission', 'awaiting_observation')]
+        if ax_missed and self._ensure_systemone() is not None:
+            with self._lock:
+                session = self._sessions.get(live_session_id)
+            if session is not None and not session.closed:
+                try:
+                    self._systemone_advisory(session, 'stale_context', selector or '',
+                                             state={'window_changed': True, 'has_ax_elements': True})
+                except Exception:
+                    pass
         return result
 
     # ------------------------------------------------------------------
@@ -3362,7 +4816,12 @@ class LiveService:
             # Drop presence timestamps for finished sessions.
             for stale in [key for key in last_presence if key not in active]:
                 last_presence.pop(stale, None)
-            if any(self._sessions[sid].audio_active for sid in active if sid in self._sessions):
+            try:
+                self.sweep_native_live(now)
+            except Exception:
+                pass
+            if any(self._sessions[sid].audio_active and not self._native_active(self._sessions[sid])
+                   for sid in active if sid in self._sessions):
                 self._keep_asr_warm(now)
             if not active and not self._asr_inflight_any():
                 try:
@@ -3567,6 +5026,11 @@ class LiveService:
         except Exception:
             pass
         self._asr_executor.shutdown(wait=False, cancel_futures=True)
+        self._native_executor.shutdown(wait=False, cancel_futures=True)
+        try:
+            self.native_meter.close()
+        except Exception:
+            pass
         self._presence.close()
         with self._lock:
             try:

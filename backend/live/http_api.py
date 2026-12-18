@@ -7,6 +7,7 @@ from typing import Any
 
 from backend import authorization as authz
 from . import ws
+from . import one_touch
 
 
 def _live(handler: Any) -> Any:
@@ -83,6 +84,20 @@ def get(handler: Any, path: str) -> bool:
     live = _live(handler)
     if path == '/axx-api/live/profile':
         handler._send_json(200, live.profile_evidence())
+        return True
+    if path == '/axx-api/live/engine':
+        handler._send_json(200, live.engine_status())
+        return True
+    if path == '/axx-api/live/systemone':
+        handler._send_json(200, live.systemone_status())
+        return True
+    if path == '/axx-api/live/readiness':
+        query = _query(handler, {'conversation_id'})
+        handler._send_json(200, live.live_readiness(query.get('conversation_id')))
+        return True
+    if path == '/axx-api/live/setup':
+        _query(handler, set())
+        handler._send_json(200, live.setup_status())
         return True
     if path == '/axx-api/live/status':
         query = _query(handler, {'live_session_id', 'conversation_id'})
@@ -229,6 +244,26 @@ def post(handler: Any, path: str, body: dict[str, Any]) -> bool:
         live.session(body['live_session_id'])
         handler._send_json(200, live.issue_ticket(body['live_session_id']))
         return True
+    if path == '/axx-api/live/native/start':
+        if set(body) != {'live_session_id'} or not isinstance(body.get('live_session_id'), str):
+            raise ValueError('Indica live_session_id.')
+        handler._send_json(200, live.start_native_session(body['live_session_id']))
+        return True
+    if path == '/axx-api/live/native/stop':
+        if set(body) - {'live_session_id', 'reason'} or not isinstance(body.get('live_session_id'), str):
+            raise ValueError('Indica live_session_id.')
+        handler._send_json(200, live.stop_native_session(
+            body['live_session_id'], str(body.get('reason') or 'user_stop')))
+        return True
+    if path == '/axx-api/live/systemone/decide':
+        if (set(body) - {'live_session_id', 'kind', 'text', 'state'}
+                or not isinstance(body.get('live_session_id'), str)
+                or not isinstance(body.get('kind'), str) or not isinstance(body.get('text'), str)):
+            raise ValueError('Indica live_session_id, kind y text.')
+        state = body.get('state') if isinstance(body.get('state'), dict) else None
+        handler._send_json(200, live.systemone_evaluate(
+            body['live_session_id'], body['kind'], body['text'], state=state))
+        return True
     if path == '/axx-api/live/control':
         allowed = {'live_session_id', 'message', 'control'}
         if set(body) - allowed or not isinstance(body.get('live_session_id'), str):
@@ -241,14 +276,68 @@ def post(handler: Any, path: str, body: dict[str, Any]) -> bool:
                                  'session': live.get_session(body['live_session_id'])})
         return True
     if path == '/axx-api/live/profile':
+        live_session_id = body.get('live_session_id')
+        allowed_profile_fields = {'patch', 'reason', 'live_session_id'} if 'patch' in body else None
         if 'patch' in body:
-            if set(body) - {'patch', 'reason'} or not isinstance(body['patch'], dict):
+            if set(body) - allowed_profile_fields or not isinstance(body['patch'], dict):
                 raise ValueError('patch debe ser un objeto de perfil.')
             patch = body['patch']
         else:
             patch = body
-        result = live.save_profile(patch, reason=str(body.get('reason') or 'owner_update') if isinstance(body.get('reason'), str) else 'owner_update')
+        if live_session_id is not None and not isinstance(live_session_id, str):
+            raise ValueError('live_session_id inválido.')
+        reason = str(body.get('reason') or 'owner_update') if isinstance(body.get('reason'), str) else 'owner_update'
+        if isinstance(live_session_id, str) and live_session_id:
+            result = live.update_profile(patch, live_session_id=live_session_id, reason=reason)
+        else:
+            result = live.save_profile(patch, reason=reason)
         handler._send_json(200, result)
+        return True
+    if path == '/axx-api/live/setup/step':
+        if set(body) != {'step', 'data'} or type(body.get('step')) is not int or not isinstance(body.get('data'), dict):
+            raise ValueError('Indica step (1-3) y data objeto.')
+        result = live.save_setup_step(body['step'], body['data'])
+        handler._send_json(200, result)
+        return True
+    if path == '/axx-api/live/setup/gemini':
+        if set(body) - {'api_key', 'model', 'name', 'base_url'} or not isinstance(body.get('api_key'), str) \
+                or not isinstance(body.get('model'), str):
+            raise ValueError('Indica api_key y model; la clave se guarda solo en Vault.')
+        adapter = getattr(handler, 'adapter', None) or getattr(handler.server, 'adapter', None)
+        config_path = getattr(handler, 'config_path', None)
+        result = one_touch.connect_gemini_vault(adapter, config_path, body)
+        live.save_profile({'native_live': {'vault_connection': result['connection']}},
+                          reason='setup_gemini_vault')
+        handler._send_json(200, {**result, 'live_vault_connection': result['connection']})
+        return True
+    if path == '/axx-api/live/engine/mode':
+        allowed = {'mode', 'duplex', 'experimental_ack', 'auto_native_opt_in', 'live_session_id'}
+        if set(body) - allowed or not isinstance(body.get('mode'), str):
+            raise ValueError('Indica mode: automatic, hybrid o native.')
+        live_session_id = body.get('live_session_id')
+        if live_session_id is not None and not isinstance(live_session_id, str):
+            raise ValueError('live_session_id inválido.')
+        duplex = body.get('duplex', False)
+        ack = body.get('experimental_ack', False)
+        if type(duplex) is not bool or type(ack) is not bool:
+            raise ValueError('duplex y experimental_ack deben ser booleanos.')
+        opt_in = body.get('auto_native_opt_in')
+        if opt_in is not None and type(opt_in) is not bool:
+            raise ValueError('auto_native_opt_in debe ser booleano.')
+        result = live.set_engine_mode(live_session_id or None, body['mode'], duplex=duplex,
+                                      experimental_ack=ack, auto_native_opt_in=opt_in)
+        handler._send_json(200, result)
+        return True
+    if path == '/axx-api/live/diagnostics/repair':
+        if set(body) - {'conversation_id', 'live_session_id'}:
+            raise ValueError('Solicitud de diagnóstico inválida.')
+        conversation_id = body.get('conversation_id')
+        live_session_id = body.get('live_session_id')
+        if conversation_id is not None and not isinstance(conversation_id, str):
+            raise ValueError('conversation_id inválido.')
+        if live_session_id is not None and not isinstance(live_session_id, str):
+            raise ValueError('live_session_id inválido.')
+        handler._send_json(200, live.repair_live(conversation_id, live_session_id=live_session_id))
         return True
     if path == '/axx-api/live/profile/restore':
         if set(body) - {'reason'}:
