@@ -20,7 +20,7 @@ class _FakeTransport:
         user_txt = str(payload['messages'][-1]['content'])
         if 'OK' == user_txt.strip():
             content = 'OK'
-        elif 'Diseña DAG' in user_txt or 'Restricciones' in user_txt and 'ATLAS' in user_txt:
+        elif 'Diseña DAG' in user_txt or ('[ATLAS]' in user_txt and ('DAG' in user_txt or 'Reglas:' in user_txt or 'Restricciones' in user_txt)):
             content = json.dumps({
                 'team_name': 'Equipo OMEGA2',
                 'selected_acts': ['ATLAS', 'FORGE', 'PRISM', 'LEDGER', 'SENTINEL'],
