@@ -1249,31 +1249,50 @@
       case 'native.blocked': {
         S.native.active = false;
         const reasons = {
-          GDP_CREDITS_UNVERIFIED: 'verifica los créditos GDP en AI Studio/Cloud Billing y registra la referencia',
-          CREDENTIAL_UNAVAILABLE: 'conecta la API Key de Gemini mediante Vault',
-          PRIVACY_CONSENT_REQUIRED: 'activa el consentimiento en Ajustes > Visión',
-          NATIVE_DISABLED: 'actívalo en Ajustes > Inteligencia',
-          DUPLEX_EXPERIMENTAL_NOT_ACKNOWLEDGED: 'confirma Duplex experimental',
-          DAILY_BUDGET_EXCEEDED: 'presupuesto diario alcanzado',
-          SESSION_BUDGET_EXHAUSTED: 'presupuesto de sesión agotado'
+          GDP_CREDITS_UNVERIFIED: 'autoriza el uso con topes locales o verifica créditos en Ajustes LIVE > Economía',
+          CREDENTIAL_UNAVAILABLE: 'conecta tu API Key de Gemini en Configuración inicial (Vault)',
+          PRIVACY_CONSENT_REQUIRED: 'activa el consentimiento de audio/video en Ajustes LIVE > Visión',
+          NATIVE_DISABLED: 'actívalo en Ajustes LIVE > Inteligencia o en Configuración inicial',
+          DUPLEX_EXPERIMENTAL_NOT_ACKNOWLEDGED: 'confirma Duplex experimental en Ajustes > Inteligencia',
+          PAID_USAGE_NOT_AUTHORIZED: 'autoriza el uso con topes locales en Ajustes LIVE > Economía',
+          FREE_TIER_UNVERIFIED: 'confirma el free tier o autoriza uso con topes locales',
+          DAILY_BUDGET_EXCEEDED: 'se alcanzó el presupuesto diario local de Native Live',
+          SESSION_BUDGET_EXHAUSTED: 'se alcanzó el tope de gasto de la sesión Native',
+          SESSION_DURATION_EXCEEDED: 'se alcanzó la duración máxima de sesión Native',
+          BUDGET_POLICY_VIOLATION: 'revisa los topes de presupuesto (no se compran créditos)',
+          TRANSPORT_UNAVAILABLE: 'no se pudo iniciar el transporte de Gemini',
+          HYBRID_DEFAULT: 'Native Live no está seleccionado; uso Hybrid'
         };
-        setDetail('Native Live no disponible: ' + (reasons[event.reason] || String(event.reason || 'revisa Ajustes')) + '. Continúo en Hybrid.');
+        const reason = String(event.reason || '');
+        const base = reasons[reason] || String(event.detail || reason || 'revisa Ajustes LIVE');
+        const extra = event.detail && reasons[reason] ? ' (' + String(event.detail).slice(0, 140) + ')' : '';
+        const fallback = event.fallback === 'hybrid' ? ' Continúo en Hybrid.' : '';
+        setDetail(('Native Live no disponible: ' + base + extra + fallback).slice(0, 260));
         publishPresence(S.uiState, { blocked: event.reason || 'native_blocked' });
         break;
       }
-      case 'native.fallback':
+      case 'native.fallback': {
         S.native.active = false;
         stopNativeAudio();
-        setDetail('Native Live finalizó (' + String(event.reason || 'sesión') + '); continúo en Hybrid en la misma sesión.');
+        const detail = String(event.detail || event.last_error || '').trim();
+        setDetail(('Native Live finalizó (' + String(event.reason || 'sesión') + '); continúo en Hybrid en la misma sesión.'
+          + (detail ? ' ' + detail : '')).slice(0, 260));
         publishPresence(S.uiState);
         break;
+      }
       case 'native.reconnect':
-        setDetail(event.ok ? 'Native Live reconectado sin perder la sesión.' : 'Native Live no pudo reconectarse; continúo en Hybrid.');
+        setDetail(event.pending ? 'Reconectando Native Live sin perder la sesión…'
+          : (event.ok ? 'Native Live reconectado sin perder la sesión.' : 'Native Live no pudo reconectarse; continúo en Hybrid.'));
         break;
       case 'native.error':
-      case 'native.protocol_error':
-        setDetail('Native Live: ' + String(event.message || event.code || 'error de conexión').slice(0, 160));
+      case 'native.protocol_error': {
+        const code = String(event.code || event.error || '').slice(0, 60);
+        const status = event.http_status ? ' HTTP ' + event.http_status : '';
+        const phase = event.phase ? ' [' + String(event.phase).slice(0, 24) + ']' : '';
+        const message = String(event.message || 'Error de conexión Native Live').slice(0, 180);
+        setDetail(('Native Live: ' + (code ? code + status + phase + ' — ' : '') + message).slice(0, 260));
         break;
+      }
       case 'native.audio_start':
         S.native.active = true;
         S.native.outputGeneration = Number(event.output_generation) || 0;
@@ -1552,34 +1571,44 @@
     let mic = null;
     try {
       S.transport = transport();
-      const cid = conversationId();
-      if (!cid) throw new Error('Abre o crea una conversación en Axx para iniciar AXX LIVE.');
+      let cid = conversationId();
+      if (!cid) {
+        // ONE TOUCH: pulsar LIVE no debe fallar por no tener un chat abierto.
+        try {
+          const created = await request('POST', '/axx-api/chat/create', { title: 'AXX LIVE' });
+          cid = created?.id || created?.conversation?.id || created?.chat?.id || created?.conversation_id || '';
+          if (cid) {
+            try { await Axx.chatWorkspace?.refresh?.(); } catch {}
+            try { await Axx.chatWorkspace?.select?.(cid); } catch {}
+          }
+        } catch {}
+      }
+      if (!cid) cid = 'axx-live-default';
       S.conversationId = cid;
       S.lastConversationId = cid;
       if (Axx.companion?.data?.prefs?.mutedAll) {
         throw new Error('Activa el sonido en Axx antes de iniciar AXX LIVE.');
       }
-      let profile;
-      try {
-        const payload = await request('GET', '/axx-api/live/profile');
-        profile = payload?.profile || payload;
-      } catch { profile = null; }
+      let profile = null;
+      let engine = null;
+      let authCenter = null;
+      const initial = await Promise.allSettled([
+        request('GET', '/axx-api/live/profile').then(payload => payload?.profile || payload),
+        request('GET', '/axx-api/live/engine'),
+        request('GET', `/axx-api/authorization/center?conversation_id=${encodeURIComponent(cid)}`)
+      ]);
+      if (initial[0].status === 'fulfilled') profile = initial[0].value;
+      if (initial[1].status === 'fulfilled') engine = initial[1].value;
+      if (initial[2].status === 'fulfilled') authCenter = initial[2].value;
       S.profile = profile && typeof profile === 'object' ? profile : null;
       S.profileApplyError = null;
-      try {
-        const engine = await request('GET', '/axx-api/live/engine');
-        if (engine && typeof engine === 'object') {
-          S.native.engineStatus = engine;
-          S.native.mode = engine.experience_mode || engine.mode || 'automatic';
-          S.native.effectiveMode = engine.effective_mode || 'hybrid';
-          S.native.model = engine.native_live?.admission?.model || null;
-        }
-      } catch {}
+      if (engine && typeof engine === 'object') {
+        S.native.engineStatus = engine;
+        S.native.mode = engine.experience_mode || engine.mode || 'automatic';
+        S.native.effectiveMode = engine.effective_mode || 'hybrid';
+        S.native.model = engine.native_live?.admission?.model || null;
+      }
       window.dispatchEvent(new CustomEvent('axx-live-preparing', { detail: { live_session_id: null, phase: 'session' } }));
-      let authCenter = null;
-      try {
-        authCenter = await request('GET', `/axx-api/authorization/center?conversation_id=${encodeURIComponent(cid)}`);
-      } catch { authCenter = null; }
       if (authCenter && Array.isArray(authCenter.profiles)) {
         S.authData = authCenter;
         S.policyProfiles = authCenter.profiles;
@@ -1647,8 +1676,11 @@
       S.sampleRate = 16000;
       const startBody = { conversation_id: cid, client: clientInfo };
       if (S.resumeRequested && S.lastSessionId) startBody.resume_session_id = S.lastSessionId;
-      if (typeof Axx.prepareSpeechAudio === 'function') { try { await Axx.prepareSpeechAudio(); } catch {} }
-      try { Axx.nativeVoice?.prepareVoice?.(Axx.symbiosis?.reader?.voiceURI); } catch {}
+      // MOSS/voz se precalientan en segundo plano: nunca bloquean la escucha.
+      if (typeof Axx.prepareSpeechAudio === 'function') {
+        try { const warm = Axx.prepareSpeechAudio(); warm?.catch?.(() => {}); } catch {}
+      }
+      try { const warmVoice = Axx.nativeVoice?.prepareVoice?.(Axx.symbiosis?.reader?.voiceURI); warmVoice?.catch?.(() => {}); } catch {}
       const started = await request('POST', '/axx-api/live/session/start', startBody);
       if (!started || !started.session?.live_session_id || !started.ticket) {
         throw new Error('El backend no devolvió una sesión LIVE válida.');

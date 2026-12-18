@@ -308,7 +308,8 @@
         <ul class="ffl-detected">${detected}</ul>
         <div class="ffl-form-grid">
           <label class="ffl-check"><input type="checkbox" id="wiz-systemone" ${setup.systemone_mode === 'laya' ? 'checked' : ''}> Activar Laya cuando esté disponible (opcional; si falla, REFLEX continúa)</label>
-          <label class="ffl-check"><input type="checkbox" id="wiz-native-enabled" ${(state.engine?.native_live?.profile?.enabled === true) ? 'checked' : ''}> Preparar Native Live (no se conecta ni gasta hasta autorizar)</label>
+          <label class="ffl-check"><input type="checkbox" id="wiz-native-enabled" ${(state.engine?.native_live?.profile?.enabled === true || Boolean(setup.native_usage_authorized)) ? 'checked' : ''}> Preparar Native Live (no se conecta hasta autorizar y dar consentimiento)</label>
+          <label class="ffl-check"><input type="checkbox" id="wiz-native-usage" ${(state.profile?.native_live?.budget?.owner_usage_authorized === true || state.engine?.native_live?.profile?.budget?.owner_usage_authorized === true || state.profile?.native_live?.budget?.paid_usage_authorized === true) ? 'checked' : ''}> Autorizo usar Gemini Live con topes locales (sin compra automática; el plan real no es verificable por API)</label>
           <label>Gemini API Key (solo si vas a conectar Native Live)<input type="password" id="wiz-gemini-key" autocomplete="off" placeholder="Se guarda cifrada en Vault, nunca en el perfil"></label>
           <label>Modelo Gemini detectado / Live<input type="text" id="wiz-gemini-model" value="gemini-live-1" autocomplete="off"></label>
           <div class="ffl-inline"><button type="button" data-wizard-action="connect-gemini" id="ffl-wizard-gemini-btn">Conectar Gemini con Vault</button><span class="ffl-hint">No verifica créditos GDP ni realiza llamadas facturables.</span></div>
@@ -370,6 +371,7 @@
         systemone_enabled: Boolean($('wiz-systemone')?.checked),
         native_audiovisual: 'optional',
         native_enabled: Boolean($('wiz-native-enabled')?.checked),
+        native_usage_authorized: Boolean($('wiz-native-usage')?.checked),
         fast_model: 'deepseek-v4.1-flash:1214', reasoning_model: 'mimo-v2.6-pro'
       };
       return data;
@@ -454,12 +456,30 @@
     if (action === 'connect-gemini') {
       const key = String($('wiz-gemini-key')?.value || '').trim();
       const model = String($('wiz-gemini-model')?.value || 'gemini-live-1').trim();
-      if (!key || !model) { statusText('Introduce la API Key y el modelo de Gemini.'); return; }
+      if (!model) { statusText('Indica el modelo de Gemini.'); return; }
       state.wizardBusy = true; renderWizard();
       try {
-        const result = await request('POST', '/axx-api/live/setup/gemini', { api_key: key, model, name: 'gemini' });
+        const payload = { model, name: 'gemini' };
+        if (key) payload.api_key = key;
+        const result = await request('POST', '/axx-api/live/setup/gemini', payload);
         if ($('wiz-gemini-key')) $('wiz-gemini-key').value = '';
-        statusText('Credencial guardada cifrada en Vault' + (result?.connection ? ' (' + result.connection + ')' : '') + '. Créditos GDP pendientes de verificar.');
+        if (result?.verified) {
+          if ($('wiz-native-enabled')) $('wiz-native-enabled').checked = true;
+          const source = result.existing_credential_reused ? 'Credencial existente en Vault (' : 'Credencial guardada cifrada en Vault (';
+          const detail = source + String(result.connection || 'gemini') + '). Autenticación verificada: ' +
+            String(result.models_count || 0) + ' modelos reales; ' + (result.model_available ? String(result.model || model) + ' disponible.' : 'modelo ' + String(result.model || model) + ' no listado.') +
+            ' El plan/facturación sigue sin verificarse por API.';
+          statusText(detail);
+        } else if (result?.auth_error) {
+          statusText((result.stored === false ? 'No se guardó la credencial' : 'Credencial guardada en Vault') +
+            ', la verificación falló (' + String(result.auth_error) +
+            (result.http_status ? ' HTTP ' + result.http_status : '') + ')' +
+            (result.auth_message ? ': ' + String(result.auth_message).slice(0, 140) : '') + '. Revisa la API Key.');
+        } else if (result?.stored === false) {
+          statusText('La credencial no se guardó: ' + String(result?.note || 'verificación no completada'));
+        } else {
+          statusText('Credencial guardada cifrada en Vault' + (result?.connection ? ' (' + result.connection + ')' : '') + '. Sin verificación de red en este entorno.');
+        }
         await Promise.all([refreshEngine(), refreshReadiness()]);
       } catch (error) {
         statusText('No se pudo guardar la credencial: ' + String(error?.message || error).slice(0, 180));
