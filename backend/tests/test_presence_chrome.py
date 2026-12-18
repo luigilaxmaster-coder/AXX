@@ -48,6 +48,16 @@ class ChromeAcceptanceTests(unittest.TestCase):
         self.assertEqual(result['evidence']['window']['process_name'], 'chrome.exe')
         self.assertEqual(result['evidence']['window']['process_started'], '12345')
 
+    def test_redirected_profile_falls_back_to_explorer_shell_namespace(self):
+        self.launch.side_effect = FileNotFoundError(2, 'shell target under redirected LOCALAPPDATA')
+        with patch.object(desktop.subprocess, 'Popen') as popen:
+            result = desktop.open_target('installed_app', {'app_id': 'Chrome'}, control=object())
+        self.assertTrue(result['success'], result)
+        popen.assert_called_once()
+        self.assertTrue(popen.call_args.args[0][0].lower().endswith('explorer.exe'))
+        self.assertEqual(popen.call_args.args[0][1], r'shell:AppsFolder\Chrome')
+        self.assertEqual(result['evidence']['launcher'], 'explorer.exe shell handoff')
+
     def test_title_in_another_process_is_never_focused(self):
         self.process.return_value = 'notepad.exe'
         self.listing.return_value = [{**self.browser, 'title': 'Google Chrome'}]

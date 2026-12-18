@@ -375,7 +375,7 @@ def close_window(window_id, expected_pid, cancelled=None, expected_title=None, e
         raise ValueError('Cierre cancelado antes de solicitarlo.')
     if not user.PostMessageW(wintypes.HWND(window_id), 0x0010, 0, 0):
         raise ctypes.WinError(ctypes.get_last_error())
-    deadline = time.monotonic() + 3.0
+    deadline = time.monotonic() + 6.0
     while time.monotonic() < deadline:
         if not any(row['window_id'] == window_id and row['pid'] == expected_pid for row in list_windows()):
             return {'closed': True, 'window_id': window_id, 'pid': expected_pid}

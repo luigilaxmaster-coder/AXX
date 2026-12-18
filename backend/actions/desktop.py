@@ -652,11 +652,32 @@ def open_target(kind, inputs, cancelled=None, control=None):
         before = list_windows()
         if cancelled is not None and cancelled.is_set():
             raise ValueError('Acción cancelada antes de abrir.')
-    os.startfile(target)
+    launcher = 'os.startfile'
+    try:
+        os.startfile(target)
+    except OSError:
+        # Shell namespace resolution (shell:AppsFolder\...) depends on the
+        # process owner's LOCALAPPDATA. A redirected profile (isolated tests,
+        # portable hosts) makes ShellExecute report "file not found"; delegate
+        # the same shell target to the interactive explorer.exe, which owns
+        # the real user shell namespace.
+        if not target.startswith('shell:'):
+            raise
+        explorer = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'explorer.exe'
+        if not explorer.is_file():
+            raise
+        # The delegated shell must resolve the signed-in user's real known
+        # folders, not the redirected profile inherited by this process.
+        shell_env = os.environ.copy()
+        real_local = Path(os.environ.get('USERPROFILE') or str(Path.home())) / 'AppData' / 'Local'
+        if real_local.is_dir():
+            shell_env['LOCALAPPDATA'] = str(real_local)
+        subprocess.Popen([str(explorer), target], env=shell_env, close_fds=True)
+        launcher = 'explorer.exe shell handoff'
     # A shell handoff proves only that Windows accepted the launch request.
     # UI actions remain blocked until a matching foreground window is observed.
     evidence = {'verification': 'os_handoff', 'target': target, 'accepted': True,
-                'launch_requested': True, 'window_observed': False,
+                'launch_requested': True, 'launcher': launcher, 'window_observed': False,
                 'foreground_verified': False, 'ready_for_action': False}
     if kind in ('installed_app', 'open_app'):
         from .windows_automation import observe_foreground
