@@ -139,6 +139,33 @@ class IndependentAuthorityTests(unittest.TestCase):
         self.assertEqual(other.get_profile('personal')['accepted_at'], accepted['accepted_at'])
         self.assertEqual(other.admit('c', self.request())['decision'], 'ALLOW')
 
+    def test_switching_the_active_profile_invalidates_the_previous_profile_grant(self):
+        self.activate()
+        self.enable()
+        self.assertEqual(self.broker.admit('c', self.request())['decision'], 'ALLOW')
+        other = next(profile['profile_id'] for profile in self.broker.public_profiles()['profiles']
+                     if profile['profile_id'] != 'personal')
+        self.broker.activate_profile(other, owner_confirmed=True,
+                                     acceptance_ref='independent-inert-test')
+        self.assertEqual(self.broker.get_profile(other)['status'], 'ACTIVE')
+        # The conversation still carries the grant issued for the earlier profile.
+        self.assertEqual(self.broker.evaluate('c', self.request())['decision'], 'DENY')
+        self.assertEqual(self.broker.admit('c', self.request())['decision'], 'DENY')
+        self.assertFalse(self.broker.allows('c', 'input'))
+        self.assertFalse(self.broker.authorize_command(
+            'c', 'axx.desktop.installed_app', {'app_id': 'chrome'})[0])
+
+    def test_global_stop_then_resume_never_restores_the_old_conversation_grant(self):
+        self.activate()
+        self.enable()
+        self.broker.revoke_all()
+        self.assertFalse(self.broker.authorize_command(
+            'c', 'axx.desktop.installed_app', {'app_id': 'chrome'})[0])
+        resumed = self.broker.resume_profile('personal', owner_confirmed=True)
+        self.assertEqual(self.broker.get_profile('personal')['status'], 'ACTIVE')
+        self.assertFalse(self.broker.status('c')['active'])
+        self.assertEqual(self.broker.admit('c', self.request())['decision'], 'DENY')
+
     def test_revocation_invalidates_queued_admission_without_dispatch(self):
         self.activate()
         self.enable()
