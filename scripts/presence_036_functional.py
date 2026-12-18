@@ -42,6 +42,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 REPORT = {'kind': 'PRESENCE_036_FUNCTIONAL_ACCEPTANCE', 'version': '0.36.0', 'skipped': [], 'checks': [],
           'failures': [], 'scenarios': {}, 'started_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
 PORT_CDP = 9235
+STARTED_EPOCH = time.time()
 ISOLATED_BASE = Path(tempfile.mkdtemp(prefix='presence036-fn-'))
 
 
@@ -454,6 +455,11 @@ def main():
         act_available = bool(sentinel_id)
         def act_chat(step, text, **kwargs):
             use_act = act_available
+            if page is not None:
+                try:
+                    page.bring_to_front()
+                except Exception:
+                    pass
             try:
                 result, content = chat(text, use_act=use_act, **kwargs)
             except Exception as exc:
@@ -467,6 +473,22 @@ def main():
             return result, content
 
         # ---- 1. Abre Chrome ----
+        # Deterministic pre-state: a real user may already have Chrome open.
+        # Close those windows gracefully first so the launch proof observes a
+        # fresh window owned by this scenario (recorded in the receipt).
+        preexisting_chrome = windows_of({'chrome.exe'})
+        preexisting_closed = []
+        for row in preexisting_chrome:
+            try:
+                closed = uia.close_window(int(row['window_id']), int(row['pid']))
+                preexisting_closed.append({'window_id': row['window_id'], 'closed': bool(closed.get('closed'))})
+            except Exception as exc:
+                preexisting_closed.append({'window_id': row['window_id'], 'error': str(exc)[:160]})
+        if preexisting_chrome:
+            deadline = time.monotonic() + 10
+            while windows_of({'chrome.exe'}) and time.monotonic() < deadline:
+                time.sleep(0.3)
+        REPORT['scenarios']['preexisting_chrome'] = preexisting_closed
         before_chrome = windows_of({'chrome.exe'})
         response, content = act_chat('abre_chrome', 'Abre Chrome')
         receipt = response.get('axx_tool_receipt') or {}
@@ -588,6 +610,25 @@ def main():
                   REPORT['scenarios']['cierra_excel'])
         else:
             check('«No, cierra Excel normalmente» accepted correction and closed Excel normally', False, 'Excel did not open')
+        # Cleanup: unactivated Office may keep first-run dialogs alive after the
+        # observed window closes. Close remaining scenario-owned Excel windows
+        # gracefully; terminate only the test-owned process if dialogs persist.
+        excel_cleanup = []
+        for row in windows_of({'excel.exe'}):
+            try:
+                closed = uia.close_window(int(row['window_id']), int(row['pid']))
+                excel_cleanup.append({'window_id': row['window_id'], 'closed': bool(closed.get('closed'))})
+            except Exception as exc:
+                excel_cleanup.append({'window_id': row['window_id'], 'error': str(exc)[:120]})
+        time.sleep(1.0)
+        for proc in list(psutil.process_iter(['name', 'create_time'])):
+            try:
+                if (proc.info.get('name') or '').lower() == 'excel.exe' and proc.info.get('create_time', 0) >= STARTED_EPOCH:
+                    proc.terminate()
+                    excel_cleanup.append({'terminated_test_owned_pid': proc.pid})
+            except Exception:
+                continue
+        REPORT['scenarios']['excel_cleanup'] = excel_cleanup
 
         # ---- 7. Explorador y Calculadora ----
         for label, verb_open, proc_names, classes in (

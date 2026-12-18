@@ -68,6 +68,18 @@ class ChromeAcceptanceTests(unittest.TestCase):
         self.assertFalse(observed['window_observed'])
         self.assertFalse(observed['ready_for_action'])
 
+    def test_multiple_running_windows_are_activated_without_requiring_a_new_window(self):
+        first = {'window_id': 111, 'pid': 567, 'title': 'Google Chrome', 'foreground': False}
+        second = {'window_id': 222, 'pid': 567, 'title': 'Documento - Google Chrome', 'foreground': False}
+        before = [first, second]
+        self.listing.side_effect = [before, [{**first, 'foreground': True}, second]]
+        observed = windows.observe_foreground('Chrome', timeout=0, before=before,
+                                             expected_process='chrome.exe')
+        self.assertTrue(observed['ready_for_action'], observed)
+        self.assertEqual(observed['window']['window_id'], 111)
+        self.focus.assert_called_once()
+        self.assertIsNone(self.focus.call_args.args[2])
+
     def test_focus_denied_preserves_uncertainty_after_dispatch(self):
         self.listing.return_value = [{**self.browser, 'foreground': False}]
         self.focus.side_effect = ValueError('Foco denegado')

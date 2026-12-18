@@ -231,6 +231,16 @@ def _windows_api():
     user.GetWindowThreadProcessId.restype = wintypes.DWORD
     user.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
     user.AttachThreadInput.restype = wintypes.BOOL
+    user.BringWindowToTop.argtypes = [wintypes.HWND]
+    user.BringWindowToTop.restype = wintypes.BOOL
+    user.SwitchToThisWindow.argtypes = [wintypes.HWND, wintypes.BOOL]
+    user.SwitchToThisWindow.restype = None
+    user.IsIconic.argtypes = [wintypes.HWND]
+    user.IsIconic.restype = wintypes.BOOL
+    user.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user.ShowWindow.restype = wintypes.BOOL
+    user.keybd_event.argtypes = [wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_void_p]
+    user.keybd_event.restype = None
     kernel.GetCurrentProcessId.argtypes = []
     kernel.GetCurrentProcessId.restype = wintypes.DWORD
     kernel.GetCurrentThreadId.argtypes = []
@@ -373,6 +383,64 @@ def close_window(window_id, expected_pid, cancelled=None, expected_title=None, e
     return {'closed': False, 'window_id': window_id, 'pid': expected_pid}
 
 
+def _force_foreground_window(user, kernel, window_id):
+    """Best-effort focus for a window launched by Axx.
+
+    Windows foreground-lock rejects a plain SetForegroundWindow from a
+    background process. Attaching to the foreground thread and using the
+    documented ALT unlock lets Axx activate the window it just launched or
+    brought back (e.g. an already-running Chrome/Excel window).
+    """
+    hwnd = wintypes.HWND(window_id)
+    if user.IsIconic(hwnd):
+        try:
+            user.ShowWindow(hwnd, 9)  # SW_RESTORE
+        except Exception:
+            pass
+    if int(user.GetForegroundWindow() or 0) == window_id:
+        return True
+    current_tid = kernel.GetCurrentThreadId()
+    attached = []
+    try:
+        for _ in range(2):
+            foreground = int(user.GetForegroundWindow() or 0)
+            foreground_tid = user.GetWindowThreadProcessId(wintypes.HWND(foreground), None) if foreground else 0
+            if foreground_tid and foreground_tid != current_tid and foreground_tid not in attached:
+                if user.AttachThreadInput(current_tid, foreground_tid, True):
+                    attached.append(foreground_tid)
+            try:
+                user.BringWindowToTop(hwnd)
+            except Exception:
+                pass
+            user.SetForegroundWindow(hwnd)
+            if int(user.GetForegroundWindow() or 0) == window_id:
+                return True
+            # Classic foreground-lock unlock: a synthetic ALT press marks the
+            # calling thread as the last input owner for this activation.
+            try:
+                user.keybd_event(0x12, 0, 0, 0)
+                user.keybd_event(0x12, 0, 2, 0)
+            except Exception:
+                pass
+            user.SetForegroundWindow(hwnd)
+            if int(user.GetForegroundWindow() or 0) == window_id:
+                return True
+            try:
+                user.SwitchToThisWindow(hwnd, True)
+            except Exception:
+                pass
+            if int(user.GetForegroundWindow() or 0) == window_id:
+                return True
+            time.sleep(0.05)
+    finally:
+        for foreground_tid in attached:
+            try:
+                user.AttachThreadInput(current_tid, foreground_tid, False)
+            except Exception:
+                pass
+    return int(user.GetForegroundWindow() or 0) == window_id
+
+
 def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=(), cancelled=None, control=None, expected_process=None):
     """Observe launch/focus state without inferring app readiness from dispatch."""
     if type(timeout) not in (int, float) or not 0.0 <= timeout <= 10.0:
@@ -390,14 +458,16 @@ def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=()
             candidates = [row for row in windows if process_name(row['pid']).casefold() == expected_process.casefold()]
             fresh = [row for row in candidates if row['window_id'] not in before_ids
                      or before_ids[row['window_id']] not in (None, row['pid'])]
-            selected = fresh if fresh else candidates
+            titled = [row for row in candidates if str(row.get('title') or '').strip()]
+            selected = fresh or titled or candidates
             active = [row for row in selected if row['foreground']]
-            target = active[0] if len(active) == 1 else selected[0] if len(selected) == 1 else None
+            target = (active[0] if active else fresh[0] if fresh else titled[0] if titled
+                      else selected[0] if selected else None)
             if target:
                 birth = process_started(target['pid'])
                 if process_name(target['pid']).casefold() != expected_process.casefold():
                     raise ValueError('El proceso de la ventana cambió antes de confirmar el foco.')
-                if not target['foreground'] and control is not None:
+                if not target['foreground']:
                     try:
                         focus_window(target['window_id'], target['pid'], control, expected_process_started=birth)
                     except ValueError:
@@ -414,11 +484,11 @@ def observe_foreground(expected_title=None, timeout=5.0, before=None, aliases=()
                         'verification': 'process_window_readback' if ready else 'visible_window_observation' if current else 'launch_handoff_only'}
         matching = [] if expected_process else [row for row in windows if any(expected in _normalize(row['title']) for expected in expected_values)]
         fresh = [row for row in matching if row['window_id'] not in before_ids]
-        selected = fresh if fresh else matching
+        selected = fresh or matching
         active = [row for row in selected if row['foreground']]
-        latest = active[0] if len(active) == 1 else selected[0] if len(selected) == 1 else None
+        latest = active[0] if active else fresh[0] if fresh else selected[0] if selected else None
         if latest:
-            if not latest['foreground'] and control is not None:
+            if not latest['foreground']:
                 try:
                     focus_window(latest['window_id'], latest['pid'], control)
                 except ValueError:
@@ -458,7 +528,7 @@ def focus_window(window_id, expected_pid, control=None, expected_process_started
     if expected_process_started is not None and process_started(expected_pid) != expected_process_started:
         raise ValueError('La instancia del proceso cambió antes de enfocar la ventana.')
     if control is None:
-        if not user.SetForegroundWindow(hwnd):
+        if not _force_foreground_window(user, kernel, window_id):
             raise ValueError('Windows no concedió el foco; se requiere el dueño de entrada de Axx.')
     else:
         control.focus(window_id, expected_pid)
