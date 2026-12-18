@@ -1,0 +1,242 @@
+"""Unified intelligence policy over existing AXX authorities.
+
+Roles (no fan-out, one generative model call per turn/tool):
+  * REFLEX deterministic (R0) always has priority;
+  * Laya System 1 (optional) classifies attention/intent/quick decisions;
+  * Gemini Native Live (optional) is the audiovisual transport/interface;
+  * Ollama Cloud keeps primary operational reasoning (R1/R2);
+  * DeepSeek executes bounded tasks (R1) and MiMo handles complex reasoning (R2);
+  * R3 remains vision/tools through the existing provider matrix.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+DEFAULT_MODELS = {
+    'R1': 'deepseek-v4.1-flash:1214',
+    'R2': 'mimo-v2.6-pro',
+    'R3': 'kimi-k2.7-code',
+}
+
+COMPLEX_RE = re.compile(
+    r'\b(?:planifica(?:r|ci[oó]n)?|dise[nñ]a(?:r)?|arquitectura|estrategia|analiza(?:r)?|'
+    r'compara(?:r)?|investiga(?:r)?|razona(?:r)?|paso\s+a\s+paso|optimiza(?:r)?|'
+    r'refactoriza(?:r)?|depura(?:r)?|diagn[oó]stica|demuestra(?:r)?|explica\s+en\s+profundidad|'
+    r'multi\s*paso|complejo|profundo)\b', re.I)
+FAST_TASK_RE = re.compile(
+    r'\b(?:abre|abrir|cierra|cerrar|busca|buscar|escribe|redacta|resume|resumir|traduce|'
+    r'traducir|calcula|calcular|lista|listar|env[ií]a|enviar|guarda|guardar|crea|crear|'
+    r'corrige|corregir|extrae|extraer|ordena|ordenar|convierte|convertir)\b', re.I)
+
+VISION_RE = re.compile(
+    r'\b(?:pantalla|seleccionado|selecci[o?]n|ventana\s+actual|mira(?:r)?\s+(?:la\s+)?(?:pantalla|imagen|foto)|'
+    r'observa(?:r)?\s+(?:la\s+)?(?:pantalla|ventana|imagen)|describe\s+(?:la\s+)?(?:pantalla|imagen)|'
+    r'qu[e?]\s+(?:hay|tengo)\s+(?:en\s+pantalla|seleccionado))\b', re.I)
+
+TASK_ROUTES = {
+    'classification': 'R1', 'classify': 'R1', 'chat': 'R1', 'fast': 'R1',
+    'code': 'R1', 'tools': 'R1', 'tool': 'R1', 'parameters': 'R1', 'repair': 'R1',
+    'delegation': 'R1', 'summary': 'R1', 'summarization': 'R1', 'writing': 'R1',
+    'translation': 'R1', 'grounding': 'R1',
+    'plan': 'R2', 'reasoning': 'R2', 'analysis': 'R2', 'architecture': 'R2',
+    'strategy': 'R2', 'complex_reasoning': 'R2',
+    'vision': 'R3',
+}
+
+
+class UnifiedIntelligencePolicy:
+    def __init__(self, *, models: dict[str, str] | None = None,
+                 provider_kind: str = 'ollama_cloud'):
+        self.models = {**DEFAULT_MODELS, **(models or {})}
+        self.provider_kind = provider_kind
+
+    def describe(self) -> dict[str, Any]:
+        return {
+            'roles': {
+                'audiovisual_interface': 'gemini_live_native (optional, on demand)',
+                'deterministic_actions': 'axx-reflex/deterministic (R0, priority)',
+                'system_one_classifier': 'convaiinnovations/laya-multilingual via /v1/systemone (optional)',
+                'operational_reasoning': 'Ollama Cloud (primary)',
+                'task_execution': f"DeepSeek ({self.models['R1']}, R1)",
+                'complex_reasoning': f"MiMo ({self.models['R2']}, R2)",
+                'vision_tools': f"R3 ({self.models['R3']})",
+            },
+            'fan_out': False,
+            'single_generative_call_per_turn': True,
+            'reflex_priority': True,
+            'routing': {'R1': self.models['R1'], 'R2': self.models['R2'], 'R3': self.models['R3'],
+                        'provider_kind': self.provider_kind},
+        }
+
+    @staticmethod
+    def _reflex_decision(semantic: dict[str, Any] | None, analysis: dict[str, Any] | None) -> bool:
+        analysis = analysis if isinstance(analysis, dict) else {}
+        semantic = semantic if isinstance(semantic, dict) else {}
+        if analysis and analysis.get('executable') is False:
+            return False
+        return semantic.get('kind') == 'reflex' and bool(semantic.get('action'))
+
+    def decide_task(self, text: str = '', *, task: str | None = None,
+                    semantic: dict[str, Any] | None = None,
+                    analysis: dict[str, Any] | None = None,
+                    systemone: dict[str, Any] | None = None,
+                    needs_vision: bool = False, needs_tools: bool = False) -> dict[str, Any]:
+        """Choose at most one route/model; never call all models."""
+        systemone = systemone if isinstance(systemone, dict) else None
+        systemone_ok = bool(systemone and systemone.get('ok') and systemone.get('decision'))
+        advisory = None
+        if systemone is not None:
+            advisory = {
+                'provider': systemone.get('provider'), 'model': systemone.get('model'),
+                'kind': systemone.get('kind'), 'decision': systemone.get('decision'),
+                'route': systemone.get('route'), 'confidence': systemone.get('confidence'),
+                'abstain': systemone.get('abstain', False),
+            }
+        base = {'advisory_systemone': advisory, 'single_model_call': False,
+                'models_called': [], 'provider_kind': self.provider_kind,
+                'operational_primary': self.provider_kind}
+        if self._reflex_decision(semantic, analysis):
+            return {**base, 'engine': 'reflex', 'route': 'R0', 'model': None,
+                    'inference': False, 'reason': 'deterministic_reflex_priority',
+                    'reflex_priority': True,
+                    'systemone_overridden': bool(systemone_ok and systemone.get('kind') == 'quick_decision'
+                                                 and systemone.get('decision') not in ('reflex_priority', 'do_not_act'))}
+        if needs_vision or VISION_RE.search(str(text or '')):
+            model = self.models['R3']
+            return {**base, 'engine': self.provider_kind, 'route': 'R3', 'model': model,
+                    'inference': True, 'reason': 'vision_or_tools_required',
+                    'single_model_call': True, 'models_called': [model], 'reflex_priority': True}
+        if systemone_ok and systemone.get('kind') == 'quick_decision':
+            decision = systemone.get('decision')
+            if decision in ('review', 'clarify', 'do_not_act') or systemone.get('route') == 'review':
+                return {**base, 'engine': 'systemone', 'route': 'REVIEW', 'model': None,
+                        'inference': False, 'reason': 'systemone_' + str(decision),
+                        'require_review': decision == 'review',
+                        'clarify': decision == 'clarify', 'do_not_act': decision == 'do_not_act',
+                        'reflex_priority': True}
+            if decision == 'delegate_fast':
+                route = 'R1'
+            elif decision == 'delegate_reasoning':
+                route = 'R2'
+            elif decision == 'reflex_priority':
+                # Deterministic REFLEX did not match, so this is not an executable command.
+                route = 'R1' if not (task or '').lower() in ('plan', 'reasoning', 'analysis') else 'R2'
+            else:
+                route = None
+            if route:
+                model = self.models[route]
+                return {**base, 'engine': self.provider_kind, 'route': route, 'model': model,
+                        'inference': True, 'reason': 'systemone_' + str(decision),
+                        'single_model_call': True, 'models_called': [model], 'reflex_priority': True}
+        task_key = str(task or '').strip().lower()
+        route = TASK_ROUTES.get(task_key)
+        reason = 'task_' + task_key if route else None
+        if route is None:
+            if COMPLEX_RE.search(text or ''):
+                route, reason = 'R2', 'complex_reasoning_heuristic'
+            elif FAST_TASK_RE.search(text or '') or needs_tools:
+                route, reason = 'R1', 'bounded_task_heuristic' if not needs_tools else 'tools_required'
+            else:
+                route, reason = 'R1', 'default_fast_operational'
+        model = self.models[route]
+        return {**base, 'engine': self.provider_kind, 'route': route, 'model': model,
+                'inference': True, 'reason': reason, 'single_model_call': True,
+                'models_called': [model], 'reflex_priority': True}
+
+    def decide_reasoning(self, text: str, *, task: str | None = None,
+                         systemone: dict[str, Any] | None = None,
+                         needs_vision: bool = False, needs_tools: bool = False) -> dict[str, Any]:
+        """Route a Native Live ``axx_reason`` call; REFLEX is never executed here."""
+        decision = self.decide_task(text, task=task, semantic=None, analysis=None,
+                                    systemone=systemone, needs_vision=needs_vision,
+                                    needs_tools=needs_tools)
+        if decision['route'] == 'REVIEW':
+            return decision
+        if not decision.get('inference'):
+            return {**decision, 'engine': self.provider_kind, 'route': 'R1',
+                    'model': self.models['R1'], 'inference': True, 'reason': 'native_reason_fast',
+                    'single_model_call': True, 'models_called': [self.models['R1']]}
+        return decision
+
+
+def make_adapter_reasoner(adapter: Any, policy: UnifiedIntelligencePolicy | None = None):
+    """Bridge Native tool calls to the existing InferenceAdapter (Ollama Cloud).
+
+    The adapter keeps its existing router, budget, cancellation and worker
+    isolation.  Only the configured Ollama Cloud provider/model route selected
+    by ``UnifiedIntelligencePolicy`` is invoked; no fan-out or silent fallback.
+    """
+    policy = policy or UnifiedIntelligencePolicy()
+
+    def reason(text: str, decision: dict[str, Any], context: dict[str, Any] | None = None) -> dict[str, Any]:
+        config = getattr(adapter, 'config', None)
+        providers = [p for p in ((config or {}).get('providers') or []) if isinstance(p, dict)]
+        candidate = next((p for p in providers if p.get('kind') == 'ollama_cloud' and p.get('enabled') is True), None)
+        if candidate is None and decision.get('provider_kind') == 'ollama_cloud':
+            return {'ok': False, 'error': 'NO_OLLAMA_CLOUD_PROVIDER', 'engine': 'ollama_cloud',
+                    'route': decision.get('route'), 'model': decision.get('model')}
+        if adapter is None or not hasattr(adapter, 'route'):
+            return {'ok': False, 'error': 'ADAPTER_UNAVAILABLE', 'engine': decision.get('engine', 'ollama_cloud')}
+        route = decision.get('route')
+        model = decision.get('model')
+        if route not in ('R1', 'R2', 'R3') or not model:
+            return {'ok': False, 'error': 'ROUTE_NOT_GENERATIVE', 'route': route, 'model': model}
+        provider_name = candidate.get('name') if candidate is not None else decision.get('provider_name')
+        if not provider_name:
+            return {'ok': False, 'error': 'NO_OLLAMA_CLOUD_PROVIDER', 'route': route, 'model': model}
+        context = context if isinstance(context, dict) else {}
+        context_line = ''
+        for key in ('live_session_id', 'conversation_id', 'intent_revision', 'engine', 'active_window'):
+            value = context.get(key)
+            if isinstance(value, (str, int, float)) and not isinstance(value, bool):
+                context_line += f' {key}={str(value)[:120]}'
+        messages = [
+            {'role': 'system', 'content': (
+                'Eres el razonador operativo de AXX. Responde en español dominicano breve y claro. '
+                'No ejecutes acciones directamente: describe el resultado o pide la acción tipada. '
+                'No inventes datos ni resultados de herramientas.')},
+            {'role': 'user', 'content': (str(text or '')[:4000] + (('\n[contexto]' + context_line) if context_line else ''))},
+        ]
+        envelope = {
+            'provider_name': provider_name, 'model': model,
+            'messages': messages, 'task': 'reasoning' if route == 'R2' else 'chat',
+            'selection_mode': 'manual', 'conversation_id': str(context.get('conversation_id') or 'live-native')[:120],
+            'generation': {'max_tokens': 512 if route == 'R2' else 384},
+        }
+        try:
+            result = adapter.route(envelope, budget_context={
+                'subsystem': 'live_native', 'project_id': 'axx-live',
+                'priority': 'human'})
+        except TypeError:
+            try:
+                result = adapter.route(envelope)
+            except Exception as exc:
+                return {'ok': False, 'error': type(exc).__name__ + ': ' + str(exc)[:160],
+                        'engine': 'ollama_cloud', 'route': route, 'model': model}
+        except Exception as exc:
+            return {'ok': False, 'error': type(exc).__name__ + ': ' + str(exc)[:160],
+                    'engine': 'ollama_cloud', 'route': route, 'model': model}
+        if not isinstance(result, dict) or not result.get('ok'):
+            error = result.get('error') if isinstance(result, dict) else None
+            message = error.get('code') if isinstance(error, dict) else 'ROUTE_FAILED'
+            return {'ok': False, 'error': str(message or 'ROUTE_FAILED')[:80],
+                    'engine': 'ollama_cloud', 'route': route, 'model': model,
+                    'usage': result.get('usage') if isinstance(result, dict) else None}
+        message = result.get('message') if isinstance(result.get('message'), dict) else {}
+        text_out = message.get('content')
+        if isinstance(text_out, list):
+            text_out = ' '.join(str(part.get('text') if isinstance(part, dict) else part) for part in text_out)
+        text_out = str(text_out or '').strip()
+        if not text_out:
+            return {'ok': False, 'error': 'EMPTY_REASONER_RESPONSE', 'engine': 'ollama_cloud',
+                    'route': route, 'model': model}
+        usage = result.get('usage') if isinstance(result.get('usage'), dict) else {}
+        tokens_in = usage.get('input_tokens') if type(usage.get('input_tokens')) is int else 0
+        tokens_out = usage.get('output_tokens') if type(usage.get('output_tokens')) is int else 0
+        return {'ok': True, 'engine': 'ollama_cloud', 'route': route, 'model': model,
+                'text': text_out[:6000], 'tokens_in': tokens_in, 'tokens_out': tokens_out,
+                'usage': usage, 'provider_name': provider_name,
+                'route_evidence': result.get('route') if isinstance(result.get('route'), dict) else None}
+
+    return reason
