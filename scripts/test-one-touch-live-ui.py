@@ -81,7 +81,7 @@ INIT_SCRIPT = r"""
     schema_version: 1, mode: 'hybrid', experience_mode: 'automatic', effective_mode: 'hybrid', label: 'Automático',
     hybrid_default: true, auto_native_opt_in: false, duplex_experimental: false,
     modes: [{ id: 'automatic', label: 'Automático' }, { id: 'hybrid', label: 'Hybrid' }, { id: 'native', label: 'Native Live' }],
-    native_live: { admission: { allowed: false, reason: 'HYBRID_DEFAULT' }, vault_state: 'STORED_PROTECTED',
+    native_live: { admission: { allowed: false, reason: 'HYBRID_DEFAULT' }, vault_state: 'READY',
       profile: profile().native_live, meter: { daily: { estimated_cost_usd: 0 } } },
     systemone: { enabled: false, configured: false, model: 'convaiinnovations/laya-multilingual' },
     ax_connect_reserve_percent: 30, auto_purchase_credits: false
@@ -250,9 +250,14 @@ def check(page, base):
     page.click('#ffl-setup-open')
     page.wait_for_function("() => !document.getElementById('ffl-setup-wizard').hidden")
     assert 'Micrófono de prueba' in page.locator('#ffl-wizard-body').inner_text()
+    assert 'Credencial Gemini detectada en Vault' in page.locator('#ffl-wizard-body').inner_text()
+    assert 'Verificar credencial Gemini de Vault' in page.locator('#ffl-wizard-gemini-btn').inner_text()
+    # With an existing Vault credential the button verifies it without asking for the key again.
+    page.click('#ffl-wizard-gemini-btn')
+    page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/setup/gemini' && !('api_key' in (r.body || {})))")
     page.fill('#wiz-gemini-key', 'AIza' + 'x' * 32)
     page.click('#ffl-wizard-gemini-btn')
-    page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/setup/gemini')")
+    page.wait_for_function("() => window.__ot.requests.some(r => r.path === '/axx-api/live/setup/gemini' && typeof r.body?.api_key === 'string')")
     assert page.input_value('#wiz-gemini-key') == ''
     page.select_option('#wiz-systemone', 'laya') if False else page.check('#wiz-systemone')
     page.click('#ffl-wizard-next')

@@ -302,6 +302,8 @@
     const body = $('ffl-wizard-body');
     if (!body) return;
     const detected = (readiness.components || []).map(c => `<li data-status="${esc(c.status)}"><strong>${esc(c.label)}</strong><span>${esc(c.detail || '')}</span></li>`).join('');
+    const vaultState = String(state.engine?.native_live?.vault_state || state.readiness?.native_live?.vault_state || 'UNKNOWN');
+    const vaultReady = vaultState === 'READY';
     if (state.wizardStep === 1) {
       body.innerHTML = `
         <p class="ffl-hint">AXX ya detectó proveedores, modelos, ASR, voces, Laya, Gemini, captura, monitores, permisos y recursos. Solo decide lo que requiere tu intervención.</p>
@@ -310,9 +312,12 @@
           <label class="ffl-check"><input type="checkbox" id="wiz-systemone" ${setup.systemone_mode === 'laya' ? 'checked' : ''}> Activar Laya cuando esté disponible (opcional; si falla, REFLEX continúa)</label>
           <label class="ffl-check"><input type="checkbox" id="wiz-native-enabled" ${(state.engine?.native_live?.profile?.enabled === true || Boolean(setup.native_usage_authorized)) ? 'checked' : ''}> Preparar Native Live (no se conecta hasta autorizar y dar consentimiento)</label>
           <label class="ffl-check"><input type="checkbox" id="wiz-native-usage" ${(state.profile?.native_live?.budget?.owner_usage_authorized === true || state.engine?.native_live?.profile?.budget?.owner_usage_authorized === true || state.profile?.native_live?.budget?.paid_usage_authorized === true) ? 'checked' : ''}> Autorizo usar Gemini Live con topes locales (sin compra automática; el plan real no es verificable por API)</label>
-          <label>Gemini API Key (solo si vas a conectar Native Live)<input type="password" id="wiz-gemini-key" autocomplete="off" placeholder="Se guarda cifrada en Vault, nunca en el perfil"></label>
+          <p class="ffl-hint" id="wiz-vault-state">${vaultReady
+            ? 'Credencial Gemini detectada en Vault (READY). No necesitas volver a pegar la API Key; puedes verificar la credencial existente directamente.'
+            : 'Aún no hay credencial Gemini en Vault. Pega la API Key solo si vas a conectar Gemini Live; se guarda cifrada en Vault.'}</p>
+          <label>${vaultReady ? 'Reemplazar Gemini API Key (opcional; déjalo vacío para usar la de Vault)' : 'Gemini API Key (solo si vas a conectar Native Live)'}<input type="password" id="wiz-gemini-key" autocomplete="off" placeholder="${vaultReady ? 'Vacío = verificar la credencial existente en Vault' : 'Se guarda cifrada en Vault, nunca en el perfil'}"></label>
           <label>Modelo Gemini detectado / Live<input type="text" id="wiz-gemini-model" value="gemini-live-1" autocomplete="off"></label>
-          <div class="ffl-inline"><button type="button" data-wizard-action="connect-gemini" id="ffl-wizard-gemini-btn">Conectar Gemini con Vault</button><span class="ffl-hint">No verifica créditos GDP ni realiza llamadas facturables.</span></div>
+          <div class="ffl-inline"><button type="button" data-wizard-action="connect-gemini" id="ffl-wizard-gemini-btn">${vaultReady ? 'Verificar credencial Gemini de Vault' : 'Conectar Gemini con Vault'}</button><span class="ffl-hint">${vaultReady ? 'No vuelve a pedir la API Key; verifica autenticación y modelo contra el catálogo real.' : 'No verifica créditos GDP ni realiza llamadas facturables.'}</span></div>
         </div>
         <p class="ffl-hint">El motor operativo principal sigue siendo Ollama Cloud; REFLEX ejecuta órdenes deterministas y Native Live es opcional.</p>`;
     } else if (state.wizardStep === 2) {
@@ -482,7 +487,7 @@
         }
         await Promise.all([refreshEngine(), refreshReadiness()]);
       } catch (error) {
-        statusText('No se pudo guardar la credencial: ' + String(error?.message || error).slice(0, 180));
+        statusText('No se pudo conectar ni verificar la credencial: ' + String(error?.message || error).slice(0, 180));
       } finally {
         state.wizardBusy = false;
         renderWizard();
