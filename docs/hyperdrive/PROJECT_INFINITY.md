@@ -218,3 +218,24 @@ to commits.
 - Pruebas: `test_live_parity_audio.py` 7 passed, `test_live_parity_grounding.py` 5 passed, `test_live_parity_stream.py` 5 passed; bater?a LIVE/ASR/autoridad/MOSS/framing 100 passed + 44 subtests; benchmark offline 12 escenarios ?30 repeticiones 30/30 y A/B LiveService con `early_reused=30/30` y 1 decodificaci?n final eliminada.
 - Lenguaje e interrupciones: `classify_interruption` reconoce backchannels de continuidad (`Aj?, sigue`, `Sigue trabajando mientras hago esto`, `Oye, sigue trabajando`), pausas/cancelaciones dominicanas (`Esp?rate un chin`, `D?jalo as?`, `No sigas`) y cambios de objetivo (`CHANGE_TARGET`: `Abre la otra`, `Dale para atr?s`); `LiveService` cancela trabajo incompatible, conserva efectos verificados y despacha la nueva intenci?n. Evidencia: `test_live_parity_language.py` 5 passed / 26 subtests; regresi?n combinada 89 passed / 70 subtests (`build/freefall-parity-language-regressions-1.log`).
 - L?mites: evidencia fuente/fixture; no instalada, sin voz f?sica/AEC humana, sin modelo/red ni Native Live; FF30 (8 horas) no ejecutado. El procedimiento de aceptaci?n definitiva sigue en `docs/hyperdrive/FINAL-ACCEPTANCE-PROCEDURE.md`.
+
+## Native Intelligence + ONE TOUCH LIVE — rama `feature/axx-freefall-parity` (2026-12-18)
+
+- Segunda iteración sobre `18f4baae` + `0c9ea7d7`: Laya System One opcional fail-open,
+  política unificada REFLEX → Laya → Ollama Cloud (DeepSeek/MiMo/visión), puente Native
+  Live Gemini con admisión/medidor/herramientas/reconexión/fallback, ONE TOUCH LIVE
+  (wizard 3 pasos, HUD, ajustes 9 secciones, diagnóstico/reparación reversible) y audio
+  nativo 24 kHz en el cliente. Ver `NATIVE-INTELLIGENCE.md` y `ONE-TOUCH-LIVE.md`.
+- Evidencia fuente/fixture: **136 passed, 115 subtests passed** (10 archivos,
+  `build/native-intelligence-tests-final.log`); UI LIVE y ONE TOUCH PASS
+  (`build/freefall-live-ui-final.log`, `build/one-touch-live-ui-final.log`); Laya
+  fixture PASS contrato / real BLOCKED (`build/laya-eval/`, `build/laya-eval-blocked/`);
+  benchmark Hybrid vs Native fixture PASS 12×30/30 + 7/7 robustez
+  (`build/native-intelligence-bench/`). `release.py`/versión no cambiaron (0.37.0);
+  release pública sigue en 0.30.0.
+- Bloqueos vigentes: sin binario instalado (Defender `Trojan:Win32/Bearfoos.A!ml`),
+  sin Gemini real ni créditos GDP verificados (US$70 no asumidos), Laya no instalada,
+  sin pruebas físicas/FF30. `PERSONAL` sigue `SAVED`; no se concedieron permisos ni se
+  compraron créditos. Commits: `73e4d4be`, `d368fe18`, `d63ac513`, `e725f6f9`,
+  `290b13fb` + documentación. Detalle de integración en
+  `GLM-CONSOLIDATION-HANDOFF.md`.

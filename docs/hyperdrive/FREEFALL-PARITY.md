@@ -189,6 +189,55 @@ Para el corpus humano/instalado se usará el procedimiento de `docs/hyperdrive/F
 - No se tocaron los archivos activos de la compilación de GLM en su worktree; no se cambió versión, empaquetado ni Defender.
 - Al integrar: conservar la versión 0.37.0 de GLM, sus cambios de LIVE/P6/MOSS/suministro y su matriz reabierta; incorporar estos commits y regenerar `validate_companion.py` solo si se modifican inputs móviles (en esta rama no se modificaron). No ejecutar build/instalación hasta la resolución legítima de Defender.
 
+## 10.1 Iteración Native Intelligence + ONE TOUCH LIVE (2026-12-18)
+
+Segunda iteración de la misma rama `feature/axx-freefall-parity` (commits `73e4d4be`,
+`d368fe18`, `d63ac513`, `e725f6f9`, `290b13fb` y el commit de documentación). Detalle
+completo en `NATIVE-INTELLIGENCE.md` y `ONE-TOUCH-LIVE.md`; esta sección solo resume el
+efecto sobre la paridad Freefall y actualiza los límites de las secciones 3 y 8.
+
+- **Native Live (Gemini) implementado en fuente, no activado en real:** puente
+  `backend/live/native_live.py` sobre Live Interactions WebSocket oficial con
+  transporte inyectable, `store=false`, admisión por Vault/plan/elegibilidad
+  GDP/presupuesto/consentimiento/límites, medidor SQLite, audio 16 kHz→24 kHz por el
+  mismo AudioWorklet, video 1 FPS opcional, herramientas `axx_control`/`axx_reason`/
+  `axx_ground` sobre REFLEX/CommandService/Ollama Cloud/grounding AX, dedupe por
+  `call_id`, reconexión con el mismo `interaction.id` y fallback a Hybrid en la misma
+  sesión. `gemini-live-duplex-1` queda experimental y exige `experimental_ack=true`.
+  La fila `live/base.py` de la sección 3 queda así sucedida: la ruta nativa existe en
+  código, pero su activación real sigue bloqueada por credencial/elegibilidad GDP sin
+  verificar y por Defender/instalación.
+- **Laya System One opcional:** `backend/inference/systemone.py` implementa el cliente
+  `/v1/systemone` fail-open (7 kinds, circuit breaker, límites, sin secretos);
+  `backend/live/unified.py` fija REFLEX R0 como prioridad, Laya solo como asesor y una
+  única llamada de modelo Ollama Cloud (DeepSeek/MiMo/visión). No se descargaron pesos
+  ni se instaló Laya; la evaluación real queda bloqueada y el fixture solo valida
+  contrato.
+- **ONE TOUCH LIVE:** asistente inicial de 3 pasos sin preguntar datos detectables,
+  HUD minimalista, 9 secciones de ajustes, modos Automático/Hybrid/Native, cambio de
+  modo en la misma sesión conservando historial/misión/autoridad, diagnóstico y
+  reparación reversible; `AXX LIVE — PERSONAL` sigue pendiente de aceptación explícita
+  y nunca se auto-concede ni se compran créditos. «Escuchando» espera al primer frame
+  real del AudioWorklet; en nativo hay una sola voz (sin TTS local) y el texto sigue
+  visible si el audio no está disponible. Presencia visual/Magic Pen usan el recibo
+  `action_verified.receipt.pointing`.
+- **Evidencia de esta iteración (fuente/fixture):** suite combinada de 10 archivos
+  **136 passed, 115 subtests passed** en 11.18 s
+  (`build/native-intelligence-tests-final.log`); UI `test-freefall-live-ui.py` PASS
+  (`main_requests=20`, `real_worklet_frames=2`) y `test-one-touch-live-ui.py` PASS
+  (50 peticiones simuladas, 0 errores) en `build/freefall-live-ui-final.log` y
+  `build/one-touch-live-ui-final.log`; `eval_laya_dominican.py --fixture` PASS contrato
+  24/24 (no mide Laya real) y sin endpoint `BLOCKED`; `bench_native_live.py --runs 30`
+  PASS 12 escenarios × 30/30 + 7/7 robustez (coste sintético 5 s USD 0.003917 como
+  estimación de lista, no factura) en `build/native-intelligence-bench/`.
+- **Límites que permanecen:** sin build/instalación ni aceptación nativa (Defender
+  mantiene la detección histórica y no se relanzó nada); sin llamada real a Gemini ni
+  verificación de créditos GDP de US$70; Laya no instalada; sin voz física/AEC/
+  double-talk/naturalidad humana, sin Companion físico ni FF30 (8 h). El benchmark
+  Native mide el puente local con transporte falso, no latencia de red/TTFT/audio real
+  ni superioridad frente a Freefall. `mobile/design-baseline.json` y
+  `PRESENCE-ACCEPTANCE.csv` quedan intactos.
+
 ## 11. Aviso de licencia de referencia
 
 Las ideas de ingeniería analizadas provienen de Freefall (MIT):

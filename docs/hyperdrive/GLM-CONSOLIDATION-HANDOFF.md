@@ -75,3 +75,58 @@ Archivos y correcciones de `codex/presence-independent-audit` que deben prevalec
 - Referencia fijada: Freefall `v0.3.0`, commit `67d375713405aab12cea4bc5eadab121d822af71` (MIT, aviso conservado en `FREEFALL-PARITY.md`). No se copi? arquitectura macOS ni se a?adieron motores duplicados.
 - Evidencia fuente/fixture: `test_live_parity_{audio,grounding,stream,language}.py` (22 tests / 36 subtests), regresi?n LIVE/ASR/autoridad/MOSS/framing + paridad 100 passed / 44 subtests (`build/freefall-parity-live-regressions-3.log`), regresi?n combinada de lenguaje 89 passed / 70 subtests (`build/freefall-parity-language-regressions-1.log`), UI AudioWorklet PASS (`build/freefall-parity-live-ui.log`) y benchmark 12?30/30 + A/B LiveService con `early_reused=30/30` (`build/freefall-parity-bench/`).
 - L?mites honestos: evidencia no instalada; sin voz f?sica/AEC humana, modelo/red, Native Live, monitores f?sicos ni FF30 (8 h). Defender/firma/instalaci?n de 0.37.0 siguen bloqueados y son responsabilidad del propietario/GLM. Al integrar, conservar la matriz reabierta de GLM y regenerar `validate_companion.py` solo si los inputs m?viles cambian respecto de su rama.
+
+## Anexo Native Intelligence + ONE TOUCH LIVE (rama aislada `feature/axx-freefall-parity`, 2026-12-18)
+
+- **Commits nuevos (encima de `8103b9c2`):** `73e4d4be` (Laya `/v1/systemone` +
+  `credentials.py` + política unificada REFLEX→Laya→Ollama Cloud), `d368fe18`
+  (`native_live.py`: Gemini Live Interactions WebSocket inyectable, admisión,
+  medidor SQLite, catálogo/precios, herramientas, reconexión/fallback), `d63ac513`
+  (integración en `backend/live/service.py`, `http_api.py`, `server.py`, nuevo
+  `one_touch.py` y pruebas), `e725f6f9` (UI ONE TOUCH: `one-touch-live.js`, HUD,
+  wizard, ajustes 9 secciones, audio nativo, presencia/Magic Pen; `Axx.html`,
+  `freefall-live.js/css` y harness UI), `290b13fb` (`eval_laya_dominican.py`,
+  `bench_native_live.py`) y el commit de documentación (`NATIVE-INTELLIGENCE.md`,
+  `ONE-TOUCH-LIVE.md`, este anexo y secciones en FREEFALL/PRESENCE/INFINITY).
+- **Archivos nuevos:** `backend/inference/systemone.py`, `backend/live/credentials.py`,
+  `backend/live/unified.py`, `backend/live/native_live.py`, `backend/live/one_touch.py`,
+  `backend/tests/test_{systemone_adapter,unified_intelligence,native_live_protocol,native_live_integration,one_touch_live}.py`,
+  `1.AXX/scripts/live/one-touch-live.js`, `scripts/{eval_laya_dominican,bench_native_live,test-one-touch-live-ui}.py`,
+  `docs/hyperdrive/{NATIVE-INTELLIGENCE,ONE-TOUCH-LIVE}.md`.
+- **Archivos compartidos con GLM que esta rama tocó de forma aditiva:** `backend/live/service.py`,
+  `backend/live/http_api.py`, `backend/server.py`, `backend/live/ws.py` no tocado,
+  `1.AXX/scripts/live/freefall-live.js`, `freefall-live.css`, `1.AXX/Axx.html`,
+  `scripts/test-freefall-live-ui.py`. Al consolidar, **no sobrescribir a ciegas**:
+  conservar las correcciones de auditoría independiente de GLM (cola WS acotada,
+  autoridad P0–P6, MOSS/ASR, `release.py`, build/supply-chain, tests
+  `test_presence_independent_*`) y fusionar los hooks/endpoints nuevos de esta rama;
+  repetir las suites y regenerar `validate_companion.py`.
+- **Contratos nuevos:** `GET /axx-api/live/{engine,systemone,readiness,setup}`;
+  `POST /axx-api/live/{native/start,native/stop,systemone/decide,setup/step,setup/gemini,engine/mode,diagnostics/repair}`;
+  `POST /axx-api/live/profile` acepta `live_session_id`. Modos:
+  `engine.experience_mode=automatic|hybrid|native`; `engine.mode=hybrid|native|duplex_experimental`.
+  `connect_gemini_vault` guarda en Vault DPAPI (`storage='vault_dpapi'`,
+  `verified=false`) y no verifica créditos ni conecta. Step 3 del wizard nunca activa
+  el broker; el preset recomendado es P6, iniciativa por defecto I2 (ajustable I0–I4,
+  espejada a `presence.initiative_level`).
+- **Evidencia fuente/fixture:** 136 passed / 115 subtests
+  (`build/native-intelligence-tests-final.log`); UI LIVE PASS
+  (`build/freefall-live-ui-final.log`); UI ONE TOUCH PASS 50 peticiones / 0 errores
+  (`build/one-touch-live-ui-final.log`); Laya fixture PASS contrato y real BLOCKED
+  (`build/laya-eval/`, `build/laya-eval-blocked/`); benchmark 12×30/30 + 7/7 robustez
+  (`build/native-intelligence-bench/`). Companion pendiente de re-ejecución final en
+  `build/companion-validation.json`.
+- **Bloqueos que se heredan sin elevar:** Defender `Trojan:Win32/Bearfoos.A!ml`
+  (ThreatID `2147731250`) activo sin exclusiones y sin binario instalado; no se
+  compiló/instaló/relanzó nada; créditos GDP US$70 sin verificar (no se asumieron ni
+  consumieron); sin llamada/credencial Gemini real; Laya no instalada ni pesos
+  descargados; sin voz física/AEC/double-talk humana, Companion físico, Android físico
+  ni FF30 (8 h). Perfil real `AXX LIVE — PERSONAL` intacto en `SAVED`; release pública
+  sigue en 0.30.0 y versión de escritorio 0.37.0 sin cambio.
+- **Orden recomendado de integración:** fusionar commits pequeños en una rama de
+  integración, resolver solo conflictos aditivos en `service.py/http_api.py/server.py`
+  y UI, ejecutar `test_systemone_adapter`, `test_unified_intelligence`,
+  `test_native_live_protocol`, `test_native_live_integration`, `test_one_touch_live`,
+  `test_freefall_live`, `test_live_parity_*`, `test_presence_independent_*`, las dos
+  UI fuente y `validate_companion.py`; conservar `PRESENCE-ACCEPTANCE.csv` y
+  `mobile/design-baseline.json` intactos.

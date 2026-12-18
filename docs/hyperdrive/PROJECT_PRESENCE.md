@@ -191,3 +191,36 @@ Continuidad operativa de la candidata `0.36.0` **PROJECT PRESENCE** sobre la bas
 - Pruebas: `test_live_parity_audio.py` 7 passed, `test_live_parity_grounding.py` 5 passed, `test_live_parity_stream.py` 5 passed; bater?a LIVE/ASR/autoridad/MOSS/framing 100 passed + 44 subtests; benchmark offline 12 escenarios ?30 repeticiones 30/30 y A/B LiveService con `early_reused=30/30` y 1 decodificaci?n final eliminada.
 - Lenguaje e interrupciones: `classify_interruption` reconoce backchannels de continuidad (`Aj?, sigue`, `Sigue trabajando mientras hago esto`, `Oye, sigue trabajando`), pausas/cancelaciones dominicanas (`Esp?rate un chin`, `D?jalo as?`, `No sigas`) y cambios de objetivo (`CHANGE_TARGET`: `Abre la otra`, `Dale para atr?s`); `LiveService` cancela trabajo incompatible, conserva efectos verificados y despacha la nueva intenci?n. Evidencia: `test_live_parity_language.py` 5 passed / 26 subtests; regresi?n combinada 89 passed / 70 subtests (`build/freefall-parity-language-regressions-1.log`).
 - L?mites: evidencia fuente/fixture; no instalada, sin voz f?sica/AEC humana, sin modelo/red ni Native Live; FF30 (8 horas) no ejecutado. El procedimiento de aceptaci?n definitiva sigue en `docs/hyperdrive/FINAL-ACCEPTANCE-PROCEDURE.md`.
+
+## Anexo Native Intelligence + ONE TOUCH LIVE (rama `feature/axx-freefall-parity`, 2026-12-18)
+
+- **Alcance:** sobre la base `18f4baae` + convergencia `0c9ea7d7`, la rama aislada añade
+  Laya System One opcional (`/v1/systemone`), política unificada REFLEX → Laya →
+  Ollama Cloud, puente Native Live Gemini (Live Interactions WebSocket, `store=false`,
+  admisión por Vault/GDP/presupuesto/consentimiento, medidor SQLite, herramientas sobre
+  CommandService/REFLEX, reconexión y fallback Hybrid), ONE TOUCH LIVE (wizard 3 pasos,
+  HUD, centro de ajustes 9 secciones, diagnóstico/reparación local) y audio nativo
+  24 kHz en el cliente con una sola voz. Detalle en `NATIVE-INTELLIGENCE.md` y
+  `ONE-TOUCH-LIVE.md`.
+- **Autoridades preservadas:** no se añadió asistente, memoria, broker, ejecutor,
+  motor de voz ni micrófono paralelos. `AXX LIVE — PERSONAL` no se tocó en
+  `%LOCALAPPDATA%\Axx\state.db` y sigue pendiente de aceptación explícita; el asistente
+  solo registra revisión. `auto_grant=false`, `auto_purchase_credits=false`, reserva
+  AX Connect 30 %, P0–P6 e I0–I4 intactos. No se modificó `mobile/design-baseline.json`
+  ni `PRESENCE-ACCEPTANCE.csv` (se conservan los estados reabiertos de GLM).
+- **Evidencia fuente/fixture:** suite combinada de 10 archivos **136 passed, 115
+  subtests passed** (`build/native-intelligence-tests-final.log`); UI LIVE PASS
+  (`build/freefall-live-ui-final.log`) y UI ONE TOUCH PASS con 50 peticiones simuladas
+  y 0 errores (`build/one-touch-live-ui-final.log`); Laya fixture PASS solo contrato y
+  sin endpoint BLOCKED (`build/laya-eval/`, `build/laya-eval-blocked/`);
+  `bench_native_live.py --runs 30` PASS 12×30/30 + 7/7 robustez
+  (`build/native-intelligence-bench/`). La validación Companion se registra en
+  `build/companion-validation.json` tras el commit final.
+- **Límites honestos:** sin binario instalado/utilizable (Defender mantiene
+  `Trojan:Win32/Bearfoos.A!ml`, ThreatID `2147731250`; no se relanzó ni se modificó
+  Defender); sin credencial Gemini real ni conexión externa ni verificación de
+  elegibilidad de los US$70 GDP; Laya no instalada y sin pesos descargados; sin voz
+  física/AEC/double-talk/barge-in humana, sin Companion físico ni FF30 (8 h). Los
+  estados instalados/físicos de PRESENCE no se elevan por estas pruebas de fuente.
+- **Commits:** `73e4d4be`, `d368fe18`, `d63ac513`, `e725f6f9`, `290b13fb` y el commit
+  de documentación. Handoff de integración con GLM en `GLM-CONSOLIDATION-HANDOFF.md`.
