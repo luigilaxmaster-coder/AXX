@@ -34,6 +34,20 @@ class SanitizerTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_shipped_editor_bundle_carries_only_the_pinned_sanitizer(self):
+        """Monaco vendors its own DOMPurify; the npm override must replace it in the shipped editor."""
+        import re
+        package = json.loads((ROOT / 'package.json').read_text())
+        expected = package['overrides']['dompurify']
+        vendor = ROOT / '1.AXX/scripts/vendor' / ('monaco-' + package['dependencies']['monaco-editor'] + '-esm')
+        scripts = sorted(p for p in vendor.glob('*.js')) if vendor.is_dir() else []
+        if not scripts:
+            self.skipTest('generated Monaco editor not present; run npm run prepare:renderer')
+        versions = set()
+        for path in scripts:
+            versions.update(re.findall(r'version="(3\.\d+\.\d+)"', path.read_text(encoding='utf-8')))
+        self.assertEqual(versions, {expected})
+
 
 if __name__ == '__main__':
     unittest.main()
