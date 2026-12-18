@@ -62,6 +62,12 @@ No se añadió un segundo ejecutor, planificador, gestor de permisos, memoria, m
 - Campos opcionales `fragment_offset` (int 0–8192) y `fragment_attempt` (int ≥0) en `tool.fragment` (aceptados también por `_control_tool_fragment`).
 - Dedupe de fragmentos idénticos, buffer acotado de huecos (máx. 256 entradas), rechazo `stream_diverged` si un duplicado/reintento contradice texto ya comprometido, y `stream_restarts` para reintentos que empiezan igual y añaden sufijo. Los fragmentos sin offset mantienen el comportamiento anterior. La validación de esquema, herramientas irreversibles y admisión por `CommandService` no cambia.
 
+### 4.5 Interrupciones y backchannels en español dominicano (`protocol.classify_interruption` + `LiveService`)
+- `INTERRUPTION_CONTINUE_RE` reconoce órdenes de continuar dichas durante TTS/ejecución (`Ajá, sigue`, `Sigue trabajando mientras hago esto`, `Continúa con eso`, `Oye, sigue trabajando`) y las clasifica como `BACKCHANNEL` con `reason='continue_working'` y `continue_working=True`: no detienen TTS, no cancelan trabajo verificado y reanudan la escucha.
+- `PAUSE` ampliado con vocabulario dominicano (`Espérate un chin`, `aguanta un chin`, `un segundito`, `para un momento`, prefijos `Axx/Oye/Por favor`); `CANCEL_TASK` cubre `Déjalo así`, `Déjalo quieto`, `No lo hagas`, `No sigas`, `No continúes`, `Olvídate de eso`, `para ya`.
+- Nuevo tipo `CHANGE_TARGET` para redirecciones inequívocas (`Abre la otra`, `No, mejor abre la otra pestaña`, `cierra la otra ventana`, `en la otra pestaña`, `Dale para atrás` → `Ve atrás`). En `LiveService` se trata igual que `CORRECTION`: detiene TTS, cancela trabajo incompatible del objetivo anterior, conserva efectos verificados y despacha el texto corregido como nueva intención (`intent_revision` nueva); si no es ejecutable o es ambiguo, sigue el camino de chat/modelo existente.
+- `resolve_reflex` acepta `dale para atrás`/`para atrás` como navegación atrás. Las frases existentes (`ok`, `para`, `espera`, `no, mejor abre Excel`, preguntas) mantienen su clasificación y pruebas.
+
 ## 5. Pruebas y resultados reproducibles
 
 Evidencia local en `build/freefall-parity-*` (no versionada en Git; los scripts y pruebas sí están en la rama). Todas las pruebas usan SQLite temporal, datos sintéticos y proveedores/ejecutores inertes; no hay modelo, red, micrófono ni efectos Windows reales.
@@ -71,7 +77,9 @@ Evidencia local en `build/freefall-parity-*` (no versionada en Git; los scripts 
 | `backend/tests/test_live_parity_audio.py` | **7 passed** | UNIT/FIXTURE | `build/freefall-parity-tests-audio-1.log` |
 | `backend/tests/test_live_parity_grounding.py` | **5 passed** | UNIT | `build/freefall-parity-tests-grounding-1.log` |
 | `backend/tests/test_live_parity_stream.py` | **5 passed** | UNIT | `build/freefall-parity-tests-stream-1.log` |
+| `backend/tests/test_live_parity_language.py` | **5 passed, 26 subtests passed** | UNIT/INTEGRATION | `build/freefall-parity-tests-language-1.log` |
 | LIVE/ASR/autoridad/MOSS/framing + paridad | **100 passed, 44 subtests passed** en 10.54 s | UNIT/INTEGRATION | `build/freefall-parity-live-regressions-3.log` |
+| LIVE + paridad + lenguaje (7 archivos) | **89 passed, 70 subtests passed** en 11.09 s | UNIT/INTEGRATION | `build/freefall-parity-language-regressions-1.log` |
 | `scripts/bench_freefall_parity.py --runs 30 --asr-decode-ms 10` | **PASS**: 12 escenarios ×30/30; LiveService A/B 30/30 con `early_reused=30/30`; baseline 3 decodes vs candidato 2 (0 finales) | SOURCE/FIXTURE | `build/freefall-parity-bench/BENCH_FREEFALL_PARITY.json`, `SUMMARY.md` |
 
 ### Benchmark local (30 repeticiones/escenario; Windows 11, Python 3.12; sin modelo/red)
@@ -110,11 +118,11 @@ Evidencia local en `build/freefall-parity-*` (no versionada en Git; los scripts 
 | FF04 | Preparación antes del final de frase | `test_live_parity_audio` (early reuse) + `test_freefall_live` (action_prepared parcial) | UNIT/FIXTURE; **nuevo** |
 | FF05 | REFLEX local sin proveedor | `test_freefall_live`, benchmark `search/scroll` | UNIT/FIXTURE + INSTALLED histórico |
 | FF06 | Ejecución incremental de herramientas | `test_live_parity_stream`, `test_freefall_live` | UNIT; **nuevo guard de offsets** |
-| FF07 | Interrupción durante TTS | `test_freefall_live` + `test_presence_independent_live` | UNIT/INTEGRATION; voz humana pendiente |
+| FF07 | Interrupción durante TTS | `test_freefall_live`, `test_live_parity_language`, `test_presence_independent_live` | UNIT/INTEGRATION; voz humana pendiente |
 | FF08 | Detección de double-talk | `test_freefall_live` AEC degradada + UI fixture | FIXTURE; **PHYSICAL_HUMAN pendiente** |
 | FF09 | Evitar acciones por la propia voz TTS | pruebas TTS heard-only/generaciones GLM + `aec` | UNIT/INTEGRATION; prueba física pendiente |
-| FF10 | Backchannels sin cancelación indebida | `test_freefall_live`, `test_presence_independent_live` | UNIT/INTEGRATION |
-| FF11 | Corrección de intención | `test_freefall_live`, `test_live_parity_grounding/audio` | UNIT |
+| FF10 | Backchannels sin cancelación indebida | `test_live_parity_language` (`Ajá, sigue`, `Sigue trabajando mientras hago esto`), `test_freefall_live`, `test_presence_independent_live` | UNIT/INTEGRATION; **nuevo continue_working**; física pendiente |
+| FF11 | Corrección de intención | `test_live_parity_language` (`CHANGE_TARGET`, `Abre la otra`, `Dale para atrás`), `test_freefall_live`, `test_live_parity_grounding/audio` | UNIT/INTEGRATION; efectos físicos pendientes |
 | FF12 | Pausa y reanudación sin órdenes obsoletas | `test_presence_independent_live`, `test_freefall_live` | UNIT/INTEGRATION |
 | FF13 | Escuchar mientras existe una misión activa | `test_presence_independent_live` / presencia | UNIT; UI nativa pendiente |
 | FF14 | Cambio automático de ventana | `test_freefall_live`, `presence_036_functional` histórico | UNIT + INSTALLED histórico |
@@ -158,7 +166,7 @@ Matriz canónica de 89 requisitos: `docs/hyperdrive/PRESENCE-ACCEPTANCE.csv` se 
 
 ```powershell
 # En el worktree aislado feature/axx-freefall-parity
-python -X utf8 -m pytest -q backend/tests/test_live_parity_audio.py backend/tests/test_live_parity_grounding.py backend/tests/test_live_parity_stream.py backend/tests/test_freefall_live.py backend/tests/test_presence_independent_asr.py backend/tests/test_presence_independent_live.py backend/tests/test_presence_independent_authority.py backend/tests/test_presence_independent_framing.py backend/tests/test_presence_independent_moss.py
+python -X utf8 -m pytest -q backend/tests/test_live_parity_audio.py backend/tests/test_live_parity_grounding.py backend/tests/test_live_parity_stream.py backend/tests/test_live_parity_language.py backend/tests/test_freefall_live.py backend/tests/test_presence_independent_asr.py backend/tests/test_presence_independent_live.py backend/tests/test_presence_independent_authority.py backend/tests/test_presence_independent_framing.py backend/tests/test_presence_independent_moss.py
 python -X utf8 scripts/bench_freefall_parity.py --runs 30 --asr-decode-ms 10
 python -X utf8 -m pytest -q backend/tests/test_presence_profiles.py backend/tests/test_presence_authorization.py backend/tests/test_procedure_integration.py
 python -X utf8 scripts/test-freefall-live-ui.py
@@ -174,8 +182,10 @@ Para el corpus humano/instalado se usará el procedimiento de `docs/hyperdrive/F
   - `e6fefcd2` grounding AX + `test_live_parity_grounding.py`.
   - `5a89de07` guard de fragmentos streaming + `test_live_parity_stream.py`.
   - `d3f21265` benchmark offline `bench_freefall_parity.py`.
-  - (este commit de documentación añade `FREEFALL-PARITY.md` y anexos en PRESENCE/INFINITY).
-- Archivos nuevos/tocados: `backend/live/protocol.py`, `backend/live/service.py`, `backend/tests/test_live_parity_{audio,grounding,stream}.py`, `scripts/bench_freefall_parity.py`, `docs/hyperdrive/FREEFALL-PARITY.md`, `docs/hyperdrive/PROJECT_PRESENCE.md`, `docs/hyperdrive/PROJECT_INFINITY.md`, más la resolución de `PRESENCE-ACCEPTANCE.csv`.
+  - `e329b191` documentación `FREEFALL-PARITY.md` y anexos en PRESENCE/INFINITY.
+  - `2533a314` interrupciones/backchannels en español dominicano, `CHANGE_TARGET` y `test_live_parity_language.py`.
+  - (este commit de documentación actualiza `FREEFALL-PARITY.md`, `GLM-CONSOLIDATION-HANDOFF.md`, PRESENCE/INFINITY con la sección 4.5 y evidencia de lenguaje).
+- Archivos nuevos/tocados: `backend/live/protocol.py`, `backend/live/service.py`, `backend/tests/test_live_parity_{audio,grounding,stream,language}.py`, `scripts/bench_freefall_parity.py`, `docs/hyperdrive/FREEFALL-PARITY.md`, `docs/hyperdrive/GLM-CONSOLIDATION-HANDOFF.md`, `docs/hyperdrive/PROJECT_PRESENCE.md`, `docs/hyperdrive/PROJECT_INFINITY.md`, más la resolución de `PRESENCE-ACCEPTANCE.csv`.
 - No se tocaron los archivos activos de la compilación de GLM en su worktree; no se cambió versión, empaquetado ni Defender.
 - Al integrar: conservar la versión 0.37.0 de GLM, sus cambios de LIVE/P6/MOSS/suministro y su matriz reabierta; incorporar estos commits y regenerar `validate_companion.py` solo si se modifican inputs móviles (en esta rama no se modificaron). No ejecutar build/instalación hasta la resolución legítima de Defender.
 
