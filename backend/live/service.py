@@ -1098,6 +1098,11 @@ class LiveService:
         return make_lazy_resolver(self.config_getter, self.config_path, connection or None, kind='gemini')
 
     def _native_vault_state(self, profile: dict[str, Any]) -> str:
+        if self._credential_resolver_injected is not None:
+            try:
+                return 'READY' if self._credential_resolver_injected() else 'VAULT_NOT_READY'
+            except Exception:
+                return 'UNAVAILABLE'
         native = profile.get('native_live') if isinstance(profile.get('native_live'), dict) else {}
         connection = str(native.get('vault_connection') or '').strip() or None
         config = None
@@ -1117,15 +1122,20 @@ class LiveService:
         engine = profile.get('engine') if isinstance(profile.get('engine'), dict) else {}
         vault_state = self._native_vault_state(profile)
         resolver = (lambda: 'vault-ready') if vault_state == 'READY' else (lambda: None)
+        effective = one_touch.effective_engine_mode(profile)
+        admission_profile = profile
+        if effective != 'hybrid' and engine.get('mode') != effective:
+            # Automático + opt-in resuelven a un modo técnico distinto del
+            # valor persistido "hybrid"; la admisión debe evaluar el modo real.
+            admission_profile = {**profile, 'engine': {**engine, 'mode': effective}}
         admission = native_proto.evaluate_admission(
-            profile, credential_resolver=resolver, meter=self.native_meter, now=self.wall_clock())
+            admission_profile, credential_resolver=resolver, meter=self.native_meter, now=self.wall_clock())
         native = profile.get('native_live') if isinstance(profile.get('native_live'), dict) else {}
         public_native = {key: copy.deepcopy(native.get(key)) for key in
                          ('enabled', 'provider', 'model', 'models', 'transport', 'voice', 'language',
                           'thinking_level', 'vault_connection', 'device', 'vision', 'privacy',
                           'duplex_experimental_ack', 'budget', 'reconnect', 'fallback') if key in native}
         experience = engine.get('experience_mode', 'automatic')
-        effective = one_touch.effective_engine_mode(profile)
         return {
             'schema_version': 1, 'generated_at': self.wall_clock(),
             'mode': engine.get('mode', 'hybrid'), 'experience_mode': experience,
@@ -1986,6 +1996,10 @@ class LiveService:
                                     duplex_experimental=False, label='Native Live')
                 if native.get('model') != 'gemini-live-1':
                     native_patch['model'] = 'gemini-live-1'
+                # Live 1 responde directamente; el nivel mínimo evita latencia
+                # de razonamiento innecesaria en la interfaz audiovisual.
+                if native.get('thinking_level') != 'minimal':
+                    native_patch['thinking_level'] = 'minimal'
             if auto_native_opt_in is not None:
                 if type(auto_native_opt_in) is not bool:
                     raise ValueError('auto_native_opt_in debe ser booleano.')

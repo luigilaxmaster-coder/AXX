@@ -8,10 +8,19 @@ Order (docs/live-api/live-interactions):
   A. auth + model catalog (zero-generation GET /v1beta/models)
   B. official Live Interactions WebSocket session with store=false
   C. interaction.created
-  D. synthetic non-private audio input (local Piper -> 16 kHz PCM)
+  D. synthetic non-private audio input (pre-synthesized with local Piper before
+     session start; sent at real-time 20 ms pacing)
   E. valid 24 kHz PCM audio output
   F. WAV artifact written (physical speaker playback is verified separately)
-  H. tools declared at create time (axx_control/axx_reason/axx_ground)
+
+Timing marks are recorded on one monotonic clock and split into:
+  session_start -> interaction.created -> voice_start -> voice_end -> stream_end
+  (end of trailing silence; server VAD endpoint is remote) -> first provider
+  event -> first output.audio.start -> first PCM chunk.  Physical playback and
+  first verified action are NOT inferred from this network-only probe; they
+  must be measured in the installed runtime with authorized real effects.
+  Pre-synthesis happens before session_start so Piper startup never contaminates
+  the turn latency.
 
 Run:
   python scripts/verify_gemini_live_real.py --allow-real
@@ -150,28 +159,43 @@ def run(args: argparse.Namespace) -> int:
         (out_dir / 'gemini-live-real.json').write_text(json.dumps(receipt, indent=2), encoding='utf-8')
         print(json.dumps(receipt)); return 2
 
+    # Synthesize the non-private test phrase BEFORE opening the session so
+    # Piper startup/model load never contaminates session or turn timings.
+    pcm, synth_info = _synthesize_pcm(args.audio_text, data_dir)
+
     events: list[tuple[float, dict]] = []
     lock = threading.Lock()
-    timings: dict[str, float] = {}
+    marks: dict[str, float] = {}
     state = {'connected': threading.Event(), 'created': threading.Event(),
              'audio': threading.Event(), 'idle': threading.Event(), 'error': None}
     bridge_holder: dict = {}
+    provider_event_types = {
+        'native.transcript_start', 'native.transcript_delta', 'native.transcript_final',
+        'native.audio_start', 'native.audio.append', 'native.audio_stop', 'native.status',
+        'native.interrupted', 'native.tool_call', 'native.tool_result',
+    }
 
     def on_emit(event_type, data):
         ev = {'type': event_type, **data}
         now = time.monotonic()
         with lock:
             events.append((now, ev))
+            if event_type == 'native.created' and 'session_created' not in marks:
+                marks['session_created'] = now
+            elif event_type == 'native.audio_start' and 'first_audio_start' not in marks:
+                marks['first_audio_start'] = now
+            elif event_type == 'native.audio.append' and 'first_audio_chunk' not in marks:
+                marks['first_audio_chunk'] = now
+            elif event_type == 'native.transcript_start' and 'first_transcript_start' not in marks:
+                marks['first_transcript_start'] = now
+            elif event_type == 'native.transcript_final' and 'first_transcript_final' not in marks:
+                marks['first_transcript_final'] = now
         if event_type == 'native.created':
             state['created'].set(); state['connected'].set()
         elif event_type == 'native.connected':
             state['connected'].set()
         elif event_type == 'native.audio_start':
-            if 'first_audio_start' not in timings:
-                timings['first_audio_start'] = now
             state['audio'].set()
-        elif event_type == 'native.audio.append' and 'first_audio_chunk' not in timings:
-            timings['first_audio_chunk'] = now
         elif event_type == 'native.status' and data.get('status') == 'idle':
             state['idle'].set()
         elif event_type in ('native.error', 'native.fallback'):
@@ -192,11 +216,14 @@ def run(args: argparse.Namespace) -> int:
         background=False, sleeper=lambda s: time.sleep(s))
     bridge_holder['bridge'] = bridge
     start_t = time.monotonic()
+    marks['session_start'] = start_t
     snap = bridge.start()
     connected = state['connected'].wait(15)
+    connected_at = time.monotonic()
     receipt['steps']['B_session_created'] = {
         'connected': connected, 'state': snap.get('state'),
-        'connect_ms': round((time.monotonic() - start_t) * 1000, 1),
+        'connect_ms': round((marks.get('session_created', connected_at) - start_t) * 1000, 1),
+        'connected_wait_ms': round((connected_at - start_t) * 1000, 1),
         'interaction_id_present': bool(bridge.interaction_id),
     }
     if not connected:
@@ -216,12 +243,14 @@ def run(args: argparse.Namespace) -> int:
         'speech_config': create_payload.get('generation_config', {}).get('speech_config'),
     }
 
-    # D. Non-private synthetic audio input.
-    pcm, synth_info = _synthesize_pcm(args.audio_text, data_dir)
+    # D. Non-private synthetic audio input.  The timestamps below separate the
+    # actual voice interval, the trailing-silence stream end (server VAD
+    # endpoint is decided remotely and has no explicit event) and provider
+    # response events.
     audio_sent_chunks = 0
     if pcm:
         frame = 640  # 20 ms PCM16 at 16 kHz
-        turn_start = time.monotonic()
+        marks['voice_start'] = time.monotonic()
         for offset in range(0, len(pcm), frame):
             chunk = pcm[offset:offset + frame]
             if len(chunk) < frame:
@@ -230,6 +259,7 @@ def run(args: argparse.Namespace) -> int:
             audio_sent_chunks += 1
             if args.realtime_pace:
                 time.sleep(0.02)
+        marks['voice_end'] = time.monotonic()
         # trailing silence so automatic VAD closes the user turn
         silence = bytes(frame)
         for _ in range(50):
@@ -237,12 +267,15 @@ def run(args: argparse.Namespace) -> int:
             audio_sent_chunks += 1
             if args.realtime_pace:
                 time.sleep(0.02)
+        marks['stream_end'] = time.monotonic()
         receipt['steps']['D_audio_input'] = {
             'mode': 'synthetic_local_piper_pcm16_16k', 'sent_chunks': audio_sent_chunks,
             'input_seconds': round(audio_sent_chunks * 0.02, 2), **synth_info,
         }
     else:
         sent = bridge.send_text(args.audio_text)
+        marks['voice_start'] = time.monotonic()
+        marks['voice_end'] = marks['stream_end'] = marks['voice_start']
         receipt['steps']['D_audio_input'] = {'mode': 'text_fallback_no_piper', 'sent': sent, **synth_info}
 
     # E. Receive audio output.
@@ -289,10 +322,69 @@ def run(args: argparse.Namespace) -> int:
         'invoked': any(e.get('type') == 'native.tool_call' for _, e in events),
     }
     receipt['steps']['usage'] = bridge.snapshot().get('usage')
+
+    def rel_ms(value):
+        return round((value - start_t) * 1000, 1) if isinstance(value, (int, float)) else None
+
+    def delta_ms(later, earlier):
+        if not isinstance(later, (int, float)) or not isinstance(earlier, (int, float)):
+            return None
+        return round((later - earlier) * 1000, 1)
+
+    with lock:
+        snapshot_events = list(events)
+    provider_after_voice = [
+        t for t, ev in snapshot_events
+        if ev.get('type') in provider_event_types and 'voice_start' in marks and t >= marks['voice_start']
+    ]
+    first_provider_event = min(provider_after_voice) if provider_after_voice else None
+    marks['first_provider_event'] = first_provider_event
+    tool_result_times = [t for t, ev in snapshot_events if ev.get('type') == 'native.tool_result']
+    tool_call_times = [t for t, ev in snapshot_events if ev.get('type') == 'native.tool_call']
+    marks['first_tool_call'] = min(tool_call_times) if tool_call_times else None
+    marks['first_tool_result'] = min(tool_result_times) if tool_result_times else None
+    timeline = []
+    for t, ev in snapshot_events:
+        row = {'t_ms': rel_ms(t), 'type': ev.get('type')}
+        for k in ('source', 'interim', 'status', 'code', 'phase', 'http_status', 'request_id'):
+            if k in ev:
+                row[k] = ev.get(k)
+        if isinstance(ev.get('text'), str):
+            row['text'] = ev['text'][:200]
+        timeline.append(row)
+    receipt['event_timeline'] = timeline
     receipt['timings_ms'] = {
-        'interaction_created': round((timings.get('first_audio_start', 0) - start_t) * 1000, 1) if timings.get('first_audio_start') else None,
-        'first_audio_to_first_chunk': round((timings.get('first_audio_chunk', 0) - timings.get('first_audio_start', 0)) * 1000, 1) if timings.get('first_audio_chunk') and timings.get('first_audio_start') else None,
-        'turn_end_to_first_audio': round((timings.get('first_audio_start', 0) - turn_start) * 1000, 1) if pcm and timings.get('first_audio_start') else None,
+        # Absolute marks relative to session_start (all on the same monotonic clock).
+        'marks_from_session_start': {k: rel_ms(v) for k, v in marks.items() if k != 'session_start'},
+        # Session creation (provider interaction.created).
+        'session_created': delta_ms(marks.get('session_created'), start_t),
+        # Voice interval and trailing-silence stream end.
+        'voice_duration': delta_ms(marks.get('voice_end'), marks.get('voice_start')),
+        'silence_stream_duration': delta_ms(marks.get('stream_end'), marks.get('voice_end')),
+        # Provider first event after voice_start (any transcript/audio/status event).
+        'voice_start_to_first_provider_event': delta_ms(first_provider_event, marks.get('voice_start')),
+        'voice_end_to_first_provider_event': delta_ms(first_provider_event, marks.get('voice_end')),
+        'stream_end_to_first_provider_event': delta_ms(first_provider_event, marks.get('stream_end')),
+        # First audio events from provider.
+        'voice_start_to_first_audio_start': delta_ms(marks.get('first_audio_start'), marks.get('voice_start')),
+        'voice_end_to_first_audio_start': delta_ms(marks.get('first_audio_start'), marks.get('voice_end')),
+        'stream_end_to_first_audio_start': delta_ms(marks.get('first_audio_start'), marks.get('stream_end')),
+        'first_audio_start_to_first_chunk': delta_ms(marks.get('first_audio_chunk'), marks.get('first_audio_start')),
+        'stream_end_to_first_pcm_chunk': delta_ms(marks.get('first_audio_chunk'), marks.get('stream_end')),
+        # Physical playback and verified action require a live UI/authorized tool;
+        # they are never inferred from network-only measurements.
+        'first_audio_physically_played_ms': None,
+        'first_verified_action_ms': None,
+        'first_tool_call_ms': rel_ms(marks.get('first_tool_call')),
+        'first_tool_call_to_result': delta_ms(marks.get('first_tool_result'), marks.get('first_tool_call')),
+        'first_verified_action_note': ('No se solicitó herramienta/acción en esta sonda de conversación.'
+                                       if not tool_call_times else 'resultado de herramienta inerte; no es efecto real de Windows'),
+    }
+    receipt['timings_notes'] = {
+        'endpoint': ('El endpoint VAD lo decide el servidor y no emite un evento propio; stream_end marca el fin del silencio local enviado.'),
+        'playback': 'La reproducción física en altavoz no se mide en este script headless.',
+        'verified_action': 'La primera acción verificada se mide en el runtime (action_verified / native.tool_result) con un efecto real autorizado.',
+        'clock': 'time.monotonic() del mismo proceso; voice_start/voice_end/stream_end tomados por el hilo emisor y eventos por el hilo receptor.',
     }
     receipt['events'] = [e.get('type') for _, e in events]
     bridge.close(reason='verification_complete')

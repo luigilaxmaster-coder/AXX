@@ -144,6 +144,26 @@ class ReasonerBridgeTests(unittest.TestCase):
         self.assertEqual(kwargs['budget_context']['subsystem'], 'live_native')
         self.assertFalse(policy.decide_task('x')['models_called'] == ['a', 'b'])
 
+    def test_reasoner_prefers_provider_declaring_model_or_with_capabilities(self):
+        adapter = FakeAdapter(config={'providers': [
+            {'name': 'generic-cloud', 'kind': 'ollama_cloud', 'enabled': True,
+             'model': 'gemma4:31b', 'capabilities': ['text']},
+            {'name': 'axx1.1', 'kind': 'ollama_cloud', 'enabled': True,
+             'model': 'deepseek-v4.1-flash:1214', 'capabilities': ['text', 'vision', 'tools']},
+        ]})
+        policy = UnifiedIntelligencePolicy()
+        reasoner = make_adapter_reasoner(adapter, policy)
+        fast = reasoner('resume esto', policy.decide_task('resume esto'), {})
+        self.assertTrue(fast['ok'])
+        self.assertEqual(adapter.calls[-1][0]['provider_name'], 'axx1.1')
+        self.assertEqual(adapter.calls[-1][0]['model'], 'deepseek-v4.1-flash:1214')
+        plan = reasoner('planifica y analiza el riesgo', policy.decide_task('x', task='plan'), {})
+        self.assertTrue(plan['ok'])
+        self.assertEqual(plan['route'], 'R2')
+        self.assertEqual(adapter.calls[-1][0]['provider_name'], 'axx1.1')
+        self.assertEqual(adapter.calls[-1][0]['model'], 'mimo-v2.6-pro')
+        self.assertEqual(len(adapter.calls), 2)
+
     def test_missing_ollama_cloud_provider_blocks_without_fan_out(self):
         adapter = FakeAdapter(config={'providers': []})
         reasoner = make_adapter_reasoner(adapter)

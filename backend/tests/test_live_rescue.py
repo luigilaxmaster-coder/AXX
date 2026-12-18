@@ -333,6 +333,50 @@ class SetupCompletionAndAdmissionTests(unittest.TestCase):
                 svc.close()
 
 
+class EngineReadinessAndLatencyConfigTests(unittest.TestCase):
+    def test_engine_status_admission_uses_effective_automatic_native_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            svc, broker, events, actions, transports, clock = make_native_service(tmp)
+            try:
+                svc.update_profile({
+                    'engine': {'mode': 'hybrid', 'experience_mode': 'automatic',
+                               'auto_native_opt_in': True},
+                    'native_live': {
+                        'enabled': True, 'model': 'gemini-live-1', 'thinking_level': 'medium',
+                        'privacy': {'consent_confirmed': True, 'store': False,
+                                    'send_screen': False, 'send_camera': False},
+                        'budget': {'billing_plan': 'unverified', 'paid_usage_authorized': True,
+                                   'owner_usage_authorized': True, 'max_session_minutes': 10,
+                                   'max_session_usd': 0.5, 'max_daily_usd': 2.0,
+                                   'auto_purchase_credits': False},
+                    }})
+                status = svc.engine_status()
+                self.assertEqual(status['effective_mode'], 'native')
+                self.assertTrue(status['native_live']['admission']['allowed'], status['native_live']['admission'])
+                self.assertEqual(status['native_live']['admission']['reason'], 'ADMITTED')
+                # Consent is still required: no fabricated consent, specific reason.
+                svc.update_profile({'native_live': {'privacy': {'consent_confirmed': False}}})
+                blocked = svc.engine_status()
+                self.assertEqual(blocked['native_live']['admission']['reason'], 'PRIVACY_CONSENT_REQUIRED')
+                self.assertFalse(blocked['native_live']['admission']['allowed'])
+            finally:
+                svc.close()
+
+    def test_one_touch_native_enable_and_mode_use_minimal_thinking_for_live1(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            svc, broker, events, actions, transports, clock = make_native_service(tmp)
+            try:
+                svc.update_profile({'native_live': {'enabled': False, 'model': 'gemini-live-1',
+                                                    'thinking_level': 'medium'}})
+                svc.save_setup_step(1, {'native_enabled': True, 'native_usage_authorized': True})
+                self.assertEqual(svc.load_profile()['native_live']['thinking_level'], 'minimal')
+                svc.update_profile({'native_live': {'thinking_level': 'medium'}})
+                svc.set_engine_mode(None, 'native')
+                self.assertEqual(svc.load_profile()['native_live']['thinking_level'], 'minimal')
+            finally:
+                svc.close()
+
+
 class NativeTransportQueueTests(unittest.TestCase):
     def test_control_priority_and_bounded_audio_drop_oldest(self):
         transport = nl.GeminiLiveWebSocketTransport(api_key='test-key', on_event=lambda e: None,

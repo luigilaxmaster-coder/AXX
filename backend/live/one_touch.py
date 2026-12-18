@@ -196,6 +196,10 @@ def apply_setup_step(step: int, body: dict[str, Any] | None, profile: dict[str, 
             if type(native_enabled) is not bool:
                 raise SetupError('native_enabled debe ser booleano.')
             profile_patch.setdefault('native_live', {})['enabled'] = native_enabled
+            if native_enabled:
+                # Gemini Live 1 es la interfaz audiovisual directa: usa el
+                # nivel de razonamiento mínimo para no añadir latencia.
+                profile_patch['native_live']['thinking_level'] = 'minimal'
             accepted.append('native_enabled')
             if native_enabled:
                 warnings.append('Native Live seguirá bloqueado hasta autorizar uso con topes, dar consentimiento y conectar la credencial Vault.')

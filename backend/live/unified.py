@@ -172,7 +172,23 @@ def make_adapter_reasoner(adapter: Any, policy: UnifiedIntelligencePolicy | None
     def reason(text: str, decision: dict[str, Any], context: dict[str, Any] | None = None) -> dict[str, Any]:
         config = getattr(adapter, 'config', None)
         providers = [p for p in ((config or {}).get('providers') or []) if isinstance(p, dict)]
-        candidate = next((p for p in providers if p.get('kind') == 'ollama_cloud' and p.get('enabled') is True), None)
+        ollama = [p for p in providers if p.get('kind') == 'ollama_cloud' and p.get('enabled') is True]
+        wanted_model = str(decision.get('model') or '').strip()
+
+        def declared(p: dict) -> bool:
+            if not wanted_model:
+                return False
+            models = [p.get('model'), *(p.get('fallback_models') or []), *(p.get('models') or [])]
+            return any(str(m or '').strip() == wanted_model for m in models)
+
+        # Preferir la conexión que declara el modelo elegido; si ninguna lo
+        # declara (p. ej. MiMo Pro sobre el catálogo Ollama), preferir la que
+        # tenga capacidades de herramientas/visión antes que la primera fila
+        # genérica de proveedor.
+        candidate = next((p for p in ollama if declared(p)), None)
+        if candidate is None:
+            candidate = next((p for p in ollama if {'tools', 'vision'} <= set(p.get('capabilities') or [])),
+                             ollama[0] if ollama else None)
         if candidate is None and decision.get('provider_kind') == 'ollama_cloud':
             return {'ok': False, 'error': 'NO_OLLAMA_CLOUD_PROVIDER', 'engine': 'ollama_cloud',
                     'route': decision.get('route'), 'model': decision.get('model')}
