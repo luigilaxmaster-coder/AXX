@@ -1,0 +1,69 @@
+# Handoff para consolidación GLM-5.4 — PROJECT PRESENCE
+
+Fecha: 2026-12-18. Rama de convergencia: `codex/axx-luna-convergence`. Rama de auditoría independiente (GLM-5.4): `codex/presence-independent-audit` (`d19ba048` al redactar este handoff).
+
+## Propósito
+
+GLM-5.4 conserva la auditoría independiente y su rama. Este handoff documenta los cambios de convergencia posteriores a `bef4f0a0` para consolidarlos sin sobrescribir ninguna de las dos líneas. **No fusionar a ciegas ni reescribir commits de GLM**; conservar sus estados reabiertos de matriz, sus gates de suministro y sus pruebas independientes.
+
+## Qué conserva GLM (no sobrescribir)
+
+Archivos y correcciones de `codex/presence-independent-audit` que deben prevalecer en la consolidación:
+
+- LIVE/P6/MOSS/ASR: `backend/live/service.py`, `backend/live/ws.py`, `backend/live/presence.py`, `backend/permission_broker.py`, `backend/speech/moss_tts.py`, `backend/speech/offline_asr.py`, `backend/server.py`, `scripts/build-windows.ps1`, `scripts/release.py`, `scripts/install-verified-windows.ps1`, `scripts/windows-security-preflight.ps1`, `scripts/verify-installed-files.py`, `scripts/security_bearfoos_audit.py`, `scripts/test_release.py`, `scripts/test_windows_security_preflight.py`, `scripts/test_security_bearfoos_audit.py`, `scripts/test_sanitizer.py`, `package.json`, `package-lock.json`, `scripts/prepare-monaco.cjs`.
+- UI/estilo que GLM tocó: `1.AXX/scripts/live/freefall-live.css`, `1.AXX/scripts/live/freefall-live.js`, `1.AXX/scripts/verify-presence-layout.py`, `docs/security/*`.
+- Matriz/doc de auditoría: `docs/hyperdrive/PRESENCE-ACCEPTANCE.csv` (reabrió R08/R11/R15–R17/R19/R21/R30/R31/R33–R36/R38/R46/R70/R79/R80/R84/R88 y añadió evidencia), `docs/security/PRESENCE-INDEPENDENT-*.md`, `docs/security/PRESENCE-MICROSOFT-SUBMISSION.md`.
+- Sus pruebas: `backend/tests/test_presence_independent_*.py`, `scripts/test_sanitizer.py`, `scripts/test_windows_security_preflight.py`, `scripts/test_security_bearfoos_audit.py`, `scripts/test_release.py`.
+
+## Qué aporta esta convergencia (desde `58d758ce`)
+
+1. **Contraste real corregido (`1.AXX/styles/layout.css`):** `#cw-delete`/`#cw-group-delete` en `#view-chat[data-layout=messages]` usaban `#bf3b3b` fijo (2,65:1 oscuro / 4,32:1 claro). Ahora usan el rol AXX `--danger` en capa `axx.layout` posterior; sin tocar `chat-workspace.css` protegido ni `mobile/design-baseline.json`.
+2. **Widget Studio móvil R68 — seleccionar Act destacado:** en `mobile/js/widgets.js` (y espejo `mobile/www/js/widgets.js`) el editor de Acts permite elegir «Act destacado»; se persiste en `axx.mobile.widgets.custom.v1.acts.featured`, se ordena primero en el widget con indicador CSS (`mobile/css/widgets.css` y `mobile/www/css/widgets.css`) y texto accesible «Destacado». Es solo presentación local; no concede permisos. Nueva prueba en `mobile/tests/test_widgets_ui.py`; suite UI de widgets **30 passed**.
+3. **Auditoría responsive/DPI fuente (`scripts/presence_036_responsive_audit.py`):** 4 clases ventana/DPI (`1024×768@1`, `1366×768@1.25`, `1920×1080@1.5`, `1536×816@2`) × 36 vistas × 2 temas = **288 filas**; 280 visibles (8 de `music` sin backend), **0 contraste, 0 nombres faltantes, 0 overflow, 0 errores, 0 externas**, tras corregir `#cw-delete`. Recibo `build/presence-0.36.0-responsive-source/RESPONSIVE_AUDIT.json` **PASS** (fuente/fixture, no monitores físicos).
+4. **Interacción Orbit/paneles/avatar/tentáculos (`1.AXX/scripts/test-tools-interaction.cjs`):** se corrigió el harness para servir `/styles/*` por `rendererPath` (antes devolvía `Axx.html` a CSS) y se actualizaron dos aserciones obsoletas (etiqueta visible «Chat» y forzar respuesta `status` tardía real); **12/12 PASS** (`build/presence-036-test-tools-interaction.log`): catálogo Orbit, arrastre de paneles, borde de área de trabajo, DPI 150 %, resize/cancel/lock, avatar, tentáculos y respuesta obsoleta. `test-chat-usability.cjs` **PASS** y `test-composer-tools.cjs` **9/9 PASS**.
+5. **Procedimiento de aceptación definitiva:** `docs/hyperdrive/FINAL-ACCEPTANCE-PROCEDURE.md` + `scripts/final_acceptance_readiness.py` (solo lectura). Valida fuente limpia, Companion PASS, `release.py check`, presencia de gates GLM (`windows-security-preflight.ps1`, `install-verified-windows.ps1`), protección activa y ausencia de amenaza activa, evidencia del propietario sobre Defender/Microsoft, Authenticode del instalador y estado real `personal` (`SAVED`, sin aceptar, reserva 30 %, sin compra automática). Recibo actual `build/presence-0.36.0-final-readiness.json` = `BLOCKED` (esperado).
+6. **Pruebas fuente ya incorporadas antes de este handoff:** Cua 0.76.3 fixture real + Calculadora en segundo plano (`cua-native.json`, `cua-real-app.json`), OMEGA IV `PARTIAL` con SPC-10 PASS (`build/omega4-0.36.0-cua/`), Galería 15 Spaces + VirtualCursorOverlay 16/16 (`GALLERY_CURSORS.json`), `test-spaces-portal.py` PASS, Notch chat/docking PASS, Widget Studio renderer 8/8, WebView2 recursos 36×3 PASS, ASR/MOSS idle release real, superficies fuente 72 filas PASS, Bearfoos audit y borrador Microsoft.
+
+## Archivos tocados por esta convergencia (para merge)
+
+- `1.AXX/styles/layout.css` (override de contraste en `@layer axx.layout`).
+- `1.AXX/scripts/test-tools-interaction.cjs` (harness CSS + expectativas actualizadas).
+- `mobile/js/widgets.js`, `mobile/www/js/widgets.js`, `mobile/css/widgets.css`, `mobile/www/css/widgets.css`, `mobile/tests/test_widgets_ui.py`.
+- `scripts/presence_036_responsive_audit.py`, `scripts/final_acceptance_readiness.py`, `scripts/presence_036_rollback_fixture.py`.
+- `docs/hyperdrive/FINAL-ACCEPTANCE-PROCEDURE.md`, `docs/hyperdrive/GLM-CONSOLIDATION-HANDOFF.md`, y secciones añadidas en `PROJECT_PRESENCE.md`, `PROJECT_INFINITY.md`, `PRESENCE-DEEPSEEK-HANDOFF.md`, `docs/releases/0.36.0.md`, `PRESENCE-ACCEPTANCE.csv`.
+- `backend/tests/test_omega2_autonomy.py` (matcher de fixture actualizado a `[ATLAS] … Reglas:`; sin cambio de producto).
+- No se tocaron archivos de la lista de GLM ni `mobile/design-baseline.json`.
+
+## Contratos efectivos
+
+- **Widgets móviles (`mobile/js/widgets.js`):** `localStorage['axx.mobile.widgets.custom.v1']` mantiene `acts: { featured?: string, color?: string, density?: 'compact'|'regular'|'detailed' }`. `featured` solo se aplica si coincide con un `act_id` presente en `board.acts.acts`; nunca viaja al backend ni concede permisos. `Acts` renderiza primero el Act destacado con `data-act-id`, `data-featured="true"` y texto visible «Destacado». El backend `/v1/widgets` no cambia su contrato (`widgets_version: 1`).
+- **Contraste destructivo de chat (`1.AXX/styles/layout.css`):** regla dentro de `@layer axx.layout` con `color: var(--danger)` bajo `body.native.axx-resident[data-ui-theme]` y fallback `#9f3d37`; preserva `chat-workspace.css` protegido y `mobile/design-baseline.json` intacto.
+- **Harness Orbit/interacción (`1.AXX/scripts/test-tools-interaction.cjs`):** sirve `Axx.html`, `/scripts/*` y `/styles/*` con `rendererPath`; nombre accesible `Chat`, etiqueta visible `Chat` y `svg` presente; el caso de estado obsoleto fuerza una consulta `status` pendiente cambiando temporalmente `Axx.resident.geometry` a `null` y restaurándola antes del arrastre.
+- **Readiness (`scripts/final_acceptance_readiness.py`):** solo lectura; salida `kind=FINAL_ACCEPTANCE_READINESS` con `gates`, `blocked_by` y `ready_for_install_acceptance`; exit 0 salvo `--require-ready`; no instala, no lanza Axx, no cambia Defender ni acepta perfiles. `--installer` consulta `Get-AuthenticodeSignature`; `--owner-resolution-evidence` aporta la evidencia del propietario.
+- **Auditoría responsive (`scripts/presence_036_responsive_audit.py`):** `AXX_RESPONSIVE_QUICK=1` ejecuta 2 configuraciones y vistas críticas; por defecto 4 clases ventana/DPI × 36 vistas × 2 temas; salida `build/presence-0.36.0-responsive-source/RESPONSIVE_AUDIT.json`.
+
+## Orden de consolidación recomendado
+
+1. En la rama de GLM (o rama nueva de integración), fusionar `codex/axx-luna-convergence` en un commit de merge dedicado; resolver solo conflictos de matriz/documentación conservando los estados reabiertos de GLM y **añadir** la evidencia de convergencia (no reemplazar). En código, conservar las versiones de GLM en `backend/speech/*`, `backend/live/*`, `backend/permission_broker.py`, `scripts/release.py`, `scripts/build-windows.ps1`, `scripts/prepare-monaco.cjs`, `package*.json`; conservar de convergencia `layout.css`, widgets móviles y scripts nuevos.
+2. Ejecutar pruebas combinadas: `test_presence_independent_*`, `test_freefall_live`, `test_presence_authorization/profiles`, `test_memory_http`, `test_degraded_provider_config`, `test_sanitizer`, `test_windows_security_preflight`, `test_security_bearfoos_audit`, `test_release`, `mobile/tests/test_widgets_ui.py`, `scripts/test-composer-tools.cjs`, `test-chat-usability.cjs`, `test-notch-*.cjs`, `presence_036_responsive_audit.py`, `presence_036_gallery_cursors.py`, `test-spaces-cua-native.py`, `probe-spaces-cua-real-app.py`, `run-omega-v4.py`.
+3. Regenerar **siempre** `python -X utf8 scripts/validate_companion.py --output build/companion-validation.json` tras el merge (los inputs móviles cambiaron) y verificar `validate_receipt` PASS.
+4. Ejecutar `python -X utf8 scripts/final_acceptance_readiness.py` sobre el commit de integración limpio; debe seguir `BLOCKED` mientras falten evidencia del propietario/Defender, instalador firmado o archivos GLM. No forzar `READY`.
+5. Solo cuando el propietario resuelva Defender/Microsoft y firme Authenticode: seguir `docs/hyperdrive/FINAL-ACCEPTANCE-PROCEDURE.md` con un único responsable de versión/build/instalación/publicación.
+
+## Evidencia reproducible de esta pasada (local, sin instalar)
+
+| Prueba | Resultado | Ruta |
+| --- | --- | --- |
+| Auditoría responsive/DPI fuente (288 filas) | PASS; 0 contraste/nombres/overflow/errores | `build/presence-0.36.0-responsive-source/RESPONSIVE_AUDIT.json`, `build/presence-036-responsive-audit.log` |
+| Widgets móviles UI + Act destacado | 30 passed | `build/presence-036-mobile-widgets-ui.log`, `build/presence-036-mobile-widget-feature.log` |
+| Tool cards/composer | 9/9 PASS | `build/presence-036-composer-tools.log` |
+| Chat usability | PASS | `build/presence-036-test-chat-usability.log` |
+| Orbit/paneles/avatar/tentáculos | 12/12 PASS | `build/presence-036-test-tools-interaction.log` |
+| Readiness de aceptación | BLOCKED esperado (sin firma/evidencia/merge GLM) | `build/presence-0.36.0-final-readiness.json` |
+
+## Limitaciones que no se elevan
+
+- Nada de esto acredita runtime instalado de la candidata integrada: el build 7 sigue bloqueado por Defender y no hay binario firmado.
+- La auditoría responsive es Chromium fuente con puente Tauri simulado; DPI físicos/multi-monitor siguen requiriendo prueba nativa.
+- Widgets Android físicos, voz humana AEC/double-talk/barge-in, Companion físico y Native Live siguen bloqueados/pendientes.
+- OMEGA III/IV/V y Orbit instalados de la candidata final deben re-ejecutarse tras la resolución de Defender; los recibos actuales son de build 5/6 o fuente/fixture.

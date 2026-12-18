@@ -10,7 +10,13 @@ const { chromium } = runtime('playwright');
 (async () => {
   const root = path.resolve(__dirname, '..');
   const server = http.createServer((req, res) => {
-    const file = req.url.startsWith('/scripts/') ? require('./test-static-assets.cjs').scriptPath(req.url) : (process.env.AXX_TEST_HTML || path.join(root, 'Axx.html'));
+    let file;
+    try {
+      file = process.env.AXX_TEST_HTML && !req.url.startsWith(('/scripts/')) && !req.url.startsWith(('/styles/'))
+        ? process.env.AXX_TEST_HTML
+        : require('./test-static-assets.cjs').rendererPath(req.url === '/' ? '/Axx.html' : req.url);
+    } catch { res.writeHead(404); return res.end(); }
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end(); }
     res.setHeader('Content-Type', file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html');
     res.end(fs.readFileSync(file));
   });
@@ -64,7 +70,7 @@ const { chromium } = runtime('playwright');
       assert.equal(await page.locator('#flow-grid [data-tool]').count(), 1);
       await page.locator('#flow-search').fill('');
     });
-    await check('Tool controls show icons with accessible names, without visible captions', async () => {
+    await check('Tool controls show icons with accessible names and visible labels', async () => {
       await page.evaluate(() => Axx.flow.showQuick());
       assert.equal(await page.locator('#flow-sheet').evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'orbit must stay transparent around the avatar');
       assert.equal(await page.locator('#flow-sheet').evaluate(el => getComputedStyle(el).boxShadow), 'none', 'orbit must not draw a panel shadow');
@@ -72,7 +78,7 @@ const { chromium } = runtime('playwright');
       assert.ok(await page.locator('#flow-fan [data-quick]').first().getAttribute('aria-label'));
       await openCatalog();
       const tool = page.locator('[data-tool="chat"]');
-      assert.equal(await tool.innerText(), '');
+      assert.equal(await tool.innerText(), 'Chat');
       assert.equal(await tool.getAttribute('aria-label'), 'Chat');
       assert.equal(await tool.locator('svg').count(), 1);
       if (process.env.AXX_TEST_EVIDENCE) {
@@ -221,8 +227,11 @@ const { chromium } = runtime('playwright');
       await page.evaluate(() => {
         window.savedStatus = Axx.app.bridge.status;
         const stale = { desktop: { ...Axx.resident.geometry } };
+        const currentGeometry = Axx.resident.geometry;
         Axx.app.bridge.status = () => { Axx.app.bridge.status = window.savedStatus; return new Promise(resolve => window.releaseOldStatus = () => resolve(stale)); };
+        Axx.resident.geometry = null;
         void Axx.resident.layout();
+        Axx.resident.geometry = currentGeometry;
         window.sentLayouts = [];
         window.savedCommand = Axx.app.bridge.command;
         Axx.app.bridge.command = (name, args) => { if (name === 'desktop_layout') window.sentLayouts.push(args); return window.savedCommand.call(Axx.app.bridge, name, args); };
