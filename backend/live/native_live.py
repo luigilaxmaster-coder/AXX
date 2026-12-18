@@ -1,0 +1,1208 @@
+"""Optional Gemini Native Live transport (Live Interactions API) for AXX LIVE.
+
+The bridge is an audiovisual interface only: it never executes OS actions,
+never authorizes commands and never creates a second microphone or voice.
+Audio/video arrive from the existing LIVE WebSocket client; transcripts,
+model audio and function calls are normalized into existing LiveService
+events/tools (``axx_control`` -> CommandService/REFLEX, ``axx_reason`` ->
+UnifiedIntelligencePolicy + Ollama Cloud, ``axx_ground`` -> AX grounding).
+
+Official references (December 2026):
+  * https://ai.google.dev/gemini-api/docs/models/gemini-live-1
+  * https://ai.google.dev/gemini-api/docs/models/gemini-live-duplex-1
+  * https://ai.google.dev/gemini-api/docs/live-api/live-interactions
+
+No network connection is opened by this module until a caller explicitly
+passes an admitted configuration to a transport factory.  Long-lived API keys
+are never logged, stored in the profile or returned in snapshots.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import copy
+import json
+import math
+import threading
+import time
+from collections import deque
+from typing import Any, Callable
+
+WS_URL = 'wss://generativelanguage.googleapis.com/v1beta/interactions/live'
+REST_BASE = 'https://generativelanguage.googleapis.com/v1beta'
+ENGINE_MODES = ('hybrid', 'native', 'duplex_experimental')
+BILLING_PLANS = ('unverified', 'free_tier', 'paid_credits', 'paid_balance')
+GDP_STATUSES = ('unverified', 'eligible', 'ineligible', 'not_applicable')
+MODEL_MAX_FPS = 1.0
+AUDIO_IN_RATE = 16000
+AUDIO_OUT_RATE = 24000
+
+GEMINI_MODELS: dict[str, dict[str, Any]] = {
+    'gemini-live-1': {
+        'id': 'gemini-live-1', 'status': 'GA', 'api_version': 'v1beta',
+        'transports': ['live_interactions_websocket', 'live_interactions_webrtc',
+                       'bidi_generate_content_websocket'],
+        'input_audio': 'audio/pcm;rate=16000', 'output_audio': 'audio/pcm;rate=24000',
+        'video': 'image/jpeg;1fps', 'thinking_levels': ['minimal', 'low', 'medium', 'high'],
+        'default_thinking_level': 'minimal', 'supports_text_input': True,
+        'supports_interrupted': True, 'supports_manual_vad': True,
+        'supports_store_false': True, 'billing': 'per_token', 'free_tier': True,
+        'languages': '70+ languages', 'experimental': False,
+        'pricing_usd': {
+            'audio_input_per_minute': 0.005, 'video_input_per_minute': 0.015,
+            'audio_output_per_minute': 0.018, 'text_input_per_million': 0.75,
+            'text_output_per_million': 4.50,
+        },
+        'source': 'https://ai.google.dev/gemini-api/docs/models/gemini-live-1',
+    },
+    'gemini-live-duplex-1': {
+        'id': 'gemini-live-duplex-1', 'status': 'v1beta', 'api_version': 'v1beta',
+        'transports': ['live_interactions_websocket', 'live_interactions_webrtc'],
+        'input_audio': 'audio/pcm;rate=16000', 'output_audio': 'audio/pcm;rate=24000',
+        'video': 'image/jpeg;1fps', 'thinking_levels': ['low', 'medium', 'high'],
+        'default_thinking_level': 'medium', 'supports_text_input': False,
+        'supports_interrupted': False, 'supports_manual_vad': False,
+        'supports_store_false': True, 'billing': 'duration_plus_thinking_tokens',
+        'free_tier': True, 'languages': 'optimized for English; other languages may vary',
+        'experimental': True, 'not_for_always_on': True, 'session_idle_timeout_seconds': 60,
+        'websocket_keepalive_ms': (100, 500),
+        'pricing_usd': {
+            'audio_per_minute': 0.09, 'audio_video_per_minute': 0.105,
+            'thinking_input_per_million': 1.50, 'thinking_output_per_million': 7.50,
+        },
+        'source': 'https://ai.google.dev/gemini-api/docs/models/gemini-live-duplex-1',
+    },
+}
+
+
+class NativeLiveError(ValueError):
+    """Bounded protocol/configuration failure without secrets."""
+
+
+def model_catalog() -> dict[str, Any]:
+    return {
+        'providers': [{'id': 'gemini_live', 'label': 'Google Gemini Live',
+                       'transport': 'live_interactions_websocket', 'credentials': 'vault_only'}],
+        'models': copy.deepcopy(GEMINI_MODELS),
+        'gdp_credit_note': (
+            'Google Developer Program credit eligibility for Gemini API is not verifiable '
+            'from an API key; the owner must verify it in AI Studio/Cloud Billing. '
+            'AXX never purchases or recharges credits.'),
+    }
+
+
+def model_for_mode(mode: str) -> str:
+    if mode == 'native':
+        return 'gemini-live-1'
+    if mode == 'duplex_experimental':
+        return 'gemini-live-duplex-1'
+    raise NativeLiveError('mode_not_native')
+
+
+def estimate_cost_usd(model: str, *, audio_input_seconds: float = 0.0,
+                      audio_output_seconds: float = 0.0, video_seconds: float = 0.0,
+                      audio_video_seconds: float = 0.0,
+                      thinking_input_tokens: int = 0, thinking_output_tokens: int = 0,
+                      text_input_tokens: int = 0, text_output_tokens: int = 0) -> float:
+    """Conservative estimate from official December 2026 list prices (not an invoice)."""
+    info = GEMINI_MODELS.get(model)
+    if not info:
+        raise NativeLiveError('unknown_model')
+    if not all(type(v) in (int, float) and math.isfinite(v) and v >= 0
+               for v in (audio_input_seconds, audio_output_seconds, video_seconds, audio_video_seconds)):
+        raise NativeLiveError('invalid_usage')
+    rates = info['pricing_usd']
+    usd = 0.0
+    if model == 'gemini-live-duplex-1':
+        usd += max(0.0, audio_video_seconds) / 60.0 * rates['audio_video_per_minute']
+        usd += max(0.0, audio_input_seconds) / 60.0 * rates['audio_per_minute']
+        usd += max(0, thinking_input_tokens) / 1_000_000 * rates['thinking_input_per_million']
+        usd += max(0, thinking_output_tokens) / 1_000_000 * rates['thinking_output_per_million']
+    else:
+        usd += max(0.0, audio_input_seconds) / 60.0 * rates['audio_input_per_minute']
+        usd += max(0.0, video_seconds) / 60.0 * rates['video_input_per_minute']
+        usd += max(0.0, audio_output_seconds) / 60.0 * rates['audio_output_per_minute']
+        usd += max(0, text_input_tokens) / 1_000_000 * rates['text_input_per_million']
+        usd += max(0, text_output_tokens) / 1_000_000 * rates['text_output_per_million']
+    return round(usd, 6)
+
+
+def worst_case_cost_per_minute(model: str, *, with_video: bool = True) -> float:
+    info = GEMINI_MODELS.get(model)
+    if not info:
+        raise NativeLiveError('unknown_model')
+    rates = info['pricing_usd']
+    if model == 'gemini-live-duplex-1':
+        return float(rates['audio_video_per_minute'] if with_video else rates['audio_per_minute'])
+    return round(float(rates['audio_input_per_minute']) + float(rates['audio_output_per_minute'])
+                 + (float(rates['video_input_per_minute']) if with_video else 0.0), 6)
+
+
+def validate_native_live_config(native: dict[str, Any], engine: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Validate the persisted profile section; raises ValueError (no secrets allowed)."""
+    if not isinstance(native, dict):
+        raise ValueError('native_live debe ser un objeto.')
+    model = native.get('model')
+    if model not in GEMINI_MODELS:
+        raise ValueError('native_live.model debe ser gemini-live-1 o gemini-live-duplex-1.')
+    if native.get('provider') != 'gemini_live':
+        raise ValueError('native_live.provider debe ser gemini_live.')
+    if native.get('transport') not in ('live_interactions_websocket',):
+        raise ValueError('native_live.transport debe ser live_interactions_websocket.')
+    voice = native.get('voice')
+    if not isinstance(voice, str) or not 1 <= len(voice) <= 64:
+        raise ValueError('native_live.voice inválida.')
+    language = native.get('language')
+    if not isinstance(language, str) or not 2 <= len(language) <= 16:
+        raise ValueError('native_live.language inválida.')
+    thinking = native.get('thinking_level')
+    if thinking not in ('minimal', 'low', 'medium', 'high'):
+        raise ValueError('native_live.thinking_level inválido.')
+    if model == 'gemini-live-duplex-1' and thinking == 'minimal':
+        raise ValueError('gemini-live-duplex-1 no admite thinking_level=minimal.')
+    privacy = native.get('privacy') if isinstance(native.get('privacy'), dict) else {}
+    if privacy.get('store') is not False:
+        raise ValueError('Native Live requiere privacy.store=false.')
+    for key in ('consent_confirmed', 'send_screen', 'send_camera'):
+        if type(privacy.get(key, False)) is not bool and key in privacy:
+            raise ValueError(f'native_live.privacy.{key} debe ser booleano.')
+    vision = native.get('vision') if isinstance(native.get('vision'), dict) else {}
+    fps = vision.get('max_fps', 1.0)
+    if type(fps) not in (int, float) or not 0 < float(fps) <= MODEL_MAX_FPS:
+        raise ValueError('native_live.vision.max_fps debe estar entre 0 y 1 FPS.')
+    if vision.get('enabled') is True and privacy.get('send_screen') is not True and privacy.get('send_camera') is not True:
+        raise ValueError('Visión nativa habilitada requiere send_screen o send_camera con consentimiento.')
+    if type(native.get('duplex_experimental_ack', False)) is not bool:
+        raise ValueError('duplex_experimental_ack debe ser booleano.')
+    budget = native.get('budget') if isinstance(native.get('budget'), dict) else {}
+    if budget.get('billing_plan') not in BILLING_PLANS:
+        raise ValueError('native_live.budget.billing_plan inválido.')
+    if budget.get('gdp_credit_eligibility') not in GDP_STATUSES:
+        raise ValueError('native_live.budget.gdp_credit_eligibility inválido.')
+    if budget.get('auto_purchase_credits') is not False:
+        raise ValueError('Native Live nunca compra créditos automáticamente.')
+    minutes = budget.get('max_session_minutes', 10)
+    if type(minutes) not in (int, float) or not 1 <= float(minutes) <= 60:
+        raise ValueError('max_session_minutes fuera de rango 1-60.')
+    for key, upper in (('max_session_usd', 100.0), ('max_daily_usd', 1000.0)):
+        value = budget.get(key, 0.0)
+        if type(value) not in (int, float) or not 0 <= float(value) <= upper or not math.isfinite(float(value)):
+            raise ValueError(f'budget.{key} inválido.')
+    idle = budget.get('idle_timeout_seconds', 60)
+    if type(idle) not in (int, float) or not 10 <= float(idle) <= 600:
+        raise ValueError('idle_timeout_seconds fuera de rango 10-600.')
+    reconnect = native.get('reconnect') if isinstance(native.get('reconnect'), dict) else {}
+    attempts = reconnect.get('max_attempts', 3)
+    if type(attempts) is not int or not 0 <= attempts <= 10:
+        raise ValueError('reconnect.max_attempts fuera de rango 0-10.')
+    backoff = reconnect.get('backoff_ms', 400)
+    if type(backoff) is not int or not 50 <= backoff <= 10000:
+        raise ValueError('reconnect.backoff_ms fuera de rango 50-10000.')
+    if engine is not None:
+        mode = engine.get('mode')
+        if mode not in ENGINE_MODES:
+            raise ValueError('engine.mode debe ser hybrid, native o duplex_experimental.')
+        if mode == 'duplex_experimental' and model != 'gemini-live-duplex-1':
+            raise ValueError('duplex_experimental requiere gemini-live-duplex-1.')
+        if mode == 'native' and model != 'gemini-live-1':
+            raise ValueError('native requiere gemini-live-1.')
+    return native
+
+
+class NativeLiveMeter:
+    """Local estimated cost/usage ledger for Native Live (never account balance)."""
+
+    def __init__(self, state_path: str, *, clock: Callable[[], float] = time.time,
+                 connection: Any = None):
+        self.state_path = str(state_path)
+        self.clock = clock
+        self._lock = threading.RLock()
+        if connection is not None:
+            self._db = connection
+            self._owns = False
+        else:
+            import sqlite3
+            self._db = sqlite3.connect(self.state_path, timeout=15.0, check_same_thread=False)
+            self._db.row_factory = sqlite3.Row
+            self._owns = True
+        with self._lock:
+            self._db.execute('''CREATE TABLE IF NOT EXISTS axx_native_live_usage (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, live_session_id TEXT, interaction_id TEXT,
+                at REAL NOT NULL, model TEXT NOT NULL, event TEXT NOT NULL,
+                audio_seconds REAL NOT NULL DEFAULT 0, video_seconds REAL NOT NULL DEFAULT 0,
+                thinking_input_tokens INTEGER NOT NULL DEFAULT 0,
+                thinking_output_tokens INTEGER NOT NULL DEFAULT 0,
+                estimated_cost_usd REAL NOT NULL DEFAULT 0,
+                billing_plan TEXT NOT NULL DEFAULT 'unverified',
+                verification_ref TEXT NOT NULL DEFAULT '')''')
+            self._db.execute('CREATE INDEX IF NOT EXISTS idx_native_usage_at ON axx_native_live_usage(at)')
+            self._db.commit()
+
+    def close(self) -> None:
+        if self._owns:
+            try:
+                self._db.close()
+            except Exception:
+                pass
+
+    def record(self, *, live_session_id: str, interaction_id: str | None, model: str,
+               event: str, estimate: dict[str, Any] | None = None, estimated_cost_usd: float = 0.0,
+               billing_plan: str = 'unverified', verification_ref: str = '') -> dict[str, Any]:
+        estimate = estimate if isinstance(estimate, dict) else {}
+        cost = round(max(0.0, float(estimated_cost_usd)), 6)
+        now = self.clock()
+        with self._lock:
+            cur = self._db.execute(
+                '''INSERT INTO axx_native_live_usage
+                   (live_session_id, interaction_id, at, model, event, audio_seconds, video_seconds,
+                    thinking_input_tokens, thinking_output_tokens, estimated_cost_usd, billing_plan, verification_ref)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
+                (str(live_session_id)[:160], str(interaction_id)[:160] if interaction_id else None, now,
+                 str(model)[:80], str(event)[:60],
+                 float(estimate.get('audio_seconds') or 0.0), float(estimate.get('video_seconds') or 0.0),
+                 int(estimate.get('thinking_input_tokens') or 0), int(estimate.get('thinking_output_tokens') or 0),
+                 cost, str(billing_plan)[:40], str(verification_ref)[:160]))
+            self._db.commit()
+            return {'recorded': True, 'id': cur.lastrowid, 'estimated_cost_usd': cost, 'at': now}
+
+    def _day_bounds(self, now: float | None = None) -> tuple[float, float]:
+        import datetime as dt
+        now = self.clock() if now is None else now
+        day = dt.datetime.fromtimestamp(now, dt.timezone.utc).date()
+        start = dt.datetime(day.year, day.month, day.day, tzinfo=dt.timezone.utc).timestamp()
+        return start, start + 86400.0
+
+    def daily_usage(self, now: float | None = None) -> dict[str, Any]:
+        start, end = self._day_bounds(now)
+        with self._lock:
+            row = self._db.execute(
+                '''SELECT COUNT(*) AS events, COALESCE(SUM(estimated_cost_usd),0) AS usd,
+                          COALESCE(SUM(audio_seconds),0) AS audio_s, COALESCE(SUM(video_seconds),0) AS video_s
+                   FROM axx_native_live_usage WHERE at >= ? AND at < ?''', (start, end)).fetchone()
+        return {'estimated_cost_usd': round(float(row['usd']), 6), 'events': int(row['events']),
+                'audio_seconds': round(float(row['audio_s']), 3), 'video_seconds': round(float(row['video_s']), 3),
+                'window_start': start, 'window_end': end, 'basis': 'local_estimate_not_provider_invoice'}
+
+    def session_usage(self, live_session_id: str) -> dict[str, Any]:
+        with self._lock:
+            row = self._db.execute(
+                '''SELECT COUNT(*) AS events, COALESCE(SUM(estimated_cost_usd),0) AS usd,
+                          COALESCE(SUM(audio_seconds),0) AS audio_s, COALESCE(SUM(video_seconds),0) AS video_s
+                   FROM axx_native_live_usage WHERE live_session_id=?''', (str(live_session_id)[:160],)).fetchone()
+        return {'estimated_cost_usd': round(float(row['usd']), 6), 'events': int(row['events']),
+                'audio_seconds': round(float(row['audio_s']), 3), 'video_seconds': round(float(row['video_s']), 3)}
+
+    def snapshot(self) -> dict[str, Any]:
+        return {'basis': 'local_estimate_not_provider_invoice', 'auto_purchase_credits': False,
+                'daily': self.daily_usage(), 'note': 'Official consumption lives in Google AI Studio billing.'}
+
+
+def evaluate_admission(profile: dict[str, Any], *, credential_resolver: Callable[[], str | None] | None,
+                       meter: NativeLiveMeter | None = None, now: float | None = None) -> dict[str, Any]:
+    """Gate Native Live before any transport/network use; never exposes secrets."""
+    engine = profile.get('engine') if isinstance(profile.get('engine'), dict) else {}
+    mode = engine.get('mode', 'hybrid')
+    base = {'mode': mode, 'provider': 'gemini_live', 'allowed': False, 'credentials_state': 'NOT_CHECKED',
+            'gdp_credit_eligibility': 'unverified', 'auto_purchase_credits': False,
+            'ax_connect_reserve_percent': 30}
+    if mode == 'hybrid':
+        return {**base, 'reason': 'HYBRID_DEFAULT', 'model': None, 'hybrid_active': True}
+    if mode not in ('native', 'duplex_experimental'):
+        return {**base, 'reason': 'INVALID_ENGINE_MODE', 'model': None}
+    native = profile.get('native_live') if isinstance(profile.get('native_live'), dict) else {}
+    try:
+        validate_native_live_config(native, None)
+    except ValueError as exc:
+        return {**base, 'reason': 'INVALID_NATIVE_CONFIG', 'detail': str(exc)[:200], 'model': None}
+    model = model_for_mode(mode)
+    if native.get('model') != model:
+        return {**base, 'reason': 'MODEL_MODE_MISMATCH', 'model': model}
+    try:
+        validate_native_live_config(native, engine)
+    except ValueError as exc:
+        return {**base, 'reason': 'INVALID_NATIVE_CONFIG', 'detail': str(exc)[:200], 'model': model}
+    if native.get('enabled') is not True:
+        return {**base, 'reason': 'NATIVE_DISABLED', 'model': model}
+    if mode == 'duplex_experimental' and native.get('duplex_experimental_ack') is not True:
+        return {**base, 'reason': 'DUPLEX_EXPERIMENTAL_NOT_ACKNOWLEDGED', 'model': model,
+                'detail': 'Duplex 1 es experimental (v1beta), optimizado para inglés y no para uso continuo.'}
+    privacy = native.get('privacy') if isinstance(native.get('privacy'), dict) else {}
+    if privacy.get('consent_confirmed') is not True:
+        return {**base, 'reason': 'PRIVACY_CONSENT_REQUIRED', 'model': model}
+    if privacy.get('store') is not False:
+        return {**base, 'reason': 'STORE_MUST_BE_FALSE', 'model': model}
+    budget = native.get('budget') if isinstance(native.get('budget'), dict) else {}
+    plan = budget.get('billing_plan', 'unverified')
+    gdp = budget.get('gdp_credit_eligibility', 'unverified')
+    verification_ref = str(budget.get('billing_verification_ref') or '').strip()
+    base['gdp_credit_eligibility'] = gdp
+    base['billing_plan'] = plan
+    if plan == 'unverified' or not verification_ref:
+        return {**base, 'reason': 'GDP_CREDITS_UNVERIFIED', 'model': model,
+                'detail': ('Verifica en AI Studio/Cloud Billing la elegibilidad de los créditos del '
+                           'Google Developer Program (no verificable por API) y registra billing_verification_ref.')}
+    if plan == 'free_tier':
+        if budget.get('free_tier_verified') is not True:
+            return {**base, 'reason': 'FREE_TIER_UNVERIFIED', 'model': model}
+    elif plan == 'paid_credits':
+        if gdp != 'eligible':
+            return {**base, 'reason': 'GDP_CREDITS_UNVERIFIED', 'model': model}
+        if str(budget.get('gdp_credit_verification_ref') or '').strip() == '':
+            return {**base, 'reason': 'GDP_CREDITS_UNVERIFIED', 'model': model}
+        if budget.get('paid_usage_authorized') is not True:
+            return {**base, 'reason': 'PAID_USAGE_NOT_AUTHORIZED', 'model': model}
+    elif plan == 'paid_balance':
+        if budget.get('paid_usage_authorized') is not True:
+            return {**base, 'reason': 'PAID_USAGE_NOT_AUTHORIZED', 'model': model}
+    if budget.get('auto_purchase_credits') is not False or budget.get('ax_connect_reserve_percent', 30) != 30:
+        return {**base, 'reason': 'BUDGET_POLICY_VIOLATION', 'model': model}
+    if credential_resolver is None:
+        return {**base, 'reason': 'CREDENTIAL_UNAVAILABLE', 'model': model, 'credentials_state': 'NO_VAULT_RESOLVER'}
+    try:
+        secret = credential_resolver()
+    except Exception:
+        secret = None
+    if not isinstance(secret, str) or not secret.strip():
+        return {**base, 'reason': 'CREDENTIAL_UNAVAILABLE', 'model': model,
+                'credentials_state': 'VAULT_NOT_READY'}
+    base['credentials_state'] = 'VAULT_READY'
+    info = GEMINI_MODELS[model]
+    if str(native.get('transport')) not in info['transports']:
+        return {**base, 'reason': 'TRANSPORT_UNSUPPORTED', 'model': model}
+    vision = native.get('vision') if isinstance(native.get('vision'), dict) else {}
+    with_video = vision.get('enabled') is True and (privacy.get('send_screen') is True or privacy.get('send_camera') is True)
+    rate = worst_case_cost_per_minute(model, with_video=with_video)
+    minutes = float(budget.get('max_session_minutes', 10))
+    session_cap = float(budget.get('max_session_usd', 0.0))
+    daily_cap = float(budget.get('max_daily_usd', 0.0))
+    reserve = round(min(minutes * rate, session_cap), 6)
+    if plan != 'free_tier':
+        if session_cap <= 0:
+            return {**base, 'reason': 'SESSION_BUDGET_EXHAUSTED', 'model': model}
+        if meter is not None:
+            daily = meter.daily_usage(now)['estimated_cost_usd']
+            if daily + reserve > daily_cap + 1e-9:
+                return {**base, 'reason': 'DAILY_BUDGET_EXCEEDED', 'model': model,
+                        'daily_estimated_usd': daily, 'reserve_usd': reserve, 'daily_cap_usd': daily_cap}
+    # Keep the secret out of the admission record; the caller resolves it again when starting.
+    return {**base, 'allowed': True, 'reason': 'ADMITTED', 'model': model,
+            'credentials_state': 'VAULT_READY', 'estimated_reserve_usd': reserve,
+            'max_session_minutes': minutes, 'max_session_usd': session_cap,
+            'max_daily_usd': daily_cap, 'with_video': with_video,
+            'transport': native.get('transport'), 'experimental': info['experimental']}
+
+
+def _tool_declarations() -> list[dict[str, Any]]:
+    return [
+        {
+            'type': 'function', 'name': 'axx_control',
+            'description': ('Ejecuta una acción determinista de AXX mediante el mismo runtime autorizado '
+                            '(REFLEX/CommandService). Usa solo acciones permitidas y no afirmes éxito sin resultado.'),
+            'parameters': {
+                'type': 'object',
+                'properties': {
+                    'tool': {'type': 'string', 'enum': ['open_app', 'close_app', 'scroll', 'focus_window',
+                                                       'hotkey', 'click_point', 'point']},
+                    'arguments': {'type': 'object', 'description': 'Argumentos exactos de la herramienta.'},
+                },
+                'required': ['tool', 'arguments'],
+            },
+        },
+        {
+            'type': 'function', 'name': 'axx_reason',
+            'description': ('Delega razonamiento operativo o tareas acotadas al cerebro de AXX '
+                            '(Ollama Cloud: DeepSeek para tareas, MiMo para razonamiento complejo).'),
+            'parameters': {
+                'type': 'object',
+                'properties': {
+                    'text': {'type': 'string', 'description': 'Pregunta o tarea en español.'},
+                    'task': {'type': 'string', 'enum': ['fast_task', 'complex_reasoning', 'code', 'plan',
+                                                       'analysis', 'vision']},
+                },
+                'required': ['text'],
+            },
+        },
+        {
+            'type': 'function', 'name': 'axx_ground',
+            'description': 'Resuelve un selector o referencia visual con AX/grounding autorizado de AXX; nunca inventa coordenadas.',
+            'parameters': {
+                'type': 'object',
+                'properties': {'selector': {'type': 'string', 'description': 'Texto o referencia a señalar.'}},
+                'required': ['selector'],
+            },
+        },
+    ]
+
+
+def system_instruction() -> str:
+    return (
+        'Eres la interfaz audiovisual en tiempo real de AXX. Habla español dominicano breve, natural y claro. '
+        'AXX conserva la autoridad: nunca ejecutes acciones por tu cuenta ni afirmes que algo se hizo sin '
+        'resultado de herramienta. Para órdenes deterministas llama axx_control; para preguntas, análisis o '
+        'tareas llama axx_reason; para señalar o resolver referencias llama axx_ground. Si una acción requiere '
+        'permiso, pide autorización; si es insegura o ambigua, pide aclaración. Respeta la privacidad: no '
+        'describas contenido no autorizado ni inventes lo que no ves. Si el usuario interrumpe, detente y escucha.'
+    )
+
+
+def build_create_payload(config: dict[str, Any], *, systemone_enabled: bool = False) -> dict[str, Any]:
+    model = config.get('model')
+    if model not in GEMINI_MODELS:
+        raise NativeLiveError('unknown_model')
+    info = GEMINI_MODELS[model]
+    thinking = config.get('thinking_level') or info['default_thinking_level']
+    if thinking not in info['thinking_levels']:
+        thinking = info['default_thinking_level']
+    generation: dict[str, Any] = {
+        'thinking_level': thinking,
+        'speech_config': [{'voice': str(config.get('voice') or 'Fola'),
+                           'language': str(config.get('language') or 'es-US')}],
+        'audio_config': {'input_stream': 'audio/pcm;rate=16000'},
+    }
+    if model == 'gemini-live-1':
+        generation['audio_config']['vad_mode'] = 'auto'
+    payload: dict[str, Any] = {
+        'event_type': 'interaction.create',
+        'model': model,
+        'store': False,
+        'system_instruction': system_instruction(),
+        'tools': _tool_declarations(),
+        'generation_config': generation,
+    }
+    return payload
+
+
+class NativeLiveBridge:
+    """Protocol/event bridge over an injected websocket-like transport."""
+
+    def __init__(self, *, live_session_id: str, config: dict[str, Any], transport: Any,
+                 emit: Callable[[str, dict[str, Any]], None],
+                 execute_tool: Callable[[str, dict[str, Any], str], dict[str, Any]],
+                 on_output_state: Callable[[bool, dict[str, Any]], None] | None = None,
+                 on_user_transcript: Callable[[str, bool], None] | None = None,
+                 on_ended: Callable[[str], None] | None = None,
+                 on_budget_exceeded: Callable[[str, dict[str, Any]], None] | None = None,
+                 meter: NativeLiveMeter | None = None,
+                 clock: Callable[[], float] = time.monotonic,
+                 wall_clock: Callable[[], float] = time.time,
+                 sleeper: Callable[[float], None] = time.sleep,
+                 tool_submitter: Callable[[Callable[[], None]], None] | None = None,
+                 background: bool = False):
+        self.live_session_id = live_session_id
+        self.config = copy.deepcopy(config)
+        self.model = config.get('model')
+        if self.model not in GEMINI_MODELS:
+            raise NativeLiveError('unknown_model')
+        self.info = GEMINI_MODELS[self.model]
+        self.transport = transport
+        self.emit = emit
+        self.execute_tool = execute_tool
+        self.on_output_state = on_output_state
+        self.on_user_transcript = on_user_transcript
+        self.on_ended = on_ended
+        self.on_budget_exceeded = on_budget_exceeded
+        self.meter = meter
+        self.clock = clock
+        self.wall_clock = wall_clock
+        self.sleeper = sleeper
+        self.tool_submitter = tool_submitter or (lambda fn: fn())
+        self.background = background
+        self._lock = threading.RLock()
+        self.state = 'created'
+        self.interaction_id: str | None = None
+        self.reconnects = 0
+        self.reconnect_required = False
+        self.last_error: str | None = None
+        self.created_at = self.wall_clock()
+        self.last_event_at: float | None = None
+        self.last_audio_sent_at: float | None = None
+        self.last_video_sent_at: float | None = None
+        self.audio_chunks_sent = 0
+        self.audio_chunks_dropped = 0
+        self.video_frames_sent = 0
+        self.video_frames_dropped = 0
+        self.keepalive_chunks = 0
+        self.output_active = False
+        self.output_bytes = 0
+        self.output_chunks = 0
+        self.output_generation = 0
+        self.input_audio_seconds = 0.0
+        self.output_audio_seconds = 0.0
+        self.video_seconds = 0.0
+        self.audio_video_seconds = 0.0
+        self.thinking_input_tokens = 0
+        self.thinking_output_tokens = 0
+        self.estimated_cost_usd = 0.0
+        self.transcripts: dict[str, dict[str, Any]] = {}
+        self.tool_calls: dict[str, dict[str, Any]] = {}
+        self.tool_dedupe: set[str] = set()
+        self.pending_capture: dict[str, Any] = {}
+        self._out_audio_seq = 0
+        self._ended = False
+        self._audio_queue: deque[dict[str, Any]] = deque(maxlen=128)
+        self._closed = False
+
+    # ------------------------------------------------------------------
+    # Lifecycle / transport
+    # ------------------------------------------------------------------
+    def _send(self, payload: dict[str, Any]) -> bool:
+        try:
+            self.transport.send_json(payload)
+            return True
+        except Exception as exc:
+            self.last_error = 'send_failed:' + type(exc).__name__
+            self.emit('native.error', {'code': 'SEND_FAILED', 'message': self.last_error})
+            return False
+
+    def start(self) -> dict[str, Any]:
+        with self._lock:
+            if self.state != 'created':
+                return self.snapshot()
+            self.state = 'connecting'
+        payload = build_create_payload(self.config)
+        if not self._send(payload):
+            self.state = 'failed'
+            return self.snapshot()
+        self.emit('native.starting', {'model': self.model, 'provider': 'gemini_live',
+                                      'transport': 'live_interactions_websocket',
+                                      'experimental': bool(self.info.get('experimental'))})
+        return self.snapshot()
+
+    def close(self, *, reason: str = 'user_stop') -> dict[str, Any]:
+        with self._lock:
+            if self._closed:
+                return self.snapshot()
+            self._closed = True
+            active = self.state in ('connected', 'reconnecting', 'connecting', 'created')
+            self.state = 'closed'
+        if active:
+            try:
+                self.transport.send_json({'event_type': 'interaction.complete'})
+            except Exception:
+                pass
+        try:
+            self.transport.close()
+        except Exception:
+            pass
+        self.emit('native.stopped', {'reason': reason, 'interaction_id': self.interaction_id})
+        return self.snapshot()
+
+    def cancel(self, *, reason: str = 'cancel_session') -> dict[str, Any]:
+        with self._lock:
+            self.state = 'cancelled'
+        try:
+            self.transport.send_json({'event_type': 'interaction.cancel'})
+        except Exception:
+            pass
+        self.emit('native.cancelled', {'reason': reason, 'interaction_id': self.interaction_id})
+        return self.snapshot()
+
+    def interrupt(self, *, reason: str = 'barge_in') -> dict[str, Any]:
+        """Stop current model speech/audio locally; keep the interaction for soft barge-in."""
+        hard = reason in ('emergency_stop', 'cancel_session', 'user_stop')
+        with self._lock:
+            was_output = self.output_active
+            self.output_active = False
+            self.output_generation += 1
+        if hard:
+            return self.cancel(reason=reason)
+        if self.model == 'gemini-live-1':
+            # Optional microphone/response pause for live-1 only; never on Duplex.
+            self._send({'event_type': 'input.audio.stop'})
+        self.emit('native.interrupted', {'reason': reason, 'was_output': was_output,
+                                         'output_generation': self.output_generation,
+                                         'model': self.model})
+        if self.on_output_state is not None:
+            try:
+                self.on_output_state(False, {'reason': reason})
+            except Exception:
+                pass
+        return {'interrupted': True, 'reason': reason, 'output_generation': self.output_generation}
+
+    # ------------------------------------------------------------------
+    # Input streaming
+    # ------------------------------------------------------------------
+    def send_audio(self, pcm16: bytes) -> dict[str, Any]:
+        if not isinstance(pcm16, (bytes, bytearray)) or not pcm16:
+            return {'sent': False, 'reason': 'empty_audio'}
+        if self.state not in ('connected', 'created') and not self.interaction_id:
+            return {'sent': False, 'reason': 'not_connected'}
+        chunk = bytes(pcm16)
+        if len(chunk) > 64 * 1024:
+            return {'sent': False, 'reason': 'audio_too_large'}
+        event = {'event_type': 'input.audio.append', 'data': base64.b64encode(chunk).decode('ascii')}
+        with self._lock:
+            if self.state not in ('connected', 'reconnecting') and not self.interaction_id:
+                return {'sent': False, 'reason': 'not_connected'}
+            if len(self._audio_queue) >= self._audio_queue.maxlen:
+                self._audio_queue.popleft()
+                self.audio_chunks_dropped += 1
+            self._audio_queue.append(event)
+        sent = self._flush_audio()
+        seconds = len(chunk) / 2.0 / AUDIO_IN_RATE
+        with self._lock:
+            self.input_audio_seconds += seconds
+            if self.model == 'gemini-live-duplex-1':
+                self.audio_video_seconds += seconds
+            self.last_audio_sent_at = self.clock()
+        return {'sent': sent, 'bytes': len(chunk), 'seconds': round(seconds, 4),
+                'queued': self._queued_audio(), 'dropped': self.audio_chunks_dropped}
+
+    def _queued_audio(self) -> int:
+        with self._lock:
+            return len(self._audio_queue)
+
+    def _flush_audio(self) -> bool:
+        with self._lock:
+            batch = list(self._audio_queue)
+            self._audio_queue.clear()
+        sent_any = True
+        for event in batch:
+            if not self._send(event):
+                sent_any = False
+                with self._lock:
+                    self._audio_queue.appendleft(event)
+                    self.audio_chunks_dropped += 1
+        with self._lock:
+            self.audio_chunks_sent += len(batch) if sent_any else 0
+        return sent_any
+
+    def keepalive_tick(self, now: float | None = None) -> dict[str, Any]:
+        """Duplex WebSocket requires continuous silence chunks (100-500 ms)."""
+        if self.model != 'gemini-live-duplex-1' or self.state != 'connected':
+            return {'sent': False, 'reason': 'not_duplex_connected'}
+        moment = self.clock() if now is None else float(now)
+        with self._lock:
+            last = self.last_audio_sent_at
+            if last is not None and moment - last < 0.25:
+                return {'sent': False, 'reason': 'recent_audio'}
+            silence = bytes(3200)  # 100 ms of 16 kHz PCM16 silence
+            self._audio_queue.append({'event_type': 'input.audio.append',
+                                      'data': base64.b64encode(silence).decode('ascii')})
+            self.last_audio_sent_at = moment
+            self.keepalive_chunks += 1
+            self.input_audio_seconds += 0.1
+            self.audio_video_seconds += 0.1
+        sent = self._flush_audio()
+        return {'sent': sent, 'bytes': len(silence), 'seconds': 0.1,
+                'chunks': self.keepalive_chunks}
+
+    def send_video(self, jpeg: bytes, *, mime_type: str = 'image/jpeg',
+                   stream_id: str = 'screen') -> dict[str, Any]:
+        if self.model not in GEMINI_MODELS:
+            return {'sent': False, 'reason': 'unknown_model'}
+        if not isinstance(jpeg, (bytes, bytearray)) or not 64 <= len(jpeg) <= 512 * 1024:
+            return {'sent': False, 'reason': 'invalid_frame'}
+        if not jpeg.startswith(b'\xff\xd8'):
+            return {'sent': False, 'reason': 'not_jpeg'}
+        now = self.clock()
+        with self._lock:
+            last = self.last_video_sent_at
+            if last is not None and now - last < 1.0 / MODEL_MAX_FPS:
+                self.video_frames_dropped += 1
+                return {'sent': False, 'reason': 'fps_limit'}
+            if self.state != 'connected' and not self.interaction_id:
+                return {'sent': False, 'reason': 'not_connected'}
+            self.last_video_sent_at = now
+            self.video_frames_sent += 1
+            self.video_seconds += 1.0  # one frame represents 1 FPS for estimation
+        payload = {'event_type': 'input.video.append', 'mime_type': mime_type,
+                   'data': base64.b64encode(bytes(jpeg)).decode('ascii'),
+                   'stream_id': str(stream_id)[:40]}
+        sent = self._send(payload)
+        if not sent:
+            self.video_frames_sent = max(0, self.video_frames_sent - 1)
+        return {'sent': sent, 'bytes': len(jpeg), 'fps': 1.0, 'stream_id': str(stream_id)[:40]}
+
+    def send_text(self, text: str) -> dict[str, Any]:
+        if not self.info.get('supports_text_input'):
+            return {'sent': False, 'reason': 'discrete_text_not_supported'}
+        value = str(text or '').strip()
+        if not value or len(value) > 4000:
+            return {'sent': False, 'reason': 'invalid_text'}
+        sent = self._send({'event_type': 'input', 'content': value})
+        return {'sent': sent, 'chars': len(value)}
+
+    def update_instruction(self, instruction: str) -> dict[str, Any]:
+        if self.model != 'gemini-live-1':
+            return {'sent': False, 'reason': 'instruction_update_live1_only'}
+        value = str(instruction or '').strip()
+        if not value or len(value) > 8000:
+            return {'sent': False, 'reason': 'invalid_instruction'}
+        return {'sent': self._send({'event_type': 'interaction.update', 'system_instruction': value})}
+
+    # ------------------------------------------------------------------
+    # Server events
+    # ------------------------------------------------------------------
+    def handle_event(self, event: dict[str, Any]) -> list[dict[str, Any]]:
+        if not isinstance(event, dict):
+            return []
+        kind = event.get('event_type') or event.get('type')
+        if not isinstance(kind, str):
+            return []
+        self.last_event_at = self.clock()
+        normalized: list[dict[str, Any]] = []
+        callbacks: list[tuple[str, Any]] = []
+        pending_tools: list[tuple[str, str, dict[str, Any]]] = []
+        budget_notices: list[tuple[str, dict[str, Any]]] = []
+        with self._lock:
+            if kind == 'interaction.created':
+                self.interaction_id = str(event.get('interaction_id') or event.get('id') or '')[:160] or self.interaction_id
+                self.state = 'connected'
+                payload = {'interaction_id': self.interaction_id, 'model': self.model}
+                normalized.append({'type': 'native.created', **payload})
+            elif kind == 'interaction.connected':
+                self.state = 'connected'
+                self.reconnect_required = False
+                normalized.append({'type': 'native.connected', 'interaction_id': self.interaction_id,
+                                   'reconnects': self.reconnects})
+            elif kind == 'interaction.status_update':
+                status = str(event.get('status') or '')
+                callbacks.extend(self._capture_usage(event))
+                if status == 'idle' and self.output_active:
+                    self.output_active = False
+                    callbacks.append(('output_state', (False, {'reason': 'status_idle'})))
+                normalized.append({'type': 'native.status', 'status': status,
+                                   'usage': self._usage_snapshot()})
+            elif kind == 'interaction.requires_reconnection':
+                self.reconnect_required = True
+                result = self._reconnect()
+                normalized.append({'type': 'native.reconnect', **result})
+                if not result.get('ok'):
+                    callbacks.append(('ended', 'reconnect_failed'))
+            elif kind in ('interaction.completed', 'interaction.cancelled'):
+                callbacks.extend(self._capture_usage(event))
+                self.state = 'completed' if kind == 'interaction.completed' else 'cancelled'
+                self._ended = True
+                if self.output_active:
+                    self.output_active = False
+                    callbacks.append(('output_state', (False, {'reason': kind})))
+                normalized.append({'type': 'native.completed' if kind == 'interaction.completed' else 'native.cancelled',
+                                   'interaction_id': self.interaction_id, 'usage': self._usage_snapshot()})
+                callbacks.append(('ended', 'completed' if kind == 'interaction.completed' else 'cancelled'))
+            elif kind == 'output.audio.start':
+                self.output_active = True
+                self.output_generation += 1
+                normalized.append({'type': 'native.audio_start', 'stream_id': str(event.get('stream_id') or '')[:60],
+                                   'mime_type': str(event.get('mime_type') or 'audio/pcm;rate=24000')[:80],
+                                   'sample_rate': AUDIO_OUT_RATE, 'output_generation': self.output_generation})
+                callbacks.append(('output_state', (True, {'reason': 'audio_start',
+                                                          'output_generation': self.output_generation})))
+            elif kind == 'output.audio.append':
+                raw = self._b64(event.get('data'))
+                if raw:
+                    for offset in range(0, len(raw), 4096):
+                        chunk = raw[offset:offset + 4096]
+                        self._out_audio_seq += 1
+                        self.output_bytes += len(chunk)
+                        self.output_audio_seconds += len(chunk) / 2.0 / AUDIO_OUT_RATE
+                        if self.model == 'gemini-live-duplex-1':
+                            self.audio_video_seconds += len(chunk) / 2.0 / AUDIO_OUT_RATE
+                        normalized.append({
+                            'type': 'native.audio.append',
+                            'data': base64.b64encode(chunk).decode('ascii'),
+                            'seq': self._out_audio_seq, 'sample_rate': AUDIO_OUT_RATE,
+                            'mime_type': 'audio/pcm;rate=24000', 'output_generation': self.output_generation,
+                        })
+                    self.output_chunks += 1
+            elif kind == 'output.audio.stop':
+                normalized.append({'type': 'native.audio_stop', 'stream_id': str(event.get('stream_id') or '')[:60],
+                                   'output_generation': self.output_generation})
+            elif kind == 'output.interrupted':
+                self.output_active = False
+                self.output_generation += 1
+                normalized.append({'type': 'native.output_interrupted', 'output_generation': self.output_generation,
+                                   'note': 'Flush local playback buffers; server already handled barge-in.'})
+                callbacks.append(('output_state', (False, {'reason': 'output_interrupted'})))
+            elif kind == 'output.transcript.start':
+                tid = str(event.get('transcript_id') or '')[:120]
+                source = str(event.get('source') or 'model')[:20]
+                if tid:
+                    self.transcripts[tid] = {'source': source, 'parts': []}
+                    normalized.append({'type': 'native.transcript_start', 'transcript_id': tid,
+                                       'source': source})
+            elif kind == 'output.transcript.delta':
+                tid = str(event.get('transcript_id') or '')[:120]
+                entry = self.transcripts.setdefault(tid or 'default', {'source': str(event.get('source') or 'model')[:20], 'parts': []})
+                text = str(event.get('text') or '')[:2000]
+                interim = str(event.get('transcription_type') or '') == 'interim'
+                if text:
+                    if not interim:
+                        entry['parts'].append(text)
+                    normalized.append({'type': 'native.transcript_delta', 'transcript_id': tid,
+                                       'source': entry['source'], 'text': text, 'interim': interim})
+            elif kind == 'output.transcript.stop':
+                tid = str(event.get('transcript_id') or '')[:120]
+                entry = self.transcripts.pop(tid, None) or self.transcripts.pop('default', None)
+                if entry:
+                    text = ''.join(entry['parts']).strip()
+                    final = {'type': 'native.transcript_final', 'transcript_id': tid,
+                             'source': entry['source'], 'text': text}
+                    normalized.append(final)
+                    callbacks.append(('user_transcript', (text, entry['source'] == 'user')))
+            elif kind == 'function_call':
+                call_id = str(event.get('call_id') or event.get('id') or '')[:160]
+                name = str(event.get('name') or '')[:80]
+                arguments = event.get('arguments') if isinstance(event.get('arguments'), dict) else {}
+                if not call_id or not name:
+                    normalized.append({'type': 'native.tool_rejected', 'reason': 'invalid_call',
+                                       'call_id': call_id, 'name': name})
+                elif call_id in self.tool_calls:
+                    normalized.append({'type': 'native.tool_duplicate', 'call_id': call_id, 'name': name})
+                else:
+                    self.tool_calls[call_id] = {'call_id': call_id, 'name': name, 'arguments': arguments,
+                                                'state': 'running', 'at': self.wall_clock()}
+                    self.tool_dedupe.add(call_id)
+                    normalized.append({'type': 'native.tool_call', 'call_id': call_id, 'name': name})
+                    pending_tools.append((call_id, name, arguments))
+            elif kind == 'usage_update':
+                callbacks.extend(self._capture_usage(event))
+                normalized.append({'type': 'native.usage', 'usage': self._usage_snapshot()})
+            elif kind == 'error':
+                err = event.get('error') if isinstance(event.get('error'), dict) else event
+                code = str(err.get('code') or err.get('status') or 'GEMINI_ERROR')[:80]
+                message = str(err.get('message') or '')[:240]
+                self.last_error = code
+                normalized.append({'type': 'native.error', 'code': code, 'message': message})
+            elif kind in ('interaction.created', 'interaction.connected'):
+                pass
+        # External callbacks run outside the bridge lock to avoid lock-order deadlocks.
+        for reason, usage in budget_notices:
+            self.emit('native.budget_exceeded', {'reason': reason, 'usage': usage})
+            if self.on_budget_exceeded is not None:
+                try:
+                    self.on_budget_exceeded(reason, usage)
+                except Exception:
+                    pass
+        for name, payload in callbacks:
+            try:
+                if name == 'output_state' and self.on_output_state is not None:
+                    self.on_output_state(*payload)
+                elif name == 'user_transcript' and self.on_user_transcript is not None:
+                    self.on_user_transcript(*payload)
+                elif name == 'ended' and self.on_ended is not None:
+                    self.on_ended(payload)
+                elif name == 'budget':
+                    data = payload if isinstance(payload, dict) else {}
+                    self.emit('native.budget_exceeded', data)
+                    if self.on_budget_exceeded is not None:
+                        self.on_budget_exceeded(str(data.get('reason') or 'BUDGET_EXCEEDED'),
+                                                data.get('usage') or self._usage_snapshot())
+            except Exception:
+                pass
+        for item in normalized:
+            self.emit(item['type'], {k: v for k, v in item.items() if k != 'type'})
+        for call_id, name, arguments in pending_tools:
+            self._dispatch_tool(call_id, name, arguments)
+        return normalized
+
+    def _b64(self, value: Any) -> bytes:
+        if not isinstance(value, str) or len(value) > 512 * 1024:
+            return b''
+        try:
+            raw = base64.b64decode(value, validate=True)
+        except Exception:
+            return b''
+        return raw if len(raw) <= 384 * 1024 else b''
+
+    def _reconnect(self) -> dict[str, Any]:
+        reconnect = self.config.get('reconnect') if isinstance(self.config.get('reconnect'), dict) else {}
+        max_attempts = int(reconnect.get('max_attempts') or 3)
+        backoff_ms = int(reconnect.get('backoff_ms') or 400)
+        with self._lock:
+            self.state = 'reconnecting'
+        if not self.interaction_id:
+            self.last_error = 'missing_interaction_id'
+            self.state = 'failed'
+            return {'ok': False, 'reason': 'missing_interaction_id', 'attempts': 0}
+        for attempt in range(1, max_attempts + 1):
+            if self._closed:
+                return {'ok': False, 'reason': 'closed', 'attempts': attempt - 1}
+            try:
+                if hasattr(self.transport, 'reconnect'):
+                    self.transport.reconnect()
+                self._send({'event_type': 'interaction.connect', 'id': self.interaction_id})
+                with self._lock:
+                    self.reconnects += 1
+                    self.state = 'connected'
+                    self.reconnect_required = False
+                self.last_error = None
+                return {'ok': True, 'attempts': attempt, 'reconnects': self.reconnects,
+                        'preserved_interaction_id': True}
+            except Exception as exc:
+                self.last_error = 'reconnect_failed:' + type(exc).__name__
+                if attempt < max_attempts and self.sleeper is not None:
+                    try:
+                        self.sleeper((backoff_ms / 1000.0) * (2 ** (attempt - 1)))
+                    except Exception:
+                        pass
+        self.state = 'failed'
+        return {'ok': False, 'reason': 'max_attempts', 'attempts': max_attempts,
+                'reconnects': self.reconnects}
+
+    def _dispatch_tool(self, call_id: str, name: str, arguments: dict[str, Any]) -> None:
+        def run() -> None:
+            try:
+                result = self.execute_tool(name, arguments, call_id)
+            except Exception as exc:
+                result = {'ok': False, 'error': type(exc).__name__ + ': ' + str(exc)[:160]}
+            self.complete_tool_call(call_id, name, result)
+
+        if self.background:
+            self.tool_submitter(run)
+        else:
+            run()
+
+    def complete_tool_call(self, call_id: str, name: str, result: dict[str, Any]) -> dict[str, Any]:
+        result = result if isinstance(result, dict) else {'ok': False, 'error': 'invalid_tool_result'}
+        with self._lock:
+            call = self.tool_calls.get(call_id)
+            if call is None:
+                return {'ok': False, 'error': 'unknown_call_id'}
+            if call.get('state') == 'completed':
+                return {'ok': False, 'error': 'duplicate_result'}
+            call['state'] = 'completed'
+            call['result_ok'] = bool(result.get('ok', True))
+        is_error = result.get('ok') is False or result.get('is_error') is True
+        payload = {'event_type': 'function_result', 'call_id': call_id, 'name': name,
+                   'is_error': is_error, 'result': result}
+        sent = self._send(payload)
+        self.emit('native.tool_result', {'call_id': call_id, 'name': name, 'is_error': is_error,
+                                         'sent': sent, 'ok': bool(result.get('ok', True)),
+                                         'verified': result.get('verified'),
+                                         'state': result.get('state')})
+        return {'sent': sent, 'call_id': call_id, 'name': name, 'is_error': is_error}
+
+    # ------------------------------------------------------------------
+    # Usage / budget
+    # ------------------------------------------------------------------
+    def _capture_usage(self, event: dict[str, Any]) -> list[tuple[str, Any]]:
+        notices: list[tuple[str, Any]] = []
+        usage = event.get('usage') if isinstance(event.get('usage'), dict) else event
+        def number(*keys: str) -> float:
+            for key in keys:
+                value = usage.get(key) if isinstance(usage, dict) else None
+                if type(value) in (int, float) and math.isfinite(value) and value >= 0:
+                    return float(value)
+            return 0.0
+        if self.model == 'gemini-live-duplex-1':
+            self.audio_video_seconds = max(self.audio_video_seconds, number('total_audio_video_seconds', 'audio_video_seconds'))
+            self.input_audio_seconds = max(self.input_audio_seconds, number('total_audio_seconds', 'audio_seconds'))
+            self.thinking_input_tokens = max(self.thinking_input_tokens, int(number('thinking_input_tokens', 'input_tokens')))
+            self.thinking_output_tokens = max(self.thinking_output_tokens, int(number('thinking_output_tokens', 'output_tokens')))
+            cost = estimate_cost_usd(self.model,
+                                     audio_input_seconds=self.input_audio_seconds,
+                                     audio_video_seconds=self.audio_video_seconds,
+                                     thinking_input_tokens=self.thinking_input_tokens,
+                                     thinking_output_tokens=self.thinking_output_tokens)
+        else:
+            self.input_audio_seconds = max(self.input_audio_seconds, number('total_audio_seconds', 'audio_seconds'))
+            self.output_audio_seconds = max(self.output_audio_seconds, number('output_audio_seconds', 'total_output_audio_seconds'))
+            self.video_seconds = max(self.video_seconds, number('total_video_seconds', 'video_seconds'))
+            text_in = int(number('input_tokens', 'text_input_tokens'))
+            text_out = int(number('output_tokens', 'text_output_tokens', 'thinking_output_tokens'))
+            cost = estimate_cost_usd(self.model,
+                                     audio_input_seconds=self.input_audio_seconds,
+                                     audio_output_seconds=self.output_audio_seconds,
+                                     video_seconds=self.video_seconds,
+                                     text_input_tokens=text_in, text_output_tokens=text_out)
+        previous = self.estimated_cost_usd
+        self.estimated_cost_usd = max(previous, cost)
+        delta = round(max(0.0, self.estimated_cost_usd - previous), 6)
+        budget = self.config.get('budget') if isinstance(self.config.get('budget'), dict) else {}
+        plan = str(budget.get('billing_plan') or 'unverified')
+        ref = str(budget.get('billing_verification_ref') or '')
+        if self.meter is not None and (delta > 0 or previous == 0):
+            try:
+                self.meter.record(live_session_id=self.live_session_id, interaction_id=self.interaction_id,
+                                  model=self.model, event='usage', estimate={
+                                      'audio_seconds': self.input_audio_seconds,
+                                      'video_seconds': self.video_seconds,
+                                      'thinking_input_tokens': self.thinking_input_tokens,
+                                      'thinking_output_tokens': self.thinking_output_tokens,
+                                  }, estimated_cost_usd=delta, billing_plan=plan, verification_ref=ref)
+            except Exception:
+                pass
+        if plan != 'free_tier':
+            session_cap = float(budget.get('max_session_usd') or 0.0)
+            daily_cap = float(budget.get('max_daily_usd') or 0.0)
+            reason = None
+            if session_cap > 0 and self.estimated_cost_usd > session_cap:
+                reason = 'SESSION_BUDGET_EXCEEDED'
+            elif self.meter is not None and daily_cap > 0 and self.meter.daily_usage()['estimated_cost_usd'] > daily_cap:
+                reason = 'DAILY_BUDGET_EXCEEDED'
+            max_minutes = float(budget.get('max_session_minutes') or 10.0)
+            elapsed = self._elapsed_seconds()
+            if reason is None and elapsed > max_minutes * 60.0:
+                reason = 'SESSION_DURATION_EXCEEDED'
+            if reason:
+                self.last_error = reason
+                notices.append(('budget', {
+                    'reason': reason, 'estimated_cost_usd': self.estimated_cost_usd,
+                    'session_cap_usd': session_cap, 'daily_cap_usd': daily_cap,
+                    'elapsed_seconds': round(elapsed, 3),
+                    'usage': self._usage_snapshot(),
+                }))
+        return notices
+
+    def _elapsed_seconds(self) -> float:
+        started = self._monotonic_started if hasattr(self, '_monotonic_started') else None
+        if started is None:
+            self._monotonic_started = self.clock()
+            return 0.0
+        return max(0.0, self.clock() - started)
+
+    def _usage_snapshot(self) -> dict[str, Any]:
+        return {
+            'input_audio_seconds': round(self.input_audio_seconds, 3),
+            'output_audio_seconds': round(self.output_audio_seconds, 3),
+            'video_seconds': round(self.video_seconds, 3),
+            'audio_video_seconds': round(self.audio_video_seconds, 3),
+            'thinking_input_tokens': self.thinking_input_tokens,
+            'thinking_output_tokens': self.thinking_output_tokens,
+            'estimated_cost_usd': self.estimated_cost_usd,
+            'cost_basis': 'estimated_from_official_docs_not_invoice',
+        }
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            return {
+                'provider': 'gemini_live', 'model': self.model, 'status': self.info['status'],
+                'experimental': bool(self.info.get('experimental')),
+                'transport': 'live_interactions_websocket', 'state': self.state,
+                'interaction_id': self.interaction_id, 'reconnects': self.reconnects,
+                'reconnect_required': self.reconnect_required, 'last_error': self.last_error,
+                'output_active': self.output_active, 'output_generation': self.output_generation,
+                'audio_chunks_sent': self.audio_chunks_sent, 'audio_chunks_dropped': self.audio_chunks_dropped,
+                'video_frames_sent': self.video_frames_sent, 'video_frames_dropped': self.video_frames_dropped,
+                'keepalive_chunks': self.keepalive_chunks, 'output_chunks': self.output_chunks,
+                'output_bytes': self.output_bytes,
+                'pending_tool_calls': [c for c in self.tool_calls.values() if c.get('state') == 'running'],
+                'completed_tool_calls': len([c for c in self.tool_calls.values() if c.get('state') == 'completed']),
+                'usage': self._usage_snapshot(),
+                'capabilities': {
+                    'audio_input': self.info['input_audio'], 'audio_output': self.info['output_audio'],
+                    'video': self.info['video'], 'text_input': bool(self.info.get('supports_text_input')),
+                    'interrupted_event': bool(self.info.get('supports_interrupted')),
+                    'manual_vad': bool(self.info.get('supports_manual_vad')),
+                    'languages': self.info['languages'],
+                },
+                'source': self.info['source'],
+                'privacy': {'store': False},
+            }
+
+
+class GeminiLiveWebSocketTransport:
+    """Real Live Interactions WebSocket transport (API key header, no key in URL)."""
+
+    def __init__(self, *, api_key: str, url: str = WS_URL, on_event: Callable[[dict[str, Any]], None],
+                 open_timeout: float = 10.0):
+        if not isinstance(api_key, str) or not api_key.strip():
+            raise NativeLiveError('api_key_required')
+        if not url.startswith('wss://generativelanguage.googleapis.com/'):
+            raise NativeLiveError('endpoint_not_official')
+        self._api_key = api_key.strip()
+        self.url = url
+        self.on_event = on_event
+        self.open_timeout = open_timeout
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._thread: threading.Thread | None = None
+        self._ready = threading.Event()
+        self._closed = threading.Event()
+        self._lock = threading.RLock()
+        self._ws: Any = None
+        self._outbound: asyncio.Queue[str] | None = None
+        self._error: str | None = None
+        self._start()
+
+    def _start(self) -> None:
+        self._thread = threading.Thread(target=self._run, name='axx-gemini-live-ws', daemon=True)
+        self._thread.start()
+        if not self._ready.wait(timeout=self.open_timeout) or self._error:
+            raise NativeLiveError(self._error or 'connect_timeout')
+
+    def _run(self) -> None:
+        loop = asyncio.new_event_loop()
+        self._loop = loop
+        asyncio.set_event_loop(loop)
+        try:
+            loop.run_until_complete(self._main())
+        except Exception as exc:
+            self._error = 'connect_failed:' + type(exc).__name__
+            self._ready.set()
+        finally:
+            try:
+                loop.close()
+            except Exception:
+                pass
+
+    async def _main(self) -> None:
+        try:
+            from websockets.asyncio.client import connect
+        except Exception:
+            self._error = 'websockets_unavailable'
+            self._ready.set()
+            return
+        headers = {'x-goog-api-key': self._api_key, 'Content-Type': 'application/json'}
+        try:
+            async with connect(self.url, additional_headers=headers, open_timeout=self.open_timeout,
+                               max_size=2 * 1024 * 1024) as ws:
+                self._ws = ws
+                self._outbound = asyncio.Queue(maxsize=256)
+                self._ready.set()
+                sender = asyncio.create_task(self._send_loop(ws))
+                try:
+                    async for message in ws:
+                        if isinstance(message, bytes):
+                            message = message.decode('utf-8', 'replace')
+                        try:
+                            event = json.loads(message)
+                        except ValueError:
+                            continue
+                        if isinstance(event, dict):
+                            try:
+                                self.on_event(event)
+                            except Exception:
+                                pass
+                finally:
+                    sender.cancel()
+        except Exception as exc:
+            self._error = 'connect_failed:' + type(exc).__name__
+            if not self._ready.is_set():
+                self._ready.set()
+        finally:
+            self._closed.set()
+
+    async def _send_loop(self, ws: Any) -> None:
+        while True:
+            payload = await self._outbound.get()
+            try:
+                await ws.send(payload)
+            except Exception:
+                return
+
+    def send_json(self, payload: dict[str, Any]) -> None:
+        if self._closed.is_set():
+            raise NativeLiveError('transport_closed')
+        if self._loop is None or self._outbound is None:
+            raise NativeLiveError('transport_not_ready')
+        encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False)
+        future = asyncio.run_coroutine_threadsafe(self._outbound.put(encoded), self._loop)
+        future.result(timeout=2.0)
+
+    def close(self) -> None:
+        self._closed.set()
+        ws = self._ws
+        loop = self._loop
+        if ws is not None and loop is not None:
+            try:
+                future = asyncio.run_coroutine_threadsafe(ws.close(), loop)
+                future.result(timeout=1.5)
+            except Exception:
+                pass
+        loop = self._loop
+        if loop is not None and loop.is_running():
+            try:
+                loop.call_soon_threadsafe(loop.stop)
+            except Exception:
+                pass
